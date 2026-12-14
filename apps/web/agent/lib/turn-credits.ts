@@ -114,7 +114,7 @@ export async function hasCompetingLowBalanceLease(input: {
   return ownToken === null ? true : holder !== ownToken;
 }
 
-export const AISA_CREDIT_HOLD_KEY_PREFIX = "aisa-credit-hold";
+const AISA_CREDIT_HOLD_KEY_PREFIX = "aisa-credit-hold";
 const AISA_CREDIT_HOLD_TTL_MS = 10 * 60_000;
 
 /**
@@ -296,7 +296,7 @@ export async function recordAisaCallCharge(input: {
 }
 
 /** Org-level chat that holds charge rows whose own conversation no longer exists (deleted account or schedule). */
-export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
+const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 
 async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<typeof memberScope>>) {
   const attrs = auth.current?.attributes;

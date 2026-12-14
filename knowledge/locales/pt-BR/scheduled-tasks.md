@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: 7ffce2d512eb
+source: e03cd659b924
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Uma tarefa agendada faz a Waka executar uma instrução salva mais tarde, como u
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
-Uma tarefa pessoal (o padrão) fica visível só para você e roda em seu nome, com seus arquivos e conexões privados. Uma tarefa da equipe fica visível para todos os membros e roda em nome da equipe, sem os arquivos ou conexões privados de ninguém.
+Uma tarefa pessoal (o padrão em chats diretos) fica visível só para você e roda em seu nome, com seus arquivos e conexões privados. Uma tarefa da equipe (o padrão em salas compartilhadas do Slack) fica visível para todos os membros e roda em nome da equipe, sem os arquivos ou conexões privados de ninguém.
 
 Uma tarefa pessoal roda neste chat, continuando a conversa, ou separadamente a cada vez. Uma execução separada começa do zero e só vê a instrução, a memória da própria tarefa e os três últimos resultados. As tarefas da equipe sempre rodam separadamente. As tarefas criadas na página "Tarefas agendadas" do app web são sempre pessoais e rodam separadamente a cada vez, enviando os resultados para o seu chat na web (ou para o seu chat vinculado do WhatsApp, se você escolher essa opção quando ele estiver conectado).
 
@@ -30,7 +30,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp e do Tele
 
 ## Limites
 
-- Tarefas pessoais no Slack exigem uma DM individual verificada. Em um canal interno ou DM em grupo verificados, peça uma tarefa da equipe. Se a conversa passar a ser externa, incluir um convidado ou não puder ser verificada, a Waka não entrega o resultado.
+- Tarefas pessoais no Slack exigem uma DM individual verificada. Em um canal interno ou DM em grupo verificados, uma nova tarefa é da equipe por padrão; um pedido de tarefa pessoal ali é recusado, então peça numa DM individual. Se a conversa passar a ser externa, incluir um convidado ou não puder ser verificada, a Waka não entrega o resultado.
 - Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em implantações Vercel Hobby, que verificam a cada 15 minutos) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.

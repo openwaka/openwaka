@@ -17,7 +17,7 @@ A scheduled task tells Waka to carry out a saved instruction later, such as a re
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
-A personal task (the default) is visible only to you and runs as you, with your private files and connections. A team task is visible to every member and runs as the team, without anyone's private files or connections.
+A personal task (the default in direct chats) is visible only to you and runs as you, with your private files and connections. A team task (the default in shared Slack rooms) is visible to every member and runs as the team, without anyone's private files or connections.
 
 A personal task runs either in this chat, continuing the conversation, or separately each time. A separate run starts fresh and sees only its instruction, its own task memory and its last three outcomes. Team tasks always run separately. Tasks created on the Scheduled tasks page of the web app are always personal and run separately each time, delivering to your web chat (or your linked WhatsApp chat if you choose it when connected).
 
@@ -36,7 +36,7 @@ Available in signed-in web chat, linked WhatsApp and Telegram chats, Slack, and 
 
 ## Limits and boundaries
 
-- Personal Slack tasks require a verified DM. In a verified internal channel or group DM, ask for a team task. If the room becomes external, includes a guest or cannot be verified, Waka skips delivery.
+- Personal Slack tasks require a verified DM. In a verified internal channel or group DM, a new task is a team task by default; asking for a personal task there is declined, so ask in a DM instead. If the room becomes external, includes a guest or cannot be verified, Waka skips delivery.
 - Up to 30 active or paused tasks per member in a team when creating from chat.
 - Repeating every N minutes: at least 10 minutes (30 minutes on Vercel Hobby deployments, which poll every 15 minutes), at most 31 days.
 - Titles up to 60 characters, instructions up to 2,000.

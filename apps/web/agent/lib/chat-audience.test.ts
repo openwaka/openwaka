@@ -68,7 +68,19 @@ test("Slack file, skill, MCP and reminder tools enforce the room audience at use
     assert.ok((await teamMcpConnections(dyn))?.["team-mcp-" + server.id]);
     const reminders = await reminderTools(dyn);
     assert.ok(reminders);
-    await assert.rejects(async () => reminders.schedule_task.execute(task, tool), /direct chat/);
+    const scheduleApproval = reminders.schedule_task.approval;
+    assert.ok(scheduleApproval && typeof scheduleApproval === "object" && "request" in scheduleApproval && typeof scheduleApproval.request === "function" && typeof scheduleApproval.prompt === "function");
+    const soon = new Date(Date.now() + 60 * 60_000).toISOString().slice(0, 16).replace("T", " ");
+    const onceTask = { title: "Channel follow-up", instruction: "Check the viewing", kind: "once" as const, at: soon };
+    const denied = await scheduleApproval.request({ callId: "p", toolName: "schedule_task", toolInput: { ...task, visibility: "personal" }, session: ctx.session } as never);
+    assert.equal(typeof denied === "object" && denied.type, "denied");
+    assert.match(typeof denied === "object" ? denied.reason ?? "" : "", /direct chat.*org/);
+    await assert.rejects(async () => reminders.schedule_task.execute({ ...task, visibility: "personal" }, tool), /direct chat.*org/);
+    assert.equal(await scheduleApproval.request({ callId: "o", toolName: "schedule_task", toolInput: onceTask, session: ctx.session } as never), "user-approval");
+    assert.match(String(scheduleApproval.prompt({ callId: "o", toolName: "schedule_task", input: onceTask } as never)), /Channel follow-up/);
+    await assert.rejects(async () => reminders.schedule_task.execute(onceTask, ctx as unknown as ToolContext), /requires the user's approval/);
+    const defaulted = await reminders.schedule_task.execute(task, tool);
+    assert.ok("task" in defaulted && defaulted.task.visibility === "org" && defaulted.task.contextMode === "task");
     const result = await reminders.schedule_task.execute({ ...task, visibility: "org" }, tool);
     assert.ok("task" in result && result.task.visibility === "org");
     const list = await reminders.list_scheduled_tasks.execute({}, tool);
@@ -170,7 +182,10 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
     const ctx = makeContext(channel);
     assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
     assert.ok(await dynamicEvaluate(searchFiles)(ctx));
-    assert.ok(await dynamicEvaluate(reminderInstructions)(ctx));
+    const reminderPrompt = await dynamicEvaluate(reminderInstructions)(ctx);
+    assert.ok(reminderPrompt);
+    if (channel === "DDIRECT") assert.doesNotMatch(reminderPrompt.content, /shared Slack channel/);
+    else assert.match(reminderPrompt.content, /shared Slack channel.*org/);
     assert.equal(await dynamicEvaluate(externalSlack)(ctx), null);
   }
   for (const flag of ["external", "guest", "unavailable"] as const) {

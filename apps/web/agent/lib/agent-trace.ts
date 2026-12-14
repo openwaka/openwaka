@@ -343,8 +343,10 @@ export function agentTraceProcessor(delegate: SpanProcessor): SpanProcessor {
       return delegate.shutdown();
     },
     async forceFlush() {
-      // Eve awaits this checkpoint after tools and deliveries. The SDK still owns
+      // Eve awaits this checkpoint after tool calls (not after deliveries). Release held deliveries first: the rest of
+      // the turn may run on another instance, and a span still held here would never be exported. The SDK still owns
       // the export and its transport timeout once the turn stops waiting.
+      for (const traceId of [...pending.keys()]) release(traceId);
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([

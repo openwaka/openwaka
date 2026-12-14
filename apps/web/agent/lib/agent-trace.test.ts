@@ -264,6 +264,19 @@ test("a delivery that ends before the turn's model span still carries the turn's
   await provider.shutdown();
 });
 
+test("a flush exports held deliveries so a turn that moves to another instance does not lose them", async () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
+  const tracer = provider.getTracer("eve.agent");
+  // An approved turn resumed on an instance that never saw the turn's model span or invoke_agent span.
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1" } }).end();
+  assert.equal(exporter.getFinishedSpans().length, 0);
+  await provider.forceFlush();
+  assert.deepEqual(exporter.getFinishedSpans().map((span) => span.name), ["agent.channel.deliver"]);
+  assert.equal(exporter.getFinishedSpans()[0]!.attributes["gen_ai.conversation.id"], "s1");
+  await provider.shutdown();
+});
+
 test("provider-executed web_search exports its query and redacted sources on the tool span and its generation", async () => {
   const exporter = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });

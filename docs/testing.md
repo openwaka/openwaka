@@ -260,7 +260,7 @@ In a prepared Docker or Vercel workspace with the repository's `skills/` and `sc
 
 ```bash
 node scripts/e2e/whatsapp-eve.mjs               # real model through the AI Gateway
-node scripts/e2e/whatsapp-eve.mjs --fake-model  # local fake model, file delivery and Langfuse search export
+node scripts/e2e/whatsapp-eve.mjs --fake-model  # local fake model, file delivery and agent trace search export
 ```
 
 It creates a `waka_e2e_eve_*` database, starts a mock Meta Graph API and `next dev` in `apps/web`, seeds a team with a member linked to a Brazilian number, and signs Cloud API webhooks as Meta would. The real-model run needs `AI_GATEWAY_API_KEY` in the environment or `apps/web/.env.local`; `WAKA_E2E_MODEL` overrides the model (default `anthropic/claude-haiku-5.5`). Checks:
@@ -271,7 +271,7 @@ It creates a `waka_e2e_eve_*` database, starts a mock Meta Graph API and `next d
 | Linked member's text | Exactly one Eve turn and one reply on the Graph API, produced by the model |
 | Unlinked sender | One sign-in and link reply, no model call |
 | Same webhook delivered twice | One turn, one reply, one turn's worth of model calls |
-| With `--fake-model` | `#e2e send-file` makes the agent write `outputs/report.txt` and send it as a document. The local Langfuse collector receives the hosted search query and sources and excludes chat and file content. |
+| With `--fake-model` | `#e2e send-file` makes the agent write `outputs/report.txt` and send it as a document. The local OTLP collector receives the hosted search query and sources and excludes chat and file content. |
 | Spend | Total reported model cost under $1 |
 
 It prints `PASS` or `FAIL` and exits 1 on failure (2 when the key is missing). On failure it keeps the temporary directory with `web.log` and `model-calls.jsonl`. Model calls are counted by [`count-model-calls.mjs`](../scripts/e2e/count-model-calls.mjs), a `node --import` preload for the web process.
@@ -307,4 +307,4 @@ Rules:
 - Real-phone checks are done by the owner. Give them a short checklist of what to send and what should happen.
 - Run `pnpm typecheck` and `pnpm test` on the final code before opening a PR and again after each push that changes code. List each level you ran, with its command and result, in the PR's Validation section, and explain any required level you skipped.
 
-The Web Chat streaming and approvals spec uses a local Langfuse OTLP endpoint to verify the agent/model/tool hierarchy, opt-in full content capture and workspace dimensions.
+The Web Chat streaming and approvals spec uses a local OTLP agent trace endpoint to verify the agent/model/tool hierarchy, opt-in full content capture and workspace dimensions.

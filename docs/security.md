@@ -70,7 +70,7 @@ The instructions also tell the model never to save credentials or secrets to mem
 
 ## Where data lives
 
-A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram or Slack. Analytics and tracing (PostHog, Langfuse, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
 ## How is this different from OpenClaw's security problems?
 

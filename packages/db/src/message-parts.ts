@@ -124,7 +124,7 @@ type AgentEventData =
       parentChatId: string;
       model?: "lite" | "standard" | "pro";
       budgetId?: string;
-      /** The parent's turn that called spawn_agent: provenance for tracing only (the sub-agent's Langfuse metadata). */
+      /** The parent's turn that called spawn_agent: provenance for tracing only (the sub-agent's trace metadata). */
       parentTurnId?: string;
     }
   | {

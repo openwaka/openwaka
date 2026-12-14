@@ -6,7 +6,7 @@ function sensitiveParams(suffix: string) {
   return suffix.split(/[?#]/).some(part => [...new URLSearchParams(part).keys()].some(key => sensitiveQuery.test(key)));
 }
 
-export function scrubTraceUrl(link: string, target: "web" | "langfuse", stripAllQueries = false): string {
+export function scrubTraceUrl(link: string, target: "web" | "agent", stripAllQueries = false): string {
   const cut = link.search(/[?#]/);
   const base = cut < 0 ? link : link.slice(0, cut);
   const origin = base.match(/^(?:(?:[a-z]+:)?\/\/[^/]*|api\.telegram\.org(?::\d+)?(?=\/))/i)?.[0] ?? "";
@@ -33,7 +33,7 @@ export function scrubTraceUrl(link: string, target: "web" | "langfuse", stripAll
   return clean + suffix;
 }
 
-export function scrubTraceText(text: string, target: "web" | "langfuse", stripAllQueries = false): string {
+export function scrubTraceText(text: string, target: "web" | "agent", stripAllQueries = false): string {
   return text.replace(linkInText, (raw: string, offset: number) => {
     const closing = text[offset - 1] === "(" && raw.endsWith(")") ? ")" : "";
     const link = (closing ? raw.slice(0, -1) : raw).replaceAll("\\/", "/");

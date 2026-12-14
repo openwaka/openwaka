@@ -63,10 +63,10 @@ try {
   log(`mock Graph API ${graph.url}`);
 
   let contentLeaked = false;
-  const langfusePath = "/api/public/otel/v1/traces";
+  const agentTracePath = "/agent/v1/traces";
   const collector = fakeModel ? await startFakeOtlp({
     onTraces(body, path) {
-      if (path === langfusePath) contentLeaked ||= /PONG-|#e2e|Private e2e report|e2e-private/.test(JSON.stringify(body));
+      if (path === agentTracePath) contentLeaked ||= /PONG-|#e2e|Private e2e report|e2e-private/.test(JSON.stringify(body));
     },
   }) : undefined;
   if (collector) cleanups.push(() => collector.close());
@@ -83,9 +83,8 @@ try {
     AI_GATEWAY_API_KEY: aiKey,
     WAKA_MODEL: MODEL,
     WAKA_E2E_FAKE_MODEL: fakeModel ? "1" : "",
-    LANGFUSE_BASE_URL: collector?.origin ?? "",
-    LANGFUSE_PUBLIC_KEY: "test-public",
-    LANGFUSE_SECRET_KEY: "test-secret",
+    WAKA_AGENT_TRACES_ENDPOINT: collector ? collector.origin + agentTracePath : "",
+    WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20test-token",
     WAKA_TRACE_CONTENT: "",
     // A 60k prompt budget on the fake catalog's 200k context window.
     ...(fakeModel && { WAKA_COMPACTION_TOKENS: "300000" }),
@@ -224,19 +223,19 @@ try {
       && files[0].document?.filename === "report.txt"
       && graph.uploaded().some((upload) => upload.includes("Private e2e report.")), JSON.stringify(files));
 
-    const spans = collector.spans.filter((span) => span.path === langfusePath);
+    const spans = collector.spans.filter((span) => span.path === agentTracePath);
     const tool = spans.find((span) => span.name === "execute_tool web_search");
     const summary = {
       query: "Find the example catalog",
       sources: [{ title: "Example catalog", url: "https://catalog.example/items", excerpt: "Catalog of examples." }],
     };
-    check("Langfuse search observation contains the query and redacted sources",
-      isDeepStrictEqual(JSON.parse(tool?.attributes["langfuse.observation.input"] ?? "null"), { query: summary.query })
-      && isDeepStrictEqual(JSON.parse(tool?.attributes["langfuse.observation.output"] ?? "null"), { sources: summary.sources }));
+    check("the search span contains the query and redacted sources",
+      isDeepStrictEqual(JSON.parse(tool?.attributes["gen_ai.tool.call.arguments"] ?? "null"), { query: summary.query })
+      && isDeepStrictEqual(JSON.parse(tool?.attributes["gen_ai.tool.call.result"] ?? "null"), { sources: summary.sources }));
     check("the owning generation contains the same search summary", spans.some((span) =>
       span.traceId === tool?.traceId && span.name.startsWith("chat ")
-      && isDeepStrictEqual(JSON.parse(span.attributes["langfuse.observation.metadata.web_search"] ?? "null"), [summary])));
-    check("Langfuse exports no chat text, unrelated tool payloads or signed URL token",
+      && isDeepStrictEqual(JSON.parse(span.attributes["waka.web_search"] ?? "null"), [summary])));
+    check("agent traces export no chat text, unrelated tool payloads or signed URL token",
       spans.some((span) => span.name === "execute_tool write_file") && !contentLeaked);
   }
 

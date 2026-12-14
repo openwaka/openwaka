@@ -2,7 +2,7 @@ import type { TurnSettledData } from "eve/events";
 
 import { recordModelFailure, type ModelFailureReason } from "../../lib/event-metrics";
 import { logEvent, type EventAttributes } from "../../lib/event-log";
-import { traceDimensions } from "./langfuse-trace";
+import { traceDimensions } from "./agent-trace";
 
 type Caller = Parameters<typeof traceDimensions>[0];
 

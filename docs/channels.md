@@ -174,7 +174,7 @@ Slack bot accounts, deleted users, strangers and users from other workspaces can
 
 ### Chats
 
-A verified one-to-one Slack DM can use the sender’s personal and team resources. A public or private channel or group DM with verified internal listeners can use team files, connections, scheduled tasks, Docs, MCP servers and skills. Personal resources, including checking or linking the sender’s Telegram account, require a direct chat. Slack Connect rooms, rooms containing guests and rooms whose audience cannot be verified cannot read existing team or personal resources. Verified members can create new Docs for review in these rooms. Scheduled tasks recheck the room before dispatch and delivery. [Audience resolution](../apps/web/agent/lib/chat-audience.ts)
+A verified one-to-one Slack DM can use the sender’s personal and team resources. A public or private channel or group DM with verified internal listeners can use team files, connections, scheduled tasks, Docs, MCP servers, skills and, when it is on, the [sandbox browser](agent.md#sandbox-browser). Personal resources, including checking or linking the sender’s Telegram account, require a direct chat. Slack Connect rooms, rooms containing guests and rooms whose audience cannot be verified cannot read existing team or personal resources. Verified members can create new Docs for review in these rooms. Scheduled tasks recheck the room before dispatch and delivery. [Audience resolution](../apps/web/agent/lib/chat-audience.ts)
 
 Waka responds to DMs, to @mentions in channels it has joined, and to replies without a mention in threads it follows.
 

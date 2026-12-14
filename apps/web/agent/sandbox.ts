@@ -3,9 +3,21 @@ import { DockerSandbox } from "eve/sandbox/docker";
 import { VercelSandbox } from "eve/sandbox/vercel";
 
 import { logEvent } from "../lib/event-log";
+import { BROWSER_DRIVER } from "./lib/browser-driver";
 
 // The Ubuntu image pinned by Eve 1.6.1. The hosted mount test uses the same image.
 export const VERCEL_WORKSPACE_IMAGE = "vcr.vercel.com/vercel/eve/base:dockerfile-a22b7f0d63c2";
+// Eve rebuilds templates only when this file's text changes, so browser.test.ts fails until this matches the driver.
+export const BROWSER_DRIVER_SHA256 = "21be9170d2861f85fab10928668653945eb015091849b9021234c047500aecb2";
+// Chrome Headless Shell runs as its own user: the agent's shell cannot read its cookies or drive it past the approval checks.
+export const BROWSER_INSTALL = [
+  "sudo -n useradd --system --create-home --home-dir /var/lib/waka-browser --shell /usr/sbin/nologin waka-browser",
+  "&& sudo -n chmod 700 /var/lib/waka-browser",
+  "&& sudo -n npm install --prefix /opt/waka-browser --no-audit --no-fund --no-save playwright-core@1.64.0",
+  "&& sudo -n env PLAYWRIGHT_BROWSERS_PATH=/opt/waka-browser/browsers",
+  "/opt/waka-browser/node_modules/.bin/playwright-core install --with-deps --only-shell chromium",
+  `&& printf %s ${Buffer.from(BROWSER_DRIVER).toString("base64")} | base64 -d | sudo -n tee /opt/waka-browser/driver.mjs >/dev/null`,
+].join(" ");
 async function installWorkspacePackages(sandbox: Pick<SandboxSession, "run">) {
   const result = await sandbox.run({
     command: [
@@ -34,6 +46,7 @@ async function installWorkspacePackages(sandbox: Pick<SandboxSession, "run">) {
       "docx@9.16.2 pptxgenjs@4.0.1 react-icons@5.7.0 react@19.3.1 react-dom@19.3.1 sharp@0.35.6 pdf-lib@1.17.1 pdfjs-dist@6.5.438",
       "&& sudo -n ln -s /opt/waka-office/node_modules /node_modules",
       "&& sudo -n npm install --global --no-audit --no-fund pnpm@12.25.1 yarn@1.22.22 bun@1.4.5",
+      "&&", BROWSER_INSTALL,
     ].join(" "),
   });
   if (result.exitCode !== 0) throw new Error("Could not prepare the workspace sandbox: " + result.stderr);

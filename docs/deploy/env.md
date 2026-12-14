@@ -52,6 +52,7 @@ The first account creates the deployment's team. Later accounts join it through 
 | `WAKA_SESSION_USD_LIMIT` | Optional | Model spend per agent session, in US dollars, at which the session first pauses for a continuation prompt. Default `5`. Each approval doubles the next threshold ($5, $10, $20, ...). A non-numeric or zero value falls back to `5`. |
 | `WAKA_COMPACTION_TOKENS` | Optional | Optional fixed input budget for [history compaction](../agent.md#history-compaction), a decimal integer from 1 to 1,000,000. Unset or invalid keeps Eve\'s default: compact at 90% of the model window. Rebuild after changing it. The conversion assumes a 1,000,000-token model window. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
+| `WAKA_BROWSER` | Optional | `1` turns on the [sandbox browser tools](../agent.md#sandbox-browser) for member sessions. A prototype, off by default. The browser is installed in every sandbox template either way; sessions that started before a template with it keep their old sandbox. |
 
 ## Channels
 
@@ -189,6 +190,7 @@ None of these belong on a deployment.
 | `WAKA_DEV_HEADER_AUTH` | `1` or `true` lets requests authenticate with an `x-waka-user-id` header. Ignored when `NODE_ENV=production`. Insecure; local only. |
 | `WAKA_DEV_DEMO_USER_ID`, `WAKA_DEV_DEMO_ORG_ID` | Default user and team for header auth. |
 | `WAKA_MCP_ALLOW_PRIVATE` | `1` lets custom MCP servers use HTTP and private addresses. |
+| `WAKA_BROWSER_ALLOW_PRIVATE` | `1` lets the sandbox browser open private, loopback and internal addresses, for a site running on the developer's machine or in e2e. |
 | `WHATSAPP_API_URL` | Overrides the WhatsApp Graph API origin. Read by the `@chat-adapter/whatsapp` package, not by repository code; the e2e stack points it at a local fake. |
 | `CHROME_PATH` | Chrome executable for Docs PDF export (and for e2e browsers). Default: a system Chrome or Chromium. Vercel uses a bundled Chromium. |
 | `PORT` | Dev server port; also the `BETTER_AUTH_URL` fallback. |
@@ -202,6 +204,7 @@ None of these belong on a deployment.
 | `NODE_TEST_CONTEXT` | Set by `node --test`; with `DATABASE_URL`, makes the database client refuse any database that is not a local `waka_test_*` one. |
 | `WAKA_REAL_GITHUB_SKILL` | `1` runs the public GitHub skill import test against a real repository and checks that installation uses the previewed commit. |
 | `WAKA_REAL_S3`, `WAKA_REAL_CONNECTOR`, `WAKA_REAL_CONNECTOR_LOCALE`, `WAKA_REAL_OAUTH_CONFIG`, `WAKA_REAL_STRIPE`, `WAKA_SANDBOX_REAL` | `1` enables the matching real-service tests, which need development credentials. See [Testing](../testing.md). |
+| `WAKA_BROWSER_REAL` | `1` runs the sandbox browser test in a local Docker container from Eve's image. Needs Docker and internet access, no credentials. |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
 | `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |

@@ -6,6 +6,7 @@ import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/plac
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatAudience } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
+import { browserEnabled } from "./browser";
 import { reminderChatOf } from "./identity";
 import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
 import { availableSkills } from "./skill-command";
@@ -110,5 +111,6 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
     files: { send: true, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
+    browser: browserEnabled(),
   };
 }

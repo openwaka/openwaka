@@ -55,11 +55,13 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
 | [`s3-blob-store.test.ts`](../packages/db/src/s3-blob-store.test.ts), [`object-store.test.ts`](../packages/db/src/object-store.test.ts) | `WAKA_REAL_S3=1` | A development bucket and its [storage credentials](deploy/env.md#storage). A local S3-compatible server works with `WAKA_S3_ENDPOINT` and `WAKA_S3_FORCE_PATH_STYLE=1`. | Blob and path-addressed object store behavior on a real bucket, under `waka-test/` keys that are deleted afterwards |
 | [`workspace.real.test.ts`](../apps/web/agent/lib/workspace.real.test.ts) | `WAKA_SANDBOX_REAL=1` | An isolated development bucket and OIDC role (`WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN`), Vercel Sandbox credentials | Eve's Vercel sandbox image installs s3fs and mounts the workspace spaces |
+| [`browser.real.test.ts`](../apps/web/agent/lib/browser.real.test.ts) | `WAKA_BROWSER_REAL=1` | Docker and internet access to pull Eve's sandbox image and download Chrome Headless Shell; no credentials | Runs the template's browser install in Eve's Docker image, then drives the browser tools against a local fixture shop: the proxy refusing private addresses, untrusted output, login detection and masked passwords, approval for delete, save and Enter, dialogs, popups, screenshots and close |
 
 ```bash
 WAKA_REAL_STRIPE=1 pnpm --filter @waka/web with-test-db tsx --test lib/billing/stripe.real.test.ts
 WAKA_REAL_S3=1 pnpm --filter @waka/db with-test-db tsx --test src/object-store.test.ts
 WAKA_REAL_CONNECTOR=1 node scripts/with-root-env.mjs pnpm --filter @waka/connector-client exec tsx --test src/real.test.ts
+WAKA_BROWSER_REAL=1 pnpm --filter @waka/web exec tsx --test agent/lib/browser.real.test.ts
 ```
 
 The catalog connection test spans three runs and needs the same database for all of them, so create a `waka_test_` database yourself, export it, and run the file three times:

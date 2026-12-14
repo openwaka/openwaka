@@ -832,6 +832,12 @@ export async function deleteOrganizationForAdmin(input: {
   code?: string;
   password?: string;
 }): Promise<DeletionResult<{ deletedOrgId: string; deletedOrgName: string }>> {
+  // Check the caller is an admin of this team before taking any lock (re-checked under the lock below).
+  const caller = await db.query.member
+    .findFirst({ where: { organizationId: input.orgId, userId: input.session.userId }, columns: { role: true } })
+    .then((row) => row ?? null);
+  if (!caller) return { ok: false, status: 404, error: "not_found" };
+  if (!isOrgAdminRole(caller.role)) return { ok: false, status: 403, error: "forbidden_role" };
   const locked = await withDeletionLocks([`waka:delete-org:${input.orgId}`, teamBillingLockKey(input.orgId)], async (): Promise<DeletionResult<{ deletedOrgId: string; deletedOrgName: string }>> => {
     const membership = await db.query.member
       .findFirst({

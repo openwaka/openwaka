@@ -473,6 +473,13 @@ describe("self-service account and team deletion", () => {
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(outDel.status, 404);
+    // Membership is checked before any lock: a request for someone else's team gets 404 even while that team's
+    // deletion lock is held, instead of queuing on (or taking) the lock.
+    const heldElsewhere = await withDeletionLock(`waka:delete-org:${orgId}`, async () => deleteOrg(
+      req(`http://localhost/api/orgs/${orgId}`, "outsider", "DELETE", { confirmName: "Acme Corp", code: "123456" }),
+      { params: Promise.resolve({ orgId }) },
+    ));
+    assert.equal(heldElsewhere.acquired && heldElsewhere.value.status, 404);
 
     // 5. Admin deletes org
     const codeRes = await sendCode(req("http://localhost/api/me/deletion-code", "admin", "POST", { scope: "org", orgId }));

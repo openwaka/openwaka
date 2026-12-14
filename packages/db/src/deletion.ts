@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import { webThreadId } from "./chat";
+import { poolSlots } from "./pool-slots";
 import { db as database, transaction, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
@@ -24,12 +25,21 @@ function isSlackPlaceholderEmail(email: string): boolean {
  * multi-org deletions never deadlock or partially delete before detecting contention.
  * Returns `{ acquired: false }` if any lock is currently held, releasing all previously acquired locks.
  */
+// Each deletion pins up to two pool connections (account deletion nests org locks) for its whole run, including
+// external cleanup. Two at a time per process leaves the rest of the shared pool to everyone else.
+const deletionSlots = poolSlots(2, 5_000);
+
 export async function withDeletionLocks<T>(
   lockKeys: readonly string[],
   work: () => Promise<T>,
 ): Promise<{ acquired: true; value: T } | { acquired: false }> {
   const sorted = [...new Set(lockKeys.filter((k) => k.length > 0))].sort();
   if (sorted.length === 0) return { acquired: true, value: await work() };
+  const held = await deletionSlots(() => lockAndRun(sorted, work));
+  return held ? held.value : { acquired: false };
+}
+
+async function lockAndRun<T>(sorted: string[], work: () => Promise<T>): Promise<{ acquired: true; value: T } | { acquired: false }> {
   const client = await database.$client.connect();
   const acquiredKeys: string[] = [];
   try {

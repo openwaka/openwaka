@@ -12,6 +12,7 @@ import { MemoryDocumentConflictError } from "eve/memory/file";
 
 import { observedBlobStore } from "../../lib/api/blob-runtime";
 import { captureEvents } from "../../lib/event-log-fixture";
+import organizationMemory from "../memory/organization";
 import { memoryGrant, memoryGrants } from "./memory-scope";
 import { conversationMemory, conversationNamespace } from "./memory-slot";
 import { memoryBackend } from "./memory-store";
@@ -130,6 +131,93 @@ test("a saved mutation tool cannot write after the member leaves, or when worksp
     delete process.env.WAKA_LOCAL_BLOB_DIR;
     assert.equal(await memoryGrant("personal", auth, signal, true), undefined);
     await assert.rejects(backend.write(input), /Set WAKA_LOCAL_BLOB_DIR or configure an S3 bucket/);
+  } finally {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("team memory keeps its pinned list and adds topics that recall lists by name and tools read, search and edit", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "waka-team-memory-"));
+  const userId = await makeTestUser();
+  const orgId = await makeTestOrg();
+  const memberId = "m-" + orgId + "-" + userId;
+  try {
+    await makeTestMember(orgId, userId);
+    t.mock.property(process, "env", { ...process.env, WAKA_LOCAL_BLOB_DIR: dir, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "" });
+    const principal = memberAuth("waka-web", { orgId, memberId, userId }, { webThreadId: webThreadId(memberId) });
+    const signal = new AbortController().signal;
+    const ctx = {
+      session: { id: "team-session", auth: { current: principal, initiator: principal } },
+      channel: { kind: "channel:web" as const, metadata: {} }, abortSignal: signal,
+      memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: [orgId] } },
+    };
+    const tools = await organizationMemory.provider.tools(ctx);
+    assert.ok(tools);
+    assert.deepEqual(Object.keys(tools).sort(), ["read_memory", "remove_memory", "save_memory", "search_memory"]);
+    const options = { abortSignal: signal } as ToolContext;
+    const save = async (text: string, topic?: string) => tools.save_memory.execute({ text, ...topic !== undefined && { topic } }, options);
+    const recall = async () => (await organizationMemory.provider.recall["turn.started"](
+      { ...ctx, messages: [], operationId: "recall", turn: { id: "turn", input: [], sequence: 0 } } as never))?.messages ?? [];
+
+    // Without a topic, saves keep going to the single document every turn recalls, as before.
+    await save("Our shared release name is Tern.");
+    assert.deepEqual((await recall()).map(message => message.id), ["file-memory-document"]);
+    await save("Escalation playbook A: " + "page the on-call lead. ".repeat(85));
+    const playbook = "Escalation playbook B: " + "open an incident channel. ".repeat(75);
+    await assert.rejects(save(playbook), /pinned list is full\. Save this under a topic/);
+    await save(playbook, "escalation");
+    await save("Pull requests need two approvals before merge.", "GitHub");
+    await save("我们每周四发布，周三下午冻结代码。", "release process");
+    await save("Release notes go to the changelog page.", "release-process");
+    // Topics are separate documents with their own versions; saves to one topic still all land.
+    await Promise.all([
+      save("Linear tickets need an owner.", "linear"),
+      save("Linear cycles last two weeks.", "linear"),
+      save("Customer Acme renews in March.", "customer-acme"),
+    ]);
+
+    const [pinned, topics, ...rest] = await recall();
+    assert.equal(rest.length, 0);
+    assert.match(pinned!.content, /Our shared release name is Tern\./);
+    assert.equal(topics!.id, "team-memory-topics");
+    assert.deepEqual(topics!.content.split("\n").filter(line => line.startsWith("- ")), [
+      "- customer-acme (1 entry)", "- escalation (1 entry)", "- github (1 entry)", "- linear (2 entries)", "- release-process (2 entries)",
+    ]);
+    for (const text of ["two approvals", "周四", "renews", "incident channel"]) assert.doesNotMatch(topics!.content, new RegExp(text));
+
+    assert.deepEqual(await tools.read_memory.execute({ topic: "GitHub" }, options),
+      { topic: "github", entries: [{ index: 0, text: "Pull requests need two approvals before merge." }], untrusted: true });
+    assert.deepEqual(await tools.search_memory.execute({ query: "发布流程" }, options),
+      { matches: [{ topic: "release-process", index: 0, text: "我们每周四发布，周三下午冻结代码。" }], untrusted: true });
+    assert.deepEqual((await tools.search_memory.execute({ query: "release name" }, options)).matches[0],
+      { pinned: true, index: 0, text: "Our shared release name is Tern." });
+
+    await tools.remove_memory.execute({ index: 0, topic: "github" }, options);
+    assert.deepEqual(await tools.read_memory.execute({ topic: "github" }, options),
+      { topic: "github", entries: [], topics: ["customer-acme", "escalation", "linear", "release-process"] });
+    assert.doesNotMatch((await recall())[1]!.content, /github/);
+
+    // A new topic past the limit is refused; existing topics still take entries.
+    for (let i = 4; i < 50; i++) await save(`Fixture fact ${i}.`, `fixture-${i}`);
+    await assert.rejects(save("One topic too many.", "overflow"), /already has 50 topics/);
+    await save("Linear has a triage rotation.", "linear");
+
+    // Emptied topics keep their documents, which count toward a cap below the listing limit but can be reused.
+    await tools.remove_memory.execute({ index: 0, topic: "fixture-49" }, options);
+    for (let i = 0; i < 149; i++) {
+      await memoryBackend(undefined, undefined, "organization", `emptied-${i}`).write({
+        key: ctx.memory.scope.key, expectedVersion: null, content: "<!-- eve-memory-file-v1 lastAllocatedIndex=0 -->\n", signal,
+      });
+    }
+    await assert.rejects(save("A brand-new topic.", "brand-new"), /cannot create another topic/);
+    await save("Reused topic fact.", "emptied-148");
+    assert.match((await recall())[1]!.content, /- emptied-148 \(1 entry\)/);
+
+    await db.delete(tables.member).where(eq(tables.member.id, memberId));
+    await assert.rejects(save("Saved after leaving.", "linear"), /permission.*expired/);
+    await assert.rejects(tools.remove_memory.execute({ index: 0, topic: "linear" }, options), /permission.*expired/);
   } finally {
     await dropTestOrgs([orgId]);
     await dropTestUsers([userId]);

@@ -184,7 +184,7 @@ Users can delete their own account from `/account`, and team admins can permanen
 
 ### What is purged and external boundaries
 
-Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears Slack thread cache, deletes `{orgId}/` workspace/Doc files and all 4-layer Eve memory objects (`_eve-memory/v1/`) for that org, deletes `chat_state_*` rows (including any low-balance `credit-turn-hold` lock), cascades all org-scoped DB tables (enqueuing OOMOL connections into `connector_revocation` via the database delete trigger and draining best-effort), and removes org-exclusive `@slack.invalid` placeholder users. Deleting an account additionally clears `verification` rows for that email/user and matching `whatsapp_login` rows. If the deleted account previously received starter credits, OpenWaka retains keyed HMAC-SHA256 digests of its verified email and OAuth provider identities in `starter_credit_claim` solely to detect repeat starter-credit claims (no plaintext email or third-party account ID is stored in that table).
+Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears Slack thread cache, deletes `{orgId}/` workspace/Doc files and all 4-layer Eve memory objects (`_eve-memory/v1/`) for that org, including the organization memory's topic documents, deletes `chat_state_*` rows (including any low-balance `credit-turn-hold` lock), cascades all org-scoped DB tables (enqueuing OOMOL connections into `connector_revocation` via the database delete trigger and draining best-effort), and removes org-exclusive `@slack.invalid` placeholder users. Deleting an account additionally clears `verification` rows for that email/user and matching `whatsapp_login` rows. If the deleted account previously received starter credits, OpenWaka retains keyed HMAC-SHA256 digests of its verified email and OAuth provider identities in `starter_credit_claim` solely to detect repeat starter-credit claims (no plaintext email or third-party account ID is stored in that table).
 
 Messages already delivered to external Slack, WhatsApp, or Telegram servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, Langfuse, OTLP) cannot be deleted retroactively by OpenWaka.
 
@@ -194,7 +194,7 @@ When a self-hosted user cannot sign in and submits a manual erasure ticket, an o
 
 1. Verify no active external billing/Slack integration remains (disconnect Slack or revoke the bot token if needed).
 2. Remove workspace objects from your S3 bucket or `WAKA_LOCAL_BLOB_DIR`:
-   - For a team: delete prefix `{orgId}/` and its `_eve-memory/v1/` entries (or run `deletePrefixObjects` + `collectOrgMemoryKeys` from `@waka/db`).
+   - For a team: delete prefix `{orgId}/` and its `_eve-memory/v1/` entries (or run `deletePrefixObjects` + `collectOrgMemoryKeys` from `@waka/db`), plus the topic prefix from `eveMemoryTopicPrefix("organization", [orgId])`.
    - For a single user in a kept team: delete prefix `{orgId}/member/{userId}/` and their personal `_eve-memory/v1/` key.
 3. Run the corresponding cleanup in PostgreSQL (or invoke `deleteOrganizationDatabaseRecords` / `deleteUserDatabaseRecords` from `@waka/db`):
    ```sql

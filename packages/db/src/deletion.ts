@@ -200,6 +200,15 @@ export function eveMemoryObjectKey(
   return `${eveMemoryPartitionPrefix(env)}${Buffer.from(scopeKey).toString("base64url")}.md`;
 }
 
+/** Prefix of the topic documents `memory-store.ts` keeps beside one slot document: its path without `.md`, then `/`. */
+export function eveMemoryTopicPrefix(
+  slot: EveMemorySlot,
+  scope: readonly string[],
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  return `${eveMemoryObjectKey(slot, scope, env).slice(0, -".md".length)}/`;
+}
+
 type MemoryKeyResolver = (slot: EveMemorySlot, scope: readonly string[]) => string;
 
 function defaultResolver(env: NodeJS.ProcessEnv = process.env): MemoryKeyResolver {

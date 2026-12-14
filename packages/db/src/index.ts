@@ -192,6 +192,7 @@ export {
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  eveMemoryTopicPrefix,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   withDeletionLock,

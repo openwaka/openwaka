@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, it } from "node:test";
-import { db, eveMemoryObjectKey, tables, webThreadId, withDeletionLock } from "@waka/db";
+import { db, eveMemoryObjectKey, eveMemoryTopicPrefix, tables, webThreadId, withDeletionLock } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka/db/testing";
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
@@ -249,6 +249,8 @@ describe("self-service account and team deletion", () => {
     const orgMem = eveMemoryObjectKey("organization", [orgId]);
     await objects.put(personalMem, Buffer.from("my pref"), { contentType: "text/markdown" });
     await objects.put(orgMem, Buffer.from("team pref"), { contentType: "text/markdown" });
+    const orgTopicMem = `${eveMemoryTopicPrefix("organization", [orgId])}${Buffer.from("github").toString("base64url")}.md`;
+    await objects.put(orgTopicMem, Buffer.from("team topic"), { contentType: "text/markdown" });
 
     const disconnected: string[] = [];
     const sentEmails: Array<{ text: string }> = [];
@@ -300,6 +302,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(keptRem?.createdByUserId, null);
     assert.ok(await objects.head(`${orgId}/team/workspace/shared.md`));
     assert.ok(await objects.head(orgMem));
+    assert.ok(await objects.head(orgTopicMem));
   });
 
   it("3. blocks sole admin with 409 when another real member exists, and unblocks after promoting them", async () => {
@@ -437,6 +440,9 @@ describe("self-service account and team deletion", () => {
     await objects.put(`${orgId}/team/workspace/a.txt`, Buffer.from("a"), { contentType: "text/plain" });
     const chanMem = eveMemoryObjectKey("channel", [orgId, "slack", "T_ACME_1", "C123"]);
     await objects.put(chanMem, Buffer.from("channel mem"), { contentType: "text/markdown" });
+    const topicMem = `${eveMemoryTopicPrefix("organization", [orgId])}${Buffer.from("github").toString("base64url")}.md`;
+    const otherTopicMem = `${eveMemoryTopicPrefix("organization", [`org_${randomUUID()}`])}${Buffer.from("github").toString("base64url")}.md`;
+    for (const key of [topicMem, otherTopicMem]) await objects.put(key, Buffer.from("topic mem"), { contentType: "text/markdown" });
 
     const uninstalled: string[] = [];
     const revoked: string[] = [];
@@ -489,6 +495,8 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgId)), 0);
     assert.equal(await objects.head(`${orgId}/team/workspace/a.txt`), null);
     assert.equal(await objects.head(chanMem), null);
+    assert.equal(await objects.head(topicMem), null);
+    assert.ok(await objects.head(otherTopicMem));
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
       WHERE (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})

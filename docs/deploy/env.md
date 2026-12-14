@@ -209,6 +209,6 @@ None of these belong on a deployment.
 
 ### Conversation memory
 
-Conversation memory is available automatically to existing and newly created organizations using the configured workspace store. Each turn derives the organization ID from the authenticated session and verifies membership before accessing memory. On Vercel, memory uses the existing workspace S3 bucket and IAM role. The server must be able to read and conditionally write `_eve-memory/v1/*`. Keep this prefix outside sandbox session policies. For local development the existing `WAKA_LOCAL_BLOB_DIR` is also supported.
+Conversation memory is available automatically to existing and newly created organizations using the configured workspace store. Each turn derives the organization ID from the authenticated session and verifies membership before accessing memory. On Vercel, memory uses the existing workspace S3 bucket and IAM role. The server must be able to list, read and conditionally write `_eve-memory/v1/*`; organization memory lists its topic documents there. Keep this prefix outside sandbox session policies. For local development the existing `WAKA_LOCAL_BLOB_DIR` is also supported.
 
 For Slack, apply the [bot manifest](slack-app-manifest.yaml) and reinstall the app to grant `channels:read`, `groups:read`, `im:read` and `mpim:read`. These scopes identify the actual conversation audience. If Slack cannot establish it, organization and personal memories are unavailable.

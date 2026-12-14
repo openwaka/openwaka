@@ -21,6 +21,7 @@ import { after, before, test } from "node:test";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
 import scheduledHook from "../hooks/scheduled";
+import organizationMemory from "../memory/organization";
 import taskMemory from "../memory/task";
 import { reminderTools } from "../tools/reminders";
 import { memoryGrant } from "./memory-scope";
@@ -250,8 +251,16 @@ test("task memory belongs to one task-mode run's task, audience and destination;
   assert.deepEqual(await memoryGrant("organization", run.current, signal()), { scope: [orgId], writable: false });
   assert.equal(await memoryGrant("channel", run.current, signal()), undefined);
 
-  // The run's own save tool writes task memory, also while the task is paused, and stops once it is cancelled.
+  // The run can search and read team memory topics but gets no tool that changes team memory.
   const abortSignal = signal();
+  const teamTools = await organizationMemory.provider.tools({
+    session: { id: "task-session", auth: { current: run.sent.auth, initiator: run.sent.auth } },
+    channel: { kind: "channel:web", metadata: {} }, abortSignal,
+    memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: [orgId] } },
+  } as never);
+  assert.deepEqual(Object.keys(teamTools ?? {}).sort(), ["read_memory", "search_memory"]);
+
+  // The run's own save tool writes task memory, also while the task is paused, and stops once it is cancelled.
   const tools = await taskMemory.provider.tools!({
     session: { id: "task-session", auth: { current: run.sent.auth, initiator: run.sent.auth } },
     channel: { kind: "channel:web", metadata: {} }, abortSignal,

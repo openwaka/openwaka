@@ -15,6 +15,7 @@ const otherTeamFact = "The second organization uses the name Larch.";
 const privateFact = "The private room uses project Elm.";
 const groupFact = "The group DM uses project Juniper.";
 const channelFact = "The public room uses project Hazel.";
+const topicFact = "Pull requests need two approvals before merging.";
 
 test("memory follows a bound member across four chat channels and only reaches the right audiences", async t => {
   const owner = await t.user("Memory owner");
@@ -31,9 +32,13 @@ test("memory follows a bound member across four chat channels and only reaches t
   let roomSaveLookups;
   let sendersBeforeRoomSave;
   let roomSaveSenderLookups;
-  const writes = new Map([
+  let teamTopics = false;
+  // Each case makes one tool call; a third element replaces the `"success":true` its result must contain.
+  const calls = new Map([
     ["personal", ["personal__save_memory", { text: personal }]],
     ["team", ["organization__save_memory", { text: teamFact }]],
+    ["topic", ["organization__save_memory", { text: topicFact, topic: "GitHub" }]],
+    ["lookup", ["organization__search_memory", { query: "github approvals" }, topicFact]],
     ["otherTeam", ["organization__save_memory", { text: otherTeamFact }]],
     ["room", ["channel__save_memory", { text: channelFact }]],
     ["private", ["channel__save_memory", { text: privateFact }]],
@@ -59,9 +64,9 @@ test("memory follows a bound member across four chat channels and only reaches t
           sendersBeforeRoomSave = senderLookups;
         }
       }
-      const write = writes.get(tag);
+      const write = calls.get(tag);
       if (write && input.prompt.some(m => m.role === "tool" && m.content.some(part =>
-        part.toolCallId === "save-" + tag && part.toolName === write[0] && part.type === "tool-result" && JSON.stringify(part.output).includes('"success":true')))) {
+        part.toolCallId === "save-" + tag && part.toolName === write[0] && part.type === "tool-result" && JSON.stringify(part.output).includes(write[2] ?? '"success":true')))) {
         if (tag === "room") {
           roomSaveLookups = roomLookups - lookupsBeforeRoomSave;
           roomSaveSenderLookups = senderLookups - sendersBeforeRoomSave;
@@ -142,20 +147,30 @@ test("memory follows a bound member across four chat channels and only reaches t
       const timestamp = String(Math.floor(Date.now() / 1000));
       await post("slack", body, { "x-slack-request-timestamp": timestamp, "x-slack-signature": "v0=" + createHmac("sha256", api.env.SLACK_SIGNING_SECRET).update("v0:" + timestamp + ":" + body).digest("hex") }, tag, replyText);
     }
-    function check(tag, slots, notes) {
+    // A slot suffixed with ":read" is recalled without save and remove tools.
+    function check(tag, slots, notes, topics = teamTopics) {
       const input = first.get(tag);
       t.assert.ok(input, tag);
       const actual = input.tools.map(t => t.name).filter(n => n?.endsWith("_memory")).sort();
-      t.assert.deepEqual(actual, slots.flatMap(s => [s + "__remove_memory", s + "__save_memory"]).sort(), tag);
+      const team = slots.some(s => s.startsWith("organization"));
+      const expected = slots.flatMap(s => s.endsWith(":read") ? [] : [s + "__remove_memory", s + "__save_memory"]);
+      if (team) expected.push("organization__read_memory", "organization__search_memory");
+      t.assert.deepEqual(actual, expected.sort(), tag);
       const recall = input.prompt.filter(m => JSON.stringify(m.content).includes("# Persistent memories for "));
       t.assert.ok(recall.every(m => m.role === "user"), tag);
       for (const note of [personal, revised, teamFact, otherTeamFact, channelFact, privateFact, groupFact]) t.assert.equal(JSON.stringify(recall).includes(note), notes.includes(note), tag + ": " + note);
+      const index = input.prompt.filter(m => JSON.stringify(m.content).includes("# Memory topics for organization"));
+      t.assert.deepEqual(index.map(m => [m.role, JSON.stringify(m.content).includes("- github (1 entry)")]), team && topics ? [["user", true]] : [], tag + ": topic index");
+      t.assert.equal(JSON.stringify(input.prompt.filter(m => m.role === "user")).includes(topicFact), false, tag + ": topic entries stay out of recall");
     }
     const direct = ["organization", "personal"];
     await chat("personal");
     check("personal", direct, []);
     await chat("team");
     check("team", direct, [personal]);
+    await chat("topic");
+    check("topic", direct, [personal, teamFact]);
+    teamTopics = true;
     // Create a second organization while the same agent process is already serving the first.
     const otherOwner = await t.user("Second memory owner");
     await t.team(otherOwner, "New memory organization");
@@ -163,9 +178,9 @@ test("memory follows a bound member across four chat channels and only reaches t
     await otherPage.goto(web.url + "/chat");
     await otherPage.locator(".is-assistant").filter({ hasText: "Received welcome" }).waitFor({ timeout: 90000 });
     await chat("otherTeam", otherPage);
-    check("otherTeam", direct, []);
+    check("otherTeam", direct, [], false);
     await chat("otherRecall", otherPage);
-    check("otherRecall", direct, [otherTeamFact]);
+    check("otherRecall", direct, [otherTeamFact], false);
     await slack("DOWNER", "UOWNER", "dm");
     check("dm", direct, [personal, teamFact]);
     const tgBody = JSON.stringify({ update_id: 11, message: { message_id: 11, date: 1780000000, chat: { id: sender, type: "private" }, from: { id: sender, is_bot: false, first_name: "A" }, text: "memory-case-telegram" } });
@@ -182,10 +197,11 @@ test("memory follows a bound member across four chat channels and only reaches t
       ["DPEER", "UPEER", "peer", direct, [teamFact]],
       ["CPUBLIC", "UUNBOUND", "room", ["channel", "organization"], [teamFact]],
       ["CPUBLIC", "UPEER", "public", ["channel", "organization"], [teamFact, channelFact]],
-      ["CPRIVATE", "UPEER", "private", ["channel"], [teamFact]],
-      ["GMPIM", "UPEER", "group", ["channel"], [teamFact]],
-      ["CPRIVATE", "UOWNER", "privateAgain", ["channel"], [teamFact, privateFact]],
-      ["GMPIM", "UOWNER", "groupAgain", ["channel"], [teamFact, groupFact]],
+      ["CPRIVATE", "UPEER", "private", ["channel", "organization:read"], [teamFact]],
+      ["GMPIM", "UPEER", "group", ["channel", "organization:read"], [teamFact]],
+      ["CPRIVATE", "UOWNER", "privateAgain", ["channel", "organization:read"], [teamFact, privateFact]],
+      ["GMPIM", "UOWNER", "groupAgain", ["channel", "organization:read"], [teamFact, groupFact]],
+      ["CPRIVATE", "UPEER", "lookup", ["channel", "organization:read"], [teamFact, privateFact]],
       ["CEXTERNAL", "UPEER", "external", ["channel"], []],
       ["CMIXED", "UPEER", "guestListener", ["channel"], []],
       ["CERROR", "UPEER", "error", ["channel"], []],
@@ -218,7 +234,7 @@ test("memory follows a bound member across four chat channels and only reaches t
     for (const count of [roomSaveLookups, roomSaveSenderLookups]) {
       t.assert.ok(count >= 1 && count <= 2, `Slack lookups between the model call and save receipt: ${count}`);
     }
-    t.assert.deepEqual([...acknowledged].sort(), [...writes.keys()].sort());
+    t.assert.deepEqual([...acknowledged].sort(), [...calls.keys()].sort());
   } finally {
     await web?.stop();
     await api.close();

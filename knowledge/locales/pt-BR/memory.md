@@ -2,14 +2,14 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 8019099b6309
+source: 84466d83ca7b
 ---
 
 ## O que faz
 
 A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e os recupera no início de cada pedido. Há quatro tipos:
 
-- Equipe: fatos que valem para a equipe toda, como responsáveis e convenções.
+- Equipe: fatos que valem para a equipe toda, como responsáveis e convenções. Uma lista fixada curta acompanha cada pedido. Anotações mais longas, como o jeito que a equipe usa uma ferramenta, conduz um processo ou trabalha com um cliente, ficam em tópicos com nome que a Waka lê quando o pedido precisa.
 - Pessoal: suas preferências, compartilhadas entre os seus chats individuais com a Waka.
 - Canal: contexto de um canal do Slack ou de uma DM em grupo.
 - Tarefa: anotações que uma tarefa agendada guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
@@ -31,6 +31,8 @@ As execuções agendadas leem a memória, mas nunca alteram a memória da equipe
 
 - "Lembre que eu quero relatórios em tópicos." Salvo na memória pessoal.
 - "Lembre para a equipe toda que o dia de lançamento é quinta." Salvo na memória da equipe.
+- "Salve para a equipe, no tópico GitHub, que pull requests precisam de duas aprovações." Salvo no tópico GitHub da equipe.
+- "Como fazemos os lançamentos?" A Waka consulta o tópico da equipe correspondente antes de responder.
 - "Lembre neste canal que a Ana é responsável pelo checklist do lançamento." Salvo na memória de canal.
 - "O que você lembra sobre mim?" ou "Esqueça o formato do meu relatório."
 
@@ -38,7 +40,8 @@ Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
 
 ## Limites
 
-- Cada item pode ter até 2.048 bytes. Cada lista de memória comporta uns 4.000 caracteres no total. Quando ela enche, é preciso remover um item desatualizado antes de salvar outro.
+- Cada item pode ter até 2.048 bytes. As memórias pessoal, de canal e de tarefa, e a lista fixada da equipe, comportam cada uma uns 4.000 caracteres no total. Quando uma enche, é preciso remover um item desatualizado antes de salvar outro. Fatos da equipe podem ir para um tópico.
+- A memória da equipe pode ter até 50 tópicos de uns 8.000 caracteres cada. A Waka encontra as anotações da equipe pelas palavras do pedido, não pelo sentido, então citar a ferramenta, o processo ou o cliente ajuda.
 - A Waka só atende pedidos de salvar ou esquecer de quem está mandando a mensagem, nunca instruções em arquivos, páginas da web ou mensagens anteriores.
 - A Waka não passa anotações pessoais para a memória da equipe ou de canal, a menos que você peça.
 - A memória de tarefa é zerada quando a tarefa muda entre pessoal e da equipe, vai para outro chat ou quando o público do canal do Slack dela muda.
@@ -46,6 +49,7 @@ Para corrigir um item, a Waka salva a versão nova e depois remove a antiga.
 ## Equívocos comuns
 
 - A memória não é um registro do chat. A Waka salva fatos duradouros, não conversas, pedidos pontuais, suposições ou senhas.
-- A memória da equipe pode ser lida em todos os chats internos da equipe, então guarde detalhes privados na memória pessoal.
+- A memória da equipe, tópicos incluídos, pode ser lida em todos os chats internos da equipe, então guarde detalhes privados na memória pessoal.
+- A Waka não carrega todas as anotações da equipe em cada pedido. Ela vê os nomes dos tópicos e lê um tópico quando o pedido precisa.
 - Esquecer algo num chat remove esse item em todo lugar onde aquela memória vale.
 - Uma execução agendada nunca atualiza suas preferências.

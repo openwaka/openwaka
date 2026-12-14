@@ -11,41 +11,7 @@ OpenWaka is one Next.js application that hosts both the team console and the age
 | Connector client | [`packages/connector-client`](../packages/connector-client) | Client for the OOMOL connector service and the transport for custom MCP servers. See [integrations.md](integrations.md). |
 | Durable runtime | Eve on Vercel Workflow | Eve runs turns as durable workflow sessions and runs the scheduled-task poller as an Eve schedule. |
 
-```mermaid
-flowchart LR
-  subgraph Channels
-    W[Web chat]
-    WA[WhatsApp]
-    TG[Telegram]
-    SL[Slack]
-  end
-  subgraph Eve["Eve service (/eve/v1/*)"]
-    CH[Channel handlers<br/>agent/channels/*]
-    ID[Resolve sender to member<br/>agent/lib/*-auth, *-member]
-    T[Agent turn<br/>model + instructions + skills]
-    SCH[Schedule: due reminders]
-  end
-  subgraph Tools
-    FT[bash / file tools<br/>sandbox]
-    AI[AIsa tools]
-    CN[Connector tools]
-    MCP[Team MCP servers]
-    RM[Scheduled-task tools]
-    DOC[Doc publishing]
-  end
-  DB[(Postgres<br/>Drizzle + chat_state_*)]
-  S3[(Object storage<br/>team/member files, Docs)]
-  W & WA & TG & SL --> CH --> ID --> T
-  SCH --> T
-  T --> FT & AI & CN & MCP & RM & DOC
-  DOC --> DB & S3
-  FT <--> S3
-  RM --> DB
-  ID --> DB
-  CN --> DB
-  T -. credits .-> DB
-  CH -- reply --> W & WA & TG & SL
-```
+[![OpenWaka system architecture showing how the Next.js console and four chat channels connect to Eve, AI Gateway, external tools, PostgreSQL, S3 and Vercel Sandbox](images/openwaka-runtime.png)](images/openwaka-runtime.png)
 
 The console and the agent share code and data: the console reads and writes the same Postgres rows and object keys the agent uses (skills, scheduled tasks, connections, MCP servers, billing).
 

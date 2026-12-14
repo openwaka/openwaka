@@ -189,9 +189,15 @@ export async function beginMcpAuthorization(input: {
   };
 }
 
-function sameIssuer(a: string, b: string) {
+/**
+ * Issuer identifiers compare as exact strings (RFC 8414 section 3.3, RFC 9207 section 2.4). The one allowance is the
+ * expected value the MCP SDK builds itself when a server has no protected resource metadata: `new URL("/", server)`
+ * always ends in "/", while the server's issuer for its bare origin usually does not.
+ */
+function sameIssuer(actual: string, expected: string) {
+  if (actual === expected) return true;
   try {
-    return new URL(a).href.replace(/\/$/, "") === new URL(b).href.replace(/\/$/, "");
+    return actual + "/" === expected && new URL(expected).pathname === "/" && !new URL(expected).search;
   } catch {
     return false;
   }
@@ -236,8 +242,10 @@ export async function finishMcpAuthorization(input: {
   const pending = input.current.pending;
   if (!pending) throw new McpOAuthError("not_started", "No authorization is in progress for this MCP server.");
   const options = input.options ?? {};
-  const expectedIssuer = pending.metadata?.issuer ?? pending.authorizationServer;
-  if (input.iss ? !sameIssuer(input.iss, expectedIssuer) : (pending.metadata as { authorization_response_iss_parameter_supported?: unknown } | undefined)?.authorization_response_iss_parameter_supported === true) {
+  // Compare with the issuer the metadata named, exactly; without metadata, with the discovered server.
+  const iss = input.iss ?? null;
+  const issuerMismatch = iss !== null && (pending.metadata ? iss !== pending.metadata.issuer : !sameIssuer(iss, pending.authorizationServer));
+  if (iss !== null ? issuerMismatch : (pending.metadata as { authorization_response_iss_parameter_supported?: unknown } | undefined)?.authorization_response_iss_parameter_supported === true) {
     throw new McpOAuthError("token_failed", "The authorization response came from a different authorization server.");
   }
   let tokens: OAuthTokens;

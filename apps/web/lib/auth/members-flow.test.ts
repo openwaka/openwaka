@@ -1,4 +1,4 @@
-import { createSlackSenderResolver, scheduledSlackMember } from "../../agent/lib/slack-member";
+import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
 import { db, requireRow, tables, whereSql } from "@waka/db";
 
@@ -231,6 +231,8 @@ describe("organization members through Better Auth", () => {
     profiles.USENDER = person.email;
     const again = await auth.api.createInvitation({ body: { organizationId, email: person.email, role: "member" }, headers: admin.headers });
     await auth.api.acceptInvitation({ body: { invitationId: again.id }, headers: person.headers });
+    // A stale removal that finishes its Slack lookup after the rejoin committed does not block them again.
+    await setSlackAccountBlock(organizationId, person.email, true);
     profiles.USENDER = "someone-else@example.test";
     const back = await resolve("USENDER", team, true, "fresh");
     assert.ok(back && "member" in back);

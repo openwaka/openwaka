@@ -1,4 +1,4 @@
-import { db, hasDatabaseError, requireRow, tables } from "@waka/db";
+import { db, hasDatabaseError, requireRow, tables, transaction } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { callSlackApi } from "eve/channels/slack";
@@ -119,12 +119,19 @@ export async function setSlackAccountBlock(organizationId: string, email: string
     if (!response.ok || typeof slackUserId !== "string") continue;
     const placeholder = placeholderEmail(slackTeamId, slackUserId);
     const block = tables.slackAutoJoinBlock;
-    if (blocked) {
-      await db.insert(block).values({ organizationId, email: placeholder })
-        .onConflictDoUpdate({ target: [block.organizationId, block.email], set: { revokedAt: sql`now()` } });
-    } else {
-      await db.delete(block).where(and(eq(block.organizationId, organizationId), eq(block.email, placeholder)));
-    }
+    await transaction(async (tx) => {
+      // Serialize with other updates for this account, then act on the membership as it is now: a rejoin or a
+      // removal that committed while Slack was answering decides, not the one that started this call.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"slack-account-block:" + organizationId + ":" + email}, 0))`);
+      const [user] = await tx.select({ id: tables.user.id }).from(tables.user).where(sql`lower(${tables.user.email}) = ${email}`).limit(1);
+      const member = user && await tx.query.member.findFirst({ where: { organizationId, userId: user.id }, columns: { id: true } });
+      if (blocked && !member) {
+        await tx.insert(block).values({ organizationId, email: placeholder })
+          .onConflictDoUpdate({ target: [block.organizationId, block.email], set: { revokedAt: sql`now()` } });
+      } else if (!blocked && member) {
+        await tx.delete(block).where(and(eq(block.organizationId, organizationId), eq(block.email, placeholder)));
+      }
+    });
   }
 }
 

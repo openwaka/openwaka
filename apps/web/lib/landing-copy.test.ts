@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, type LandingCopy } from "@/components/landing/copy";
+import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
 import { DOCS_LOCALES, SECURITY_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
@@ -16,6 +17,7 @@ const byLocale = <T,>(pick: (messages: typeof en) => unknown) =>
   Object.fromEntries(LOCALES.map((locale) => [locale, pick(MESSAGES[locale])])) as Record<Locale, T>;
 const LANDING_COPY = byLocale<LandingCopy>((messages) => messages.Landing);
 const PRODUCT_COPY = byLocale<ProductMessages>((messages) => messages.Product);
+const PRICING_COPY = byLocale<PricingCopy>((messages) => messages.Pricing);
 
 /**
  * Fields that drive layout or behavior rather than read as text: they stay the same in every language. Approval buttons
@@ -247,6 +249,29 @@ describe("header Resources menu", () => {
       assert.deepEqual(resources.sections.map((section) => section.label), [LANDING_COPY[locale].nav.channels, LANDING_COPY[locale].nav.integrations, LANDING_COPY[locale].nav.faq]);
       assert.equal(resources.support.href, "/support");
       for (const item of [resources.docs, ...resources.sections, resources.support]) assert.ok(item.label.length > 0 && item.blurb.length > 0, `${locale} ${item.label}`);
+    }
+  });
+});
+
+describe("Pricing page copy", () => {
+  it("matches the English shape, is non-empty, and respects WhatsApp facts in every language", () => {
+    assert.deepEqual(
+      TEAM_TIERS.map((tier) => [tier.id, tier.priceUsd, tier.credits]),
+      [["20k", 25, 20_000], ["40k", 50, 40_000], ["80k", 100, 80_000], ["200k", 250, 200_000], ["400k", 500, 400_000]],
+    );
+    assert.equal(DEFAULT_TEAM_TIER_ID, "40k");
+    assert.equal(TOP_UP_PACKS.length, 5);
+    assert.deepEqual([...AUTO_TOP_UP_PACK_IDS], ["20k", "40k", "80k", "200k"]);
+
+    for (const locale of LOCALES) {
+      const copy = PRICING_COPY[locale];
+      assert.deepEqual(shape(copy), shape(PRICING_COPY.en), `${locale} pricing copy`);
+      assert.equal(copy.faq.items.length, 6, `${locale} pricing FAQ count`);
+      assert.notEqual(LANDING_COPY[locale].nav.pricing.trim(), "", `${locale} nav pricing label`);
+      for (const [path, text] of strings(copy)) {
+        assert.notEqual(text.trim(), "", `${locale}.Pricing.${path} is empty`);
+        assertWhatsappFacts(text, `${locale}.Pricing.${path}`);
+      }
     }
   });
 });

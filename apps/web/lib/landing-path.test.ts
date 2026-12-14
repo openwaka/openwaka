@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 
 describe("legacyLandingPath", () => {
   it("sends each old language address to its public address", () => {
@@ -29,6 +29,7 @@ describe("Product and Solutions pages", () => {
     assert.equal(PRODUCT_OVERVIEW, "/product");
     assert.deepEqual(SOLUTION_PAGES.map(solutionHref), ["/solutions/agencies", "/solutions/ecommerce", "/solutions/small-business"]);
     assert.equal(PLAYBOOKS_PATH, "/playbooks");
+    assert.equal(PRICING_PATH, "/pricing");
   });
 
   it("accept only the pages they are written for", () => {

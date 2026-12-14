@@ -31,6 +31,9 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/pt-br/solutions/agencies?utm_source=meta"), "/pt-br/solutions/agencies");
   assert.equal(analyticsPath("/product/competitor-ads"), "/other");
   assert.equal(analyticsPath("/product"), "/product");
+  assert.equal(analyticsPath("/pricing"), "/pricing");
+  assert.equal(analyticsPath("/zh/pricing"), "/zh/pricing");
+  assert.equal(analyticsPath("/pt-br/pricing?utm_source=x"), "/pt-br/pricing");
   assert.equal(analyticsPath("/zh/solutions/agencies"), "/zh/solutions/agencies");
   assert.equal(analyticsPath("/product/private-token"), "/other");
   assert.equal(analyticsPath("/zh/integrations/private-token"), "/other");

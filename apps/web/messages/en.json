@@ -17,6 +17,7 @@
       "what": "What it does",
       "channels": "Chat apps",
       "integrations": "Integrations",
+      "pricing": "Pricing",
       "faq": "FAQ",
       "menu": "Menu"
     },
@@ -1153,6 +1154,155 @@
       }
     }
   },
+  "Pricing": {
+    "hero": {
+      "title": "Pay for team credits, not seats.",
+      "body": "Start free with 20,000 non-expiring credits, scale with a shared monthly Team plan, or self-host the open-source stack."
+    },
+    "plans": {
+      "sectionLabel": "Plans",
+      "free": {
+        "name": "Free",
+        "subtitle": "Starter hosted cloud for your first team.",
+        "price": "$0",
+        "cadence": "20,000 free credits ($25 value)",
+        "ctaStart": "Start free",
+        "ctaSignedIn": "Open console",
+        "features": [
+          "20,000 free credits ($25 value) on sign-up, never expire",
+          "No credit card required",
+          "Unlimited team members",
+          "Web chat, Slack, Telegram, and WhatsApp (WhatsApp AI chat works for Brazil, EU/EEA, and Türkiye numbers)",
+          "Built-in skills, integrations catalog, custom MCP servers, scheduled tasks, and shared Docs"
+        ]
+      },
+      "team": {
+        "name": "Team",
+        "subtitle": "Hosted cloud with shared monthly credits.",
+        "perMonth": "/mo",
+        "creditsPerMonth": "{credits} credits / month",
+        "creditsShort": "{credits} credits",
+        "tierLabel": "Choose monthly Team plan tier",
+        "ctaStart": "Start Team · {price}/mo",
+        "ctaSignedIn": "Open Billing · {price}/mo",
+        "features": [
+          "Shared across unlimited team members: pay for team credits, not per seat",
+          "Unused monthly plan credits roll over for 1 month",
+          "Switch tiers or cancel anytime via Stripe Checkout and Customer Portal",
+          "Billed in USD by card, or BRL with Pix and card in Brazil",
+          "Optional one-time top-up packs (never expire) and auto top-up with a monthly spend cap"
+        ]
+      },
+      "selfHosted": {
+        "name": "Self-Hosted",
+        "subtitle": "Open source on your own infrastructure.",
+        "price": "$0",
+        "cadence": "platform fee · OpenWaka License",
+        "cta": "View on GitHub",
+        "features": [
+          "OpenWaka License source code on GitHub",
+          "Deploy on your own Vercel, Postgres, and S3 with full data ownership",
+          "Bring your own LLM and tool API keys",
+          "Unlimited teams, members, and custom skills"
+        ]
+      }
+    },
+    "topUps": {
+      "title": "Top-up packs and auto top-up",
+      "body": "Add one-time credits whenever demand spikes on an active Team plan, or turn on auto top-up with a monthly spend cap so scheduled workflows keep running.",
+      "ctaStart": "Manage in Billing",
+      "ctaSignedIn": "Open Billing",
+      "packs": {
+        "title": "One-time top-up packs",
+        "caption": "One-time credit top-up packs and USD prices",
+        "colPack": "Pack",
+        "colCredits": "Credits",
+        "colPrice": "Price",
+        "note": "One-time top-up credits never expire and remain on your team even if you cancel a Team subscription."
+      },
+      "auto": {
+        "title": "Auto top-up",
+        "body": "Keep scheduled tasks and active team chats moving without manual refills, bounded by a monthly spend cap.",
+        "rows": [
+          {
+            "k": "Eligible packs",
+            "v": "20k, 40k, 80k, or 200k credits"
+          },
+          {
+            "k": "Trigger threshold",
+            "v": "Automatically buys a refill pack when balance drops to your chosen credit threshold"
+          },
+          {
+            "k": "Monthly spend cap",
+            "v": "Set a billing-period limit; auto top-up pauses before exceeding your cap"
+          },
+          {
+            "k": "Payment method",
+            "v": "Automatic card charge, or emailed Pix invoice for teams billed in BRL"
+          }
+        ]
+      }
+    },
+    "howItWorks": {
+      "title": "How credits and billing work",
+      "body": "Prepaid team credits with clear spend priority, 1-month rollover, and zero surprise bills.",
+      "spendOrderLabel": "Spend order",
+      "spendOrder": [
+        "Rolled-over",
+        "Monthly plan",
+        "Top-up"
+      ],
+      "items": [
+        {
+          "title": "Expiring credits spend first",
+          "body": "Unused monthly Team credits roll over for 1 month. Waka always spends rolled-over credits first, then this month's plan credits, then non-expiring top-up and free starter credits."
+        },
+        {
+          "title": "One shared pool for the team",
+          "body": "Every teammate draws from the same balance across web chat, Slack, Telegram, and WhatsApp. Check the balance breakdown and 7-day runway anytime on the Billing page."
+        },
+        {
+          "title": "Prepaid balance, zero debt",
+          "body": "Credits cover AI model usage and paid built-in data lookups (large lookups ask for approval first). Balances never go negative; at zero credits, Waka pauses until an admin adds more."
+        }
+      ]
+    },
+    "faq": {
+      "title": "Pricing FAQ",
+      "items": [
+        {
+          "q": "What do credits pay for?",
+          "a": "Credits pay for AI model work on each reply and tool step, scheduled task runs, and paid built-in web or e-commerce data lookups. Large paid lookups quote their cost and ask for approval before running. Connecting your own accounts or custom MCP servers adds no extra Waka fee."
+        },
+        {
+          "q": "What happens to unused credits at the end of the month?",
+          "a": "Unused monthly Team plan credits roll over for 1 extra month, then expire. Waka always spends rolled-over credits first, then the current month's plan credits, then top-up and starter free credits that never expire."
+        },
+        {
+          "q": "Do I pay per team member?",
+          "a": "No. Both Free and Team plans include unlimited team members. Everyone on your team shares one credit balance across web chat, Slack, Telegram, and WhatsApp."
+        },
+        {
+          "q": "Can I switch tiers or cancel anytime?",
+          "a": "Yes. Any team admin can switch Team tiers or cancel anytime on the Billing page via Stripe. Upgrades are prorated and start immediately; downgrades take effect at the next renewal, and top-up and starter credits remain even after cancellation."
+        },
+        {
+          "q": "Which currencies and payment methods do you accept?",
+          "a": "Hosted plans are billed through Stripe in USD by card, and in BRL with Pix Automático or card for teams in Brazil."
+        },
+        {
+          "q": "What is the difference between hosted Waka and self-hosting?",
+          "a": "Hosted Waka on openwaka.com includes hosting, updates, Stripe billing, and 20,000 free starter credits to begin. Self-hosting under the OpenWaka License on GitHub has no platform fee: you deploy on your own Vercel, Postgres, and S3 with your own LLM and tool API keys."
+        }
+      ]
+    },
+    "cta": {
+      "title": "Start free. Scale on your schedule.",
+      "body": "Sign up for 20,000 non-expiring credits, or open Billing to pick a monthly Team tier and manage top-ups.",
+      "start": "Go to Billing",
+      "openConsole": "Open Billing"
+    }
+  },
   "Meta": {
     "home": {
       "title": "Waka · Your team's AI coworker, on the web and in chat apps",
@@ -1181,6 +1331,10 @@
     "playbooks": {
       "title": "Waka playbook library · Ready-to-run AI playbooks",
       "description": "Browse Waka's ready-to-run playbooks for finding customers, SEO and AI search, ads and social, and e-commerce. Pick one and ask in chat."
+    },
+    "pricing": {
+      "title": "Pricing · Waka",
+      "description": "Start Waka free with 20,000 credits that never expire, upgrade to a shared monthly Team plan from $25/mo, or self-host the open-source stack."
     },
     "info": {
       "privacy": {

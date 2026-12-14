@@ -17,6 +17,7 @@
       "what": "O que ela faz",
       "channels": "Apps de mensagem",
       "integrations": "Integrações",
+      "pricing": "Preços",
       "faq": "Dúvidas",
       "menu": "Menu"
     },
@@ -1153,6 +1154,155 @@
       }
     }
   },
+  "Pricing": {
+    "hero": {
+      "title": "Pague pelos créditos da equipe, não por assento.",
+      "body": "Comece grátis com 20.000 créditos que não expiram, escale com o plano Team mensal compartilhado ou hospede o código aberto."
+    },
+    "plans": {
+      "sectionLabel": "Planos",
+      "free": {
+        "name": "Grátis",
+        "subtitle": "Comece grátis na nuvem hospedada.",
+        "price": "$0",
+        "cadence": "20.000 créditos grátis (valor de $25)",
+        "ctaStart": "Comece grátis",
+        "ctaSignedIn": "Abrir o console",
+        "features": [
+          "20.000 créditos grátis (valor de $25) ao criar conta, sem validade",
+          "Sem cartão de crédito",
+          "Membros ilimitados na equipe",
+          "Chat na web, Slack, Telegram e WhatsApp (chat com IA no WhatsApp para números do Brasil, UE/EEE e Turquia)",
+          "Skills prontas, catálogo de integrações, servidores MCP próprios, tarefas agendadas e Docs compartilhados"
+        ]
+      },
+      "team": {
+        "name": "Team",
+        "subtitle": "Créditos mensais compartilhados na nuvem.",
+        "perMonth": "/mês",
+        "creditsPerMonth": "{credits} créditos / mês",
+        "creditsShort": "{credits} créditos",
+        "tierLabel": "Escolha o tamanho mensal do plano Team",
+        "ctaStart": "Começar Team · {price}/mês",
+        "ctaSignedIn": "Abrir Cobrança · {price}/mês",
+        "features": [
+          "Compartilhado entre membros ilimitados: pague por créditos da equipe, não por pessoa",
+          "Créditos mensais não usados acumulam por 1 mês",
+          "Troque de faixa ou cancele quando quiser pelo Stripe Checkout e Portal do Cliente",
+          "Cobrança em USD no cartão, ou em BRL com Pix e cartão no Brasil",
+          "Pacotes avulsos opcionais (não expiram) e recarga automática com limite mensal"
+        ]
+      },
+      "selfHosted": {
+        "name": "Auto-hospedado",
+        "subtitle": "Código aberto na sua infraestrutura.",
+        "price": "$0",
+        "cadence": "taxa de plataforma · OpenWaka License",
+        "cta": "Ver no GitHub",
+        "features": [
+          "Código-fonte sob a OpenWaka License no GitHub",
+          "Implante na sua própria Vercel, Postgres e S3 com controle total dos dados",
+          "Traga suas próprias chaves de LLM e ferramentas",
+          "Equipes, membros e skills personalizadas ilimitados"
+        ]
+      }
+    },
+    "topUps": {
+      "title": "Pacotes de recarga e recarga automática",
+      "body": "Adicione créditos avulsos quando a demanda aumentar em um plano Team ativo, ou ative a recarga automática com limite mensal para suas rotinas agendadas não pararem.",
+      "ctaStart": "Gerenciar na Cobrança",
+      "ctaSignedIn": "Abrir Cobrança",
+      "packs": {
+        "title": "Pacotes avulsos de recarga",
+        "caption": "Pacotes avulsos de recarga de créditos e preços em dólar",
+        "colPack": "Pacote",
+        "colCredits": "Créditos",
+        "colPrice": "Preço",
+        "note": "Os créditos de recarga avulsa não expiram e permanecem na equipe mesmo se você cancelar a assinatura Team."
+      },
+      "auto": {
+        "title": "Recarga automática",
+        "body": "Mantenha tarefas agendadas e conversas ativas rodando sem recargas manuais, sempre dentro de um limite mensal.",
+        "rows": [
+          {
+            "k": "Pacotes elegíveis",
+            "v": "20k, 40k, 80k ou 200k créditos"
+          },
+          {
+            "k": "Saldo mínimo",
+            "v": "Compra um pacote automaticamente quando o saldo chega ao limite escolhido"
+          },
+          {
+            "k": "Limite mensal",
+            "v": "Defina um teto por ciclo de cobrança; a recarga automática pausa antes de ultrapassá-lo"
+          },
+          {
+            "k": "Forma de pagamento",
+            "v": "Cobrança automática no cartão, ou link Pix por e-mail para equipes em BRL"
+          }
+        ]
+      }
+    },
+    "howItWorks": {
+      "title": "Como funcionam os créditos e a cobrança",
+      "body": "Créditos pré-pagos para a equipe com ordem de uso clara, acúmulo de 1 mês e zero cobranças surpresa.",
+      "spendOrderLabel": "Ordem de uso",
+      "spendOrder": [
+        "Acumulados",
+        "Plano mensal",
+        "Recarga"
+      ],
+      "items": [
+        {
+          "title": "Créditos que expiram saem primeiro",
+          "body": "Créditos mensais não usados do plano Team acumulam por 1 mês. A Waka usa primeiro os acumulados, depois os do plano do mês e só então os de recarga e os iniciais sem validade."
+        },
+        {
+          "title": "Um saldo único para toda a equipe",
+          "body": "Todos da equipe usam o mesmo saldo no chat da web, Slack, Telegram e WhatsApp. Acompanhe o saldo detalhado e a projeção de 7 dias a qualquer hora na página Cobrança."
+        },
+        {
+          "title": "Uso pré-pago, sem dívidas",
+          "body": "Os créditos cobrem o uso de modelos de IA e consultas pagas de dados integrados (lotes maiores pedem aprovação antes). O saldo nunca fica negativo: ao zerar, a Waka pausa até um admin adicionar créditos."
+        }
+      ]
+    },
+    "faq": {
+      "title": "Perguntas sobre preços",
+      "items": [
+        {
+          "q": "O que consome créditos?",
+          "a": "Os créditos cobrem o trabalho do modelo de IA em cada resposta e etapa de ferramenta, execuções de tarefas agendadas e consultas pagas de dados integrados. Consultas maiores informam o custo e pedem aprovação antes de rodar. Conectar suas próprias contas ou servidores MCP não gera taxa extra da Waka."
+        },
+        {
+          "q": "O que acontece com créditos não usados no fim do mês?",
+          "a": "Créditos mensais não usados do plano Team acumulam por mais 1 mês e depois expiram. A Waka gasta primeiro os créditos acumulados, depois os do plano do mês atual e por último os créditos de recarga e iniciais que não expiram."
+        },
+        {
+          "q": "Eu pago por membro da equipe?",
+          "a": "Não. Tanto o plano Grátis quanto o Team incluem membros ilimitados. Toda a equipe compartilha um único saldo de créditos no chat da web, Slack, Telegram e WhatsApp."
+        },
+        {
+          "q": "Posso trocar de tamanho ou cancelar quando quiser?",
+          "a": "Sim. Qualquer admin da equipe pode mudar de faixa ou cancelar na página Cobrança via Stripe. Upgrades são proporcionais e entram na hora; downgrades valem na próxima renovação, e créditos de recarga e iniciais continuam salvos."
+        },
+        {
+          "q": "Quais moedas e formas de pagamento são aceitas?",
+          "a": "Os planos hospedados são cobrados via Stripe em USD no cartão, e em BRL com Pix Automático ou cartão para equipes no Brasil."
+        },
+        {
+          "q": "Qual é a diferença entre a Waka hospedada e a auto-hospedada?",
+          "a": "A Waka hospedada em openwaka.com inclui hospedagem, atualizações, cobrança Stripe e 20.000 créditos iniciais grátis. A versão auto-hospedada sob a OpenWaka License no GitHub não tem taxa de plataforma: você implanta na sua própria Vercel, Postgres e S3 com suas chaves de LLM e ferramentas."
+        }
+      ]
+    },
+    "cta": {
+      "title": "Comece grátis. Escale no ritmo da equipe.",
+      "body": "Crie sua equipe com 20.000 créditos sem validade, ou abra Cobrança para escolher um plano Team e gerenciar recargas.",
+      "start": "Ir para Cobrança",
+      "openConsole": "Abrir Cobrança"
+    }
+  },
   "Meta": {
     "home": {
       "title": "Waka · Colega de IA da equipe, na web e nos apps de mensagem",
@@ -1181,6 +1331,10 @@
     "playbooks": {
       "title": "Biblioteca de playbooks da Waka · Prontos para rodar",
       "description": "Veja os playbooks prontos da Waka para encontrar clientes, SEO e busca por IA, anúncios e redes sociais, e e-commerce. Escolha um e peça no chat."
+    },
+    "pricing": {
+      "title": "Preços · Waka",
+      "description": "Comece grátis na Waka com 20.000 créditos sem validade, assine o plano Team compartilhado a partir de $25/mês ou hospede o código aberto."
     },
     "info": {
       "privacy": {

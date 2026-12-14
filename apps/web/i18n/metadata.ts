@@ -8,6 +8,7 @@ import { OPEN_GRAPH_LOCALES } from "@/lib/site";
 export type PublicPath =
   | "/"
   | "/product"
+  | "/pricing"
   | `/solutions/${string}`
   | "/playbooks"
   | "/privacy"

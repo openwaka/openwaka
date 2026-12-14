@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
-import { webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
 import { poolSlots } from "./pool-slots";
 import { db as database, transaction, type Database } from "./client";
 import type { ObjectStore } from "./object-store";
@@ -484,6 +484,34 @@ export async function deleteOrganizationDatabaseRecords(
 }
 
 /**
+ * Move the content-free charge rows of chats about to be deleted to the team's unattributed charge chat,
+ * so the team keeps each charge's amount and time after a member deletes their account.
+ * Only anchors move explicitly; their charge rows follow through message_turnId_chatId_fkey ON UPDATE CASCADE.
+ */
+async function keepChargeRows(tx: Database, organizationId: string, chats: ReturnType<typeof and>): Promise<void> {
+  const chatIds = tx.select({ id: tables.chat.id }).from(tables.chat).where(chats);
+  const anchors = and(
+    eq(tables.message.organizationId, organizationId),
+    inArray(tables.message.chatId, chatIds),
+    eq(tables.message.role, "user"),
+    sql`${tables.message.parts} = '[]'::jsonb`,
+    sql`starts_with(${tables.message.id}, ${CHARGE_ROW_ID_PREFIX})`,
+  );
+  const [found] = await tx.select({ id: tables.message.id }).from(tables.message).where(anchors).limit(1);
+  if (!found) return;
+  const key = { organizationId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, threadRootId: "" } as const;
+  await tx.insert(tables.chat).values({ ...key, chatType: "p2p" }).onConflictDoNothing();
+  const [target] = await tx.select({ id: tables.chat.id }).from(tables.chat).where(and(
+    eq(tables.chat.organizationId, key.organizationId),
+    eq(tables.chat.platform, key.platform),
+    eq(tables.chat.channelId, key.channelId),
+    eq(tables.chat.threadRootId, key.threadRootId),
+  ));
+  if (!target) throw new Error("Unattributed charge chat is missing");
+  await tx.update(tables.message).set({ chatId: target.id, createdByUserId: null }).where(anchors);
+}
+
+/**
  * Delete one member's private data inside an organization that will be kept:
  * - 1:1 `p2p` chats (`threadRootId = memberId` or web thread) and their messages
  * - personal scheduled tasks (`visibility = 'personal'`) and their occurrences
@@ -495,18 +523,16 @@ async function deleteMemberOrgDatabaseRecords(
   input: { organizationId: string; memberId: string; userId: string; waUserId: string | null },
 ): Promise<void> {
   const webThread = webThreadId(input.memberId);
-  await tx
-    .delete(tables.chat)
-    .where(
-      and(
-        eq(tables.chat.organizationId, input.organizationId),
-        eq(tables.chat.chatType, "p2p"),
-        or(
-          eq(tables.chat.threadRootId, input.memberId),
-          and(eq(tables.chat.platform, "web"), eq(tables.chat.channelId, webThread)),
-        ),
-      ),
-    );
+  const privateChats = and(
+    eq(tables.chat.organizationId, input.organizationId),
+    eq(tables.chat.chatType, "p2p"),
+    or(
+      eq(tables.chat.threadRootId, input.memberId),
+      and(eq(tables.chat.platform, "web"), eq(tables.chat.channelId, webThread)),
+    ),
+  );
+  await keepChargeRows(tx, input.organizationId, privateChats);
+  await tx.delete(tables.chat).where(privateChats);
   await tx
     .delete(tables.reminder)
     .where(

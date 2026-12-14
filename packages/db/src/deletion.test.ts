@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { eq, sql } from "drizzle-orm";
 
-import { webThreadId } from "./chat";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
 import { db } from "./client";
 import {
   cancelOrgReminders,
@@ -217,6 +217,16 @@ describe("packages/db deletion primitives", () => {
         turnId: groupMsgId,
         createdByUserId: memberUser,
       });
+      const privateMsgId = randomUUID();
+      const chargeAnchorId = `${CHARGE_ROW_ID_PREFIX}anchor-${randomUUID()}`;
+      const chargeRowId = `${CHARGE_ROW_ID_PREFIX}charge-${randomUUID()}`;
+      await db.insert(tables.message).values([
+        { id: privateMsgId, organizationId: orgId, chatId: p2pChat!.id, role: "user", parts: [{ type: "text", text: "private question" }], turnId: privateMsgId, createdByUserId: memberUser },
+        { id: chargeAnchorId, organizationId: orgId, chatId: p2pChat!.id, role: "user", parts: [], turnId: chargeAnchorId, createdByUserId: memberUser },
+      ]);
+      await db.insert(tables.message).values({
+        id: chargeRowId, organizationId: orgId, chatId: p2pChat!.id, role: "assistant", status: "done", parts: [], turnId: chargeAnchorId, costMicrosUsd: 1234, finishedAt: new Date(),
+      });
       const [personalRem] = await db.insert(tables.reminder).values({
         organizationId: orgId,
         createdByUserId: memberUser,
@@ -319,6 +329,19 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await objects.head(personalFile), null);
       assert.equal(await objects.head(personalMem), null);
       assert.equal(await objects.head(personalTaskMem), null);
+
+      // Private conversation content is gone, but its content-free charge rows move to the team's unattributed charge chat
+      assert.equal(await db.$count(tables.message, eq(tables.message.id, privateMsgId)), 0);
+      const unattributed = await db.query.chat.findFirst({ where: { organizationId: orgId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, threadRootId: "" } });
+      assert.ok(unattributed);
+      const keptAnchor = await db.query.message.findFirst({ where: { id: chargeAnchorId } });
+      const keptCharge = await db.query.message.findFirst({ where: { id: chargeRowId } });
+      assert.equal(keptAnchor?.chatId, unattributed.id);
+      assert.equal(keptAnchor?.createdByUserId, null);
+      assert.deepEqual(keptAnchor?.parts, []);
+      assert.equal(keptCharge?.chatId, unattributed.id);
+      assert.equal(keptCharge?.costMicrosUsd, 1234);
+      assert.deepEqual(keptCharge?.parts, []);
 
       // Personal OOMOL connection enqueued for revocation, team connection preserved
       const rev = await db.query.connectorRevocation.findFirst({ where: { connectedAccountId: "ca_member_personal" } });

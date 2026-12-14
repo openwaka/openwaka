@@ -80,7 +80,7 @@ export { readS3IntegrationEnv } from "./s3-env";
 export { sandboxSpaceMounts, sandboxSpacePolicy } from "./sandbox-credentials";
 export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
-export { AGENT_CHAT_PREFIX, ensureChat, webThreadId } from "./chat";
+export { AGENT_CHAT_PREFIX, CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, webThreadId } from "./chat";
 export type { ChatType } from "./chat";
 export { ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
 export type { FileScope } from "./fs/scope";

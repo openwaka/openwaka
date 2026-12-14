@@ -1,5 +1,5 @@
 import { waitUntil } from "@vercel/functions";
-import { billingEnabled, transaction, db, deductCredits, ensureChat, markedUpMicros, readCreditBalance, readCreditMarkup, readCreditPeriod, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, ensureChat, markedUpMicros, readCreditBalance, readCreditMarkup, readCreditPeriod, requireRow, tables } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { logEvent } from "../../lib/event-log";
@@ -212,7 +212,7 @@ export async function recordTurnCharge(input: {
     if (!scope || costMicrosUsd === 0) return;
     orgId = scope.orgId;
 
-    const key = (...parts: string[]) => "eve-" + createHash("sha256").update(JSON.stringify([scope.orgId, sessionId, turnId, ...parts])).digest("hex");
+    const key = (...parts: string[]) => CHARGE_ROW_ID_PREFIX + createHash("sha256").update(JSON.stringify([scope.orgId, sessionId, turnId, ...parts])).digest("hex");
     const anchorId = key();
     const id = key(chargeId);
     const markup = input.markup ?? readCreditMarkup();
@@ -294,9 +294,6 @@ export async function recordAisaCallCharge(input: {
   }
   return { exhausted };
 }
-
-/** Org-level chat that holds charge rows whose own conversation no longer exists (deleted account or schedule). */
-const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
 
 async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<typeof memberScope>>) {
   const attrs = auth.current?.attributes;

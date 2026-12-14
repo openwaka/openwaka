@@ -58,6 +58,19 @@ const REDDIT_SERVICE = {
   oauthClientConfig: { service: "reddit", configured: false, systemClientAvailable: false, clientConfigPolicy: "default_only", nextConnectSource: "unconfigured", oauthScopes: ["identity", "read", "submit", "edit"], clientConfigFields: [] },
 };
 
+const APP_FIELDS_SERVICE = {
+  ...REDDIT_SERVICE, service: "e2e_app_fields", displayName: "OAuth Fields", searchAliases: [],
+  oauthClientConfig: {
+    service: "e2e_app_fields", configured: false, clientConfigPolicy: "user_required",
+    clientConfigFields: [
+      { key: "environment", label: "Environment", location: "extra", inputType: "text", defaultValue: "production" },
+      { key: "partnerKey", label: "Partner key", location: "secretExtra", inputType: "password", required: true },
+      { key: "regions", label: "Regions", location: "extra", inputType: "string_array", defaultValue: ["us", "ca"] },
+      { key: "options", label: "Options", location: "extra", inputType: "json" },
+    ],
+  },
+};
+
 const ACTIONS = [
   { actionId: "attio.get_account", service: "attio", operationType: "read", description: "Read the authorized CRM account.", inputSchema: { type: "object", properties: {} } },
   { actionId: "reddit.get_account", service: "reddit", operationType: "read", description: "Read the authorized Reddit account.", inputSchema: { type: "object", properties: {} } },
@@ -151,7 +164,7 @@ export async function startFakeConnector({ memberData = false } = {}) {
 function handle(state, method, path, body, language) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? dataServices() : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE];
+    const services = state.memberData ? dataServices() : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
     return ok(services, { meta: { totalCount: services.length } });
   }
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
@@ -161,6 +174,7 @@ function handle(state, method, path, body, language) {
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
   if (method === "GET" && path === "/v1/providers/attio") return ok(ATTIO_SERVICE);
   if (method === "GET" && path === "/v1/providers/reddit") return ok(REDDIT_SERVICE);
+  if (method === "GET" && path === "/v1/providers/e2e_app_fields") return ok(APP_FIELDS_SERVICE);
   if (method === "GET" && path === `/v1/providers/${SERVICE.service}`) return ok(DETAIL);
   if (method === "GET" && path === `/v1/providers/${OAUTH_SERVICE.service}`) return ok({ ...OAUTH_SERVICE, oauthClientConfig: {
     ...OAUTH_SERVICE.oauthClientConfig, authorizationOptions: githubScopeOptions[language === "zh-CN" ? "zh" : "en"],
@@ -172,7 +186,8 @@ function handle(state, method, path, body, language) {
   if (method === "POST" && path === configs) {
     if (state.configs.some((row) => row.slug === body?.slug)) return { status: 409, payload: { success: false, errorCode: "conflict" } };
     const row = { id: `pc_${(state.seq += 1)}`, service: body?.service, authType: body?.authType, slug: body?.slug, displayName: body?.displayName,
-      oauthConfig: body?.oauth ? { clientConfigSource: body.oauth.clientConfigSource, redirectUri: body.oauth.redirectUri, hasSecretExtra: false } : null,
+      oauthConfig: body?.oauth ? { clientConfigSource: body.oauth.clientConfigSource, redirectUri: body.oauth.redirectUri,
+        extra: body.oauth.extra, hasSecretExtra: Boolean(Object.keys(body.oauth.secretExtra ?? {}).length) } : null,
       callbackUrl: body?.oauth?.redirectUri || "https://connector.oomol.com/v1/oauth/callback" };
     state.configs.push(row);
     return ok(row);

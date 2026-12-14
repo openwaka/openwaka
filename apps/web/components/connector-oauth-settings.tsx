@@ -8,9 +8,16 @@ import { Input } from "@/components/ui/input";
 import { SecretField } from "@/components/connector-shared";
 import type { OAuthApplicationSettings } from "@/lib/api/catalog-connection";
 import { removeConnectorOAuthApplication, saveConnectorOAuthApplication } from "@/lib/api/real-client";
+import { normalizeOAuthFields, type CatalogClientConfigField } from "@/lib/connector-connect-mode";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { initialOAuthScopes, maskedOAuthSecret, requiredOAuthScopes, toggleOAuthScope, validOAuthScopeSelection } from "@/lib/connector-oauth-scopes";
+
+function initialFields(fields: CatalogClientConfigField[]): Record<string, string> {
+  return Object.fromEntries(fields.map(({ key, secret, defaultValue }) => [
+    key, secret ? "" : Array.isArray(defaultValue) ? defaultValue.join("\n") : defaultValue ?? "",
+  ]));
+}
 
 export function ConnectorOAuthSettings({ organizationId, service, settings, onSaved, onRefresh }: {
   organizationId: string | null;
@@ -23,9 +30,10 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
   const [custom, setCustom] = React.useState(false);
   const [clientId, setClientId] = React.useState("");
   const [clientSecret, setClientSecret] = React.useState("");
+  const [fields, setFields] = React.useState(() => initialFields(settings.clientConfigFields));
   const [scopes, setScopes] = React.useState(() => initialOAuthScopes(settings.scopeOptions));
   const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<TranslationKey | null>(null);
+  const [error, setError] = React.useState<TranslationKey | { key: TranslationKey; field: string } | null>(null);
   const [replacing, setReplacing] = React.useState(false);
   const [removedSettings, setRemovedSettings] = React.useState<OAuthApplicationSettings | null>(null);
   const [confirmingRemove, setConfirmingRemove] = React.useState(false);
@@ -33,6 +41,20 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
   const required = new Set(requiredOAuthScopes(options));
   const configured = settings.configured && removedSettings !== settings;
   if (settings.unavailable) return null;
+
+  const alert = error ? <p role="alert" className="text-sm text-destructive">
+    {typeof error === "string" ? t(error) : t(error.key, { field: error.field })}
+  </p> : null;
+
+  function resetForm() {
+    setClientId("");
+    setClientSecret("");
+    setFields(initialFields(settings.clientConfigFields));
+    setScopes(initialOAuthScopes(options));
+    setCustom(false);
+    setReplacing(false);
+    setError(null);
+  }
 
   async function remove() {
     if (!organizationId || saving) return;
@@ -45,10 +67,7 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
         setError(errorCopyKey(result.body?.error ?? { status: result.status }));
         return;
       }
-      setClientId("");
-      setClientSecret("");
-      setCustom(false);
-      setReplacing(false);
+      resetForm();
       setRemovedSettings(null);
       toast.success(t("connectorOAuthRemoved"));
       onSaved(false);
@@ -75,7 +94,7 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
           <Button variant="destructive" onClick={() => { setConfirmingRemove(true); setError(null); }}>{t("connectorOAuthRemove")}</Button>
         </div>
       )}
-      {error ? <p role="alert" className="text-sm text-destructive">{t(error)}</p> : null}
+      {alert}
     </div>
   );
   if (!settings.configurable) return <p className="text-sm text-muted-foreground">{t("connectorOAuthUnsupported")}</p>;
@@ -90,12 +109,23 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
     if (!organizationId || saving) return;
     if (!clientId.trim() || !clientSecret.trim()) { setError("connectorOAuthMissing"); return; }
     if (maskedOAuthSecret(clientSecret.trim())) { setError("connectorOAuthSecretMasked"); return; }
+    const input: Record<"extra" | "secretExtra", Record<string, unknown>> = { extra: {}, secretExtra: {} };
+    for (const field of settings.clientConfigFields) {
+      const value = fields[field.key] ?? "";
+      input[field.location][field.key] = field.inputType === "string_array" ? value.split(/\r?\n/) : value;
+    }
+    const normalized = normalizeOAuthFields(settings.clientConfigFields, input);
+    if (!normalized.ok) {
+      const key = normalized.error === "oauth_client_secret_masked" ? "connectorOAuthFieldMasked" : "connectorOAuthFieldInvalid";
+      setError(normalized.field ? { key, field: normalized.field.label || normalized.field.key } : "errorInvalidInput");
+      return;
+    }
     if (!validOAuthScopeSelection(options, scopes)) { setError("connectorOAuthScopesInvalid"); return; }
     const replace = replacing && configured;
     setSaving(true);
     setError(null);
     try {
-      const result = await saveConnectorOAuthApplication(organizationId, service, { clientId, clientSecret, scopes }, replace);
+      const result = await saveConnectorOAuthApplication(organizationId, service, { clientId, clientSecret, scopes, ...normalized.values }, replace);
       if (result.status !== 200) {
         if (replace) {
           if (result.status === 404) setRemovedSettings(settings);
@@ -104,10 +134,7 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
         setError(errorCopyKey(result.body?.error ?? { status: result.status }));
         return;
       }
-      setClientId("");
-      setClientSecret("");
-      setCustom(false);
-      setReplacing(false);
+      resetForm();
       setRemovedSettings(null);
       toast.success(t("connectorOAuthSaved"));
       onSaved(connect);
@@ -133,6 +160,20 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
       </div>
       <SecretField id="oauth-client-id" label="Client ID" required secret={false} value={clientId} onChange={(value) => { setClientId(value); setError(null); }} />
       <SecretField id="oauth-client-secret" label="Client Secret" required secret value={clientSecret} onChange={(value) => { setClientSecret(value); setError(null); }} />
+      {settings.clientConfigFields.map((field) => (
+        <SecretField
+          key={field.key}
+          id={`oauth-field-${field.key}`}
+          label={`${field.label || field.key} (${t(field.required ? "connectorOAuthScopeRequired" : "connectorOAuthOptional")})`}
+          help={field.description}
+          placeholder={field.placeholder ?? (field.inputType === "string_array" ? t("connectorOAuthOnePerLine") : undefined)}
+          required={field.required}
+          secret={field.secret}
+          multiline={field.inputType === "textarea" || field.inputType === "json" || field.inputType === "string_array"}
+          value={fields[field.key] ?? ""}
+          onChange={(value) => { setFields((current) => ({ ...current, [field.key]: value })); setError(null); }}
+        />
+      ))}
       {options.length > 0 ? <fieldset className="min-w-0 space-y-3" disabled={saving}>
         <legend className="mb-3 text-sm font-medium">{t("connectorOAuthScopes")}</legend>
         <div className="flex items-start justify-between gap-4 text-xs text-muted-foreground">
@@ -159,11 +200,11 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
         </div>
       </fieldset> : service === "attio" ? <p className="text-sm text-muted-foreground">{t("connectorOAuthAttioScopesHelp")}</p> : null}
       {replacing && configured ? <p className="text-xs text-muted-foreground">{t("connectorOAuthReplaceHelp")}</p> : null}
-      {error ? <p role="alert" className="text-sm text-destructive">{t(error)}</p> : null}
+      {alert}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving}>{t(saving ? "connectorOAuthSaving" : "connectorOAuthSaveConnect")}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={() => { void save(false); }}>{t("connectorOAuthSaveOnly")}</Button>
-        {replacing && (configured || settings.systemAvailable) ? <Button type="button" variant="ghost" disabled={saving} onClick={() => { setReplacing(false); setClientSecret(""); setError(null); }}>{t("cancel")}</Button> : null}
+        {configured || settings.systemAvailable ? <Button type="button" variant="ghost" disabled={saving} onClick={resetForm}>{t("cancel")}</Button> : null}
       </div>
     </form>
   );

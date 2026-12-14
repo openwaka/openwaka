@@ -40,7 +40,21 @@ describe("OomolProjectClient", () => {
     });
     assert.deepEqual(await client.createCustomOAuthConfig({
       service: "attio", slug: "waka-app-unique",
-      client: { clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/api/connector-oauth/callback", scopes: ["record_permission:read"] },
+      client: { clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/api/connector-oauth/callback", scopes: ["record_permission:read"], extra: {}, secretExtra: {} },
+    }), { id: "pc_custom" });
+  });
+
+  it("sends application fields under oauth and discards credentials echoed in the response", async () => {
+    const fields = { extra: { environment: "sandbox", regions: ["us", "ca"] }, secretExtra: { partnerKey: "fixture-partner" } };
+    const client = newClient(async (_input, init) => {
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.oauth.extra, fields.extra);
+      assert.deepEqual(body.oauth.secretExtra, fields.secretExtra);
+      return json(200, { success: true, data: { ...body, id: "pc_custom" } });
+    });
+    assert.deepEqual(await client.createCustomOAuthConfig({
+      service: "shopee", slug: "waka-app-unique",
+      client: { clientId: "client-a", clientSecret: "secret-a", redirectUri: "https://waka.example/callback", ...fields },
     }), { id: "pc_custom" });
   });
 
@@ -68,20 +82,24 @@ describe("OomolProjectClient", () => {
   });
 
   it("redacts custom OAuth credentials from upstream and transport errors", async () => {
-    for (const transportFailure of [false, true]) {
-      const secret = "custom-client-secret-never-log";
+    const credentials = { clientSecret: "fixture-client", secretExtra: { partnerKey: "fixture-partner", token: "fixture-token" }, extra: { password: "fixture-password" } };
+    for (const secret of [credentials.clientSecret, ...Object.values(credentials.secretExtra), credentials.extra.password]) {
+      let transportFailure = false;
       const client = newClient(async () => {
         if (transportFailure) throw new Error(`bad client-secret=${secret}`);
         return json(400, { success: false, errorCode: secret, errorMessage: `bad client-secret=${secret}` });
       });
-      await assert.rejects(() => client.createCustomOAuthConfig({
-        service: "attio", slug: "waka-app-unique", client: { clientId: "client-a", clientSecret: secret, redirectUri: "https://waka.example/api/connector-oauth/callback" },
-      }), (error: unknown) => {
+      const redacted = (error: unknown) => {
         assert.ok(error instanceof OomolConnectorError);
         assert.equal(String(error).includes(secret), false);
         assert.equal(error.errorCode.includes(secret), false);
         return true;
-      });
+      };
+      await assert.rejects(() => client.createCustomOAuthConfig({
+        service: "attio", slug: "waka-app-unique", client: { clientId: "client-a", redirectUri: "https://waka.example/api/connector-oauth/callback", ...credentials },
+      }), redacted);
+      transportFailure = true;
+      await assert.rejects(() => client.listProviderConfigs(), redacted);
     }
   });
 

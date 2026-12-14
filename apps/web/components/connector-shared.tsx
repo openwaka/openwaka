@@ -10,6 +10,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -665,6 +666,8 @@ export function SecretField({
   id,
   label,
   help,
+  placeholder,
+  multiline,
   secret,
   required,
   value,
@@ -674,6 +677,8 @@ export function SecretField({
   id: string;
   label: string;
   help?: string | null;
+  placeholder?: string;
+  multiline?: boolean;
   secret: boolean;
   required: boolean;
   value: string;
@@ -681,6 +686,10 @@ export function SecretField({
   onChange: (value: string) => void;
 }) {
   const helpId = help ? `${id}-help` : undefined;
+  const control = {
+    id, placeholder, required, autoFocus, value, autoComplete: "off", "aria-describedby": helpId,
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
+  };
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="text-sm font-medium text-foreground">
@@ -691,16 +700,7 @@ export function SecretField({
           {help}
         </p>
       ) : null}
-      <Input
-        id={id}
-        type={secret ? "password" : "text"}
-        autoComplete="off"
-        required={required}
-        aria-describedby={helpId}
-        autoFocus={autoFocus}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      {multiline && !secret ? <Textarea {...control} /> : <Input {...control} type={secret ? "password" : "text"} />}
     </div>
   );
 }

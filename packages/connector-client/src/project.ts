@@ -23,6 +23,8 @@ export type CustomOAuthClient = {
   clientSecret: string;
   redirectUri: string;
   scopes?: string[];
+  extra?: Record<string, string | string[]>;
+  secretExtra?: Record<string, string>;
 };
 
 export type ProviderConfigRow = {
@@ -165,7 +167,13 @@ export class OomolProjectClient {
     input: { service: string; slug: string; client: CustomOAuthClient },
     options?: ProjectCallOptions,
   ): Promise<{ id: string }> {
-    const secrets = [input.client.clientId, input.client.clientSecret];
+    const { extra, secretExtra, ...client } = input.client;
+    // A provider can declare a password input in extra as well.
+    const secrets = [
+      client.clientId, client.clientSecret,
+      ...Object.values(secretExtra ?? {}),
+      ...Object.values(extra ?? {}).filter((value) => typeof value === "string"),
+    ];
     this.noteSecrets(secrets);
     const payload = await this.send(
       `/v1/saas/projects/${encodeURIComponent(this.projectId)}/provider-configs`,
@@ -178,7 +186,12 @@ export class OomolProjectClient {
           slug: input.slug,
           displayName: `Waka ${input.service}`,
           authType: "oauth2",
-          oauth: { clientConfigSource: "custom", ...input.client },
+          oauth: {
+            clientConfigSource: "custom",
+            ...client,
+            ...(extra && Object.keys(extra).length ? { extra } : {}),
+            ...(secretExtra && Object.keys(secretExtra).length ? { secretExtra } : {}),
+          },
         },
       },
       options,

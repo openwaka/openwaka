@@ -37,6 +37,8 @@ You can also disconnect a connected third-party integration from chat (for examp
 
 Some services need the team's own app registered with the service before anyone can use one-click authorization. In that case an admin enters the app's client ID and secret on the service's settings, using the callback address the page shows, and picks the permissions to request; members then authorize their own accounts. Members see "Please contact a team administrator" until this is done. Copy the full secret: a masked one, such as the asterisks or dots a service's console shows for a saved secret, is refused. Later an admin can choose Replace application to enter a new client ID and secret, or Remove application; without the team's app, the service uses the platform's app if it has one and otherwise needs this setup again. Either way, every account connected through the old app, members' private accounts included, shows "Sign-in expired" until it is reconnected.
 
+Fill in any additional app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
+
 ## Limits and boundaries
 
 - Services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.

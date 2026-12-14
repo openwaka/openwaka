@@ -66,7 +66,7 @@ type CredentialField = {
 
 /**
  * Hosted oauthClientConfig. Validate identity fields and pass the rest through.
- * clientConfigFields indicates whether OAuth requires values specific to each organization.
+ * clientConfigFields describes application fields and per-connection inputs.
  */
 type OAuthClientConfig = {
   service: string;
@@ -74,7 +74,7 @@ type OAuthClientConfig = {
   clientConfigPolicy: string;
   configured: boolean;
   /** default means the hosted client is configured. unconfigured cannot connect yet. */
-  nextConnectSource: string;
+  nextConnectSource?: string;
   clientConfigFields?: unknown;
   authorizationOptions?: unknown;
 } & Record<string, unknown>;
@@ -339,12 +339,11 @@ function parseOAuthConfig(value: unknown): OAuthClientConfig | null {
   const row = asRecord(value);
   const service = row ? asString(row.service) : null;
   const clientConfigPolicy = row ? asString(row.clientConfigPolicy) : null;
-  const nextConnectSource = row ? asString(row.nextConnectSource) : null;
   const configured = row?.configured;
-  if (!row || !service || !clientConfigPolicy || !nextConnectSource || typeof configured !== "boolean") {
+  if (!row || !service || !clientConfigPolicy || (row.nextConnectSource !== undefined && !asString(row.nextConnectSource)) || typeof configured !== "boolean") {
     throw new OomolConnectorError(502, "invalid_response", "OAuth client config is invalid.");
   }
-  return { ...row, service, clientConfigPolicy, configured, nextConnectSource };
+  return { ...row, service, clientConfigPolicy, configured };
 }
 
 function parseField(value: unknown): CredentialField {

@@ -2,6 +2,7 @@
  * Fetch helpers for workbench and account pages that call the organization API.
  * Auth is the Better Auth session cookie (same-origin); no user id is sent by the client.
  */
+import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { InvitationPreview } from "./invitation-preview";
 
@@ -303,7 +304,7 @@ export async function batchInviteOrgMembers(orgId: string, payload: { emails: st
 }
 
 /** `replace` swaps the team's saved application; accounts authorized through the old one must reconnect. */
-export async function saveConnectorOAuthApplication(orgId: string, service: string, input: { clientId: string; clientSecret: string; scopes: string[] }, replace = false) {
+export async function saveConnectorOAuthApplication(orgId: string, service: string, input: Omit<CustomOAuthClient, "redirectUri"> & { scopes: string[] }, replace = false) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/oauth-application`, replace ? "PUT" : "POST", input);
 }
 

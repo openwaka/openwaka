@@ -352,3 +352,54 @@ test("OAuth permission lists follow the user's language without resetting creden
   t.assert.equal(saved.oauthSettings.configured, true);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
+
+test("team OAuth: application fields are validated, submitted and cleared on cancel", async (t) => {
+  const admin = await t.user("OAuth Fields Admin");
+  await t.team(admin, "OAuth Fields Team");
+  const page = await t.page(admin);
+  await page.goto("/connector/e2e_app_fields");
+  await page.getByRole("button", { name: "Configure OAuth", exact: true }).click();
+  const environment = page.getByLabel("Environment (Optional)");
+  const partner = page.getByLabel("Partner key (Required)");
+  const regions = page.getByLabel("Regions (Optional)");
+  const options = page.getByLabel("Options (Optional)");
+  t.assert.equal(await environment.inputValue(), "production");
+  t.assert.equal(await regions.inputValue(), "us\nca");
+  t.assert.equal(await partner.getAttribute("type"), "password");
+  await t.screenshot(page, "oauth-field-defaults", { caption: "The provider supplies public defaults. The required partner key starts empty." });
+
+  const writes = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/oauth-application")) writes.push(request.postDataJSON());
+  });
+  const save = page.getByRole("button", { name: "Save configuration only" });
+  await page.getByLabel("Client ID", { exact: true }).fill("fixture-id");
+  await page.getByLabel("Client Secret", { exact: true }).fill("fixture-value");
+  await save.click();
+  await page.getByRole("alert").filter({ hasText: "Partner key" }).waitFor();
+  await partner.fill("****");
+  await save.click();
+  await page.getByRole("alert").filter({ hasText: "looks masked" }).waitFor();
+  await partner.fill(" fixture-partner ");
+  await options.fill("{");
+  await save.click();
+  await page.getByRole("alert").filter({ hasText: "Options" }).waitFor();
+  t.assert.equal(writes.length, 0);
+  await options.fill(" {} ");
+  await environment.fill(" sandbox ");
+  await regions.fill(" ca \n\nus ");
+  await save.click();
+  const replace = page.getByRole("button", { name: "Replace application" });
+  await replace.waitFor();
+  t.assert.equal(writes.length, 1);
+  t.assert.deepEqual(writes[0].extra, { environment: "sandbox", options: "{}", regions: ["ca", "us"] });
+  t.assert.deepEqual(writes[0].secretExtra, { partnerKey: "fixture-partner" });
+  await replace.click();
+  t.assert.equal(await partner.inputValue(), "");
+  await partner.fill("discard");
+  await environment.fill("sandbox");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await replace.click();
+  t.assert.equal(await partner.inputValue(), "");
+  t.assert.equal(await environment.inputValue(), "production");
+});

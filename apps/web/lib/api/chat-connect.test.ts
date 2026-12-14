@@ -353,16 +353,18 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     if (customRead.ok) assert.equal(customRead.summary.mode, "web_only");
     assert.equal(doneOf(await startChatConnect(post({ token: customToken }))).state, "unavailable");
 
-    const unsupportedToken = sealConnectLink(link({ service: "shopee", callbackUrl: `${CALLBACK}/unsupported-shopee` }));
+    const unsupportedToken = sealConnectLink(link({ service: "unknown_service", callbackUrl: `${CALLBACK}/unsupported` }));
     const unsupportedRead = await readChatConnect(unsupportedToken, null);
     assert.ok(unsupportedRead.ok);
     if (unsupportedRead.ok) assert.equal(unsupportedRead.summary.mode, "unsupported");
     assert.equal(doneOf(await startChatConnect(post({ token: unsupportedToken }))).state, "unsupported");
 
-    const extraFieldToken = sealConnectLink(link({ service: "document_service", callbackUrl: `${CALLBACK}/unsupported-doc` }));
-    const extraFieldRead = await readChatConnect(extraFieldToken, null);
-    assert.ok(extraFieldRead.ok);
-    if (extraFieldRead.ok) assert.equal(extraFieldRead.summary.mode, "unsupported");
-    assert.equal(doneOf(await startChatConnect(post({ token: extraFieldToken }))).state, "unsupported");
+    for (const service of ["shopee", "document_service"]) {
+      const token = sealConnectLink(link({ service, callbackUrl: `${CALLBACK}/setup-${service}` }));
+      const read = await readChatConnect(token, null);
+      assert.ok(read.ok);
+      assert.equal(read.summary.mode, "web_only");
+      assert.equal(doneOf(await startChatConnect(post({ token }))).state, "unavailable");
+    }
   });
 });

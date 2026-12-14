@@ -368,6 +368,25 @@ function saasRequest(row: RequestState) {
 
 const SERVICES = [
   {
+    service: "quickbooks",
+    displayName: "QuickBooks Online",
+    categories: [{ id: "finance", displayName: "Finance" }],
+    authTypes: ["oauth2"],
+    apiKeyConfig: null,
+    customCredentialConfig: null,
+    oauthClientConfig: {
+      service: "quickbooks",
+      clientConfigPolicy: "user_required",
+      configured: false,
+      systemClientAvailable: false,
+      oauthScopes: ["com.intuit.quickbooks.accounting"],
+      scopeSelection: { supported: true, requiredScopes: [] },
+      clientConfigFields: [
+        { key: "environment", label: "Environment", location: "extra", inputType: "text", required: false, defaultValue: "production" },
+      ],
+    },
+  },
+  {
     service: "document_service",
     displayName: "Document Service",
     searchAliases: ["documents", "communication", "文档"],

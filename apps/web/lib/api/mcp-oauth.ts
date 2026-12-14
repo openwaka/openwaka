@@ -132,7 +132,7 @@ export async function completeMcpOAuth(
   try {
     await lockMcpOAuth(pending.organizationId, pending.serverId, async (current) => ({
       value: true,
-      next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, options: options() }),
+      next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
     }));
   } catch {
     // The detail page sees the server is still not authorized and says so.

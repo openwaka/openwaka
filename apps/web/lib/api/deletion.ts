@@ -41,6 +41,7 @@ import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
 import { uninstallSlack } from "./slack-oauth";
+import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
 const DELETION_CODE_TTL_MS = 10 * 60 * 1000;
 const DELETION_CODE_MAX_ATTEMPTS = 3;
@@ -1068,6 +1069,13 @@ export async function deleteAccountForUser(input: {
         })),
         waUserIds,
       });
+
+      // Also block the Slack accounts behind this email in the teams the account leaves (best effort, after commit).
+      for (const snap of keptSnapshots) {
+        await setSlackAccountBlock(snap.organizationId, user.email.toLowerCase(), true).catch(() => {
+          console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: snap.organizationId }));
+        });
+      }
 
       // Best-effort drain of personal OOMOL revocations enqueued by connection DELETE trigger.
       await drainConnectorRevocationsForSubjects(keptSnapshots.map((s) => s.memberId)).catch(() => {});

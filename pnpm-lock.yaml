@@ -490,6 +490,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.1
         version: 1.32.1(zod@4.6.7)
+      tldts:
+        specifier: ^7.4.19
+        version: 7.4.19
       undici:
         specifier: ^7.30.1
         version: 7.30.2

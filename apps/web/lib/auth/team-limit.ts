@@ -9,6 +9,7 @@ import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { hasResendKey } from "../email";
+import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
 const creationTransaction = new AsyncLocalStorage<Database>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
@@ -107,13 +108,25 @@ function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
   return Object.assign(async (...args: Parameters<E>) => {
     const authOptions = getCurrentAuthEndpointContext().context.options;
     const invalidBox = { id: null as string | null };
-    const run = () => runInAuthTransaction(authOptions, async (tx) => {
+    let changed: { organizationId: string; email: string } | null = null;
+    const run = async () => {
+      const result = await inTransaction();
+      // After commit, outside the transaction: also (un)block the Slack account behind this email.
+      if (changed) {
+        await setSlackAccountBlock(changed.organizationId, changed.email, change === "remove").catch(() => {
+          console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: changed!.organizationId }));
+        });
+      }
+      return result;
+    };
+    const inTransaction = () => runInAuthTransaction(authOptions, async (tx) => {
       const result = await endpoint(...args);
       const member = await changedMember(result);
       if (!member) return result;
       const { organizationId, userId } = member;
       const user = await tx.query.user.findFirst({ where: { id: userId }, columns: { email: true } }).then(requireRow);
       const email = user.email.toLowerCase();
+      changed = { organizationId, email };
       const block = tables.slackAutoJoinBlock;
       if (change === "remove") {
         await tx.insert(block).values({ organizationId, email }).onConflictDoUpdate({

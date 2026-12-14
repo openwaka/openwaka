@@ -17,6 +17,7 @@ import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, re
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
   acquireOrRenewLowBalanceLease,
+  aisaCreditHoldId,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   MAX_CHARGE_MICROS,
@@ -779,7 +780,7 @@ export function aisaTools(
 
         // Hold this batch's quote against the team balance so concurrent sessions cannot spend the same credits.
         // The call.settled hook releases the hold after recording the charge; it also expires on its own.
-        const holdId = typeof ctx.callId === "string" && ctx.callId ? ctx.callId : null;
+        const holdId = typeof ctx.callId === "string" && ctx.callId && sessionId ? aisaCreditHoldId(sessionId, ctx.callId) : null;
         if (billing && holdId) {
           const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
           if (!hold.ok) {

@@ -9,6 +9,7 @@ import { memberScope, record, requireMember } from "../lib/tool-support";
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
+  aisaCreditHoldId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
@@ -135,7 +136,7 @@ export default defineHook({
         if (exhausted && data.outcome === "completed") await cancelForCredits(ctx);
       } finally {
         // The charge is recorded (or the call never billed): free the credits aisa_run held for this batch.
-        if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: data.callId });
+        if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: aisaCreditHoldId(ctx.session.id, data.callId) });
       }
     },
     async "turn.paused"(event, ctx) {

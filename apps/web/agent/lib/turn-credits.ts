@@ -122,16 +122,23 @@ const AISA_CREDIT_HOLD_TTL_MS = 10 * 60_000;
  * in-flight batches count against the balance, so parallel sessions cannot each spend the same credits. A hold is
  * released after the call's charge is recorded, and expires on its own if that never happens.
  */
+export function aisaCreditHoldId(sessionId: string, callId: string) {
+  // Eve call IDs are unique within a session only.
+  return createHash("sha256").update(JSON.stringify([sessionId, callId])).digest("hex");
+}
+
 export async function reserveAisaCredits(input: { orgId: string; holdId: string; micros: bigint }) {
   const keyPrefix = AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId;
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix}, 0))`);
-    const balance = await readCreditBalance(input.orgId, tx);
+    // Read the holds before the balance. Settlement debits the balance first and releases the hold after, so a
+    // settlement that lands between these two reads is counted twice (refusing too much), never missed.
     const [row] = await tx.execute<{ held: string | null }>(sql`
       SELECT SUM(value::numeric)::text AS held FROM chat_state_cache
       WHERE key_prefix = ${keyPrefix} AND cache_key <> ${input.holdId} AND expires_at > now()
     `, "objects");
     const held = BigInt(row?.held ?? "0");
+    const balance = await readCreditBalance(input.orgId, tx);
     if (input.micros > balance - held) return { ok: false as const, balance, held };
     await tx.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)

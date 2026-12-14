@@ -13,6 +13,21 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
+// Public homepage headline, in each locale, that intentionally names a product. File lines may contain
+// these exact phrases; anything else on the line is still checked. Branch names, PR text and commit
+// messages get no exemption.
+const ALLOWED_PHRASES = [
+  "The Open Source Alternative to Viktor",
+  "A alternativa de código aberto ao Viktor",
+  "Viktor 的开源替代方案",
+];
+
+function withoutAllowedPhrases(line, phrases) {
+  let rest = line;
+  for (const phrase of phrases) rest = rest.split(phrase).join(" ");
+  return rest;
+}
+
 function runGit(args) {
   return execFileSync("git", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
 }
@@ -25,7 +40,7 @@ function isBinary(buf) {
   return false;
 }
 
-export function scanHygiene({ pattern, headRef = "", prTitle = "", prBody = "", commits = [], files = [] }) {
+export function scanHygiene({ pattern, headRef = "", prTitle = "", prBody = "", commits = [], files = [], allowedPhrases = ALLOWED_PHRASES }) {
   const re = new RegExp(pattern, "i");
   const violations = [];
 
@@ -47,7 +62,7 @@ export function scanHygiene({ pattern, headRef = "", prTitle = "", prBody = "", 
     if (isBinary(raw)) continue;
     const lines = raw.toString("utf8").split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
-      if (re.test(lines[i])) {
+      if (re.test(withoutAllowedPhrases(lines[i], allowedPhrases))) {
         violations.push(`${file}:${i + 1}`);
         if (violations.length >= 50) return violations;
       }

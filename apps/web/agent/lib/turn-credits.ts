@@ -114,6 +114,40 @@ export async function hasCompetingLowBalanceLease(input: {
   return ownToken === null ? true : holder !== ownToken;
 }
 
+export const AISA_CREDIT_HOLD_KEY_PREFIX = "aisa-credit-hold";
+const AISA_CREDIT_HOLD_TTL_MS = 10 * 60_000;
+
+/**
+ * Reserve an AIsa batch's marked-up quote against the organization's balance before dispatch. Holds from other
+ * in-flight batches count against the balance, so parallel sessions cannot each spend the same credits. A hold is
+ * released after the call's charge is recorded, and expires on its own if that never happens.
+ */
+export async function reserveAisaCredits(input: { orgId: string; holdId: string; micros: bigint }) {
+  const keyPrefix = AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId;
+  return transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix}, 0))`);
+    const balance = await readCreditBalance(input.orgId, tx);
+    const [row] = await tx.execute<{ held: string | null }>(sql`
+      SELECT SUM(value::numeric)::text AS held FROM chat_state_cache
+      WHERE key_prefix = ${keyPrefix} AND cache_key <> ${input.holdId} AND expires_at > now()
+    `, "objects");
+    const held = BigInt(row?.held ?? "0");
+    if (input.micros > balance - held) return { ok: false as const, balance, held };
+    await tx.execute(sql`
+      INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
+      VALUES (${keyPrefix}, ${input.holdId}, ${input.micros.toString()}, now() + (${AISA_CREDIT_HOLD_TTL_MS} * interval '1 millisecond'), now())
+      ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+    `);
+    return { ok: true as const, balance, held };
+  });
+}
+
+export async function releaseAisaCredits(input: { orgId: string; holdId: string }) {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${AISA_CREDIT_HOLD_KEY_PREFIX + ":" + input.orgId} AND cache_key = ${input.holdId}
+  `);
+}
+
 export function costMicros(value: unknown, multiplier = 1): number {
   if (typeof value !== "number") return 0;
   const micros = Math.round(value * multiplier);
@@ -195,7 +229,8 @@ export async function recordTurnCharge(input: {
           chatId,
           role: "user",
           parts: [],
-          createdByUserId: scope.userId,
+          // The acting account may have been deleted mid-turn; the charge must still land.
+          createdByUserId: scope.userId ? sql`(SELECT id FROM "user" WHERE id = ${scope.userId})` : null,
         })
         .onConflictDoNothing();
       const anchor = await tx.query.message.findFirst({ where: { id: anchorId, organizationId }, columns: { chatId: true } }).then(requireRow);
@@ -253,6 +288,9 @@ export async function recordAisaCallCharge(input: {
   return { exhausted };
 }
 
+/** Org-level chat that holds charge rows whose own conversation no longer exists (deleted account or schedule). */
+export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
+
 async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<typeof memberScope>>) {
   const attrs = auth.current?.attributes;
   if (typeof attrs?.scheduledSegmentId === "string") {
@@ -262,10 +300,11 @@ async function chargeChatId(auth: MemberAuth, scope: NonNullable<ReturnType<type
         columns: { chatId: true },
       })
       .then((row) => row ?? null);
-    return segment?.chatId;
+    if (segment) return segment.chatId;
+  } else if (scope.memberId && scope.userId && await db.query.user.findFirst({ where: { id: scope.userId }, columns: { id: true } })) {
+    const destination = reminderChatOf(auth.current);
+    if (destination) return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
   }
-  if (!scope.memberId) return;
-  const destination = reminderChatOf(auth.current);
-  if (!destination) return;
-  return (await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId })).id;
+  // Never skip a charge because its conversation is gone: bill the organization on an unattributed chat.
+  return (await ensureChat({ organizationId: scope.orgId, platform: "web", channelId: UNATTRIBUTED_CHARGE_CHANNEL, chatType: "p2p" })).id;
 }

@@ -14,7 +14,7 @@ function detail(clientConfigFields: unknown): ServiceDetail {
   };
 }
 
-test("only OAuth apps without per-connection inputs can be configured, independently of hosted readiness", () => {
+test("OAuth apps without required per-connection inputs can be configured, independently of hosted readiness", () => {
   const required = detail([{ ...environment, required: true }]);
   assert.equal(canConfigureOAuth(required), true);
   assert.equal(oauthClientReady(required.oauthClientConfig), false);
@@ -22,9 +22,14 @@ test("only OAuth apps without per-connection inputs can be configured, independe
   assert.equal(resolveChatConnectMode(required, true), "oauth");
   assert.equal(canConfigureOAuth({ ...required, authTypes: ["api_key"] }), false);
   assert.equal(canConfigureOAuth(shopifyDetail(false)), false);
-  const mixed = detail([environment, { key: "shop", location: "extra", connectOnly: true }]);
-  assert.equal(canConfigureOAuth(mixed), false);
-  assert.equal(oauthClientReady(mixed.oauthClientConfig), true);
+  const optionalConnectOnly = detail([environment, { key: "shop", location: "extra", connectOnly: true }]);
+  assert.equal(canConfigureOAuth(optionalConnectOnly), true);
+  assert.deepEqual(appClientConfigFields(optionalConnectOnly)?.map((field) => field.key), ["environment"]);
+  assert.equal(normalizeOAuthFields(appClientConfigFields(optionalConnectOnly)!, { extra: { shop: "demo" } }).ok, false);
+  assert.equal(oauthClientReady(optionalConnectOnly.oauthClientConfig), true);
+  const requiredConnectOnly = detail([environment, { key: "shop", location: "extra", connectOnly: true, required: true }]);
+  assert.equal(canConfigureOAuth(requiredConnectOnly), false);
+  assert.equal(oauthClientReady(requiredConnectOnly.oauthClientConfig), false);
 });
 
 test("malformed provider declarations cannot silently enable OAuth", () => {

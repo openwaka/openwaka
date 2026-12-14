@@ -982,15 +982,15 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 2);
 
-  // 2. Web-only services (API key and unconfigured custom OAuth): guide to Integrations without issuing a link.
+  // 2. Web-only services (API key and unconfigured custom OAuth): guide to Integrations with direct link, without issuing a chat connect link.
   getTokenCalls = 0;
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "api_service" }, trackedCtx),
-    /Cannot connect API Key Service from a chat link.*Integrations page/,
+    /Cannot connect API Key Service from a chat link.*Integrations page \(.*\/connector\/api_service\)/,
   );
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "attio" }, trackedCtx),
-    /Cannot connect Attio from a chat link.*Integrations page/,
+    /Cannot connect Attio from a chat link.*Integrations page \(.*\/connector\/attio\)/,
   );
   assert.equal(getTokenCalls, 0);
 

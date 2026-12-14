@@ -77,7 +77,7 @@ Some services have no OAuth client hosted by OOMOL, or need one per team. For th
 | `PUT` | Same as `POST` | Replaces the app. `404 not_found` if the team has none. |
 | `DELETE` | None | Removes the app. `404 not_found` if the team has none. The service then uses OOMOL's hosted client if it has one, and otherwise needs setup again. |
 
-The form uses the provider's `clientConfigFields` and pre-fills public defaults. For example, QuickBooks Online defaults to `extra.environment = "production"`. A `connectOnly` field belongs to an individual sign-in. Its presence or an unsupported field declaration blocks app setup with `409 oauth_fields_unsupported`. Hosted clients still use provider defaults for optional fields.
+The form uses the provider's non-`connectOnly` `clientConfigFields` and pre-fills public defaults. For example, QuickBooks Online defaults to `extra.environment = "production"`. A `connectOnly` field belongs to an individual sign-in: optional `connectOnly` fields are omitted from app setup (using provider defaults at sign-in), while a required `connectOnly` field or an unsupported field declaration blocks app setup with `409 oauth_fields_unsupported`. Hosted clients still use provider defaults for optional fields.
 
 [Field validation](../apps/web/lib/connector-connect-mode.ts) runs before replacement. Both objects accept only keys declared for that location. Values are trimmed strings up to 4,096 characters, including JSON supplied as valid JSON text. Only `extra` accepts string arrays (up to 32 nonempty items, one per line in the form). Empty optional values are omitted. Unknown keys, missing required values and violations of provider limits return `400 invalid_input`.
 

@@ -98,7 +98,8 @@ export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | nul
 export function appClientConfigFields(detail: ServiceDetail): CatalogClientConfigField[] | null {
   if (!detail.authTypes.includes("oauth2")) return null;
   const fields = parseClientConfigFields(detail.oauthClientConfig);
-  return fields?.every((field) => !field.connectOnly) ? fields : null;
+  if (!fields || fields.some((field) => field.connectOnly && field.required)) return null;
+  return fields.filter((field) => !field.connectOnly);
 }
 
 export function canConfigureOAuth(detail: ServiceDetail): boolean {

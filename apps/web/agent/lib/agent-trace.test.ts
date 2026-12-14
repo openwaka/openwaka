@@ -238,7 +238,7 @@ test("a delivery that ends before the turn's model span still carries the turn's
   const root = tracer.startSpan("invoke_agent waka", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1" } });
   const parent = trace.setSpan(otelContext.active(), root);
   // Eve's order for a single-step text reply: delivery, then model, then invoke_agent.
-  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1" } }, parent).end();
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1", "agent.channel.delivery.outcome": "completed" } }, parent).end();
   assert.equal(exporter.getFinishedSpans().length, 0);
   tracer.startSpan("chat test", { attributes: { "gen_ai.conversation.id": "s1", "ai.settings.context.waka.user_id": "user-1", "ai.settings.context.waka.channel": "whatsapp" } }, parent).end();
   root.end();
@@ -255,6 +255,7 @@ test("a delivery that ends before the turn's model span still carries the turn's
     ["agent.channel.deliver", "s1"], ["chat model", "s1"], ["invoke_agent waka", "s1"], ["agent.channel.deliver", "s2"],
     ["agent.channel.deliver", "s3"], ["invoke_agent waka", "s3"],
   ]);
+  assert.equal(spans[0]!.attributes["agent.channel.delivery.outcome"], "completed");
   for (const span of spans.slice(0, 3)) {
     assert.equal(span.attributes["user.id"], "user-1", span.name);
     assert.equal(span.attributes["posthog.distinct_id"], "user-1", span.name);

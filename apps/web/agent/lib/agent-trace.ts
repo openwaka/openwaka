@@ -164,6 +164,8 @@ function generationSearches(attrs: Attributes, fullContent: boolean) {
 const SEARCH_ONLY_ATTRIBUTES = [
   "gen_ai.operation.name", "gen_ai.agent.name", "gen_ai.conversation.id", "agent.turn.id", "agent.run.id", "gen_ai.tool.call.id",
   "gen_ai.request.model", "gen_ai.response.model", "gen_ai.response.id", "gen_ai.provider.name",
+  // "completed" or "failed": lets delivery health be monitored without any message content.
+  "agent.channel.delivery.outcome",
   ...TRACE_CONTEXT_KEYS.map((key) => "ai.settings.context.waka." + key),
 ];
 

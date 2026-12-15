@@ -3,6 +3,7 @@
 import type { Locale } from "@/lib/locale";
 
 import * as React from "react";
+import Link from "next/link";
 import { X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "cn";
@@ -305,6 +306,11 @@ function SlackCard({
             slack.openUrl || slack.canManage ? (
               <>
                 {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} /> : null}
+                {slack.canManage && slack.externalPermissionsEnabled ? (
+                  <Link href="/channels/slack" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                    {t("slackManageChannels")}
+                  </Link>
+                ) : null}
                 {slack.canManage ? (
                   <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
                     {t("botsConfigureRemoveBtn")}

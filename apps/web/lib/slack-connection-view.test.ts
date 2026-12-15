@@ -11,7 +11,30 @@ describe("parseSlackConnection", () => {
   it("reads a connected team", () => {
     assert.deepEqual(parseSlackConnection({
       configured: true, connected: true, workspaceName: "Acme", connectedAt: "2026-12-01T10:00:00.000Z", canManage: false, installUrl: null, openUrl: open,
-    }), { configured: true, connected: true, workspaceName: "Acme", connectedAt: "2026-12-01T10:00:00.000Z", canManage: false, installUrl: null, openUrl: open });
+    }), {
+      configured: true,
+      connected: true,
+      workspaceName: "Acme",
+      connectedAt: "2026-12-01T10:00:00.000Z",
+      canManage: false,
+      installUrl: null,
+      openUrl: open,
+      externalPermissionsEnabled: false,
+      allowExternalChannels: true,
+    });
+  });
+
+  it("reads optional external permission flags and falls back to safe defaults", () => {
+    const base = {
+      configured: true, connected: true, workspaceName: "Acme", connectedAt: "2026-12-01T10:00:00.000Z", canManage: true, installUrl: null, openUrl: open,
+    };
+    const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
+    assert.equal(enabled?.externalPermissionsEnabled, true);
+    assert.equal(enabled?.allowExternalChannels, false);
+
+    const invalid = parseSlackConnection({ ...base, externalPermissionsEnabled: "yes", allowExternalChannels: 0 });
+    assert.equal(invalid?.externalPermissionsEnabled, false);
+    assert.equal(invalid?.allowExternalChannels, true);
   });
 
   it("keeps a valid Slack app_redirect openUrl and drops anything else", () => {

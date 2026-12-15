@@ -4,6 +4,7 @@
  */
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
+import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -96,6 +97,14 @@ export function readWhatsappLink(orgId: string) { return getJson(`/api/orgs/${or
 export function startWhatsappLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/whatsapp`, "POST"); }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
+
+export function readSlackChannels(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`);
+}
+
+export function updateSlackChannels(orgId: string, body: SlackChannelsPatchPayload) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`, "PATCH", body);
+}
 
 export async function unbindOrgChannel(orgId: string, platform: string) {
   return sendJson(`/api/orgs/${orgId}/channels/${platform}`, "DELETE");

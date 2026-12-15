@@ -12,6 +12,10 @@ export type SlackConnection = {
   installUrl: string | null;
   /** Direct Slack app_redirect link targeting the connected workspace and Waka app. Available to every member when connected. */
   openUrl: string | null;
+  /** Whether the per-channel external permissions UI is enabled for this team. */
+  externalPermissionsEnabled: boolean;
+  /** Workspace-wide switch for operating in Slack Connect external channels. */
+  allowExternalChannels: boolean;
 };
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
@@ -46,6 +50,8 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
     // Same-origin paths only: the button is a plain link, so anything else would send the admin off-site.
     installUrl: installUrl && /^\/(?![/\\])/.test(installUrl) ? installUrl : null,
     openUrl: value.connected ? validSlackOpenUrl(text(value.openUrl)) : null,
+    externalPermissionsEnabled: typeof value.externalPermissionsEnabled === "boolean" ? value.externalPermissionsEnabled : false,
+    allowExternalChannels: typeof value.allowExternalChannels === "boolean" ? value.allowExternalChannels : true,
   };
 }
 

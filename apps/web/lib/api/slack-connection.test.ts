@@ -42,7 +42,7 @@ async function finish({ state, cookie }: { state: string; cookie?: string }, res
     headers: cookie ? { cookie: `session=unused; ${cookie}` } : {},
   }));
   assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), `${base}/bots?slack=${result}`);
+  assert.equal(response.headers.get("location"), `${base}/channels?slack=${result}`);
   assert.match(response.headers.get("set-cookie")!, /^waka_slack_oauth=; Path=\/api\/slack\/oauth\/callback; Max-Age=0;/);
 }
 
@@ -110,7 +110,7 @@ test("Slack status and install require deployment credentials and reserve manage
 
   const forbidden = await orgRequest(install, member);
   assert.equal(forbidden.status, 302);
-  assert.equal(forbidden.headers.get("location"), `${base}/bots?slack=forbidden`);
+  assert.equal(forbidden.headers.get("location"), `${base}/channels?slack=forbidden`);
   assert.equal(forbidden.headers.get("set-cookie"), null);
 
   const original = await start();
@@ -120,7 +120,7 @@ test("Slack status and install require deployment credentials and reserve manage
     assert.deepEqual(await (await orgRequest(GET, admin)).json(), { ...status, configured: false, installUrl: null });
     const unconfigured = await orgRequest(install, admin);
     assert.equal(unconfigured.status, 302);
-    assert.equal(unconfigured.headers.get("location"), `${base}/bots?slack=not_configured`);
+    assert.equal(unconfigured.headers.get("location"), `${base}/channels?slack=not_configured`);
     assert.equal(unconfigured.headers.get("set-cookie"), null);
     await finish(original, "not_configured");
     Object.assign(process.env, config);

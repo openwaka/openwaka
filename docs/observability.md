@@ -144,7 +144,7 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | Event | Sent by | Trigger |
 | --- | --- | --- |
 | `$pageview`, `$pageleave` | Browser | Page load and client navigation. |
-| `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`), `destination` (`/bots` or `/login`). |
+| `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`), `destination` (`/channels` or `/login`). |
 | `waka_signed_up` | Server | A web user is created. Sets the person property `email`. |
 | `waka_signed_in` | Server | A session is created, including OAuth. |
 | `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |

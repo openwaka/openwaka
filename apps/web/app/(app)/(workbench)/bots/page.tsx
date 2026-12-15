@@ -1,21 +1,12 @@
-import { whatsappRegionRestrictionEnabled } from "@waka/db";
-import { headers } from "next/headers";
-import { readAiReadiness } from "@/lib/ai-readiness";
-import { resolveActiveOrganizationId } from "@/lib/auth/session-user";
-import { connectedChatApps } from "@/lib/chat-apps";
-import { BotsView } from "@/components/bots-view";
+import { permanentRedirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-
-export default async function BotsPage() {
-  const orgId = await resolveActiveOrganizationId(new Request("http://localhost", { headers: await headers() }));
-  const chatApps = await connectedChatApps(orgId);
-  return (
-    <BotsView
-      aiReadiness={await readAiReadiness()}
-      showWhatsappRegions={whatsappRegionRestrictionEnabled()}
-      whatsappConfigured={chatApps.includes("whatsapp")}
-      telegramConfigured={chatApps.includes("telegram")}
-    />
-  );
+export default async function BotsPage({ searchParams }: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(await searchParams)) {
+    if (value === undefined) continue;
+    for (const item of Array.isArray(value) ? value : [value]) query.append(name, item);
+  }
+  permanentRedirect(query.size ? `/channels?${query}` : "/channels");
 }

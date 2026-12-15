@@ -16,7 +16,7 @@ export function WorkbenchLoading() {
   return (
     <div role="status" aria-busy="true" aria-live="polite">
       <span className="sr-only">{t("liveDataLoading")}</span>
-      {pathname === "/chat" ? <ChatSkeleton /> : pathname.startsWith("/bots") ? <ChatAppsSkeleton /> : <ListPageSkeleton />}
+      {pathname === "/chat" ? <ChatSkeleton /> : pathname.startsWith("/channels") ? <ChatAppsSkeleton /> : <ListPageSkeleton />}
     </div>
   );
 }

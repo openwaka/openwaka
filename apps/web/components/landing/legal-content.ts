@@ -34,7 +34,7 @@ export type InfoDocument = {
   };
   sections: readonly InfoSection[];
   relatedTitle: string;
-  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/bots"; label: string }[];
+  related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/channels"; label: string }[];
 };
 
 export const SUPPORT_EMAIL = "developer@aisa.one";
@@ -196,7 +196,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
     related: [
       { href: "/terms", label: "Terms of Service" },
       { href: "/support", label: "Help & Support" },
-      { href: "/bots", label: "Open Chat apps" },
+      { href: "/channels", label: "Open Chat apps" },
     ],
   },
   zh: {
@@ -347,7 +347,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
     related: [
       { href: "/terms", label: "服务条款" },
       { href: "/support", label: "帮助与支持" },
-      { href: "/bots", label: "打开聊天应用" },
+      { href: "/channels", label: "打开聊天应用" },
     ],
   },
   "pt-BR": {
@@ -500,7 +500,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
     related: [
       { href: "/terms", label: "Termos de Serviço" },
       { href: "/support", label: "Ajuda e Suporte" },
-      { href: "/bots", label: "Abrir Apps de mensagem" },
+      { href: "/channels", label: "Abrir Apps de mensagem" },
     ],
   },
 };
@@ -592,7 +592,7 @@ const TERMS: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/support", label: "Help & Support" },
-      { href: "/bots", label: "Open Chat apps" },
+      { href: "/channels", label: "Open Chat apps" },
     ],
   },
   zh: {
@@ -680,7 +680,7 @@ const TERMS: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "隐私政策" },
       { href: "/support", label: "帮助与支持" },
-      { href: "/bots", label: "打开聊天应用" },
+      { href: "/channels", label: "打开聊天应用" },
     ],
   },
   "pt-BR": {
@@ -769,7 +769,7 @@ const TERMS: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "Política de Privacidade" },
       { href: "/support", label: "Ajuda e Suporte" },
-      { href: "/bots", label: "Abrir Apps de mensagem" },
+      { href: "/channels", label: "Abrir Apps de mensagem" },
     ],
   },
 };
@@ -787,7 +787,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       emailLabel: SUPPORT_EMAIL,
       sla: "We usually reply within 1–2 business days, Monday through Friday.",
       ctaLabel: "Open Chat apps",
-      ctaHref: "/bots",
+      ctaHref: "/channels",
     },
     sections: [
       {
@@ -803,7 +803,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             title: "Connect your workspace",
-            body: "In Chat apps (/bots), select Add to Slack. Review the permissions in Slack and approve the connection.",
+            body: "In Chat apps (/channels), select Add to Slack. Review the permissions in Slack and approve the connection.",
           },
           {
             title: "Start chatting",
@@ -817,7 +817,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Why isn’t Waka replying in my channel?",
-            a: "Enter /invite @Waka in the channel to invite Waka. Then check that your workspace is still connected at openwaka.com/bots.",
+            a: "Enter /invite @Waka in the channel to invite Waka. Then check that your workspace is still connected at openwaka.com/channels.",
           },
           {
             q: "How does Waka match Slack members to my OpenWaka team?",
@@ -825,7 +825,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "How do I disconnect Slack and remove stored tokens?",
-            a: "A team admin can select Disconnect on the Slack card at openwaka.com/bots. Waka immediately deletes the encrypted bot token and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. To delete remaining Slack membership records or history, email developer@aisa.one. We complete these requests within 14 business days.",
+            a: "A team admin can select Disconnect on the Slack card at openwaka.com/channels. Waka immediately deletes the encrypted bot token and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. To delete remaining Slack membership records or history, email developer@aisa.one. We complete these requests within 14 business days.",
           },
           {
             q: "My workspace says it is already connected to another team.",
@@ -837,8 +837,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Connecting Telegram and WhatsApp",
         bullets: [
-          "To connect Telegram, select Link Telegram in Chat apps (/bots), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation or Unlink to disconnect.",
-          "To connect WhatsApp, select Link WhatsApp in Chat apps (/bots) and send the one-time code to the business number. Unlinking deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
+          "To connect Telegram, select Link Telegram in Chat apps (/channels), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation or Unlink to disconnect.",
+          "To connect WhatsApp, select Link WhatsApp in Chat apps (/channels) and send the one-time code to the business number. Unlinking deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
         ],
       },
       {
@@ -854,7 +854,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "Privacy Policy" },
       { href: "/terms", label: "Terms of Service" },
-      { href: "/bots", label: "Open Chat apps" },
+      { href: "/channels", label: "Open Chat apps" },
     ],
   },
   zh: {
@@ -868,7 +868,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       emailLabel: SUPPORT_EMAIL,
       sla: "我们通常会在 1 至 2 个工作日内回复，工作日为周一至周五。",
       ctaLabel: "打开聊天应用",
-      ctaHref: "/bots",
+      ctaHref: "/channels",
     },
     sections: [
       {
@@ -896,7 +896,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "在频道里 @Waka 没有回复怎么办？",
-            a: "在频道里输入 /invite @Waka，邀请 Waka 加入。然后打开 openwaka.com/bots，确认工作区的状态是「已接入」。",
+            a: "在频道里输入 /invite @Waka，邀请 Waka 加入。然后打开 openwaka.com/channels，确认工作区的状态是「已接入」。",
           },
           {
             q: "在 Slack 里使用 Waka，需要先加入团队吗？",
@@ -904,7 +904,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "如何断开 Slack 连接并删除已保存的令牌？",
-            a: "团队管理员可以打开 openwaka.com/bots，在 Slack 卡片上点击「解除接入」。Waka 会立即删除已加密保存的机器人令牌，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。如需删除通过 Slack 创建的成员记录或历史数据，请发邮件至 developer@aisa.one。我们会在 14 个工作日内处理完毕。",
+            a: "团队管理员可以打开 openwaka.com/channels，在 Slack 卡片上点击「解除接入」。Waka 会立即删除已加密保存的机器人令牌，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。如需删除通过 Slack 创建的成员记录或历史数据，请发邮件至 developer@aisa.one。我们会在 14 个工作日内处理完毕。",
           },
           {
             q: "提示工作区已连接到其他团队怎么办？",
@@ -933,7 +933,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "隐私政策" },
       { href: "/terms", label: "服务条款" },
-      { href: "/bots", label: "打开聊天应用" },
+      { href: "/channels", label: "打开聊天应用" },
     ],
   },
   "pt-BR": {
@@ -948,7 +948,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       emailLabel: SUPPORT_EMAIL,
       sla: "Costumamos responder em um ou dois dias úteis, de segunda a sexta.",
       ctaLabel: "Abrir Apps de mensagens",
-      ctaHref: "/bots",
+      ctaHref: "/channels",
     },
     sections: [
       {
@@ -976,7 +976,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "Por que a Waka não responde quando marco @Waka em um canal?",
-            a: "Digite /invite @Waka para convidar a Waka para o canal. Depois, confira em openwaka.com/bots se o workspace continua conectado.",
+            a: "Digite /invite @Waka para convidar a Waka para o canal. Depois, confira em openwaka.com/channels se o workspace continua conectado.",
           },
           {
             q: "Preciso entrar na equipe antes de usar a Waka no Slack?",
@@ -984,7 +984,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
           },
           {
             q: "Como desconectar o Slack e remover os tokens salvos?",
-            a: "Um administrador pode clicar em Desconectar no cartão do Slack em openwaka.com/bots. A Waka exclui imediatamente o token criptografado do bot e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Para excluir registros de membros criados pelo Slack ou o histórico restante, escreva para developer@aisa.one. Concluímos a exclusão em até 14 dias úteis.",
+            a: "Um administrador pode clicar em Desconectar no cartão do Slack em openwaka.com/channels. A Waka exclui imediatamente o token criptografado do bot e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Para excluir registros de membros criados pelo Slack ou o histórico restante, escreva para developer@aisa.one. Concluímos a exclusão em até 14 dias úteis.",
           },
           {
             q: "Aparece que o workspace já está conectado a outra equipe.",
@@ -1013,7 +1013,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     related: [
       { href: "/privacy", label: "Política de Privacidade" },
       { href: "/terms", label: "Termos de Serviço" },
-      { href: "/bots", label: "Abrir Apps de mensagem" },
+      { href: "/channels", label: "Abrir Apps de mensagem" },
     ],
   },
 };

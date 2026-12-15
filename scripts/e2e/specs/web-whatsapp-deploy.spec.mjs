@@ -175,14 +175,14 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
       [signedIn, "owner", "Not set up · Once it's on, your team can message Waka on WhatsApp."],
       [invitee, "member", "Not available yet — ask your admin"],
     ]) {
-      await page.goto(web.url + "/bots");
+      await page.goto(web.url + "/channels");
       const card = page.getByRole("region", { name: "WhatsApp" });
       await card.getByText(status, { exact: true }).waitFor();
       t.assert.deepEqual(await card.locator("p").allTextContents(), [status]);
       t.assert.equal(await page.getByRole("button", { name: "Link WhatsApp" }).count(), 0);
       await t.screenshot(page, "whatsapp-unconfigured-" + role, { caption: "The " + role + " sees WhatsApp isn't available; only the owner gets the setup step." });
     }
-    await invitee.goto(web.url + "/bots?connect=whatsapp");
+    await invitee.goto(web.url + "/channels?connect=whatsapp");
     const unavailable = invitee.getByRole("dialog", { name: "WhatsApp" });
     await unavailable.getByText(unconfigured, { exact: true }).waitFor();
     t.assert.deepEqual(await unavailable.locator("p").allTextContents(), [unconfigured]);
@@ -233,7 +233,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     });
     t.assert.equal(verified.status(), 200);
     const webhook = web.url + webhookPath;
-    await signedIn.goto(web.url + "/bots");
+    await signedIn.goto(web.url + "/channels");
     await signedIn.getByRole("button", { name: "Link WhatsApp" }).waitFor();
     await t.screenshot(signedIn, "whatsapp-configured", { caption: "Members can link their accounts once the environment is configured." });
 

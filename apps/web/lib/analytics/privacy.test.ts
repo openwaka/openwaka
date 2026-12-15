@@ -23,6 +23,9 @@ test("analytics removes OAuth parameters, invite tokens, document names, and tit
 
 test("unknown URLs are categorized without exporting arbitrary path segments", () => {
   assert.equal(analyticsPath("/overview?org=private"), "/overview");
+  assert.equal(analyticsPath("/channels?slack=connected"), "/channels");
+  assert.equal(analyticsPath("/bots?connect=whatsapp"), "/channels");
+  assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
   // The chat-app pages are gone (they redirect to the homepage), so their old addresses are no page category.

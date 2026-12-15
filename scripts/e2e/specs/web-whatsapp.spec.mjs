@@ -8,14 +8,14 @@ test("the WhatsApp link dialog shows the supported regions only while the restri
   const user = await t.user("WhatsApp regions off");
   await t.team(user, "Open regions");
   const page = await t.page(user);
-  await page.goto("/bots?connect=whatsapp");
+  await page.goto("/channels?connect=whatsapp");
   const regionHelp = page.getByRole("dialog", { name: "WhatsApp" });
   await regionHelp.getByText("AI chat is limited by region", { exact: true }).click();
   await regionHelp.getByText(/^WhatsApp AI chat is available only for numbers from Brazil/).waitFor();
   await t.screenshot(page, "whatsapp-supported-regions", { caption: "The link dialog lists the regions where WhatsApp AI chat is available by default." });
   const web = await t.stack.startWeb("whatsapp-regions-off", { WHATSAPP_AI_REGION_RESTRICTION: "false" });
   try {
-    await page.goto(web.url + "/bots");
+    await page.goto(web.url + "/channels");
     await page.getByRole("button", { name: "Link WhatsApp" }).click();
     const dialog = page.getByRole("dialog", { name: "WhatsApp" });
     await dialog.getByRole("link", { name: "Open WhatsApp and send" }).waitFor();

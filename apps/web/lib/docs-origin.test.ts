@@ -61,7 +61,7 @@ test("the proxy skips static assets and intercepts workbench, reader, API and me
 test("the share host serves only the reader and read APIs, and blocks crawling", async (t) => {
   t.mock.property(process, "env", { ...process.env, ...env });
   const request = (path: string) => new NextRequest(publicOrigin + path, { headers: { cookie: "member=1" } });
-  for (const path of ["/", "/login", "/chat", "/pages", "/bots", "/billing", "/privacy", "/terms", "/zh", "/playbooks",
+  for (const path of ["/", "/login", "/chat", "/pages", "/channels", "/billing", "/privacy", "/terms", "/zh", "/playbooks",
     "/api/auth/session", "/api/orgs/1/docs", "/api/connector-oauth/callback", "/eve/v1/x", "/p/id/manage", "/p/id/raw/other",
     "/api/docs/id/attachments/a/b", "/api/docs/id/history", "/sitemap.xml", "/docs/getting-started"]) {
     const query = "?x=a%2fb&x=1+2";

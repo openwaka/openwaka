@@ -232,7 +232,7 @@ test("workbench: a session-context 200 that is not JSON shows the account error,
   const page = await t.page(ada);
   // A proxy or captive portal can answer with an HTML 200; sendJson reads that body as {}.
   await page.route("**/api/me/context", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html><body>Sign in to the network</body></html>" }));
-  await page.goto("/bots");
+  await page.goto("/channels");
   await page.getByRole("heading", { name: "Could not load your account" }).waitFor({ timeout: 60_000 });
   t.assert.ok(!new URL(page.url()).pathname.startsWith("/onboarding"), "a member with a team is not sent to team creation");
   await t.screenshot(page, "context-not-json", { caption: "会话上下文返回 200 但不是 JSON（比如代理插进来的网页）：显示「暂时读不到账号」，不会把已有团队的成员送去建团队。" });

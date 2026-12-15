@@ -483,7 +483,7 @@ function ReminderFormBody({
           {errors.target ? (
             <p role="alert" className={showTargetSelector ? "-mt-2 text-xs text-destructive" : "text-xs text-destructive"}>
               {errors.target}{" "}
-              <Link href="/bots" className="font-medium text-foreground underline underline-offset-2">
+              <Link href="/channels" className="font-medium text-foreground underline underline-offset-2">
                 {t("remindersOpenBots")}
               </Link>
             </p>

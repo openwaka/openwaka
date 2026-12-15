@@ -164,7 +164,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | Route | Page |
 | --- | --- |
 | `/chat` | Web chat with Waka. |
-| `/bots` | Chat apps: which channels are configured, link your WhatsApp or Telegram account, AI readiness notice. |
+| `/channels` | Chat apps: which channels are configured, link your WhatsApp or Telegram account, AI readiness notice. |
 | `/skills`, `/skills/{name}` | Team skills: list, view, upload, import, export. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}` | Integrations: connector services and accounts, custom MCP servers. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks and their run history. |

@@ -18,7 +18,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
   const start = /^\/start(?:@[a-z0-9_]+)?(?:\s+(.*))?$/i.exec(text);
   const origin = appBaseURL(env);
   const linkFirst = "To chat with Waka, link your Telegram account from Chat apps first." +
-    (origin ? "\n" + new URL("/login?next=%2Fbots", origin).href : "");
+    (origin ? "\n" + new URL("/login?next=%2Fchannels", origin).href : "");
   const action = /^\/confirm_move$/i.test(text) ? "confirm" : /^\/cancel_move$/i.test(text) ? "cancel" : null;
   const code = start?.[1];
   if (code || action) {

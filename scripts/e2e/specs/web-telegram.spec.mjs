@@ -19,7 +19,7 @@ test("Chat apps explains Telegram setup to admins and members when the token is 
     [member, "Not available yet — ask your admin"],
   ]) {
     const page = await t.page(person);
-    await page.goto(t.stack.webUrl + "/bots");
+    await page.goto(t.stack.webUrl + "/channels");
     // An app without credentials sits in the last group, "Not set up", never with the apps people can use.
     const card = page.getByRole("region", { name: "Not set up" }).getByRole("region", { name: "Telegram" });
     await card.getByText(guidance, { exact: true }).waitFor();
@@ -152,14 +152,14 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     }
 
     const adminPage = await t.page(admin);
-    await adminPage.goto(web.url + "/bots");
+    await adminPage.goto(web.url + "/channels");
     // Once set up, Telegram is a personal chat app: each member links their own account.
     await adminPage.getByRole("region", { name: "Personal chat apps" }).getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
     t.assert.deepEqual(botCalls.map(({ method }) => method), ["getMe", "setWebhook"]);
     t.assert.deepEqual(botCalls[1].input, { url: webhookUrl, secret_token: secret, allowed_updates: ["message", "callback_query"] });
 
     const page = await t.page(member);
-    await page.goto(web.url + "/bots");
+    await page.goto(web.url + "/channels");
     await page.getByRole("button", { name: "Link Telegram", exact: true }).click();
     const open = page.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();

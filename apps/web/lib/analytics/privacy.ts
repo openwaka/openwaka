@@ -8,14 +8,15 @@ const publicLandingPaths = LOCALES.flatMap((locale) => {
   const paths = [PRODUCT_OVERVIEW, PRICING_PATH, "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
-const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/bots", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
+const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
 
 /** Keep page categories, never invite tokens, document names, or resource IDs. */
 export function analyticsPath(path: string): string {
   const pathname = path.split(/[?#]/)[0].replace(/\/$/, "") || "/";
+  if (pathname === "/bots") return "/channels";
   if (PUBLIC_PATHS.has(pathname)) return pathname;
   const section = pathname.split("/")[1];
-  if (["join", "invite", "p", "docs", "skills", "conversations", "bots", "reminders", "connector"].includes(section)) {
+  if (["join", "invite", "p", "docs", "skills", "conversations", "channels", "reminders", "connector"].includes(section)) {
     return `/${section}/[id]`;
   }
   return "/other";

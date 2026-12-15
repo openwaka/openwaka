@@ -36,7 +36,7 @@ test("Slack gives installation links only to admins on a configured deployment",
   t.assert.deepEqual(await t.api(member, path), { ...disconnected, configured: false, canManage: false, installUrl: null });
 
   const page = await t.page(admin);
-  await page.goto("/bots");
+  await page.goto("/channels");
   const card = page.getByRole("region", { name: "Not set up" }).getByRole("region", { name: "Slack" });
   const guide = new URL(await card.getByRole("link", { name: "Setup guide" }).getAttribute("href"));
   t.assert.ok(guide.pathname.endsWith("/docs/deploy/self-host-on-vercel.md"));
@@ -222,7 +222,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const path = `/api/orgs/${team.id}/channels/slack`;
     const status = (person) => slackStatus(t, web.url, path, person);
     const bots = await t.page(admin);
-    await bots.goto(web.url + "/bots");
+    await bots.goto(web.url + "/channels");
     const slackCard = bots.getByRole("region", { name: "Team chat apps" }).getByRole("region", { name: "Slack" });
     await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await bots.waitForURL(url => url.origin === origin && url.pathname === "/oauth/v2/authorize");
@@ -230,7 +230,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     await bots.getByRole("link", { name: "Allow", exact: true }).click();
     const approved = await callback;
     t.assert.equal(approved.status(), 302);
-    t.assert.equal(await approved.headerValue("location"), web.url + "/bots?slack=connected");
+    t.assert.equal(await approved.headerValue("location"), web.url + "/channels?slack=connected");
     await bots.getByRole("status").filter({ hasText: "Slack is connected." }).waitFor();
     await slackCard.getByText("Connected to E2E Slack", { exact: true }).waitFor();
     const expectedOpenUrl = `https://slack.com/app_redirect?app=${appId}&team=${teamId}`;
@@ -609,7 +609,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     eve = await t.stack.startEve("slack", env);
     web = await t.stack.startWeb("slack-configured", { ...env, EVE_BASE_URL: eve.url });
     const bots = await t.page(admin);
-    await bots.goto(web.url + "/bots");
+    await bots.goto(web.url + "/channels");
     const slackCard = bots.getByRole("region", { name: "Team chat apps" }).getByRole("region", { name: "Slack" });
     await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await bots.waitForURL((url) => url.origin === origin && url.pathname === "/oauth/v2/authorize");

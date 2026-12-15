@@ -111,7 +111,7 @@ test("memory follows a bound member across four chat channels and only reaches t
       WHATSAPP_PHONE_NUMBER_ID: phone, WHATSAPP_DISPLAY_NUMBER: "15550000000", WHATSAPP_VERIFY_TOKEN: "local-verify",
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
     const page = await t.page(owner);
-    await page.goto(web.url + "/bots");
+    await page.goto(web.url + "/channels");
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();

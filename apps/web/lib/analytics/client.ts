@@ -68,7 +68,7 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
 
 export function captureEntryClick(signedIn: boolean, placement: EntryPlacement) {
   void analyticsClient().then((client) => {
-    client?.capture("waka_entry_clicked", { signed_in: signedIn, placement, destination: signedIn ? "/bots" : "/login" });
+    client?.capture("waka_entry_clicked", { signed_in: signedIn, placement, destination: signedIn ? "/channels" : "/login" });
   }).catch(() => {});
 }
 

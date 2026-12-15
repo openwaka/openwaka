@@ -26,7 +26,7 @@ The console opens on Chat (`/chat`). The sidebar has the main modules; Settings 
 Main modules:
 
 1. **Chat** (`/chat`): web chat with Waka for the current team.
-2. **Chat apps** (`/bots`): WhatsApp and Telegram as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Unconfigured apps show an admin setup hint.
+2. **Chat apps** (`/channels`): WhatsApp and Telegram as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Unconfigured apps show an admin setup hint.
 3. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
 4. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with team or personal accounts, plus custom MCP servers (`/connector/mcp/[id]`).
 5. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.

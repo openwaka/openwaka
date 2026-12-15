@@ -11,7 +11,7 @@ Tell me what you need. I’ll do the work and deliver the results.
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="196" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="https://vercel.com/button" height="44" alt="Deploy with Vercel"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="228" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="docs/media/deploy-vercel.svg" width="228" height="44" alt="Deploy on Vercel"></a>
 
 [Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run locally](#run-locally) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md)
 

@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: A Waka só funciona para quem é da sua equipe: quem pode falar com ela no chat na web, WhatsApp, Telegram e Slack, e o que acontece com convidados, pessoas de fora e contas não vinculadas.
-source: 4be7fa730db7
+source: 5a3bc44b1023
 ---
 
 ## O que faz
@@ -30,8 +30,9 @@ O WhatsApp e o Telegram precisam estar configurados na sua instalação, e o Sla
 
 ## Limites
 
-- Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. Os outros convidados recebem uma resposta curta a uma DM ou @menção, privada nos canais, dizendo que convidados do Slack ainda não podem usar a Waka.
-- Pessoas de outro workspace do Slack, inclusive em canais do Slack Connect, não podem iniciar um pedido. A Waka avisa em particular que não pode responder à conta delas. Bots do Slack e contas excluídas são ignorados.
+- Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. A Waka avisa aos demais que convidados do Slack ainda não podem usar a Waka.
+- Pessoas de outro workspace do Slack, inclusive em canais do Slack Connect, não podem iniciar um pedido. Bots do Slack e contas excluídas são ignorados.
+- A Waka explica a restrição de acesso na própria DM ou, na primeira @menção recusada, para todos na thread. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
 - Num canal do Slack compartilhado com outra organização, ou num canal que a Waka não consegue classificar, ela usa só a memória daquele canal: nada da memória da equipe nem da memória pessoal de ninguém.
 - A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp ou Telegram vinculados e DMs no Slack (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, da Islândia, de Liechtenstein, da Noruega, do Brasil e da Turquia recebem respostas. Outros números podem ser vinculados, mas recebem um aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região.

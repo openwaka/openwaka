@@ -31,7 +31,7 @@ When added to a public or private channel, Waka introduces itself and follows th
 1. Connect (admins): ask Waka in web chat to connect Slack (Waka shows a connect button directly in chat), or open Chat apps in the web console, choose Add to Slack under Team chat apps, and approve Waka in Slack within 10 minutes in the same browser. The Slack card then shows the connected workspace. Non-admins can ask Waka who the team admins are.
 2. Invite Waka into each channel where people should @mention it, for example with /invite @Waka. DMs work without this.
 3. DM Waka, or @mention it in a channel or thread. Open chat on the Slack card jumps to Waka in the workspace. When the Slack app has Agent mode enabled, you can also start from the starter prompts in DMs and use Slack's Stop button to cancel your active reply in a thread.
-4. Thread follow: Waka follows a thread while it has posted there in the last 7 days (a reply, a file or a scheduled result). Each new post by Waka restarts the 7 days; messages from other people do not. In a followed thread you can reply without an @mention. Waka answers when the reply is meant for it and stays silent when people are talking to each other.
+4. Waka follows a thread for 7 days after its latest reply, file, greeting or scheduled result. You can reply there without an @mention. Waka answers messages meant for it and stays silent when people talk to each other.
 5. Approvals appear as Slack buttons. Scheduled tasks you create in Slack deliver to the same thread or DM.
 
 To disconnect, an admin chooses Disconnect on the Slack card. Waka leaves the workspace and stops replying; removing the app from inside Slack does the same. Adding it again to the same workspace refreshes the connection.
@@ -39,13 +39,14 @@ To disconnect, an admin chooses Disconnect on the Slack card. Waka leaves the wo
 ## Limits and boundaries
 
 - In a verified DM, Waka can use your personal and team resources. Verified internal channels and group DMs can use team files, connections, tasks, Docs, MCP servers and team skills.
-- In Slack Connect, rooms with guests or an unverified audience, ask for a new Doc or PDF. Waka cannot search your workspace or export existing team Docs. Review the draft, links and files by DM. Within 24 hours, choose **Post here** to make every new Doc public to anyone with the link and send everything to the original thread. **Reject** deletes the draft and new Docs. Both choices remove the DM review and preview files. If the DM fails, only you see a notice.
+- In Slack Connect, guest or unverified rooms, Waka can create a Doc or PDF but cannot search your workspace or export existing Docs. Check the draft, links and files in your DM. Follow the thread link if available. Within 24 hours, click **Post to #channel** (or **Post to thread** if Slack omits the channel name) to make new Docs public to anyone with the link and send everything to the thread. **Reject** deletes the draft and new Docs. Both clear the DM previews. Only you see DM failure notices.
 - A workspace already connected to another Waka team must be disconnected there first. If you cancel in Slack or the 10 minutes pass, nothing is connected; choose Add to Slack again.
 - Replies without an @mention reach Waka only from full workspace members already on the team (a matching account or an earlier DM or @mention). Bots, new senders and top-level messages without a mention are ignored, with no notice.
 - If you already have a reply running, or an approval or question open, in that thread, a reply without a mention is ignored so it does not cancel that request. An @mention still reaches Waka.
 - Slack-only members cannot sign in to the web console and have no admin role. They have no personal memory but can use team and channel memory. Once a verified web account with the same email is on the team, Waka uses that account, including its personal memory.
-- Slack guests cannot use Waka unless their verified Slack email matches an account already on the team, in which case they use that account. Other guests get a short reply to a DM or @mention (private in channels) and never become team members.
-- People from another workspace, including in Slack Connect channels, cannot start a conversation; Waka tells them privately that it can't reply. In shared channels, Waka uses only that channel's memory.
+- Guests need a verified Slack email matching a team account. Other guests get no membership.
+- People from other workspaces cannot use Waka, even in Slack Connect. Shared channels use only their own memory.
+- Waka explains access restrictions directly in DMs. The first refused @mention gets a public reply in the thread. For the next 10 minutes, only the sender sees each further notice in that thread. Notices never start or extend thread following.
 - The intro message is posted once, only when Waka itself is added. Other people joining, DMs and group DMs produce nothing, and a failed post is not retried.
 
 ## Common misconceptions

@@ -154,7 +154,7 @@ async function recordDeliveredPost(connectionId: string, operation: string, fiel
     const channel = (typeof result.channel === "string" && result.channel) || fields.channel || "";
     const ts = (typeof result.ts === "string" && result.ts) || (typeof message?.ts === "string" ? message.ts : "");
     const threadTs = fields.thread_ts || (typeof message?.thread_ts === "string" ? message.thread_ts : "") || ts;
-    await recordWakaSlackPost(connectionId, channel, threadTs, ts);
+    await recordWakaSlackPost(connectionId, channel, threadTs, ts, fields.text ?? message?.text);
   } else if (operation === "files.completeUploadExternal" && fields.channel_id && fields.thread_ts) {
     // Slack returns no message ts for the share; its echo records the exact one, this records the delivery now.
     const now = Date.now();

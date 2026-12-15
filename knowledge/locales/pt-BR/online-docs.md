@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar e atualizar Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: 213e534d78ab
+source: a201b42a8284
 ---
 
 ## O que faz
@@ -39,6 +39,6 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 
 ## Equívocos comuns
 
-- Em salas externas do Slack, com convidados ou com público não verificado, a Waka envia os links dos novos Docs por DM. Entre com a conta da equipe para ver a prévia. **Publicar aqui** torna os Docs públicos para qualquer pessoa com o link e os compartilha na thread original. **Rejeitar** os exclui. Se a revisão expirar após 24 horas, a Waka excluirá os Docs na próxima revisão ou ao clicar no botão. Nos demais casos, use o app web para tornar os Docs públicos.
+- Em salas externas do Slack, com convidados ou com público não verificado, a Waka envia os links dos novos Docs por DM. Entre com a conta da equipe para ver a prévia. A aprovação na DM torna os Docs públicos para qualquer pessoa com o link e os compartilha na thread original. **Rejeitar** os exclui. Se a revisão expirar após 24 horas, a Waka excluirá os Docs na próxima revisão ou ao clicar no botão. Nos demais casos, use o app web para tornar os Docs públicos.
 - Renomear um Doc não muda o link.
 - Um Doc não é um arquivo da equipe nem um arquivo privado seu. Ele fica na página "Documentos".

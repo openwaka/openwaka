@@ -2,15 +2,17 @@ import { db } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
 
 import { isLocale, type Locale } from "../../lib/locale";
+import { isSlackRefusal } from "./slack-refusal";
 import { readSlackThreadCache, readWakaSlackPost, SLACK_FOLLOW_MS, slackTsMs, type CachedSlackMessage } from "./slack-thread-cache";
 import { fetchSlack } from "./slack-webhook";
 
 export { SLACK_FOLLOW_MS };
+export { SLACK_REFUSAL } from "./slack-refusal";
 
 type SlackApp = { id: string; organizationId: string; botUserId: string; appId: string; botToken: string };
 
 function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserId" | "appId">): boolean {
-  return message.user === app.botUserId || message.app_id === app.appId;
+  return (message.user === app.botUserId || message.app_id === app.appId) && !isSlackRefusal(message.text);
 }
 
 /**
@@ -43,20 +45,6 @@ export const SLACK_GREETING: Record<Locale, string> = {
     "• Mencione @Waka em qualquer thread ou me envie uma mensagem direta.",
     "• Convidados do Slack ainda não podem usar a Waka.",
   ].join("\n"),
-};
-
-/** What Waka tells a sender it does not serve: a Slack guest, or someone it cannot identify on the team's workspace. */
-export const SLACK_REFUSAL: Record<"guest" | "unknown", Record<Locale, string>> = {
-  guest: {
-    en: "Slack guests can't use Waka yet.",
-    zh: "Slack 访客暂时不能使用 Waka。",
-    "pt-BR": "Convidados do Slack ainda não podem usar a Waka.",
-  },
-  unknown: {
-    en: "Waka can't reply to this Slack account.",
-    zh: "Waka 无法回复这个 Slack 账号。",
-    "pt-BR": "A Waka não pode responder a esta conta do Slack.",
-  },
 };
 
 /** The team's reply language, English when none is set. */

@@ -42,25 +42,31 @@ type Review = {
 
 const copy = {
   en: {
-    warning: (channel: string) => `The thread in <#${channel}> may include external people. Review before posting.`,
-    docWarning: (channel: string) => `Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#${channel}>.`,
-    post: "Post here", reject: "Reject",
+    warning: (channel: string, link?: string) =>
+      `Posts in <#${channel}>${link ? ` as a reply in <${link}|this thread>` : ""} once you approve.\n` +
+      "External channel replies require preview by default to help prevent sharing internal data. Admins can adjust this in <https://openwaka.com/channels|Chat apps>.",
+    docWarning: "Approval makes these Docs public. Anyone with the link can view them.",
+    post: (name?: string) => name ? `Post to #${name}` : "Post to thread", reject: "Reject",
     failed: "I couldn't send the review to your DM. Nothing was posted. Please try again.",
     retry: "I couldn't post the draft. You can retry from the review card.",
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
   },
   zh: {
-    warning: (channel: string) => `<#${channel}> 的原消息串中可能有外部人员，请确认后再发送。`,
-    docWarning: (channel: string) => `确认后，这些文档将公开，任何有链接的人都能查看。Waka 会把链接发到 <#${channel}> 的原消息串。`,
-    post: "发送到群里", reject: "拒绝",
+    warning: (channel: string, link?: string) =>
+      `确认后将以回复形式发送到 <#${channel}> 的${link ? `<${link}|原消息串>` : "原消息串"}。\n` +
+      "外部频道默认先由你私聊预览再发送，以防误发内部信息。管理员可在 <https://openwaka.com/channels|聊天应用> 调整。",
+    docWarning: "确认后，这些文档将公开，任何有链接的人都能查看。",
+    post: (name?: string) => name ? `发送到 #${name}` : "发送到群里", reject: "拒绝",
     failed: "无法私信你审核草稿，群里没有发送任何内容。请重试。",
     retry: "草稿发送失败，请在审核卡片上重试。",
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
   },
   "pt-BR": {
-    warning: (channel: string) => `A conversa em <#${channel}> pode incluir pessoas externas. Revise antes de publicar.`,
-    docWarning: (channel: string) => `Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los. A Waka publicará os links em <#${channel}>.`,
-    post: "Publicar aqui", reject: "Rejeitar",
+    warning: (channel: string, link?: string) =>
+      `Ao aprovar, a Waka publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.\n` +
+      "Por padrão, respostas em canais externos passam por prévia para evitar compartilhar dados internos. Admins podem ajustar em <https://openwaka.com/channels|Apps de mensagem>.",
+    docWarning: "Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los.",
+    post: (name?: string) => name ? `Publicar em #${name}` : "Publicar no canal", reject: "Rejeitar",
     failed: "Não consegui enviar a prévia por mensagem direta. Nada foi publicado. Tente de novo.",
     retry: "Não consegui publicar o rascunho. Tente novamente pelo cartão de revisão.",
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
@@ -274,13 +280,35 @@ async function upload(api: SlackApiOptions, orgId: string, file: FileRef, channe
   return typeof id === "string" && id ? id : fileIds[0];
 }
 
+// Keep both lookups optional and bounded. Only the stored channel and thread IDs control delivery.
+async function reviewDestination(review: Review, api: SlackApiOptions) {
+  const channel = review.channelId;
+  if (channel.startsWith("D")) return {};
+  const { callSlackApi } = await import("@chat-adapter/slack/api");
+  const signal = AbortSignal.timeout(2_000);
+  const options: SlackApiOptions = { ...api, fetch: (input, init) => fetchSlack(input, { ...init, signal }) };
+  const [info, link] = await Promise.all([
+    callSlackApi("conversations.info", { channel }, options).catch(() => null),
+    callSlackApi("chat.getPermalink", { channel, message_ts: review.threadTs }, options).catch(() => null),
+  ]);
+  const name = info?.ok && record(info.channel)?.name;
+  const url = link?.ok && link.permalink;
+  return {
+    name: typeof name === "string" ? name.trim() : undefined,
+    permalink: typeof url === "string" && /^https:\/\/[^\s<>|]+$/.test(url) && url.length <= 2_048 ? url : undefined,
+  };
+}
+
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
   const { deleteSlackMessage, postSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
-  const warning = review.docs.length ? labels.docWarning(review.channelId) : labels.warning(review.channelId);
+  const { name, permalink } = await reviewDestination(review, api);
+  const warning = (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink);
+  const label = labels.post(name);
+  const postLabel = label.length <= 75 ? label : label.slice(0, 74).replace(/[\uD800-\uDBFF]$/, "") + "…";
   const notice = { type: "section", text: { type: "mrkdwn", text: warning } };
   const controls = { type: "actions", elements: [
-    { type: "button", action_id: SLACK_EXT_REVIEW_POST_ACTION_ID, style: "primary", text: { type: "plain_text", text: labels.post }, value: id },
+    { type: "button", action_id: SLACK_EXT_REVIEW_POST_ACTION_ID, style: "primary", text: { type: "plain_text", text: postLabel }, value: id },
     { type: "button", action_id: SLACK_EXT_REVIEW_REJECT_ACTION_ID, style: "danger", text: { type: "plain_text", text: labels.reject }, value: id },
   ] };
   async function post(blocks: object[]) {

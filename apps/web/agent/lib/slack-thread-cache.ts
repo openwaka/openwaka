@@ -1,7 +1,10 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
+import { isSlackRefusal } from "./slack-refusal";
+
 const CACHE_PREFIX = "openwaka:slack-thread";
+const REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
 const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -386,10 +389,23 @@ export async function clearSlackThreadCache(connectionId: string): Promise<void>
 export async function pruneExpiredSlackThreadCache(): Promise<number> {
   const rows = await db.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}) AND expires_at IS NOT NULL AND expires_at <= now()
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
+      AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
   return rows.length;
+}
+
+/** Only the first mention claims the window. Private replies never extend it. */
+export async function claimPublicSlackRefusal(organizationId: string, channelId: string, threadTs: string): Promise<boolean> {
+  const rows = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${REFUSAL_PREFIX + organizationId}, ${`${channelId}:${threadTs}`}, '1', now() + interval '10 minutes')
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now()
+    WHERE chat_state_cache.expires_at <= now()
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
 }
 
 /**
@@ -411,9 +427,9 @@ export function slackTsMs(ts: string): number {
   return Math.round(Number(ts) * 1_000);
 }
 
-export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts: string): Promise<void> {
+export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts: string, text?: unknown): Promise<void> {
   const postedAt = slackTsMs(ts);
-  if (!channelId || !SLACK_TS.test(threadTs) || !postedAt) return;
+  if (!channelId || !SLACK_TS.test(threadTs) || !postedAt || isSlackRefusal(text)) return;
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
     VALUES (${FOLLOW_PREFIX}, ${followKey(connectionId, channelId, threadTs)}, ${ts}, ${new Date(postedAt + SLACK_FOLLOW_MS)})
@@ -443,5 +459,5 @@ export async function recordWakaSlackEcho(app: { id: string; botUserId: string; 
   if (event.user !== app.botUserId && event.app_id !== app.appId) return;
   const { channel, ts, thread_ts: threadTs } = event;
   if (typeof channel !== "string" || typeof ts !== "string") return;
-  await recordWakaSlackPost(app.id, channel, typeof threadTs === "string" && threadTs ? threadTs : ts, ts);
+  await recordWakaSlackPost(app.id, channel, typeof threadTs === "string" && threadTs ? threadTs : ts, ts, event.text);
 }

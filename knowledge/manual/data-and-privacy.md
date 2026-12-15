@@ -28,7 +28,7 @@ Shared with the whole team:
 - Team files, team skills and team connected accounts.
 - Team memory, which Waka can read in every internal team chat.
 - Team scheduled tasks.
-- Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via **Post here** in Slack.
+- Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.
 - The Members page: each member's name, email, role, join date and whether they linked WhatsApp or Telegram (yes or no only, never the number or username).
 
 ## Availability and prerequisites

@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: e796c2f4cb1c
+source: 610296196c53
 ---
 
 ## O que faz
@@ -33,13 +33,14 @@ Para desconectar, um admin escolhe "Desconectar" no card do Slack. A Waka sai do
 ## Limites
 
 - Em uma DM individual verificada, a Waka pode usar seus recursos pessoais e os da equipe. Canais internos verificados e DMs em grupo podem usar arquivos, conexões, tarefas, Docs, servidores MCP e habilidades da equipe.
-- No Slack Connect, em salas com convidados ou com público não verificado, você pode pedir um novo Doc ou um PDF gerado com arquivos temporários. A Waka não pode pesquisar no workspace nem exportar Docs existentes da equipe. Confira a resposta, os links, os arquivos e o destino na DM. Em até 24 horas, escolha **Publicar aqui** para tornar cada novo Doc público para qualquer pessoa com o link e enviar tudo à thread original. **Rejeitar** exclui o rascunho e os novos Docs. As duas opções removem a revisão e os arquivos de prévia da DM. Se a DM falhar, só você verá o aviso.
+- No Slack Connect, em salas com convidados ou com público não verificado, você pode pedir um novo Doc ou um PDF gerado com arquivos temporários. A Waka não pode pesquisar no workspace nem exportar Docs existentes da equipe. Confira a resposta, os links, os arquivos e o destino na DM. Se houver um link para a thread original, abra-o para conferir. Em até 24 horas, clique em **Publicar em #canal** (ou **Publicar no canal** se o Slack não informar o nome) para tornar cada novo Doc público para qualquer pessoa com o link e enviar tudo à thread original. **Rejeitar** exclui o rascunho e os novos Docs. As duas opções removem a revisão e os arquivos de prévia da DM. Se a DM falhar, só você verá o aviso.
 - Um workspace que já está conectado a outra equipe da Waka precisa ser desconectado lá primeiro. Se você cancelar no Slack ou os 10 minutos passarem, nada é conectado; escolha "Adicionar ao Slack" de novo.
 - Respostas sem @menção só chegam à Waka quando vêm de membros plenos do workspace que já estão na equipe (com uma conta correspondente ou uma DM ou @menção anterior). Bots, remetentes novos e mensagens no canal fora de thread sem menção são ignorados, sem aviso.
 - Se você já tem uma resposta em andamento, ou uma aprovação ou pergunta aberta, naquela thread, uma resposta sem menção é ignorada para não cancelar esse pedido. Uma @menção ainda chega à Waka.
 - Membros só do Slack não podem entrar no console web e não têm função de admin. Eles não têm memória pessoal, mas podem usar a memória da equipe e do canal. Quando uma conta web verificada com o mesmo e-mail entra na equipe, a Waka passa a usar essa conta, incluindo a memória pessoal dela.
-- Convidados do Slack não podem usar a Waka, a menos que o e-mail verificado no Slack corresponda a uma conta que já está na equipe; nesse caso, usam essa conta. Os outros convidados recebem uma resposta curta a uma DM ou @menção (privada, nos canais) e nunca viram membros da equipe.
-- Pessoas de outro workspace, inclusive em canais do Slack Connect, não podem iniciar uma conversa; a Waka avisa a elas em privado que não pode responder. Em canais compartilhados, a Waka usa só a memória daquele canal.
+- Convidados do Slack não podem usar a Waka, a menos que o e-mail verificado no Slack corresponda a uma conta que já está na equipe; nesse caso, usam essa conta. A Waka não cria contas na equipe para os outros convidados.
+- Pessoas de outro workspace, inclusive em canais do Slack Connect, não podem iniciar uma conversa. Em canais compartilhados, a Waka usa só a memória daquele canal.
+- Quando alguém sem acesso envia uma DM, a Waka responde na própria DM. Na primeira @menção recusada, a Waka explica o motivo na thread. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso. Esses avisos não iniciam nem prolongam o acompanhamento da thread.
 - A mensagem de apresentação é postada uma vez, só quando a própria Waka é adicionada. Outras pessoas entrando, DMs e DMs em grupo não geram nada, e uma postagem que falha não é repetida.
 
 ## Equívocos comuns

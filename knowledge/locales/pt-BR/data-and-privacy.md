@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 18a732df603f
+source: e9ac768280fa
 ---
 
 ## O que faz
@@ -22,7 +22,7 @@ Compartilhado com a equipe toda:
 - Arquivos da equipe, habilidades da equipe e contas conectadas da equipe.
 - A memória da equipe, que a Waka pode ler em todos os chats internos da equipe.
 - As tarefas agendadas da equipe.
-- Os Docs publicados com a Waka. Os membros da equipe podem ler um novo Doc mesmo enquanto a revisão no Slack está pendente. Qualquer pessoa com o link pode ler o Doc quando o autor ou um admin o torna público, inclusive quando quem fez o pedido escolhe **Publicar aqui** na revisão do Slack.
+- Os Docs publicados com a Waka. Os membros da equipe podem ler um novo Doc mesmo enquanto a revisão no Slack está pendente. Qualquer pessoa com o link pode ler o Doc quando o autor ou um admin o torna público, inclusive quando quem fez o pedido escolhe o botão de publicação na revisão do Slack.
 - A página "Membros": nome, e-mail, função e data de entrada de cada membro, e se vinculou o WhatsApp ou o Telegram (só sim ou não, nunca o número ou o nome de usuário).
 
 ## Disponibilidade e pré-requisitos

@@ -1,6 +1,6 @@
 import { db, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
 
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
@@ -24,7 +24,7 @@ import { slackBudgetSelection } from "./batch-channel-controls";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { createSlackMemberResolver, createSlackSenderResolver } from "./slack-member";
 import { followsSlackThread, SLACK_FOLLOW_MS, SLACK_GREETING, SLACK_REFUSAL } from "./slack-follow";
-import { hydrateSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { claimPublicSlackRefusal, hydrateSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
 
 const orgId = randomUUID();
@@ -224,7 +224,7 @@ test("Slack lets a guest whose verified email matches a team account act as that
   assert.deepEqual(await resolve("UGUESTACCOUNT", teamId), { member: { orgId, userId, memberId: own.id } });
 });
 
-test("Slack replies to a guest's DM and @mention with the refusal, privately in channels", async (t) => {
+test("Slack refuses DMs directly and mentions publicly once per thread without following it", async (t) => {
   const connection = await connect();
   t.after(async () => {
     await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id)).returning().then(([row]) => requireRow(row));
@@ -238,6 +238,7 @@ test("Slack replies to a guest's DM and @mention with the refusal, privately in 
     const raw = String(init?.body ?? "");
     const fields = raw.startsWith("{") ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw));
     if (operation === "users.info") {
+      if (fields.user === "UOUTSIDE") return Response.json({ ok: true, user: { id: fields.user, team_id: "TOUTSIDE" } });
       return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: true, is_ultra_restricted: fields.user === "USINGLEDM", profile: {} } });
     }
     sent.push([operation, fields]);
@@ -256,23 +257,62 @@ test("Slack replies to a guest's DM and @mention with the refusal, privately in 
     await Promise.all(pending.splice(0));
   };
   await deliver({ type: "message", channel_type: "im", team: teamId, user: "USINGLEDM", channel: "DGUEST", ts: slackTs(Date.now(), 1), text: "hello" });
-  await deliver({ type: "app_mention", team: teamId, user: "UMULTIDM", channel: "CGUEST", ts: slackTs(Date.now(), 2), text: "<@UBOT> hello" });
+  const root = slackTs(Date.now() - 1000);
+  const mention = { type: "app_mention", team: teamId, channel: "CGUEST", text: "<@UBOT> hello" };
+  await deliver({ ...mention, user: "UOUTSIDE", ts: root });
+  await deliver({ ...mention, user: "UOUTSIDE", ts: slackTs(Date.now(), 9), thread_ts: root });
+  await deliver({ ...mention, user: "UMULTIDM", ts: slackTs(Date.now(), 10), thread_ts: root });
+  const next = slackTs(Date.now(), 11);
+  await deliver({ ...mention, user: "UMULTIDM", ts: next });
   const text = SLACK_REFUSAL.guest["pt-BR"];
+  const external = SLACK_REFUSAL.unknown["pt-BR"];
   const replies = sent.filter(([operation]) => operation === "chat.postMessage" || operation === "chat.postEphemeral");
   assert.deepEqual(replies.map(([operation, fields]) => [operation, fields.channel, fields.text, fields.user]), [
     ["chat.postMessage", "DGUEST", text, undefined],
+    ["chat.postMessage", "CGUEST", external, undefined],
+    ["chat.postEphemeral", "CGUEST", external, "UOUTSIDE"],
     ["chat.postEphemeral", "CGUEST", text, "UMULTIDM"],
+    ["chat.postMessage", "CGUEST", text, undefined],
   ]);
+  assert.deepEqual(replies.slice(1, 4).map(([, fields]) => fields.thread_ts), [root, root, root]);
+  assert.equal(await followsSlackThread(connection, "CGUEST", root), false);
+  assert.equal(await followsSlackThread(connection, "CGUEST", next), false);
+  const echo = external.replace("https://openwaka.com/channels", "<https://openwaka.com/channels>")
+    .replace("https://openwaka.com.", "<https://openwaka.com/|https://openwaka.com>.");
+  await deliver({ type: "message", channel: "CGUEST", user: "UBOT", app_id: appId, ts: slackTs(Date.now(), 12), thread_ts: root, text: echo });
+  assert.equal(await followsSlackThread(connection, "CGUEST", root), false);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), before);
 });
 
-test("Slack's greeting and refusals say guests can't use Waka and drop the old instructions, in every language", () => {
+test("Slack refusal cooldown is atomic, lasts ten minutes and is scoped to the organization, channel and thread", async () => {
+  const claim = () => claimPublicSlackRefusal(orgId, "CCOOLDOWN", "123.456");
+  assert.equal(await claim(), true);
+  const where = { keyPrefix: "openwaka:slack-ext-refusal:" + orgId, cacheKey: "CCOOLDOWN:123.456" };
+  const row = await db.query.chatStateCache.findFirst({ where });
+  assert.equal(row!.expiresAt!.getTime() - row!.updatedAt.getTime(), 10 * 60_000);
+  assert.equal(await claim(), false);
+  assert.deepEqual(await db.query.chatStateCache.findFirst({ where }), row);
+  assert.equal(await claimPublicSlackRefusal(orgId, "CCOOLDOWN", "123.457"), true);
+  assert.equal(await claimPublicSlackRefusal(orgId, "COTHER", "123.456"), true);
+  assert.equal(await claimPublicSlackRefusal(otherOrg, "CCOOLDOWN", "123.456"), true);
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now()
+    WHERE key_prefix = ${where.keyPrefix} AND cache_key = ${where.cacheKey}`);
+  assert.equal((await Promise.all([claim(), claim(), claim()])).filter(Boolean).length, 1);
+  assert.equal(await claim(), false);
+});
+
+test("Slack greetings, guest refusals and external access directions agree in every language", () => {
+  const teamOnly = { en: "team members only", zh: "仅响应本团队成员", "pt-BR": "apenas a membros da equipe" };
   for (const locale of ["en", "zh", "pt-BR"] as const) {
     const lines = SLACK_GREETING[locale].split("\n");
     assert.equal(lines.length, 3, locale);
     assert.equal(lines[2], `• ${SLACK_REFUSAL.guest[locale]}`, locale);
     assert.doesNotMatch(SLACK_GREETING[locale], /don't need to mention|不用 @|não precisa me mencionar|admin|管理员|administrador/i, locale);
-    assert.doesNotMatch(SLACK_REFUSAL.unknown[locale], /admin|管理员|administrador|email|邮箱|e-mail/i, locale);
+    const text = SLACK_REFUSAL.unknown[locale];
+    assert.ok(text.includes(teamOnly[locale]), locale);
+    assert.match(text, /admin|管理员/i, locale);
+    assert.match(text, /https:\/\/openwaka\.com\/channels.+https:\/\/openwaka\.com[. 。]/, locale);
+    assert.doesNotMatch(text, /email|邮箱|e-mail/i, locale);
   }
 });
 
@@ -418,6 +458,10 @@ test("Slack follows a thread for 7 days after Waka's latest post there, whoever 
   assert.equal(await followsSlackThread(connection, "CFOLLOW", root), false);
   // A post within the window, recorded either from Waka's own call or from Slack's echo of it, starts following.
   await recordSlackInboundEvent(connection.id, { type: "event_callback", event: { type: "message", channel: "CFOLLOW", user: "UBOT", bot_id: "BWAKA", app_id: appId, thread_ts: root, ts: slackTs(now - SLACK_FOLLOW_MS + 60_000, 4), text: "scheduled result" } });
+  // A new access notice in Slack's history must neither cancel nor extend the normal reply's window.
+  await hydrateSlackThreadCache(connection.id, "CFOLLOW", root, [
+    { ts: slackTs(now, 5), thread_ts: root, user: "UBOT", text: SLACK_REFUSAL.unknown.zh },
+  ], true);
   assert.equal(await followsSlackThread(connection, "CFOLLOW", root, now), true);
   assert.equal(await followsSlackThread(connection, "CFOLLOW", root, now + 2 * 60_000), false);
   assert.equal(await followsSlackThread(connection, "COTHER", root), false);

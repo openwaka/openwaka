@@ -45,6 +45,6 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 
 ## Common misconceptions
 
-- In external, guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. **Post here** makes the Docs public to anyone with the link and shares them in the original thread. **Reject** deletes them. If the review expires after 24 hours, Waka discards the Docs on the next review or button press. Elsewhere, use the web app to make Docs public.
+- In external, guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the original thread. **Reject** deletes them. If the review expires after 24 hours, Waka discards the Docs on the next review or button press. Elsewhere, use the web app to make Docs public.
 - Renaming a Doc does not change its link.
 - A Doc is not a file in your team or private files. It lives on the Docs page.

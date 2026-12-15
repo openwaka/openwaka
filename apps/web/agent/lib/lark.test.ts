@@ -145,9 +145,8 @@ async function setupTeamAndMember() {
   return { orgId, userId, memberId, connection };
 }
 
-function makeSignedRequest(connectionId: string, payload: Record<string, unknown>): Request {
+function makeSignedRequest(connectionId: string, payload: Record<string, unknown>, timestamp = String(Math.floor(Date.now() / 1000))): Request {
   const rawBody = JSON.stringify({ encrypt: encryptLarkPayload(JSON.stringify(payload), ENCRYPT_KEY) });
-  const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = randomUUID();
   const signature = computeLarkSignature(timestamp, nonce, ENCRYPT_KEY, rawBody);
   return new Request(`http://127.0.0.1/eve/v1/lark/${connectionId}`, {
@@ -160,6 +159,11 @@ function makeSignedRequest(connectionId: string, payload: Record<string, unknown
     },
     body: rawBody,
   });
+}
+
+function goTimeStringUtc(date = new Date()): string {
+  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}.${pad(date.getUTCMilliseconds(), 3)}000000 +0000 UTC m=+123456.789012345`;
 }
 
 describe("lark-cards", () => {
@@ -386,7 +390,8 @@ describe("lark intake, webhook, audience, and live link revocation", () => {
     await Promise.all(pendingTasks.splice(0));
     assert.equal(responds.length, 0);
 
-    // The requesting member clicking Approve succeeds and returns a locked processing card.
+    // The requesting member clicking Approve succeeds (including Go time.Time.String() timestamp header)
+    // and returns a locked processing card.
     const ownerClick = await route.handler(
       makeSignedRequest(connection.id, {
         schema: "2.0",
@@ -396,7 +401,7 @@ describe("lark intake, webhook, audience, and live link revocation", () => {
           context: { open_message_id: cardMsgId, open_chat_id: "oc_internal_group" },
           action: { value: { waka_action: "approval", interaction_id: "int_approve_1", option_id: "approve" } },
         },
-      }),
+      }, goTimeStringUtc()),
       makeArgs(connection.id),
     );
     assert.equal(ownerClick.status, 200);

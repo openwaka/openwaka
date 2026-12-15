@@ -21,6 +21,64 @@ function safeTokenEqual(actual: unknown, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
+const GO_TIME_STRING_RE =
+  /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})? ([+-])(\d{2})(\d{2}) [A-Za-z0-9_/+:-]+(?: m=[+-]\d+(?:\.\d+)?)?$/;
+
+/**
+ * Parse `X-Lark-Request-Timestamp` to Unix epoch seconds for replay-window checks.
+ * Lark events send Unix epoch seconds (10 digits), while `card.action.trigger` callbacks
+ * may send Go's `time.Time.String()` format (`YYYY-MM-DD HH:MM:SS.nnnnnnnnn +HHMM ZZZ m=+...`).
+ */
+export function parseLarkTimestampSeconds(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (/^\d{9,10}$/.test(trimmed)) {
+    const sec = Number(trimmed);
+    return Number.isFinite(sec) ? sec : null;
+  }
+  if (/^\d{13}$/.test(trimmed)) {
+    const ms = Number(trimmed);
+    return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  }
+  const match = GO_TIME_STRING_RE.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const offsetSign = match[7] === "-" ? -1 : 1;
+  const offsetHour = Number(match[8]);
+  const offsetMinute = Number(match[9]);
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59 ||
+    offsetHour > 14 ||
+    offsetMinute > 59
+  ) {
+    return null;
+  }
+  const wallMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(wallMs);
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+  const offsetSec = offsetSign * (offsetHour * 3600 + offsetMinute * 60);
+  return Math.floor(wallMs / 1000) - offsetSec;
+}
+
 /** Verify X-Lark-Signature plus a 5-minute replay window on X-Lark-Request-Timestamp. */
 export function verifyLarkSignature(input: {
   timestamp: string | null;
@@ -32,12 +90,9 @@ export function verifyLarkSignature(input: {
 }): boolean {
   const { timestamp, nonce, signature, encryptKey, rawBody, nowMs = Date.now() } = input;
   if (!timestamp || !nonce || !signature || !encryptKey) return false;
-  if (!/^\d{9,13}$/.test(timestamp.trim())) return false;
-  const parsed = Number(timestamp.trim());
-  // Lark sends Unix epoch seconds (10 digits), though tests may pass milliseconds if 13 digits.
-  const timestampSec = timestamp.trim().length >= 13 ? Math.floor(parsed / 1000) : parsed;
+  const timestampSec = parseLarkTimestampSeconds(timestamp);
   const nowSec = Math.floor(nowMs / 1000);
-  if (!Number.isFinite(timestampSec) || Math.abs(nowSec - timestampSec) > LARK_MAX_TIMESTAMP_SKEW_SECONDS) {
+  if (timestampSec === null || !Number.isFinite(timestampSec) || Math.abs(nowSec - timestampSec) > LARK_MAX_TIMESTAMP_SKEW_SECONDS) {
     return false;
   }
   const expected = computeLarkSignature(timestamp, nonce, encryptKey, rawBody);

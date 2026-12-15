@@ -6,6 +6,7 @@ import {
   decryptLarkPayload,
   encryptLarkPayload,
   LARK_MAX_TIMESTAMP_SKEW_SECONDS,
+  parseLarkTimestampSeconds,
   verifyAndDecryptLarkWebhook,
   verifyLarkSignature,
 } from "./lark-crypto";
@@ -55,6 +56,33 @@ describe("lark-crypto", () => {
       verifyLarkSignature({ timestamp: String(nowSec), nonce: "n1", signature: sig, encryptKey: ENCRYPT_KEY, rawBody: rawBody + " ", nowMs }),
       false,
     );
+
+    // Go time.Time.String() timestamps sent by real card.action.trigger callbacks verify with the raw string
+    // and still enforce the 5-minute replay window.
+    const goTs = "2026-12-14 20:00:00.123456789 +0800 CST m=+1234567.890123456";
+    assert.equal(parseLarkTimestampSeconds(goTs), nowSec);
+    const goSig = computeLarkSignature(goTs, "n2", ENCRYPT_KEY, rawBody);
+    assert.equal(
+      verifyLarkSignature({ timestamp: goTs, nonce: "n2", signature: goSig, encryptKey: ENCRYPT_KEY, rawBody, nowMs }),
+      true,
+    );
+
+    const goTsNegativeOffset = "2026-12-14 07:00:00 +0000 UTC";
+    assert.equal(parseLarkTimestampSeconds("2026-12-14 07:00:00 -0500 EST"), nowSec);
+    assert.equal(parseLarkTimestampSeconds(goTsNegativeOffset), nowSec - 5 * 3600);
+
+    // Stale Go timestamp (> 5 minutes) is rejected.
+    const staleGoTs = "2026-12-14 19:54:00.000000001 +0800 CST m=+10.5";
+    const staleGoSig = computeLarkSignature(staleGoTs, "n2", ENCRYPT_KEY, rawBody);
+    assert.equal(
+      verifyLarkSignature({ timestamp: staleGoTs, nonce: "n2", signature: staleGoSig, encryptKey: ENCRYPT_KEY, rawBody, nowMs }),
+      false,
+    );
+
+    // Malformed calendar dates or arbitrary strings are rejected.
+    assert.equal(parseLarkTimestampSeconds("2026-02-31 12:00:00 +0000 UTC"), null);
+    assert.equal(parseLarkTimestampSeconds("2026-12-14 12:00:00 +2500 UTC"), null);
+    assert.equal(parseLarkTimestampSeconds("not-a-timestamp"), null);
   });
 
   it("verifies encrypted url_verification and rejects plaintext or wrong token", () => {

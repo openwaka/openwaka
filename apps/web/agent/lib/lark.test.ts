@@ -54,22 +54,37 @@ before(async () => {
     }
     if (url === "/open-apis/im/v1/chats/oc_dm") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "p2p", external: false } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "p2p", chat_type: "", external: false } }));
+      return;
+    }
+    if (url === "/open-apis/im/v1/chats/oc_dm_no_external") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "p2p" } }));
+      return;
+    }
+    if (url === "/open-apis/im/v1/chats/oc_dm_external") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "p2p", chat_type: "", external: true } }));
       return;
     }
     if (url === "/open-apis/im/v1/chats/oc_internal_group") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group", external: false } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private", external: false } }));
+      return;
+    }
+    if (url === "/open-apis/im/v1/chats/oc_topic_group") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "topic", chat_type: "public", external: false } }));
       return;
     }
     if (url === "/open-apis/im/v1/chats/oc_external_group") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group", external: true } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private", external: true } }));
       return;
     }
     if (url === "/open-apis/im/v1/chats/oc_ambiguous_group") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group" } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private" } }));
       return;
     }
     if (url.startsWith("/open-apis/im/v1/messages")) {
@@ -407,8 +422,20 @@ describe("lark intake, webhook, audience, and live link revocation", () => {
       { audience: "direct" },
     );
     assert.deepEqual(
+      await chatAudience({ current: larkAuth(memberObj, { chatId: "oc_dm_no_external", chatType: "p2p" }) }),
+      { audience: "direct" },
+    );
+    assert.deepEqual(
+      await chatAudience({ current: larkAuth(memberObj, { chatId: "oc_dm_external", chatType: "p2p" }) }),
+      { audience: "unknown" },
+    );
+    assert.deepEqual(
       await chatAudience({ current: larkAuth(memberObj, { chatId: "oc_internal_group", chatType: "group", rootId: "om_root_1" }) }),
       { audience: "private", room: [connection.id, "oc_internal_group"] },
+    );
+    assert.deepEqual(
+      await chatAudience({ current: larkAuth(memberObj, { chatId: "oc_topic_group", chatType: "group", rootId: "om_root_1" }) }),
+      { audience: "private", room: [connection.id, "oc_topic_group"] },
     );
     assert.deepEqual(
       await chatAudience({ current: larkAuth(memberObj, { chatId: "oc_external_group", chatType: "group", rootId: "om_root_1" }) }),

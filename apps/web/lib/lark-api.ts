@@ -180,11 +180,13 @@ export async function getLarkBotInfo(creds: LarkApiCredentials, options?: LarkRe
 }
 
 export type LarkChatInfo = {
-  chatType: "p2p" | "group" | string;
+  /** Structural mode from `GET /open-apis/im/v1/chats/:chat_id` (`"p2p"`, `"group"`, `"topic"`). */
+  chatMode: "p2p" | "group" | "topic" | string;
+  /** Group visibility (`"private"`, `"public"`) when returned; omitted or empty for P2P chats. */
+  chatType?: string;
   /** Explicit boolean from Lark API; null when omitted so callers fail closed. */
   external: boolean | null;
   name?: string;
-  chatMode?: string;
 };
 
 /** Inspect a chat to determine whether it is a DM, internal group, or external group. */
@@ -194,17 +196,19 @@ export async function getLarkChatInfo(
   options?: LarkRequestOptions,
 ): Promise<LarkChatInfo> {
   const res = await larkJsonRequest<{
-    data?: { chat_type?: string; external?: boolean; name?: string; chat_mode?: string };
+    data?: { chat_mode?: string; chat_type?: string; external?: boolean; name?: string };
   }>(creds, "GET", `/open-apis/im/v1/chats/${encodeURIComponent(chatId)}`, undefined, options);
   const data = res.data;
-  if (!data || typeof data.chat_type !== "string") {
-    throw new LarkApiError("Lark chat info response missing chat_type");
+  const chatMode = typeof data?.chat_mode === "string" ? data.chat_mode.trim() : "";
+  if (!data || !chatMode) {
+    throw new LarkApiError("Lark chat info response missing chat_mode");
   }
+  const chatType = typeof data.chat_type === "string" && data.chat_type.trim() ? data.chat_type.trim() : undefined;
   return {
-    chatType: data.chat_type,
+    chatMode,
+    ...(chatType ? { chatType } : {}),
     external: typeof data.external === "boolean" ? data.external : null,
     name: typeof data.name === "string" ? data.name : undefined,
-    chatMode: typeof data.chat_mode === "string" ? data.chat_mode : undefined,
   };
 }
 

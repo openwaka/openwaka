@@ -96,7 +96,7 @@ test("lark: admin configures app on /bots, member links via encrypted webhook, c
       return sendJson({ code: 0, bot: { open_id: botOpenId, app_name: "Waka E2E Bot", activate_status: 2 } });
     }
     if (url === "/open-apis/im/v1/chats/oc_e2e_dm") {
-      return sendJson({ code: 0, data: { chat_type: "p2p", external: false } });
+      return sendJson({ code: 0, data: { chat_mode: "p2p", chat_type: "", external: false } });
     }
     if (url.startsWith("/open-apis/im/v1/messages")) {
       outbound.push({ url, body: JSON.parse(bodyText) });

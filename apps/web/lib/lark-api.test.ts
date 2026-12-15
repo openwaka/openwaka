@@ -52,21 +52,33 @@ before(async () => {
       return;
     }
 
+    if (url === "/open-apis/im/v1/chats/oc_p2p") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "p2p", chat_type: "", external: false, name: "" } }));
+      return;
+    }
+
     if (url === "/open-apis/im/v1/chats/oc_internal") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group", external: false, name: "Engineering" } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private", external: false, name: "Engineering" } }));
+      return;
+    }
+
+    if (url === "/open-apis/im/v1/chats/oc_topic") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "topic", chat_type: "public", external: false, name: "Product Topics" } }));
       return;
     }
 
     if (url === "/open-apis/im/v1/chats/oc_external") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group", external: true, name: "Partner Group" } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private", external: true, name: "Partner Group" } }));
       return;
     }
 
     if (url === "/open-apis/im/v1/chats/oc_missing_external") {
       res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ code: 0, data: { chat_type: "group", name: "Unknown Scope Group" } }));
+      res.end(JSON.stringify({ code: 0, data: { chat_mode: "group", chat_type: "private", name: "Unknown Scope Group" } }));
       return;
     }
 
@@ -145,18 +157,29 @@ describe("lark-api", () => {
     assert.equal(tokenRequests, 2);
   });
 
-  it("distinguishes internal and external groups via chat info", async () => {
+  it("distinguishes P2P, internal/topic groups, and external groups via chat_mode", async () => {
     const creds = { domain: "lark" as const, appId: "cli_test", appSecret: "good-secret", baseUrl };
+    const p2p = await getLarkChatInfo(creds, "oc_p2p");
+    assert.equal(p2p.chatMode, "p2p");
+    assert.equal(p2p.chatType, undefined);
+    assert.equal(p2p.external, false);
+
     const internal = await getLarkChatInfo(creds, "oc_internal");
-    assert.equal(internal.chatType, "group");
+    assert.equal(internal.chatMode, "group");
+    assert.equal(internal.chatType, "private");
     assert.equal(internal.external, false);
 
+    const topic = await getLarkChatInfo(creds, "oc_topic");
+    assert.equal(topic.chatMode, "topic");
+    assert.equal(topic.chatType, "public");
+    assert.equal(topic.external, false);
+
     const external = await getLarkChatInfo(creds, "oc_external");
-    assert.equal(external.chatType, "group");
+    assert.equal(external.chatMode, "group");
     assert.equal(external.external, true);
 
     const missingExternal = await getLarkChatInfo(creds, "oc_missing_external");
-    assert.equal(missingExternal.chatType, "group");
+    assert.equal(missingExternal.chatMode, "group");
     assert.equal(missingExternal.external, null);
   });
 

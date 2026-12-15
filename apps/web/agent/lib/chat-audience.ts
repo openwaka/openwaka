@@ -71,11 +71,11 @@ async function larkRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudi
     chatId,
     { signal },
   );
-  if (info.chatType === "p2p") {
-    if (attrs.larkChatType === "group") return unknown;
+  if (info.chatMode === "p2p") {
+    if (attrs.larkChatType === "group" || info.external === true) return unknown;
     return { audience: "direct" };
   }
-  if (info.chatType === "group") {
+  if (info.chatMode === "group" || info.chatMode === "topic") {
     if (attrs.larkChatType === "p2p") return unknown;
     if (info.external === false) return { audience: "private", room: [connectionId, chatId] };
     if (info.external === true) return { audience: "external", room: [connectionId, chatId] };

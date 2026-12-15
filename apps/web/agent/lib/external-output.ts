@@ -5,11 +5,14 @@ import { record } from "./tool-support";
 import { workspaceDirectory } from "./workspace";
 
 const INLINE_RESULT_CHARS = 8_000;
+// A search result is a short menu the model must see whole to pick a tool.
+export const SEARCH_INLINE_RESULT_CHARS = 12_000;
 
 export type OutputSession = Pick<ToolContext["session"], "auth">;
 type OutputOptions<T> = {
   session?: OutputSession;
   folder: "aisa" | "connectors" | "mcp" | "web_fetch" | "bash";
+  inlineLimit?: number;
   inline?: (output: T, ctx?: ToolModelOutputContext) => ToolModelOutput | Promise<ToolModelOutput>;
   metadata?: (output: T) => Record<string, unknown>;
   summarize?: (output: T) => Record<string, unknown>;
@@ -77,7 +80,7 @@ export function externalOutput<T = unknown>(options: OutputOptions<T>) {
     const inline = options.inline
       ? await options.inline(output, ctx)
       : toolOutput.json({ ...record(output), untrusted: true });
-    if (json.length <= INLINE_RESULT_CHARS) return inline;
+    if (json.length <= (options.inlineLimit ?? INLINE_RESULT_CHARS)) return inline;
 
     const metadata = { untrusted: true, ...options.metadata?.(output) };
     const modelResult = (summary: Record<string, unknown>) => inline.type === "error-text"

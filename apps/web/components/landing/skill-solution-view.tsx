@@ -1,3 +1,4 @@
+import { Illustration, TaskArt } from "@/components/landing/illustration";
 import Image from "next/image";
 import { MessageCircle } from "lucide-react";
 import { EntryLink } from "@/components/landing/entry-link";
@@ -25,7 +26,7 @@ import { SKILL_SOLUTIONS, skillSolutionHref, type SkillSolution } from "@/lib/sk
 /**
  * `/solutions/<skill>`: generated directly from `skills/<slug>/solution.md`.
  * Follows the exact visual language of `/product/<page>` and `/solutions/<audience>`:
- * white page, rounded corners, 1px rules, #1029D6 as the only accent, flat cover frame in the hero,
+ * a matching task illustration in the hero,
  * followed by the deliverable report table, problem, steps, clickable prompts, FAQ and closing CTA.
  */
 export async function SkillSolutionPageView({ locale, solution }: { locale: Locale; solution: SkillSolution }) {
@@ -46,12 +47,13 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
   return (
     <LandingPageShell locale={locale} path={skillSolutionHref(solution.slug)}>
       <article>
-        {/* Hero: big black title, tagline, and primary cobalt CTA on the left; flat white-framed cover illustration on the right. */}
+        {/* Hero: big black title, tagline, and primary cobalt CTA on the left; task illustration on the right. */}
         <section
           aria-labelledby="skill-hero"
-          className={`${LANDING_FRAME} grid items-center gap-12 pt-10 pb-16 sm:pt-16 sm:pb-24 ${copy.cover ? "lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16" : ""}`}
+          className={`${LANDING_FRAME} grid items-center gap-12 pt-10 pb-16 sm:pt-16 sm:pb-24 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:gap-16`}
         >
           <div className="flex min-w-0 flex-col items-start gap-6">
+            <Link href="/playbooks" className="font-semibold text-[#142cc6]">← {shared.playbooks.all}</Link>
             <h1 id="skill-hero" className={LANDING_H1}>{copy.title}</h1>
             <p className={`max-w-[560px] text-pretty text-[17px] leading-[1.7] sm:text-[19px] ${MUTED}`}>{copy.tagline}</p>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -69,19 +71,7 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
             </div>
           </div>
 
-          {copy.cover ? (
-            <figure className="m-0 overflow-hidden rounded-xl border border-[#E5E5E5] bg-white">
-              <Image
-                src={copy.cover.src}
-                alt={copy.cover.alt}
-                width={1536}
-                height={1024}
-                priority
-                sizes="(min-width: 1024px) 520px, 100vw"
-                className="block h-auto w-full"
-              />
-            </figure>
-          ) : null}
+          <TaskArt slug={solution.slug} category={solution.category} eager />
         </section>
 
         {/* What you get: report table reusing the /product/<page> table structure, plus any optional images. */}
@@ -121,13 +111,16 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
         {/* The problem / Who it is for: reuses SolutionPageView's 3-column hairline editorial grid. */}
         <section aria-labelledby="skill-problem" className="bg-white">
           <div className={`${LANDING_FRAME} flex flex-col gap-10 sm:gap-12 ${LANDING_SECTION}`}>
-            <div className="flex max-w-[720px] flex-col gap-4">
+            <div className="grid items-center gap-8 md:grid-cols-[1fr_32%]">
+              <div className="flex max-w-[720px] flex-col gap-4">
               <h2 id="skill-problem" className={LANDING_H2}>{copy.problem.heading}</h2>
               {copy.problem.paragraphs.map((paragraph, index) => (
                 <p key={index} className={`text-pretty text-[17px] leading-[1.65] ${MUTED}`}>
                   <InlineCodeText text={paragraph} />
                 </p>
               ))}
+              </div>
+              <Illustration scene={solution.category} className="mx-auto max-w-80" />
             </div>
             {copy.problem.points.length > 0 ? (
               <div className={`grid gap-10 ${copy.problem.points.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>

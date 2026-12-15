@@ -53,6 +53,8 @@ New turns can run as soon as a grant raises the balance above zero.
 
 `/billing` is in the console for every member ([billing-view.tsx](../apps/web/components/billing-view.tsx)).
 
+A link from the homepage or Pricing may include `?tier=80k`. On a free team, Billing preselects the matching monthly allowance from the local catalog if it exists. The catalog supplies the price and currency. A missing tier leaves the normal default in place. A selection never opens Checkout, requests a plan change or overrides a return from payment.
+
 | | Member | Admin |
 | --- | --- | --- |
 | Balance, split into rolled over, this month's plan, top-up and free credits | yes | yes |

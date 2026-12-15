@@ -26,6 +26,9 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
   // The chat-app pages are gone (they redirect to the homepage), so their old addresses are no page category.
+  assert.equal(analyticsPath("/integrations"), "/integrations");
+  assert.equal(analyticsPath("/zh/integrations?search=private"), "/zh/integrations");
+  assert.equal(analyticsPath("/pt-br/integrations#directory"), "/pt-br/integrations");
   assert.equal(analyticsPath("/integrations/whatsapp"), "/other");
   assert.equal(analyticsPath("/zh/integrations/slack"), "/other");
   assert.equal(analyticsPath("/pt-br/solutions/agencies?utm_source=meta"), "/pt-br/solutions/agencies");

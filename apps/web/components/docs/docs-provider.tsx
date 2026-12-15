@@ -1,13 +1,23 @@
 "use client";
 
-import { RootProvider } from "fumadocs-ui/provider/next";
-import { usePathname } from "next/navigation";
+import { FrameworkProvider, type Framework } from "fumadocs-core/framework";
+import { RootProvider } from "fumadocs-ui/provider/base";
+import Link from "next/link";
+import { useParams, usePathname, useRouter } from "next/navigation";
 import { localePrefix } from "@/i18n/routing";
 import { DOCS_LOCALES, type DocsLocale } from "@/lib/landing-path";
 import { LOCALE_LABELS } from "@/lib/locale";
 import { rememberLocale } from "@/lib/locale-preference";
 
 const LANGUAGES = DOCS_LOCALES.map((locale) => ({ locale, name: LOCALE_LABELS[locale] }));
+
+// The prerender sees /en/docs or /pt-BR/docs, while the browser and page tree use /docs or /pt-br/docs.
+// Match the same article on both sides so the breadcrumb, TOC and adjacent links hydrate together.
+function useDocsPathname() {
+  return usePathname().replace(/^\/(en|pt-BR)(?=\/docs(?:\/|$))/, (_, code: DocsLocale) => localePrefix(code));
+}
+
+const DocsLink: Framework["Link"] = ({ href, ...props }) => href ? <Link href={href} {...props} /> : <a {...props} />;
 
 /**
  * Fumadocs' provider for the Docs: theme, search (its dialog sends `locale`, so results come from this language), Fumadocs'
@@ -27,7 +37,7 @@ export function DocsProvider({
   searchLinks: [string, string][];
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const pathname = useDocsPathname();
   const changeLocale = (next: string) => {
     const target = LANGUAGES.find((language) => language.locale === next)?.locale;
     if (!target || target === locale) return;
@@ -39,12 +49,14 @@ export function DocsProvider({
     window.location.assign(`${localePrefix(target)}${path}${window.location.hash}`);
   };
   return (
-    <RootProvider
-      theme={{ storageKey: "waka-docs-theme" }}
-      search={{ options: { api: searchApi }, links: searchLinks }}
-      i18n={{ locale, locales: LANGUAGES, translations, onLocaleChange: changeLocale }}
-    >
-      {children}
-    </RootProvider>
+    <FrameworkProvider usePathname={useDocsPathname} useRouter={useRouter} useParams={useParams} Link={DocsLink}>
+      <RootProvider
+        theme={{ storageKey: "waka-docs-theme" }}
+        search={{ options: { api: searchApi }, links: searchLinks }}
+        i18n={{ locale, locales: LANGUAGES, translations, onLocaleChange: changeLocale }}
+      >
+        {children}
+      </RootProvider>
+    </FrameworkProvider>
   );
 }

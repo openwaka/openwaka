@@ -4,6 +4,8 @@ import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, ty
 import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
+import { APPROVAL_COPY } from "@/lib/approval-copy";
+import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
 import { DOCS_LOCALES, SECURITY_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { SKILL_SOLUTION_SLUGS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -20,10 +22,10 @@ const PRODUCT_COPY = byLocale<ProductMessages>((messages) => messages.Product);
 const PRICING_COPY = byLocale<PricingCopy>((messages) => messages.Pricing);
 
 /**
- * Fields that drive layout or behavior rather than read as text: they stay the same in every language. Approval buttons
- * and options are Eve's own English labels ("Approve", "Deny") in every language.
+ * Fields that drive layout or behavior rather than read as text: they stay the same in every language. Approval labels
+ * follow the same localized copy as the live conversation.
  */
-const STRUCTURAL = new Set(["kind", "tone", "type", "icon", "level", "color", "size", "voice", "t", "href", "emoji", "buttons", "options"]);
+const STRUCTURAL = new Set(["kind", "tone", "type", "icon", "level", "color", "size", "voice", "t", "href", "emoji"]);
 
 /** Every string in a value, with its path, for comparing the shape of the three languages. */
 function strings(value: unknown, path = ""): [string, string][] {
@@ -66,9 +68,8 @@ describe("public page messages", () => {
 });
 
 const scenesOf = (locale: Locale, app: DemoApp): readonly DemoScene[] => LANDING_COPY[locale].demo[app].scenes;
-const APPROVAL = ["Approve", "Deny"];
 /** A message that reports something sent or saved outside the chat: an email, or a scheduled task. */
-const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved:|Enviado\.|tarefa foi salva|Tarefa salva/;
+const ACTED = /Gmail|已发出|任务已保存|Sent\.|Saved[.:]|Enviado\.|tarefa foi salva|Tarefa salva/;
 
 describe("homepage demo copy", () => {
   it("names every chat app Waka works in on the landing page, each with its own card", () => {
@@ -105,7 +106,8 @@ describe("homepage demo copy", () => {
             if (!drawn) return;
             assert.equal(drawn, expected[app], `${locale}/${app}/${scene.chat} draws an approval as ${drawn}`);
             const labels = message.kind === "waka" ? (message.buttons ?? message.options) : [];
-            assert.deepEqual(labels, APPROVAL, `${locale}/${app}/${scene.chat} labels`);
+            const { approve, deny } = APPROVAL_COPY[locale];
+            assert.deepEqual(labels, [approve, deny], `${locale}/${app}/${scene.chat} labels`);
             assert.ok(scene.messages.slice(0, index).some((m) => m.kind === "person"), `${locale}/${app}/${scene.chat}: a person asks first`);
             // On WhatsApp the person answers with an option's number.
             if (drawn === "options") assert.ok(scene.messages.slice(index + 1).some((m) => m.kind === "person" && /^\d$/.test(m.text)), `${locale}/whatsapp/${scene.chat} answers by number`);
@@ -124,6 +126,15 @@ describe("homepage demo copy", () => {
         const [first] = scene.messages;
         assert.ok(first.kind === "person" && first.mention, `${locale}/slack/${scene.chat} starts with an @mention`);
       }
+    }
+  });
+
+  it("quotes the web chat attachment limits in each localized FAQ", () => {
+    const maxMB = CHAT_UPLOAD_MAX_BYTES / (1024 * 1024);
+    for (const locale of LOCALES) {
+      const answer = LANDING_COPY[locale].faq.items.find(({ q }) => /files|文件|arquivos/i.test(q))?.a ?? "";
+      assert.ok(answer.includes(`${CHAT_UPLOAD_MAX_FILES} `), `${locale} files per message`);
+      assert.ok(answer.includes(`${maxMB} MB`), `${locale} size per file`);
     }
   });
 

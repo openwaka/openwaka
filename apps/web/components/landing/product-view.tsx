@@ -1,3 +1,5 @@
+import { OpenSource } from "@/components/landing/open-source";
+import { Illustration } from "@/components/landing/illustration";
 import { Link } from "@/i18n/navigation";
 import { Check } from "lucide-react";
 import { ChannelLogo } from "@/components/brand-icons";
@@ -18,7 +20,7 @@ import {
 import { getLandingMessages } from "@/components/landing/messages";
 import { ACCENT, MUTED, PRIMARY_BUTTON, SUBTLE } from "@/components/landing/palette";
 import { SURFACES } from "@/components/landing/copy";
-import type { ChatSample, ProductMessages, ProductSharedCopy } from "@/components/landing/product-copy";
+import type { ProductMessages, ProductSharedCopy } from "@/components/landing/product-copy";
 import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
 import { WakaMark } from "@/components/waka-mark";
@@ -55,11 +57,11 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
             <a href="#ask" className={TEXT_LINK}>{home.seeMore} →</a>
           </div>
         </div>
-        <JobCard card={overview.card} />
+        <Illustration scene="product" eager />
       </section>
 
       <Feature id="ask" title={overview.ask.title} body={overview.ask.body} muted>
-        <SlackThreadStill copy={slack} scene={slack.scenes[0]} sample={home.demo.sample} />
+        <SlackThreadStill locale={locale} copy={slack} scene={slack.scenes[0]} sample={home.demo.sample} />
       </Feature>
 
       <Feature
@@ -94,6 +96,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
         <div className={`${LANDING_FRAME} flex flex-col gap-12 ${LANDING_SECTION}`}>
           <div className="flex flex-wrap items-center gap-x-[72px] gap-y-12">
             <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
+              <Illustration scene="library" className="max-w-60" />
               <h2 id="product-memory" className={LANDING_H2}>{overview.memory.title}</h2>
               <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{overview.memory.body}</p>
             </div>
@@ -118,7 +121,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
       </section>
 
       <Feature id="scheduled" title={overview.scheduled.title} body={overview.scheduled.body} after={<Points items={overview.scheduled.points} />}>
-        <SlackThreadStill copy={slack} scene={slack.scenes[2]} sample={home.demo.sample} />
+        <SlackThreadStill locale={locale} copy={slack} scene={slack.scenes[2]} sample={home.demo.sample} />
       </Feature>
 
       <Feature
@@ -148,9 +151,12 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
 
       <section id="team" aria-labelledby="product-team" className="scroll-mt-16">
         <div className={`${LANDING_FRAME} flex flex-col gap-10 sm:gap-12 ${LANDING_SECTION}`}>
-          <div className="flex max-w-[760px] flex-col gap-5">
-            <h2 id="product-team" className={LANDING_H2}>{overview.team.title}</h2>
+          <div className="grid items-center gap-8 lg:grid-cols-2">
+            <div className="flex flex-col gap-5">
+              <h2 id="product-team" className={LANDING_H2}>{overview.team.title}</h2>
             <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{overview.team.body}</p>
+            </div>
+            <JobCard card={overview.card} />
           </div>
           <div className="grid gap-10 md:grid-cols-2">
             {[overview.team.shared, overview.team.private].map((group) => (
@@ -176,6 +182,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
         </div>
       </section>
 
+      <OpenSource copy={home.source} />
       <LandingFaq title={home.faq.title} items={overview.faq} surface="muted" />
       <LandingClosingCta title={home.cta.title} body={home.cta.body} start={home.start} openConsole={home.openConsole} />
     </LandingPageShell>
@@ -183,7 +190,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
 }
 
 /**
- * Waka's job card in the hero: the name and a team tag, then its role, where it works, who uses it and when. A flat
+ * Waka's team profile: the name and a team tag, then its role, where it works, who uses it and when. A flat
  * 1px-bordered panel like the rest of the page. Static; the only picture on `/product` not taken from the homepage.
  */
 function JobCard({ card }: { card: ProductMessages["overview"]["card"] }) {
@@ -263,7 +270,7 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
         kicker={<p className={`text-sm font-semibold ${ACCENT.text}`}>{shared.menu.solutions} · {copy.menu}</p>}
         title={copy.title}
         body={copy.body}
-        sample={copy.sample}
+        page={page}
         shared={shared}
         channels={home.hero.badge}
         start={home.start}
@@ -273,7 +280,13 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
 
       <section id="jobs" aria-labelledby="solution-jobs" className="scroll-mt-16 bg-[#F7F7F7]">
         <div className={`${LANDING_FRAME} flex flex-col gap-10 ${LANDING_SECTION}`}>
-          <h2 id="solution-jobs" className={LANDING_H2}>{copy.jobs.title}</h2>
+          <div className="grid items-center gap-8 lg:grid-cols-2">
+            <div>
+              <h2 id="solution-jobs" className={LANDING_H2}>{copy.jobs.title}</h2>
+              <Illustration scene="team" className="mt-4 hidden max-w-72 lg:block" />
+            </div>
+            <SlackSheetSample sample={copy.sample} sampleTag={shared.sample} />
+          </div>
           <ul className="grid gap-4 md:grid-cols-2">
             {copy.jobs.items.map((job) => (
               <li key={job.h} className="flex">
@@ -335,12 +348,12 @@ export async function SolutionPageView({ locale, page }: { locale: Locale; page:
   );
 }
 
-/** Title, body, entry buttons and the chat apps (with the homepage's logos and words) on the left; the Slack sample with its spreadsheet on the right (below on narrow screens). */
+/** Title, body, entry buttons and the chat apps (with the homepage's logos and words) on the left; a scene from the team's work on the right. */
 function Hero({
   kicker,
   title,
   body,
-  sample,
+  page,
   shared,
   channels,
   start,
@@ -350,7 +363,7 @@ function Hero({
   kicker: React.ReactNode;
   title: string;
   body: string;
-  sample: ChatSample;
+  page: SolutionPageId;
   shared: ProductSharedCopy;
   /** Localized chat apps line for the solution hero. */
   channels: string;
@@ -380,7 +393,7 @@ function Hero({
           <p className={`text-[13px] ${SUBTLE}`}>{shared.whatsappMarkets}</p>
         </div>
       </div>
-      <SlackSheetSample sample={sample} sampleTag={shared.sample} />
+      <Illustration eager scene={page} />
     </section>
   );
 }

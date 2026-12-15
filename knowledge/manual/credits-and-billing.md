@@ -37,6 +37,7 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 ## How to use it
 
 - Plans: a team starts on Free. An admin can upgrade to Team, which adds credits every month; the Billing page lists the plan sizes with their prices and monthly credits. Prices are in US dollars, or in Brazilian reais for teams in Brazil.
+- On a free team, choosing a monthly allowance on the homepage or Pricing page preselects that allowance in Billing if it is available. An admin can review the local price, change the selection and confirm the upgrade. Selecting an allowance alone never starts a subscription.
 - Rollover: unused Team plan credits roll over for one month, then expire.
 - Spending order: Waka spends rolled-over credits first, then this month's plan credits, then top-up credits, and free credits last.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.

@@ -1,18 +1,17 @@
-import Image from "next/image";
+import { Illustration, TaskArt } from "@/components/landing/illustration";
 import { Plus } from "lucide-react";
 import { LandingFooter } from "@/components/landing/channel-links";
 import { EntryLink } from "@/components/landing/entry-link";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { getLandingMessages } from "@/components/landing/messages";
-import { INK, MUTED, SUBTLE } from "@/components/landing/palette";
+import { LANDING_FRAME, MUTED, SUBTLE } from "@/components/landing/palette";
 import { navMenus } from "@/components/landing/product-nav";
-import { WakaMark } from "@/components/waka-mark";
 import type { PublicPath } from "@/i18n/metadata";
 import { Link } from "@/i18n/navigation";
 import type { Locale } from "@/lib/locale";
 import { skillSolutionHref, type SkillSolution } from "@/lib/skill-solutions";
 
-export const LANDING_FRAME = "mx-auto max-w-[1200px] px-5 sm:px-12";
+export { LANDING_FRAME };
 export const LANDING_H1 = "text-[40px] leading-[1.05] font-bold tracking-[-0.045em] sm:text-[60px] lg:text-[64px]";
 export const LANDING_H2 = "text-[30px] leading-[1.15] font-bold tracking-[-0.03em] sm:text-[44px]";
 export const LANDING_SECTION = "py-16 sm:py-28";
@@ -33,7 +32,7 @@ export async function LandingPageShell({
 }) {
   const { landing, product } = await getLandingMessages();
   return (
-    <div className="min-h-svh overflow-x-clip bg-white [color-scheme:light] selection:bg-[#1029D6]/15" style={{ color: INK }}>
+    <div className="editorial min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
       <LandingNav copy={landing} locale={locale} menus={navMenus(product, locale, landing.nav)} locales={locales} />
       <main>{children}</main>
       <LandingFooter locale={locale} path={path} locales={locales} />
@@ -145,10 +144,13 @@ export function LandingFaq({
   return (
     <section id="faq" aria-labelledby="page-faq" className={`scroll-mt-16 ${surface === "muted" ? "bg-[#F7F7F7]" : "bg-white"}`}>
       <div className={`${LANDING_FRAME} grid gap-x-16 gap-y-8 ${LANDING_SECTION} lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]`}>
-        <h2 id="page-faq" className={LANDING_H2}>{title}</h2>
+        <div>
+          <h2 id="page-faq" className={LANDING_H2}>{title}</h2>
+          <Illustration scene="support" className="hidden max-w-56 lg:block" />
+        </div>
         <div className="border-t-2 border-[#111111]">
-          {items.map((item) => (
-            <details key={item.q} className="group border-b border-[#E5E5E5]">
+          {items.map((item, index) => (
+            <details name="faq" open={index === 0} key={item.q} className="group border-b border-[#E5E5E5]">
               <summary className="flex cursor-pointer list-none items-start justify-between gap-6 py-5 text-[16px] font-semibold [&::-webkit-details-marker]:hidden">
                 {item.q}
                 <Plus aria-hidden className="mt-0.5 size-5 shrink-0 text-[#5E5E5E] transition-transform group-open:rotate-45" strokeWidth={1.6} />
@@ -181,6 +183,9 @@ export function PlaybookCardList({
         return (
           <li key={solution.slug} className="flex">
             <Link href={skillSolutionHref(solution.slug)} className="group flex w-full flex-col gap-3 rounded-xl border border-[#E5E5E5] bg-white p-6 transition-colors hover:border-[#BDBDBD] hover:bg-[#FBFBFB] sm:p-8">
+              <div className="max-w-44">
+                <TaskArt slug={solution.slug} category={solution.category} />
+              </div>
               <span className="text-[20px] font-bold">{loc.title}</span>
               <span className={LANDING_BODY}>{loc.tagline}</span>
               <span className={`text-[13.5px] ${SUBTLE}`}>{loc.deliverable}</span>
@@ -197,15 +202,11 @@ export function PlaybookCardList({
  * A playbook as a picture card: its cover in a flat 1px frame, then a small grey line (its category), the title and one
  * line on what it does. The whole card links to the playbook; the cover is decoration, so it has no alt text.
  */
-export function PlaybookCoverCard({ href, cover, eyebrow, title, blurb }: { href: `/solutions/${string}`; cover?: string; eyebrow: string; title: string; blurb: string }) {
+export function PlaybookCoverCard({ solution, eyebrow, title, blurb }: { solution: SkillSolution; eyebrow: string; title: string; blurb: string }) {
   return (
-    <Link href={href} className="group flex flex-col items-start">
-      <span className="mb-5 block w-full overflow-hidden rounded-xl border border-[#E5E5E5] bg-white transition-colors group-hover:border-[#BDBDBD]">
-        {cover ? (
-          <Image src={cover} alt="" width={1536} height={1024} sizes="(min-width: 1024px) 352px, (min-width: 640px) 50vw, 100vw" className="block h-auto w-full" />
-        ) : (
-          <span className="block aspect-[3/2] bg-[#F7F7F7]" />
-        )}
+    <Link href={skillSolutionHref(solution.slug)} className="group flex flex-col items-start">
+      <span className="task-cover">
+        <TaskArt slug={solution.slug} category={solution.category} />
       </span>
       <span className={`mb-1.5 text-[13px] ${SUBTLE}`}>{eyebrow}</span>
       <h2 className="text-[20px] leading-[1.3] font-bold tracking-[-0.01em] transition-colors group-hover:text-[#1029D6]">{title}</h2>
@@ -221,29 +222,25 @@ export function LandingClosingCta({
   start,
   openConsole,
   target,
+  secondary,
 }: {
   title: string;
   body: string;
   start: string;
   openConsole: string;
   target?: string;
+  secondary?: { href: string; label: string };
 }) {
   return (
-    <section aria-labelledby="page-cta" className="bg-white">
-      <div className={`${LANDING_FRAME} pb-12 sm:pb-16`}>
-      <div className="flex flex-col items-center gap-7 rounded-3xl bg-[#111111] px-6 py-20 text-center text-white sm:py-28">
-        <WakaMark blink aria-hidden className="size-16 sm:size-20" />
-        <h2 id="page-cta" className="text-[34px] leading-[1.1] font-bold tracking-[-0.04em] sm:text-[56px]">{title}</h2>
-        <p className="max-w-[640px] text-pretty text-base leading-[1.7] text-[#BDBDBD] sm:text-[18px]">{body}</p>
-        <EntryLink
-          placement="bottom"
-          target={target}
-          className="inline-flex h-[52px] items-center justify-center rounded-md bg-white px-7 text-base font-semibold text-[#111111] transition-colors hover:bg-[#E5E5E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          start={start}
-          openConsole={openConsole}
-          arrow={false}
-        />
-      </div>
+    <section aria-labelledby="page-cta" className="night-sky">
+      <div>
+        <h2 id="page-cta">{title}</h2>
+        <p>{body}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <EntryLink placement="bottom" target={target} className="bg-white text-[#101952]"
+            start={start} openConsole={openConsole} />
+          {secondary ? <a href={secondary.href}>{secondary.label}</a> : null}
+        </div>
       </div>
     </section>
   );

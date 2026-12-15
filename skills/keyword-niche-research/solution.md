@@ -9,9 +9,9 @@ audiences: [small-business, agencies]
 ## en
 
 - title: Keyword & Niche Research
-- tagline: Name a keyword or site idea. Waka checks how many people search it, what a click costs, how hard it is to rank and who holds the top 10, then says if it's worth it.
-- blurb: Find out if a keyword is worth it, and who to beat.
-- deliverable: A straight answer on whether your keyword is worth it
+- tagline: Is a keyword worth targeting? Review monthly search volume, cost per click, ranking difficulty and the sites in the top ten results.
+- blurb: Compare search demand and ranking difficulty.
+- deliverable: Keyword opportunities and a look at the competition
 - cover: /solutions/keyword-niche-research/cover.png
 - coverAlt: Sculptural illustration of a search bar, a row of rising columns and tall grey mountains with a blue flag on the small hill in front
 
@@ -70,9 +70,9 @@ Here is a real run: "ai headshot generator" in the US. Waka checked 52 keywords 
 ## zh
 
 - title: 关键词与赛道调研
-- tagline: 说出一个关键词或想做的网站方向，Waka 帮你查清每月多少人搜、点击多贵、排名难不难、谁占着前十，直接告诉你值不值得做。
-- blurb: 查清搜索量和对手，判断值不值得做
-- deliverable: 一句话告诉你这个词值不值得做
+- tagline: 这个关键词值得投入吗？Waka 会对比月搜索量、广告点击成本和自然排名难度，再分析搜索结果前十名的网站，帮你判断机会。
+- blurb: 分析搜索量、点击成本和排名难度
+- deliverable: 关键词竞争分析和选词建议
 - cover: /solutions/keyword-niche-research/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：搜索框、一排高低不一的柱子，以及几座灰色高山前插着蓝色小旗的小山丘
 
@@ -131,9 +131,9 @@ Here is a real run: "ai headshot generator" in the US. Waka checked 52 keywords 
 ## pt-BR
 
 - title: Pesquisa de palavras-chave e nichos
-- tagline: Diga uma palavra-chave ou ideia de site. A Waka vê quantas pessoas buscam, quanto custa o clique, se é difícil ranquear e quem domina o top 10, e diz se vale a pena.
-- blurb: Saiba se uma palavra-chave vale a pena e quem superar.
-- deliverable: Uma resposta direta: essa palavra-chave vale a pena ou não
+- tagline: Vale a pena investir nessa palavra-chave? Compare o volume mensal de buscas, o custo por clique, a dificuldade de ranqueamento e os dez primeiros resultados.
+- blurb: Compare volume de buscas e concorrência.
+- deliverable: Análise de palavras-chave e oportunidades de busca
 - cover: /solutions/keyword-niche-research/cover.png
 - coverAlt: Ilustração escultural de uma barra de busca, uma fileira de colunas crescentes e montanhas cinza com uma bandeira azul no pequeno morro à frente
 

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: efd6d2dbc6f8
+source: 3955510a5c98
 ---
 
 ## O que faz
@@ -16,6 +16,8 @@ Tudo é configurado na página "Integrações" do console web da Waka. Os servi�
 Qualquer membro pode conectar uma conta privada. Só admins podem conectar uma conta da equipe. Veja a diferença em "Contas privadas e da equipe".
 
 ## Como usar
+
+Você também pode começar no diretório de integrações do site. Ao escolher um serviço e entrar na sua conta, você verá um rascunho do pedido de conexão no chat web. Você pode editar ou apagar o texto. A Waka só pode usar a conta depois da sua autorização.
 
 1. Abra "Integrações" no console web. Busque o serviço, ou filtre a lista por categoria (como "Comércio eletrônico", "Marketing" ou "Finanças") e ordene por "Populares" ou por nome. Os serviços que você já usa aparecem em "Conectadas".
 2. Abra o serviço e escolha "Adicionar conta". Defina quem pode usar a conta (só você, ou a equipe toda, se você for admin) e dê um nome a ela.

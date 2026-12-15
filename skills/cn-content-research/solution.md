@@ -9,9 +9,9 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Chinese Social Media Research
-- tagline: Name a topic. Waka searches Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili for this week's top posts, reads the comments and shows the themes and the accounts.
-- blurb: See how Chinese apps talk about your topic.
-- deliverable: A quick read on how China's apps talk about your topic
+- tagline: See how people discuss your topic on Xiaohongshu, WeChat, Zhihu, Weibo and Bilibili. Waka summarizes this week’s leading posts and comments.
+- blurb: Explore discussions on Chinese social platforms.
+- deliverable: A roundup of themes, posts and accounts by platform
 - cover: /solutions/cn-content-research/cover.png
 - coverAlt: Sculptural clay illustration of a small tent and a magnifying glass on a stack of cards, beside groups of floating speech bubbles, the tallest group topped by one blue bubble
 
@@ -74,9 +74,9 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 ## zh
 
 - title: 中文平台内容调研
-- tagline: 说一个话题，Waka 去小红书、公众号、知乎、微博和 B 站搜这周的热门内容，翻翻评论区，告诉你大家在聊哪几件事、都是谁在发。
-- blurb: 看国内平台怎么聊你的话题
-- deliverable: 一份国内平台讨论速读
+- tagline: 围绕你关心的话题，Waka 会梳理小红书、公众号、知乎、微博和 B 站本周的热门内容和评论，找出主要观点和活跃账号。
+- blurb: 了解各平台的热门内容和评论
+- deliverable: 中文社交平台热门话题简报
 - cover: /solutions/cn-content-research/cover.png
 - coverAlt: 白色背景下的立体黏土插画：一顶小帐篷和一把放大镜搁在一叠卡片上，旁边飘着几组对话气泡，最高那组顶上是一个蓝色气泡
 
@@ -139,9 +139,9 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 ## pt-BR
 
 - title: Pesquisa nas redes sociais chinesas
-- tagline: Diga um tema. A Waka busca no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili os posts mais fortes da semana, lê os comentários e mostra os temas e quem publica.
-- blurb: Veja como os apps chineses falam do seu tema.
-- deliverable: Um resumo de como os apps chineses falam do seu tema
+- tagline: Veja como seu tema aparece no Xiaohongshu, WeChat, Zhihu, Weibo e Bilibili. A Waka resume os posts e comentários em destaque na semana.
+- blurb: Acompanhe conversas nas redes sociais chinesas.
+- deliverable: Resumo de temas, publicações e perfis por rede
 - cover: /solutions/cn-content-research/cover.png
 - coverAlt: Ilustração escultural em massinha de uma pequena barraca e uma lupa sobre uma pilha de cartões, ao lado de grupos de balões de conversa flutuando, com o grupo mais alto coberto por um balão azul
 

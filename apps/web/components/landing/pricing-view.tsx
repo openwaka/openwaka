@@ -1,9 +1,10 @@
+import "./pricing.css";
+import { Illustration } from "@/components/landing/illustration";
 import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
 import { EntryLink } from "@/components/landing/entry-link";
 import {
   LANDING_BODY,
   LANDING_FRAME,
-  LANDING_H1,
   LANDING_H2,
   LANDING_SECTION,
   LandingClosingCta,
@@ -11,8 +12,8 @@ import {
   LandingPageShell,
 } from "@/components/landing/landing-primitives";
 import { getLandingMessages } from "@/components/landing/messages";
-import { ACCENT, MUTED } from "@/components/landing/palette";
-import { DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS } from "@/components/landing/pricing-copy";
+import { ACCENT, MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
+import { TEAM_TIERS, TOP_UP_PACKS } from "@/components/landing/pricing-copy";
 import { PricingTierPicker, type PricingTierOption } from "@/components/landing/pricing-tier-picker";
 import { OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
 import { localeTag, type Locale } from "@/lib/locale";
@@ -24,20 +25,16 @@ function fillTemplate(template: string, values: Record<string, string>): string 
   return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
-function formatPriceUsd(amount: number): string {
-  return `$${amount}`;
+function formatPriceUsd(amount: number, locale: Locale): string {
+  return locale === "pt-BR" ? `US$ ${amount}` : `$${amount}`;
 }
 
-/**
- * `/pricing`: Public pricing overview matching OpenWaka's light editorial surface, 1px bordered panels, and `#1029D6`
- * accent. Server-rendered per locale; only the header, entry links and `PricingTierPicker` run in the browser.
- */
-export async function PricingView({ locale }: { locale: Locale }) {
+export async function PlanGrid({ locale }: { locale: Locale }) {
   const { pricing } = await getLandingMessages();
   const numberFormat = new Intl.NumberFormat(localeTag(locale));
 
   const tierOptions: PricingTierOption[] = TEAM_TIERS.map((tier) => {
-    const price = formatPriceUsd(tier.priceUsd);
+    const price = formatPriceUsd(tier.priceUsd, locale);
     const credits = numberFormat.format(tier.credits);
     return {
       id: tier.id,
@@ -50,94 +47,82 @@ export async function PricingView({ locale }: { locale: Locale }) {
     };
   });
 
+  return (
+    <>
+      <h2 className="sr-only">{pricing.plans.sectionLabel}</h2>
+      <div className="plan-grid">
+        <article>
+          <h3>{pricing.plans.free.name}</h3>
+          <p>{pricing.plans.free.subtitle}</p>
+          <div className="plan-actions">
+            <p className="plan-price">{pricing.plans.free.price}</p>
+            <p className="plan-terms">{pricing.plans.free.cadence}</p>
+            <EntryLink placement="pricing" className={OUTLINE_BUTTON} start={pricing.plans.free.ctaStart}
+              openConsole={pricing.plans.free.ctaSignedIn} arrow={false} />
+          </div>
+          <PlanFeatureList items={pricing.plans.free.features} />
+        </article>
+        <article className="team-plan">
+          <h3>{pricing.plans.team.name}</h3>
+          <p>{pricing.plans.team.subtitle}</p>
+          <PricingTierPicker label={pricing.plans.team.tierLabel} options={tierOptions} />
+          <PlanFeatureList items={pricing.plans.team.features} accent />
+        </article>
+        <article>
+          <h3>{pricing.plans.selfHosted.name}</h3>
+          <p>{pricing.plans.selfHosted.subtitle}</p>
+          <div className="plan-actions">
+            <p className="plan-price">{pricing.plans.selfHosted.price}</p>
+            <p className="plan-terms">{pricing.plans.selfHosted.cadence}</p>
+            <a href={OPENWAKA_REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className={OUTLINE_BUTTON}>
+              {pricing.plans.selfHosted.cta}
+              <ArrowUpRight aria-hidden size={16} />
+            </a>
+          </div>
+          <PlanFeatureList items={pricing.plans.selfHosted.features} />
+        </article>
+      </div>
+    </>
+  );
+}
+
+export async function PricingView({ locale }: { locale: Locale }) {
+  const { pricing, landing } = await getLandingMessages();
+  const numberFormat = new Intl.NumberFormat(localeTag(locale));
+
   const topUpRows = TOP_UP_PACKS.map((pack) => ({
     id: pack.id,
     credits: fillTemplate(pricing.plans.team.creditsShort, { credits: numberFormat.format(pack.credits) }),
-    price: formatPriceUsd(pack.priceUsd),
+    price: formatPriceUsd(pack.priceUsd, locale),
   }));
 
   return (
     <LandingPageShell locale={locale} path={PRICING_PATH}>
-      {/* Hero + 3-column plan comparison */}
-      <section aria-labelledby="pricing-hero" className={`${LANDING_FRAME} flex flex-col gap-12 pt-10 pb-16 sm:gap-14 sm:pt-16 sm:pb-24`}>
-        <div className="flex max-w-[740px] flex-col gap-5">
-          <h1 id="pricing-hero" className={LANDING_H1}>
-            {pricing.hero.title}
-          </h1>
-          <p className={`max-w-[60ch] ${LANDING_BODY}`}>{pricing.hero.body}</p>
+      <section aria-labelledby="pricing-hero" className="pricing-stage">
+        <div className={LANDING_FRAME}>
+          <div className="pricing-intro">
+            <Illustration scene="pricing" eager />
+            <h1 id="pricing-hero">{pricing.hero.title}</h1>
+            <p>{pricing.hero.body}</p>
+            <EntryLink placement="pricing" className={`${PRIMARY_BUTTON} h-12 px-7`}
+              start={landing.start} openConsole={landing.openConsole} />
+          </div>
+          <PlanGrid locale={locale} />
         </div>
+      </section>
 
-        <h2 className="sr-only">{pricing.plans.sectionLabel}</h2>
-        <div className="grid gap-6 lg:grid-cols-3 lg:items-stretch">
-          {/* Free (Starter) */}
-          <article className="flex flex-col gap-6 rounded-xl border border-[#E5E5E5] bg-white p-6 sm:p-8">
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{pricing.plans.free.name}</h3>
-              <p className={`text-[13.5px] leading-[1.55] ${MUTED}`}>{pricing.plans.free.subtitle}</p>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-1">
-                <p className="text-[30px] leading-[1.1] font-bold tracking-[-0.03em] text-[#111111] tabular-nums sm:text-[44px]">
-                  {pricing.plans.free.price}
-                </p>
-                <p className={`text-[13.5px] leading-[1.5] tabular-nums ${MUTED}`}>{pricing.plans.free.cadence}</p>
-              </div>
-              <EntryLink
-                placement="pricing"
-                className={`w-full ${OUTLINE_BUTTON}`}
-                start={pricing.plans.free.ctaStart}
-                openConsole={pricing.plans.free.ctaSignedIn}
-                arrow={false}
-              />
-            </div>
-
-            <PlanFeatureList items={pricing.plans.free.features} />
-          </article>
-
-          {/* Team (Hosted Cloud) */}
-          <article className="flex flex-col gap-6 rounded-xl border border-[#1029D6] bg-white p-6 ring-1 ring-inset ring-[#1029D6] sm:p-8">
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{pricing.plans.team.name}</h3>
-              <p className={`text-[13.5px] leading-[1.55] ${MUTED}`}>{pricing.plans.team.subtitle}</p>
-            </div>
-
-            <PricingTierPicker
-              label={pricing.plans.team.tierLabel}
-              options={tierOptions}
-              defaultTier={DEFAULT_TEAM_TIER_ID}
-            />
-
-            <PlanFeatureList items={pricing.plans.team.features} accent />
-          </article>
-
-          {/* Self-Hosted (Open Source) */}
-          <article className="flex flex-col gap-6 rounded-xl border border-[#E5E5E5] bg-white p-6 sm:p-8">
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{pricing.plans.selfHosted.name}</h3>
-              <p className={`text-[13.5px] leading-[1.55] ${MUTED}`}>{pricing.plans.selfHosted.subtitle}</p>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-1">
-                <p className="text-[30px] leading-[1.1] font-bold tracking-[-0.03em] text-[#111111] tabular-nums sm:text-[44px]">
-                  {pricing.plans.selfHosted.price}
-                </p>
-                <p className={`text-[13.5px] leading-[1.5] ${MUTED}`}>{pricing.plans.selfHosted.cadence}</p>
-              </div>
-              <a
-                href={OPENWAKA_REPOSITORY_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`w-full ${OUTLINE_BUTTON}`}
-              >
-                {pricing.plans.selfHosted.cta}
-                <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.8} />
-              </a>
-            </div>
-
-            <PlanFeatureList items={pricing.plans.selfHosted.features} />
-          </article>
+      <section className={`${LANDING_FRAME} ${LANDING_SECTION}`} aria-labelledby="usage-title">
+        <h2 className="text-center" id="usage-title">{pricing.usage.title}</h2>
+        <p className="mx-auto mt-4 mb-10 max-w-[64ch] text-center text-lg text-balance">{pricing.usage.body}</p>
+        <div className="grid gap-5 md:grid-cols-3">
+          {pricing.usage.examples.map((example, index) => (
+            <article key={example.title} className="usage-example">
+              <Illustration scene={index === 0 ? "product" : index === 1 ? "seo" : "schedule"} />
+              <h3>{example.title}</h3>
+              <blockquote>“{example.prompt}”</blockquote>
+              <p>{example.detail}</p>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -249,9 +234,10 @@ export async function PricingView({ locale }: { locale: Locale }) {
           </div>
 
           <div className="grid gap-10 md:grid-cols-3">
-            {pricing.howItWorks.items.map((item) => (
+            {pricing.howItWorks.items.map((item, index) => (
               <div key={item.title} className="flex flex-col gap-3 border-t-2 border-[#111111] pt-5">
-                <h3 className="text-[15.5px] font-bold tracking-[-0.01em] text-[#111111]">{item.title}</h3>
+                <Illustration scene={index === 0 ? "pricing" : index === 1 ? "team" : "approval"} className="mx-auto max-w-52" />
+                <h3 className="text-xl font-semibold">{item.title}</h3>
                 <p className={LANDING_BODY}>{item.body}</p>
               </div>
             ))}
@@ -263,7 +249,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
       <LandingFaq title={pricing.faq.title} items={pricing.faq.items} surface="muted" />
 
       {/* Closing CTA targeting /billing */}
-      <div className="bg-white pt-16 sm:pt-20">
+      <div className="pt-12">
         <LandingClosingCta
           title={pricing.cta.title}
           body={pricing.cta.body}

@@ -23,6 +23,8 @@ Any member can connect a private account. Only admins can connect a team account
 
 ## How to use it
 
+You can also start from the Integrations directory on the public website. Choosing a service opens a draft request in web chat after sign-in. You can edit or discard the draft. You still need to authorize access before Waka can use your account.
+
 1. Open Integrations in the web console. Search for the service, or narrow the list by category (such as E-commerce, Marketing or Finance) and sort by Popular or by name. Services you already use appear under Connected.
 2. Open the service and choose Add account. Pick who can use it (only you, or the whole team if you are an admin) and give the account a name.
 3. Connect it in one of the ways the service offers:

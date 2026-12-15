@@ -13,24 +13,24 @@ type PlaybookCategoryCopy = { label: string; blurb: string };
 
 export const PLAYBOOK_CATEGORY_COPY: Record<PlaybookCategory, Record<Locale, PlaybookCategoryCopy>> = {
   leads: {
-    en: { label: "Find customers", blurb: "Lists and contact details, ready to use" },
-    zh: { label: "找客户", blurb: "名单和联系方式，直接拿到手" },
-    "pt-BR": { label: "Encontrar clientes", blurb: "Listas e contatos, prontos para usar" },
+    en: { label: "Find customers", blurb: "Build a prospect list with contact details" },
+    zh: { label: "找客户", blurb: "筛选潜在客户，整理联系方式" },
+    "pt-BR": { label: "Encontrar clientes", blurb: "Encontre empresas e organize os contatos" },
   },
   seo: {
-    en: { label: "SEO & AI search", blurb: "Get found in search results and in AI answers" },
-    zh: { label: "SEO 与 AI 搜索", blurb: "让搜索和 AI 回答里都找得到你" },
-    "pt-BR": { label: "SEO e busca por IA", blurb: "Apareça nas buscas e nas respostas de IA" },
+    en: { label: "SEO & AI search", blurb: "Check your visibility in search results and AI answers" },
+    zh: { label: "SEO 与 AI 搜索", blurb: "了解品牌在搜索结果和 AI 回答中的表现" },
+    "pt-BR": { label: "SEO e busca por IA", blurb: "Veja onde sua marca aparece nas buscas e nas respostas da IA" },
   },
   "ads-social": {
-    en: { label: "Ads & social", blurb: "See what competitors run and what people are talking about" },
-    zh: { label: "广告与社媒", blurb: "看对手在投什么，大家在聊什么" },
+    en: { label: "Ads & social", blurb: "Compare competitors’ ads and follow trending topics" },
+    zh: { label: "广告与社媒", blurb: "分析竞品广告，跟踪社媒热点" },
     "pt-BR": { label: "Anúncios e redes sociais", blurb: "Veja o que a concorrência anuncia e o que está em alta" },
   },
   commerce: {
-    en: { label: "E-commerce", blurb: "Products and categories: check the data before you commit" },
-    zh: { label: "电商", blurb: "选品和类目，先看数据再下手" },
-    "pt-BR": { label: "E-commerce", blurb: "Produtos e categorias: veja os dados antes de decidir" },
+    en: { label: "E-commerce", blurb: "Compare products and assess market demand" },
+    zh: { label: "电商", blurb: "对比商品表现，评估类目机会" },
+    "pt-BR": { label: "E-commerce", blurb: "Compare produtos e avalie a demanda por categoria" },
   },
 };
 

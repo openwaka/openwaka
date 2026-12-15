@@ -4,6 +4,8 @@ import type { DemoMessage, DemoReaction, DemoScene, LandingCopy } from "@/compon
 import type { ChatSample } from "@/components/landing/product-copy";
 import { FileIcon, SceneChips, SceneStack, type SkinProps } from "@/components/landing/demo-parts";
 import { SampleAvatar } from "@/components/landing/sample-avatar";
+import { APPROVAL_COPY, localizeApprovalOutcome } from "@/lib/approval-copy";
+import type { Locale } from "@/lib/locale";
 import { WakaMark } from "@/components/waka-mark";
 
 type Copy = LandingCopy["demo"]["slack"];
@@ -14,7 +16,7 @@ type Copy = LandingCopy["demo"]["slack"];
  * replies indented under it. An approval is drawn as Eve's Slack card, which becomes the answered card once the next
  * message arrives.
  */
-export function SlackSkin({ copy, scene, live, shown, pick }: SkinProps<Copy>) {
+export function SlackSkin({ copy, scene, live, shown, pick, locale }: SkinProps<Copy> & { locale: Locale }) {
   const current = copy.scenes[scene];
   return (
     <div className="grid h-full min-w-0 bg-white text-[#1D1C1D] md:grid-cols-[220px_minmax(0,1fr)]">
@@ -63,9 +65,8 @@ export function SlackSkin({ copy, scene, live, shown, pick }: SkinProps<Copy>) {
                 message={message}
                 replies={index === 0 ? s.messages.filter((m) => m.kind !== "divider").length - 1 : 0}
                 repliesText={copy.replies}
-                answered={answered}
-                // Only the person who asked can answer an approval, so the card names the latest person before it.
-                approver={lastPerson(s.messages.slice(0, index))}
+                // Only the person who asked can answer the approval.
+                approval={{ locale, answered, approver: lastPerson(s.messages.slice(0, index)) }}
               />
             )}
           />
@@ -84,14 +85,14 @@ export function SlackSkin({ copy, scene, live, shown, pick }: SkinProps<Copy>) {
  * One scene as a still Slack thread: the channel name, then every message, replies indented and approvals answered. For
  * server-rendered pages (`/product`), which show the homepage demo's conversations without its animated window.
  */
-export function SlackThreadStill({ copy, scene, sample }: { copy: Copy; scene: DemoScene; sample: string }) {
+export function SlackThreadStill({ copy, scene, sample, locale }: { locale: Locale; copy: Copy; scene: DemoScene; sample: string }) {
   const messages = scene.messages.filter((message) => message.kind !== "divider");
   return (
     <figure aria-label={scene.label} className="m-0 flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-[#E5E5E5] bg-white text-sm text-[#1D1C1D]">
       <figcaption className="flex h-[52px] items-center gap-2 border-b border-[#E8E8E8] px-4 text-[17px] font-extrabold sm:px-5">
         <ChannelLogo id="slack" className="size-5 shrink-0" />
         <span className="truncate"># {scene.chat}</span>
-        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#8A8A8A]">{sample}</span>
+        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#68645b]">{sample}</span>
       </figcaption>
       <ol className="flex flex-col gap-4 px-4 py-5 sm:px-5">
         {messages.map((message, index) => (
@@ -100,8 +101,7 @@ export function SlackThreadStill({ copy, scene, sample }: { copy: Copy; scene: D
               message={message}
               replies={index === 0 ? messages.length - 1 : 0}
               repliesText={copy.replies}
-              answered
-              approver={lastPerson(messages.slice(0, index))}
+              approval={{ locale, answered: true, approver: lastPerson(messages.slice(0, index)) }}
             />
           </li>
         ))}
@@ -125,11 +125,11 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
       <figcaption className="flex h-[52px] items-center gap-2 border-b border-[#E8E8E8] px-4 text-[17px] font-extrabold sm:px-5">
         <ChannelLogo id="slack" className="size-5 shrink-0" />
         <span className="truncate"># {sample.chat}</span>
-        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#8A8A8A]">{sampleTag}</span>
+        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#68645b]">{sampleTag}</span>
       </figcaption>
       <ol className="flex flex-col gap-4 px-4 py-5 sm:px-5">
         <li>
-          <SlackMessage message={{ kind: "person", who: sample.who, time: sample.askTime, mention: true, text: sample.ask }} replies={0} repliesText="" answered />
+          <SlackMessage message={{ kind: "person", who: sample.who, time: sample.askTime, mention: true, text: sample.ask }} />
         </li>
         <li className="ml-[18px] min-w-0 border-l-2 border-[#E8E8E8] pl-3 sm:ml-[46px]">
           <div className="flex w-full min-w-0 items-start gap-2.5">
@@ -172,7 +172,7 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
                       ))}
                     </tbody>
                   </table>
-                  <p className="m-0 px-3 py-2 text-xs leading-[1.5] text-[#8A8A8A]">{sheet.note}</p>
+                  <p className="m-0 px-3 py-2 text-xs leading-[1.5] text-[#68645b]">{sheet.note}</p>
                 </div>
               </details>
             </div>
@@ -184,7 +184,12 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
 }
 
 /** Slack's flat message: a rounded-square avatar, the bold name and a gray time, then the content. */
-function SlackMessage({ message, replies, repliesText, answered, approver }: { message: DemoMessage; replies: number; repliesText: string; answered: boolean; approver?: string }) {
+function SlackMessage({ message, replies = 0, repliesText, approval }: {
+  message: DemoMessage;
+  replies?: number;
+  repliesText?: string;
+  approval?: { locale: Locale; answered: boolean; approver?: string };
+}) {
   if (message.kind === "divider") return null;
   const waka = message.kind === "waka";
   return (
@@ -202,8 +207,8 @@ function SlackMessage({ message, replies, repliesText, answered, approver }: { m
           {waka ? <span className="rounded-[3px] bg-[#EBEBEB] px-1 text-[10px] font-bold text-[#616061]">APP</span> : null}
           <span className="text-xs text-[#616061]">{message.time}</span>
         </span>
-        {waka && message.buttons ? (
-          <ApprovalCard prompt={message.text} buttons={message.buttons} answered={answered} approver={approver} />
+        {waka && message.buttons && approval ? (
+          <ApprovalCard prompt={message.text} buttons={message.buttons} {...approval} />
         ) : (
           <p className="m-0 text-[15px] leading-[1.47]">
             {message.kind === "person" && message.mention ? <span className="rounded-[3px] bg-[#E8F5FA] px-0.5 text-[#1264A3]">@Waka</span> : null}
@@ -221,7 +226,7 @@ function SlackMessage({ message, replies, repliesText, answered, approver }: { m
           </span>
         ) : null}
         {message.reactions ? <Reactions reactions={message.reactions} /> : null}
-        {replies > 0 ? (
+        {replies > 0 && repliesText ? (
           <span className="mt-0.5 flex items-center gap-1.5 text-[13px] font-bold text-[#1264A3]">
             <span className="flex size-5 overflow-hidden rounded-[4px] bg-[#1029D6]">
               <WakaMark aria-hidden className="size-5" />
@@ -247,40 +252,31 @@ function Reactions({ reactions }: { reactions: readonly DemoReaction[] }) {
   );
 }
 
-/** Eve's Slack strings, in English in every language like the button labels (eve/public/channels/slack/hitl.js). */
-const PAUSED = "I've paused until someone approves or denies.";
-const ANSWERED_BY = "Answered by";
-
 /**
  * Eve's approval card: the request in bold, a gray note, then Deny and the green primary Approve (Block Kit's default and
  * primary buttons). When someone answers, Eve replaces the buttons with a check, the choice, and who answered.
  */
-function ApprovalCard({ prompt, buttons, answered, approver }: { prompt: string; buttons: readonly string[]; answered: boolean; approver?: string }) {
+function ApprovalCard({ prompt, buttons, answered, approver, locale }: { locale: Locale; prompt: string; buttons: readonly string[]; answered: boolean; approver?: string }) {
   const [approve, deny] = buttons;
   return (
     <div className="mt-0.5 flex w-[440px] max-w-full flex-col gap-2 rounded-[8px] border border-[#DDDDDD] bg-white px-4 py-3">
       <b className="text-[15px] leading-[1.47] font-bold">{prompt}</b>
-      {answered ? (
-        <>
+      {/* Keep the footprint of both states, including wrapped text at narrow widths. */}
+      <div className="grid">
+        <div aria-hidden={!answered} className={`col-start-1 row-start-1 flex flex-col gap-2 ${answered ? "" : "invisible"}`}>
           <span className="text-[15px]">
             <span aria-hidden>✅ </span>
-            <b className="font-bold">{approve}</b>
+            <b className="font-bold">{localizeApprovalOutcome("accepted", locale, approver ? `@${approver}` : undefined)}</b>
           </span>
-          {approver ? (
-            <span className="text-xs text-[#616061]">
-              {ANSWERED_BY} <span className="rounded-[3px] bg-[#E8F5FA] px-0.5 text-[#1264A3]">@{approver}</span>
-            </span>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <span className="text-[13px] text-[#616061]">{PAUSED}</span>
+        </div>
+        <div aria-hidden={answered} className={`col-start-1 row-start-1 flex flex-col gap-2 ${answered ? "invisible" : ""}`}>
+          <span className="text-[13px] text-[#616061]">{APPROVAL_COPY[locale].waitingStatus}</span>
           <span className="flex flex-wrap gap-2">
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#1D1C1D]/30 bg-white px-3 text-[14px] font-bold text-[#1D1C1D]">{deny}</span>
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#007A5A] bg-[#007A5A] px-3 text-[14px] font-bold text-white">{approve}</span>
           </span>
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

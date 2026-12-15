@@ -34,7 +34,7 @@ export function CompareTabs({ copy }: { copy: LandingCopy["compare"] }) {
             className={`col-start-1 row-start-1 flex flex-col items-stretch gap-4 md:flex-row ${index === tab ? "" : "invisible"}`}
           >
             <div className="flex flex-1 flex-col gap-4 rounded-xl border border-[#E5E5E5] bg-[#FBFBFB] p-6 sm:p-7">
-              <span className="text-sm font-semibold text-[#8A8A8A]">{copy.who}</span>
+              <span className="text-sm font-semibold text-[#68645b]">{copy.who}</span>
               <ol className="flex flex-col gap-3">
                 {item.left.map((line) => (
                   <li key={line} className="flex gap-2.5 text-[15.5px] leading-[1.6] text-[#5E5E5E]">
@@ -43,7 +43,7 @@ export function CompareTabs({ copy }: { copy: LandingCopy["compare"] }) {
                   </li>
                 ))}
               </ol>
-              <span className="mt-auto text-sm text-[#8A8A8A]">{copy.result}{item.leftResult}</span>
+              <span className="mt-auto text-sm text-[#68645b]">{copy.result}{item.leftResult}</span>
             </div>
             <span aria-hidden className="flex size-11 shrink-0 items-center justify-center self-center rounded-md border border-[#E5E5E5] bg-white">
               <ArrowRight className="size-5 rotate-90 md:rotate-0" strokeWidth={1.8} />

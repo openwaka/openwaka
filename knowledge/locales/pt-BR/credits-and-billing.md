@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 31b9ad80a9c8
+source: ca3f55d2147e
 ---
 
 ## O que faz
@@ -31,6 +31,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 ## Como usar
 
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
+- Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
 - Acúmulo: os créditos não usados do plano Team ficam acumulados por um mês e depois expiram.
 - Ordem de gasto: a Waka gasta primeiro os créditos acumulados, depois os do plano deste mês, depois os de recarga e, por último, os grátis.
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.

@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { EntryLink } from "@/components/landing/entry-link";
-import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
+import { PRIMARY_BUTTON } from "@/components/landing/palette";
 import { DEFAULT_TEAM_TIER_ID, type PricingTierId } from "@/components/landing/pricing-copy";
 
 export type PricingTierOption = {
@@ -21,11 +22,7 @@ export type PricingTierOption = {
   ctaSignedIn: string;
 };
 
-/**
- * Zero-dependency interactive Team tier selector for `/pricing`.
- * Uses semantic radiogroup/radio semantics with roving tabindex and arrow-key navigation so the landing bundle stays
- * free of Base UI overlays (`lib/landing-bundle.test.ts`).
- */
+/** A disclosure over a radio group. Arrow keys preview the price and keep focus on the chosen tier. */
 export function PricingTierPicker({
   label,
   options,
@@ -35,11 +32,35 @@ export function PricingTierPicker({
   options: readonly PricingTierOption[];
   defaultTier?: PricingTierId;
 }) {
+  const [open, setOpen] = React.useState(false);
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const root = React.useRef<HTMLDivElement>(null);
+  const group = React.useRef<HTMLDivElement>(null);
+  const groupId = React.useId();
   const initialIndex = Math.max(0, options.findIndex((option) => option.id === defaultTier));
   const [selectedId, setSelectedId] = React.useState<PricingTierId>(options[initialIndex]?.id ?? DEFAULT_TEAM_TIER_ID);
   const buttonRefs = React.useRef<(HTMLButtonElement | null)[]>([]);
 
   const selected = options.find((option) => option.id === selectedId) ?? options[0];
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  // The trigger can be the last visible row on a laptop. Reveal the choices before moving keyboard focus.
+  React.useLayoutEffect(() => {
+    if (open) group.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [open]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
 
   const selectIndex = React.useCallback(
     (index: number) => {
@@ -69,56 +90,47 @@ export function PricingTierPicker({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <p className="flex items-baseline gap-1 tabular-nums">
-          <span className="text-[30px] leading-[1.1] font-bold tracking-[-0.03em] text-[#111111] sm:text-[44px]">
-            {selected.price}
-          </span>
-          <span className={`text-[15.5px] font-medium ${MUTED}`}>{selected.perMonth}</span>
-        </p>
-        <p className={`text-[13.5px] leading-[1.5] tabular-nums ${MUTED}`}>{selected.creditsPerMonth}</p>
-      </div>
-
-      <div role="radiogroup" aria-label={label} className="grid grid-cols-2 gap-2">
-        {options.map((option, index) => {
-          const isSelected = option.id === selected.id;
-          const isFullWidthLast = options.length % 2 === 1 && index === options.length - 1;
-          return (
-            <button
-              key={option.id}
-              ref={(node) => {
-                buttonRefs.current[index] = node;
-              }}
-              type="button"
-              role="radio"
-              aria-checked={isSelected}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => setSelectedId(option.id)}
+    <div className="plan-actions">
+      <p className="plan-price" aria-live="polite" aria-atomic="true">
+        {selected.price} <span>{selected.perMonth}</span>
+      </p>
+      <div className="relative" ref={root}
+        onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) {
+            event.preventDefault();
+            close();
+          }
+        }}>
+        <button type="button" className="plan-terms" ref={trigger} aria-expanded={open} aria-controls={groupId}
+          onClick={() => setOpen(!open)}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            setOpen(true);
+            requestAnimationFrame(() => buttonRefs.current[options.indexOf(selected)]?.focus());
+          }}>
+          {selected.creditsPerMonth}
+          <ChevronDown size={18} aria-hidden className={open ? "rotate-180" : ""} />
+        </button>
+        <div id={groupId} ref={group} hidden={!open} role="radiogroup" aria-label={label} className="tier-list">
+          {options.map((option, index) => (
+            <button key={option.id} type="button" role="radio"
+              aria-checked={option.id === selected.id} tabIndex={option.id === selected.id ? 0 : -1}
+              ref={(node) => { buttonRefs.current[index] = node; }}
               onKeyDown={(event) => handleKeyDown(event, index)}
-              className={`flex min-h-[56px] min-w-0 cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1029D6] ${
-                isFullWidthLast
-                  ? "col-span-2 flex-row items-baseline justify-between gap-2"
-                  : "flex-col justify-center gap-0.5"
-              } ${
-                isSelected
-                  ? "border-[#1029D6] bg-[#1029D6]/[0.04] ring-1 ring-inset ring-[#1029D6]"
-                  : "border-[#D6D6D6] bg-white hover:border-[#BDBDBD] hover:bg-[#F7F7F7]"
-              }`}
-            >
-              <span className="inline-flex items-baseline gap-0.5 tabular-nums">
-                <span className="text-[15.5px] leading-tight font-semibold text-[#111111]">{option.price}</span>
-                <span className={`text-[13.5px] font-normal ${MUTED}`}>{option.perMonth}</span>
-              </span>
-              <span className={`text-[13.5px] leading-snug tabular-nums ${MUTED}`}>{option.creditsShort}</span>
+              onClick={() => { setSelectedId(option.id); close(); }}>
+              <Check size={15} aria-hidden className={option.id === selected.id ? "" : "invisible"} />
+              {option.creditsShort}
+              <strong>{option.price}</strong>
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
       <EntryLink
         placement="pricing"
-        target="/billing"
+        target={`/billing?tier=${selected.id}`}
         className={`h-11 w-full px-5 text-[15.5px] tabular-nums ${PRIMARY_BUTTON}`}
         start={selected.ctaStart}
         openConsole={selected.ctaSignedIn}

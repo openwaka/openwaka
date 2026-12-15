@@ -35,11 +35,12 @@ function dismissed(): string[] {
 
 /**
  * Public pages never redirect by browser language (i18n/routing.ts). When this visitor prefers another language we have,
- * a bar at the top offers this page in it, in that language. It overlays the header and slides in, so the page does not
- * shift; closing it remembers the choice.
+ * a compact prompt leaves the navigation accessible and disappears when they start reading.
+ * Explicit dismissal also remembers the choice for later visits.
  */
 export function LanguageSuggestion({ locale, offers }: { locale: Locale; offers: Record<Locale, LanguageOffer> }) {
   const pathname = usePathname();
+  const prompt = React.useRef<HTMLElement>(null);
   const [suggested, setSuggested] = React.useState<Locale | null>(null);
 
   React.useEffect(() => {
@@ -49,6 +50,15 @@ export function LanguageSuggestion({ locale, offers }: { locale: Locale; offers:
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSuggested(offer);
   }, [locale]);
+
+  React.useEffect(() => {
+    if (!suggested) return;
+    const hideWhenReading = () => {
+      if (window.scrollY > 64 && !prompt.current?.contains(document.activeElement)) setSuggested(null);
+    };
+    window.addEventListener("scroll", hideWhenReading, { passive: true });
+    return () => window.removeEventListener("scroll", hideWhenReading);
+  }, [suggested]);
 
   if (!suggested) return null;
   const offer = offers[suggested];
@@ -63,22 +73,23 @@ export function LanguageSuggestion({ locale, offers }: { locale: Locale; offers:
 
   return (
     <aside
+      ref={prompt}
       lang={htmlLanguage(suggested)}
       aria-label={offer.text}
-      className="fixed inset-x-0 top-0 z-40 border-b border-[#E5E5E5] bg-white animate-in slide-in-from-top duration-300 motion-reduce:animate-none"
+      className="fixed right-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 max-w-[calc(100%-24px)] rounded-2xl border border-[#dcd6c9] bg-[#fffefa] shadow-lg animate-in slide-in-from-bottom-2 duration-200 motion-reduce:animate-none sm:right-6 sm:bottom-6"
     >
-      <div className="mx-auto flex min-h-16 max-w-[1200px] items-center gap-3 px-5 py-2 text-sm sm:px-12">
+      <div className="flex items-center gap-2 py-2 pr-1.5 pl-4 text-sm sm:gap-3">
         <Globe aria-hidden className="size-4 shrink-0 text-[#5E5E5E]" />
-        <p className="min-w-0 flex-1 text-pretty text-[#5E5E5E]">{offer.text}</p>
+        <p className="hidden text-pretty text-[#49483f] sm:block">{offer.text}</p>
         <a
           href={getPathname({ href: pathname, locale: suggested })}
           hrefLang={htmlLanguage(suggested)}
           onClick={() => rememberLocale(suggested)}
-          className="inline-flex h-9 shrink-0 items-center rounded-md bg-[#111111] px-4 font-medium text-white transition-colors hover:bg-[#333333]"
+          className="inline-flex min-h-10 items-center rounded-lg bg-[#142cc6] px-3 font-medium text-white transition-colors hover:bg-[#333333]"
         >
           {offer.action}
         </a>
-        <button type="button" aria-label={offer.dismiss} onClick={close} className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center text-[#5E5E5E] transition-colors hover:bg-[#F4F4F4] hover:text-[#111111]">
+        <button type="button" aria-label={offer.dismiss} onClick={close} className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center text-[#5E5E5E] transition-colors hover:bg-[#F4F4F4] hover:text-[#111111]">
           <X aria-hidden className="size-4" />
         </button>
       </div>

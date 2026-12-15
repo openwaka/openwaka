@@ -20,9 +20,10 @@ import { AutoTopUpSection, TopUpDialog } from "./billing-top-ups";
 
 const RETURN_REFRESHES = 10;
 
-export function BillingView({ checkoutReturned, expectedPlan, creditUsd }: {
+export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicros, creditUsd }: {
   checkoutReturned: boolean;
   expectedPlan?: string;
+  preferredValueMicros?: string;
   creditUsd: string;
 }) {
   const { orgId, role } = useWorkbenchOrg();
@@ -66,7 +67,7 @@ export function BillingView({ checkoutReturned, expectedPlan, creditUsd }: {
 
   const free = Boolean(stripe && !subscription);
   const selectedPlan = (target && stripe?.plans.some((plan) => plan.name === target) ? target : undefined)
-    ?? (stripe ? defaultUpgradePlan(stripe.plans)?.name : undefined);
+    ?? (stripe ? defaultUpgradePlan(stripe.plans, free ? preferredValueMicros : undefined)?.name : undefined);
   // A free team in BRL pays its first plan in Checkout, where Pix comes first.
   const pix = stripe?.paymentMethod === "pix" || (free && stripe?.currency === "brl");
   const packs = stripe?.topUpPacks;

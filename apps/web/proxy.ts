@@ -56,7 +56,7 @@ export function proxy(request: NextRequest) {
   }
 
   // Only the original landing routes participate in locale handling on the app host.
-  if (!/^\/(?:privacy|terms|support|security|playbooks|pricing)?$/.test(pathname) &&
+  if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|pricing)?$/.test(pathname) &&
       !/^\/(?:docs|product|solutions|en|zh|pt-br|pt-BR|landing)(?:\/|$)/.test(pathname)) {
     return NextResponse.next();
   }
@@ -82,6 +82,6 @@ export function proxy(request: NextRequest) {
 export const config = {
   // Next.js requires literal matchers. Legacy Doc reader redirects run first in next.config.ts.
   matcher: [
-    "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
+    "/((?!_next/static/|_next/image(?:/|$)|docs-runtime/|doc-reader/frame\\.js$|brands/|editorial/|favicon\\.ico$|(?:icon|apple-icon|opengraph-image)$|solutions/.+\\.(?:png|jpe?g|webp|avif|gif|svg)$).*)",
   ],
 };

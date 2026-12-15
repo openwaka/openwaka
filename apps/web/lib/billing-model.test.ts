@@ -186,6 +186,12 @@ it("pauses auto top-up when the next pack would pass the billing-period limit", 
   assert.equal(autoTopUpLimit("0", "100000000", pack).capped, true);
 });
 
+it("preselects the requested credit allowance only if available in the local catalog", () => {
+  assert.equal(defaultUpgradePlan(plans, creditsToMicros(80_000, PRICE)), plans[3]);
+  assert.equal(defaultUpgradePlan(plans, creditsToMicros(400_000, PRICE)), plans[0]);
+  assert.equal(defaultUpgradePlan([], creditsToMicros(40_000, PRICE)), undefined);
+});
+
 it("defaults the upgrade to 40k when offered, otherwise the first available plan", () => {
   const featured = { ...plans[2]!, name: "40k" };
   assert.equal(defaultUpgradePlan([...plans, featured]), featured);

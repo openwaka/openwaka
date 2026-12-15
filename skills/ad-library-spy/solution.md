@@ -9,9 +9,9 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Competitor Ad Library Teardown
-- tagline: Name your competitors. Waka pulls the ads they're running on Meta and TikTok right now and shows which hooks, creatives and offers keep coming back.
-- blurb: See which ads competitors run now, and which angles to borrow.
-- deliverable: A breakdown of your competitors' live ads
+- tagline: Compare competitors’ active ads on Meta and TikTok. Waka highlights the opening lines, creative formats and offers that brands keep using.
+- blurb: Compare the creative and offers in active ads.
+- deliverable: A breakdown of your competitors’ current ads
 - cover: /solutions/ad-library-spy/cover.png
 - coverAlt: Sculptural illustration of a billboard next to a row of ad cards with one blue creative under a magnifying glass
 
@@ -69,9 +69,9 @@ Here is a real run from December 7, 2026: Allbirds vs. On Running ads in the US.
 ## zh
 
 - title: 竞品广告库拆解
-- tagline: 说出你想看的竞品，Waka 去 Meta 和 TikTok 广告库翻出他们正在投的广告，告诉你哪些钩子、素材和优惠在反复用，哪些值得学。
-- blurb: 看对手正在投什么广告，哪些打法值得学
-- deliverable: 一份对手在投广告的拆解
+- tagline: 竞品最近在推什么？Waka 会对比 Meta 和 TikTok 广告库里的在投广告，找出品牌反复使用的开场文案、素材和促销方式。
+- blurb: 对比竞品的广告素材和促销方式
+- deliverable: 竞品在投广告分析
 - cover: /solutions/ad-library-spy/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：广告牌旁排列着一排创意卡片，放大镜聚焦其中一张蓝色广告素材
 
@@ -129,9 +129,9 @@ Here is a real run from December 7, 2026: Allbirds vs. On Running ads in the US.
 ## pt-BR
 
 - title: Raio-X de anúncios de concorrentes
-- tagline: Diga quais concorrentes acompanhar. A Waka puxa os anúncios ativos deles na Meta e no TikTok e mostra quais ganchos, criativos e ofertas se repetem.
-- blurb: Veja os anúncios que os concorrentes rodam agora e o que vale copiar.
-- deliverable: Uma análise dos anúncios ativos dos concorrentes
+- tagline: Compare os anúncios da concorrência na Meta e no TikTok. A Waka identifica os ganchos, formatos e ofertas que aparecem com mais frequência.
+- blurb: Compare criativos e ofertas da concorrência.
+- deliverable: Análise dos anúncios da concorrência
 - cover: /solutions/ad-library-spy/cover.png
 - coverAlt: Ilustração escultural de um outdoor ao lado de cartões de anúncios com um criativo azul sob uma lupa
 

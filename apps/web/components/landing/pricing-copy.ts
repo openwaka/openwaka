@@ -71,6 +71,7 @@ export type PricingCopy = {
       features: readonly string[];
     };
   };
+  usage: { title: string; body: string; examples: readonly { title: string; prompt: string; detail: string }[] };
   topUps: {
     title: string;
     body: string;

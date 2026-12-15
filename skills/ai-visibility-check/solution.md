@@ -9,9 +9,9 @@ audiences: [agencies, small-business]
 ## en
 
 - title: AI Visibility Check
-- tagline: Name your brand and what buyers ask. Waka asks ChatGPT, Gemini, Perplexity and Google AI Mode, then shows who gets recommended, in what order, and what to fix.
-- blurb: See if AI assistants recommend you, and what to fix.
-- deliverable: Where AI assistants rank you, plus three fixes
+- tagline: Do AI assistants recommend your brand? Compare answers from ChatGPT, Gemini, Perplexity and Google AI Mode to the questions your customers ask.
+- blurb: Check where AI assistants recommend your brand.
+- deliverable: Your brand’s position in AI answers and three ways to improve it
 - cover: /solutions/ai-visibility-check/cover.png
 - coverAlt: Sculptural illustration of four speech-bubble answer cards on a white clay base beside a small podium with a blue token on the top step
 
@@ -69,9 +69,9 @@ Here is a real run from December 7, 2026: Asana in project-management software, 
 ## zh
 
 - title: AI 推荐排名体检
-- tagline: 告诉 Waka 你的品牌和买家常问的问题，它去问 ChatGPT、Gemini、Perplexity 和 Google AI 模式，看谁被推荐、排第几，该改哪里。
-- blurb: 看 AI 推不推荐你，差在哪
-- deliverable: 你在各家 AI 回答里的排名，外加三条改进建议
+- tagline: 顾客向 AI 咨询时，哪些品牌会被推荐？对比 ChatGPT、Gemini、Perplexity 和 Google AI 模式的回答，看看你的品牌排在哪里。
+- blurb: 看看 AI 在什么情况下会推荐你的品牌
+- deliverable: 品牌推荐排名和三条改进建议
 - cover: /solutions/ai-visibility-check/cover.png
 - coverAlt: 白色黏土底座上的立体插画：四张对话气泡式的回答卡片排成一排，旁边的小领奖台最高一级上放着一枚蓝色小方块
 
@@ -129,9 +129,9 @@ Here is a real run from December 7, 2026: Asana in project-management software, 
 ## pt-BR
 
 - title: Visibilidade da marca nas IAs
-- tagline: Diga sua marca e o que os clientes perguntam. A Waka consulta ChatGPT, Gemini, Perplexity e Modo IA do Google e mostra quem é indicado, em que ordem e o que ajustar.
-- blurb: Veja se as IAs recomendam sua marca e o que corrigir.
-- deliverable: Onde as IAs colocam sua marca, com três ajustes
+- tagline: Quando alguém busca uma indicação, a sua marca aparece? Compare as respostas do ChatGPT, Gemini, Perplexity e Modo IA do Google às perguntas dos seus clientes.
+- blurb: Veja quando a IA recomenda sua marca.
+- deliverable: Posição da marca nas respostas e três sugestões de melhoria
 - cover: /solutions/ai-visibility-check/cover.png
 - coverAlt: Ilustração escultural de quatro balões de resposta sobre uma base de argila branca, ao lado de um pequeno pódio com uma peça azul no degrau mais alto
 

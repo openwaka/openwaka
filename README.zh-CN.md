@@ -5,7 +5,9 @@
 你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
 <video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka 产品演示"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="打开 OpenWaka 产品演示视频（4K，1 分 03 秒）"></a>
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 

@@ -5,7 +5,9 @@
 Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.
 
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
 <video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka product demo"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="Open the OpenWaka demo video (4K, 1:03)"></a>
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 

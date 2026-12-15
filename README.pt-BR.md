@@ -5,7 +5,9 @@
 Oi, eu sou a Waka, a funcionária de IA da sua equipe. Me contrate no chat que vocês já usam.<br>
 Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resultado.
 
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
 <video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="Demonstração do OpenWaka em inglês"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="Abrir o vídeo de demonstração do OpenWaka em inglês (4K, 1:03)"></a>
 
 Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwaka) no GitHub. Isso faz toda a diferença!
 

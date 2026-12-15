@@ -1,4 +1,4 @@
-"""Unit tests for xlsx/scripts/verify.py, pptx/scripts/deck_kit.js, and pptx/scripts/finalize.py."""
+"""Unit tests for pptx/scripts/deck_kit.js and pptx/scripts/finalize.py."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from pathlib import Path
 from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-XLSX_VERIFY_PATH = REPO_ROOT / "skills/xlsx/scripts/verify.py"
 PPTX_FINALIZE_PATH = REPO_ROOT / "skills/pptx/scripts/finalize.py"
 PPTX_DECK_KIT_PATH = REPO_ROOT / "skills/pptx/scripts/deck_kit.js"
 
@@ -28,14 +27,6 @@ def _load_module(name: str, path: Path):
     return module
 
 
-def _has_openpyxl() -> bool:
-    try:
-        import openpyxl  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
 def _has_pptx_node_deps() -> bool:
     proc = subprocess.run(
         ["node", "-e", 'require("pptxgenjs"); require("sharp");'],
@@ -44,150 +35,6 @@ def _has_pptx_node_deps() -> bool:
         check=False,
     )
     return proc.returncode == 0
-
-
-class XlsxVerifyTest(unittest.TestCase):
-    @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
-    def test_verify_workbook_passes_and_previews_head_and_tail(self):
-        import openpyxl
-
-        verify = _load_module("xlsx_verify", XLSX_VERIFY_PATH)
-        with tempfile.TemporaryDirectory() as tmp:
-            wb_path = Path(tmp) / "sample.xlsx"
-            wb = openpyxl.Workbook()
-            ws = wb.active
-            ws.title = "Summary"
-            ws["A1"] = "Item"
-            ws["B1"] = "Value"
-            for r in range(2, 27):
-                ws[f"A{r}"] = f"Row {r}"
-                ws[f"B{r}"] = r * 10
-            ws["A27"] = "Total"
-            ws["B27"] = "=SUM(B2:B26)"
-            wb.save(wb_path)
-
-            fake_recalc = {
-                "status": "success",
-                "total_formulas": 1,
-                "total_errors": 0,
-                "error_summary": {},
-            }
-            fake_pages = [Path(tmp) / "sample-page-1.png"]
-            fake_pages[0].write_bytes(b"\x89PNG\r\n\x1a\n")
-
-            with mock.patch.object(verify, "recalc", return_value=fake_recalc) as m_recalc, \
-                 mock.patch.object(verify, "render_pages", return_value=(Path(tmp) / "sample.pdf", fake_pages, 1)) as m_render:
-                report = verify.verify_workbook(wb_path, out_dir=Path(tmp) / "out", dpi=150, timeout=30, render=True)
-
-            m_recalc.assert_called_once()
-            m_render.assert_called_once()
-            self.assertTrue(report["ok"])
-            self.assertEqual(report["step"], "complete")
-            self.assertEqual(len(report["sheets"]), 1)
-            sheet = report["sheets"][0]
-            self.assertEqual(sheet["name"], "Summary")
-            self.assertEqual(sheet["formula_count"], 1)
-            # 27 non-empty rows -> 12 head + 8 tail = 20 shown, 7 omitted
-            self.assertEqual(sheet["omitted_middle_rows"], 7)
-            self.assertEqual(sheet["preview_rows"][0]["row"], 1)
-            self.assertEqual(sheet["preview_rows"][-1]["row"], 27)
-            self.assertEqual(len(report["rendered_pages"]), 1)
-            self.assertEqual(report["total_pdf_pages"], 1)
-            self.assertEqual(report["omitted_pages"], 0)
-
-            rendered_text = verify._format_human(report)
-            self.assertIn("[verify] PASSED", rendered_text)
-            self.assertIn("7 middle non-empty rows omitted", rendered_text)
-            self.assertIn("sample-page-1.png", rendered_text)
-
-    @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
-    def test_verify_workbook_caps_rendered_pages_and_reports_omitted(self):
-        import openpyxl
-
-        verify = _load_module("xlsx_verify_cap", XLSX_VERIFY_PATH)
-        with tempfile.TemporaryDirectory() as tmp:
-            wb_path = Path(tmp) / "big.xlsx"
-            out_dir = Path(tmp) / "out"
-            wb = openpyxl.Workbook()
-            ws = wb.active
-            ws["A1"] = "Header"
-            ws["A2"] = "=1+1"
-            wb.save(wb_path)
-
-            captured_ppm_cmds: list[list[str]] = []
-
-            def fake_soffice(args, **kwargs):
-                (out_dir / "big.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
-                return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
-
-            def fake_subproc(cmd, **kwargs):
-                captured_ppm_cmds.append(list(cmd))
-                for idx in range(1, 13):
-                    (out_dir / f"big-page-{idx:02d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-            fake_recalc = {
-                "status": "success",
-                "total_formulas": 1,
-                "total_errors": 0,
-                "error_summary": {},
-            }
-
-            with mock.patch.object(verify, "recalc", return_value=fake_recalc), \
-                 mock.patch.object(verify, "run_soffice", side_effect=fake_soffice), \
-                 mock.patch.object(verify, "_count_pdf_pages", return_value=48), \
-                 mock.patch.object(verify.subprocess, "run", side_effect=fake_subproc):
-                report = verify.verify_workbook(wb_path, out_dir=out_dir, dpi=150, timeout=30, max_pages=12, render=True)
-
-            self.assertTrue(report["ok"])
-            self.assertEqual(len(captured_ppm_cmds), 1)
-            self.assertIn("-f", captured_ppm_cmds[0])
-            self.assertIn("-l", captured_ppm_cmds[0])
-            self.assertEqual(captured_ppm_cmds[0][captured_ppm_cmds[0].index("-l") + 1], "12")
-            self.assertEqual(len(report["rendered_pages"]), 12)
-            self.assertEqual(report["total_pdf_pages"], 48)
-            self.assertEqual(report["omitted_pages"], 36)
-
-            text = verify._format_human(report)
-            self.assertIn("12 of 48 PNGs", text)
-            self.assertIn("36 additional PDF page(s) omitted", text)
-            self.assertIn("entire workbook", text)
-
-    @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
-    def test_verify_workbook_fails_and_skips_render_on_formula_errors(self):
-        import openpyxl
-
-        verify = _load_module("xlsx_verify_err", XLSX_VERIFY_PATH)
-        with tempfile.TemporaryDirectory() as tmp:
-            wb_path = Path(tmp) / "bad.xlsx"
-            wb = openpyxl.Workbook()
-            ws = wb.active
-            ws["A1"] = "=1/0"
-            wb.save(wb_path)
-
-            fake_recalc = {
-                "status": "errors_found",
-                "total_formulas": 1,
-                "total_errors": 1,
-                "error_summary": {"#DIV/0!": {"count": 1, "locations": ["Sheet!A1"]}},
-            }
-            with mock.patch.object(verify, "recalc", return_value=fake_recalc), \
-                 mock.patch.object(verify, "render_pages") as m_render:
-                report = verify.verify_workbook(wb_path, render=True)
-
-            self.assertFalse(report["ok"])
-            self.assertEqual(report["step"], "recalc")
-            m_render.assert_not_called()
-            text = verify._format_human(report)
-            self.assertIn("FAILED at step recalc", text)
-            self.assertIn("#DIV/0!", text)
-
-    @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
-    def test_verify_workbook_missing_file_returns_input_failure(self):
-        verify = _load_module("xlsx_verify_missing", XLSX_VERIFY_PATH)
-        report = verify.verify_workbook(Path("/nonexistent/path/missing.xlsx"))
-        self.assertFalse(report["ok"])
-        self.assertEqual(report["step"], "input")
 
 
 class PptxDeckKitTest(unittest.TestCase):

@@ -9,16 +9,6 @@ license: Complete terms in LICENSE.txt
 
 **OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
 
-## Workflow (keep round trips minimal)
-
-1. **Inspect all inputs in one script.** In your first `bash` call, inspect every sheet, header, row count, data type, edge case, and existing formula/style across all input files at once — do not probe one sheet or column per turn.
-2. **Define metric boundaries, then build the complete workbook in one script.** Before writing formulas, explicitly spell out the definition and inclusion/exclusion boundaries of every requested metric (what counts, what is excluded, and how edge cases behave) and record those rules in the workbook's assumptions/notes section. Then write one Python script that creates/updates all sheets, formulas, number formats, column widths, and print setup (`ws.page_setup.fitToWidth = 1`, `ws.page_setup.fitToHeight = 0`, `ws.sheet_properties.pageSetUpPr.fitToPage = True` on report tabs so previews stay clean).
-3. **Verify in one command.** Run:
-   ```bash
-   python scripts/verify.py output.xlsx --out-dir drafts/qa
-   ```
-   `verify.py` calls `recalc.py` internally (same LibreOffice recalculation and zero-error rules across the entire workbook), prints any formula errors plus a key-value/summary preview of every sheet, and — when formula errors are 0 — renders up to `--max-pages 12` PNG page screenshots (reporting any omitted PDF pages) and lists their paths.
-4. **Inspect, cross-check against the request, and fix cleanly.** Read all needed PNG screenshots **in parallel in one turn** with `read_file`, and check every delivered metric, boundary condition, and column line-by-line against the user's original prompt. If anything needs fixing, apply all fixes together in one pass and rerun `verify.py`; if any formula errors, missing requirements, or wrong calculated values remain, keep fixing and rerunning until zero errors remain and every requirement is verified, then deliver with `send_file`.
 
 | Task | Approach |
 |---|---|
@@ -26,7 +16,6 @@ license: Complete terms in LICENSE.txt
 | **Bulk data** in or out | `pandas` (`read_excel`, `to_excel`) |
 | **Quick look** at a sheet | `markitdown file.xlsx` — `## SheetName` per sheet; reads `.xlsm` too. No cell coordinates, so don't plan edits from it |
 | **Read** a model (formulas *and* values) | two `load_workbook` passes — see gotchas |
-| **Recalculate + check values + render pages** | `python scripts/verify.py output.xlsx --out-dir drafts/qa` (wraps `recalc.py`) |
 
 > `openpyxl`, `pandas`, and `markitdown` are preinstalled — do not run `pip install` first; write the script and import directly. Only if an import fails (or the `markitdown` command is missing): `pip install` the missing package.
 
@@ -49,20 +38,20 @@ formula cell reads back as `None` to anything reading cached values — `pandas`
 `load_workbook(data_only=True)`, and most previewers.
 
 ```bash
-python scripts/verify.py output.xlsx --out-dir drafts/qa   # recommended: recalc + error summary + sheet preview + PNG screenshots (capped at --max-pages 12)
-python scripts/recalc.py output.xlsx [timeout_seconds]     # standalone recalc JSON only (default 30s)
+python scripts/recalc.py output.xlsx [timeout_seconds]   # default 30
 ```
 
-`verify.py` invokes `recalc.py` internally and exits non-zero whenever recalculation fails or `errors_found > 0`. When calling `recalc.py` directly, LibreOffice computes the formulas **on a copy**, only their values go into your file, and you get JSON:
+LibreOffice computes the formulas **on a copy**, only their values go into your file, and you get JSON:
 `status` (`success` | `errors_found`), `total_formulas`, `total_errors`, and an
 `error_summary` naming up to 100 cells per error type (`locations_truncated` says how many it
 withheld — trust `total_errors`, not the length of the list). Fix what it names and run it
 again. **JSON with an `error` key instead of a `status` means nothing was recalculated**, and
-only that case exits non-zero in standalone `recalc.py` — `errors_found` exits 0 there, so never treat a clean exit from standalone `recalc.py` as a clean workbook.
+only that case exits non-zero — `errors_found` exits 0, so never treat a clean exit as a clean
+workbook.
 
 **A green recalc proves your formulas *evaluate*, not that they are *right*.** An off-by-one
 range or a reference to the wrong row yields a clean, error-free file with wrong numbers.
-Verify calculated values and totals in the sheet preview printed by `verify.py` (or check a couple of formulas against expected values inside your build/check script).
+Write 2–3 formulas first and check they pull the values you expect, before building out a grid.
 
 **`not_computed` lists formulas LibreOffice cannot evaluate, even on `success`**: a function it lacks
 (`_xlfn.XLOOKUP`, `_xlfn.LET`…) or a link to another workbook (`='[1]Returns Analysis'!$B$2`). They

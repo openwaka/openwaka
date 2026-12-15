@@ -14,7 +14,7 @@ import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMembe
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
-import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
+import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
@@ -258,6 +258,7 @@ export function aisaTools(
   const key = env.AISA_API_KEY?.trim();
   if (!key) return null;
   const project = externalOutput({ session, folder: "aisa" });
+  const projectSearch = externalOutput({ session, folder: "aisa", inlineLimit: SEARCH_INLINE_RESULT_CHARS });
   const projectQuote = externalOutput({ session, folder: "aisa", inline: toolOutput.json });
   const apiKey = key;
   const url = env.AISA_MCP_URL?.trim() || "https://tools.aisa.one/mcp";
@@ -604,8 +605,8 @@ export function aisaTools(
   return {
     aisa_search: defineTool({
       description: "Find built-in AIsa web, finance, social media, company, SEO, and e-commerce data tools by capability. Free.",
-      inputSchema: z.object({ query: z.string().trim().min(1).max(2_000), limit: z.number().int().min(1).max(10).default(3) }),
-      toModelOutput: project,
+      inputSchema: z.object({ query: z.string().trim().min(1).max(2_000), limit: z.number().int().min(1).max(20).default(10).describe("Number of tool candidates to return. Recommended 10; maximum 20.") }),
+      toModelOutput: projectSearch,
       async execute(input, ctx) {
         const body = await lookup("search", input, ctx.abortSignal);
         if (!Array.isArray(body.tools)) throw new Error(`AIsa search response was invalid. ${CALL_FAILED}`);

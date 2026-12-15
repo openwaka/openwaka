@@ -2,19 +2,19 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: 2f9a5c4f490d
+source: 19e8de6e5fc7
 ---
 
 ## O que faz
 
 A Waka guarda arquivos em dois lugares:
 
-- Arquivos da equipe estão disponíveis em chats individuais, conversas internas verificadas do Slack e tarefas da equipe nesses chats.
+- Arquivos da equipe ficam disponíveis em chats individuais, conversas internas verificadas do Slack, [canais do Slack Connect](channel-slack.md) habilitados e tarefas da equipe nesses chats.
 - Seus arquivos privados são seus. Só os seus chats e as suas tarefas agendadas pessoais conseguem abri-los.
 
 Por padrão, a Waka trabalha nos seus arquivos privados (nos arquivos da equipe, em uma conversa interna do Slack ou tarefa da equipe) e mantém rascunhos separados do trabalho pronto.
 
-Em conversas do Slack Connect, com convidados ou cujo público a Waka não consegue verificar, os arquivos da equipe e os privados ficam indisponíveis. A Waka pode executar scripts e criar arquivos em uma pasta temporária. Para relatórios longos, peça um novo Doc ou um PDF. Confira o conteúdo na DM do Slack antes de compartilhar. Aprovar um Doc o torna público para qualquer pessoa com o link.
+Em canais do Slack Connect sem acesso à equipe, com convidados ou cujo público a Waka não consegue verificar, os arquivos da equipe e os privados ficam indisponíveis. A Waka pode executar scripts e criar arquivos em uma pasta temporária. Para relatórios longos, peça um novo Doc ou um PDF. Confira o conteúdo na DM do Slack antes de compartilhar. Aprovar um Doc o torna público para qualquer pessoa com o link.
 
 A Waka executa comandos e código, como scripts em Python, num sandbox isolado que enxerga os mesmos arquivos. Ela tem ferramentas para documentos de escritório, PDFs, imagens, áudio e vídeo, além de reconhecimento de texto (OCR) para inglês e chinês simplificado. A Waka também consegue ver imagens (PNG, JPEG, GIF, WebP) e PDFs, inclusive os que você manda por um app de mensagem.
 

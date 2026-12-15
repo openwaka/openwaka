@@ -8,10 +8,13 @@ import type { SlackEventContext } from "eve/channels/slack";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { docsPublicOrigin } from "../../lib/docs-origin";
 import { docReaderPath } from "../../lib/doc-path";
-import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
+import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
+import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { readSlackRoom } from "./slack-channel-meta";
 import { linkifySlackMarkdown } from "./slack-markdown";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack, slackWebhookContext } from "./slack-webhook";
@@ -312,7 +315,8 @@ async function reviewDestination(review: Review, api: SlackApiOptions) {
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
   const { deleteSlackMessage, postSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
-  const upgraded = await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
+  const upgraded = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } }) ||
+    await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
   const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
   const warning = upgraded
     ? (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink)
@@ -411,11 +415,12 @@ export async function privateSlackNotice(ctx: Context, text: string | null) {
   }
 }
 
-export async function reviewSlackReply(ctx: Context, turnId: string, text = "") {
+export async function reviewSlackReply(ctx: Context, turnId: string, text = "", recipient?: SlackReviewRecipient) {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
   if (!scope || !attrs) return;
-  const { orgId, userId, memberId } = scope;
+  const { orgId } = scope;
+  const { userId, memberId } = recipient ?? scope;
   let staged: Pick<Review, "files" | "docs"> = { files: [], docs: [] };
   let review: Review | undefined;
   let api: SlackApiOptions | undefined;
@@ -423,11 +428,16 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "") 
   try {
     staged = await takeStaged(orgId, ctx.session.id, turnId);
     if (!text && !staged.files.length && !staged.docs.length) return;
-    const { slackTeamId: teamId, slackUserId } = attrs;
+    const { slackTeamId: teamId } = attrs;
+    const slackUserId = recipient?.slackUserId ?? attrs.slackUserId;
+    const thread = recipient ? attrs.threadId : attrs.slackThreadId;
+    if (recipient && (!attrs.scheduledOccurrenceId || attrs.scheduledRecipientMemberId !== recipient.memberId)) {
+      throw new Error("Slack review recipient unavailable");
+    }
     const { channelId, threadTs } = ctx.channel.slack;
     if (!userId || !memberId || typeof teamId !== "string" || typeof slackUserId !== "string" ||
         !/^[UW][A-Z0-9]+$/.test(slackUserId) || !channelId || !threadTs ||
-        teamId !== ctx.channel.state.installationTeamId || attrs.slackThreadId !== `${channelId}:${threadTs}`) {
+        teamId !== ctx.channel.state.installationTeamId || thread !== `${channelId}:${threadTs}`) {
       throw new Error("Slack review recipient unavailable");
     }
     locale = await memberLocale(userId);
@@ -451,6 +461,7 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "") 
       await removeFiles(orgId, staged.files);
       if (userId) await removeDocs(orgId, userId, staged.docs);
     }
+    if (recipient) throw new Error("slack_preview_failed");
     await privateSlackNotice(ctx, copy[locale].failed);
   }
 }
@@ -482,7 +493,12 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   const review: Review = JSON.parse(pending.value);
   review.docs ??= []; // Cards issued before Doc review still have up to 24 hours to run.
   if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester) return;
-  const member = await resolveSlackMember(requester, team, false, "fresh");
+  const policy = await resolveSlackChannelPolicy(review.orgId, team, review.channelId);
+  if (action === SLACK_EXT_REVIEW_POST_ACTION_ID && policy.enabled && !policy.workspaceAllowExternal) {
+    const room = await readSlackRoom(connection.botToken, review.channelId);
+    if (room.audience === "external" || room.audience === "unknown") return;
+  }
+  const member = await resolveSlackMember(requester, team, false, policy.enabled ? true : "fresh");
   if (member?.memberId !== review.memberId || member.orgId !== review.orgId || member.userId !== review.userId) return;
 
   const [claimed] = await db.execute<{ value: string; expires: string }>(sql`

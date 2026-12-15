@@ -1,4 +1,4 @@
-import { chatAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience } from "../lib/chat-audience";
 import { listConnectionAccounts } from "@waka/db";
 import { defineDynamic, defineSkill } from "eve/skills";
 import { availableSkills } from "../lib/skill-command";
@@ -8,8 +8,8 @@ import { connectorGuidance, requiredToolGuidance } from "../lib/team-skills";
 
 export default defineDynamic(async (ctx) => {
   if (!ctx.session.auth.current?.attributes.orgId || !ctx.turn) return null;
-  const { audience } = await chatAudience(ctx.session.auth, ctx.turn);
-  const includeTeam = teamAudience(audience);
+  const { audience, teamAllowed } = await chatAudience(ctx.session.auth, ctx.turn);
+  const includeTeam = teamAllowed;
   const { orgId, userId: memberUserId } = sessionIdentity({ current: ctx.session.auth.current });
   const userId = audience === "direct" ? memberUserId : null;
   const available = await ctx.memo([orgId, userId, includeTeam, ctx.turn.id], async () => {

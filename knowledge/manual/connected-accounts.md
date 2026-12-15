@@ -30,7 +30,7 @@ Admins can also switch an account they can see between private and team: an admi
 
 - Name the account when it matters: "post this on the EU shop account".
 - Waka uses your private accounts for your own work and team accounts for shared work. If more than one account matches and the choice matters, Waka asks which one to use.
-- In direct chats you can use personal and team accounts. In verified internal Slack rooms you can only list, connect or use team accounts. In external rooms, rooms with guests and unverified rooms, connected accounts are unavailable.
+- Direct chats can use personal and team accounts. Verified internal Slack rooms and enabled [Slack Connect channels](channel-slack.md) can use team accounts only. Guest and unverified rooms have no connected accounts.
 - To rename, reconnect or disconnect, open the account on the Integrations page. Renaming keeps the account working under its new name. You can also ask Waka in chat to disconnect a third-party account (Waka asks you to confirm first; members disconnect their own private accounts and admins disconnect team accounts). Disconnecting revokes access and removes the account; to use it again, add it again.
 
 If an account's sign-in has expired, Waka sends you a link in the chat to reconnect it, or you reconnect it on the Integrations page. You reconnect your own private accounts; an admin reconnects team accounts. The account keeps its name and who can use it. If a sign-in is already in progress, finish it rather than starting a new one; an unfinished sign-in is abandoned after an hour.

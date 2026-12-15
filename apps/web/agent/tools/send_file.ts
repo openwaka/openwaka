@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { shareChatFile } from "../../lib/api/chat-file";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { chatAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { requireMember } from "../lib/tool-support";
 import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -53,9 +53,11 @@ export default defineTool({
         break;
       }
       case "waka-slack": {
-        const { audience } = await chatAudience(ctx.session.auth);
+        const room = await chatAudience(ctx.session.auth);
+        const { audience, teamAllowed } = room;
+        const recipient = attrs?.scheduledOccurrenceId ? await requireScheduledSlackAudience(ctx.session.auth, room) : undefined;
         const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
-          : teamAudience(audience) ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
+          : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
         if (!allowed) throw new Error("The Slack audience changed before file delivery.");
         const { channelId, threadTs } = metadata ?? {};
         const teamId = attrs?.slackTeamId;
@@ -68,9 +70,10 @@ export default defineTool({
           ctx.session.id && ctx.session.turn.id &&
           await isExternalSlackTurn(identity.orgId, ctx.session.id, ctx.session.turn.id),
         );
-        if ((!teamAudience(audience) || stickyExternal) && !attrs?.scheduledOccurrenceId) {
-          if (!identity.userId || !ctx.session.id || !ctx.session.turn.id) throw new Error("Slack turn is unavailable.");
-          await stageSlackFile(identity.orgId, ctx.session.id, ctx.session.turn.id, upload, ctx.abortSignal, identity.userId);
+        if (recipient || (!attrs?.scheduledOccurrenceId && (slackNeedsReview(room) || stickyExternal))) {
+          const reviewer = recipient?.userId ?? identity.userId;
+          if (!reviewer || !ctx.session.id || !ctx.session.turn.id) throw new Error("Slack turn is unavailable.");
+          await stageSlackFile(identity.orgId, ctx.session.id, ctx.session.turn.id, upload, ctx.abortSignal, reviewer);
           break;
         }
         const { createSlackAdapter } = await import("@chat-adapter/slack");

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { MemoryBlobStore, makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
-import { publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { teamDocReader, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
 const orgs: string[] = [], users: string[] = [];
 async function setup() {
   const organizationId = await makeTestOrg(); orgs.push(organizationId);
@@ -72,6 +72,14 @@ test("membership, sharing, anonymous history, cross-team isolation and revocatio
   const s = await setup(), other = await setup(); const a = await publishDoc({ ...s, title: "private", bytes: html("one") });
   const id = a.doc.id;
   await assert.rejects(readDoc({ docId: id }), /not_found/);
+  const reader = teamDocReader(s.actor.organizationId);
+  assert.equal((await listDocs(reader)).items[0].canManage, false);
+  const source = await readDocSource({ ...reader, docId: id, blobs: s.blobs });
+  assert.equal(source.canManage, false);
+  assert.equal(source.member, false);
+  assert.equal(Buffer.from(source.source).toString(), "one");
+  await assert.rejects(readDoc({ ...teamDocReader(other.actor.organizationId), docId: id }), /not_found/);
+  await assert.rejects(readDoc({ ...JSON.parse(JSON.stringify(reader)), docId: id }), /not_found/);
   await assert.rejects(publishDoc({ ...other, docId: id, expectedVersion: 1, bytes: html("bad") }), /not_found/);
   const member = await makeTestUser(); users.push(member); await makeTestMember(s.actor.organizationId, member);
   assert.equal((await readDoc({ docId: id, userId: member })).canManage, false);

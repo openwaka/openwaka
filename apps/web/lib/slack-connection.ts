@@ -64,15 +64,15 @@ export function slackTokenRevoked(error: unknown) {
 
 export async function removeRevokedSlackConnection(connection: Connection) {
   // An old credential can fail while an administrator is saving its replacement.
-  const { count } = await db
-    .delete(tables.slackConnection)
-    .where(
-      and(
+  const count = await db.transaction(async tx => {
+    const result = await tx.delete(tables.slackConnection)
+      .where(and(
         eq(tables.slackConnection.id, connection.id),
         eq(tables.slackConnection.botTokenSealed, connection.botTokenSealed),
-      ),
-    )
-    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+      ));
+    if (result.rowCount) await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, connection.organizationId));
+    return result.rowCount;
+  });
   if (count) {
     invalidateSlackConnections();
     await clearSlackThreadCache(connection.id).catch(() => {});

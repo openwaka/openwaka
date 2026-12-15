@@ -19,6 +19,19 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale
   },
 };
 
+export const SLACK_EXTERNAL_NOTICE = {
+  paused: {
+    en: "Waka is paused in external Slack Connect channels for this workspace.",
+    zh: "此工作区已暂停在外部 Slack Connect 频道中使用 Waka。",
+    "pt-BR": "A Waka está pausada nos canais externos do Slack Connect deste espaço de trabalho.",
+  },
+  limit: {
+    en: "This channel has reached its daily limit for external requests. Please try again after midnight UTC.",
+    zh: "此频道今天的外部提问次数已用完，请在 UTC 零点后再试。",
+    "pt-BR": "Este canal atingiu o limite diário de pedidos externos. Tente novamente após a meia-noite UTC.",
+  },
+};
+
 const refusals = new Set(Object.values(SLACK_REFUSAL).flatMap(copy => Object.values(copy)));
 
 // Slack wraps bare URLs in mrkdwn links in message echoes and conversations.replies.

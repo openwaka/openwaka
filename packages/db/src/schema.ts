@@ -502,6 +502,7 @@ export const slackConnection = pgTable("slack_connection", {
   organizationId: text().notNull(),
   slackTeamId: text().notNull(),
   slackTeamName: text().notNull(),
+  allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
   appId: text().notNull(),
   botUserId: text().notNull(),
   botTokenSealed: text().notNull(),
@@ -521,6 +522,26 @@ export const slackConnection = pgTable("slack_connection", {
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("slack_connection_organizationId_key").on(table.organizationId),
   uniqueIndex("slack_connection_slackTeamId_key").on(table.slackTeamId),
+]);
+
+// Scope policy lookups to both the tenant and its current Slack workspace. Disconnect clears these rows.
+export const slackChannelPolicy = pgTable("slack_channel_policy", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  slackTeamId: text("slack_team_id").notNull(),
+  slackChannelId: text("slack_channel_id").notNull(),
+  allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
+  threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
+  newPostsMode: text("new_posts_mode").notNull().default("preview"),
+  dailyExternalLimit: integer("daily_external_limit").default(20),
+  updatedByUserId: text("updated_by_user_id").references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("slack_channel_policy_org_channel_key").on(table.organizationId, table.slackChannelId),
+  check("slack_channel_policy_reply_mode", sql`${table.threadReplyMode} IN ('preview', 'auto')`),
+  check("slack_channel_policy_posts_mode", sql`${table.newPostsMode} IN ('preview', 'auto')`),
+  check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
+  check("slack_channel_policy_daily_limit", sql`${table.dailyExternalLimit} IS NULL OR ${table.dailyExternalLimit} BETWEEN 1 AND 1000`),
 ]);
 
 // Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the

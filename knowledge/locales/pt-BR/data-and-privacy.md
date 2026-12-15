@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: e9ac768280fa
+source: 8aff66aa4f46
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A Waka mantém um espaço pessoal para cada membro e um espaço compartilhado pa
 
 Privado para você (colegas e admins não conseguem abrir):
 
-- Suas conversas e aprovações pendentes em todos os apps. As mensagens de um canal do Slack ficam visíveis para o canal. Em salas externas, com convidados ou público não verificado, só você vê o rascunho e os arquivos da Waka por DM até aprovar o envio.
+- Suas conversas e aprovações pendentes em cada app. Todos no canal do Slack veem respostas publicadas. Em canais compartilhados, confira se as respostas são automáticas ou passam antes por revisão na DM.
 - Seus arquivos privados.
 - Suas contas conectadas privadas.
 - Sua memória pessoal, que a Waka usa só nos seus chats individuais.
@@ -48,7 +48,7 @@ O serviço hospedado em openwaka.com segue a Política de Privacidade, com link 
 - Se a sua conta recebeu créditos iniciais, após a exclusão da conta a Waka mantém apenas resumos criptográficos com chave (calculados a partir do seu e-mail verificado ou login de terceiros) para detectar resgates repetidos, sem guardar o e-mail nem o ID da conta em texto claro.
 - Os admins da equipe gerenciam a equipe, não o seu espaço privado. Na Waka, eles não podem abrir seus arquivos privados, usar suas contas privadas, ler sua memória pessoal nem ler suas conversas.
 - O que você compartilha num canal ou thread do Slack fica visível para quem está no canal, como qualquer mensagem do Slack, e a Waka lê as mensagens anteriores de uma thread para ter contexto. Faça pedidos privados por DM ou no seu chat individual.
-- Nos canais do Slack, a Waka não usa a memória pessoal de ninguém. Num canal compartilhado com outra organização, ela usa só a memória daquele canal.
+- Canais do Slack nunca usam memória pessoal. [Canais do Slack Connect](channel-slack.md) habilitados podem usar recursos da equipe, incluindo a memória da equipe em modo de leitura.
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.
 - Quando uma conta do WhatsApp é desvinculada ou levada para outra equipe, o histórico de conversa do WhatsApp guardado é apagado, para que a próxima equipe nunca o veja. Desconectar o Slack apaga o acesso ao Slack guardado para o seu workspace.

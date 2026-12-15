@@ -14,6 +14,7 @@ export const relations = defineRelations(tables, (r) => ({
     triggeredOccurrences: r.many.reminderOccurrence({ from: r.user.id, to: r.reminderOccurrence.triggeredByUserId }),
     connectedConnections: r.many.connection({ from: r.user.id, to: r.connection.connectedByUserId }),
     createdMcpServers: r.many.mcpServer({ from: r.user.id, to: r.mcpServer.createdByUserId }),
+    updatedSlackPolicies: r.many.slackChannelPolicy({ from: r.user.id, to: r.slackChannelPolicy.updatedByUserId }),
     slackConnections: r.many.slackConnection({ from: r.user.id, to: r.slackConnection.createdById }),
   },
   session: {
@@ -31,6 +32,7 @@ export const relations = defineRelations(tables, (r) => ({
     reminders: r.many.reminder({ from: r.organization.id, to: r.reminder.organizationId }),
     connections: r.many.connection({ from: r.organization.id, to: r.connection.organizationId }),
     mcpServers: r.many.mcpServer({ from: r.organization.id, to: r.mcpServer.organizationId }),
+    slackChannelPolicies: r.many.slackChannelPolicy({ from: r.organization.id, to: r.slackChannelPolicy.organizationId }),
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
@@ -57,6 +59,10 @@ export const relations = defineRelations(tables, (r) => ({
   },
   telegramBinding: {
     member: r.one.member({ from: r.telegramBinding.memberId, to: r.member.id, optional: false }),
+  },
+  slackChannelPolicy: {
+    organization: r.one.organization({ from: r.slackChannelPolicy.organizationId, to: r.organization.id, optional: false }),
+    updatedBy: r.one.user({ from: r.slackChannelPolicy.updatedByUserId, to: r.user.id }),
   },
   slackConnection: {
     organization: r.one.organization({ from: r.slackConnection.organizationId, to: r.organization.id, optional: false }),

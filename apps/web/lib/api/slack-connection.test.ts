@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
+import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET } from "../../app/api/orgs/[orgId]/channels/slack/route";
 import { GET as callback } from "../../app/api/slack/oauth/callback/route";
 import { setSessionResolverForTests } from "../auth/session-user";
@@ -89,6 +90,7 @@ before(async () => {
 });
 
 afterEach(async () => {
+  await db.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, orgId));
   await db.delete(tables.slackConnection).where(inArray(tables.slackConnection.organizationId, [orgId, otherOrg]));
   invalidateSlackConnections();
 });
@@ -101,7 +103,7 @@ after(async () => {
 });
 
 test("Slack status and install require deployment credentials and reserve management for admins", async (t) => {
-  const status = { configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
+  const status = { allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null };
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), status);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), { ...status, canManage: false, installUrl: null });
@@ -212,12 +214,12 @@ test("Slack installs with a sealed bot token and refreshes the cached credential
   assert.equal(openChannelSecret(connection.botTokenSealed), fixture.access_token);
   assert.equal(await resolveSlackBotToken({ teamId: "TPRIMARY" }), fixture.access_token);
   assert.deepEqual(await (await orgRequest(GET, member)).json(), {
-    configured: true, connected: true, workspaceName: fixture.team.name,
+    allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), canManage: false, installUrl: null,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
   });
   assert.deepEqual(await (await orgRequest(GET, admin)).json(), {
-    configured: true, connected: true, workspaceName: fixture.team.name,
+    allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: true, workspaceName: fixture.team.name,
     connectedAt: connection.updatedAt.toISOString(), canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`,
     openUrl: `https://slack.com/app_redirect?app=${fixture.app_id}&team=${fixture.team.id}`,
@@ -250,6 +252,7 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   const fetch = slackApi(t);
   await finish(await start(), "connected");
   await resolveSlackBotToken({ teamId: "TPRIMARY" });
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
   let countAtUninstall = -1;
   let tokenAtUninstall: string | null | undefined;
   fetch.mock.mockImplementation(async () => {
@@ -259,11 +262,12 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   });
   const response = await orgRequest(DELETE, admin);
   assert.equal(countAtUninstall, 0);
+  assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
   assert.equal(tokenAtUninstall, null);
   assert.equal(response.status, 200);
   const status = await response.json();
   assert.deepEqual(status, {
-    configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
+    allowExternalChannels: true, externalPermissionsEnabled: false, configured: true, connected: false, workspaceName: null, connectedAt: null, canManage: true,
     installUrl: `/api/orgs/${orgId}/channels/slack/install`, openUrl: null,
   });
   const [input, init] = fetch.mock.calls[1]!.arguments;
@@ -273,4 +277,61 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   assert.deepEqual(Object.fromEntries(init?.body as URLSearchParams), { client_id: "local-client", client_secret: "local-secret" });
   assert.deepEqual(await (await orgRequest(DELETE, admin)).json(), status);
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("Slack channel administration requires an authenticated admin, flag and installation", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
+  for (const route of [channels, patchChannels]) {
+    assert.equal((await orgRequest(route, "")).status, 401);
+    assert.equal((await orgRequest(route, member)).status, 403);
+    const hidden = await orgRequest(route, admin);
+    assert.equal(hidden.status, 404);
+    assert.deepEqual(await hidden.json(), { error: "not_found" });
+  }
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  assert.deepEqual(await (await orgRequest(channels, admin)).json(), { error: "slack_not_connected" });
+});
+
+test("Slack admin updates validate, normalize and merge paginated joined channels", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
+  const fetch = slackApi(t);
+  await finish(await start(), "connected");
+  const patch = (body: unknown) => patchChannels(new Request(base, { method: "PATCH", body: JSON.stringify(body) }),
+    { params: Promise.resolve({ orgId }) });
+  const update = { channelId: "CA", allowExternalPrompt: true, dailyExternalLimit: null, threadReplyMode: "preview", newPostsMode: "auto" };
+  for (const invalid of [{ channelId: "D1" }, { threadReplyMode: "other" }, { dailyExternalLimit: 0 },
+    { dailyExternalLimit: 1001 }, { dailyExternalLimit: 1.5 }, { newPostsMode: true }]) {
+    assert.equal((await patch({ updates: [{ ...update, ...invalid }] })).status, 400);
+  }
+  const saved = await patch({ allowExternalChannels: false, updates: [update] });
+  const normalized = { allowExternalPrompt: true, dailyExternalLimit: null, threadReplyMode: "auto", newPostsMode: "auto" };
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { allowExternalChannels: false, policies: { CA: normalized } });
+  assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }))?.updatedByUserId, admin);
+  const status = await (await orgRequest(GET, admin)).json();
+  assert.equal(status.allowExternalChannels, false);
+  assert.equal(status.externalPermissionsEnabled, true);
+  let pages = 0;
+  fetch.mock.mockImplementation(async (input: string | URL) => {
+    assert.equal(new URL(input).pathname, "/api/conversations.list");
+    const joined = { is_member: true, is_ext_shared: true };
+    return Response.json({ ok: true, response_metadata: { next_cursor: "repeat" }, channels: ++pages === 1 ? [
+      { ...joined, id: "CB", name: "beta" }, { id: "CHIDDEN", is_member: false },
+      { id: "CI", is_member: true, name: "aaa" },
+    ] : [{ ...joined, id: "CA", name: "alpha", is_private: true }] });
+  });
+  const response = await orgRequest(channels, admin);
+  assert.equal(response.status, 200);
+  assert.equal(pages, 2);
+  const defaults = { allowExternalPrompt: false, dailyExternalLimit: 20, threadReplyMode: "preview", newPostsMode: "preview" };
+  assert.deepEqual(await response.json(), {
+    workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false,
+    channels: [
+      { id: "CA", name: "alpha", isPrivate: true, isExternal: true, policy: normalized },
+      { id: "CB", name: "beta", isPrivate: false, isExternal: true, policy: defaults },
+      { id: "CI", name: "aaa", isPrivate: false, isExternal: false, policy: defaults },
+    ],
+  });
+  assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults }] })).json(),
+    { allowExternalChannels: false, policies: { CA: defaults } });
 });

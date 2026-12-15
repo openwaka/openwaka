@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, LocalDirBlobStore, readDoc, tables } from "@waka/db";
+import { db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -17,6 +17,7 @@ import {
   clearOrgSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
   SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
+import { memberAuth } from "./whatsapp-auth";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
@@ -36,7 +37,7 @@ after(() => db.$client.end());
 type Button = { action_id: string; value: string; style: string; text: { text: string } };
 type Block = { type: string; text?: string; elements?: Button[] };
 
-async function fixture(t: TestContext, locale = "en", external = true, channel = "CROOM", unavailable = false) {
+async function fixture(t: TestContext, locale = "en", external = true, channel = "CROOM", unavailable = false, deferStart = false) {
   const { makeContext, room, directory, orgId, memberId, userId } = await slackWorkspace(t);
   await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
   process.env.SLACK_SIGNING_SECRET = secret;
@@ -82,6 +83,9 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     calls.push({ operation, fields });
     if (operation === "users.info") await verification;
+    if (operation === "users.info" && fields.user === "UPARTNER") {
+      return Response.json({ ok: true, user: { id: fields.user, team_id: "TPARTNER", is_restricted: false } });
+    }
     if (operation.startsWith("users.") || operation.startsWith("conversations.")) return fallback(input, init);
     if (fail === operation || (fail === "external" && fields.channel === channelId)) {
       fail = "";
@@ -129,7 +133,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     if (type === "interaction.opened") foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
     await contextStorage.run(context, () => adapter[type](event, ctx));
   }
-  await emit("turn.started");
+  if (!deferStart) await emit("turn.started");
   const all = (name: string) => calls.filter(c => c.operation === name).map(c => c.fields);
   const blocks = (): Block[] => all("chat.postMessage").flatMap(call => JSON.parse(call.blocks ?? "[]"));
   const buttons = () => blocks().flatMap(b => b.elements ?? []);
@@ -168,7 +172,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     reply: (value: string) => emit("content.completed", { kind: "text", phase: "reply", value }),
     settle: (outcome = "completed") => emit("turn.settled", { outcome }),
     files: async () => (await readdir(directory)).filter(name => name !== "objects"),
-    doc, userId, tool, publicAtPost,
+    doc, userId, tool, publicAtPost, ctx,
     pending: () => db.query.chatStateCache.findFirst({ where: { cacheKey: buttons()[0].value } }),
     failNext: (operation: string) => { fail = operation; },
     delayVerification: (gate: Promise<void>) => { verification = gate; },
@@ -754,3 +758,81 @@ test("reviewed external Slack replies wrap bare URLs next to Chinese punctuation
   await (await f.click(post)).finished;
   assert.equal(f.writes()[0]?.fields.markdown_text, expected);
 });
+
+test("Slack Connect previews allow only the internal requester, and a workspace pause blocks pending posts", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "off";
+  await f.emit("turn.started");
+  await f.reply("Draft");
+  f.privateOnly();
+  assert.equal(f.buttons()[0].text.text, "Post to #partners");
+  await (await f.click(post, { user: "UPARTNER" })).finished;
+  await (await f.click(reject, { user: "UPARTNER" })).finished;
+  assert.ok(await f.pending());
+  await db.update(tables.slackConnection).set({ allowExternalChannels: false })
+    .where(eq(tables.slackConnection.organizationId, f.orgId));
+  await (await f.click(post)).finished;
+  f.privateOnly();
+  assert.ok(await f.pending());
+  await (await f.click(reject)).finished;
+  assert.equal(await f.pending(), undefined);
+});
+
+test("automatic Slack Connect replies use the original thread without a review", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto",
+  });
+  await f.emit("turn.started");
+  await f.reply("Direct reply");
+  assert.equal(f.buttons().length, 0);
+  assert.equal(f.posts.length + f.writes().length, 1);
+});
+
+for (const mode of ["auto", "preview", "paused"]) {
+  test(`scheduled Slack Connect posts respect the new posts setting (${mode})`, async t => {
+    const f = await fixture(t, "en", true, "CROOM", false, true);
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+    const { channelId, threadTs, teamId } = f.ctx.slack;
+    const threadId = channelId + ":" + threadTs;
+    const chat = await ensureChat({ organizationId: f.orgId, platform: "slack", channelId: threadId, threadRootId: f.memberId, chatType: "group" });
+    const segment = { organizationId: f.orgId, turnId: randomUUID(), chatId: chat.id, parts: [] };
+    const scheduledSegmentId = randomUUID();
+    await db.insert(tables.message).values({ ...segment, id: segment.turnId, role: "user", createdByUserId: f.userId });
+    await db.insert(tables.message).values({ ...segment, id: scheduledSegmentId, role: "assistant", status: "unknown" });
+    await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
+      slackChannelId: channelId, newPostsMode: mode === "paused" ? "auto" : mode, threadReplyMode: mode === "auto" ? "preview" : "auto" });
+    if (mode === "paused") await db.update(tables.slackConnection).set({ allowExternalChannels: false })
+      .where(eq(tables.slackConnection.organizationId, f.orgId));
+    const current = memberAuth("waka-slack", { orgId: f.orgId, memberId: null, userId: null }, {
+      scheduledVisibility: "org", scheduledRecipientMemberId: f.memberId, scheduledOccurrenceId: randomUUID(),
+      scheduledSegmentId, threadId, slackTeamId: teamId,
+    });
+    f.tool.session.auth.current = current;
+    f.tool.session.auth.initiator = current;
+    await f.emit("turn.started");
+    if (mode === "preview") await f.stage();
+    await f.reply("Team digest");
+    await f.settle();
+    const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId } });
+    assert.equal(row?.error, mode === "paused" ? "slack_external_paused" : null);
+    assert.equal(row?.status, mode === "paused" ? "failed" : "done");
+    if (mode === "auto") {
+      assert.equal(f.buttons().length, 0);
+      assert.equal(f.posts.length + f.writes().length, 1);
+    } else if (mode === "preview") {
+      f.privateOnly();
+      assert.equal(f.all("chat.postMessage")[0].channel, "USENDER");
+      assert.equal(f.buttons()[0].text.text, "Post to #partners");
+      await (await f.click(post)).finished;
+      assert.equal(f.writes().length, 2);
+      assert.equal(f.writes()[0].fields.thread_ts, threadTs);
+      assert.equal(f.writes()[1].fields.channel_id, channelId);
+    } else {
+      f.privateOnly();
+      assert.equal(f.buttons().length, 0);
+    }
+  });
+}

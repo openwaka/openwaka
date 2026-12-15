@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { evaluateBooleanFlag, isSlackExternalUxEnabled, SLACK_EXTERNAL_UX_FLAG, type FlagEntities } from "./feature-flags";
+import { evaluateBooleanFlag, isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled, SLACK_EXTERNAL_UX_FLAG, type FlagEntities } from "./feature-flags";
 
 const env = { NODE_ENV: "test" } as const;
 const entities: FlagEntities = { team: { id: "org_beta_1" }, user: { id: "user_beta_1", email: "Tester@example.test" } };
@@ -13,6 +13,10 @@ const datafile = {
 test("flags use the caller default with no configuration and Slack upgrades are opt-in", async t => {
   t.mock.property(process, "env", { ...env });
   assert.equal(await isSlackExternalUxEnabled(entities), false);
+  assert.equal(await isSlackExternalPermissionsEnabled(entities), false);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = entities.team!.id;
+  assert.equal(await isSlackExternalPermissionsEnabled(entities), true);
+  assert.equal(await isSlackExternalPermissionsEnabled({ team: { id: "another-team" } }), false);
   assert.equal(await evaluateBooleanFlag("another-flag", true), true);
   assert.equal(await evaluateBooleanFlag("another-flag", true, undefined, { ...env, FLAGS: " ", WAKA_FLAG_ANOTHER_FLAG: " " }), true);
 });

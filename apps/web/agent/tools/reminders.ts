@@ -32,13 +32,13 @@ import { z } from "zod";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { DEFAULT_AISA_TURN_CAP_MICROS, formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
-import { chatAudience, requireTeamAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
 import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
-import { memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const scheduleQuestion = {
   en: (title: string) => `Schedule ${title}?`,
@@ -290,7 +290,7 @@ const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. U
 async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal") {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
-  if (!scope?.userId || !scope.memberId || attrs?.scheduledOccurrenceId) {
+  if (isExternalSlackSender(auth) || !scope?.userId || !scope.memberId || attrs?.scheduledOccurrenceId) {
     throw new Error("A linked member's chat is required to manage reminders.");
   }
   const destination = reminderChatOf(auth.current);
@@ -504,9 +504,9 @@ export async function reminderTools(ctx: DynamicContext) {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
-  if (!scope?.userId || attrs?.scheduledOccurrenceId || !destination) return null;
-  const { audience } = await chatAudience(ctx.session.auth, ctx.turn);
-  if (!teamAudience(audience)) return null;
+  if (isExternalSlackSender(ctx.session.auth) || !scope?.userId || attrs?.scheduledOccurrenceId || !destination) return null;
+  const { audience, teamAllowed } = await chatAudience(ctx.session.auth, ctx.turn);
+  if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
   const { timeZone, locale } = await memberPreferences(ctx, scope);

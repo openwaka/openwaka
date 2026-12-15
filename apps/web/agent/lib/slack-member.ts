@@ -13,13 +13,14 @@ const memberSelect = { id: true, organizationId: true, userId: true } as const;
 
 type Member = { memberId: string; orgId: string; userId: string };
 type SlackProfile = { email: string | null; name: string; internalMember: boolean; guest: boolean };
-/** A sender Waka serves, or a Slack guest it refuses; null for anyone else it cannot serve. */
-export type SlackSender = { member: Member } | { guest: true } | null;
+/** Only opt-in mention checks distinguish verified external participants from unknown senders. */
+export type SlackSender = { member: Member } | { guest: true } | { external: true } | null;
 type SlackUser = {
   id?: string;
   team_id?: string;
   deleted?: boolean;
   is_bot?: boolean;
+  is_app_user?: boolean;
   is_stranger?: boolean;
   is_external?: boolean;
   is_restricted?: boolean;
@@ -142,7 +143,7 @@ export async function scheduledSlackMember(
     const peer = dmPeer ?? await scheduledPlaceholderPeer(botToken, teamId, email);
     if (!peer || placeholderEmail(teamId, peer) !== email) return;
     const member = await resolveSlackMember(peer, teamId, false, true);
-    return member?.orgId === organizationId ? { id: member.memberId } : undefined;
+    return member?.orgId === organizationId ? { id: member.memberId, slackUserId: peer } : undefined;
   }
   const response = await callSlackApi({
     botToken, operation: dmPeer ? "users.info" : "users.lookupByEmail",
@@ -152,7 +153,8 @@ export async function scheduledSlackMember(
   if (!response.ok || !user?.id) return;
   const profile = slackProfile(user, dmPeer ?? user.id, teamId);
   if (!profile?.internalMember || profile.email !== email.toLowerCase()) return;
-  return memberByEmail(profile.email, organizationId);
+  const member = await memberByEmail(profile.email, organizationId);
+  return member && { id: member.id, slackUserId: user.id };
 }
 
 /**
@@ -165,7 +167,7 @@ export function createSlackSenderResolver(
   now = Date.now,
 ) {
   const cache = new Map<string, { profile: SlackProfile | null; expiresAt: number }>();
-  return async function resolveSlackSender(userId: string, teamId: string | undefined, create = true, verify: boolean | "fresh" = false): Promise<SlackSender> {
+  return async function resolveSlackSender(userId: string, teamId: string | undefined, create = true, verify: boolean | "fresh" | "external" = false): Promise<SlackSender> {
     const fresh = verify !== false;
     const verifyInternalMember = verify === true;
     const verified = !fresh && slackWebhookContext.getStore()?.connection;
@@ -182,7 +184,16 @@ export function createSlackSenderResolver(
         if (response.error === "user_not_found") return null;
         throw new Error("Slack could not verify the sender.");
       }
-      profile = slackProfile(response.user as SlackUser | undefined, userId, slackTeamId);
+      const user = response.user as SlackUser | undefined;
+      if (verify === "external" && user?.id === userId) {
+        // Require positive evidence of another workspace. A failed lookup or a blocked local user is never external.
+        if (user.is_app_user || user.is_bot || user.deleted || user.is_stranger) return null;
+        if (typeof user.team_id === "string" && user.team_id && user.team_id !== slackTeamId) {
+          return user.is_restricted || user.is_ultra_restricted ? { guest: true } : { external: true };
+        }
+        if (user.is_external) return null;
+      }
+      profile = slackProfile(user, userId, slackTeamId);
       cache.delete(key);
       if (cache.size >= MAX_CACHED_USERS) cache.delete(cache.keys().next().value!);
       cache.set(key, { profile, expiresAt: now() + PROFILE_TTL_MS });

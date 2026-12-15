@@ -21,7 +21,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 Tools are defined in [`agent/tools/`](../apps/web/agent/tools). Many are dynamic: they exist only when the session acts for a team member (`memberScope` in [`tool-support.ts`](../apps/web/agent/lib/tool-support.ts)) and their configuration is present.
 
-The Slack audience limits in [Channels](channels.md#chats) apply to the tools below. Workspace search, connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat. Personal accounts and files require a direct chat.
+The Slack audience limits in [Channels](channels.md#chats) apply to the tools below. Workspace search, connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat or an [enabled Slack Connect channel](channels.md#slack-connect-permissions). Personal accounts and files require a direct chat.
 
 | Tool | What it does | Available |
 | --- | --- | --- |
@@ -30,13 +30,13 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `bash` | Runs a shell command in the session sandbox, starting in the working directory below. | Every chat and scheduled run. |
 | `read_file`, `write_file`, `edit_file` | Read, write and edit files in the sandbox. Relative paths resolve from the working directory. `read_file` also opens images and PDFs. | Every chat and scheduled run. |
 | `web_fetch` | Reads public HTTP and HTTPS URLs using Eve’s bounded fetch and public-destination checks on every redirect. | Every chat. |
-| `send_file` | Sends a file from the sandbox to the current chat. 25 MB limit. | Every chat. Web chat gives the member a download link only they can open. WhatsApp, Telegram and Slack receive an attachment. External or unverified Slack rooms require [private review](channels.md#replies-files-and-approvals) first. |
+| `send_file` | Sends a file from the sandbox to the current chat. 25 MB limit. | Every chat. Web chat gives the member a download link only they can open. WhatsApp, Telegram and Slack receive an attachment. By default, external or unverified Slack rooms require [private review](channels.md#replies-files-and-approvals) first. |
 | `save_attachment` | Saves a received WhatsApp attachment to the sender's private `inbox/` and transcribes voice notes. | WhatsApp chats only. |
 | `schedule_task` | Creates a scheduled task (`once`, `weekly`, `monthly`, `interval`) with a context mode (`conversation` or `task`, see [scheduled-tasks.md](scheduled-tasks.md#how-a-run-executes)). Eve asks the user to approve first; the prompt shows the mode. A personal one-off follow-up due within 7 days saves without asking while the member has fewer than 5 active one-off tasks ([Follow-ups](scheduled-tasks.md#creating-a-task)). At most 30 active or paused tasks per member. | Interactive web, WhatsApp, Telegram and Slack chats. |
 | `list_scheduled_tasks` | Lists this chat's tasks and the member's own console tasks. | Same as `schedule_task`. |
 | `update_scheduled_task` | Changes, pauses or resumes a task, including its context mode. Permissions follow task ownership. In a scheduled run of the recipient's own personal one-off task, only moves that task later, up to 7 days after it was created, without approval. | Same, and scheduled runs of a personal one-off task. |
 | `cancel_scheduled_task` | Cancels a task for good. Checks the id first: an unknown or unmanageable task is refused without a prompt; otherwise the approval names the task and its next run. In a scheduled run of the recipient's own personal task, cancels only that task, without approval. | Same, and scheduled runs of a personal task. |
-| `publish_doc` | Publishes inline Markdown or a workspace `.md` file as a new team-only Doc or a new version of an existing Doc (`docId` + `expectedVersion`), with GFM, Shiki code cards, Mermaid diagrams/charts, optional local static PNG/JPEG/WebP images (`assets/*`) and downloadable file attachments (max 16 files, 10 MiB total). Updating a publicly shared Doc waits for the requesting member's approval. In external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats. External or unverified Slack rooms exclude scheduled runs and existing-Doc updates. |
+| `publish_doc` | Publishes inline Markdown or a workspace `.md` file as a new team-only Doc or a new version of an existing Doc (`docId` + `expectedVersion`), with GFM, Shiki code cards, Mermaid diagrams/charts, optional local static PNG/JPEG/WebP images (`assets/*`) and downloadable file attachments (max 16 files, 10 MiB total). Updating a publicly shared Doc waits for the requesting member's approval. By default in external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats. External or unverified Slack rooms exclude scheduled runs and existing-Doc updates. |
 | `list_docs` | Lists and searches published Docs in the acting member's current team by title substring. | Member chats with a verified direct or internal audience. |
 | `read_doc` | Retrieves a published Doc's exact Markdown source, local images and attachments into a unique workspace draft directory for editing. | Member chats with a verified direct or internal audience. |
 | `export_doc_pdf` | Exports a published Doc from the acting member’s current team by link, ID or matching title. Sends a PDF file in WhatsApp, Telegram and Slack, or a download link in web chat. | Member chats with a verified direct or internal audience. |
@@ -100,7 +100,7 @@ Both providers run the same template preparation before a session starts. The te
 
 | Path in the sandbox and file tools | Storage key | Who can read | Who can write | Mounted when |
 | --- | --- | --- | --- | --- |
-| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats and verified internal Slack rooms |
+| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats, verified internal Slack rooms and enabled Slack Connect channels |
 | `/member/…` | `{orgId}/member/{userId}/…` | Only that member's turns | Only that member's turns | A direct chat acting for the member |
 | `/linked-member/…` | `{orgId}/member/{linkedUserId}/…` | The member's turns (read-only) | Nobody | A direct chat acting for a member carries a `linkedUserId`. No channel handler sets this attribute |
 | `/workspace/.eve/attachments/…` | Not stored | The session | The channel (incoming attachments) | WhatsApp and similar channel attachments |
@@ -111,7 +111,9 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 
 [`search_files`](../apps/web/agent/tools/search_files.ts) runs in the agent process. It lists the selected mount's `workspace/` prefix in S3, up to 1,000 keys per page and 10,000 keys per call. A subdirectory, filename glob and extensions narrow the listing. Name-only results include binary files and return path, size and last-modified time without downloading objects. Content searches return one excerpt per matching line of supported UTF-8 text files up to 256 KiB, using a literal or an RE2 expression. Reads reuse the file cache when the listed ETag matches. Cold reads run 32 at a time and skip versions replaced or deleted since listing. The default limits are 500 candidate files, 8 MiB and 30 matches. A truncated result includes a hint to narrow the search. Bash points recursive workspace searches and timed-out commands to this tool.
 
-**Slack rooms with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Waka stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Waka omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
+**Enabled Slack Connect channels** use the team workspace. [Channel policies](channels.md#slack-connect-permissions) control external access and delivery. External participants can list and read team Docs. They have no publishing identity.
+
+**Other Slack rooms with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Waka stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Waka omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
 
 **Locally and in the [Docker Compose stack](../docker/README.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
 
@@ -152,7 +154,9 @@ With workspace storage configured, members of every organization can keep durabl
 | Slack direct chat with an internal member who has only used Slack | Read/write | — | — | — |
 | Internal public Slack channel | Read/write | — | Read/write | — |
 | Internal private Slack channel or group DM | Read | — | Read/write | — |
-| External or unclassified Slack room with a verified workspace and room ID | — | — | Read/write | — |
+| Enabled Slack Connect channel, external participant | Read | — | Read | — |
+| Enabled Slack Connect channel, internal member | Read | — | Read/write | — |
+| Other external or unclassified Slack room with a verified workspace and room ID | — | — | Read/write | — |
 | Unverified identity or direct-chat audience | — | — | — | — |
 | Personal task, conversation mode | Read in an internal destination | Read in a direct chat | Read in a Slack room | — |
 | Personal task, task mode | Read in an internal destination | Read in a direct chat | — | Read/write |

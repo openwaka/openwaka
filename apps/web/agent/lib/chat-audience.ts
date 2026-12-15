@@ -1,18 +1,30 @@
 import { db } from "@waka/db";
 
+import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
-import { memberScope, requireMember, type MemberAuth } from "./tool-support";
+import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
-type ChatAudience = { audience: SlackAudience; room?: [string, string] };
-const unknown: ChatAudience = { audience: "unknown" };
+export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
+type ChatAudience = {
+  audience: SlackAudience;
+  room?: [string, string];
+  teamAllowed: boolean;
+  policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
+  recipient?: SlackReviewRecipient;
+};
+const unknown: ChatAudience = { audience: "unknown", teamAllowed: false };
 
 async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
   const identity = memberScope(auth);
   const attrs = auth.current?.attributes;
   if (!identity || !attrs || typeof attrs.slackTeamId !== "string") return unknown;
+  if (isExternalSlackSender(auth)) {
+    const verified = await verifiedExternalSlackRoom(auth);
+    return verified ? { ...verified, audience: "external", teamAllowed: true } : unknown;
+  }
   const team = attrs.slackTeamId;
   const scheduled = !!attrs.scheduledOccurrenceId;
   const thread = scheduled ? attrs.threadId : attrs.slackThreadId;
@@ -24,18 +36,20 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const room = await readSlackRoom(botToken, channelId);
   if (channelId.startsWith("D") && room.audience !== "direct") return unknown;
   const verified = [botUserId];
+  let reviewRecipient: SlackReviewRecipient | undefined;
   if (scheduled) {
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (typeof recipient !== "string" || (room.audience === "direct" && !room.peer)) return unknown;
     const member = await db.query.member.findFirst({
       where: { id: recipient, organizationId: identity.orgId, ...(identity.userId && { userId: identity.userId }) },
-      columns: {}, with: { user: { columns: { email: true } } },
+      columns: { userId: true }, with: { user: { columns: { email: true } } },
     });
     if (!member) return unknown;
     const peer = room.audience === "direct" ? room.peer : undefined;
     const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer);
     if (linked?.id !== recipient) return unknown;
+    reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;
     if (typeof sender !== "string" || (room.audience === "direct" && room.peer !== sender)) return unknown;
@@ -44,7 +58,9 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     verified.push(sender);
   }
   const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
-  return { audience, room: [team, channelId] };
+  const policy = audience === "external" ? await resolveSlackChannelPolicy(identity.orgId, team, channelId) : undefined;
+  const teamAllowed = teamAudience(audience) || !!(policy?.enabled && policy.workspaceAllowExternal);
+  return { audience, room: [team, channelId], teamAllowed, policy, recipient: reviewRecipient };
 }
 
 // Share directory reads for one principal and turn. Execution and delivery omit the cache key.
@@ -53,7 +69,7 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
   const principal = auth.current;
   if (!principal) return unknown;
   if (principal.authenticator !== "waka-slack") {
-    return ["waka-web", "waka-telegram", "waka-whatsapp"].includes(principal.authenticator) ? { audience: "direct" } : unknown;
+    return ["waka-web", "waka-telegram", "waka-whatsapp"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const signal = readScope instanceof AbortSignal ? readScope : undefined;
   signal?.throwIfAborted();
@@ -74,15 +90,25 @@ export function teamAudience(audience: SlackAudience) {
 }
 
 export async function requireTeamAudience(auth: MemberAuth) {
-  const { audience } = await chatAudience(auth);
-  if (!teamAudience(audience)) throw new Error("Team resources are unavailable in this chat.");
+  const { audience, teamAllowed } = await chatAudience(auth);
+  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   return audience;
 }
 
-export async function requireScheduledSlackAudience(auth: MemberAuth) {
-  const { audience } = await chatAudience(auth);
-  const visibility = auth.current?.attributes.scheduledVisibility;
-  if (!teamAudience(audience) || (visibility !== "org" && audience !== "direct")) {
+export function slackNeedsReview(room: ChatAudience, scheduled = false) {
+  return !room.teamAllowed || (room.audience === "external" &&
+    (scheduled ? room.policy?.newPostsMode : room.policy?.threadReplyMode) !== "auto");
+}
+
+export async function requireScheduledSlackAudience(auth: MemberAuth, room?: ChatAudience) {
+  const current = room ?? await chatAudience(auth);
+  const { audience, policy, teamAllowed, recipient } = current;
+  if (policy?.enabled && !policy.workspaceAllowExternal) throw new Error("slack_external_paused");
+  if (!teamAllowed || (auth.current?.attributes.scheduledVisibility !== "org" && audience !== "direct")) {
     throw new Error("slack_task_audience_unavailable");
+  }
+  if (slackNeedsReview(current, true)) {
+    if (!recipient) throw new Error("slack_member_unavailable");
+    return recipient;
   }
 }

@@ -7,7 +7,7 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { chatAudience, requireTeamAudience, teamAudience } from "./chat-audience";
+import { chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
 
@@ -208,8 +208,8 @@ export async function workspaceDirectory(ctx: {
   if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
-  const { audience } = await chatAudience(auth);
-  if (!teamAudience(audience)) {
+  const { audience, teamAllowed } = await chatAudience(auth);
+  if (!teamAllowed) {
     const sandbox = await ctx.getSandbox();
     if (process.env.VERCEL) {
       await unmountWorkspace(sandbox, ctx.abortSignal);

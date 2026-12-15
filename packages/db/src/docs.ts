@@ -28,6 +28,13 @@ export type DocActor = {
   organizationId: string;
   userId: string;
 };
+// A server-verified team service can read this team's publications without impersonating a member.
+// A symbol keeps the grant out of serialized request bodies and out of write APIs (DocActor).
+const teamRead = Symbol("teamDocReader");
+export function teamDocReader(organizationId: string) {
+  return { organizationId, userId: null, [teamRead]: true } as const;
+}
+
 export class DocError extends Error {
   constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources") { super(code); }
 }
@@ -188,8 +195,9 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
     throw error;
   }
 }
-export async function listDocs(actor: DocActor, options: { query?: string; offset?: number; limit?: number; sort?: string; visibility?: string; creator?: string } = {}) {
-  const auth = await authority(actor);
+export async function listDocs(actor: DocActor | ReturnType<typeof teamDocReader>, options: { query?: string; offset?: number; limit?: number; sort?: string; visibility?: string; creator?: string } = {}) {
+  const auth = actor.userId !== null ? await authority(actor) : null;
+  if (actor.userId === null && !actor[teamRead]) throw new DocError("not_found");
   const offset = options.offset ?? 0, limit = options.limit ?? 30;
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100 || (options.query?.length ?? 0) > 200
     || (options.sort !== undefined && !["created", "updated"].includes(options.sort))
@@ -218,15 +226,16 @@ export async function listDocs(actor: DocActor, options: { query?: string; offse
     database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(eq(tables.doc.organizationId, actor.organizationId)),
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
-  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: mayManage(auth, doc.createdByUserId), version: versions[0] ?? null })),
+  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc.createdByUserId), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
-export async function readDoc(input: { docId: string; userId?: string | null; version?: number; organizationId?: string }) {
+export async function readDoc(input: { [teamRead]?: true; docId: string; userId?: string | null; version?: number; organizationId?: string }) {
   const doc = await database.query.doc.findFirst({ where: { id: input.docId } }).then((row) => row ?? null);
   if (!doc || (input.organizationId && doc.organizationId !== input.organizationId)) throw new DocError("not_found");
   const member = input.userId ? await database.query.member.findFirst({ where: { organizationId: doc.organizationId, userId: input.userId } }).then((row) => row ?? null) : null;
-  if (!member && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
+  const teamReader = input[teamRead] && input.organizationId === doc.organizationId && input.userId === null;
+  if (!member && !teamReader && (input.organizationId || doc.visibility !== "public" || input.version !== undefined)) throw new DocError("not_found");
   if (input.version !== undefined && (!Number.isSafeInteger(input.version) || input.version < 1)) throw new DocError("invalid_doc");
   const current = await database.query.docVersion.findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
   const version = input.version === undefined || input.version === current?.number ? current
@@ -313,10 +322,10 @@ async function readVerifiedVersionSource(
   catch { throw new DocError("missing_file"); }
   return { source, assets, attachments };
 }
-/** Source drafts are member-only even when the rendered snapshot is public. */
+/** Source drafts require team access even when the rendered snapshot is public. */
 export async function readDocSource(input: Parameters<typeof readDocHtml>[0]) {
   const found = await readDoc(input);
-  if (!found.member) throw new DocError("not_found");
+  if (!found.member && !input[teamRead]) throw new DocError("not_found");
   const verified = await readVerifiedVersionSource(input.blobs, {
     organizationId: found.doc.organizationId,
     docId: found.doc.id,

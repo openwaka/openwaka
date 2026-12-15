@@ -21,6 +21,8 @@ When billing is on, model cost per turn is recorded for credits by [credits.ts](
 
 For a self-hosted deployment or local override, set `WAKA_FLAG_<NAME>` using the uppercase flag key with punctuation replaced by underscores. A nonempty override takes precedence over Vercel. Use `1`, `true`, `on` or `*` to enable, `0`, `false` or `off` to disable, or a comma-separated list of exact team IDs, user IDs or case-insensitive email addresses. Only matching entities supplied by the caller qualify.
 
+The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `slack-external-permissions` defaults to off. It uses only `team.id`. Set `WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS` to a team ID for local testing.
+
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 
 ## Agent lifecycle logs

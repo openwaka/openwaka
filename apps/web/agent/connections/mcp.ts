@@ -1,4 +1,4 @@
-import { chatAudience, requireTeamAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience } from "../lib/chat-audience";
 import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
 import { freshMcpAccessToken, McpOAuthError, readMcpOAuthState } from "@waka/connector-client/mcp-oauth";
 import { listEnabledMcpServers, openMcpHeaders, db, withMcpOAuthLock } from "@waka/db";
@@ -86,7 +86,7 @@ export async function teamMcpConnections(ctx: McpContext) {
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
 
-  if (!teamAudience((await chatAudience(auth, ctx.turn)).audience)) return null;
+  if (!(await chatAudience(auth, ctx.turn)).teamAllowed) return null;
   const servers = await ctx.memo([scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
     await requireMember(auth);
     return (await listEnabledMcpServers(scope.orgId)).map(({ id, name, url, oauthCiphertext }) => ({

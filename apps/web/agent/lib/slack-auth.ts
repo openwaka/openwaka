@@ -59,4 +59,5 @@ export async function verifySlackScheduledRun(identity: SessionIdentity, segment
     throw new Error("slack_member_unavailable");
   }
   await checkSlackScheduledMember(identity.orgId, userId, segment.chat.threadRootId, workspaceId ?? null);
+  return segment.chat.threadRootId;
 }

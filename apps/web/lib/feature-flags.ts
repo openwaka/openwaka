@@ -54,3 +54,9 @@ export const SLACK_EXTERNAL_UX_FLAG = "slack-external-ux";
 export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boolean> {
   return evaluateBooleanFlag(SLACK_EXTERNAL_UX_FLAG, false, entities);
 }
+
+export const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
+
+export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
+  return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
+}

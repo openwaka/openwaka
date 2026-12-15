@@ -1,4 +1,4 @@
-import { chatAudience, requireTeamAudience, teamAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -728,6 +728,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   };
 }
 
-export default defineDynamic(async (ctx) => memberScope(ctx.session.auth) && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience)
+export default defineDynamic(async (ctx) => memberScope(ctx.session.auth) && (await chatAudience(ctx.session.auth, ctx.turn)).teamAllowed
   ? connectorTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) })
   : null);

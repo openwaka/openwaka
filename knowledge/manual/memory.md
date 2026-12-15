@@ -28,10 +28,10 @@ Memory needs file storage to be set up on the installation (it is on openwaka.co
 - If you use only Slack, you can use team memory for team facts and channel memory for facts shared in an internal Slack channel. In a Slack DM, only team memory is available. For personal preferences, sign in to Waka with the same verified email as your Slack profile and join the connected team (use its invitation or join link if needed). Waka matches the account automatically the next time you message it. No link code is needed.
 - Internal public Slack channel: team and channel, both read and write.
 - Internal private Slack channel or group DM: channel read and write; team memory can be read but not changed.
-- In a Slack room shared with another organization, with a guest, or where Waka cannot verify the audience, members can use only channel memory.
+- Shared, guest and unverified Slack rooms normally have only channel memory. In enabled [Slack Connect channels](channel-slack.md), team memory is read-only. External participants can also read channel memory and cannot change either.
 - Slack guests and senders Waka cannot identify: Waka does not serve them, so there is no memory.
 
-Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Team tasks read only team memory (in internal chats) and their task memory. Tasks created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team.
+Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Team tasks in enabled Slack Connect channels read only team memory and have no task memory. Tasks created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team.
 
 ## How to use it
 

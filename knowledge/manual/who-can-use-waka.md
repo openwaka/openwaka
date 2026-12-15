@@ -1,7 +1,7 @@
 ---
 id: who-can-use-waka
 title: Who can use Waka
-summary: Waka only works for people on your team: who can talk to it in web chat, WhatsApp, Telegram and Slack, and what happens for guests, outside people and unlinked accounts.
+summary: Who can talk to Waka in each app and when Slack Connect permits external participants.
 category: team-and-security
 visibility: public
 status: shipped
@@ -13,9 +13,9 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka works for members of your team and nobody else. Before it does anything with a message, it checks who sent it and which team that person belongs to. If it cannot match the sender to a team member, it does not run the request; at most it sends a short reply explaining what to do.
+Waka checks the sender and team before running a request. Access is limited to members unless an admin enables external requests for a verified Slack Connect channel.
 
-Every request runs as the person who asked, with their own conversation, their private files and accounts where the chat allows it, and the team's shared resources.
+Members have separate conversations and can use their personal files and accounts in direct chats.
 
 ## Availability and prerequisites
 
@@ -37,9 +37,9 @@ WhatsApp and Telegram must be set up for your installation, and Slack must be co
 ## Limits and boundaries
 
 - Slack guests (single- and multi-channel) cannot use Waka unless their verified Slack email matches an account already on the team, in which case they use that account. Waka tells other guests that Slack guests can't use Waka yet.
-- People from another Slack workspace, including in Slack Connect channels, cannot start a request. Slack bots and deleted accounts are ignored.
+- External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
 - Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For the next 10 minutes, only the sender sees each further notice in that thread.
-- In a Slack channel shared with another organization, or one Waka cannot classify, Waka uses only that channel's memory: no team memory and no one's personal memory.
+- Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading team memory.
 - Personal memory is used only in one-to-one chats: web chat, linked WhatsApp or Telegram, and Slack DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The installation's admin can turn the check off or exempt a team so its linked members can chat from any region.
 - WhatsApp and Telegram are private chats only. Waka does not take part in WhatsApp groups and ignores Telegram group messages.
@@ -48,6 +48,6 @@ WhatsApp and Telegram must be set up for your installation, and Slack must be co
 ## Common misconceptions
 
 - "Anyone who finds the WhatsApp number or Telegram bot can use our Waka." No. Unlinked accounts get setup instructions, not answers.
-- "Everyone in our Slack can use Waka." Only full members of the connected workspace, plus guests whose verified Slack email matches an account already on the team. Other guests and people from other workspaces are refused.
+- Joining a Slack channel does not give guests access to Waka.
 - "Slack-only members are the same as full members." They can chat in Slack and use team and channel memory, but they cannot sign in to the console, have no personal memory and cannot be admins until they join with a matching verified account.
-- "Waka answers outside people in a shared channel with our team's knowledge." No. In shared channels it uses only that channel's memory, and people from the other organization cannot start a request.
+- Enabling external requests lets Waka use shared team knowledge in replies visible to outside participants. Review the channel audience first.

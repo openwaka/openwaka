@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 85d1645a4961
+source: 0cf43d8faed6
 ---
 
 ## O que faz
@@ -33,13 +33,14 @@ Para desconectar, um admin escolhe "Desconectar" no card do Slack. A Waka sai do
 ## Limites
 
 - Em uma DM individual verificada, a Waka pode usar seus recursos pessoais e os da equipe. Canais internos verificados e DMs em grupo podem usar arquivos, conexões, tarefas, Docs, servidores MCP e habilidades da equipe.
-- No Slack Connect, em salas com convidados ou com público não verificado, você pode pedir um novo Doc ou um PDF gerado com arquivos temporários. A Waka não pode pesquisar no workspace nem exportar Docs existentes da equipe. Confira a resposta, os links, os arquivos e o destino na DM. Se houver um link para a thread original, abra-o para conferir. Em até 24 horas, clique em **Publicar aqui** (nos cartões atualizados, **Publicar em #canal** ou **Publicar no canal**) para tornar cada novo Doc público para qualquer pessoa com o link e enviar tudo à thread original. **Rejeitar** exclui o rascunho e os novos Docs. As duas opções removem a revisão e os arquivos de prévia da DM. Se a DM falhar, só você verá o aviso.
+- Por padrão, o Slack Connect e salas com convidados ou público não verificado usam arquivos temporários. Confira o rascunho, os arquivos e os novos Docs na DM em até 24 horas. Publicar libera os novos Docs para qualquer pessoa com o link. **Rejeitar** exclui o rascunho e os novos Docs.
 - Um workspace que já está conectado a outra equipe da Waka precisa ser desconectado lá primeiro. Se você cancelar no Slack ou os 10 minutos passarem, nada é conectado; escolha "Adicionar ao Slack" de novo.
 - Respostas sem @menção só chegam à Waka quando vêm de membros plenos do workspace que já estão na equipe (com uma conta correspondente ou uma DM ou @menção anterior). Bots, remetentes novos e mensagens no canal fora de thread sem menção são ignorados, sem aviso.
 - Se você já tem uma resposta em andamento, ou uma aprovação ou pergunta aberta, naquela thread, uma resposta sem menção é ignorada para não cancelar esse pedido. Uma @menção ainda chega à Waka.
 - Membros só do Slack não podem entrar no console web e não têm função de admin. Eles não têm memória pessoal, mas podem usar a memória da equipe e do canal. Quando uma conta web verificada com o mesmo e-mail entra na equipe, a Waka passa a usar essa conta, incluindo a memória pessoal dela.
 - Convidados do Slack não podem usar a Waka, a menos que o e-mail verificado no Slack corresponda a uma conta que já está na equipe; nesse caso, usam essa conta. A Waka não cria contas na equipe para os outros convidados.
-- Pessoas de outro workspace, inclusive em canais do Slack Connect, não podem iniciar uma conversa. Em canais compartilhados, a Waka usa só a memória daquele canal.
+- Quando as permissões do Slack Connect estão disponíveis, admins podem pausar os canais externos ou permitir o uso dos recursos da equipe. Respostas e publicações agendadas passam por revisão na DM por padrão. Cada opção pode ser automática.
+- Permitir @menções externas ativa respostas automáticas. Pessoas de fora podem usar ferramentas da equipe e ler a memória da equipe e do canal. Não podem aprovar ações nem gerenciar tarefas. Os pedidos consomem créditos da equipe anfitriã. Cada canal compartilha 20 pedidos externos por dia por padrão, com renovação à meia-noite UTC. Admins podem escolher de 1 a 1.000 ou deixar sem limite.
 - Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, a Waka explica o motivo na thread na primeira @menção recusada. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso. Esses avisos não iniciam nem prolongam o acompanhamento da thread.
 - A mensagem de apresentação é postada uma vez, só quando a própria Waka é adicionada. Outras pessoas entrando, DMs e DMs em grupo não geram nada, e uma postagem que falha não é repetida.
 

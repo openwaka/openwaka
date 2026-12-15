@@ -361,7 +361,7 @@
       "ask": "Ask Waka to connect",
       "prompt": "Help me connect {service} to this workspace. What can you do with it once it’s connected?",
       "title": "Works with the services you use",
-      "body": "Connect your store, ads, inbox, CRM and analytics in one click, and bring any internal or niche tool in over custom MCP.",
+      "body": "Connect your store, inbox, CRM and analytics. Pick a service to ask Waka for help, or add an internal tool through a custom MCP server.",
       "all": "Browse all integrations",
       "categories": [
         "E-commerce",

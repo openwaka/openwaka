@@ -361,7 +361,7 @@
       "ask": "Pedir à Waka para conectar",
       "prompt": "Ajude-me a conectar {service} a este workspace. O que você pode fazer com ele depois da conexão?",
       "title": "Funciona com as ferramentas que você já usa",
-      "body": "Conecte loja, anúncios, e-mail, CRM e análise de dados com um clique, e traga qualquer ferramenta interna ou de nicho por um MCP personalizado.",
+      "body": "Escolha um serviço de loja, e-mail, CRM ou análise de dados e peça ajuda à Waka. Use um servidor MCP personalizado para conectar ferramentas internas.",
       "all": "Ver todo o catálogo",
       "categories": [
         "E-commerce",

@@ -18,6 +18,10 @@ The public site uses a warm paper background, dark ink, cobalt for actions and a
 
 The pages are Server Components rendered per locale. English, Chinese and Brazilian Portuguese copy lives in `messages/<locale>.json`, the product manual and the skill sources. Keep large data sets and long articles on the server. Interactive controls receive only the copy they need.
 
+| [Homepage](docs/images/marketing-home.webp) | [Monthly allowance picker](docs/images/pricing-picker.webp) |
+| --- | --- |
+| ![Waka at the whiteboard with the team above the introduction and launch film](docs/images/marketing-home.webp) | ![All five monthly credit options visible on a 720px-tall screen](docs/images/pricing-picker.webp) |
+
 ### Navigation
 
 The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, Solutions and Resources disclosures, followed by Integrations and Pricing. The Product overview links to product sections and security. Solutions groups the audience pages and up to four playbooks per category. Resources links to documentation, help, homepage sections and the library. Disclosure panels support hover, click, Escape, focus exit and outside clicks. The mobile drawer loads on demand. Preserve language switching, social links and session-aware entry points. The [footer](apps/web/components/landing/channel-links.tsx) includes language links for crawlers.
@@ -40,7 +44,7 @@ The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, So
 
 ### Pricing
 
-The [plan grid](apps/web/components/landing/pricing-view.tsx) compares Free, hosted Team and Self-Hosted. Reuse it on the homepage. The [tier picker](apps/web/components/landing/pricing-tier-picker.tsx) opens a radio group with five monthly credit amounts and prices. Use arrows, Home and End to change the selection. Enter commits the choice and Escape closes the menu. The price and billing action reflect the selected allowance. The link preserves the tier through sign-in and preselects the matching allowance when available to a free team. Actual plan changes happen in Billing. The self-hosted option links to the repository.
+The [plan grid](apps/web/components/landing/pricing-view.tsx) compares Free, hosted Team and Self-Hosted. Reuse it on the homepage. The [tier picker](apps/web/components/landing/pricing-tier-picker.tsx) opens a radio group with five monthly credit amounts and prices. Use arrows, Home and End to change the selection. Enter commits the choice and Escape closes the menu. Reveal the entire menu when it opens near the bottom of the screen. The price and billing action reflect the selected allowance. The link preserves the tier through sign-in and preselects the matching allowance when available to a free team. Actual plan changes happen in Billing. The self-hosted option links to the repository.
 
 Show how model work, paid lookups and scheduling affect usage, followed by top-ups, spend order, rollover, the shared balance, FAQs and a billing link. Do not present variable work as having a guaranteed credit price.
 

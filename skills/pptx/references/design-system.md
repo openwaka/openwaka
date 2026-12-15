@@ -2,7 +2,7 @@
 
 Use this reference whenever creating a new deck. The goal is **executive / design-studio polish** — layered depth, crisp typography, custom SVG+`sharp` infographics, publication-grade 300 DPI rasterized charts (`addChart()` + `embed_chart_fallbacks.py`), and flawless CJK rendering across PowerPoint, WPS, LibreOffice, macOS QuickLook, and Slack Web/iOS previews.
 
-**Reuse `scripts/deck_kit.js` instead of rewriting boilerplate.** All 5 palettes, structured `LAYOUT_WIDE` slide layouts (named `title`/`subtitle`/`footer` placeholders + layout-level `slideNumber`), `pres.SchemeColor` theme-aware colors (`deck.scheme` / `deck.toSchemeColor`), QuickLook-safe opaque cards & KPI tiles, atmospheric dark cover backgrounds, SVG rasterizer, chart defaults, and `save()` (`writeFile` + `applyTheme`) live in `scripts/deck_kit.js`.
+**Reuse `scripts/deck_kit.js` instead of rewriting boilerplate.** All 5 palettes, structured `LAYOUT_WIDE` slide layouts (named `title`/`subtitle`/`footer` placeholders + layout-level `slideNumber`), unified `deck.fonts`, `pres.SchemeColor` theme-aware colors (`deck.scheme` / `deck.toSchemeColor`), QuickLook-safe cards (`addCard`, `addKpiCard`, `addBulletCard`, `addTableCard`, `addChartCard`, `addBadge`), atmospheric dark cover backgrounds, SVG rasterizer, chart defaults, and `save()` (strips empty slide placeholders + `applyTheme`) live in `scripts/deck_kit.js`.
 
 ---
 
@@ -51,11 +51,12 @@ const path = require("node:path");
 const { createDeck } = require(path.join(SKILL_DIR, "scripts/deck_kit.js"));
 
 async function main() {
+  // Pass headFontFace/bodyFontFace here to change fonts deck-wide; use deck.fonts for any custom text.
   const deck = createDeck("cobalt", {
     title: "Annual Operations Review",
-    footer: "Source: Internal operations log", // placed on the layout once
+    footer: "Source: Internal operations log",
   });
-  const { pres, colors, scheme } = deck;
+  const { colors, scheme, fonts } = deck;
 
   await deck.addCoverSlide({
     kicker: "OPERATIONS REVIEW",
@@ -66,30 +67,61 @@ async function main() {
     sectionTitle: "Overview",
   });
 
-  const { slide, stage } = deck.addContentSlide({
+  // Slide 2: KPI row + chart card + bullet insight card
+  const { slide: s2, stage } = deck.addContentSlide({
     kicker: "01 · SUMMARY",
     title: "Action takeaway stating the conclusion",
     subtitle: "Supporting nuance or scope",
     sectionTitle: "Findings",
   });
 
-  deck.addKpiCard(slide, {
-    x: stage.x, y: stage.y, w: 3.8, h: 1.5,
+  deck.addKpiCard(s2, {
+    x: stage.x, y: stage.y, w: 3.8, h: 1.45,
     label: "TOTAL EVENTS", value: "128", delta: "-14% vs prior period",
     accent: scheme.accent1,
   });
-
-  const chartBox = deck.addCard(slide, {
-    x: stage.x, y: stage.y + 1.75, w: 7.8, h: 3.35, title: "Trend by Quarter",
+  deck.addChartCard(s2, {
+    x: stage.x, y: stage.y + 1.70, w: 7.5, h: stage.h - 1.70,
+    title: "Trend by Quarter",
+    chartType: "col",
+    data: [{ name: "Count", labels: ["Q1", "Q2", "Q3", "Q4"], values: [30, 38, 28, 32] }],
+    options: { chartColors: [colors.accent1] },
   });
-  slide.addChart(pres.charts.BAR, [{ name: "Count", labels: ["Q1", "Q2", "Q3", "Q4"], values: [30, 38, 28, 32] }], {
-    x: chartBox.x, y: chartBox.y, w: chartBox.w, h: chartBox.h,
-    ...deck.chartOptions({ barDir: "col", chartColors: [colors.accent1] }),
+  deck.addBulletCard(s2, {
+    x: stage.x + 7.8, y: stage.y, w: stage.w - 7.8, h: stage.h,
+    title: "Key Drivers",
+    items: [
+      { lead: "Peak volume:", text: "Q2 rose 27% on seasonal demand." },
+      { lead: "Recovery:", text: "Q3–Q4 stabilized after process updates." },
+    ],
+  });
+
+  // Slide 3: Styled table card + custom note using deck.fonts
+  const { slide: s3, stage: st3 } = deck.addContentSlide({
+    kicker: "02 · BREAKDOWN",
+    title: "Three sites account for 78% of variance",
+    sectionTitle: "Findings",
+  });
+  deck.addTableCard(s3, {
+    x: st3.x, y: st3.y, w: st3.w, h: 3.4,
+    title: "Site Performance Summary",
+    headers: ["Site", "Events", "Share", "Status"],
+    colW: [3, 1.5, 1.5, 2],
+    colAlign: ["left", "right", "right", "left"],
+    rows: [
+      ["North Hub", "48", "37.5%", { text: "Priority", bold: true, color: scheme.accent4 }],
+      ["East Hub", "32", "25.0%", "Monitor"],
+      ["West Hub", "20", "15.6%", "On track"],
+    ],
+  });
+  s3.addText("All figures reconciled against verified quarterly exports.", {
+    x: st3.x, y: st3.y + 3.6, w: st3.w, h: 0.35,
+    fontFace: fonts.body, fontSize: 12, color: scheme.accent6, isTextBox: true, margin: 0,
   });
 
   await deck.addClosingSlide({
     kicker: "RECOMMENDATIONS",
-    title: "Four prioritized actions",
+    title: "Prioritized next steps",
     items: [
       { title: "Action 1", body: "Concrete owner, scope, and measurable impact." },
       { title: "Action 2", body: "Concrete owner, scope, and measurable impact." },
@@ -97,12 +129,12 @@ async function main() {
     sectionTitle: "Next Steps",
   });
 
-  await deck.save("outputs/deck.pptx"); // writes PPTX and applies THEME + CJK font slots
+  await deck.save("outputs/deck.pptx"); // strips unfilled placeholders + applies THEME & CJK font slots
 }
 main().catch((err) => { console.error(err); process.exit(1); });
 ```
 
-Available helpers on `deck`: `pres`, `theme`, `colors`, `scheme` (`pres.SchemeColor`), `neutrals`, `stage`, `toSchemeColor(val)`, `cardShadow()`, `svgToDataUri(svg)`, `escapeSvgText(str)`, `renderDarkCoverBg(opts)`, `addCard(slide, opts)`, `addKpiCard(slide, opts)`, `addBadge(slide, opts)`, `addCoverSlide(opts)`, `addDividerSlide(opts)`, `addContentSlide(opts)`, `addClosingSlide(opts)`, `chartOptions(overrides)`, `save(fileName)`.
+Available helpers on `deck`: `pres`, `theme`, `fonts` (`{ head, body, eaHead, eaBody }`), `colors`, `scheme` (`pres.SchemeColor`), `neutrals`, `stage`, `toSchemeColor(val)`, `cardShadow()`, `svgToDataUri(svg)`, `escapeSvgText(str)`, `renderDarkCoverBg(opts)`, `addCard(slide, opts)`, `addKpiCard(slide, opts)`, `addBulletCard(slide, opts)`, `addTableCard(slide, opts)`, `addChartCard(slide, opts)`, `addBadge(slide, opts)`, `addCoverSlide(opts)`, `addDividerSlide(opts)`, `addContentSlide(opts)`, `addClosingSlide(opts)`, `chartOptions(overrides)`, `save(fileName)`.
 
 ---
 

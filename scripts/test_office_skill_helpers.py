@@ -421,6 +421,147 @@ const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
                 ]
                 self.assertTrue(any(c >= 3 for c in layout_ph_counts), f"layout placeholder counts={layout_ph_counts}")
 
+    def test_estimate_title_lines_matches_arial_bold_metrics(self):
+        script = f"""
+const assert = require("node:assert/strict");
+const {{ estimateTitleLines }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
+
+// 1-line titles up to ~60 English chars must NOT falsely trigger 2-line layout at 26pt on 12.03".
+assert.equal(estimateTitleLines("Three hubs drove 78% of Q4 inventory variance across regions", 12.03, 26), 1);
+assert.equal(estimateTitleLines("Revenue grew 18% YoY on strong enterprise demand", 12.03, 26), 1);
+assert.equal(estimateTitleLines("库存事故集中在三个大区仓库并引发连续缺货", 12.03, 26), 1);
+
+// Genuine 2-line titles must return >= 2.
+assert.ok(estimateTitleLines("Regional stockout incidents rose 42% in Q4 across three distribution hubs after lead times lengthened", 12.03, 26) >= 2);
+assert.ok(estimateTitleLines("Line one\\nLine two", 12.03, 26) >= 2);
+assert.ok(estimateTitleLines("华东与华南三个核心仓库缺货率同比上升并导致大客户履约持续延期需要全面重构补货节奏", 12.03, 26) >= 2);
+
+// Cover slide at 44pt on 11.4": short headline is 1 line, long headline is 2 lines.
+assert.equal(estimateTitleLines("Q4 Operations Review", 11.4, 44), 1);
+assert.ok(estimateTitleLines("Quarterly Supply Chain Performance and Regional Recovery Plan", 11.4, 44) >= 2);
+console.log("OK");
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+        self.assertEqual(proc.stdout.strip(), "OK")
+
+    @unittest.skipUnless(_has_pptx_node_deps(), "pptxgenjs/sharp not available in current NODE_PATH")
+    def test_cover_one_line_spacing_unified_fonts_and_card_helpers(self):
+        emu_per_inch = 914400
+        ns = {
+            "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+            "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out_pptx = Path(tmp) / "helpers-and-fonts.pptx"
+            script = f"""
+const assert = require("node:assert/strict");
+const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
+(async () => {{
+  const deck = createDeck("cobalt", {{
+    title: "Unified Fonts & Helpers",
+    footer: "Source: Verified ops export",
+    headFontFace: "Cambria",
+    bodyFontFace: "Calibri",
+  }});
+  assert.equal(deck.fonts.head, "Cambria");
+  assert.equal(deck.fonts.body, "Calibri");
+
+  await deck.addCoverSlide({{
+    kicker: "EXECUTIVE REVIEW",
+    title: "Q4 Operations Review",
+    subtitle: "Compact spacing below a single-line cover title",
+    chips: ["KPI 1", "KPI 2"],
+  }});
+
+  const {{ slide: s2, stage: st2 }} = deck.addContentSlide({{
+    kicker: "01 · DRIVERS",
+    title: "Three hubs drove 78% of Q4 inventory variance across regions",
+    subtitle: "Single-line title keeps stage tight and consistent",
+  }});
+  deck.addChartCard(s2, {{
+    x: st2.x, y: st2.y, w: 7.2, h: st2.h,
+    title: "Quarterly Trend",
+    chartType: "col",
+    data: [{{ name: "Events", labels: ["Q1", "Q2", "Q3", "Q4"], values: [12, 19, 14, 24] }}],
+    caption: "Unit: verified incident count",
+  }});
+  deck.addBulletCard(s2, {{
+    x: st2.x + 7.5, y: st2.y, w: st2.w - 7.5, h: st2.h,
+    title: "Root Causes",
+    items: [
+      {{ lead: "Lead times:", text: "Supplier delays stretched replenishment by 9 days." }},
+      "Safety stock thresholds were not updated for seasonal peaks.",
+    ],
+  }});
+
+  const {{ slide: s3, stage: st3 }} = deck.addContentSlide({{
+    kicker: "02 · BREAKDOWN",
+    title: "Site Performance Breakdown",
+  }});
+  deck.addTableCard(s3, {{
+    x: st3.x, y: st3.y, w: st3.w, h: 3.4,
+    title: "Regional Summary",
+    headers: ["Site", "Events", "Share"],
+    colW: [3, 1.5, 1.5],
+    colAlign: ["left", "right", "right"],
+    rows: [
+      ["North Hub", "48", "37.5%"],
+      ["East Hub", "32", "25.0%"],
+    ],
+  }});
+
+  await deck.save({json.dumps(str(out_pptx))});
+}})();
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+
+            with zipfile.ZipFile(out_pptx) as zf:
+                # 1-line cover slide: subtitle sits close beneath 1-line title (no >0.5" void).
+                s1_root = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+                ph_y = {}
+                for sp in s1_root.findall(".//p:sp", ns):
+                    ph = sp.find("./p:nvSpPr/p:nvPr/p:ph", ns)
+                    off = sp.find("./p:spPr/a:xfrm/a:off", ns)
+                    ext = sp.find("./p:spPr/a:xfrm/a:ext", ns)
+                    if ph is not None and off is not None and ext is not None:
+                        ph_y[ph.attrib.get("type", "")] = (
+                            int(off.attrib["y"]) / emu_per_inch,
+                            int(ext.attrib["cy"]) / emu_per_inch,
+                        )
+                title_y, title_h = ph_y["title"]
+                sub_y, _ = ph_y["body"]
+                self.assertLessEqual(title_h, 0.95)
+                self.assertLessEqual(sub_y - (title_y + title_h), 0.30)
+
+                # Slide 2 (58-char 1-line title) stays on 1-line layout (title h <= 0.55"), has chart + bullet card.
+                s2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
+                self.assertIn("Root Causes", s2_xml)
+                self.assertIn("Supplier delays", s2_xml)
+                self.assertIn("Cambria", s2_xml)
+                self.assertIn("Calibri", s2_xml)
+                self.assertNotIn('typeface="Arial"', s2_xml)
+                s2_root = ET.fromstring(s2_xml)
+                for sp in s2_root.findall(".//p:sp", ns):
+                    ph = sp.find("./p:nvSpPr/p:nvPr/p:ph", ns)
+                    if ph is not None and ph.attrib.get("type") == "title":
+                        h = int(sp.find("./p:spPr/a:xfrm/a:ext", ns).attrib["cy"]) / emu_per_inch
+                        self.assertLessEqual(h, 0.55, f"1-line title should not trigger 2-line layout (h={h})")
+                    cnv = sp.find("./p:nvSpPr/p:cNvPr", ns)
+                    if cnv is not None and cnv.attrib.get("name") == "bullet-card-bullets":
+                        paras = sp.findall(".//a:p", ns)
+                        self.assertEqual(len(paras), 2)
+                        for p in paras:
+                            self.assertEqual(len(p.findall("./a:pPr", ns)), 1)
+                            self.assertIsNotNone(p.find("./a:pPr/a:buChar", ns))
+
+                # Slide 3 has native table built by addTableCard with Cambria/Calibri.
+                s3_xml = zf.read("ppt/slides/slide3.xml").decode("utf-8")
+                self.assertIn("<a:tbl>", s3_xml)
+                self.assertIn("North Hub", s3_xml)
+                self.assertNotIn('typeface="Arial"', s3_xml)
+
 
 class PptxFinalizeTest(unittest.TestCase):
     def test_rejects_dpi_below_150(self):

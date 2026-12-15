@@ -12,13 +12,13 @@ license: Complete terms in LICENSE.txt
 ## Workflow (keep round trips minimal)
 
 1. **Inspect all inputs in one script.** In your first `bash` call, inspect every sheet, header, row count, data type, edge case, and existing formula/style across all input files at once — do not probe one sheet or column per turn.
-2. **Build the complete workbook in one script.** Write one Python script that creates/updates all sheets, formulas, number formats, column widths, and print setup (`ws.page_setup.fitToWidth = 1`, `ws.page_setup.fitToHeight = 0`, `ws.sheet_properties.pageSetUpPr.fitToPage = True` on report tabs so previews stay clean).
+2. **Define metric boundaries, then build the complete workbook in one script.** Before writing formulas, explicitly spell out the definition and inclusion/exclusion boundaries of every requested metric (what counts, what is excluded, and how edge cases behave) and record those rules in the workbook's assumptions/notes section. Then write one Python script that creates/updates all sheets, formulas, number formats, column widths, and print setup (`ws.page_setup.fitToWidth = 1`, `ws.page_setup.fitToHeight = 0`, `ws.sheet_properties.pageSetUpPr.fitToPage = True` on report tabs so previews stay clean).
 3. **Verify in one command.** Run:
    ```bash
    python scripts/verify.py output.xlsx --out-dir drafts/qa
    ```
    `verify.py` calls `recalc.py` internally (same LibreOffice recalculation and zero-error rules across the entire workbook), prints any formula errors plus a key-value/summary preview of every sheet, and — when formula errors are 0 — renders up to `--max-pages 12` PNG page screenshots (reporting any omitted PDF pages) and lists their paths.
-4. **Inspect and fix cleanly.** Read all needed PNG screenshots **in parallel in one turn** with `read_file`. If anything needs fixing, apply all fixes together in one pass and rerun `verify.py`; if any formula errors or wrong calculated values remain, keep fixing and rerunning until zero errors remain and values are verified, then deliver with `send_file`.
+4. **Inspect, cross-check against the request, and fix cleanly.** Read all needed PNG screenshots **in parallel in one turn** with `read_file`, and check every delivered metric, boundary condition, and column line-by-line against the user's original prompt. If anything needs fixing, apply all fixes together in one pass and rerun `verify.py`; if any formula errors, missing requirements, or wrong calculated values remain, keep fixing and rerunning until zero errors remain and every requirement is verified, then deliver with `send_file`.
 
 | Task | Approach |
 |---|---|

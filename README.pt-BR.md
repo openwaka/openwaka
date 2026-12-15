@@ -34,7 +34,7 @@ Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao conso
 | **Custo** | **Código aberto · sem taxa de licença** para uma única equipe em instalação própria, conforme a [licença do OpenWaka](#licença). | Tem plano gratuito. Os planos Team pagos começam em US$ 50/mês (20.000 créditos compartilhados), com faixas maiores como US$ 100/mês (40.000 créditos). |
 | **Código e personalização** | Faça um fork do repositório e personalize o agente e o console. | Configure o espaço de trabalho no serviço hospedado pelo Viktor. |
 | **Pesquisa de mercado** | Cruze suas vendas com dados de preços, anúncios e buscas de [mais de 6.000 APIs de dados externos](#mais-de-6000-apis-de-dados-externos). | Pesquise na web e consulte os apps conectados. |
-| **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) e qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
+| **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) pelo [OpenConnector](https://github.com/oomol-lab/open-connector), além de qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
 | **Onde conversar** | Navegador, Slack, WhatsApp e Telegram | Navegador, Slack, Microsoft Teams, Discord e e-mail |
 
 <sub>A hospedagem e o uso dos modelos são cobrados à parte. Mantenha a marca Waka e os avisos de direitos autorais na interface. Para atender mais de uma equipe na mesma instalação, é preciso ter uma licença comercial. Informações do Viktor consultadas em viktor.com em dezembro de 2026; os nomes de produtos pertencem aos seus donos.</sub>
@@ -148,7 +148,7 @@ Conecte as contas que sua equipe usa em 14 categorias de apps. A Waka pode busca
 
 [![A Waka prepara um relatório semanal no Slack com dados de apps conectados. O diagrama mostra 56 exemplos em 14 categorias, entre elas e-commerce, finanças, marketing e análise de dados.](docs/media/app-integrations-pt-BR.svg)](docs/media/app-integrations-pt-BR.svg)
 
-Se você hospeda o OpenWaka, siga o [guia de configuração dos conectores](docs/integrations.md#setup). As permissões de cada conta determinam quais ações a Waka pode executar. O número vem do [catálogo de conectores](https://aisa.one/catalog/connectors).
+As integrações usam o [OpenConnector](https://github.com/oomol-lab/open-connector), o gateway de conectores de código aberto da [OOMOL](https://oomol.com). O OpenWaka usa o serviço hospedado da OOMOL, então uma instalação própria precisa de uma chave de API da OOMOL ([guia de configuração dos conectores](docs/integrations.md#setup)). As permissões de cada conta determinam quais ações a Waka pode executar. O número vem do [catálogo de apps da OOMOL](https://oomol.com/apps).
 
 ### Mais de 6.000 APIs de dados externos
 
@@ -260,6 +260,10 @@ Toda contribuição é bem-vinda:
 <a href="https://github.com/openwaka/openwaka/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="Pessoas que contribuem com o OpenWaka" />
 </a>
+
+## Agradecimentos
+
+Obrigado à [OOMOL](https://oomol.com) pelo [OpenConnector](https://github.com/oomol-lab/open-connector), que faz funcionar as [integrações com apps](#mais-de-1700-integrações-com-apps) da Waka.
 
 ## Segurança
 

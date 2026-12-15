@@ -34,7 +34,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 | **费用** | **开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](#许可证)。 | 提供免费版。付费 Team 套餐每月 50 美元起（含 20,000 点团队共享额度），另提供每月 100 美元（40,000 点）等更高档位。 |
 | **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
 | **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
-| **应用集成** | [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
+| **应用集成** | 通过 [OpenConnector](https://github.com/oomol-lab/open-connector) 接入 [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
 | **聊天渠道** | 网页、Slack、WhatsApp 和 Telegram | 网页、Slack、Microsoft Teams、Discord 和邮件 |
 
 <sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获商业授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
@@ -148,7 +148,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 
 [![一条周报提示词通过 Waka 连接电商、财务、营销、数据分析等 14 类应用，图中展示了 56 个应用示例。](docs/media/app-integrations-zh.svg)](docs/media/app-integrations-zh.svg)
 
-自托管时，按[连接器配置指南](docs/integrations.md#setup)启用应用连接。可用操作取决于账号权限。数量来自[连接器目录](https://aisa.one/catalog/connectors)。
+应用集成由 [OOMOL](https://oomol.com) 开源的连接器网关 [OpenConnector](https://github.com/oomol-lab/open-connector) 提供。OpenWaka 使用 OOMOL 的托管服务，自托管时需要 OOMOL API key（见[连接器配置指南](docs/integrations.md#setup)）。可用操作取决于账号权限。数量来自 [OOMOL 应用目录](https://oomol.com/apps)。
 
 ### 6,000+ 个外部数据 API
 
@@ -260,6 +260,10 @@ Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compo
 <a href="https://github.com/openwaka/openwaka/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka 贡献者" />
 </a>
+
+## 致谢
+
+感谢 [OOMOL](https://oomol.com) 开发的 [OpenConnector](https://github.com/oomol-lab/open-connector)，Waka 的[应用集成](#1700-个应用集成)由它提供。
 
 ## 安全
 

@@ -11,7 +11,7 @@ The built-in AIsa data tools are neither. They need no connection and no account
 
 ## Connectors
 
-A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on [OOMOL](https://connector.oomol.com). OpenWaka keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.
+A connector is an authorized account at a service such as a shop platform, an ad network or a SaaS app. The service catalog, the sign-in flows and the action execution all run on OOMOL's hosted [OpenConnector](https://github.com/oomol-lab/open-connector) service (`https://connector.oomol.com`). OpenWaka keeps the list of accounts per team, decides who may use each one, and calls OOMOL when the agent runs an action.
 
 ### Setup
 

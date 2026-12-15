@@ -129,13 +129,13 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ---
 
-## Oomol Open Connector
+## OpenConnector (OOMOL)
 
 - **Source**: https://github.com/oomol-lab/open-connector
-- **Usage**: Inspiration for the categorized application directory, compact provider cards, category browser with counts, and detail preview modal patterns.
-- **Note**: Code is not copied. OpenWaka implements its components with the Base UI / shadcn primitives above.
-- **License**: MIT License
-- **Copyright**: Copyright (c) 2024-2026 Oomol
+- **Usage**: App connectors run on OOMOL's hosted OpenConnector service, called through [`packages/connector-client`](packages/connector-client) ([Integrations](docs/integrations.md#connectors)). The Integrations page's categorized directory, compact provider cards, category browser with counts and detail preview follow OpenConnector's console.
+- **Note**: No OpenConnector code is copied into this repository. OpenWaka implements its components with the Base UI / shadcn primitives above.
+- **License**: OpenConnector License, a modified Apache License 2.0, for releases after v1.9.4; Apache License 2.0 for v1.9.4 and earlier
+- **Copyright**: Copyright 2026 OOMOL
 
 ---
 

@@ -34,7 +34,7 @@ From the agent to the team console, you can inspect the code, change how Waka wo
 | **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
-| **Integrations** | [1,700+ apps](#1700-app-integrations) and any remote MCP server your team adds. | 9,800+ integrations. |
+| **Integrations** | [1,700+ apps](#1700-app-integrations) through [OpenConnector](https://github.com/oomol-lab/open-connector), plus any remote MCP server your team adds. | 9,800+ integrations. |
 | **Chat** | Web, Slack, WhatsApp and Telegram | Web, Slack, Microsoft Teams, Discord and email |
 
 <sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires a commercial license. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
@@ -148,7 +148,7 @@ Connect the accounts your team uses across 14 categories. Waka can pull orders f
 
 [![A weekly Slack report connects Waka to 56 example apps across commerce, finance, marketing, analytics and 10 other categories.](docs/media/app-integrations.svg)](docs/media/app-integrations.svg)
 
-Self-hosting? Follow the [connector setup guide](docs/integrations.md#setup). Available actions depend on account permissions. The count comes from the [connector catalog](https://aisa.one/catalog/connectors).
+App integrations are powered by [OpenConnector](https://github.com/oomol-lab/open-connector), the open source connector gateway from [OOMOL](https://oomol.com). OpenWaka uses OOMOL's hosted service, so self-hosted deployments need an OOMOL API key ([connector setup guide](docs/integrations.md#setup)). Available actions depend on account permissions. The count comes from [OOMOL's app catalog](https://oomol.com/apps).
 
 ### 6,000+ external data APIs
 
@@ -258,6 +258,10 @@ Contributions of all kinds are welcome:
 <a href="https://github.com/openwaka/openwaka/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka contributors" />
 </a>
+
+## Acknowledgements
+
+Thanks to [OOMOL](https://oomol.com) for [OpenConnector](https://github.com/oomol-lab/open-connector), which powers Waka's [app integrations](#1700-app-integrations).
 
 ## Security
 

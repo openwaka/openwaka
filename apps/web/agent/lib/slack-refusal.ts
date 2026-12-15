@@ -1,11 +1,16 @@
 import type { Locale } from "../../lib/locale";
 
 /** What Waka tells a sender it does not serve: a Slack guest, or someone it cannot identify on the team's workspace. */
-export const SLACK_REFUSAL: Record<"guest" | "unknown", Record<Locale, string>> = {
+export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale, string>> = {
   guest: {
     en: "Slack guests can't use Waka yet.",
     zh: "Slack 访客暂时不能使用 Waka。",
     "pt-BR": "Convidados do Slack ainda não podem usar a Waka.",
+  },
+  legacy: {
+    en: "Waka can't reply to this Slack account.",
+    zh: "Waka 无法回复这个 Slack 账号。",
+    "pt-BR": "A Waka não pode responder a esta conta do Slack.",
   },
   unknown: {
     en: "Hi! Waka is currently set to respond to team members only in this channel. A team admin can manage external access at https://openwaka.com/channels — or try Waka for your own team at https://openwaka.com.",
@@ -14,7 +19,7 @@ export const SLACK_REFUSAL: Record<"guest" | "unknown", Record<Locale, string>> 
   },
 };
 
-const refusals = new Set([...Object.values(SLACK_REFUSAL.guest), ...Object.values(SLACK_REFUSAL.unknown)]);
+const refusals = new Set(Object.values(SLACK_REFUSAL).flatMap(copy => Object.values(copy)));
 
 // Slack wraps bare URLs in mrkdwn links in message echoes and conversations.replies.
 export function isSlackRefusal(text: unknown): boolean {

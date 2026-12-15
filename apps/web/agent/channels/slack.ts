@@ -11,6 +11,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
+import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import {
@@ -73,7 +74,7 @@ import { memberScope, requireMember } from "../lib/tool-support";
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 
-// A DM or @mention. Explain a refusal to the thread once, then only to the sender during the cooldown.
+// A DM or @mention. Channel refusals stay private unless the team has public notices enabled.
 async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessage) {
   const userId = message.author?.userId;
   const connection = slackWebhookContext.getStore()?.connection;
@@ -85,10 +86,14 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const member = sender && "member" in sender ? sender.member : null;
   if (!member) {
     if (!ctx.edit) {
-      const text = SLACK_REFUSAL[sender ? "guest" : "unknown"][await slackTeamLocale(connection.organizationId)];
+      const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
+      const text = SLACK_REFUSAL[sender ? "guest" : upgraded ? "unknown" : "legacy"][await slackTeamLocale(connection.organizationId)];
       await ctx.thread.startTyping();
-      if (isDirectMessage || await claimPublicSlackRefusal(connection.organizationId, channelId, threadTs)) await ctx.thread.post({ text });
-      else await ctx.thread.postEphemeral(userId, { text });
+      if (isDirectMessage || (upgraded && await claimPublicSlackRefusal(connection.organizationId, channelId, threadTs))) {
+        await ctx.thread.post({ text });
+      } else {
+        await ctx.thread.postEphemeral(userId, { text });
+      }
     }
     return null;
   }

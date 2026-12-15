@@ -17,6 +17,8 @@ const base = {
   dev: {
     DATABASE_URL: "postgresql://waka:waka@localhost:5432/waka",
     GOOGLE_CLIENT_ID: "google_dev",
+    FLAGS: "fixture",
+    WAKA_FLAG_SLACK_EXTERNAL_UX: "1",
     SLACK_CLIENT_ID: "slack_dev",
     SLACK_CLIENT_SECRET: "slack_dev_secret",
     SLACK_SIGNING_SECRET: "slack_dev_signing",
@@ -34,6 +36,8 @@ const base = {
 test("stack env blanks external services", () => {
   const env = buildStackEnv({ ...base });
   assert.equal(env.GOOGLE_CLIENT_ID, "");
+  assert.equal(env.FLAGS, "");
+  assert.equal(env.WAKA_FLAG_SLACK_EXTERNAL_UX, "");
   assert.equal(env.SLACK_CLIENT_ID, "");
   assert.equal(env.SLACK_CLIENT_SECRET, "");
   assert.equal(env.SLACK_SIGNING_SECRET, "");

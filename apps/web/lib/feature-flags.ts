@@ -1,0 +1,56 @@
+import type { FlagsClient } from "@vercel/flags-core";
+
+export type FlagEntities = {
+  team?: { id: string };
+  user?: { id: string; email?: string };
+};
+
+const clients = new Map<string, FlagsClient<FlagEntities>>();
+
+async function evaluateRemote(sdkKey: string, key: string, defaultValue: boolean, entities?: FlagEntities) {
+  const { createClient } = await import("@vercel/flags-core");
+  let client = clients.get(sdkKey);
+  if (!client) {
+    client = createClient<FlagEntities>(sdkKey, { staleIfError: 0, disableMetrics: true });
+    clients.set(sdkKey, client);
+  }
+  return client.evaluate<boolean>(key, defaultValue, entities);
+}
+
+export async function evaluateBooleanFlag(
+  key: string, defaultValue: boolean, entities?: FlagEntities, env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  const override = env[`WAKA_FLAG_${key.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`]?.trim();
+  if (override) {
+    if (["1", "true", "on", "*"].includes(override)) return true;
+    if (["0", "false", "off"].includes(override)) return false;
+    const email = entities?.user?.email?.toLowerCase();
+    return override.split(",").some(entry => {
+      const value = entry.trim();
+      return !!value && (value === entities?.team?.id || value === entities?.user?.id || value.toLowerCase() === email);
+    });
+  }
+
+  const sdkKey = env.FLAGS?.trim();
+  if (!sdkKey) return defaultValue;
+
+  // Bound the wait for this turn without cancelling a shared SDK refresh.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 2_000); });
+    const result = await Promise.race([evaluateRemote(sdkKey, key, defaultValue, entities), timeout]);
+    if (result && result.reason !== "error" && typeof result.value === "boolean") return result.value;
+  } catch {
+    // SDK errors may contain credentials or targeting data.
+  } finally {
+    clearTimeout(timer);
+  }
+  console.warn("Feature flag evaluation failed, using default", { key });
+  return defaultValue;
+}
+
+export const SLACK_EXTERNAL_UX_FLAG = "slack-external-ux";
+
+export function isSlackExternalUxEnabled(entities?: FlagEntities): Promise<boolean> {
+  return evaluateBooleanFlag(SLACK_EXTERNAL_UX_FLAG, false, entities);
+}

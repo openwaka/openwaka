@@ -56,6 +56,7 @@
       "undici": "Sends HTTP requests for MCP connections",
       "tldts": "Parses MCP server domains for icon lookup and OAuth issuer checks",
       "zod": "Validates API contracts and tool inputs",
+      "@vercel/flags-core": "Evaluates server-side feature flags for teams and users",
       "@vercel/functions": "Keeps functions alive while background work finishes"
     },
     "Documentation and files": {
@@ -728,6 +729,7 @@
     "jiti": "Runtime typescript and ESM support for Node.js",
     "jose": "Handles JSON Web Tokens, keys, signatures and encryption",
     "js-tokens": "A regex that tokenizes JavaScript",
+    "js-xxhash": "Computes xxHash values for deterministic flag rollouts",
     "jsesc": "Given some data, jsesc returns the shortest possible stringified & ASCII-safe representation of that data",
     "json-schema": "JSON Schema validation and specifications",
     "json-schema-traverse": "Traverse JSON Schema passing each schema object to callback",

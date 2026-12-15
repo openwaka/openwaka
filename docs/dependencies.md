@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**100 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,166 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**101 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,170 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-15 06:18 UTC · Stale after 2026-12-16 06:18 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-15 09:18 UTC · Stale after 2026-12-16 09:18 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (876) | All (1,283) |
+| Severity | Production (881) | All (1,288) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -117,6 +117,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | [undici](https://www.npmjs.com/package/undici/v/7.30.2) | 7.30.2 | Sends HTTP requests for MCP connections | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:undici+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=undici@7.30.2) | — |
 | [tldts](https://www.npmjs.com/package/tldts/v/7.4.19) | 7.4.19 | Parses MCP server domains for icon lookup and OAuth issuer checks | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:tldts+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=tldts@7.4.19) | — |
 | [zod](https://www.npmjs.com/package/zod/v/4.6.7) | 4.6.7 | Validates API contracts and tool inputs | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:zod+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=zod@4.6.7) | — |
+| [@vercel/flags-core](https://www.npmjs.com/package/@vercel/flags-core/v/1.12.1) | 1.12.1 | Evaluates server-side feature flags for teams and users | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/flags-core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/flags-core@1.12.1) | — |
 | [@vercel/functions](https://www.npmjs.com/package/@vercel/functions/v/3.11.2) | 3.11.2 | Keeps functions alive while background work finishes | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/functions+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/functions@3.11.2) | — |
 
 ## Documentation and files
@@ -886,12 +887,15 @@ Each package and version appears once, even when different peer combinations use
 | [@vercel/cli-config](https://www.npmjs.com/package/@vercel/cli-config/v/0.3.1) | 0.3.1 | Shared core utilities for Vercel global configuration | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-config+sort:updated-desc) | — |
 | [@vercel/cli-config](https://www.npmjs.com/package/@vercel/cli-config/v/0.3.6) | 0.3.6 | Shared core utilities for Vercel global configuration | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-config+sort:updated-desc) | — |
 | [@vercel/cli-config](https://www.npmjs.com/package/@vercel/cli-config/v/0.4.0) | 0.4.0 | Shared core utilities for Vercel global configuration | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-config+sort:updated-desc) | — |
+| [@vercel/cli-config](https://www.npmjs.com/package/@vercel/cli-config/v/0.5.0) | 0.5.0 | Shared core utilities for Vercel global configuration | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-config+sort:updated-desc) | — |
 | [@vercel/cli-exec](https://www.npmjs.com/package/@vercel/cli-exec/v/1.0.1) | 1.0.1 | Helpers for locating and executing the Vercel CLI | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-exec+sort:updated-desc) | — |
+| [@vercel/cli-exec](https://www.npmjs.com/package/@vercel/cli-exec/v/1.1.0) | 1.1.0 | Helpers for locating and executing the Vercel CLI | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/cli-exec+sort:updated-desc) | — |
 | [@vercel/detect-agent](https://www.npmjs.com/package/@vercel/detect-agent/v/1.2.5) | 1.2.5 | Detect if code is running in an AI agent or automated development environment | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/detect-agent+sort:updated-desc) | — |
 | [@vercel/oidc](https://www.npmjs.com/package/@vercel/oidc/v/3.2.0) | 3.2.0 | Runtime OIDC helpers intended for use with Vercel Functions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/oidc+sort:updated-desc) | — |
 | [@vercel/oidc](https://www.npmjs.com/package/@vercel/oidc/v/4.0.0) | 4.0.0 | Runtime OIDC helpers intended for use with Vercel Functions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/oidc+sort:updated-desc) | — |
 | [@vercel/oidc](https://www.npmjs.com/package/@vercel/oidc/v/4.0.6) | 4.0.6 | Runtime OIDC helpers intended for use with Vercel Functions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/oidc+sort:updated-desc) | — |
 | [@vercel/oidc](https://www.npmjs.com/package/@vercel/oidc/v/4.0.9) | 4.0.9 | Runtime OIDC helpers intended for use with Vercel Functions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/oidc+sort:updated-desc) | — |
+| [@vercel/oidc](https://www.npmjs.com/package/@vercel/oidc/v/5.0.2) | 5.0.2 | Runtime OIDC helpers intended for use with Vercel Functions | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/oidc+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
 
@@ -1313,6 +1317,7 @@ Each package and version appears once, even when different peer combinations use
 | [jose](https://www.npmjs.com/package/jose/v/6.2.12) | 6.2.12 | Handles JSON Web Tokens, keys, signatures and encryption | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) | — |
 | [jose](https://www.npmjs.com/package/jose/v/6.2.3) | 6.2.3 | Handles JSON Web Tokens, keys, signatures and encryption | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) | — |
 | [js-tokens](https://www.npmjs.com/package/js-tokens/v/4.0.0) | 4.0.0 | A regex that tokenizes JavaScript | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:js-tokens+sort:updated-desc) | — |
+| [js-xxhash](https://www.npmjs.com/package/js-xxhash/v/4.0.0) | 4.0.0 | Computes xxHash values for deterministic flag rollouts | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:js-xxhash+sort:updated-desc) | — |
 | [jsesc](https://www.npmjs.com/package/jsesc/v/3.1.0) | 3.1.0 | Given some data, jsesc returns the shortest possible stringified & ASCII-safe representation of that data | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jsesc+sort:updated-desc) | — |
 | [json-schema-traverse](https://www.npmjs.com/package/json-schema-traverse/v/0.4.1) | 0.4.1 | Traverse JSON Schema passing each schema object to callback | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:json-schema-traverse+sort:updated-desc) | — |
 | [json-schema-traverse](https://www.npmjs.com/package/json-schema-traverse/v/1.0.0) | 1.0.0 | Traverse JSON Schema passing each schema object to callback | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:json-schema-traverse+sort:updated-desc) | — |

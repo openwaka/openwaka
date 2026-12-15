@@ -24,6 +24,7 @@ import { slackBudgetSelection } from "./batch-channel-controls";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { createSlackMemberResolver, createSlackSenderResolver } from "./slack-member";
 import { followsSlackThread, SLACK_FOLLOW_MS, SLACK_GREETING, SLACK_REFUSAL } from "./slack-follow";
+import { isSlackRefusal } from "./slack-refusal";
 import { claimPublicSlackRefusal, hydrateSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
 
@@ -224,7 +225,8 @@ test("Slack lets a guest whose verified email matches a team account act as that
   assert.deepEqual(await resolve("UGUESTACCOUNT", teamId), { member: { orgId, userId, memberId: own.id } });
 });
 
-test("Slack refuses DMs directly and mentions publicly once per thread without following it", async (t) => {
+test("Slack refuses mentions privately until the team is targeted, then publicly once without following", async (t) => {
+  t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_FLAG_SLACK_EXTERNAL_UX: otherOrg });
   const connection = await connect();
   t.after(async () => {
     await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id)).returning().then(([row]) => requireRow(row));
@@ -256,10 +258,21 @@ test("Slack refuses DMs directly and mentions publicly once per thread without f
     assert.equal((await slackPostRoute.handler(slackRequest(eventBody(event, { event_id: randomUUID(), authorizations }), { signedWith: secret }), guestArgs)).status, 200);
     await Promise.all(pending.splice(0));
   };
-  await deliver({ type: "message", channel_type: "im", team: teamId, user: "USINGLEDM", channel: "DGUEST", ts: slackTs(Date.now(), 1), text: "hello" });
-  const root = slackTs(Date.now() - 1000);
+  const root = slackTs(Date.now() - 2_000);
   const mention = { type: "app_mention", team: teamId, channel: "CGUEST", text: "<@UBOT> hello" };
   await deliver({ ...mention, user: "UOUTSIDE", ts: root });
+  await deliver({ ...mention, user: "UMULTIDM", ts: slackTs(Date.now() - 1_000), thread_ts: root });
+  const legacy = sent.filter(([operation]) => operation === "chat.postMessage" || operation === "chat.postEphemeral");
+  assert.deepEqual(legacy.map(([operation, fields]) => [operation, fields.channel, fields.text, fields.user]), [
+    ["chat.postEphemeral", "CGUEST", "A Waka não pode responder a esta conta do Slack.", "UOUTSIDE"],
+    ["chat.postEphemeral", "CGUEST", SLACK_REFUSAL.guest["pt-BR"], "UMULTIDM"],
+  ]);
+  sent.length = 0;
+
+  // The private refusals above must not consume the first public notice for this thread.
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = orgId;
+  await deliver({ type: "message", channel_type: "im", team: teamId, user: "USINGLEDM", channel: "DGUEST", ts: slackTs(Date.now(), 1), text: "hello" });
+  await deliver({ ...mention, user: "UOUTSIDE", ts: slackTs(Date.now(), 8), thread_ts: root });
   await deliver({ ...mention, user: "UOUTSIDE", ts: slackTs(Date.now(), 9), thread_ts: root });
   await deliver({ ...mention, user: "UMULTIDM", ts: slackTs(Date.now(), 10), thread_ts: root });
   const next = slackTs(Date.now(), 11);
@@ -309,6 +322,8 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     assert.equal(lines[2], `• ${SLACK_REFUSAL.guest[locale]}`, locale);
     assert.doesNotMatch(SLACK_GREETING[locale], /don't need to mention|不用 @|não precisa me mencionar|admin|管理员|administrador/i, locale);
     const text = SLACK_REFUSAL.unknown[locale];
+    assert.ok(isSlackRefusal(SLACK_REFUSAL.legacy[locale]));
+    assert.ok(isSlackRefusal(text));
     assert.ok(text.includes(teamOnly[locale]), locale);
     assert.match(text, /admin|管理员/i, locale);
     assert.match(text, /https:\/\/openwaka\.com\/channels.+https:\/\/openwaka\.com[. 。]/, locale);

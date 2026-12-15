@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 94448e24d325
+source: cd1942826bdd
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ As aprovações funcionam em todos os apps de mensagem. Só quem fez o pedido po
 - Chat na web: o pedido aparece no fim da resposta da Waka com botões no idioma da conversa, como "Aprovar" e "Recusar". Você também pode digitar o número, o nome da opção ou uma palavra curta de confirmação ou cancelamento. Os botões travam depois que você escolhe ou a conversa segue em frente. Se a conexão cair, os botões voltam na próxima vez que o chat verificar o pedido pendente.
 - WhatsApp: o pedido chega com botões de resposta no idioma da conversa ou uma lista numerada; toque num botão, responda com o número ou com uma palavra curta de confirmação ou cancelamento.
 - Telegram: o pedido tem botões no idioma da conversa abaixo da mensagem. Só a sua conta vinculada, no seu chat privado com a Waka, pode tocar neles ou responder com uma palavra curta de confirmação ou cancelamento, e um botão de um pedido antigo não responde a um novo.
-- No Slack, só quem fez o pedido pode responder. Em threads internas verificadas, todos veem o cartão da ação. Use os botões ou, se houver só uma aprovação aberta, responda por DM ou com @menção na conversa original. Em salas externas, com convidados ou público não verificado, os pedidos são privados. Revise o rascunho final, os links dos Docs e os anexos separadamente na DM. Clicar em **Publicar em #canal** ou **Publicar no canal** torna cada novo Doc público para qualquer pessoa com o link e envia tudo à thread original. **Rejeitar** exclui o rascunho e os novos Docs. Os botões expiram em 24 horas.
+- No Slack, só quem fez o pedido pode responder. Em threads internas verificadas, todos veem o cartão da ação. Use os botões ou, se houver só uma aprovação aberta, responda por DM ou com @menção na conversa original. Em salas externas, com convidados ou público não verificado, os pedidos são privados. Revise o rascunho final, os links dos Docs e os anexos separadamente na DM. Clicar no botão de publicação do cartão torna cada novo Doc público para qualquer pessoa com o link e envia tudo à thread original. **Rejeitar** exclui o rascunho e os novos Docs. Os botões expiram em 24 horas.
 
 ## Como usar
 

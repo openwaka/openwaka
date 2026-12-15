@@ -174,7 +174,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     if (operation === "conversations.members") return json({ ok: true, members: [memberId] });
     if (operation === "users.list") return json({ ok: true, members: [{ id: memberId, team_id: teamId, is_restricted: false }] });
     if (operation === "conversations.info") {
-      return json({ ok: true, channel: { id: fields.channel, is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm } });
+      return json({ ok: true, channel: { id: fields.channel, name: fields.channel === shared ? "partners" : undefined,
+        is_im: fields.channel === dm, user: outsiderId, is_shared: fields.channel === shared, is_private: false, is_channel: fields.channel !== dm } });
     }
     if (operation === "conversations.replies" && fields.channel === channel) {
       repliesCalls.push(fields.ts);
@@ -212,6 +213,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
   try {
     const env = {
       ...fake.env, SLACK_API_URL: origin + "/api/", WAKA_E2E_GATEWAY_ORIGIN: origin,
+      WAKA_FLAG_SLACK_EXTERNAL_UX: team.id,
       WAKA_MODEL: modelId, WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25",
       AI_GATEWAY_API_KEY: "test-gateway-key",
       WAKA_E2E_BASE_SANDBOX: "1",
@@ -473,6 +475,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.match(review.text, /Anyone with the link/);
     const reviewBlocks = typeof review.blocks === "string" ? JSON.parse(review.blocks) : review.blocks;
     const approve = reviewBlocks.find(block => block.type === "actions").elements[0];
+    t.assert.equal(approve.text.text, "Post to #partners");
+    t.assert.ok(review.text.includes(`<https://slack.example.test/archives/${shared}/p${sharedTs.replace(".", "")}|this thread>`));
     const [draft] = await t.query('SELECT id, visibility FROM doc WHERE "organizationId" = $1 AND title = $2', [team.id, "Project report"]);
     t.assert.equal(draft.visibility, "team");
     t.assert.ok(JSON.stringify(reviewBlocks).includes("/p/" + draft.id));

@@ -8,6 +8,7 @@ import type { SlackEventContext } from "eve/channels/slack";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { docsPublicOrigin } from "../../lib/docs-origin";
 import { docReaderPath } from "../../lib/doc-path";
+import { isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { memberLocale } from "./connector-sign-in";
@@ -42,6 +43,9 @@ type Review = {
 
 const copy = {
   en: {
+    legacyWarning: (channel: string) => `The thread in <#${channel}> may include external people. Review before posting.`,
+    legacyDocWarning: (channel: string) => `Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#${channel}>.`,
+    legacyPost: "Post here",
     warning: (channel: string, link?: string) =>
       `Posts in <#${channel}>${link ? ` as a reply in <${link}|this thread>` : ""} once you approve.\n` +
       "External channel replies require preview by default to help prevent sharing internal data. Admins can adjust this in <https://openwaka.com/channels|Chat apps>.",
@@ -52,6 +56,9 @@ const copy = {
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
   },
   zh: {
+    legacyWarning: (channel: string) => `<#${channel}> 的原消息串中可能有外部人员，请确认后再发送。`,
+    legacyDocWarning: (channel: string) => `确认后，这些文档将公开，任何有链接的人都能查看。Waka 会把链接发到 <#${channel}> 的原消息串。`,
+    legacyPost: "发送到群里",
     warning: (channel: string, link?: string) =>
       `确认后将以回复形式发送到 <#${channel}> 的${link ? `<${link}|原消息串>` : "原消息串"}。\n` +
       "外部频道默认先由你私聊预览再发送，以防误发内部信息。管理员可在 <https://openwaka.com/channels|聊天应用> 调整。",
@@ -62,6 +69,9 @@ const copy = {
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
   },
   "pt-BR": {
+    legacyWarning: (channel: string) => `A conversa em <#${channel}> pode incluir pessoas externas. Revise antes de publicar.`,
+    legacyDocWarning: (channel: string) => `Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los. A Waka publicará os links em <#${channel}>.`,
+    legacyPost: "Publicar aqui",
     warning: (channel: string, link?: string) =>
       `Ao aprovar, a Waka publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.\n` +
       "Por padrão, respostas em canais externos passam por prévia para evitar compartilhar dados internos. Admins podem ajustar em <https://openwaka.com/channels|Apps de mensagem>.",
@@ -302,9 +312,12 @@ async function reviewDestination(review: Review, api: SlackApiOptions) {
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
   const { deleteSlackMessage, postSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
-  const { name, permalink } = await reviewDestination(review, api);
-  const warning = (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink);
-  const label = labels.post(name);
+  const upgraded = await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
+  const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
+  const warning = upgraded
+    ? (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink)
+    : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId);
+  const label = upgraded ? labels.post(name) : labels.legacyPost;
   const postLabel = label.length <= 75 ? label : label.slice(0, 74).replace(/[\uD800-\uDBFF]$/, "") + "…";
   const notice = { type: "section", text: { type: "mrkdwn", text: warning } };
   const controls = { type: "actions", elements: [

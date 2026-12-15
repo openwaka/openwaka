@@ -41,6 +41,8 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   await db.update(tables.user).set({ locale }).where(eq(tables.user.id, userId));
   process.env.SLACK_SIGNING_SECRET = secret;
   process.env.WAKA_BILLING = "0";
+  process.env.FLAGS = "";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = orgId;
   room.external = external;
   room.unavailable = unavailable;
   const tool = makeContext(channel);
@@ -173,8 +175,40 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   };
 }
 
+test("untargeted Slack reviews keep the original notice and button without destination lookups", async t => {
+  const f = await fixture(t);
+  delete process.env.WAKA_FLAG_SLACK_EXTERNAL_UX;
+  const initialLookups = f.all("conversations.info").length;
+  await f.reply("Check this draft");
+  await f.settle();
+  f.privateOnly();
+  const [dm] = f.all("chat.postMessage");
+  assert.equal(dm.text, "The thread in <#CROOM> may include external people. Review before posting.");
+  assert.equal(f.buttons()[0].text.text, "Post here");
+  assert.equal(f.all("conversations.info").length, initialLookups);
+  assert.deepEqual(f.all("chat.getPermalink"), []);
+  await (await f.click(post)).finished;
+  assert.equal(f.writes()[0].fields.thread_ts, "123.456");
+});
+
+test("a non-matching team keeps the original public Doc warning and review controls", async t => {
+  const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = "org_other";
+  const draft = await f.doc();
+  await f.reply("Check this Doc");
+  await f.settle();
+  f.privateOnly();
+  const [dm] = f.all("chat.postMessage");
+  assert.equal(dm.text, "Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#CROOM>.");
+  assert.equal(f.buttons()[0].text.text, "Post here");
+  assert.deepEqual(f.all("chat.getPermalink"), []);
+  await (await f.click(reject)).finished;
+  await draft.removed();
+});
+
 test("external Slack reviews show the entire draft and both previews, acknowledge before verification and post once", async t => {
   const f = await fixture(t);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_UX = f.userId;
   await f.emit("content.completed", { kind: "text", phase: "narration", value: "Working on it" });
   await f.emit("content.completed", { kind: "text", phase: "reply", value: "partial", interrupted: true });
   await f.emit("call.progress", { label: "confidential tool details" });

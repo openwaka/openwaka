@@ -7,9 +7,9 @@
 **/.eve
 **/.vercel
 **/*.tsbuildinfo
-.env*
-!.env.example
-docker/.env
+# Unlike .gitignore, a pattern here matches from the context root only: ** covers every directory.
+**/.env*
+!**/.env.example
 .data
 .e2e
 .walkthrough

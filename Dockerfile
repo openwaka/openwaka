@@ -37,9 +37,9 @@ RUN --mount=type=cache,id=openwaka-pnpm-store,target=/home/node/.pnpm-store,uid=
     --mount=type=cache,id=openwaka-pnpm-cache,target=/home/node/.cache/pnpm,uid=1000,gid=1000 \
   pnpm install --frozen-lockfile --store-dir /home/node/.pnpm-store
 
-# Prerendered pages read the app's public origin (BETTER_AUTH_URL, docs/deploy/env.md) at build time. Leave it empty
-# for a local trial. The two .eve directories are volume mount points; creating them here gives a new named volume
-# the app user's ownership.
+# Prerendered pages read the app's public origin (BETTER_AUTH_URL, docs/deploy/env.md) at build time, so it has to be
+# the origin the container runs at: Compose passes the same value to both. Empty means http://localhost:3000. The two
+# .eve directories are volume mount points; creating them here gives a new named volume the app user's ownership.
 ARG WAKA_APP_ORIGIN=
 RUN BETTER_AUTH_URL="${WAKA_APP_ORIGIN}" pnpm --filter @waka/web build \
   && rm -rf apps/web/.next/cache \

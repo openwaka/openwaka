@@ -13,7 +13,8 @@ x-app: &app
   build:
     context: ..
     args:
-      WAKA_APP_ORIGIN: ${BETTER_AUTH_URL:-}
+      # The origin the app runs at (BETTER_AUTH_URL of the web service below): prerendered pages read it during the build.
+      WAKA_APP_ORIGIN: ${BETTER_AUTH_URL:-http://localhost:${WAKA_PORT:-3000}}
 
 services:
   # One-shot: creates the stack's secrets on the first start. No secret is written in this file or in .env.

@@ -38,7 +38,7 @@ jobs:
         run: docker compose up -d --build
       - name: Check the running stack
         # The first start installs the sandbox's workspace packages before the app listens.
-        run: node docker/smoke.mjs --wait 2400
+        run: node docker/smoke.mjs --wait 2400 --account
       - name: Show service state and logs
         if: always()
         working-directory: docker

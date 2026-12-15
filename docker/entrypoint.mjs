@@ -9,7 +9,7 @@
 //   <command...>   Run a command with the same environment, for example `docker compose run --rm web pnpm credits:grant`.
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chownSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,15 +25,22 @@ export const STACK_SECRETS = {
   "storage-secret-key": () => randomBytes(32).toString("hex"),
 };
 
-/** Create each missing secret and keep the existing ones: a second run changes nothing. Returns the names created. */
+/**
+ * Create each missing secret and keep the existing ones: a second run changes nothing. Returns the names created.
+ * An empty file is what an interrupted first run can leave behind; it counts as missing.
+ */
 export function ensureSecrets(dir, secrets = STACK_SECRETS) {
   mkdirSync(dir, { recursive: true });
   const created = [];
   for (const [name, generate] of Object.entries(secrets)) {
     const file = join(dir, name);
-    if (existsSync(file)) continue;
+    if (existsSync(file) && statSync(file).size > 0) continue;
+    // Write beside the file and rename, so the secret appears complete or not at all.
     // Readable by every service that mounts the volume: Postgres, the storage server and the app run as different users.
-    writeFileSync(file, generate(), { mode: 0o444, flag: "wx" });
+    const draft = `${file}.tmp`;
+    rmSync(draft, { force: true });
+    writeFileSync(draft, generate(), { mode: 0o444, flag: "wx" });
+    renameSync(draft, file);
     created.push(name);
   }
   return created;
@@ -47,6 +54,9 @@ const APP_VOLUMES = [".workflow-data", "sandbox-cache"];
 
 const isSet = (value) => Boolean(value?.trim());
 
+/** Variables that select the app's workspace storage. With one of them set, the stack leaves storage to docker/.env. */
+const STORAGE_SELECTORS = ["S3_BUCKET_NAME", "WAKA_S3_BUCKET_NAME", "WAKA_AWS_REGION", "WAKA_AWS_ROLE_ARN", "WAKA_LOCAL_BLOB_DIR"];
+
 /**
  * The variables the stack fills in for the app from its secrets directory. A value already set in the environment
  * (docker/.env) wins, so an external database or bucket replaces the bundled one. Returns nothing without a secrets
@@ -56,10 +66,15 @@ export function stackEnv(env, dir, read = (file) => readFileSync(file, "utf8").t
   if (!dir || !existsSync(dir)) return {};
   const secret = (name) => read(join(dir, name));
   const out = {};
-  if (!isSet(env.DATABASE_URL)) out.DATABASE_URL = `postgresql://waka:${secret("postgres-password")}@db:5432/waka`;
+  // Migrations run on DATABASE_URL_UNPOOLED when it is set (packages/db/scripts/migrate.mjs), so either variable
+  // means an external database: the bundled URL beside it would split migrations and the app across two databases.
+  if (!isSet(env.DATABASE_URL) && !isSet(env.DATABASE_URL_UNPOOLED)) {
+    out.DATABASE_URL = `postgresql://waka:${secret("postgres-password")}@db:5432/waka`;
+  }
   if (!isSet(env.BETTER_AUTH_SECRET)) out.BETTER_AUTH_SECRET = secret("auth-secret");
-  // One storage connection as a unit (packages/db/src/s3-env.ts): the bundled server only when no bucket or directory is configured.
-  if (!isSet(env.S3_BUCKET_NAME) && !isSet(env.WAKA_S3_BUCKET_NAME) && !isSet(env.WAKA_LOCAL_BLOB_DIR)) {
+  // One storage connection as a unit: the bundled server only when nothing selects another one. Any of these makes
+  // the app read its own set of variables (readS3IntegrationEnv, packages/db/src/s3-env.ts) or a local directory.
+  if (!STORAGE_SELECTORS.some((name) => isSet(env[name]))) {
     Object.assign(out, {
       S3_BUCKET_NAME: "waka",
       AWS_REGION: "us-east-1",
@@ -75,11 +90,15 @@ export function stackEnv(env, dir, read = (file) => readFileSync(file, "utf8").t
 /**
  * Settings that start but leave the stack unusable, each with what to do instead. Email sign-in codes replace
  * password sign-in when RESEND_API_KEY is set, and their bot check (Vercel BotID) answers 500 outside Vercel.
+ * DATABASE_URL_UNPOOLED alone would migrate that database and leave the app without one.
  */
 export function unsupportedSettings(env) {
   const problems = [];
   if (isSet(env.RESEND_API_KEY)) {
     problems.push("RESEND_API_KEY is set. It replaces password sign-in with email codes, which need Vercel BotID and fail on this stack. Remove it from docker/.env.");
+  }
+  if (isSet(env.DATABASE_URL_UNPOOLED) && !isSet(env.DATABASE_URL)) {
+    problems.push("DATABASE_URL_UNPOOLED is set without DATABASE_URL. Set both to use an external database, or remove it from docker/.env to use the bundled one.");
   }
   return problems;
 }

@@ -9,9 +9,9 @@ audiences: [ecommerce, small-business]
 ## en
 
 - title: Review and Comment Miner
-- tagline: Name a product, app, place or post. Waka reads its reviews and comments, groups what people complain about, ask for and praise, and says what to fix first.
-- blurb: See what customers complain about and ask for.
-- deliverable: A short list of what to fix and what to say
+- tagline: Turn reviews and comments into a list of customer complaints, requests and compliments. See which issues come up most and where to start.
+- blurb: Spot recurring complaints and feature requests.
+- deliverable: Priorities for fixes and customer replies
 - cover: /solutions/voice-of-customer-miner/cover.png
 - coverAlt: Sculptural illustration of speech bubbles falling through a round sieve into three jars of sorted pebbles, the tallest jar filled with blue pebbles
 
@@ -73,9 +73,9 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 ## zh
 
 - title: 评论与口碑挖掘
-- tagline: 说一个产品、App、店铺或帖子，Waka 去读它的评价和评论，归出大家在抱怨什么、想要什么、夸什么，再告诉你先改哪里。
-- blurb: 看用户在抱怨什么、想要什么
-- deliverable: 一份该改什么、该怎么回应的清单
+- tagline: 从商品评价、应用商店评论、门店点评或帖子留言中找出常见投诉、需求和好评。Waka 会按主题汇总，帮你排出改进的优先顺序。
+- blurb: 汇总用户反馈，判断先改什么
+- deliverable: 用户反馈摘要和改进建议
 - cover: /solutions/voice-of-customer-miner/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：一串对话气泡落进圆形筛子，筛下的小石子分进三个罐子，最高那个罐子装满蓝色石子
 
@@ -137,9 +137,9 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 ## pt-BR
 
 - title: Garimpo de avaliações e comentários
-- tagline: Diga um produto, app, lugar ou post. A Waka lê as avaliações e os comentários, agrupa reclamações, pedidos e elogios e diz o que corrigir primeiro.
-- blurb: Veja do que os clientes reclamam e o que pedem.
-- deliverable: Uma lista curta do que corrigir e do que dizer
+- tagline: Organize comentários e avaliações por tema. Veja as reclamações, sugestões e elogios mais frequentes e defina o que melhorar primeiro.
+- blurb: Descubra o que os clientes pedem e o que mais incomoda.
+- deliverable: Prioridades de melhoria e sugestões de resposta
 - cover: /solutions/voice-of-customer-miner/cover.png
 - coverAlt: Ilustração escultural de balões de conversa caindo por uma peneira redonda em três potes de pedrinhas separadas, o mais alto cheio de pedrinhas azuis
 

@@ -1,3 +1,4 @@
+import { Illustration } from "@/components/landing/illustration";
 import { FilterTabsGrid } from "@/components/landing/filter-tabs-grid";
 import { LANDING_FRAME, LANDING_H1, LandingClosingCta, LandingPageShell, PlaybookCoverCard } from "@/components/landing/landing-primitives";
 import { getLandingMessages } from "@/components/landing/messages";
@@ -5,7 +6,7 @@ import { MUTED } from "@/components/landing/palette";
 import { PLAYBOOKS_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { groupByPlaybookCategory, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
-import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
+import { SKILL_SOLUTIONS } from "@/lib/skill-solutions";
 
 /**
  * `/playbooks`: every skill playbook as a cover card, grouped by category (lib/skill-categories.ts) and filtered by the
@@ -20,9 +21,12 @@ export async function PlaybookLibraryView({ locale }: { locale: Locale }) {
   return (
     <LandingPageShell locale={locale} path={PLAYBOOKS_PATH}>
       <section aria-labelledby="playbooks-title" className={`${LANDING_FRAME} flex flex-col gap-12 pt-10 pb-16 sm:pt-16 sm:pb-24`}>
-        <div className="flex flex-col gap-6">
-          <h1 id="playbooks-title" className={LANDING_H1}>{library.title}</h1>
-          <p className={`max-w-[680px] text-pretty text-[17px] leading-[1.7] sm:text-[19px] ${MUTED}`}>{library.body}</p>
+        <div className="grid items-center gap-5 md:grid-cols-[1fr_32%]">
+          <div className="flex flex-col gap-6">
+            <h1 id="playbooks-title" className={LANDING_H1}>{library.title}</h1>
+            <p className={`max-w-[680px] text-pretty text-[17px] leading-[1.7] sm:text-[19px] ${MUTED}`}>{library.body}</p>
+          </div>
+          <Illustration scene="library" eager className="mx-auto max-w-80 max-md:max-w-52" />
         </div>
         <FilterTabsGrid
           label={library.filter}
@@ -36,8 +40,7 @@ export async function PlaybookLibraryView({ locale }: { locale: Locale }) {
                 tab: category,
                 node: (
                   <PlaybookCoverCard
-                    href={skillSolutionHref(solution.slug)}
-                    cover={copy.cover?.src}
+                    solution={solution}
                     eyebrow={PLAYBOOK_CATEGORY_COPY[category][locale].label}
                     title={copy.title}
                     blurb={copy.blurb}

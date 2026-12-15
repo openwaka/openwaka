@@ -1,23 +1,30 @@
-import "./landing-hero.css";
-import Image from "next/image";
+import { ArrowUpRight, Check, Plus } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { ArrowRight, Check, Plus } from "lucide-react";
+import Image from "next/image";
 import { ChannelLogo } from "@/components/brand-icons";
-import { SampleAvatar } from "@/components/landing/sample-avatar";
-import { WakaMark } from "@/components/waka-mark";
-import { SURFACES, type LandingCopy, type Surface } from "@/components/landing/copy";
-import { getLandingMessages } from "@/components/landing/messages";
-import { EntryLink } from "@/components/landing/entry-link";
-import { LandingNav } from "@/components/landing/landing-nav";
-import { navMenus } from "@/components/landing/product-nav";
-import { HomeDemo } from "@/components/landing/home-demo";
-import { RotatingWords } from "@/components/landing/rotating-words";
+import { INTEGRATIONS, INTEGRATION_ROWS, LandingFooter } from "@/components/landing/channel-links";
 import { CompareTabs } from "@/components/landing/compare-tabs";
+import { SURFACES, type LandingCopy, type Surface } from "@/components/landing/copy";
+import { EntryLink } from "@/components/landing/entry-link";
+import { HomeDemo } from "@/components/landing/home-demo";
+import { Illustration } from "@/components/landing/illustration";
+import { LandingNav } from "@/components/landing/landing-nav";
+import { LandingClosingCta } from "@/components/landing/landing-primitives";
+import { LaunchFilm } from "@/components/landing/launch-film";
+import { getLandingMessages } from "@/components/landing/messages";
+import { OpenSource } from "@/components/landing/open-source";
+import { LANDING_FRAME as FRAME, MUTED, PRIMARY_BUTTON, SUBTLE } from "@/components/landing/palette";
+import { PlanGrid } from "@/components/landing/pricing-view";
+import { navMenus } from "@/components/landing/product-nav";
+import { RotatingWords } from "@/components/landing/rotating-words";
+import { SampleAvatar } from "@/components/landing/sample-avatar";
 import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
-import { CONNECTOR_CATALOG_URL, INTEGRATIONS, INTEGRATION_ROWS, LandingFooter } from "@/components/landing/channel-links";
-import { INK, LANDING_FRAME as FRAME, MUTED, PRIMARY_BUTTON, SUBTLE } from "@/components/landing/palette";
-import { OPENWAKA_REPOSITORY_URL } from "@/lib/landing-path";
+import { TeamExamples } from "@/components/landing/team-examples";
+import { WakaMark } from "@/components/waka-mark";
+import { Link } from "@/i18n/navigation";
+import { OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
+import "./landing-hero.css";
 
 /** Section heading. */
 const H2 = "text-[30px] leading-[1.15] font-bold tracking-[-0.03em] sm:text-[44px]";
@@ -27,82 +34,67 @@ const KICKER = "text-sm font-semibold text-[#1029D6]";
 /** A rotating headline's ending that is only punctuation. */
 const PUNCTUATION = /^\p{P}+$/u;
 const BODY = `text-pretty text-[15px] leading-[1.75] ${MUTED}`;
-const HERO_CHANNELS = [
-  ["slack", "bg-[#f7f0f8] text-[#55305c]"],
-  ["whatsapp", "bg-[#e9f9ef] text-[#195c35]"],
-  ["telegram", "bg-[#eaf6fe] text-[#195579]"],
-] as const;
+const HERO_CHANNELS = ["slack", "whatsapp", "telegram"] as const;
 
-/**
- * The public homepage, following the Waka homepage redesign: a centered hero, an animated workspace demo, integrations,
- * a rotating headline, collaboration in a group chat, why Waka is a coworker, a comparison with personal AI tools, setup,
- * safety, chat apps, FAQ and the closing call to action. Rendered per locale on the server; only the header, entry
- * buttons, the demo, the rotating word and the comparison buttons run in the browser. No organization API calls.
- */
 export async function LandingView({ locale }: { locale: Locale }) {
-  const [{ landing: copy, product }, hero] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero")]);
+  const [{ landing: copy, product, pricing }, hero] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero")]);
 
   return (
-    <div className="min-h-svh overflow-x-hidden bg-white [color-scheme:light] selection:bg-[#1029D6]/15" style={{ color: INK }}>
+    <div className="editorial home min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
       <LandingNav copy={copy} locale={locale} menus={navMenus(product, locale, copy.nav)} />
 
       <main>
-        {/* Text on the left, the large blinking Waka mark on the right; on narrower screens the mark sits above the text, smaller. */}
-        <section aria-labelledby="landing-hero" className={`${FRAME} grid items-center gap-8 pt-10 pb-12 sm:pt-20 sm:pb-16 ${locale === "en" ? "lg:grid-cols-[minmax(0,1.28fr)_minmax(0,0.72fr)]" : "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"} lg:gap-12 lg:pt-24`}>
-          <div className="landing-hero-copy flex min-w-0 flex-col items-start gap-7">
-            <h1
-              id="landing-hero"
-              className={`leading-[1.02] font-bold tracking-[-0.05em] ${locale === "en" ? "landing-hero-slogan" : "text-[48px] sm:text-[76px] lg:text-[80px] xl:text-[96px]"}`}
-            >
-              {copy.hero.title.map((line) => <span key={line} className="block">{line}</span>)}
-            </h1>
-            <a
-              href={OPENWAKA_REPOSITORY_URL}
-              className="group -order-1 inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-[#1029D6] bg-[#f5f6ff] py-1 pr-1 pl-3 text-[#10163f] transition-colors hover:bg-[#e9edff] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1029D6] sm:gap-3 sm:pl-4"
-            >
-              <Image src="/brands/integrations/github.svg" alt="" width={22} height={22} className="shrink-0" />
-              <h2 className="min-w-0 text-balance text-[13px] leading-tight font-semibold sm:text-[15px]">{copy.hero.repository}</h2>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#1029D6] px-3 py-2 text-xs leading-none font-semibold text-white sm:px-4 sm:text-sm">
-                GitHub
-                <ArrowRight aria-hidden="true" className="size-3.5 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
-              </span>
-            </a>
-            <p className={`max-w-[560px] text-pretty text-[17px] leading-[1.7] sm:text-[20px] ${MUTED}`}>
-              {hero.rich("body", {
-                channels: (names) => (
-                  <span>
-                    <span className="sr-only">{names}</span>
-                    <span aria-hidden="true" className="hero-channel-list">
-                      {HERO_CHANNELS.map(([id, colors]) => (
-                        <span
-                          key={id}
-                          data-hero-channel={id}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.9em] leading-tight font-semibold whitespace-nowrap ${colors}`}
-                        >
-                          <ChannelLogo id={id} className="size-5 sm:size-6" />
-                          {copy.channels.cards[id].name}
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                ),
-              })}
-            </p>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} arrow={false} />
-              <a href="#what" className="text-base underline underline-offset-4 transition-colors hover:text-[#1029D6]">
-                {copy.seeMore} →
-              </a>
-            </div>
-            <p className={`text-sm ${SUBTLE}`}>{copy.hero.note}</p>
+        <section aria-labelledby="landing-hero">
+          <div className="panorama">
+            <Image src="/editorial/meeting.webp" alt="" width={1536} height={1024} unoptimized preload />
           </div>
-          <div className="-order-1 flex lg:order-none lg:justify-center">
-            <WakaMark blink aria-hidden className="size-[96px] sm:size-[140px] lg:size-[300px] xl:size-[340px]" />
+          <div className={`${FRAME} introduction`}>
+            <div>
+              <a href={OPENWAKA_REPOSITORY_URL} className="repo-link">
+                <Image src="/brands/integrations/github.svg" alt="" width={17} height={17} />
+                {copy.hero.repository}
+                <span>GitHub <ArrowUpRight aria-hidden size={15} /></span>
+              </a>
+              <h1 id="landing-hero">
+                {copy.hero.title.map((line) => <span key={line}>{line}</span>)}
+              </h1>
+            </div>
+            <div className="hero-detail">
+              <p>
+                {hero.rich("body", {
+                  channels: (names) => (
+                    <span>
+                      <span className="sr-only">{names}</span>
+                      <span aria-hidden="true">
+                        {HERO_CHANNELS.map((id, i) => (
+                          <span key={id}>
+                            {i === 2 && locale !== "zh" ? (locale === "pt-BR" ? " ou " : " or ") : null}
+                            <span className="whitespace-nowrap">
+                              <span data-hero-channel={id}>
+                                <ChannelLogo id={id} className="size-[1.1em]" />
+                                {copy.channels.cards[id].name}
+                              </span>
+                              {locale === "zh" && i < 2 ? "、" : i === 0 ? "," : null}
+                            </span>
+                            {locale !== "zh" && i === 0 ? " " : null}
+                          </span>
+                        ))}
+                      </span>
+                    </span>
+                  ),
+                })}
+              </p>
+              <div className="hero-actions">
+                <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
+                <LaunchFilm label={copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : "Close"} />
+              </div>
+            </div>
           </div>
         </section>
 
         <section id="what" aria-label={copy.nav.what} className={`${FRAME} scroll-mt-20 pb-16 sm:pb-24`}>
-          <HomeDemo copy={copy.demo} names={Object.fromEntries(SURFACES.map((id) => [id, copy.channels.cards[id].name])) as Record<Surface, string>} />
+          <HomeDemo locale={locale} copy={copy.demo} names={Object.fromEntries(SURFACES.map((id) => [id, copy.channels.cards[id].name])) as Record<Surface, string>} />
+          <p className="mt-6 text-center text-sm text-[#655f56]">{copy.hero.note}</p>
         </section>
 
         <section id="integrations" aria-labelledby="landing-integrations" className="scroll-mt-16 border-y border-[#EFEFEF] bg-[#FBFBFB] py-14 sm:py-20">
@@ -113,12 +105,12 @@ export async function LandingView({ locale }: { locale: Locale }) {
               </h2>
               <p className={`text-pretty text-[15px] leading-[1.7] sm:text-base ${MUTED}`}>{copy.integrations.body}</p>
             </div>
-            <a
-              href={CONNECTOR_CATALOG_URL}
+            <Link
+              href="/integrations"
               className="inline-flex h-11 shrink-0 items-center rounded-md border border-[#111111] bg-white px-5 text-[15px] font-medium transition-colors hover:bg-[#111111] hover:text-white"
             >
               {copy.integrations.all} →
-            </a>
+            </Link>
           </div>
 
           <div className="landing-marquee-fade mx-auto mt-9 flex max-w-[1440px] flex-col gap-3 overflow-hidden sm:mt-11">
@@ -195,21 +187,6 @@ export async function LandingView({ locale }: { locale: Locale }) {
         <Collab copy={copy} />
         <Why copy={copy} />
 
-        <section aria-labelledby="landing-compare" className="border-t border-[#EFEFEF]">
-          <div className={`${FRAME} flex flex-col gap-9 py-16 sm:py-28`}>
-            <div className="flex flex-col gap-3.5">
-              <p className={KICKER}>{copy.compare.kicker}</p>
-              <h2 id="landing-compare" className={H2}>{copy.compare.title}</h2>
-              <p className={`max-w-[640px] text-pretty text-[17px] leading-[1.65] sm:text-[18px] ${MUTED}`}>{copy.compare.body}</p>
-            </div>
-            <CompareTabs copy={copy.compare} />
-            <p className={`text-[13px] ${SUBTLE}`}>{copy.compare.note}</p>
-          </div>
-        </section>
-
-        <Steps copy={copy} />
-        <Trust copy={copy} />
-
         <section id="channels" aria-labelledby="landing-channels" className="scroll-mt-16 border-t border-[#EFEFEF]">
           <div className={`${FRAME} flex flex-col gap-10 py-16 sm:py-28`}>
             <h2 id="landing-channels" className={H2}>{copy.channels.title}</h2>
@@ -232,29 +209,39 @@ export async function LandingView({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        <FaqSection faq={copy.faq} />
+        <Steps copy={copy} />
+        <TeamExamples product={product} action={copy.start} />
 
-        <section id="start" aria-labelledby="landing-cta" className="scroll-mt-16 bg-white">
-          <div className={`${FRAME} pb-12 sm:pb-16`}>
-          <div className="flex flex-col items-center gap-7 rounded-3xl bg-[#111111] px-6 py-20 text-center text-white sm:py-28">
-            <WakaMark blink aria-hidden className="size-16 sm:size-20" />
-            <h2 id="landing-cta" className="text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[64px]">{copy.cta.title}</h2>
-            <p className="text-pretty text-base leading-[1.7] text-[#BDBDBD] sm:text-[18px]">{copy.cta.body}</p>
-            <div className="flex flex-wrap justify-center gap-3">
-              <EntryLink
-                placement="bottom"
-                className="inline-flex h-[52px] items-center justify-center rounded-md bg-white px-7 text-base font-semibold text-[#111111] transition-colors hover:bg-[#E5E5E5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                start={copy.start}
-                openConsole={copy.openConsole}
-                arrow={false}
-              />
-              <a href="#channels" className="inline-flex h-[52px] items-center justify-center rounded-md border border-[#5E5E5E] px-7 text-base text-white transition-colors hover:border-white">
-                {copy.cta.other}
-              </a>
+        <section id="compare" aria-labelledby="landing-compare" className="border-t border-[#EFEFEF]">
+          <div className={`${FRAME} flex flex-col gap-9 py-16 sm:py-28`}>
+            <div className="flex flex-col gap-3.5">
+              <p className={KICKER}>{copy.compare.kicker}</p>
+              <h2 id="landing-compare" className={H2}>{copy.compare.title}</h2>
+              <p className={`max-w-[640px] text-pretty text-[17px] leading-[1.65] sm:text-[18px] ${MUTED}`}>{copy.compare.body}</p>
             </div>
-          </div>
+            <CompareTabs copy={copy.compare} />
+            <p className={`text-[13px] ${SUBTLE}`}>{copy.compare.note}</p>
           </div>
         </section>
+
+        <OpenSource copy={copy.source} />
+        <Trust copy={copy} />
+        <section aria-labelledby="home-pricing" className="pricing-stage">
+          <div className={FRAME}>
+            <div className="pricing-intro">
+              <Illustration scene="pricing" />
+              <h2 id="home-pricing">{pricing.hero.title}</h2>
+              <p>{pricing.hero.body}</p>
+              <Link href={PRICING_PATH} className="font-semibold text-[#142cc6] hover:underline">{copy.nav.pricing} →</Link>
+            </div>
+            <PlanGrid locale={locale} />
+          </div>
+        </section>
+        <FaqSection faq={copy.faq} />
+        <div id="start">
+          <LandingClosingCta title={copy.cta.title} body={copy.cta.body} start={copy.start}
+            openConsole={copy.openConsole} secondary={{ href: "#channels", label: copy.cta.other }} />
+        </div>
       </main>
 
       <LandingFooter locale={locale} path="/" />
@@ -277,6 +264,7 @@ function Collab({ copy }: { copy: LandingCopy }) {
     <section aria-labelledby="landing-collab" className="bg-[#F7F7F7]">
       <div className={`${FRAME} flex flex-wrap items-center gap-x-[72px] gap-y-12 py-16 sm:py-28`}>
         <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
+          <Illustration scene="team" className="max-w-72" />
           <h2 id="landing-collab" className={H2}>{c.title}</h2>
           <p className={`text-pretty text-[17px] leading-[1.75] ${MUTED}`}>{c.body}</p>
         </div>
@@ -407,6 +395,7 @@ function Trust({ copy }: { copy: LandingCopy }) {
     <section id="trust" aria-labelledby="landing-trust" className="scroll-mt-16">
       <div className={`${FRAME} flex flex-wrap items-center gap-x-[72px] gap-y-12 py-16 sm:py-28`}>
         <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-6">
+          <Illustration scene="approval" className="max-w-64" />
           <h2 id="landing-trust" className={H2}>{t.title}</h2>
           <ul className="flex flex-col gap-4">
             {t.points.map((point) => (
@@ -455,7 +444,10 @@ function FaqSection({ faq }: { faq: LandingCopy["faq"] }) {
   return (
     <section id="faq" aria-labelledby="landing-faq" className="scroll-mt-16 border-t border-[#EFEFEF]">
       <div className={`${FRAME} grid gap-x-16 gap-y-8 py-16 sm:py-28 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]`}>
-        <h2 id="landing-faq" className={H2}>{faq.title}</h2>
+        <div>
+          <h2 id="landing-faq" className={H2}>{faq.title}</h2>
+          <Illustration scene="support" className="hidden max-w-56 lg:block" />
+        </div>
         <div className="flex flex-col">
           <div className="border-t-2 border-[#111111]">{faq.items.slice(0, 4).map(item)}</div>
           <details className="group/more">

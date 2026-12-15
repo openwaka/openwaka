@@ -2,7 +2,7 @@
 
 Every variable the code reads. The list is built from the source, not from [`.env.example`](../../.env.example).
 
-- **Required** is one of: `Vercel` (the deployment fails or a feature is unusable without it; Vercel integrations supply most of these), `Local` (needed for local development), or `Optional`.
+- **Required** is one of: `Vercel` (the deployment fails or a feature is unusable without it; Vercel integrations supply most of these), `Local` (needed for local development), or `Optional`. The [Docker Compose stack](../../docker/README.md#configuration) reads the same variables from `docker/.env` and supplies the database, auth secret and storage values itself.
 - Unless a row says otherwise, a value that is unset or whitespace-only counts as unset.
 - Locally, `pnpm dev`, `pnpm build`, `pnpm start`, and `pnpm db:migrate` load the repository-root `.env` through [with-root-env.mjs](../../scripts/with-root-env.mjs). Variables already in the process environment win. `pnpm dev:all` creates `.env` from `.env.example` with a random `BETTER_AUTH_SECRET` when it is missing.
 - `pnpm check:deploy-env` checks for `DATABASE_URL`. On Vercel it also checks for `DATABASE_URL_UNPOOLED` and the workspace bucket, region and role. The Vercel build runs this check automatically. The output lists key names only.
@@ -49,8 +49,9 @@ The first account creates the deployment's team. Later accounts join it through 
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the project's OIDC identity is used instead. Read by the AI SDK, not by repository code. |
 | `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`. Also named in the readiness guidance shown in **Chat apps**. |
+| `WAKA_MODEL_CONTEXT_TOKENS` | Optional | Context window of `WAKA_MODEL` in tokens, a positive decimal integer read at run time ([model-selection.ts](../../apps/web/agent/lib/model-selection.ts)). Eve reads the window from the AI Gateway model catalog recorded by `eve build` and fails every turn for a model that catalog does not list. Set this for a model published after the build, or when the build could not reach `ai-gateway.vercel.sh`. Unset or malformed keeps the catalog lookup. The build also reads it to convert `WAKA_COMPACTION_TOKENS`. |
 | `WAKA_SESSION_USD_LIMIT` | Optional | Model spend per agent session, in US dollars, at which the session first pauses for a continuation prompt. Default `5`. Each approval doubles the next threshold ($5, $10, $20, ...). A non-numeric or zero value falls back to `5`. |
-| `WAKA_COMPACTION_TOKENS` | Optional | Optional fixed input budget for [history compaction](../agent.md#history-compaction), a decimal integer from 1 to 1,000,000. Unset or invalid keeps Eve\'s default: compact at 90% of the model window. Rebuild after changing it. The conversion assumes a 1,000,000-token model window. |
+| `WAKA_COMPACTION_TOKENS` | Optional | Optional fixed input budget for [history compaction](../agent.md#history-compaction), a decimal integer from 1 to 1,000,000. Unset or invalid keeps Eve\'s default: compact at 90% of the model window. Rebuild after changing it. The conversion assumes a 1,000,000-token model window, unless `WAKA_MODEL_CONTEXT_TOKENS` states the window: then the budget applies as written, up to that window. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
 
 ## Channels
@@ -179,6 +180,16 @@ Vercel sets these. Leave **OIDC** and **system environment variables** enabled o
 | `VERCEL_PROJECT_PRODUCTION_URL`, `VERCEL_BRANCH_URL`, `VERCEL_URL` | Host names used to derive the public origin when `BETTER_AUTH_URL` is unset. On Preview, the branch and deployment origins are both trusted for sign-in. |
 | `VERCEL_OIDC_TOKEN` | Credentials for AI Gateway, the Vercel sandbox, and the AWS role. Its plan claim selects the reminder cadence. |
 | `VERCEL_OTEL_ENDPOINTS` | Set by a Vercel observability integration; turns on web trace export. |
+
+## Docker Compose
+
+Read by [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml) and [`docker/entrypoint.mjs`](../../docker/entrypoint.mjs), not by the app. See [Run with Docker Compose](../../docker/README.md#configuration).
+
+| Variable | What it does |
+| --- | --- |
+| `WAKA_BIND`, `WAKA_PORT` | Host address and port the app is published on. Defaults `127.0.0.1` and `3000`. |
+| `WAKA_IMAGE` | Name of the app image Compose builds and runs. Default `openwaka:local`. |
+| `WAKA_SECRETS_DIR` | Directory of the stack's generated secrets. The Compose file sets it; the entrypoint fills `DATABASE_URL`, `BETTER_AUTH_SECRET` and the storage connection from it when they are unset. |
 
 ## Local development and tests
 

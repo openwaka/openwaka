@@ -1,3 +1,4 @@
+import { Illustration } from "@/components/landing/illustration";
 import { Card, Cards } from "fumadocs-ui/components/card";
 import { DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/notebook/page";
 import type { Metadata } from "next";
@@ -19,8 +20,13 @@ export default async function DocsIndexPage({ params }: Params) {
   const copy = DOCS_COPY[locale];
   return (
     <DocsPage full breadcrumb={{ enabled: false }} footer={{ enabled: false }} tableOfContent={{ enabled: false }} tableOfContentPopover={{ enabled: false }}>
-      <DocsTitle>{copy.indexTitle}</DocsTitle>
-      <DocsDescription className="mb-0 max-w-[680px]">{copy.indexLead}</DocsDescription>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <DocsTitle>{copy.indexTitle}</DocsTitle>
+          <DocsDescription className="mb-0 max-w-[680px]">{copy.indexLead}</DocsDescription>
+        </div>
+        <Illustration scene="library" className="docs-art" eager />
+      </div>
       <p className="flex flex-wrap gap-x-3 text-xs text-fd-muted-foreground">
         <span>{copy.forAgents}:</span>
         <a href="/llms.txt" className="font-mono underline-offset-4 hover:text-fd-foreground hover:underline">llms.txt</a>

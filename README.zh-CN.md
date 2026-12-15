@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="200" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="docs/media/deploy-vercel-zh.svg" width="200" height="44" alt="部署到 Vercel"></a>
 
-[体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [本地运行](#本地运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md)
+[体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [用 Docker 运行](#用-docker-compose-运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md)
 
 [![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#许可证)
 [![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
@@ -164,7 +164,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 | --- | --- |
 | 直接交给 Waka 第一个任务 | [**免费使用 OpenWaka →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由 OpenWaka 负责。 |
 | 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
-| 在本地运行，预览控制台并测试改动 | 按照[**本地运行指南**](#本地运行)启动 OpenWaka，然后访问 `localhost:3000`。 |
+| 在自己的机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
 
 ### 在 Vercel 上部署
 
@@ -180,31 +180,29 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 
 [完整部署指南](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md)
 
-### 本地运行
+### 用 Docker Compose 运行
 
-在自己的电脑上修改代码，打开 `localhost:3000` 就能预览控制台。请先安装 **Node.js 26**、**pnpm 12.25.1** 和 **Docker**。Waka 的文件沙盒需要 Docker。
+在自己的机器上试用 OpenWaka，最简单的方式是使用 [Docker Compose](docker/docker-compose.yaml)。它会一起启动应用、PostgreSQL、兼容 S3 的存储和 Waka 的沙盒，不需要再安装别的东西。
 
-**1. 启动 PostgreSQL。** 如果 `localhost:5432` 已有可用的 PostgreSQL 16 或更新版本，可以直接使用。否则，用 Docker 启动一个实例。
-
-```bash
-docker run -d --name waka-postgres -p 5432:5432 \
-  -e POSTGRES_USER=waka -e POSTGRES_PASSWORD=waka -e POSTGRES_DB=waka postgres:16
-```
-
-**2. 安装依赖，启动应用。**
+> 开始之前，请确认你的机器已经具备：
+>
+> - [Docker](https://docs.docker.com/get-docker/)（守护进程已启动）和 [Docker Compose](https://docs.docker.com/compose/install/) 2.24 或更新版本
+> - 大约 10 GB 的可用磁盘空间
+> - 一个 [Vercel AI Gateway API 密钥](https://vercel.com/docs/ai-gateway)，用于 AI 回复
 
 ```bash
 git clone https://github.com/openwaka/openwaka.git
-cd openwaka
-pnpm install --frozen-lockfile
-pnpm dev:all                  # http://localhost:3000
+cd openwaka/docker
+cp .env.example .env          # 填入 AI_GATEWAY_API_KEY
+docker compose up -d
+docker compose logs -f web    # 等待出现 "start OpenWaka"
 ```
 
-首次运行时，`pnpm dev:all` 会根据 `.env.example` 在仓库根目录生成 `.env` 和随机的 `BETTER_AUTH_SECRET`。它会按需创建数据库、执行迁移并启动开发服务器。未指定其他目录或配置 S3 时，工作区文件保存在 `.data/blobs`。
+首次启动要构建镜像和 Waka 的沙盒，需要几分钟。服务启动后，打开 [http://localhost:3000/login](http://localhost:3000/login)，用密码注册。第一个账号会成为团队管理员。密钥由这套服务自己生成，不需要其他配置。
 
-**3. 打开[本地控制台](http://localhost:3000/login)**，用密码注册账号。只看界面无需模型密钥。要让 Waka 回复，在仓库根目录的 `.env` 中添加 `AI_GATEWAY_API_KEY=...`，然后重新运行 `pnpm dev:all`。
+配置项、各项服务和限制见 [Docker Compose 指南](docker/README.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
 
-[获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway) · [手动配置](docs/deploy/self-host-on-vercel.md#run-locally) · [开发环境凭证](docs/deploy/env.md#development-and-production-instances) · [测试与构建命令](CONTRIBUTING.md#development-commands)
+> 这套服务用于试用和评估。生产环境请[在 Vercel 上部署](#在-vercel-上部署)。如果想为 OpenWaka 贡献代码或做二次开发，请参阅[从源码运行的说明](CONTRIBUTING.md#set-up)（英文）。
 
 ## 文档导航
 
@@ -214,7 +212,7 @@ pnpm dev:all                  # http://localhost:3000
 | --- | --- |
 | 邀请团队使用 | [产品文档](https://openwaka.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
 | 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [定时任务](docs/scheduled-tasks.md) |
-| 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
+| 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
 | 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |
 | 参与开发 | [CONTRIBUTING.md](CONTRIBUTING.md) · [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
@@ -222,7 +220,7 @@ pnpm dev:all                  # http://localhost:3000
 
 ### 为什么只支持 Vercel？可以用 Docker 或 VPS 部署吗？
 
-Docker 适合[本地开发](#本地运行)。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
+Docker 适合[本地开发](CONTRIBUTING.md#set-up)，也可以用 [Docker Compose](#用-docker-compose-运行) 在一台机器上试用完整的一套服务。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
 
 <details>
 <summary><strong>对比 Vercel 生产环境和本地开发环境</strong></summary>
@@ -244,7 +242,7 @@ Docker 适合[本地开发](#本地运行)。生产环境依赖 Vercel 的多项
 
 ### 为什么能打开控制台，Waka 却没有回复？
 
-**本地运行时**，检查仓库根目录 `.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
+**用 Docker Compose 运行时**，检查 `docker/.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `docker compose up -d`。**从源码运行时**，检查仓库根目录 `.env` 中的这一项，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
 
 ## 社区与贡献
 

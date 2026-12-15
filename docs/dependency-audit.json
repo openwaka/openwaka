@@ -1,0 +1,104 @@
+{
+  "checkedAt": "2026-12-15T06:18:29.195Z",
+  "lockSha256": "aec5016635e18f24a96965060981af69d295169e3918d2a6fcbb269ed5609726",
+  "production": 876,
+  "all": 1283,
+  "findings": [
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.4",
+      "severity": "moderate",
+      "id": "GHSA-jpvv-r467-5p4w",
+      "patched": ">=2.1.6",
+      "production": true
+    },
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.4",
+      "severity": "moderate",
+      "id": "GHSA-qv5m-9pm6-hqp3",
+      "patched": ">=2.1.6",
+      "production": true
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.8",
+      "severity": "moderate",
+      "id": "GHSA-w74x-v6f9-j3xg",
+      "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.8",
+      "severity": "moderate",
+      "id": "GHSA-wjr9-j795-jxcr",
+      "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "ip-address",
+      "version": "10.7.3",
+      "severity": "moderate",
+      "id": "GHSA-rxp7-6hxx-x8q5",
+      "patched": ">=10.7.4",
+      "production": true
+    },
+    {
+      "name": "minimatch",
+      "version": "10.2.6",
+      "severity": "moderate",
+      "id": "GHSA-c859-jr93-m5j4",
+      "patched": ">=11.0.8",
+      "production": false
+    },
+    {
+      "name": "minimatch",
+      "version": "10.2.6",
+      "severity": "moderate",
+      "id": "GHSA-g3hv-75wg-m249",
+      "patched": ">=11.0.1",
+      "production": false
+    },
+    {
+      "name": "postcss-selector-parser",
+      "version": "6.0.10",
+      "severity": "moderate",
+      "id": "GHSA-rj75-hqrm-r3gf",
+      "patched": ">=6.1.5",
+      "production": false
+    },
+    {
+      "name": "qs",
+      "version": "6.16.0",
+      "severity": "moderate",
+      "id": "GHSA-6pq8-jhm2-2vcw",
+      "patched": ">=6.16.1",
+      "production": true
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.8",
+      "severity": "low",
+      "id": "GHSA-333x-w4r6-6crp",
+      "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.8",
+      "severity": "low",
+      "id": "GHSA-xhq7-xmqj-769h",
+      "patched": ">=3.1.9",
+      "production": true
+    },
+    {
+      "name": "katex",
+      "version": "0.16.47",
+      "severity": "low",
+      "id": "GHSA-238p-pmpm-9mq7",
+      "patched": ">=0.18.2",
+      "production": true
+    }
+  ]
+}

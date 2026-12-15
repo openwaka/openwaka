@@ -37,7 +37,7 @@ describe("PricingTierPicker", () => {
     assert.equal(tabStops.length, 1);
 
     assert.match(html, /40,000 credits \/ month/);
-    assert.match(html, /href="\/login\?next=%2Fbilling"/);
+    assert.match(html, /href="\/login\?next=%2Fbilling%3Ftier%3D40k"/);
     assert.match(html, /Start Team · \$50\/mo/);
   });
 
@@ -46,6 +46,7 @@ describe("PricingTierPicker", () => {
       <PricingTierPicker label="Choose monthly Team plan tier" options={OPTIONS} defaultTier="200k" />,
     );
 
+    assert.match(html, /href="\/login\?next=%2Fbilling%3Ftier%3D200k"/);
     assert.match(html, /200,000 credits \/ month/);
     assert.match(html, /Start Team · \$250\/mo/);
   });

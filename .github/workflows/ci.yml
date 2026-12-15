@@ -67,6 +67,7 @@ jobs:
       - if: needs.changes.outputs.docs_only != 'true'
         run: |
           pnpm install --frozen-lockfile
+          pnpm docs:dependencies --check
           pnpm audit --prod --audit-level high --registry=https://registry.npmjs.org
           pnpm lint
           pnpm typecheck

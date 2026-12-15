@@ -1,0 +1,48 @@
+# Builds the image and starts the Docker Compose stack as docker/README.md describes, then runs docker/smoke.mjs.
+# No secrets and no model key: the check stops before a chat turn.
+name: docker
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - docker/**
+      - pnpm-lock.yaml
+      - apps/web/agent/sandbox.ts
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Unit-test the entrypoint
+        run: node --test docker/entrypoint.test.mjs
+      - name: Build the image and start the stack
+        working-directory: docker
+        run: docker compose up -d --build
+      - name: Check the running stack
+        # The first start installs the sandbox's workspace packages before the app listens.
+        run: node docker/smoke.mjs --wait 2400 --account
+      - name: Show service state and logs
+        if: always()
+        working-directory: docker
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 300 init db storage sandbox
+          docker compose logs --no-color web | grep -v -e '├─' -e '└─' | tail -n 300

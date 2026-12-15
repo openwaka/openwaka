@@ -1,0 +1,17 @@
+# Keep the build context to tracked source. See Dockerfile.
+.git
+**/node_modules
+**/.next
+**/.next-e2e*
+**/.output
+**/.eve
+**/.vercel
+**/*.tsbuildinfo
+# Unlike .gitignore, a pattern here matches from the context root only: ** covers every directory.
+**/.env*
+!**/.env.example
+.data
+.e2e
+.walkthrough
+coverage
+apps/web/evals/private

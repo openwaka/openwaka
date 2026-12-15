@@ -58,11 +58,11 @@ export function MobileMenu({
         <div className="flex min-h-0 flex-col overflow-y-auto px-3 py-3">
           {sections.map((section, index) => (
             <div key={section.title ?? index} className={`flex flex-col ${index > 0 ? "mt-2 border-t border-[#E5E5E5] pt-2" : ""}`}>
-              {section.title ? <p className="px-3 pt-1.5 pb-1 text-xs font-semibold text-[#8A8A8A]">{section.title}</p> : null}
+              {section.title ? <p className="px-3 pt-1.5 pb-1 text-xs font-semibold text-[#68645b]">{section.title}</p> : null}
               {section.links.map((link) => item(link))}
               {section.groups?.map((group) => (
                 <React.Fragment key={group.title}>
-                  <p className="px-3 pt-3 pb-1 text-xs text-[#8A8A8A]">{group.title}</p>
+                  <p className="px-3 pt-3 pb-1 text-xs text-[#68645b]">{group.title}</p>
                   {group.links.map((link) => item(link))}
                 </React.Fragment>
               ))}

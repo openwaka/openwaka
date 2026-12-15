@@ -50,7 +50,7 @@ Keep each fact in one place and link to it elsewhere. Docs describe implemented 
 | Sign-in, teams, roles, invitations; credits and Stripe | [`docs/auth-and-teams.md`](docs/auth-and-teams.md), [`docs/billing.md`](docs/billing.md) |
 | Telemetry and product analytics | [`docs/observability.md`](docs/observability.md) |
 | Security overview: agent capabilities, approvals, untrusted content, sandbox, skills, credentials, data location | [`docs/security.md`](docs/security.md) |
-| Deploying, environment variables | [`docs/deploy/self-host-on-vercel.md`](docs/deploy/self-host-on-vercel.md), [`docs/deploy/env.md`](docs/deploy/env.md) |
+| Deploying on Vercel, running the Docker Compose stack, environment variables | [`docs/deploy/self-host-on-vercel.md`](docs/deploy/self-host-on-vercel.md), [`docker/README.md`](docker/README.md), [`docs/deploy/env.md`](docs/deploy/env.md) |
 | Tests (`pnpm test`, `pnpm e2e`), the WhatsApp and Eve check, which checks a change needs | [`docs/testing.md`](docs/testing.md) |
 | What Waka can do, as users see it: the product manual | [`knowledge/README.md`](knowledge/README.md) |
 | Product truth and visual design system for UI work | [`PRODUCT.md`](PRODUCT.md), [`DESIGN.md`](DESIGN.md) |

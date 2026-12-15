@@ -70,14 +70,14 @@ test("console: buttons, panels, dialogs and chat use the rounded scale", async (
 test("public pages: buttons, cards and the closing call to action are rounded", async (t) => {
   const page = await t.page(null);
   await page.goto("/");
-  const cta = page.locator("#start > div > div").first();
+  const cta = page.locator("#start .night-sky a").first();
   await cta.waitFor({ timeout: 60_000 });
-  await expectRadius(t, cta, "20px", "closing call to action uses radius-3xl");
-  await t.screenshot(page, "landing", { caption: "Landing page: 8px buttons, pill tags, 12px chat-app cards, and the black call to action as an inset 20px block." });
+  await expectRadius(t, cta, "10px", "the link on the illustrated closing scene is rounded");
+  await t.screenshot(page, "landing", { caption: "Landing page: Illustrated closing call to action with rounded buttons." });
 
   for (const [path, name, caption] of [
     ["/product", "product", "Product page: job card, samples and audience cards are 12px; the shared-rule card grid became separate cards."],
-    ["/playbooks", "playbooks", "Playbook library: cover frames are 12px; the underlined category tabs stay square."],
+    ["/playbooks", "playbooks", "Playbook library: cover frames are 16px; the underlined category tabs stay square."],
     ["/docs", "docs-site", "Product docs: Fumadocs follows the same tokens (sidebar items 8px, cards 12px)."],
   ]) {
     await page.goto(path);

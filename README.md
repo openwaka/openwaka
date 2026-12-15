@@ -11,7 +11,7 @@ If you find me useful, please [**give me a star ⭐**](https://github.com/openwa
 
 <a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="228" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="docs/media/deploy-vercel.svg" width="228" height="44" alt="Deploy on Vercel"></a>
 
-[Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run locally](#run-locally) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md)
+[Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run with Docker](#run-with-docker-compose) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md)
 
 [![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#license)
 [![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
@@ -164,7 +164,7 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 | --- | --- |
 | Give Waka a task right away | [**Start free on OpenWaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
 | Run the open source version for my team | [**Deploy on Vercel**](#deploy-on-vercel) for a production URL and control over your code, storage and settings. |
-| Run locally to preview the console and test changes | [**Follow the local setup guide**](#run-locally) to start OpenWaka at `localhost:3000`. |
+| Try the full stack on my own machine | [**Run with Docker Compose**](#run-with-docker-compose) to start the app, the database, storage and the sandbox with one command. |
 
 ### Deploy on Vercel
 
@@ -180,31 +180,29 @@ Vercel is the only supported production host for the open source version. You ca
 
 [Full deployment guide](docs/deploy/self-host-on-vercel.md) · [Environment variables](docs/deploy/env.md)
 
-### Run locally
+### Run with Docker Compose
 
-Use this setup to work on the code or preview the console at `localhost:3000`. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
+The easiest way to try OpenWaka on your own machine is [Docker Compose](docker/docker-compose.yaml). It starts the app, PostgreSQL, S3-compatible storage and the agent’s sandbox together, with nothing else to install.
 
-**1. Start PostgreSQL.** If you already have PostgreSQL 16 or later on `localhost:5432`, use that instance. Otherwise, start one with Docker.
-
-```bash
-docker run -d --name waka-postgres -p 5432:5432 \
-  -e POSTGRES_USER=waka -e POSTGRES_PASSWORD=waka -e POSTGRES_DB=waka postgres:16
-```
-
-**2. Install dependencies and start the app.**
+> Before you start, make sure your machine has:
+>
+> - [Docker](https://docs.docker.com/get-docker/) with a running daemon and [Docker Compose](https://docs.docker.com/compose/install/) 2.24 or later
+> - About 10 GB of free disk space
+> - A [Vercel AI Gateway API key](https://vercel.com/docs/ai-gateway) for AI replies
 
 ```bash
 git clone https://github.com/openwaka/openwaka.git
-cd openwaka
-pnpm install --frozen-lockfile
-pnpm dev:all                  # http://localhost:3000
+cd openwaka/docker
+cp .env.example .env          # set AI_GATEWAY_API_KEY
+docker compose up -d
+docker compose logs -f web    # wait for "start OpenWaka"
 ```
 
-On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `BETTER_AUTH_SECRET`. It creates the database if needed, applies migrations and starts the dev server. Workspace files default to `.data/blobs` unless you configure another directory or S3.
+The first start builds the image and the agent’s sandbox, which takes several minutes. Once the services are running, open [http://localhost:3000/login](http://localhost:3000/login) and sign up with a password. The first account becomes the team admin. The stack generates its own secrets, so no other configuration is required.
 
-**3. Open [the local console](http://localhost:3000/login)** and create an account with a password. You can explore the console without a model key. For AI replies, add `AI_GATEWAY_API_KEY=...` to the repository-root `.env` and restart `pnpm dev:all`.
+For settings, services and limits, see the [Docker Compose guide](docker/README.md). If you run into problems, ask in [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
 
-[Get an AI Gateway key](https://vercel.com/docs/ai-gateway) · [Manual setup](docs/deploy/self-host-on-vercel.md#run-locally) · [Development credentials](docs/deploy/env.md#development-and-production-instances) · [Test and build commands](CONTRIBUTING.md#development-commands)
+> This stack is for trial and evaluation. For production, [deploy on Vercel](#deploy-on-vercel). If you’d like to contribute to OpenWaka or work on the code, see [how to run it from source](CONTRIBUTING.md#set-up).
 
 ## Documentation
 
@@ -212,7 +210,7 @@ On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `B
 | --- | --- |
 | Get my team started | [Product docs](https://openwaka.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
 | Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Scheduled tasks](docs/scheduled-tasks.md) |
-| Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
+| Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docker/README.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
 | Review data access | [Security and approvals](docs/security.md) · [Privacy and telemetry](docs/privacy.md) · [Observability](docs/observability.md) |
 | Work on the code | [CONTRIBUTING.md](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Agent and sandbox](docs/agent.md) · [Testing](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
@@ -220,7 +218,7 @@ On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `B
 
 ### Why Vercel only? Can I run it with Docker or on a VPS?
 
-Docker works for [local development](#run-locally). Production depends on Vercel services. [Eve](https://www.npmjs.com/package/eve) runs each turn as a durable session on Vercel Workflow and uses Vercel Schedules for recurring work. Other hosts would need equivalents for both, plus [sandbox file mounts](apps/web/agent/sandbox.ts) and credentials for AI Gateway and S3. There are no current plans to support other production hosts. If you need one, open an issue or discussion.
+Docker works for [local development](CONTRIBUTING.md#set-up), and [Docker Compose](#run-with-docker-compose) runs the full stack on one machine for a trial. Production depends on Vercel services. [Eve](https://www.npmjs.com/package/eve) runs each turn as a durable session on Vercel Workflow and uses Vercel Schedules for recurring work. Other hosts would need equivalents for both, plus [sandbox file mounts](apps/web/agent/sandbox.ts) and credentials for AI Gateway and S3. There are no current plans to support other production hosts. If you need one, open an issue or discussion.
 
 <details>
 <summary><strong>Compare Vercel and local development</strong></summary>
@@ -242,7 +240,7 @@ If the first build reports missing `WAKA_S3_*` variables, the one-click setup ma
 
 ### Why can I open the console but get no reply?
 
-**Locally**, check `AI_GATEWAY_API_KEY` in the repository-root `.env` and restart `pnpm dev:all`. **On Vercel**, if you see “Waka’s AI needs a payment method before it can reply,” ask your admin to add a card in **AI Gateway** and check the team’s credits.
+**With Docker Compose**, check `AI_GATEWAY_API_KEY` in `docker/.env` and run `docker compose up -d` again. **From source**, check it in the repository-root `.env` and restart `pnpm dev:all`. **On Vercel**, if you see “Waka’s AI needs a payment method before it can reply,” ask your admin to add a card in **AI Gateway** and check the team’s credits.
 
 ## Community and contributing
 

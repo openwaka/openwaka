@@ -779,13 +779,13 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     kicker: "Support",
     title: "Help & Support",
     subtitle:
-      "Install Waka in Slack, Telegram, or WhatsApp, troubleshoot common issues, or reach our engineering support team directly—no account required.",
+      "Find setup instructions for Slack, Telegram and WhatsApp, troubleshoot a connection or contact support. You can get help without signing in.",
     tocTitle: "On this page",
     contactCard: {
-      title: "Direct support — no login required",
-      body: "Email us anytime with your workspace name, what happened, and any error ID shown in the message.",
+      title: "Email support",
+      body: "Include your workspace name, what happened and any error ID you saw.",
       emailLabel: SUPPORT_EMAIL,
-      sla: "Typical response time: within 1–2 business days (Mon–Fri).",
+      sla: "We usually reply within 1–2 business days, Monday through Friday.",
       ctaLabel: "Open Chat apps",
       ctaHref: "/bots",
     },
@@ -794,7 +794,7 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "install-slack",
         heading: "1. Connect Waka to Slack",
         paragraphs: [
-          "Each Slack workspace connects to one OpenWaka team. A team admin completes installation in under a minute:",
+          "Each Slack workspace can connect to one Waka team. A team admin can set up the connection in three steps.",
         ],
         steps: [
           {
@@ -802,30 +802,30 @@ const SUPPORT: Record<Locale, InfoDocument> = {
             body: "Open the Waka console and create or select your team.",
           },
           {
-            title: "Open Chat apps and click Add to Slack",
-            body: "Go to Chat apps (/bots) and choose Add to Slack. Approve the requested bot permissions in your Slack workspace.",
+            title: "Connect your workspace",
+            body: "In Chat apps (/bots), select Add to Slack. Review the permissions in Slack and approve the connection.",
           },
           {
             title: "Start chatting",
-            body: "Click Open chat on the Slack card to jump straight into your Waka DM, or invite @Waka to any channel and @mention it.",
+            body: "Select Open chat on the Slack card to send Waka a direct message. To ask in a channel, invite Waka to the channel and mention @Waka.",
           },
         ],
       },
       {
         id: "troubleshooting",
-        heading: "2. Slack Troubleshooting & FAQ",
+        heading: "2. Troubleshooting Slack",
         qa: [
           {
-            q: "Waka isn't replying when I mention @Waka in a channel.",
-            a: "Make sure @Waka has been invited to that channel (type /invite @Waka in the channel). Also confirm on openwaka.com/bots that your workspace is still shown as Connected.",
+            q: "Why isn’t Waka replying in my channel?",
+            a: "Enter /invite @Waka in the channel to invite Waka. Then check that your workspace is still connected at openwaka.com/bots.",
           },
           {
             q: "How does Waka match Slack members to my OpenWaka team?",
-            a: "Waka checks your Slack account's verified email against existing members of the connected team. If you are not yet on the team, your first DM or @mention automatically creates a regular team membership for your Slack identity. Slack guests, bots, deleted users and people from other workspaces cannot use Waka and never become team members.",
+            a: "Waka checks for a team member with the same verified Slack email. If there’s no match, a full workspace member can join the team by sending a DM or mentioning @Waka. Guests need a matching team account. Bots, deleted accounts and users from other workspaces can’t start a request.",
           },
           {
             q: "How do I disconnect Slack and remove stored tokens?",
-            a: "A team admin can click Disconnect on the Slack card in openwaka.com/bots—this immediately deletes OpenWaka's stored encrypted bot token and attempts to uninstall the app from Slack. You can also verify or remove Waka directly in your Slack workspace app settings. To purge remaining Slack-created member records or history, email developer@aisa.one (completed within 14 business days).",
+            a: "A team admin can select Disconnect on the Slack card at openwaka.com/bots. Waka immediately deletes the encrypted bot token and tries to uninstall the Slack app. You can check or remove the app in Slack’s workspace settings. To delete remaining Slack membership records or history, email developer@aisa.one. We complete these requests within 14 business days.",
           },
           {
             q: "My workspace says it is already connected to another team.",
@@ -835,10 +835,10 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       },
       {
         id: "other-channels",
-        heading: "3. Telegram & WhatsApp Help",
+        heading: "3. Connecting Telegram and WhatsApp",
         bullets: [
-          "Telegram: Open Chat apps (/bots), click Link Telegram, and tap Start in Telegram within 10 minutes. Once linked, click Open chat anytime or Unlink to disconnect.",
-          "WhatsApp: Open Chat apps (/bots), click Link WhatsApp, and send the one-time code to the business number. Unlinking immediately clears stored WhatsApp thread history. AI chat on WhatsApp is available for EU, EEA, Brazil, and Türkiye numbers under Meta's AI provider rules, and scheduled results arrive within WhatsApp's 24-hour window.",
+          "To connect Telegram, select Link Telegram in Chat apps (/bots), then tap Start in Telegram within 10 minutes. Use Open chat to start a conversation or Unlink to disconnect.",
+          "To connect WhatsApp, select Link WhatsApp in Chat apps (/bots) and send the one-time code to the business number. Unlinking deletes the WhatsApp history stored by Waka. Under Meta’s rules, AI chat is available for numbers from Brazil, Türkiye, the EU and the EEA. Scheduled results can only arrive within 24 hours of your last message.",
         ],
       },
       {
@@ -860,13 +860,13 @@ const SUPPORT: Record<Locale, InfoDocument> = {
   zh: {
     kicker: "帮助与支持",
     title: "帮助与支持",
-    subtitle: "无需登录即可查看 Slack、Telegram、WhatsApp 的接入步骤、常见问题排查，或直接联系我们的工程支持团队。",
+    subtitle: "查看 Slack、Telegram 和 WhatsApp 的接入步骤，排查连接问题，或直接联系我们。查阅帮助和联系支持都无需登录。",
     tocTitle: "本页目录",
     contactCard: {
-      title: "直接联系支持（无需注册账号）",
-      body: "遇到问题随时发邮件，附上你的工作区名称、现象描述以及消息里的错误编号即可。",
+      title: "邮件联系我们",
+      body: "请在邮件里写明工作区名称和遇到的问题。如果看到错误编号，也请一并附上。",
       emailLabel: SUPPORT_EMAIL,
-      sla: "常规响应时间：1–2 个工作日内（周一至周五）。",
+      sla: "我们通常会在 1 至 2 个工作日内回复，工作日为周一至周五。",
       ctaLabel: "打开聊天应用",
       ctaHref: "/bots",
     },
@@ -874,19 +874,19 @@ const SUPPORT: Record<Locale, InfoDocument> = {
       {
         id: "install-slack",
         heading: "1. 将 Waka 接入 Slack",
-        paragraphs: ["每个 Slack 工作区对应一个 OpenWaka 团队，团队管理员不到一分钟即可完成安装："],
+        paragraphs: ["每个 Slack 工作区一次只能连接一个 Waka 团队。团队管理员可以按以下三步完成接入。"],
         steps: [
           {
             title: "登录 openwaka.com",
             body: "进入 Waka 控制台，创建或选择你的团队。",
           },
           {
-            title: "打开「聊天应用」并点击 Add to Slack",
-            body: "前往「聊天应用」（/bots）点击 Add to Slack，在 Slack 授权页确认机器人权限。",
+            title: "连接 Slack 工作区",
+            body: "在「聊天应用」里点击「添加到 Slack」，然后在 Slack 中核对并批准 Waka 申请的权限。",
           },
           {
             title: "开始对话",
-            body: "点击 Slack 卡片上的 Open chat 直达与 Waka 的私聊，或在任意频道邀请 @Waka 后通过 @ 提及提问。",
+            body: "点击 Slack 卡片上的「打开聊天」，就能私信 Waka。想在频道里使用，先邀请 Waka 加入频道，再发消息时 @Waka。",
           },
         ],
       },
@@ -896,15 +896,15 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         qa: [
           {
             q: "在频道里 @Waka 没有回复怎么办？",
-            a: "请先确认已把 @Waka 邀请进该频道（在频道内发送 /invite @Waka），并检查 openwaka.com/bots 上工作区是否仍处于已连接状态。",
+            a: "在频道里输入 /invite @Waka，邀请 Waka 加入。然后打开 openwaka.com/bots，确认工作区的状态是「已接入」。",
           },
           {
-            q: "Waka 如何将 Slack 成员匹配到 OpenWaka 团队？",
-            a: "Waka 会用 Slack 账号的已验证邮箱匹配当前团队成员；首次私聊或 @ 提及未匹配的成员时，会自动为其创建普通团队成员身份。Slack 访客、机器人、已删账号及其他工作区的用户不能使用 Waka，也不会成为团队成员。",
+            q: "在 Slack 里使用 Waka，需要先加入团队吗？",
+            a: "如果你在 Slack 验证过的邮箱与团队成员的邮箱一致，Waka 会使用已有账号。否则，工作区正式成员首次私信 Waka 或在频道里 @Waka 时，会自动加入团队。访客只有在邮箱匹配时才能使用。机器人、已删除的账号和其他工作区的用户无法发起请求。",
           },
           {
-            q: "如何断开 Slack 并删除已保存的 token？",
-            a: "管理员可在 openwaka.com/bots 的 Slack 卡片点击 Disconnect，系统会立即删除 OpenWaka 保存的加密 bot token 并尝试从 Slack 卸载应用；你也可以直接在 Slack 工作区应用设置中确认或完成卸载。如需同步清除 Slack 自动创建的成员记录或历史数据，请发邮件至 developer@aisa.one（14 个工作日内完成）。",
+            q: "如何断开 Slack 连接并删除已保存的令牌？",
+            a: "团队管理员可以打开 openwaka.com/bots，在 Slack 卡片上点击「解除接入」。Waka 会立即删除已加密保存的机器人令牌，并尝试从 Slack 卸载应用。你也可以在 Slack 工作区的应用设置里检查或手动卸载。如需删除通过 Slack 创建的成员记录或历史数据，请发邮件至 developer@aisa.one。我们会在 14 个工作日内处理完毕。",
           },
           {
             q: "提示工作区已连接到其他团队怎么办？",
@@ -916,15 +916,15 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Telegram 与 WhatsApp 使用帮助",
         bullets: [
-          "Telegram：在「聊天应用」（/bots）点击绑定并在 10 分钟内于 Telegram 点 Start 完成关联；绑定后可直接点 Open chat，或随时 Unlink 解绑。",
-          "WhatsApp：在「聊天应用」（/bots）生成一次性绑定码发给企业号即可完成关联；解绑会立即清空 WhatsApp 线程历史。依据 Meta 规则，WhatsApp AI 对话面向欧盟、欧洲经济区、巴西和土耳其号码开放，定时任务结果受 WhatsApp 24 小时窗口限制。",
+          "要关联 Telegram，请在「聊天应用」里点击「关联 Telegram」，并在 10 分钟内打开 Telegram，点 Start。关联后可点击「打开聊天」开始对话，也可以随时「取消关联」。",
+          "要关联 WhatsApp，请在「聊天应用」里点击「关联 WhatsApp」，向企业号码发送一次性关联码。取消关联会立即删除 Waka 保存的 WhatsApp 聊天记录。根据 Meta 的规定，AI 对话支持巴西、土耳其、欧盟及欧洲经济区的号码。定时任务结果只能在你上次发消息后的 24 小时内送达。",
         ],
       },
       {
         id: "data-and-security",
         heading: "4. 安全报告与数据删除",
         paragraphs: [
-          "如需报告安全漏洞或申请删除团队数据，请使用已验证的管理员邮箱发送至 developer@aisa.one（附团队名称）。安全问题会优先响应，数据删除请求在 30 天内完成。",
+          "如需报告安全问题或申请删除团队数据，请用已验证的管理员邮箱发邮件至 developer@aisa.one，并注明团队名称。我们会优先处理安全问题，在 30 天内完成数据删除请求。",
           "你也可以通过 https://aisa.one/contact 联系 AIsa 团队。",
         ],
       },
@@ -940,33 +940,33 @@ const SUPPORT: Record<Locale, InfoDocument> = {
     kicker: "Suporte",
     title: "Ajuda e Suporte",
     subtitle:
-      "Configure a Waka no Slack, Telegram ou WhatsApp, resolva dúvidas comuns ou fale direto com nossa equipe de suporte — sem precisar criar uma conta.",
+      "Veja como conectar o Slack, o Telegram ou o WhatsApp, resolva problemas de conexão ou fale com o suporte. Para pedir ajuda, você não precisa entrar na conta.",
     tocTitle: "Nesta página",
     contactCard: {
-      title: "Suporte direto — sem login obrigatório",
-      body: "Envie um e-mail a qualquer momento com o nome do workspace, o que aconteceu e eventual código de erro exibido na mensagem.",
+      title: "Fale com o suporte por e-mail",
+      body: "Informe o nome do workspace, descreva o problema e inclua o código de erro, se houver.",
       emailLabel: SUPPORT_EMAIL,
-      sla: "Prazo médio de resposta: em 1–2 dias úteis (seg–sex).",
-      ctaLabel: "Abrir Apps de mensagem",
+      sla: "Costumamos responder em um ou dois dias úteis, de segunda a sexta.",
+      ctaLabel: "Abrir Apps de mensagens",
       ctaHref: "/bots",
     },
     sections: [
       {
         id: "install-slack",
         heading: "1. Conectar a Waka ao Slack",
-        paragraphs: ["Cada workspace do Slack conecta-se a uma equipe na OpenWaka. Um administrador conclui a instalação em menos de um minuto:"],
+        paragraphs: ["Cada workspace do Slack pode ser conectado a uma equipe da Waka por vez. Um administrador da equipe pode fazer a conexão em três passos."],
         steps: [
           {
             title: "Entre em openwaka.com",
             body: "Abra o console da Waka e crie ou selecione sua equipe.",
           },
           {
-            title: "Abra Apps de mensagem e clique em Add to Slack",
-            body: "Vá para Apps de mensagem (/bots), clique em Add to Slack e aprove as permissões do bot no workspace.",
+            title: "Conecte o workspace",
+            body: "Em Apps de mensagens, clique em Adicionar ao Slack. Confira e aprove as permissões solicitadas no Slack.",
           },
           {
             title: "Comece a conversar",
-            body: "Clique em Open chat no cartão do Slack para abrir a DM com a Waka, ou convide @Waka para qualquer canal e mencione-a.",
+            body: "No cartão do Slack, clique em Abrir conversa para mandar uma mensagem direta à Waka. Para usar um canal, convide a Waka e marque @Waka na mensagem.",
           },
         ],
       },
@@ -975,16 +975,16 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         heading: "2. Solução de problemas no Slack",
         qa: [
           {
-            q: "A Waka não responde quando menciono @Waka em um canal.",
-            a: "Confirme se @Waka foi convidada para o canal (digite /invite @Waka) e verifique em openwaka.com/bots se o workspace continua marcado como conectado.",
+            q: "Por que a Waka não responde quando marco @Waka em um canal?",
+            a: "Digite /invite @Waka para convidar a Waka para o canal. Depois, confira em openwaka.com/bots se o workspace continua conectado.",
           },
           {
-            q: "Como a Waka associa membros do Slack à minha equipe?",
-            a: "A Waka compara o e-mail verificado do Slack com os membros da equipe conectada. Na primeira DM ou menção, cria automaticamente um membro regular para aquela identidade do Slack. Convidados do Slack, bots, usuários excluídos e pessoas de outros workspaces não podem usar a Waka e nunca viram membros da equipe.",
+            q: "Preciso entrar na equipe antes de usar a Waka no Slack?",
+            a: "Se o e-mail verificado no Slack corresponder ao de uma conta da equipe, a Waka usa essa conta. Caso contrário, membros plenos do workspace entram na equipe ao enviar a primeira mensagem direta ou marcar @Waka. Convidados precisam ter um e-mail correspondente. Bots, contas excluídas e pessoas de outros workspaces não podem iniciar pedidos.",
           },
           {
             q: "Como desconectar o Slack e remover os tokens salvos?",
-            a: "Um administrador pode clicar em Disconnect no cartão do Slack em openwaka.com/bots — isso exclui imediatamente o bot token criptografado armazenado pela OpenWaka e tenta desinstalar o app no Slack. Você também pode confirmar ou remover o app diretamente nas configurações do workspace do Slack. Para apagar membros criados via Slack ou histórico restante, escreva para developer@aisa.one (até 14 dias úteis).",
+            a: "Um administrador pode clicar em Desconectar no cartão do Slack em openwaka.com/bots. A Waka exclui imediatamente o token criptografado do bot e tenta desinstalar o app. Confira a remoção ou desinstale o app nas configurações do Slack. Para excluir registros de membros criados pelo Slack ou o histórico restante, escreva para developer@aisa.one. Concluímos a exclusão em até 14 dias úteis.",
           },
           {
             q: "Aparece que o workspace já está conectado a outra equipe.",
@@ -996,8 +996,8 @@ const SUPPORT: Record<Locale, InfoDocument> = {
         id: "other-channels",
         heading: "3. Ajuda para Telegram e WhatsApp",
         bullets: [
-          "Telegram: abra Apps de mensagem (/bots), clique em vincular e toque em Start no Telegram em até 10 minutos. Depois, use Open chat ou desvincule quando quiser.",
-          "WhatsApp: abra Apps de mensagem (/bots), gere o código único e envie para o número comercial. Desvincular apaga imediatamente o histórico do WhatsApp. Seguindo as regras da Meta, o chat de IA no WhatsApp funciona para números da UE, EEE, Brasil e Turquia, e tarefas agendadas respeitam a janela de 24 horas do WhatsApp.",
+          "Para conectar o Telegram, abra Apps de mensagens, clique em Vincular Telegram e toque em Start no Telegram em até 10 minutos. Depois, use Abrir conversa para falar com a Waka ou Desvincular para desconectar sua conta.",
+          "Para conectar o WhatsApp, clique em Vincular WhatsApp em Apps de mensagens e envie o código de uso único ao número comercial. Desvincular a conta apaga o histórico do WhatsApp salvo na Waka. Pelas regras da Meta, o chat com IA aceita números do Brasil, da Turquia, da UE e do EEE. Relatórios agendados só podem chegar até 24 horas após sua última mensagem.",
         ],
       },
       {

@@ -45,7 +45,7 @@ On Vercel, each chat session runs its commands in its own [Vercel Sandbox](https
 | `/member` | The current member's private files | Read and write, only in that member's turns |
 | `/linked-member` | Another member's files | Read-only, only when the session carries a `linkedUserId`; no channel sets one today |
 
-Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development uses Docker with session-local files and no mounts.
+Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
 
 ## Who can install skills
 

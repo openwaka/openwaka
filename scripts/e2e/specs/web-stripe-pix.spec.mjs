@@ -346,3 +346,33 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await web.stop();
   }
 }, { billing: true, stripe: true, oneTimeTopUps: true, timeout: 240_000 });
+
+test("billing: the pricing selection follows a free team into its own catalog without starting checkout", async (t) => {
+  const admin = await t.user("Pricing visitor");
+  await t.team(admin, "Pricing example");
+  const page = await t.page(admin, { headers: { "x-vercel-ip-country": "BR" } });
+  const purchases = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes("/subscription/")) purchases.push(request.url());
+  });
+  await page.goto("/pricing");
+  const team = page.locator(".team-plan");
+  await team.locator("button[aria-expanded]").click();
+  await team.getByRole("radio", { name: /80,000 credits/ }).click();
+  const action = team.getByRole("link");
+  await t.waitFor(async () => (await action.getAttribute("href")) === "/billing?tier=80k", { message: "signed-in tier link" });
+  await action.click();
+  await page.waitForURL("**/billing?tier=80k");
+  const size = page.getByRole("radiogroup", { name: "Team plan size" });
+  await size.getByRole("radio", { name: /80,000 credits/, checked: true }).waitFor();
+  await page.getByRole("button", { name: "Upgrade to Team · R$799/mo" }).waitFor();
+  t.assert.equal(await page.getByRole("dialog").count(), 0);
+  await t.screenshot(page, "pricing-to-billing", { caption: "The chosen credit allowance is selected in Billing at the local price. The admin can still change it." });
+  await size.getByRole("radio", { name: /20,000 credits/ }).click();
+  await page.getByRole("button", { name: "Upgrade to Team · R$199/mo" }).waitFor();
+  // The fake BRL catalog tops out at 80k. An unavailable tier falls back to the ordinary first choice.
+  await page.goto("/billing?tier=400k");
+  await size.getByRole("radio", { name: /10,000 credits/, checked: true }).waitFor();
+  t.assert.deepEqual(purchases, []);
+  t.assert.deepEqual(page.errors, []);
+}, { billing: true, stripe: true, timeout: 120_000 });

@@ -45,9 +45,9 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
+  // library, pricing, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
   // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 3 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + publishedDocs));
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 3 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + publishedDocs));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
@@ -73,14 +73,21 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const response = await page.goto("/product");
   t.assert.equal(response.status(), 200);
   t.assert.equal(response.request().redirectedFrom(), null, "no redirect by language");
-  await page.getByRole("heading", { level: 1, name: "Meet Waka, the AI coworker your whole team shares." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "One AI coworker for the whole team." }).waitFor({ timeout: 60_000 });
   const bar = page.getByRole("complementary", { name: "这个页面有简体中文版。" });
   const action = bar.getByRole("link", { name: "切换到简体中文" });
   await action.waitFor({ timeout: 30_000 });
   t.assert.equal(await action.getAttribute("href"), "/zh/product");
   t.assert.equal(await bar.getAttribute("lang"), "zh-Hans");
   t.assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), "fixed", "the bar overlays the page instead of pushing it down");
-  await t.screenshot(page, "language-bar-zh", { caption: "中文浏览器打开 /product：内容仍是英文、不跳转，顶部提示条用中文提供 /zh/product。" });
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const header = await page.getByRole("banner").boundingBox();
+    const prompt = await bar.boundingBox();
+    t.assert.ok(prompt.y >= header.y + header.height, "the prompt leaves the navigation usable");
+    t.assert.ok(prompt.x >= 0 && prompt.x + prompt.width <= width, "the prompt fits the viewport");
+  }
+  await t.screenshot(page, "language-bar-zh", { caption: "The Chinese suggestion leaves the product navigation available." });
   await bar.getByRole("button", { name: "关闭" }).click();
   await bar.waitFor({ state: "hidden" });
   await page.reload();
@@ -92,7 +99,7 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   const follower = await t.page(null, { locale: "zh" });
   await follower.goto("/");
   await follower.getByRole("link", { name: "切换到简体中文" }).click({ timeout: 30_000 });
-  await follower.getByRole("heading", { level: 1, name: /不是工具，\s*是同事。/ }).waitFor({ timeout: 60_000 });
+  await follower.getByRole("heading", { level: 1, name: /介绍一下，\s*新同事 Waka。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(follower.url()).pathname, "/zh");
   t.assert.equal(await follower.evaluate(() => localStorage.getItem("waka_locale_preference")), "zh");
   await t.screenshot(follower, "language-bar-followed", { caption: "点「切换到简体中文」后打开 /zh，提示条不再出现。" });

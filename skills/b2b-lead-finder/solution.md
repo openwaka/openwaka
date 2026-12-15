@@ -9,9 +9,9 @@ audiences: [small-business, agencies]
 ## en
 
 - title: B2B & Local Lead Finder
-- tagline: Name a city and an industry, or a list of companies. Waka finds wholesalers and local businesses, or the founder and marketing lead with a checked work email.
-- blurb: Find buyers by city, or the right person at any company.
-- deliverable: A list of businesses and people you can contact today
+- tagline: Find wholesalers and local businesses by city and industry, or look up company founders and marketing leads. See which work emails Waka could verify.
+- blurb: Find local prospects or contacts at a specific company.
+- deliverable: A prospect list with contact details and verification status
 - cover: /solutions/b2b-lead-finder/cover.png
 - coverAlt: Sculptural illustration of two office buildings beside a stack of lead cards topped in blue and a compass
 
@@ -73,9 +73,9 @@ A second real run looked for the founder and the head of marketing at five mid-s
 ## zh
 
 - title: 外贸与本地商家获客
-- tagline: 说出城市和行业，或者给一份公司名单。Waka 帮你找出批发商和本地商家，或每家公司的创始人和市场负责人，并标清每个邮箱有没有核实过。
-- blurb: 按城市找客户，或找到公司里的关键人
-- deliverable: 一份今天就能联系的客户名单
+- tagline: 按城市和行业查找批发商或本地商家。已有目标公司名单？Waka 也能帮你找创始人和市场负责人，并逐一标注工作邮箱的核实情况。
+- blurb: 按地区找客户，按公司找负责人
+- deliverable: 潜在客户名单和联系方式
 - cover: /solutions/b2b-lead-finder/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：两栋商办建筑旁摆放着一叠顶部为蓝色的客户名片和一枚指南针
 
@@ -137,9 +137,9 @@ A second real run looked for the founder and the head of marketing at five mid-s
 ## pt-BR
 
 - title: Prospecção B2B e negócios locais
-- tagline: Diga a cidade e o setor, ou passe uma lista de empresas. A Waka encontra atacadistas e negócios locais, ou o fundador e o líder de marketing com e-mail conferido.
-- blurb: Ache clientes por cidade ou a pessoa certa em cada empresa.
-- deliverable: Uma lista de empresas e pessoas para contatar hoje
+- tagline: Busque empresas por cidade e setor ou encontre os fundadores e responsáveis pelo marketing das empresas da sua lista. Veja quais e-mails foram verificados.
+- blurb: Encontre empresas e contatos por região.
+- deliverable: Lista de possíveis clientes com contatos e status de verificação
 - cover: /solutions/b2b-lead-finder/cover.png
 - coverAlt: Ilustração escultural de dois prédios comerciais ao lado de uma pilha de cartões de leads com topo azul e uma bússola
 

@@ -31,7 +31,8 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   t.assert.equal(await product.getAttribute("aria-expanded"), "false");
   // The menus are in the HTML before they open, so crawlers follow their links.
   t.assert.equal(await page.locator('header a[href="/product#ask"]').count(), 1);
-  await t.screenshot(page, "header-en", { caption: "The English header shows Product and Solutions menus alongside direct section links." });
+  await page.evaluate(() => document.fonts.ready);
+  await t.screenshot(page, "header-en", { fullPage: false, caption: "The illustrated homepage, launch film entry point and navigation." });
 
   // Hover opens Product: the "Meet Waka" card, the product page's four sections and security.
   await product.hover();
@@ -42,7 +43,7 @@ test("web: the header's Product and Solutions menus open on hover, click and key
     await productMenu.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/product", "/product#ask", "/product#tools", "/product#memory", "/product#scheduled", "/security", "/docs", "/support"],
   );
-  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（怎么派活、能用的工具、记忆和技能、定时交活）和安全", locator: productMenu });
+  await t.screenshot(page, "menu-product", { caption: "顶栏 Product 菜单（悬停打开）：左边「Meet Waka」大卡片，右边产品页四个小节（如何交代任务、能用的工具、记忆和技能、定时任务）和安全", locator: productMenu });
   // A click right after the hover keeps it open instead of toggling it shut.
   await product.click();
   t.assert.equal(await product.getAttribute("aria-expanded"), "true", "a click after a hover keeps the menu open");
@@ -70,16 +71,17 @@ test("web: the header's Product and Solutions menus open on hover, click and key
 
   // A section link opens the product page at that section; the "Meet Waka" card marks the page as current.
   await product.click();
-  await productMenu.getByRole("link", { name: /^How you ask/ }).click();
+  await productMenu.getByRole("link", { name: /^Asking Waka/ }).click();
   await page.waitForURL("**/product#ask");
-  await page.getByRole("heading", { level: 1, name: "Meet Waka, the AI coworker your whole team shares." }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), "Waka · The AI coworker your whole team shares");
+  await page.getByRole("heading", { level: 1, name: "One AI coworker for the whole team." }).waitFor({ timeout: 60_000 });
+  // On client navigation Next can stream the metadata after the page heading.
+  await t.waitFor(async () => (await page.title()) === "How Waka works with your team", { message: "product page title" });
   await t.waitFor(() => inView(page.locator("#ask")), { message: "the menu link lands on the #ask section" });
   t.assert.equal(await page.locator('header a[href="/product"]').getAttribute("aria-current"), "page");
   t.assert.equal(await header.getByRole("button", { name: "Product" }).getAttribute("aria-expanded"), "false", "the menu closes on navigation");
   // From the product page, another section link scrolls to that section.
   await header.getByRole("button", { name: "Product" }).click();
-  await page.locator("#nav-product").getByRole("link", { name: /^Scheduled work/ }).click();
+  await page.locator("#nav-product").getByRole("link", { name: /^Scheduled tasks/ }).click();
   await page.waitForURL("**/product#scheduled");
   await t.waitFor(() => inView(page.locator("#scheduled")), { message: "the menu link scrolls to the #scheduled section" });
   // Outside a click closes an open menu.
@@ -91,9 +93,9 @@ test("web: the header's Product and Solutions menus open on hover, click and key
 
 test("web: the product page shows Waka as a team coworker in every language, with FAQ data and no WhatsApp", async (t) => {
   const pages = [
-    ["en", "/product", "Meet Waka, the AI coworker your whole team shares.", "Waka · The AI coworker your whole team shares", /AI employee/, "en"],
-    ["zh", "/zh/product", "认识 Waka：全团队共用的一位 AI 同事。", "Waka · 全团队共用的 AI 同事", /AI 员工/, "zh-Hans"],
-    ["pt-BR", "/pt-br/product", "Conheça a Waka, a colega de IA que toda a equipe compartilha.", "Waka · A colega de IA que toda a equipe compartilha", /funcionária de IA/, "pt-BR"],
+    ["en", "/product", "One AI coworker for the whole team.", "How Waka works with your team", /AI employee/, "en"],
+    ["zh", "/zh/product", "Waka，团队里的 AI 同事。", "Waka 产品介绍 · 团队的 AI 同事", /AI 员工/, "zh-Hans"],
+    ["pt-BR", "/pt-br/product", "Uma colega de IA para a equipe toda.", "Como a Waka trabalha com sua equipe", /funcionária de IA/, "pt-BR"],
   ];
   for (const [locale, path, h1, title, employee, lang] of pages) {
     const page = await t.page(null, { locale, viewport: { width: 1440, height: 900 } });
@@ -101,8 +103,8 @@ test("web: the product page shows Waka as a team coworker in every language, wit
     await page.getByRole("heading", { level: 1, name: h1 }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.title(), title, `${path} title`);
     t.assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
-    // The hero's job card, then one section per question, then the FAQ.
-    await page.getByRole("figure").first().locator("dl").waitFor();
+    // The team profile, then one section per question, then the FAQ.
+    await page.locator("#team figure dl").waitFor();
     t.assert.equal(await page.locator("main dl dt").count(), 4, `${path} job card rows`);
     for (const id of [...SECTIONS, "faq"]) t.assert.equal(await page.locator(`main section#${id}`).count(), 1, `${path} #${id}`);
     t.assert.deepEqual(
@@ -120,7 +122,7 @@ test("web: the product page shows Waka as a team coworker in every language, wit
     const text = await page.evaluate(() => document.body.innerText);
     t.assert.doesNotMatch(text, /WhatsApp/, `${path} names WhatsApp`);
     t.assert.match(await page.locator("main dl").innerText(), /Slack[\s\S]*Telegram/, `${path} job card names the chat apps`);
-    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、怎么派活、能用的工具、记忆和技能、定时交活、先问你、团队共用和个人私有、交给解决方案、常见问题` });
+    await t.screenshot(page, `product-${locale}`, { caption: `产品页 · ${locale} · 桌面整页：岗位卡、如何交代任务、能用的工具、记忆和技能、定时任务、先问你、团队共用和个人私有、交给解决方案、常见问题` });
 
     // Phone: the job card sits under the title, and the page never scrolls sideways.
     await page.setViewportSize({ width: 390, height: 844 });
@@ -152,8 +154,8 @@ test("web: the old task pages under /product redirect permanently to Solutions i
 test("web: an audience page links its tasks to the playbooks, and the e-commerce page does not link to itself", async (t) => {
   const page = await t.page(null, { locale: "en" });
   await page.goto("/solutions/ecommerce");
-  await page.getByRole("heading", { level: 1, name: "Run the store, not the spreadsheets." }).waitFor({ timeout: 60_000 });
-  const jobs = page.locator("#jobs");
+  await page.getByRole("heading", { level: 1, name: "Know what to restock before you run out." }).waitFor({ timeout: 60_000 });
+  const jobs = page.locator("#jobs > div > ul");
   t.assert.equal(await jobs.getByRole("listitem").count(), 4);
   // Reports moved to this very page, so its card is plain text.
   const reports = jobs.getByRole("listitem").first();
@@ -163,7 +165,7 @@ test("web: an audience page links its tasks to the playbooks, and the e-commerce
     await jobs.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/solutions/ad-library-spy", "/solutions/influencer-outreach", "/solutions/b2b-lead-finder"],
   );
-  // The hero's Slack sample: the spreadsheet opens in place, with the rows the reply talks about.
+  // The jobs section Slack sample: the spreadsheet opens in place, with the rows the reply talks about.
   const hero = page.getByRole("figure");
   t.assert.equal(await hero.getByRole("table").isVisible(), false, "the sheet starts closed");
   await hero.getByText("top-products-week-47.xlsx").click();
@@ -177,7 +179,7 @@ test("web: an audience page links its tasks to the playbooks, and the e-commerce
 test("web: a solution page in Portuguese links its tasks to the playbooks and fits a phone", async (t) => {
   const page = await t.page(null, { locale: "pt-BR" });
   await page.goto("/pt-br/solutions/small-business");
-  await page.getByRole("heading", { level: 1, name: "Ajuda de equipe grande para empresa pequena." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "Quem visitar amanhã?" }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.evaluate(() => document.documentElement.lang), "pt-BR");
   t.assert.match(await page.getByRole("figure").innerText(), /coworkings-belo-horizonte\.xlsx/);
   t.assert.deepEqual(
@@ -202,7 +204,7 @@ test("web: a solution page in Portuguese links its tasks to the playbooks and fi
   await t.screenshot(page, "drawer-pt", { caption: "手机抽屉菜单 · 巴西葡语：Produto 下是「Conheça a Waka」和产品页各小节，Soluções 下是角色页和实战方案，当前页高亮", locator: drawer });
   await drawer.getByRole("link", { name: "Como pedir" }).click();
   await page.waitForURL("**/pt-br/product#ask");
-  await page.getByRole("heading", { level: 1, name: "Conheça a Waka, a colega de IA que toda a equipe compartilha." }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: "Uma colega de IA para a equipe toda." }).waitFor({ timeout: 60_000 });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -251,7 +253,7 @@ test("web: the Security page opens from the Product menu and the footer in each 
   );
   t.assert.equal(await page.getByRole("navigation", { name: "Related pages" }).getByRole("link", { name: /Privacy Policy/ }).getAttribute("href"), "/privacy");
   await t.screenshot(page, "security-en", { caption: "安全页 · 英文：私人与团队空间、连接的账号、审批、谁能用、你的数据" });
-  for (const [path, title, link] of [["/zh/security", "安全与信任", "安全"], ["/pt-br/security", "Segurança e confiança", "Segurança e confiança"]]) {
+  for (const [path, title, link] of [["/zh/security", "安全与信任", "安全与信任"], ["/pt-br/security", "Segurança e confiança", "Segurança e confiança"]]) {
     await page.goto(path);
     await page.getByRole("heading", { level: 1, name: title }).waitFor();
     t.assert.equal(await page.getByRole("contentinfo").getByRole("link", { name: link, exact: true }).getAttribute("href"), path, `${path} footer link`);
@@ -261,5 +263,106 @@ test("web: the Security page opens from the Product menu and the footer in each 
   await page.getByRole("heading", { level: 1, name: "安全与信任" }).waitFor();
   t.assert.ok(await noHorizontalScroll(page), "no horizontal scroll at 375px");
   await t.screenshot(page, "security-zh-mobile", { caption: "安全页 · 中文 · 手机 375px" });
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: Team prices, credits and entry labels change together on desktop and mobile", async (t) => {
+  const page = await t.page(null);
+  await page.goto("/pricing");
+  const team = page.locator(".team-plan");
+  const trigger = team.locator("button[aria-expanded]");
+  await trigger.waitFor({ timeout: 60_000 });
+  t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  t.assert.match(await trigger.innerText(), /40,000/);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await trigger.evaluate(el => el.scrollIntoView({ block: "end" }));
+  await trigger.press("ArrowDown");
+  const group = team.getByRole("radiogroup");
+  await group.waitFor();
+  const bounds = await group.boundingBox();
+  t.assert.ok(bounds.y + bounds.height <= 720, "all tiers fit even when the trigger starts at the viewport edge");
+  await t.screenshot(page, "tiers-expanded", { fullPage: false, caption: "All five tiers remain visible on a 720px-tall screen." });
+  await page.keyboard.press("End");
+  t.assert.match(await team.getByRole("link").innerText(), /\$500/);
+  await page.keyboard.press("Escape");
+  await group.waitFor({ state: "hidden" });
+  t.assert.ok(await trigger.evaluate(el => document.activeElement === el));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 960 });
+    await trigger.click();
+    await group.waitFor();
+    await t.screenshot(page, `pricing-${width}`, { caption: "Monthly Team allowance menu showing Waka's five tiers.", locator: team });
+    await team.getByRole("heading").click();
+    await group.waitFor({ state: "hidden" });
+    for (const [i, price] of [25, 50, 100, 250, 500].entries()) {
+      await trigger.click();
+      await group.getByRole("radio").nth(i).click();
+      t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      t.assert.ok((await trigger.innerText()).includes((price * 800).toLocaleString("en-US")));
+      t.assert.ok((await team.locator(".plan-price").innerText()).includes(`$${price}`));
+      t.assert.ok((await team.getByRole("link").innerText()).includes(`$${price}/mo`));
+      const tier = ["20k", "40k", "80k", "200k", "400k"][i];
+      t.assert.equal(await team.getByRole("link").getAttribute("href"), `/login?next=%2Fbilling%3Ftier%3D${tier}`);
+    }
+  }
+  // The public price list is in US dollars even when Billing offers a local quote in reais.
+  await page.goto("/pt-br/pricing");
+  await trigger.waitFor({ timeout: 60_000 });
+  t.assert.match(await team.locator(".plan-price").innerText(), /US\$\s*50/);
+  t.assert.match(await trigger.innerText(), /40\.000 créditos/);
+  await trigger.click();
+  await group.getByRole("radio").last().click();
+  t.assert.match(await team.getByRole("link").innerText(), /US\$\s*500\/mês/);
+  t.assert.match(await page.locator("#top-ups table").innerText(), /US\$\s*25/);
+  await t.screenshot(page, "pricing-pt", { caption: "Brazilian Portuguese prices distinguish the USD list from a local quote.", locator: team });
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: connector search and category filters compose, and sign-in preserves the request", async (t) => {
+  const page = await t.page(null, { viewport: { width: 390, height: 844 } });
+  await page.goto("/integrations");
+  const directory = page.locator("#directory");
+  const search = directory.getByRole("searchbox");
+  await search.waitFor({ timeout: 60_000 });
+  t.assert.equal(await directory.getByRole("listitem").count(), 28);
+  await search.fill("gitH");
+  await directory.getByRole("button", { name: "Analytics" }).click();
+  t.assert.equal(await directory.getByRole("listitem").count(), 0);
+  await directory.getByRole("button", { name: "Engineering" }).click();
+  const link = directory.getByRole("link", { name: /GitHub/ });
+  const next = new URL(await link.getAttribute("href"), t.base).searchParams.get("next");
+  t.assert.match(new URL(next, t.base).searchParams.get("prompt"), /GitHub/);
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 90_000 });
+
+
+test("web: browse a team example, inspect its handoff and find a support article", async (t) => {
+  const page = await t.page(null, { viewport: { width: 1280, height: 860 } });
+  await page.goto("/");
+  const teams = page.locator('section[aria-labelledby="teams"]');
+  const ecommerce = teams.getByRole("group").getByRole("button", { name: /commerce/i });
+  await ecommerce.click();
+  t.assert.equal(await ecommerce.getAttribute("aria-pressed"), "true");
+  const sample = teams.locator("figure:visible");
+  await sample.locator("summary").click();
+  t.assert.equal(await sample.getByRole("row").count(), 6);
+  const next = new URL(await teams.locator('a[href^="/login"]:visible').getAttribute("href"), page.url()).searchParams.get("next");
+  t.assert.match(next, /^\/chat\?prompt=.+/);
+  await t.screenshot(page, "team-example", { locator: teams, caption: "The selected team's spreadsheet opens inline and the task can continue in chat." });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/support");
+  const search = page.getByRole("searchbox");
+  await search.fill("billing");
+  const article = page.locator('main a[href="/docs/credits-and-billing"]').first();
+  await article.waitFor();
+  await t.screenshot(page, "support-search", { fullPage: false, caption: "On a phone, matching support sections expand to show the articles." });
+  await search.fill("zzzz-no-such-article");
+  await page.getByRole("status").filter({ hasText: /.+/ }).first().waitFor();
+  t.assert.equal(await article.isVisible(), false);
+  await search.fill("billing");
+  await article.click();
+  await page.waitForURL("**/docs/credits-and-billing");
+  await page.getByRole("heading", { level: 1, name: "Credits and billing" }).waitFor();
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });

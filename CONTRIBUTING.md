@@ -6,7 +6,31 @@ By contributing, you accept the contribution terms in [LICENSE](LICENSE): the pr
 
 ## Set up
 
-Follow [Run locally](README.md#run-locally). Tests use the same local Postgres; they create and drop their own `waka_test_*` databases ([Testing](docs/testing.md)).
+To try OpenWaka without a development setup, [run it with Docker Compose](README.md#run-with-docker-compose). To work on the code, run it from source. You need **Node.js 26**, **pnpm 12.25.1** and **Docker** for the agent’s sandbox.
+
+**1. Start PostgreSQL.** If you already have PostgreSQL 16 or later on `localhost:5432`, use that instance. Otherwise, start one with Docker.
+
+```bash
+docker run -d --name waka-postgres -p 5432:5432 \
+  -e POSTGRES_USER=waka -e POSTGRES_PASSWORD=waka -e POSTGRES_DB=waka postgres:16
+```
+
+**2. Install dependencies and start the app.**
+
+```bash
+git clone https://github.com/openwaka/openwaka.git
+cd openwaka
+pnpm install --frozen-lockfile
+pnpm dev:all                  # http://localhost:3000
+```
+
+On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `BETTER_AUTH_SECRET`. It creates the database if needed, applies migrations and starts the dev server. Workspace files default to `.data/blobs` unless you configure another directory or S3.
+
+**3. Open [the local console](http://localhost:3000/login)** and create an account with a password. You can explore the console without a model key. For AI replies, add `AI_GATEWAY_API_KEY=...` to the repository-root `.env` and restart `pnpm dev:all`.
+
+[Get an AI Gateway key](https://vercel.com/docs/ai-gateway) · [Manual setup](docs/deploy/self-host-on-vercel.md#run-locally) · [Development credentials](docs/deploy/env.md#development-and-production-instances)
+
+Tests use the same local Postgres; they create and drop their own `waka_test_*` databases ([Testing](docs/testing.md)).
 
 ## Development commands
 
@@ -30,6 +54,7 @@ packages/connector-client/  OOMOL connector client and custom MCP transport
 skills/                     Built-in Waka skills
 knowledge/                  Product manual and its translations
 docs/                       Engineering documentation
+docker/                     Docker Compose stack for a local trial
 scripts/                    Dev, test, e2e and build scripts
 ```
 

@@ -8,12 +8,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.addInitScript(() => Object.defineProperty(navigator, "languages", { get: () => ["pt-BR", "pt", "en"] }));
   // `/` stays English for every browser; a bar in Portuguese offers the Portuguese address.
   await page.goto("/");
-  await page.getByRole("heading", { level: 1, name: /Not a chatbot\. A hire\./ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /your AI coworker\./ }).waitFor({ timeout: 60_000 });
   const offer = page.getByRole("complementary", { name: "Esta página também está disponível em português." });
   await offer.getByRole("link", { name: "Ver em português" }).waitFor({ timeout: 30_000 });
   await t.screenshot(page, "01-landing-suggestion-pt", { caption: "A Brazilian Portuguese browser on / sees English with a bar that offers the Portuguese page." });
   await offer.getByRole("link", { name: "Ver em português" }).click();
-  await page.getByRole("heading", { level: 1, name: /Não é uma ferramenta/ }).waitFor({ timeout: 60_000 });
+  await page.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor({ timeout: 60_000 });
   t.assert.equal(new URL(page.url()).pathname, "/pt-br");
   await page.waitForFunction(() => document.documentElement.lang === "pt-BR");
   t.assert.equal(await offer.count(), 0, "no bar once the page is in the preferred language");
@@ -22,7 +22,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.locator('header button[aria-haspopup="dialog"]').click();
   await page.getByRole("dialog").getByRole("combobox", { name: "Idioma" }).click();
   await page.getByRole("option", { name: "简体中文" }).click();
-  await page.getByRole("heading", { level: 1, name: /不是工具/ }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /新同事 Waka/ }).waitFor();
   await page.goto("/login");
   await page.getByRole("combobox", { name: "语言" }).click();
   await page.getByRole("option", { name: "Português (Brasil)" }).click();

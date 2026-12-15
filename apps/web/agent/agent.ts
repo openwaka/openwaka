@@ -2,18 +2,20 @@ import { defineAgent } from "eve";
 import { defineDynamic } from "eve/models";
 
 import { compactionThreshold } from "./lib/compaction";
+import { modelSelection, statedContextWindow } from "./lib/model-selection";
 import { sessionUsageReached } from "./lib/session-usage";
 
 /** Optional fixed history budget (WAKA_COMPACTION_TOKENS); unset keeps Eve's default of 90% of the model window. */
-const compactionAt = compactionThreshold(process.env.WAKA_COMPACTION_TOKENS);
+const compactionAt = compactionThreshold(process.env.WAKA_COMPACTION_TOKENS, statedContextWindow(process.env));
 /** First spend prompt per session in US dollars (WAKA_SESSION_USD_LIMIT); each approval doubles the next one. */
 const sessionUsdLimit = Math.max(0, Number(process.env.WAKA_SESSION_USD_LIMIT)) || 5;
 
 export default defineAgent({
   // Ship the browser and print fonts with their package assets.
   build: { externalDependencies: ["@sparticuz/chromium", "@fontsource-variable/noto-sans-sc", "playwright-core"] },
-  // An AI Gateway model id (AI_GATEWAY_API_KEY locally, OIDC on Vercel), read at run time.
-  model: defineDynamic(() => process.env.WAKA_MODEL?.trim() || "anthropic/claude-sonnet-5.5"),
+  // An AI Gateway model id (AI_GATEWAY_API_KEY locally, OIDC on Vercel), read at run time. WAKA_MODEL_CONTEXT_TOKENS
+  // states its context window when the catalog recorded by the build does not list it.
+  model: defineDynamic(() => modelSelection(process.env)),
   ...(compactionAt !== undefined && { compaction: { threshold: compactionAt } }),
   limits: {
     sessionUsage: (usage) => sessionUsageReached(sessionUsdLimit, usage),

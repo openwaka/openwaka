@@ -58,8 +58,10 @@ export function currentPlan(data: StripeBilling): Plan | undefined {
   return name ? data.plans.find((plan) => plan.name.toLowerCase() === name) : undefined;
 }
 
-export function defaultUpgradePlan(plans: Plan[]) {
-  return plans.find(plan => plan.name === "40k") ?? plans[0];
+/** Match the allowance against the team's own catalog. Plan names and local prices can differ by deployment. */
+export function defaultUpgradePlan(plans: Plan[], preferredValueMicros?: string) {
+  const preferred = plans.find(plan => plan.valueMicros === preferredValueMicros);
+  return preferred ?? plans.find(plan => plan.name === "40k") ?? plans[0];
 }
 
 /** Default target when an admin opens Change plan from a paid subscription: next tier up, else next tier down. */

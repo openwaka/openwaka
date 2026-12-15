@@ -19,7 +19,7 @@ const TELEGRAM_WALLPAPER: CSSProperties = { backgroundImage: "linear-gradient(15
 
 /**
  * The demo as WhatsApp: the chat list, then the chat with Waka on the beige wallpaper. Your messages are green on the
- * right with ticks, Waka's white on the left. WhatsApp has no buttons for approvals: Waka lists numbered options and
+ * right with ticks, Waka's white on the left. This example uses numbered options for approval and
  * you reply with a number.
  */
 export function WhatsappSkin({ copy, scene, live, shown, pick }: SkinProps<Demo["whatsapp"]>) {

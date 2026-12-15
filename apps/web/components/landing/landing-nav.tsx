@@ -1,5 +1,6 @@
 "use client";
 
+import { Illustration } from "@/components/landing/illustration";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -88,23 +89,23 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const drawerLink = (item: { href: string; label: string }) => ({ href: localized(item.href), label: item.label, current: pathname === item.href });
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#111111]/[0.07] bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-30">
       {/* `relative`: the Solutions menu's panel spans this frame (NavDropdown anchor="frame"). */}
-      <div className={`${LANDING_FRAME} relative flex flex-wrap items-center gap-x-2 pt-2 lg:grid lg:h-[63px] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2 lg:pt-0 xl:gap-x-4`}>
+      <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2 lg:pt-0 xl:gap-x-4`}>
         <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
-          <WakaMark className="size-7" />
-          <span className="text-[19px] leading-none font-bold tracking-[-0.045em] max-[360px]:sr-only">Waka</span>
+          <WakaMark className="size-8 xl:size-9" />
+          <span className="leading-none">Waka</span>
         </LocaleLink>
 
-        <nav className="order-last mt-2 flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1 border-t border-[#f1f1f1] py-1.5 sm:gap-x-6 lg:order-none lg:mt-0 lg:w-auto lg:flex-nowrap lg:justify-self-center lg:gap-x-2 lg:border-0 lg:py-0 xl:gap-x-4" aria-label={copy.nav.menu}>
+        <nav className="hidden items-center justify-self-center gap-x-3 lg:flex xl:gap-x-6" aria-label={copy.nav.menu}>
           <NavDropdown id="nav-product" label={menus.product.label} wide>
             <div className="grid gap-2 sm:grid-cols-[232px_minmax(0,1fr)]">
               <LocaleLink
                 href={menus.product.overview.href}
                 aria-current={pathname === menus.product.overview.href ? "page" : undefined}
-                className="group flex flex-col gap-2.5 rounded-lg bg-[#F7F7F7] p-5 transition-colors hover:bg-[#F0F0F0]"
+                className="group flex flex-col gap-2.5 rounded-lg bg-[#f9f3e7] p-5 transition-colors hover:bg-[#F0F0F0]"
               >
-                <WakaMark aria-hidden className="size-9" />
+                <Illustration scene="product" className="mx-auto max-w-36" />
                 <span className="text-[15px] font-semibold">{menus.product.overview.label}</span>
                 <span className="text-pretty text-[13px] leading-[1.55] text-[#5E5E5E]">{menus.product.overview.blurb}</span>
                 <span className="mt-auto text-[13px] font-medium text-[#1029D6] group-hover:underline">{menus.product.overview.link} →</span>
@@ -147,6 +148,32 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
               </LocaleLink>
             </div>
           </NavDropdown>
+          <NavDropdown id="nav-resources" label={menus.resources.label} anchor="frame">
+            <div className="grid grid-cols-3 gap-6 p-3">
+              <div>
+                <a href={docsHref} className={MENU_LINK}>
+                  <strong>{menus.resources.docs.label}</strong>
+                  <span className="text-sm text-[#5E5E5E]">{menus.resources.docs.blurb}</span>
+                </a>
+                <a href={`${OPENWAKA_REPOSITORY_URL}/releases`} className={MENU_LINK}>{copy.source.releases} ↗</a>
+                <MenuLink item={menus.resources.support} current={pathname === menus.resources.support.href} />
+              </div>
+              <div>
+                <a href={`${base}#compare`} className={MENU_LINK}>{copy.compare.title}</a>
+                {sections.map((section) => (
+                  <a key={section.href} href={section.href} className={MENU_LINK}>
+                    <strong>{section.label}</strong>
+                    <span className="text-sm text-[#5E5E5E]">{section.blurb}</span>
+                  </a>
+                ))}
+              </div>
+              <LocaleLink href={menus.solutions.all.href} className="flex flex-col items-center justify-center rounded-xl bg-[#f9f3e7] py-3 text-center font-semibold hover:text-[#142cc6]">
+                <Illustration scene="library" className="max-w-44" />
+                {menus.solutions.all.label} →
+              </LocaleLink>
+            </div>
+          </NavDropdown>
+          <LocaleLink href="/integrations" aria-current={pathname === "/integrations" ? "page" : undefined} className={NAV_LABEL}>{copy.nav.integrations}</LocaleLink>
           <LocaleLink
             href={PRICING_PATH}
             aria-current={pathname === PRICING_PATH ? "page" : undefined}
@@ -154,13 +181,10 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
           >
             {copy.nav.pricing}
           </LocaleLink>
-          {sections.map((section) => (
-            <a key={section.href} href={section.href} className={NAV_LABEL}>{section.label}</a>
-          ))}
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap sm:gap-2 lg:ml-0 lg:gap-1 xl:gap-2">
-          <div role="group" aria-label={copy.nav.community} className="flex items-center gap-0.5 sm:gap-1 lg:gap-0.5 xl:gap-1">
+          <div role="group" aria-label={copy.nav.community} className="hidden items-center gap-0.5 min-[380px]:flex sm:gap-1 lg:gap-0.5 xl:gap-1">
             <a href="https://discord.gg/2gqB7tdAzh" aria-label={copy.nav.joinDiscord} title={copy.nav.joinDiscord}
               className="inline-flex size-9 items-center justify-center rounded-full text-[#686b71] transition-colors hover:text-[#5865F2] focus-visible:outline-2 focus-visible:outline-offset-2 lg:size-7 xl:size-9">
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="size-5 shrink-0 lg:size-4 xl:size-5">
@@ -215,13 +239,15 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   more: drawerLink(menus.solutions.all),
                 },
                 {
-                  links: [drawerLink({ href: PRICING_PATH, label: copy.nav.pricing })],
+                  links: [drawerLink({ href: "/integrations", label: copy.nav.integrations }), drawerLink({ href: PRICING_PATH, label: copy.nav.pricing })],
                 },
                 {
                   title: menus.resources.label,
                   links: [
                     { href: docsHref, label: menus.resources.docs.label },
-                    ...sections.map(({ href, label }) => ({ href, label })),
+                    ...sections.filter(({ label }) => label !== copy.nav.integrations).map(({ href, label }) => ({ href, label })),
+                    { href: `${base}#compare`, label: copy.compare.title },
+                    { href: `${OPENWAKA_REPOSITORY_URL}/releases`, label: copy.source.releases },
                     drawerLink(menus.resources.support),
                   ],
                 },
@@ -256,7 +282,7 @@ function MenuLink({ item, current }: { item: NavMenuItem; current: boolean }) {
 function MenuGroup({ id, label, items, pathname }: { id: string; label: string; items: NavMenuItem[]; pathname: string }) {
   return (
     <div>
-      <p id={id} className="px-3 py-1.5 text-xs font-medium text-[#8A8A8A]">{label}</p>
+      <p id={id} className="px-3 py-1.5 text-xs font-medium text-[#68645b]">{label}</p>
       <ul aria-labelledby={id} className="flex flex-col">
         {items.map((item) => (
           <li key={item.href}><MenuLink item={item} current={pathname === item.href} /></li>

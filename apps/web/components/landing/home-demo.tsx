@@ -6,6 +6,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { DEMO_APPS, type DemoApp, type LandingCopy } from "@/components/landing/copy";
 import { TelegramSkin, WhatsappSkin } from "@/components/landing/demo-messengers";
 import type { SkinProps } from "@/components/landing/demo-parts";
+import type { Locale } from "@/lib/locale";
 import { SlackSkin } from "@/components/landing/demo-slack";
 
 /** Delays: before the first message, between messages, the hold at the end. */
@@ -27,7 +28,7 @@ const HASH = /^#demo-(slack|whatsapp|telegram)$/;
  * one grid cell, and so do an app's scenes (others only hidden), so the window keeps the height of its tallest scene.
  * Reduced motion keeps every message still; the tabs, the chat list and the pause button stay usable.
  */
-export function HomeDemo({ copy, names }: { copy: Copy; names: Record<DemoApp, string> }) {
+export function HomeDemo({ copy, names, locale }: { copy: Copy; locale: Locale; names: Record<DemoApp, string> }) {
   const [app, setApp] = React.useState<DemoApp>("slack");
   const [scene, setScene] = React.useState(0);
   const [step, setStep] = React.useState(Number.POSITIVE_INFINITY);
@@ -116,7 +117,7 @@ export function HomeDemo({ copy, names }: { copy: Copy; names: Record<DemoApp, s
   const skin = (id: DemoApp) => {
     const live = id === app;
     const props: Omit<SkinProps<unknown>, "copy"> = { scene: live ? scene : 0, live, shown, pick };
-    if (id === "slack") return <SlackSkin copy={copy.slack} {...props} />;
+    if (id === "slack") return <SlackSkin locale={locale} copy={copy.slack} {...props} />;
     if (id === "whatsapp") return <WhatsappSkin copy={copy.whatsapp} {...props} />;
     return <TelegramSkin copy={copy.telegram} {...props} />;
   };
@@ -157,7 +158,7 @@ export function HomeDemo({ copy, names }: { copy: Copy; names: Record<DemoApp, s
           })}
         </div>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full border border-[#E2E2E2] bg-white px-2 py-0.5 text-xs text-[#8A8A8A]">{copy.sample}</span>
+          <span className="rounded-full border border-[#E2E2E2] bg-white px-2 py-0.5 text-xs text-[#68645b]">{copy.sample}</span>
           {playing ? (
             <button
               type="button"

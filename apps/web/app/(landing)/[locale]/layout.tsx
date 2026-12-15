@@ -1,3 +1,4 @@
+import "@/components/landing/editorial.css";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages } from "next-intl/server";
@@ -9,8 +10,8 @@ import { routing } from "@/i18n/routing";
 import { htmlLanguage, type Locale } from "@/lib/locale";
 
 /**
- * Root layout of the public pages, one prerendered tree per language: `/` (English), `/zh`, `/pt-br` and their
- * `/integrations/<channel>` pages. The language is the `[locale]` segment (next/root-params; i18n/request.ts), so `<html lang>`
+ * Root layout of the public pages, one prerendered tree per language under `/` (English), `/zh` and
+ * `/pt-br`. The language is the `[locale]` segment (next/root-params; i18n/request.ts), so `<html lang>`
  * is right in the HTML. proxy.ts maps the public addresses onto this segment with next-intl.
  */
 export const dynamicParams = false;

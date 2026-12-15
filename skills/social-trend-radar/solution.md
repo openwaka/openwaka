@@ -9,9 +9,9 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Social Trend Radar
-- tagline: Name a topic or a few accounts. Waka reads this week's most-engaged posts on X, Reddit, TikTok or Xiaohongshu, groups them into themes and says what to do next.
-- blurb: See what people are posting about your topic this week.
-- deliverable: A quick read on this week's biggest conversations
+- tagline: Explore this week’s most engaging posts on X, Reddit, TikTok and Xiaohongshu. Waka groups posts by theme and suggests topics to cover next.
+- blurb: Find this week’s trending topics.
+- deliverable: Weekly trends and ideas for your next post
 - cover: /solutions/social-trend-radar/cover.png
 - coverAlt: Sculptural illustration of a radar dish turned toward floating speech bubbles, beside piles of sorted cards where the tallest pile is topped by one blue card
 
@@ -73,9 +73,9 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ## zh
 
 - title: 社媒热点雷达
-- tagline: 说一个话题或几个账号，Waka 去 X、Reddit、TikTok 和小红书找出这周互动最高的帖子，归成几个大家正在聊的主题，再告诉你接下来该怎么做。
-- blurb: 看这周大家在聊什么
-- deliverable: 一份这周热门话题的速读
+- tagline: 本周哪些话题值得跟进？Waka 会整理 X、Reddit、TikTok 和小红书上互动较多的帖子，按主题归类，再给出内容选题建议。
+- blurb: 发现本周热点和选题机会
+- deliverable: 本周热点与选题建议
 - cover: /solutions/social-trend-radar/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：雷达天线朝向几个飘着的对话气泡，旁边是按高低排好的几摞卡片，最高那摞顶上是一张蓝色卡片
 
@@ -137,9 +137,9 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ## pt-BR
 
 - title: Radar de tendências nas redes
-- tagline: Diga um tema ou algumas contas. A Waka lê os posts com mais engajamento da semana no X, Reddit, TikTok ou Xiaohongshu, agrupa por tema e diz o que fazer.
-- blurb: Veja o que estão postando sobre o seu tema esta semana.
-- deliverable: Um resumo rápido das conversas mais fortes da semana
+- tagline: Veja os posts com maior engajamento da semana no X, Reddit, TikTok e Xiaohongshu. A Waka agrupa os temas e sugere pautas para as próximas publicações.
+- blurb: Descubra os assuntos em alta na semana.
+- deliverable: Tendências da semana e sugestões de pauta
 - cover: /solutions/social-trend-radar/cover.png
 - coverAlt: Ilustração escultural de uma antena de radar voltada para balões de conversa flutuando, ao lado de pilhas de cartões organizadas, com a mais alta coberta por um cartão azul
 

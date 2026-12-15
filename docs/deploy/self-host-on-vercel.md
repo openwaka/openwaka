@@ -1,6 +1,6 @@
 # Self-host on Vercel
 
-OpenWaka runs in production on Vercel only. [Why Vercel only?](../../README.md#why-vercel-only-can-i-run-it-with-docker-or-on-a-vps)
+OpenWaka runs in production on Vercel only. [Why Vercel only?](../../README.md#why-vercel-only-can-i-run-it-with-docker-or-on-a-vps) To try it on one machine without a Vercel account, [run it with Docker Compose](../../docker/README.md).
 
 Enable Fluid Compute on the Vercel project. Eve's Workflow function requests the plan's maximum duration. Pro supports up to 800 seconds per step, about 13 minutes. [Vercel function duration limits](https://vercel.com/docs/functions/configuring-functions/duration)
 
@@ -98,7 +98,7 @@ Eve deploys a private Vercel Schedule that checks for due scheduled tasks every 
 
 ## Run locally
 
-Follow [Run locally](../../README.md#run-locally) in the README for prerequisites and `pnpm dev:all`. To run the steps by hand instead:
+Follow [Set up](../../CONTRIBUTING.md#set-up) in the contributing guide for prerequisites and `pnpm dev:all`. To run the steps by hand instead:
 
 ```bash
 cp .env.example .env

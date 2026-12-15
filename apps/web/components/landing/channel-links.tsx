@@ -3,7 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { WakaMark } from "@/components/waka-mark";
 import { LanguageLinks } from "@/components/landing/language-links";
 import { getLandingMessages } from "@/components/landing/messages";
-import { MUTED } from "@/components/landing/palette";
+import { LANDING_FRAME as FRAME, MUTED } from "@/components/landing/palette";
 import { PRODUCT_SECTIONS } from "@/components/landing/product-copy";
 import { localePath, type PublicPath } from "@/i18n/metadata";
 import { DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
@@ -14,8 +14,6 @@ import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
 /** The public catalog the "more services" link opens. */
 export const CONNECTOR_CATALOG_URL = "https://aisa.one/catalog/connectors";
 const AISA_URL = "https://aisa.one";
-
-const FRAME = "mx-auto max-w-[1200px] px-5 sm:px-12";
 
 /**
  * Service icons for the integrations wall: the OOMOL catalog's own files from https://static.oomol.com/logo/third-party/,
@@ -61,6 +59,8 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
         { href: localePath(PRODUCT_OVERVIEW, locale), label: product.shared.menu.overview.menu },
         ...PRODUCT_SECTIONS.map((id) => ({ href: `${localePath(PRODUCT_OVERVIEW, locale)}#${id}`, label: product.shared.menu.sections[id].menu })),
         { href: localePath(SECURITY_PATH, locale), label: product.shared.menu.trust.menu },
+        { href: `${base}#compare`, label: home.compare.title },
+        { href: `${base}#open-source`, label: home.source.deploy },
         { href: localePath(PRICING_PATH, locale), label: home.nav.pricing },
       ],
     },
@@ -76,7 +76,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
       title: home.footer.resources,
       links: [
         { href: (DOCS_LOCALES as readonly Locale[]).includes(locale) ? localePath(DOCS_PATH, locale) : DOCS_PATH, label: product.shared.menu.resources.docs.menu },
-        { href: `${base}#integrations`, label: home.nav.integrations },
+        { href: localePath("/integrations", locale), label: home.nav.integrations },
         { href: `${base}#faq`, label: home.nav.faq },
         { href: localePath(SUPPORT_PATH, locale), label: home.footer.support },
         { href: CONNECTOR_CATALOG_URL, label: home.footer.catalog, external: true },

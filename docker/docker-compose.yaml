@@ -1,0 +1,146 @@
+# OpenWaka on one machine with Docker Compose, for local trial and evaluation. See docker/README.md.
+#
+#   cp .env.example .env    # then set AI_GATEWAY_API_KEY
+#   docker compose up -d
+#
+# The first start builds the image and prepares the agent's sandbox template, which takes several minutes.
+# Follow it with `docker compose logs -f web`, then open http://localhost:3000.
+
+name: openwaka
+
+x-app: &app
+  image: ${WAKA_IMAGE:-openwaka:local}
+  build:
+    context: ..
+    args:
+      # The origin the app runs at (BETTER_AUTH_URL of the web service below): prerendered pages read it during the build.
+      WAKA_APP_ORIGIN: ${BETTER_AUTH_URL:-http://localhost:${WAKA_PORT:-3000}}
+
+services:
+  # One-shot: creates the stack's secrets on the first start. No secret is written in this file or in .env.
+  init:
+    <<: *app
+    user: root
+    command: ["init"]
+    environment:
+      WAKA_SECRETS_DIR: /run/waka-secrets
+    volumes:
+      - secrets:/run/waka-secrets
+      - agent_sessions:/app/apps/web/.eve/.workflow-data
+      - sandbox_cache:/app/apps/web/.eve/sandbox-cache
+    network_mode: none
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: waka
+      POSTGRES_DB: waka
+      POSTGRES_PASSWORD_FILE: /run/waka-secrets/postgres-password
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - secrets:/run/waka-secrets:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "waka", "-d", "waka"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # S3-compatible workspace storage. Only the app reaches it: publish none of its ports, because the server's
+  # admin, filer and volume ports take no credentials.
+  storage:
+    image: chrislusf/seaweedfs:4.57
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        export AWS_ACCESS_KEY_ID="$$(cat /run/waka-secrets/storage-access-key)"
+        export AWS_SECRET_ACCESS_KEY="$$(cat /run/waka-secrets/storage-secret-key)"
+        exec /entrypoint.sh mini -dir=/data -bucket=waka
+    volumes:
+      - storage_data:/data
+      - secrets:/run/waka-secrets:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  # The Docker daemon that runs the agent's sandbox containers. It listens on a Unix socket shared with the app and
+  # on no TCP port, and sits on its own network: sandbox code reaches the internet but not the database or storage.
+  sandbox:
+    image: docker:29-dind
+    restart: unless-stopped
+    privileged: true
+    command: ["dockerd", "--host=unix:///run/waka-sandbox/docker.sock", "--group=1000"]
+    volumes:
+      - sandbox_socket:/run/waka-sandbox
+      - sandbox_data:/var/lib/docker
+      # Eve bind-mounts files from its cache into the template build container, so the daemon needs them at the app's path.
+      - sandbox_cache:/app/apps/web/.eve/sandbox-cache
+    networks:
+      - sandbox
+    healthcheck:
+      test: ["CMD", "docker", "--host=unix:///run/waka-sandbox/docker.sock", "version", "--format", "{{.Server.Version}}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    init: true
+    # Everything in .env reaches the app; docs/deploy/env.md lists the variables. The values below win.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      WAKA_SECRETS_DIR: /run/waka-secrets
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:${WAKA_PORT:-3000}}
+      PORT: "3000"
+      DOCKER_HOST: unix:///run/waka-sandbox/docker.sock
+    ports:
+      - "${WAKA_BIND:-127.0.0.1}:${WAKA_PORT:-3000}:3000"
+    volumes:
+      - secrets:/run/waka-secrets:ro
+      - sandbox_socket:/run/waka-sandbox
+      # The agent's sessions (Eve's local Workflow world). The rest of .eve stays in the container: Eve renames its
+      # build output from there into .output, which fails across volumes.
+      - agent_sessions:/app/apps/web/.eve/.workflow-data
+      - sandbox_cache:/app/apps/web/.eve/sandbox-cache
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/eve/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # The first start prepares the sandbox template before the server listens.
+      start_period: 30m
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
+
+networks:
+  sandbox:
+
+volumes:
+  secrets:
+  db_data:
+  storage_data:
+  sandbox_socket:
+  sandbox_data:
+  sandbox_cache:
+  agent_sessions:

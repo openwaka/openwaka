@@ -18,6 +18,7 @@ const PATHS = [
   "/",
   PRODUCT_OVERVIEW,
   PRICING_PATH,
+  "/integrations",
   ...SOLUTION_PAGES.map(solutionHref),
   PLAYBOOKS_PATH,
   ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),

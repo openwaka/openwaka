@@ -33,9 +33,9 @@ test("web: the Solutions menu lists the audiences beside one column of playbooks
   await menu.waitFor();
 
   // Each group is a list named by its label: the audiences, then the four categories in order.
-  t.assert.deepEqual(await menu.getByRole("list").evaluateAll((lists) => lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby"))?.textContent)), ["按角色", ...CATEGORIES_ZH]);
+  t.assert.deepEqual(await menu.getByRole("list").evaluateAll((lists) => lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby"))?.textContent)), ["适用团队", ...CATEGORIES_ZH]);
   t.assert.deepEqual(
-    await menu.getByRole("list", { name: "按角色" }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+    await menu.getByRole("list", { name: "适用团队" }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/zh/solutions/agencies", "/zh/solutions/ecommerce", "/zh/solutions/small-business"],
   );
   const columns = await Promise.all(CATEGORIES_ZH.map((name) => menu.getByRole("list", { name, exact: true }).getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href")))));
@@ -44,7 +44,7 @@ test("web: the Solutions menu lists the audiences beside one column of playbooks
   // The panel spans the content frame and stays inside the window.
   const box = await menu.locator("> div").boundingBox();
   t.assert.ok(box.x >= 0 && box.x + box.width <= 1440 && box.width > 1000, `the panel fits the frame: ${JSON.stringify(box)}`);
-  await t.screenshot(page, "menu-desktop-zh", { caption: "桌面 · 中文：解决方案菜单展开。左边「按角色」三个页面，右边四个分类各一栏，8 个实战方案都在里面，底部是「查看全部实战方案」", fullPage: false });
+  await t.screenshot(page, "menu-desktop-zh", { caption: "桌面 · 中文：解决方案菜单展开。左边「适用团队」三个页面，右边四个分类各一栏，8 个实战方案都在里面，底部是「查看全部实战方案」", fullPage: false });
 
   // Keyboard: Enter opens, Tab moves into the panel, Escape closes and returns focus.
   await page.mouse.move(720, 850);
@@ -78,7 +78,7 @@ test("web: the playbook library lists every playbook, filters by category and is
   const page = await t.page(null, { locale: "zh", viewport: { width: 1440, height: 900 } });
   await page.goto("/zh/playbooks");
   await page.getByRole("heading", { level: 1, name: "实战方案库" }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), "Waka 实战方案库 · 开箱即用的 AI 实战方案");
+  t.assert.equal(await page.title(), "Waka 实战方案库 · 找客户、做调研、看销售");
   t.assert.equal(await page.evaluate(() => document.documentElement.lang), "zh-Hans");
   t.assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), `${new URL(page.url()).origin}/zh/playbooks`);
 
@@ -92,7 +92,7 @@ test("web: the playbook library lists every playbook, filters by category and is
 
   await tabs.filter({ hasText: "SEO 与 AI 搜索" }).click();
   t.assert.deepEqual(await visibleCards(page), ["keyword-niche-research", "competitor-site-intel", "ai-visibility-check"].map((slug) => `/zh/solutions/${slug}`));
-  await page.getByText("让搜索和 AI 回答里都找得到你").waitFor();
+  await page.getByText("了解品牌在搜索结果和 AI 回答中的表现").waitFor();
   await t.screenshot(page, "library-seo-zh", { caption: "实战方案库 · 选中「SEO 与 AI 搜索」：只剩这一类的 3 个方案，标签下面多一句这个分类的说明" });
   await tabs.filter({ hasText: "全部" }).click();
   t.assert.equal((await visibleCards(page)).length, 12);
@@ -130,9 +130,9 @@ test("web: the phone drawer lists the audiences, then the playbooks by category,
   await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
   await page.locator('header button[aria-haspopup="dialog"]').click();
   const drawer = page.getByRole("dialog");
-  await drawer.getByRole("link", { name: "代理商和投手" }).waitFor({ timeout: 60_000 });
+  await drawer.getByRole("link", { name: "广告代理与投放团队" }).waitFor({ timeout: 60_000 });
   const lines = (await drawer.innerText()).split("\n").map((line) => line.trim());
-  const order = ["解决方案", "代理商和投手", "小商家", ...CATEGORIES_ZH, "查看全部实战方案"].map((label) => lines.indexOf(label));
+  const order = ["解决方案", "广告代理与投放团队", "小商家", ...CATEGORIES_ZH, "查看全部实战方案"].map((label) => lines.indexOf(label));
   t.assert.ok(order.every((at, index) => at >= 0 && (index === 0 || at > order[index - 1])), `drawer order: ${order.join(", ")}`);
   for (const slug of PLAYBOOKS) t.assert.equal(await drawer.locator(`a[href="/zh/solutions/${slug}"]`).count(), 1, slug);
   await t.screenshot(page, "drawer-phone-zh", { caption: "手机抽屉 · 中文：「解决方案」下先是三个角色页面，再按分类列出实战方案", fullPage: false });

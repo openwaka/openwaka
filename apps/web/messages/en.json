@@ -7,6 +7,16 @@
     "signIn": "Sign in",
     "openConsole": "Open console",
     "start": "Start free",
+    "source": {
+      "title": "Run Waka on your own terms.",
+      "body": "Read the code, adapt a skill, or run the whole workspace on your own Vercel account. You choose the model, connect your database and keep the files in your own storage.",
+      "deploy": "Deploy on Vercel",
+      "releases": "Release notes"
+    },
+    "help": {
+      "search": "Search help articles",
+      "empty": "No matching articles. Try another search or contact support below."
+    },
     "seeMore": "See how it works",
     "tagline": "Your team's AI coworker, on the web and in your chat apps",
     "byAisa": "Made by AIsa",
@@ -346,6 +356,10 @@
       }
     },
     "integrations": {
+      "search": "Search integrations",
+      "empty": "No matches. Try another service or browse the full catalog.",
+      "ask": "Ask Waka to connect",
+      "prompt": "Help me connect {service} to this workspace. What can you do with it once it’s connected?",
       "title": "Works with the services you use",
       "body": "Connect your store, ads, inbox, CRM and analytics in one click, and bring any internal or niche tool in over custom MCP.",
       "all": "Browse all integrations",
@@ -1206,6 +1220,27 @@
           "Unlimited teams, members, and custom skills"
         ]
       }
+    },
+    "usage": {
+      "title": "What spends a credit?",
+      "body": "The cost of a task depends on the model work, the data it needs and how often it runs. Everyone draws from one team balance.",
+      "examples": [
+        {
+          "title": "A quick answer",
+          "prompt": "Read this brief and list the deadlines.",
+          "detail": "A short brief takes less work to read than a folder of long PDFs."
+        },
+        {
+          "title": "A research project",
+          "prompt": "Find ten retailers in Lisbon and check their contact details.",
+          "detail": "Each search adds model work. Paid data lookups also draw credits, and larger requests need approval."
+        },
+        {
+          "title": "A recurring report",
+          "prompt": "Every Monday, send our team last week’s sales by country.",
+          "detail": "Each run uses credits. A weekly report runs four or five times a month, even when you’re away."
+        }
+      ]
     },
     "topUps": {
       "title": "Top-up packs and auto top-up",

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { cn } from "@/lib/utils";
 import { SITE_ORIGIN } from "@/lib/site";
 import { speedInsightsEnabled } from "@/lib/telemetry";
 
 // Inter covers Latin text. Use system fonts for Chinese and skip preloading to prioritize the initial HTML on slow connections.
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "./fonts/inter.woff2",
+  weight: "100 900",
   variable: "--font-sans",
   preload: false,
 });

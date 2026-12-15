@@ -73,7 +73,8 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   await productMenu.getByRole("link", { name: /^How you ask/ }).click();
   await page.waitForURL("**/product#ask");
   await page.getByRole("heading", { level: 1, name: "Meet Waka, the AI coworker your whole team shares." }).waitFor({ timeout: 60_000 });
-  t.assert.equal(await page.title(), "Waka · The AI coworker your whole team shares");
+  // On client navigation Next can stream the metadata after the page heading.
+  await t.waitFor(async () => (await page.title()) === "Waka · The AI coworker your whole team shares", { message: "product page title" });
   await t.waitFor(() => inView(page.locator("#ask")), { message: "the menu link lands on the #ask section" });
   t.assert.equal(await page.locator('header a[href="/product"]').getAttribute("aria-current"), "page");
   t.assert.equal(await header.getByRole("button", { name: "Product" }).getAttribute("aria-expanded"), "false", "the menu closes on navigation");
@@ -101,8 +102,8 @@ test("web: the product page shows Waka as a team coworker in every language, wit
     await page.getByRole("heading", { level: 1, name: h1 }).waitFor({ timeout: 60_000 });
     t.assert.equal(await page.title(), title, `${path} title`);
     t.assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
-    // The hero's job card, then one section per question, then the FAQ.
-    await page.getByRole("figure").first().locator("dl").waitFor();
+    // The team profile, then one section per question, then the FAQ.
+    await page.locator("#team figure dl").waitFor();
     t.assert.equal(await page.locator("main dl dt").count(), 4, `${path} job card rows`);
     for (const id of [...SECTIONS, "faq"]) t.assert.equal(await page.locator(`main section#${id}`).count(), 1, `${path} #${id}`);
     t.assert.deepEqual(
@@ -153,7 +154,7 @@ test("web: an audience page links its tasks to the playbooks, and the e-commerce
   const page = await t.page(null, { locale: "en" });
   await page.goto("/solutions/ecommerce");
   await page.getByRole("heading", { level: 1, name: "Run the store, not the spreadsheets." }).waitFor({ timeout: 60_000 });
-  const jobs = page.locator("#jobs");
+  const jobs = page.locator("#jobs > div > ul");
   t.assert.equal(await jobs.getByRole("listitem").count(), 4);
   // Reports moved to this very page, so its card is plain text.
   const reports = jobs.getByRole("listitem").first();
@@ -163,7 +164,7 @@ test("web: an audience page links its tasks to the playbooks, and the e-commerce
     await jobs.getByRole("link").evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
     ["/solutions/ad-library-spy", "/solutions/influencer-outreach", "/solutions/b2b-lead-finder"],
   );
-  // The hero's Slack sample: the spreadsheet opens in place, with the rows the reply talks about.
+  // The jobs section Slack sample: the spreadsheet opens in place, with the rows the reply talks about.
   const hero = page.getByRole("figure");
   t.assert.equal(await hero.getByRole("table").isVisible(), false, "the sheet starts closed");
   await hero.getByText("top-products-week-47.xlsx").click();
@@ -263,3 +264,57 @@ test("web: the Security page opens from the Product menu and the footer in each 
   await t.screenshot(page, "security-zh-mobile", { caption: "安全页 · 中文 · 手机 375px" });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
+
+test("web: Team prices, credits and entry labels change together on desktop and mobile", async (t) => {
+  const page = await t.page(null);
+  await page.goto("/pricing");
+  const team = page.locator(".team-plan");
+  const trigger = team.locator("button[aria-expanded]");
+  await trigger.waitFor({ timeout: 60_000 });
+  t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  t.assert.match(await trigger.innerText(), /40,000/);
+  await trigger.press("ArrowDown");
+  const group = team.getByRole("radiogroup");
+  await group.waitFor();
+  await page.keyboard.press("End");
+  t.assert.match(await team.getByRole("link").innerText(), /\$500/);
+  await page.keyboard.press("Escape");
+  await group.waitFor({ state: "hidden" });
+  t.assert.ok(await trigger.evaluate(el => document.activeElement === el));
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 960 });
+    await trigger.click();
+    await group.waitFor();
+    await t.screenshot(page, `pricing-${width}`, { caption: "Monthly Team allowance menu showing Waka's five tiers.", locator: team });
+    await team.getByRole("heading").click();
+    await group.waitFor({ state: "hidden" });
+    for (const [i, price] of [25, 50, 100, 250, 500].entries()) {
+      await trigger.click();
+      await group.getByRole("radio").nth(i).click();
+      t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+      t.assert.ok((await trigger.innerText()).includes((price * 800).toLocaleString("en-US")));
+      t.assert.ok((await team.locator(".plan-price").innerText()).includes(`$${price}`));
+      t.assert.ok((await team.getByRole("link").innerText()).includes(`$${price}/mo`));
+      const tier = ["20k", "40k", "80k", "200k", "400k"][i];
+      t.assert.equal(await team.getByRole("link").getAttribute("href"), `/login?next=%2Fbilling%3Ftier%3D${tier}`);
+    }
+  }
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: connector search and category filters compose, and sign-in preserves the request", async (t) => {
+  const page = await t.page(null, { viewport: { width: 390, height: 844 } });
+  await page.goto("/integrations");
+  const directory = page.locator("#directory");
+  const search = directory.getByRole("searchbox");
+  await search.waitFor({ timeout: 60_000 });
+  t.assert.equal(await directory.getByRole("listitem").count(), 28);
+  await search.fill("gitH");
+  await directory.getByRole("button", { name: "Analytics" }).click();
+  t.assert.equal(await directory.getByRole("listitem").count(), 0);
+  await directory.getByRole("button", { name: "Engineering" }).click();
+  const link = directory.getByRole("link", { name: /GitHub/ });
+  const next = new URL(await link.getAttribute("href"), t.base).searchParams.get("next");
+  t.assert.match(new URL(next, t.base).searchParams.get("prompt"), /GitHub/);
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 90_000 });

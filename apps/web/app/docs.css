@@ -5,20 +5,21 @@
  * page load (separate root layouts), so neither stylesheet nor the `dark` class carries over.
  */
 @import "./globals.css";
+@import "../components/landing/fonts.css";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
-/* The site's palette (DESIGN.md): white page, #111111 text, #E5E5E5 rules, #1029D6 as the only accent. */
+/* Match the public paper palette while keeping the reader's theme controls. */
 @theme {
-  --color-fd-background: #ffffff;
+  --color-fd-background: #fdf8ee;
   --color-fd-foreground: #111111;
   --color-fd-muted: #f4f4f4;
   --color-fd-muted-foreground: #5e5e5e;
   --color-fd-popover: #ffffff;
   --color-fd-popover-foreground: #111111;
-  --color-fd-card: #ffffff;
+  --color-fd-card: #fffcf6;
   --color-fd-card-foreground: #111111;
-  --color-fd-border: #e5e5e5;
+  --color-fd-border: #e0d9cb;
   --color-fd-primary: #1029d6;
   --color-fd-primary-foreground: #ffffff;
   --color-fd-secondary: #f7f7f7;
@@ -53,3 +54,15 @@
   --color-fd-secondary: #1f1f1f;
   --color-fd-muted-foreground: #a3a3a3;
 }
+
+body { font-family: "DM Sans", sans-serif; }
+body h1 {
+  font: 400 clamp(42px,4.25vw,68px)/1.05 "Instrument Serif", Georgia, serif;
+  letter-spacing: -.03em;
+}
+.docs-art {
+  width: min(30%, 210px);
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+.dark .docs-art { mix-blend-mode: normal; border-radius: 14px; }

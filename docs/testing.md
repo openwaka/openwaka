@@ -18,6 +18,8 @@ Check every change at the cheapest level that can catch its failures. Fakes answ
 
 Needs: Node 26, pnpm, and a Postgres on this machine (any setup). Point `DATABASE_URL` in the root `.env` at it, for example `postgresql://waka:waka@localhost:5432/waka`; the scripts use only its user, password and port. `pnpm dev:all` creates `.env` from `.env.example` ([self-hosting](deploy/self-host-on-vercel.md#run-locally)).
 
+For changes to the public site, run `pnpm e2e web-landing web-product-pages web-playbooks web-analytics-seo`. Check the meeting crop, localized navigation and video dialog at mobile and desktop widths. Exercise the Team picker with a pointer and the keyboard, compare the credit label, price and billing destination, and verify the integration filters and prefilled chat link. Run `pnpm e2e web-stripe-pix --grep "the pricing selection"` to verify preselection and fallback in the fake local billing catalog.
+
 ## Dependency catalog
 
 The local install hook and `pnpm docs:dependencies` regenerate the [catalog](dependencies.md) and [architecture summary](architecture.md#dependency-security) offline. Use the command after changing sandbox installs, workflows or [package descriptions](../scripts/dependency-roles.json). A new lockfile invalidates the saved results. CI checks both pages on builds that install dependencies.

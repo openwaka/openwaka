@@ -11,6 +11,7 @@ export type PublicPath =
   | "/pricing"
   | `/solutions/${string}`
   | "/playbooks"
+  | "/integrations"
   | "/privacy"
   | "/terms"
   | "/support"

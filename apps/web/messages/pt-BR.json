@@ -7,6 +7,16 @@
     "signIn": "Entrar",
     "openConsole": "Abrir o console",
     "start": "Comece grátis",
+    "source": {
+      "title": "A Waka na sua infraestrutura.",
+      "body": "Leia o código, adapte uma habilidade ou rode todo o workspace na sua conta da Vercel. Escolha o modelo, conecte seu banco de dados e use seu próprio armazenamento.",
+      "deploy": "Implantar na Vercel",
+      "releases": "Notas de versão"
+    },
+    "help": {
+      "search": "Pesquisar artigos de ajuda",
+      "empty": "Nenhum artigo encontrado. Tente outra busca ou fale com o suporte abaixo."
+    },
     "seeMore": "Veja como funciona",
     "tagline": "A colega de IA da sua equipe, na web e nos seus apps de mensagem",
     "byAisa": "Feito pela AIsa",
@@ -346,6 +356,10 @@
       }
     },
     "integrations": {
+      "search": "Pesquisar integrações",
+      "empty": "Nenhum resultado. Tente outro serviço ou consulte o catálogo completo.",
+      "ask": "Pedir à Waka para conectar",
+      "prompt": "Ajude-me a conectar {service} a este workspace. O que você pode fazer com ele depois da conexão?",
       "title": "Funciona com as ferramentas que você já usa",
       "body": "Conecte loja, anúncios, e-mail, CRM e análise de dados com um clique, e traga qualquer ferramenta interna ou de nicho por um MCP personalizado.",
       "all": "Ver todo o catálogo",
@@ -1206,6 +1220,27 @@
           "Equipes, membros e skills personalizadas ilimitados"
         ]
       }
+    },
+    "usage": {
+      "title": "O que consome créditos?",
+      "body": "O custo depende do trabalho do modelo, dos dados consultados e da frequência de execução. Toda a equipe usa o mesmo saldo.",
+      "examples": [
+        {
+          "title": "Uma resposta rápida",
+          "prompt": "Leia este briefing e liste os prazos.",
+          "detail": "Ler um briefing curto exige menos processamento do que analisar uma pasta de PDFs longos."
+        },
+        {
+          "title": "Uma pesquisa de mercado",
+          "prompt": "Encontre dez lojas em Lisboa e confira os contatos.",
+          "detail": "Cada busca exige trabalho do modelo. Consultas pagas também usam créditos e valores maiores exigem aprovação."
+        },
+        {
+          "title": "Um relatório recorrente",
+          "prompt": "Toda segunda, envie as vendas da semana anterior por país à equipe.",
+          "detail": "Cada execução usa créditos. Um relatório semanal roda quatro ou cinco vezes por mês, até durante suas férias."
+        }
+      ]
     },
     "topUps": {
       "title": "Pacotes de recarga e recarga automática",

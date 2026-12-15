@@ -260,8 +260,9 @@ function ApprovalCard({ prompt, buttons, answered, approver }: { prompt: string;
   return (
     <div className="mt-0.5 flex w-[440px] max-w-full flex-col gap-2 rounded-[8px] border border-[#DDDDDD] bg-white px-4 py-3">
       <b className="text-[15px] leading-[1.47] font-bold">{prompt}</b>
-      {answered ? (
-        <>
+      {/* Keep the footprint of both states, including wrapped text at narrow widths. */}
+      <div className="grid">
+        <div aria-hidden={!answered} className={`col-start-1 row-start-1 flex flex-col gap-2 ${answered ? "" : "invisible"}`}>
           <span className="text-[15px]">
             <span aria-hidden>✅ </span>
             <b className="font-bold">{approve}</b>
@@ -271,16 +272,15 @@ function ApprovalCard({ prompt, buttons, answered, approver }: { prompt: string;
               {ANSWERED_BY} <span className="rounded-[3px] bg-[#E8F5FA] px-0.5 text-[#1264A3]">@{approver}</span>
             </span>
           ) : null}
-        </>
-      ) : (
-        <>
+        </div>
+        <div aria-hidden={answered} className={`col-start-1 row-start-1 flex flex-col gap-2 ${answered ? "invisible" : ""}`}>
           <span className="text-[13px] text-[#616061]">{PAUSED}</span>
           <span className="flex flex-wrap gap-2">
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#1D1C1D]/30 bg-white px-3 text-[14px] font-bold text-[#1D1C1D]">{deny}</span>
             <span className="inline-flex h-8 items-center rounded-[8px] border border-[#007A5A] bg-[#007A5A] px-3 text-[14px] font-bold text-white">{approve}</span>
           </span>
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

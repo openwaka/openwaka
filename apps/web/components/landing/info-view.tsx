@@ -1,14 +1,18 @@
+import { Illustration } from "@/components/landing/illustration";
 import Link from "next/link";
+import { HelpSearch } from "@/components/landing/help-search";
+import { docGroups, docUrl, shortSummary } from "@/lib/product-docs";
+import { LandingClosingCta } from "@/components/landing/landing-primitives";
 import { LandingFooter } from "@/components/landing/channel-links";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { AISA_CONTACT_URL, getInfoDocument, PRIVACY_EMAIL, SUPPORT_EMAIL, type InfoPageId } from "@/components/landing/legal-content";
 import { getLandingMessages } from "@/components/landing/messages";
-import { ACCENT, INK, MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
+import { ACCENT, MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { navMenus } from "@/components/landing/product-nav";
 import { localePath, type PublicPath } from "@/i18n/metadata";
 import type { Locale } from "@/lib/locale";
 
-const FRAME = "mx-auto max-w-[1200px] px-5 sm:px-12";
+const FRAME = "page-width";
 const BODY = `text-pretty text-[15.5px] leading-[1.75] ${MUTED}`;
 
 function pagePath(page: InfoPageId): PublicPath {
@@ -44,27 +48,41 @@ function renderInlineLinks(text: string) {
   });
 }
 
-/**
- * Shared server-rendered editorial layout for `/privacy`, `/terms` and `/support`.
- * Matches the landing palette: white canvas, rounded corners (DESIGN.md radius scale), 1px `#E5E5E5` rules, `#1029D6` accent.
- */
+/** Shared layout for privacy, terms, security and support, with a separate mobile contents menu. */
 export async function InfoDocumentView({ locale, page }: { locale: Locale; page: InfoPageId }) {
   const { landing, product } = await getLandingMessages();
   const doc = getInfoDocument(page, locale);
   const path = pagePath(page);
 
   return (
-    <div className="min-h-svh overflow-x-clip bg-white [color-scheme:light] selection:bg-[#1029D6]/15" style={{ color: INK }}>
+    <div className="editorial min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
       <LandingNav copy={landing} locale={locale} menus={navMenus(product, locale, landing.nav)} />
 
       <main className={`${FRAME} pt-12 pb-20 sm:pt-16 sm:pb-28`}>
-        <header className="max-w-[780px] border-b border-[#E5E5E5] pb-10">
-          <p className={`text-sm font-semibold ${ACCENT.text}`}>{doc.kicker}</p>
-          <h1 className="mt-3 text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[52px]">{doc.title}</h1>
-          <p className={`mt-5 text-pretty text-[17px] leading-[1.7] ${MUTED}`}>{doc.subtitle}</p>
-          {doc.updated ? <p className={`mt-4 text-xs ${MUTED}`}>{doc.updated}</p> : null}
+        <header className="grid items-center gap-5 border-b border-[#dcd6c9] pb-10 md:grid-cols-[1fr_30%]">
+          <div className="max-w-[780px]">
+            <p className={`text-sm font-semibold ${ACCENT.text}`}>{doc.kicker}</p>
+            <h1 className="mt-3 text-[36px] leading-[1.08] font-bold tracking-[-0.04em] sm:text-[52px]">{doc.title}</h1>
+            <p className={`mt-5 text-pretty text-[17px] leading-[1.7] ${MUTED}`}>{doc.subtitle}</p>
+            {doc.updated ? <p className={`mt-4 text-xs ${MUTED}`}>{doc.updated}</p> : null}
+          </div>
+          <Illustration scene={page === "privacy" || page === "terms" ? "legal" : page} eager className="mx-auto max-md:max-w-52" />
         </header>
 
+        {page === "support" && (
+          <HelpSearch
+            label={landing.help.search}
+            empty={landing.help.empty}
+            groups={docGroups(locale).map((group) => ({
+              title: group.title,
+              articles: group.articles.map((article) => ({
+                title: article.title,
+                href: docUrl(article.id, locale),
+                summary: shortSummary(article.summary),
+              })),
+            }))}
+          />
+        )}
         {doc.contactCard ? (
           <section
             aria-label={doc.contactCard.title}
@@ -89,6 +107,12 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
           </section>
         ) : null}
 
+        <details className="mt-8 border-y border-[#dcd6c9] py-4 lg:hidden">
+          <summary className="cursor-pointer font-semibold">{doc.tocTitle}</summary>
+          <nav className="mt-3 grid gap-3 text-sm text-[#142cc6]">
+            {doc.sections.map((section) => <a key={section.id} href={`#${section.id}`}>{section.heading}</a>)}
+          </nav>
+        </details>
         <div className="mt-12 grid gap-12 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-16">
           <aside className="hidden lg:block">
             <nav aria-label={doc.tocTitle} className="sticky top-24 flex flex-col gap-2.5 border-l border-[#E5E5E5] pl-4">
@@ -110,6 +134,15 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
               <section key={section.id} id={section.id} className="scroll-mt-24 flex flex-col gap-4 border-b border-[#EFEFEF] pb-10 last:border-b-0 last:pb-0">
                 <h2 className="text-[22px] leading-[1.25] font-bold tracking-[-0.02em] sm:text-[26px]">{section.heading}</h2>
 
+                {page === "security" && section.id === "approvals" && (
+                  <div className="grid items-center gap-6 rounded-2xl bg-[#f6efdf] p-6 sm:grid-cols-[30%_1fr]">
+                    <Illustration scene="approval" className="max-w-48" />
+                    <div>
+                      <strong>{landing.trust.title}</strong>
+                      <p className="mt-2">{landing.trust.points[1]}</p>
+                    </div>
+                  </div>
+                )}
                 {section.paragraphs?.map((paragraph) => (
                   <p key={paragraph} className={BODY}>
                     {renderInlineLinks(paragraph)}
@@ -189,6 +222,9 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
         </div>
       </main>
 
+      {page === "security" && (
+        <LandingClosingCta title={landing.cta.title} body={landing.cta.body} start={landing.start} openConsole={landing.openConsole} />
+      )}
       <LandingFooter locale={locale} path={path} />
     </div>
   );

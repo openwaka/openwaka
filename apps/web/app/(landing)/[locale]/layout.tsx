@@ -1,3 +1,4 @@
+import "@/components/landing/editorial.css";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
 import { getMessages } from "next-intl/server";

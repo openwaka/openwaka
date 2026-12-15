@@ -21,6 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     PRICING_PATH,
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
+    "/integrations",
     ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),
     ...INFO_PATHS,
   ];

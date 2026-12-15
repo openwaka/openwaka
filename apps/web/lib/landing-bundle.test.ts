@@ -17,6 +17,7 @@ const ENTRIES = [
   "app/(landing)/[locale]/page.tsx",
   "app/(landing)/[locale]/product/page.tsx",
   "app/(landing)/[locale]/pricing/page.tsx",
+  "app/(landing)/[locale]/integrations/page.tsx",
   "app/(landing)/[locale]/solutions/[page]/page.tsx",
   "app/(landing)/[locale]/playbooks/page.tsx",
   "app/(landing)/[locale]/privacy/page.tsx",

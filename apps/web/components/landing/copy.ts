@@ -44,6 +44,8 @@ export type LandingCopy = {
   openConsole: string;
   start: string;
   seeMore: string;
+  source: { title: string; body: string; deploy: string; releases: string };
+  help: { search: string; empty: string };
   tagline: string;
   byAisa: string;
   nav: { joinDiscord: string; community: string; github: string; what: string; channels: string; integrations: string; pricing: string; faq: string; menu: string };
@@ -61,7 +63,7 @@ export type LandingCopy = {
     whatsapp: DemoAppCopy & { chats: string; composer: string };
     telegram: DemoAppCopy & { chats: string; bot: string; composer: string };
   };
-  integrations: { title: string; body: string; all: string; categories: readonly string[]; mcp: string; builtin: string };
+  integrations: { search: string; empty: string; ask: string; prompt: string; title: string; body: string; all: string; categories: readonly string[]; mcp: string; builtin: string };
   rotate: { before: string; words: readonly string[]; after: string; sentence: string };
   collab: {
     title: string;

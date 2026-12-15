@@ -164,7 +164,7 @@ Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente]
 | --- | --- |
 | Pedir uma tarefa à Waka agora | [**Comece grátis no OpenWaka.com →**](https://openwaka.com/login) Entre e abra o chat na web. A gente cuida da hospedagem e das atualizações. |
 | Hospedar a versão de código aberto para a equipe | [**Publique na Vercel**](#como-publicar-na-vercel) para ter uma URL de produção e controlar o código, o armazenamento e as configurações. |
-| Testar o conjunto completo em uma única máquina | [**Rode com Docker Compose**](#como-rodar-com-docker-compose): um comando inicia o app, o banco de dados, o armazenamento e o sandbox. |
+| Testar o conjunto completo na minha máquina | [**Rode com Docker Compose**](#como-rodar-com-docker-compose) para iniciar o app, o banco de dados, o armazenamento e o sandbox com um só comando. |
 | Rodar localmente para explorar o console e testar alterações | [**Siga o passo a passo**](#como-rodar-localmente) para iniciar o OpenWaka em `localhost:3000`. |
 
 ### Como publicar na Vercel
@@ -183,18 +183,27 @@ A Vercel é a única plataforma com suporte para produção. Você pode publicar
 
 ### Como rodar com Docker Compose
 
-Para testar o OpenWaka em uma única máquina sem instalar o Node.js nem um banco de dados, você só precisa do **Docker** com Compose 2.24 ou mais recente.
+A maneira mais fácil de testar o OpenWaka na sua máquina é com o [Docker Compose](docker/docker-compose.yaml). Ele inicia de uma vez o app, o PostgreSQL, um armazenamento compatível com S3 e o sandbox da Waka, sem precisar instalar mais nada.
+
+> Antes de começar, confira se a sua máquina tem:
+>
+> - O [Docker](https://docs.docker.com/get-docker/) em execução e o [Docker Compose](https://docs.docker.com/compose/install/) 2.24 ou mais recente
+> - Cerca de 10 GB de espaço livre em disco
+> - Uma [chave de API do Vercel AI Gateway](https://vercel.com/docs/ai-gateway) para as respostas da IA
 
 ```bash
 git clone https://github.com/openwaka/openwaka.git
 cd openwaka/docker
 cp .env.example .env          # defina AI_GATEWAY_API_KEY
 docker compose up -d
+docker compose logs -f web    # aguarde "start OpenWaka"
 ```
 
-A primeira inicialização cria a imagem e o sandbox da Waka, o que leva alguns minutos. Depois, abra [o console local](http://localhost:3000/login) e crie uma conta com senha. O conjunto inclui o app, o PostgreSQL, um armazenamento compatível com S3 e o sandbox, e gera os próprios segredos. Ele serve para teste e avaliação, não para produção.
+A primeira inicialização cria a imagem e o sandbox da Waka, o que leva alguns minutos. Quando os serviços estiverem rodando, abra [http://localhost:3000/login](http://localhost:3000/login) e cadastre-se com uma senha. A primeira pessoa a se cadastrar passa a administrar a equipe. O conjunto gera os próprios segredos, então nenhuma outra configuração é necessária.
 
-[Serviços, configurações e limites](docs/deploy/docker.md) · [Obter uma chave do AI Gateway](https://vercel.com/docs/ai-gateway)
+Para configurações, serviços e limites, consulte o [guia do Docker Compose](docs/deploy/docker.md). Se tiver problemas, pergunte no [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) ou no [Discord](https://discord.gg/2gqB7tdAzh).
+
+> Este conjunto serve para teste e avaliação. Em produção, [publique na Vercel](#como-publicar-na-vercel). Para mexer no código, [rode localmente](#como-rodar-localmente).
 
 ### Como rodar localmente
 

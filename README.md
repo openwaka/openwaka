@@ -164,7 +164,7 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 | --- | --- |
 | Give Waka a task right away | [**Start free on OpenWaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
 | Run the open source version for my team | [**Deploy on Vercel**](#deploy-on-vercel) for a production URL and control over your code, storage and settings. |
-| Try the full stack on one machine | [**Run with Docker Compose**](#run-with-docker-compose): one command starts the app, the database, storage and the sandbox. |
+| Try the full stack on my own machine | [**Run with Docker Compose**](#run-with-docker-compose) to start the app, the database, storage and the sandbox with one command. |
 | Run locally to preview the console and test changes | [**Follow the local setup guide**](#run-locally) to start OpenWaka at `localhost:3000`. |
 
 ### Deploy on Vercel
@@ -183,18 +183,27 @@ Vercel is the only supported production host for the open source version. You ca
 
 ### Run with Docker Compose
 
-Use this setup to try OpenWaka on one machine without installing Node.js or a database. You need **Docker** with Compose 2.24 or later.
+The easiest way to try OpenWaka on your own machine is [Docker Compose](docker/docker-compose.yaml). It starts the app, PostgreSQL, S3-compatible storage and the agent’s sandbox together, with nothing else to install.
+
+> Before you start, make sure your machine has:
+>
+> - [Docker](https://docs.docker.com/get-docker/) with a running daemon and [Docker Compose](https://docs.docker.com/compose/install/) 2.24 or later
+> - About 10 GB of free disk space
+> - A [Vercel AI Gateway API key](https://vercel.com/docs/ai-gateway) for AI replies
 
 ```bash
 git clone https://github.com/openwaka/openwaka.git
 cd openwaka/docker
 cp .env.example .env          # set AI_GATEWAY_API_KEY
 docker compose up -d
+docker compose logs -f web    # wait for "start OpenWaka"
 ```
 
-The first start builds the image and the agent’s sandbox, which takes several minutes. Then open [the local console](http://localhost:3000/login) and create an account with a password. The stack runs the app, PostgreSQL, S3-compatible storage and the sandbox, and generates its own secrets. It is for trial and evaluation, not production.
+The first start builds the image and the agent’s sandbox, which takes several minutes. Once the services are running, open [http://localhost:3000/login](http://localhost:3000/login) and sign up with a password. The first account becomes the team admin. The stack generates its own secrets, so no other configuration is required.
 
-[Services, settings and limits](docs/deploy/docker.md) · [Get an AI Gateway key](https://vercel.com/docs/ai-gateway)
+For settings, services and limits, see the [Docker Compose guide](docs/deploy/docker.md). If you run into problems, ask in [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
+
+> This stack is for trial and evaluation. For production, [deploy on Vercel](#deploy-on-vercel). To work on the code, [run locally](#run-locally).
 
 ### Run locally
 

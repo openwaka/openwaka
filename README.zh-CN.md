@@ -164,7 +164,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 | --- | --- |
 | 直接交给 Waka 第一个任务 | [**免费使用 OpenWaka →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由 OpenWaka 负责。 |
 | 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
-| 在一台机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
+| 在自己的机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
 | 在本地运行，预览控制台并测试改动 | 按照[**本地运行指南**](#本地运行)启动 OpenWaka，然后访问 `localhost:3000`。 |
 
 ### 在 Vercel 上部署
@@ -183,18 +183,27 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 
 ### 用 Docker Compose 运行
 
-想在一台机器上试用 OpenWaka，又不想安装 Node.js 和数据库，可以用这种方式。只需要 **Docker**（Compose 2.24 或更新版本）。
+在自己的机器上试用 OpenWaka，最简单的方式是使用 [Docker Compose](docker/docker-compose.yaml)。它会一起启动应用、PostgreSQL、兼容 S3 的存储和 Waka 的沙盒，不需要再安装别的东西。
+
+> 开始之前，请确认你的机器已经具备：
+>
+> - [Docker](https://docs.docker.com/get-docker/)（守护进程已启动）和 [Docker Compose](https://docs.docker.com/compose/install/) 2.24 或更新版本
+> - 大约 10 GB 的可用磁盘空间
+> - 一个 [Vercel AI Gateway API 密钥](https://vercel.com/docs/ai-gateway)，用于 AI 回复
 
 ```bash
 git clone https://github.com/openwaka/openwaka.git
 cd openwaka/docker
 cp .env.example .env          # 填入 AI_GATEWAY_API_KEY
 docker compose up -d
+docker compose logs -f web    # 等待出现 "start OpenWaka"
 ```
 
-首次启动要构建镜像和 Waka 的沙盒，需要几分钟。之后打开[本地控制台](http://localhost:3000/login)，用密码创建账号。这套服务包含应用、PostgreSQL、兼容 S3 的存储和沙盒，密钥由它自己生成。它用于试用和评估，不用于生产环境。
+首次启动要构建镜像和 Waka 的沙盒，需要几分钟。服务启动后，打开 [http://localhost:3000/login](http://localhost:3000/login)，用密码注册。第一个账号会成为团队管理员。密钥由这套服务自己生成，不需要其他配置。
 
-[服务、配置项和限制](docs/deploy/docker.md) · [获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway)
+配置项、各项服务和限制见 [Docker Compose 指南](docs/deploy/docker.md)。遇到问题，可以在 [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) 或 [Discord](https://discord.gg/2gqB7tdAzh) 提问。
+
+> 这套服务用于试用和评估。生产环境请[在 Vercel 上部署](#在-vercel-上部署)。要修改代码，请[在本地运行](#本地运行)。
 
 ### 本地运行
 

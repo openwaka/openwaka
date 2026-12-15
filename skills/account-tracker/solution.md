@@ -9,9 +9,9 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Competitor & Creator Account Tracker
-- tagline: List the accounts you watch on Instagram, TikTok, YouTube or Xiaohongshu. Waka shows what each one posted, which posts beat its usual numbers, and who is growing.
-- blurb: See what rival accounts posted and what took off.
-- deliverable: A weekly read on what your competitors posted
+- tagline: Track competitors and creators on Instagram, TikTok, YouTube or Xiaohongshu. See what they posted, which posts beat their average and whose audience grew.
+- blurb: Track new posts and audience growth.
+- deliverable: A weekly roundup of standout posts and growing accounts
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: Sculptural illustration of binoculars beside a row of profile cards, each with a short stack of post tiles, where one stack rises far above the rest in blue
 
@@ -73,9 +73,9 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 ## zh
 
 - title: 竞品与达人账号追踪
-- tagline: 把要盯的账号列给 Waka，它去 Instagram、TikTok、YouTube 和小红书看每个账号最近发了什么、哪条比平时火、谁在涨粉。
-- blurb: 盯住对手发了什么、哪条火了
-- deliverable: 一份竞品账号本周动态速读
+- tagline: 关注的账号最近发了什么，哪些内容表现最好？Waka 会对比 Instagram、TikTok、YouTube 和小红书上的发帖表现和粉丝变化。
+- blurb: 追踪发帖表现和粉丝变化
+- deliverable: 竞品与达人账号周报
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：望远镜旁立着一排账号卡片，每张旁边叠着几块帖子方块，其中一摞蓝色方块远远高出其他
 
@@ -137,9 +137,9 @@ Here is a real run from December 7, 2026: lululemon, Alo, Vuori, On and HOKA on 
 ## pt-BR
 
 - title: Monitor de contas de concorrentes
-- tagline: Liste as contas que você acompanha no Instagram, TikTok, YouTube ou Xiaohongshu. A Waka mostra o que cada uma postou, o que bombou e quem está crescendo.
-- blurb: Veja o que as contas rivais postaram e o que bombou.
-- deliverable: Um resumo semanal do que os concorrentes postaram
+- tagline: Acompanhe perfis no Instagram, TikTok, YouTube ou Xiaohongshu. Veja o que publicaram, quais posts ficaram acima da média e quem ganhou seguidores.
+- blurb: Compare o desempenho dos posts e o crescimento dos perfis.
+- deliverable: Resumo semanal dos perfis acompanhados
 - cover: /solutions/account-tracker/cover.png
 - coverAlt: Ilustração escultural de um binóculo ao lado de uma fileira de cartões de perfil, cada um com uma pilha baixa de blocos de posts, e uma pilha azul bem mais alta que as outras
 

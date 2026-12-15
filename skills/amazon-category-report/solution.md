@@ -9,9 +9,9 @@ audiences: [ecommerce]
 ## en
 
 - title: Amazon Category First-Batch Report
-- tagline: Type one keyword. Waka reviews the top 100 products in that Amazon category, sizes the market and the leading brands, and tells you if it's worth entering.
-- blurb: Type one keyword, see if an Amazon category is worth entering.
-- deliverable: A go/no-go read on the category, with candidate products
+- tagline: Explore an Amazon category with one keyword. Compare 100 top products, estimate market size and find price ranges where a new product could compete.
+- blurb: Assess demand and competition in an Amazon category.
+- deliverable: A category assessment and a product shortlist
 - cover: /solutions/amazon-category-report/cover.png
 - coverAlt: Sculptural illustration of a blue camping hammock beside pine trees, rising market bars, and a magnifying glass on a white base
 
@@ -68,9 +68,9 @@ Here is a real run: a first look at "camping hammock" on Amazon US. Waka sent ba
 ## zh
 
 - title: 亚马逊类目首轮评估报告
-- tagline: 输一个关键词，Waka 把这个亚马逊类目里卖得好的 100 款商品过一遍，算清市场多大、谁在占大头、哪个价位有机会，告诉你值不值得做。
-- blurb: 输一个关键词，看这个亚马逊类目值不值得做
-- deliverable: 一份类目判断，附候选商品
+- tagline: 输入一个关键词，Waka 会分析亚马逊相关类目中排名靠前的 100 款商品。对比市场规模、头部品牌和价格分布，判断还有哪些选品机会。
+- blurb: 评估类目规模、竞争和选品机会
+- deliverable: 类目评估报告和候选商品清单
 - cover: /solutions/amazon-category-report/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：蓝色露营吊床与松树旁排列着上升的市场柱状图和放大镜
 
@@ -127,9 +127,9 @@ Here is a real run: a first look at "camping hammock" on Amazon US. Waka sent ba
 ## pt-BR
 
 - title: Relatório inicial de categoria Amazon
-- tagline: Digite uma palavra-chave. A Waka analisa os 100 principais produtos da categoria na Amazon, mede o mercado e as marcas líderes e diz se vale a pena entrar.
-- blurb: Digite uma palavra-chave e veja se a categoria na Amazon vale a pena.
-- deliverable: Uma avaliação da categoria, com produtos candidatos
+- tagline: Com uma palavra-chave, a Waka analisa os 100 principais produtos da categoria na Amazon. Compare o tamanho do mercado, as marcas líderes e as faixas de preço.
+- blurb: Avalie a demanda e a concorrência na Amazon.
+- deliverable: Análise da categoria e seleção de produtos
 - cover: /solutions/amazon-category-report/cover.png
 - coverAlt: Ilustração escultural de uma rede de camping azul ao lado de pinheiros, barras de mercado crescentes e uma lupa sobre base branca
 

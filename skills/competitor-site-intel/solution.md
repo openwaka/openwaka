@@ -9,9 +9,9 @@ audiences: [agencies, small-business]
 ## en
 
 - title: Competitor Website Comparison
-- tagline: Name your site and up to two rivals. Waka checks their visits, search growth, backlinks and top keywords, then tells you who's ahead and three moves to make next.
-- blurb: See who gets more visitors, and why.
-- deliverable: A head-to-head of your site and your rivals'
+- tagline: Compare your site with up to two competitors. Review traffic, search trends, backlinks and top keywords, then get three suggestions for improving your site.
+- blurb: Compare traffic, backlinks and keywords.
+- deliverable: A side-by-side website comparison and three recommendations
 - cover: /solutions/competitor-site-intel/cover.png
 - coverAlt: Sculptural illustration of three website windows of rising height, each fed by a stream of beads, with the tallest one in blue and a magnifying glass beside them
 
@@ -69,9 +69,9 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 ## zh
 
 - title: 竞品网站对比
-- tagline: 填上你的网站和最多两个对手，Waka 查清各家的访问量、搜索流量走势、外链和靠前的关键词，告诉你谁领先、接下来该做哪三件事。
-- blurb: 看清谁的访客多，多在哪
-- deliverable: 一份你和对手网站的正面对比
+- tagline: 把你的网站和最多两个竞品网站放在一起，对比访问量、搜索流量趋势、外链和主要关键词。Waka 会根据差距给出三条优化建议。
+- blurb: 对比网站流量和关键词表现
+- deliverable: 网站对比报告和三条优化建议
 - cover: /solutions/competitor-site-intel/cover.png
 - coverAlt: 立体黏土插画：三个由矮到高的网页窗口，每个前面都有一串小珠子流入，最高的那个是蓝色，旁边放着一个放大镜
 
@@ -129,9 +129,9 @@ Here is a real run from December 7, 2026: plausible.io as "your site" against us
 ## pt-BR
 
 - title: Comparativo de sites concorrentes
-- tagline: Informe seu site e até dois concorrentes. A Waka levanta visitas, crescimento na busca, backlinks e palavras-chave, e diz quem lidera e os três próximos passos.
-- blurb: Veja quem atrai mais visitas, e por quê.
-- deliverable: Um comparativo do seu site com os concorrentes
+- tagline: Compare seu site com até dois concorrentes. Analise tráfego, buscas, backlinks e palavras-chave e veja três sugestões para melhorar seu desempenho.
+- blurb: Compare visitas, backlinks e palavras-chave.
+- deliverable: Comparativo de sites com três sugestões de melhoria
 - cover: /solutions/competitor-site-intel/cover.png
 - coverAlt: Ilustração escultural de três janelas de site em alturas crescentes, cada uma alimentada por uma fileira de contas, com a mais alta em azul e uma lupa ao lado
 

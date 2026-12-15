@@ -25,8 +25,8 @@ function fillTemplate(template: string, values: Record<string, string>): string 
   return template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 }
 
-function formatPriceUsd(amount: number): string {
-  return `$${amount}`;
+function formatPriceUsd(amount: number, locale: Locale): string {
+  return locale === "pt-BR" ? `US$ ${amount}` : `$${amount}`;
 }
 
 export async function PlanGrid({ locale }: { locale: Locale }) {
@@ -34,7 +34,7 @@ export async function PlanGrid({ locale }: { locale: Locale }) {
   const numberFormat = new Intl.NumberFormat(localeTag(locale));
 
   const tierOptions: PricingTierOption[] = TEAM_TIERS.map((tier) => {
-    const price = formatPriceUsd(tier.priceUsd);
+    const price = formatPriceUsd(tier.priceUsd, locale);
     const credits = numberFormat.format(tier.credits);
     return {
       id: tier.id,
@@ -93,7 +93,7 @@ export async function PricingView({ locale }: { locale: Locale }) {
   const topUpRows = TOP_UP_PACKS.map((pack) => ({
     id: pack.id,
     credits: fillTemplate(pricing.plans.team.creditsShort, { credits: numberFormat.format(pack.credits) }),
-    price: formatPriceUsd(pack.priceUsd),
+    price: formatPriceUsd(pack.priceUsd, locale),
   }));
 
   return (

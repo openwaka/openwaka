@@ -61,7 +61,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
       </section>
 
       <Feature id="ask" title={overview.ask.title} body={overview.ask.body} muted>
-        <SlackThreadStill copy={slack} scene={slack.scenes[0]} sample={home.demo.sample} />
+        <SlackThreadStill locale={locale} copy={slack} scene={slack.scenes[0]} sample={home.demo.sample} />
       </Feature>
 
       <Feature
@@ -121,7 +121,7 @@ export async function ProductOverviewView({ locale }: { locale: Locale }) {
       </section>
 
       <Feature id="scheduled" title={overview.scheduled.title} body={overview.scheduled.body} after={<Points items={overview.scheduled.points} />}>
-        <SlackThreadStill copy={slack} scene={slack.scenes[2]} sample={home.demo.sample} />
+        <SlackThreadStill locale={locale} copy={slack} scene={slack.scenes[2]} sample={home.demo.sample} />
       </Feature>
 
       <Feature

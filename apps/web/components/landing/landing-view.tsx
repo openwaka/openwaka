@@ -68,11 +68,15 @@ export async function LandingView({ locale }: { locale: Locale }) {
                       <span aria-hidden="true">
                         {HERO_CHANNELS.map((id, i) => (
                           <span key={id}>
-                            {i === 0 ? null : locale === "zh" ? "、" : i === 1 ? ", " : locale === "pt-BR" ? " ou " : " or "}
-                            <span data-hero-channel={id}>
-                              <ChannelLogo id={id} className="size-[1.1em]" />
-                              {copy.channels.cards[id].name}
+                            {i === 2 && locale !== "zh" ? (locale === "pt-BR" ? " ou " : " or ") : null}
+                            <span className="whitespace-nowrap">
+                              <span data-hero-channel={id}>
+                                <ChannelLogo id={id} className="size-[1.1em]" />
+                                {copy.channels.cards[id].name}
+                              </span>
+                              {locale === "zh" && i < 2 ? "、" : i === 0 ? "," : null}
                             </span>
+                            {locale !== "zh" && i === 0 ? " " : null}
                           </span>
                         ))}
                       </span>
@@ -89,7 +93,7 @@ export async function LandingView({ locale }: { locale: Locale }) {
         </section>
 
         <section id="what" aria-label={copy.nav.what} className={`${FRAME} scroll-mt-20 pb-16 sm:pb-24`}>
-          <HomeDemo copy={copy.demo} names={Object.fromEntries(SURFACES.map((id) => [id, copy.channels.cards[id].name])) as Record<Surface, string>} />
+          <HomeDemo locale={locale} copy={copy.demo} names={Object.fromEntries(SURFACES.map((id) => [id, copy.channels.cards[id].name])) as Record<Surface, string>} />
           <p className="mt-6 text-center text-sm text-[#655f56]">{copy.hero.note}</p>
         </section>
 

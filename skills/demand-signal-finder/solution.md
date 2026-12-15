@@ -9,9 +9,9 @@ audiences: [small-business, agencies]
 ## en
 
 - title: Demand & Pain Point Radar
-- tagline: Name a problem or a tool people want to replace. Waka finds who is asking on Reddit and X, what bothers them and what they'd pay, then says if the demand is real.
-- blurb: Find people asking for what you want to sell.
-- deliverable: A straight answer on whether people want it, and why
+- tagline: Explore requests for alternatives on Reddit and X. See what frustrates potential customers, which problems keep coming up and what people say they’d pay.
+- blurb: Find signs of demand in customer conversations.
+- deliverable: An assessment of demand with examples from public discussions
 - cover: /solutions/demand-signal-finder/cover.png
 - coverAlt: Sculptural illustration of a radar dish facing a cloud of grey speech bubbles, with a small stack of gathered bubbles where one is blue
 
@@ -75,9 +75,9 @@ Here is a real run from December 8, 2026: people asking for scheduling tools and
 ## zh
 
 - title: 需求与痛点雷达
-- tagline: 说出一个问题，或一款大家想换掉的工具。Waka 去 Reddit 和 X 找到正在求推荐的人，看他们烦什么、肯花多少钱，告诉你需求是不是真的。
-- blurb: 找到正在找你这类产品的人
-- deliverable: 一个明确的判断：到底有没有人要，为什么
+- tagline: 用户为什么想换掉手上的工具？Waka 会整理 Reddit 和 X 上的求推荐帖，看看哪些问题反复出现，有多少人提到愿意付费。
+- blurb: 从用户讨论中发现需求和付费意愿
+- deliverable: 用户需求分析和相关讨论
 - cover: /solutions/demand-signal-finder/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：一台雷达朝向一片灰色对话气泡，旁边叠着一小摞收集好的气泡，其中一个是蓝色
 
@@ -141,9 +141,9 @@ Here is a real run from December 8, 2026: people asking for scheduling tools and
 ## pt-BR
 
 - title: Radar de demanda e dores
-- tagline: Diga um problema ou uma ferramenta que muitos querem largar. A Waka acha no Reddit e no X quem pede isso, o que incomoda e quanto pagaria, e diz se a demanda é real.
-- blurb: Ache quem procura o que você quer vender.
-- deliverable: Uma resposta clara: tem gente querendo isso, e por quê
+- tagline: Veja por que as pessoas procuram alternativas no Reddit e no X. Identifique as queixas mais comuns e quanto os usuários dizem que pagariam por uma solução.
+- blurb: Identifique problemas e sinais de intenção de compra.
+- deliverable: Análise da demanda com exemplos de conversas públicas
 - cover: /solutions/demand-signal-finder/cover.png
 - coverAlt: Ilustração escultural de uma antena de radar voltada para uma nuvem de balões de fala cinza, ao lado de uma pilha de balões recolhidos com um azul
 

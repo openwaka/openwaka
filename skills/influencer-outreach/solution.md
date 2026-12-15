@@ -9,9 +9,9 @@ audiences: [agencies, ecommerce]
 ## en
 
 - title: Influencer Discovery & Outreach
-- tagline: Tell Waka your niche and country. It finds Instagram, TikTok and YouTube creators, checks their public contacts, and hands you a list to reach out to.
-- blurb: Find creators in your niche and country, contacts already checked.
-- deliverable: A shortlist of creators you can reach out to
+- tagline: Find Instagram, TikTok and YouTube creators by niche and country. Waka checks their public contact details and builds an outreach list.
+- blurb: Find creators by country and niche.
+- deliverable: A creator shortlist with public contact details
 - cover: /solutions/influencer-outreach/cover.png
 - coverAlt: Sculptural illustration of a creator ring light sending a blue envelope to three creator figures on a white base
 
@@ -69,9 +69,9 @@ Here is a real run: 5 Instagram creators in Mexico who review running shoes. Wak
 ## zh
 
 - title: 达人发现与建联
-- tagline: 告诉 Waka 你的领域和目标国家，它去 Instagram、TikTok、YouTube 找合适的达人，查好公开联系方式，整理成一份能直接联系的名单。
-- blurb: 按领域和国家找达人，联系方式帮你查好
-- deliverable: 一份能直接联系的达人名单
+- tagline: 按国家和细分领域筛选 Instagram、TikTok 和 YouTube 达人。Waka 会核对公开的联系方式，把适合合作的人选整理成表。
+- blurb: 筛选合适的达人，核对公开联系方式
+- deliverable: 达人候选名单和公开联系方式
 - cover: /solutions/influencer-outreach/cover.png
 - coverAlt: 白色背景下的立体雕塑插画：达人补光灯与手机向三位不同量级的创作者寄出蓝色建联信封
 
@@ -129,9 +129,9 @@ Here is a real run: 5 Instagram creators in Mexico who review running shoes. Wak
 ## pt-BR
 
 - title: Descoberta e contato de criadores
-- tagline: Diga seu nicho e país. A Waka encontra criadores no Instagram, TikTok e YouTube, confere os contatos públicos e entrega uma lista pronta para abordar.
-- blurb: Ache criadores do seu nicho e país, com contatos já conferidos.
-- deliverable: Uma lista de criadores para você contatar
+- tagline: Encontre criadores no Instagram, TikTok e YouTube por país e nicho. A Waka verifica os contatos públicos e organiza uma lista para sua campanha.
+- blurb: Filtre criadores por país e nicho.
+- deliverable: Seleção de criadores com dados públicos de contato
 - cover: /solutions/influencer-outreach/cover.png
 - coverAlt: Ilustração escultural de um ring light enviando um envelope azul para três figuras de criadores sobre base branca
 

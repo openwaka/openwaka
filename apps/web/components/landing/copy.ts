@@ -20,9 +20,8 @@ export type DemoReaction = { emoji: string; count: number };
 
 /**
  * One message in the homepage demo. Each app draws approvals its own way, as the product does:
- * - `buttons`: Slack buttons or Telegram inline buttons under Waka's message, primary first ("Approve", "Deny" in every
- *   language, as Eve labels them).
- * - `options`: WhatsApp has no buttons; Waka lists numbered options and the person replies with a number.
+ * - `buttons`: Slack buttons or Telegram inline buttons under Waka's message, primary first (localized to the conversation).
+ * - `options`: WhatsApp can also list numbered options and the person replies with a number.
  */
 export type DemoMessage =
   | { kind: "person"; who: string; time: string; text: string; mention?: boolean; reactions?: readonly DemoReaction[] }

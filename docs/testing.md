@@ -9,12 +9,24 @@ Check every change at the cheapest level that can catch its failures. Fakes answ
 | `pnpm lint` | ESLint in `apps/web`, `tsc --noEmit` in `packages/db` and `packages/connector-client` |
 | `pnpm typecheck` | `tsc --noEmit` in every package |
 | `pnpm knip` | Finds unused files, package exports and dependencies across the workspaces and root scripts |
+| `pnpm docs:dependencies --check` | Checks both generated Markdown pages against the saved audit snapshot and current dependency files, offline |
+| `pnpm docs:security` | Queries the npm registry for production and all dependencies, then regenerates the snapshot and both pages |
 | `pnpm test` | Every package's tests on a disposable database, then the `node --test` suites for `scripts/` |
 | `pnpm e2e [spec…]` | A disposable local stack, a browser and fake external services ([End-to-end tests](#end-to-end-tests)) |
 | `pnpm build` | Production build of `apps/web` |
 | `node scripts/e2e/whatsapp-eve.mjs` | WhatsApp webhook to the Eve agent with a real model ([WhatsApp and Eve check](#whatsapp-and-eve-check)) |
 
 Needs: Node 26, pnpm, and a Postgres on this machine (any setup). Point `DATABASE_URL` in the root `.env` at it, for example `postgresql://waka:waka@localhost:5432/waka`; the scripts use only its user, password and port. `pnpm dev:all` creates `.env` from `.env.example` ([self-hosting](deploy/self-host-on-vercel.md#run-locally)).
+
+## Dependency catalog
+
+The local install hook and `pnpm docs:dependencies` regenerate the [catalog](dependencies.md) and [architecture summary](architecture.md#dependency-security) offline. Use the command after changing sandbox installs, workflows or [package descriptions](../scripts/dependency-roles.json). A new lockfile invalidates the saved results. CI checks both pages on builds that install dependencies.
+
+Run `pnpm docs:security` to refresh [the snapshot](dependency-audit.json) and commit it with both Markdown files. The [scanner](../scripts/dependency-audit.mjs) sends package names and versions to the npm registry through `pnpm audit --json --audit-level info`, with and without `--prod`. It reports matching advisories at every severity. The existing production CI check still fails on High or Critical findings.
+
+The [read-only workflow](../.github/workflows/dependency-audit.yml) runs daily at 03:17 UTC, on dependency changes in PRs and on main, and on manual dispatch. Each successful scan puts the summary and findings in the Actions run and saves a `dependency-report` artifact for 14 days. A failed scan reports **Unavailable** and fails the reporting job. It never pushes commits or opens PRs.
+
+Repository pages show the last committed snapshot. Treat results older than 24 hours as stale and check the [latest main run](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain) for current results. Offline checks warn about expiry and keep the original timestamp.
 
 ## Unit and integration tests
 

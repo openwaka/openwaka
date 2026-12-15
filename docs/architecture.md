@@ -2,14 +2,65 @@
 
 OpenWaka is one Next.js application that hosts both the team console and the agent. People talk to the agent (Waka) in web chat, WhatsApp, Telegram and Slack. Each message becomes an agent turn that can use tools, team files and connected services.
 
-| Component | Where | What it does |
+[Technology choices](#technology-choices) · [Dependency security](#dependency-security) · [Data and permissions](#data-and-permissions) · [Runtime diagram](#runtime-diagram) · [Dependency catalog](dependencies.md)
+
+## Technology choices
+
+[![OpenWaka connects a Next.js and React console, an Eve agent on Vercel Workflow, PostgreSQL and S3 storage, and external model and tool providers.](images/technology-stack.svg)](images/technology-stack.svg)
+
+| What you need | Technology | How OpenWaka uses it |
 | --- | --- | --- |
-| Console | [`apps/web/app`](../apps/web/app), [`components`](../apps/web/components), [`lib`](../apps/web/lib) | Next.js App Router: sign-in, teams, chat, skills, integrations, scheduled tasks, billing, Docs, public landing pages, and the JSON APIs behind them. |
-| Agent | [`apps/web/agent/`](../apps/web/agent) | An Eve agent (Vercel's agent framework): channel handlers, tools, skills, hooks and a schedule. `withEve` in [`next.config.ts`](../apps/web/next.config.ts) serves it at `/eve/v1/*` as a service of the same Vercel project. See [agent.md](agent.md). |
-| Database | [`packages/db`](../packages/db) | Drizzle schema and migrations for Postgres (Neon on Vercel), plus the data and storage logic shared by console and agent. |
-| Object storage | [`object-store.ts`](../packages/db/src/object-store.ts), [`blob-store.ts`](../packages/db/src/blob-store.ts), [`apps/web/lib/api/blob-runtime.ts`](../apps/web/lib/api/blob-runtime.ts) | Team and member files, skill packages and published Docs. An S3 bucket on Vercel (assumed through the AWS integration's OIDC role); a local directory (`WAKA_LOCAL_BLOB_DIR`) in development. |
-| Connector client | [`packages/connector-client`](../packages/connector-client) | Client for the OOMOL connector service and the transport for custom MCP servers. See [integrations.md](integrations.md). |
-| Durable runtime | Eve on Vercel Workflow | Eve runs turns as durable workflow sessions and runs the scheduled-task poller as an Eve schedule. |
+| A console and API in one project | [Next.js](https://nextjs.org/) · [React](https://react.dev/) · [TypeScript](https://www.typescriptlang.org/) | The [App Router](../apps/web/app) serves the [interface](../apps/web/components) and HTTP routes. [Shared code](../apps/web/lib) handles the operations behind them. |
+| Team identity | [Better Auth](https://www.better-auth.com/) | The session selects an active team. [Server checks](../apps/web/lib/api/org-context.ts) verify membership and admin rights on each protected request. |
+| Conversations that can pause | [Eve](https://www.npmjs.com/package/eve) · [Vercel Workflow](https://useworkflow.dev/) | [Agent turns](agent.md) can wait for a member to approve a tool call. [`withEve`](../apps/web/next.config.ts) serves the agent at `/eve/v1/*` in the same Vercel project. |
+| Messages across channels | [Chat SDK](https://chat-sdk.dev/) | [Channel handlers](../apps/web/agent/channels) resolve the sender and reply destination. PostgreSQL stores chat state and locks. |
+| Model access | [AI SDK](https://ai-sdk.dev/) · [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) | The [agent](../apps/web/agent/agent.ts) selects a model at runtime. [WhatsApp voice notes](../apps/web/agent/lib/whatsapp-files.ts) use a separate transcription model. |
+| Shared records | [Drizzle](https://orm.drizzle.team/) · [PostgreSQL](https://www.postgresql.org/) · [Neon](https://neon.com/) | [`@waka/db`](../packages/db) gives the console and agent one schema and query layer for teams, tasks, billing and integration settings. |
+| Durable files and isolated commands | [Amazon S3](https://aws.amazon.com/s3/) · [Vercel Sandbox](https://vercel.com/docs/vercel-sandbox) | [Object storage](../packages/db/src/object-store.ts) holds files, skills and Doc versions. A [session policy](../packages/db/src/sandbox-credentials.ts) restricts which paths the shell can mount. |
+| Connected accounts and tools | [OOMOL connectors](integrations.md#connectors) · [Model Context Protocol](https://modelcontextprotocol.io/) | The [connector client](../packages/connector-client) calls connected apps and team-configured MCP servers. The agent checks [approval rules](security.md#actions-that-need-a-members-approval) before dispatch. |
+
+Production deployments require Vercel. Local development uses Docker and a [local file store](../apps/web/lib/api/blob-runtime.ts) but still needs AI Gateway for model replies. See [hosting requirements](../README.md#deploy-on-vercel) and the [full dependency catalog](dependencies.md) for package versions, local patches and security advisories.
+
+## Dependency security
+
+<!-- npm-audit:start -->
+**npm registry** · 2026-12-15 06:18 UTC · Stale after 2026-12-16 06:18 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+
+| Severity | Production (876) | All (1,283) |
+| --- | ---: | ---: |
+| 🔴 Critical | 0 | 0 |
+| 🟠 High | 0 | 0 |
+| 🟡 Moderate | 6 | 9 |
+| 🔵 Low | 3 | 3 |
+| **Total advisories** | **9** | **12** |
+
+The full scan includes development dependencies. It matched **7 package versions**, including **5 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+<!-- npm-audit:end -->
+
+[Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
+
+## Data and permissions
+
+Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, then send it.”** With a connected mailbox, the draft and the send are separate operations.
+
+| Step | Who receives data | What controls access |
+| --- | --- | --- |
+| Identify the sender | The app looks up your active team and membership in PostgreSQL. | [Web chat](../apps/web/agent/lib/web-member.ts) requires a valid session and team membership. |
+| Write the reply | AI Gateway routes the prompt and relevant context to the model provider. This can include files or tool results. | [Model processing](privacy.md#services-openwaka-uses-to-work) happens even when optional telemetry is off. |
+| Save the draft | OOMOL forwards the draft to the connected mail service. | Waka resolves an [authorized account](integrations.md#private-and-team-accounts). Saving a draft can run without a separate prompt. |
+| Send the email | The mail service delivers the message to Jo after approval. | The [connector checks](../apps/web/agent/lib/connector-approval.test.ts) distinguish saving from sending. Declining stops the send. It leaves the saved draft in the mailbox. |
+
+### Before you deploy
+
+- **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
+- **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External, guest or unverified Slack rooms get scratch space without those credentials.
+- **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
+
+See [where credentials live](security.md#where-credentials-live) and [which services receive data](privacy.md#services-openwaka-uses-to-work) for details.
+
+## Runtime diagram
+
+The diagram predates the switch from Langfuse to [standard OpenTelemetry agent traces](observability.md#agent-traces). Trace export is optional.
 
 [![OpenWaka system architecture showing how the Next.js console and four chat channels connect to Eve, AI Gateway, external tools, PostgreSQL, S3 and Vercel Sandbox](images/openwaka-runtime.png)](images/openwaka-runtime.png)
 

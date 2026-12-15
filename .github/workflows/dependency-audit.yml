@@ -1,0 +1,62 @@
+name: Dependency audit
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "pnpmfile.cjs"
+      - "patches/**"
+      - "apps/web/agent/sandbox.ts"
+      - "scripts/dependenc*"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "**/package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "pnpmfile.cjs"
+      - "patches/**"
+      - "apps/web/agent/sandbox.ts"
+      - "scripts/dependenc*"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Scan production and all dependencies
+        id: scan
+        run: pnpm docs:security
+      - name: Report a failed or incomplete scan
+        if: failure()
+        run: echo '⚪ **Scan unavailable.** Check the logs and rerun the workflow. Do not rely on a previous snapshot for current status.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.scan.outcome == 'success'
+        with:
+          name: dependency-report
+          path: |
+            docs/dependency-audit.json
+            docs/dependencies.md
+            docs/architecture.md
+            docs/images/technology-stack.svg
+            docs/images/openwaka-runtime.png
+          if-no-files-found: error
+          retention-days: 14

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -283,6 +284,142 @@ const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
                     dark_xml = zf.read(dark_slide).decode("utf-8")
                     self.assertIn("<p:bg>", dark_xml, f"{dark_slide} should set background via <p:bg>")
                     self.assertIn("<a:blipFill", dark_xml, f"{dark_slide} missing background blipFill")
+
+    @unittest.skipUnless(_has_pptx_node_deps(), "pptxgenjs/sharp not available in current NODE_PATH")
+    def test_two_line_title_does_not_overlap_kicker_or_subtitle(self):
+        emu_per_inch = 914400
+        ns = {
+            "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+            "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out_pptx = Path(tmp) / "two-line.pptx"
+            meta_json = Path(tmp) / "meta.json"
+            script = f"""
+const fs = require("node:fs");
+const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
+(async () => {{
+  const deck = createDeck("cobalt", {{ title: "Two-Line Title Test" }});
+  const {{ stage }} = deck.addContentSlide({{
+    kicker: "01 · INVENTORY ANALYSIS",
+    title: "Regional stockout incidents rose 42% in Q4 across three distribution hubs after lead times lengthened",
+    subtitle: "Covers all 18 SKUs shipped between October and December",
+    footer: "Source: Warehouse log",
+  }});
+  await deck.addClosingSlide({{
+    kicker: "NEXT STEPS",
+    title: "Four prioritized operational actions to cut regional stockouts by 40% before peak season",
+    subtitle: "Assigned owners and measurable targets across supply chain teams",
+    items: [{{ title: "Action 1", body: "Rebalance safety stock weekly across top hubs." }}],
+    footer: "Source: Supply chain ops",
+  }});
+  await deck.save({json.dumps(str(out_pptx))});
+  fs.writeFileSync({json.dumps(str(meta_json))}, JSON.stringify({{ stage }}));
+}})();
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+            stage = json.loads(meta_json.read_text(encoding="utf-8"))["stage"]
+
+            def shape_boxes(xml_bytes: bytes) -> dict[str, tuple[float, float, str | None]]:
+                root = ET.fromstring(xml_bytes)
+                boxes: dict[str, tuple[float, float, str | None]] = {}
+                for sp in root.findall(".//p:sp", ns):
+                    c_nv = sp.find("./p:nvSpPr/p:cNvPr", ns)
+                    ph = sp.find("./p:nvSpPr/p:nvPr/p:ph", ns)
+                    off = sp.find("./p:spPr/a:xfrm/a:off", ns)
+                    ext = sp.find("./p:spPr/a:xfrm/a:ext", ns)
+                    body_pr = sp.find("./p:txBody/a:bodyPr", ns)
+                    if off is None or ext is None:
+                        continue
+                    y = int(off.attrib["y"]) / emu_per_inch
+                    h = int(ext.attrib["cy"]) / emu_per_inch
+                    anchor = body_pr.attrib.get("anchor") if body_pr is not None else None
+                    name = c_nv.attrib.get("name", "") if c_nv is not None else ""
+                    if ph is not None:
+                        ph_type = ph.attrib.get("type", "")
+                        ph_idx = ph.attrib.get("idx", "")
+                        key = f"ph:{ph_type}:{ph_idx}"
+                    else:
+                        key = name
+                    boxes[key] = (y, y + h, anchor)
+                return boxes
+
+            with zipfile.ZipFile(out_pptx) as zf:
+                # Slide 1: 2-line content slide
+                s1 = shape_boxes(zf.read("ppt/slides/slide1.xml"))
+                kicker_y, kicker_bottom, _ = s1["slide-kicker"]
+                title_y, title_bottom, title_anchor = s1["ph:title:100"]
+                sub_y, sub_bottom, _ = s1["ph:body:101"]
+                self.assertEqual(title_anchor, "t")
+                self.assertGreaterEqual(title_bottom - title_y, 0.88)
+                self.assertLessEqual(kicker_bottom, title_y)
+                self.assertLessEqual(title_bottom, sub_y)
+                self.assertLessEqual(sub_bottom, stage["y"])
+
+                # Slide 2: 2-line closing slide + 14pt card body floor
+                s2_xml = zf.read("ppt/slides/slide2.xml")
+                s2 = shape_boxes(s2_xml)
+                ck_y, ck_bottom, _ = s2["closing-kicker"]
+                ct_y, ct_bottom, ct_anchor = s2["ph:title:100"]
+                cs_y, cs_bottom, _ = s2["ph:body:101"]
+                card_y, _, _ = s2["closing-card-1"]
+                self.assertEqual(ct_anchor, "t")
+                self.assertGreaterEqual(ct_bottom - ct_y, 0.95)
+                self.assertLessEqual(ck_bottom, ct_y)
+                self.assertLessEqual(ct_bottom, cs_y)
+                self.assertLessEqual(cs_bottom, card_y)
+
+                s2_root = ET.fromstring(s2_xml)
+                body_sizes = [
+                    int(rpr.attrib["sz"])
+                    for sp in s2_root.findall(".//p:sp", ns)
+                    if (sp.find("./p:nvSpPr/p:cNvPr", ns) is not None and sp.find("./p:nvSpPr/p:cNvPr", ns).attrib.get("name") == "closing-item-body-1")
+                    for rpr in sp.findall(".//a:rPr[@sz]", ns)
+                ]
+                self.assertTrue(body_sizes and all(sz >= 1400 for sz in body_sizes), f"body_sizes={body_sizes}")
+
+    @unittest.skipUnless(_has_pptx_node_deps(), "pptxgenjs/sharp not available in current NODE_PATH")
+    def test_title_only_slide_strips_empty_placeholders_but_keeps_layout_placeholders(self):
+        ns = {
+            "p": "http://schemas.openxmlformats.org/presentationml/2006/main",
+            "a": "http://schemas.openxmlformats.org/drawingml/2006/main",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out_pptx = Path(tmp) / "title-only.pptx"
+            script = f"""
+const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
+(async () => {{
+  const deck = createDeck("cobalt", {{ title: "Title Only" }});
+  deck.addContentSlide({{ title: "Only Title On Content Slide" }});
+  await deck.addClosingSlide({{ title: "Only Title On Closing Slide" }});
+  await deck.save({json.dumps(str(out_pptx))});
+}})();
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+
+            with zipfile.ZipFile(out_pptx) as zf:
+                for slide_name in ("ppt/slides/slide1.xml", "ppt/slides/slide2.xml"):
+                    root = ET.fromstring(zf.read(slide_name))
+                    ph_shapes = [sp for sp in root.findall(".//p:sp", ns) if sp.find("./p:nvSpPr/p:nvPr/p:ph", ns) is not None]
+                    self.assertGreaterEqual(len(ph_shapes), 1)
+                    for sp in ph_shapes:
+                        has_fld = sp.find(".//a:fld", ns) is not None
+                        texts = ["".join(t.itertext()).strip() for t in sp.findall(".//a:t", ns)]
+                        has_text = any(bool(t) for t in texts)
+                        self.assertTrue(
+                            has_fld or has_text,
+                            f"{slide_name} contains an empty placeholder shape: {ET.tostring(sp, encoding='unicode')[:200]}",
+                        )
+
+                # Slide layouts must retain their title/subtitle/footer placeholders.
+                layout_ph_counts = [
+                    len([sp for sp in ET.fromstring(zf.read(n)).findall(".//p:sp", ns) if sp.find("./p:nvSpPr/p:nvPr/p:ph", ns) is not None])
+                    for n in zf.namelist()
+                    if re.match(r"ppt/slideLayouts/slideLayout\d+\.xml$", n)
+                ]
+                self.assertTrue(any(c >= 3 for c in layout_ph_counts), f"layout placeholder counts={layout_ph_counts}")
 
 
 class PptxFinalizeTest(unittest.TestCase):

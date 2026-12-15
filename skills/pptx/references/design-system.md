@@ -13,10 +13,10 @@ Structure every content slide on **four distinct visual layers** (never dump bar
 1. **Tinted Canvas (`lt2`)**: soft off-white/cool-gray slide background so cards pop cleanly without heavy borders.
 2. **Elevated White Cards (`#FFFFFF`)**: crisp opaque `RECTANGLE` containers (`1pt` `#E2E8F0` border + subtle drop shadow — never native `ROUNDED_RECTANGLE` / `OVAL` / semi-transparent fills, see Section 4).
 3. **Clear Typographic Hierarchy**:
-   - **Kicker (`y = 0.34"`, `10.5pt` bold uppercase, `accent1`)**: 2–4 words (`01 · MARKET OVERVIEW`).
-   - **Action Title (`y = 0.60"`, `26pt` bold, `dk1`)**: states the *takeaway*, not a generic label.
-   - **1-Line Subtitle (`y = 1.15"`, `13pt` muted `accent6`)**: scope or key nuance.
-   - **Main Stage (`x = 0.65"`, `y = 1.62"`, `w = 12.03"`, `h = 5.10"`)**: cards, charts, SVG diagrams, and KPI callouts with consistent `0.25"–0.35"` gaps.
+   - **Kicker (`y = 0.30"`, `10.5pt` bold uppercase, `accent1`)**: 2–4 words (`01 · MARKET OVERVIEW`).
+   - **Action Title (`y = 0.58"`, `26pt` bold, `dk1`, top-aligned)**: states the *takeaway*, not a generic label. Keep concise — ideally 1 line, at most 2 lines (`deck_kit.js` automatically selects a 2-line layout and shifts the subtitle and stage down when a title wraps).
+   - **1-Line Subtitle (`y = 1.12"` on 1-line title / `1.56"` on 2-line title, `13pt` muted `accent6`)**: scope or key nuance.
+   - **Main Stage (`x = 0.65"`, `y = 1.58"` / `2.02"`, `w = 12.03"`, `h = 5.14"` / `4.70"`)**: cards, charts, SVG diagrams, and KPI callouts with consistent `0.25"–0.35"` gaps.
    - **Footer (`y = 6.96"`, `10pt` muted `accent6`)**: left source note (on layout via `meta.footer` or per-slide `footer` placeholder); right layout-level `slideNumber`.
 4. **Hero Accent Focus**: `accent1` (plus lighter `accent2` and tint `accent3`) carries 60–70% of chromatic weight; neutrals carry supporting elements; at most ONE contrast hue (`accent4` + tint `accent5`) marks the primary comparison counterpart.
 

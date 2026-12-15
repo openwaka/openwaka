@@ -28,6 +28,73 @@ function requirePreinstalled(name) {
   }
 }
 
+function loadJSZip() {
+  try {
+    return require(require.resolve("jszip", { paths: [require.resolve("pptxgenjs")] }));
+  } catch {
+    throw new Error(`pptxgenjs and its bundled jszip are not available from ${__filename}. Run with NODE_PATH pointing to the installed node_modules folder.`);
+  }
+}
+
+function estimateTitleLines(text, boxWidthInches, fontSizePt) {
+  const raw = String(text || "").trim();
+  if (!raw) return 1;
+  // Conservative weighted width per line for bold Arial / CJK so wrapping triggers before overflow.
+  const unitsPerLine = Math.max(12, (boxWidthInches * 72) / (fontSizePt * 0.62));
+  let totalLines = 0;
+  for (const para of raw.split(/\r?\n/)) {
+    let units = 0;
+    for (const ch of para) {
+      if (/[\u3000-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/.test(ch)) {
+        units += 1.85;
+      } else if (/[MW@]/.test(ch)) {
+        units += 1.45;
+      } else if (/[A-Z]/.test(ch)) {
+        units += 1.18;
+      } else if (/[ilI1.,;:'"|!()[\] ]/.test(ch)) {
+        units += 0.55;
+      } else {
+        units += 1.0;
+      }
+    }
+    totalLines += Math.max(1, Math.ceil(units / unitsPerLine));
+  }
+  return totalLines;
+}
+
+function isEmptyPlaceholderShape(spXml) {
+  if (!/<p:ph\b/.test(spXml)) return false;
+  if (/<a:fld\b/.test(spXml)) return false;
+  if (/\br:(?:id|embed|link)=/.test(spXml)) return false;
+  const textTags = spXml.match(/<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g) || [];
+  for (const tag of textTags) {
+    const inner = tag.replace(/^<a:t(?:\s[^>]*)?>/, "").replace(/<\/a:t>$/, "");
+    if (inner.trim().length > 0) return false;
+  }
+  return true;
+}
+
+async function stripEmptySlidePlaceholders(fileName) {
+  const JSZip = loadJSZip();
+  const zip = await JSZip.loadAsync(fs.readFileSync(fileName));
+  let changed = false;
+  for (const [name, entry] of Object.entries(zip.files)) {
+    if (entry.dir || !/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
+    const xml = await entry.async("string");
+    const updated = xml.replace(/<p:sp\b[\s\S]*?<\/p:sp>/g, (spXml) =>
+      isEmptyPlaceholderShape(spXml) ? "" : spXml
+    );
+    if (updated !== xml) {
+      zip.file(name, updated);
+      changed = true;
+    }
+  }
+  if (changed) {
+    const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    fs.writeFileSync(fileName, buf);
+  }
+}
+
 const SLIDE_W = 13.333;
 const SLIDE_H = 7.5;
 const STAGE = Object.freeze({ x: 0.65, y: 1.62, w: 12.03, h: 5.10 });
@@ -242,101 +309,112 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
 
   const defaultFooter = meta.footer ? String(meta.footer) : "";
 
-  const contentObjects = [
-    {
-      placeholder: {
-        options: {
-          name: "title",
-          type: "title",
-          x: STAGE.x,
-          y: 0.60,
-          w: STAGE.w,
-          h: 0.52,
-          fontFace: theme.headFontFace,
-          fontSize: 26,
-          bold: true,
-          color: C.text1,
-          align: "left",
-          valign: "middle",
-          margin: 0,
+  function makeContentObjects({ titleH, subtitleY }) {
+    return [
+      {
+        placeholder: {
+          options: {
+            name: "title",
+            type: "title",
+            x: STAGE.x,
+            y: 0.58,
+            w: STAGE.w,
+            h: titleH,
+            fontFace: theme.headFontFace,
+            fontSize: 26,
+            bold: true,
+            color: C.text1,
+            align: "left",
+            valign: "top",
+            margin: 0,
+          },
+          text: "",
         },
-        text: "",
       },
-    },
-    {
-      placeholder: {
-        options: {
-          name: "subtitle",
-          type: "body",
-          x: STAGE.x,
-          y: 1.15,
-          w: STAGE.w,
-          h: 0.34,
-          fontFace: theme.bodyFontFace,
-          fontSize: 13,
-          color: C.accent6,
-          align: "left",
-          valign: "top",
-          margin: 0,
+      {
+        placeholder: {
+          options: {
+            name: "subtitle",
+            type: "body",
+            x: STAGE.x,
+            y: subtitleY,
+            w: STAGE.w,
+            h: 0.34,
+            fontFace: theme.bodyFontFace,
+            fontSize: 13,
+            color: C.accent6,
+            align: "left",
+            valign: "top",
+            margin: 0,
+          },
+          text: "",
         },
-        text: "",
       },
-    },
-    ...(defaultFooter
-      ? [
-          {
-            text: {
-              text: defaultFooter,
-              options: {
-                x: STAGE.x,
-                y: 6.96,
-                w: 10.6,
-                h: 0.28,
-                fontFace: theme.bodyFontFace,
-                fontSize: 10,
-                color: C.accent6,
-                align: "left",
-                margin: 0,
+      ...(defaultFooter
+        ? [
+            {
+              text: {
+                text: defaultFooter,
+                options: {
+                  x: STAGE.x,
+                  y: 6.96,
+                  w: 10.6,
+                  h: 0.28,
+                  fontFace: theme.bodyFontFace,
+                  fontSize: 10,
+                  color: C.accent6,
+                  align: "left",
+                  margin: 0,
+                },
               },
             },
-          },
-        ]
-      : [
-          {
-            placeholder: {
-              options: {
-                name: "footer",
-                type: "body",
-                x: STAGE.x,
-                y: 6.96,
-                w: 10.6,
-                h: 0.28,
-                fontFace: theme.bodyFontFace,
-                fontSize: 10,
-                color: C.accent6,
-                align: "left",
-                margin: 0,
+          ]
+        : [
+            {
+              placeholder: {
+                options: {
+                  name: "footer",
+                  type: "body",
+                  x: STAGE.x,
+                  y: 6.96,
+                  w: 10.6,
+                  h: 0.28,
+                  fontFace: theme.bodyFontFace,
+                  fontSize: 10,
+                  color: C.accent6,
+                  align: "left",
+                  margin: 0,
+                },
+                text: "",
               },
-              text: "",
             },
-          },
-        ]),
-  ];
+          ]),
+    ];
+  }
+
+  const contentSlideNumber = {
+    x: 11.4,
+    y: 6.96,
+    w: 1.28,
+    h: 0.28,
+    fontFace: theme.bodyFontFace,
+    fontSize: 10,
+    color: C.accent6,
+    align: "right",
+  };
 
   pres.defineSlideMaster({
     title: "STUDIO_CONTENT",
     background: { color: C.background2 },
-    objects: contentObjects,
-    slideNumber: {
-      x: 11.4,
-      y: 6.96,
-      w: 1.28,
-      h: 0.28,
-      fontFace: theme.bodyFontFace,
-      fontSize: 10,
-      color: C.accent6,
-      align: "right",
-    },
+    objects: makeContentObjects({ titleH: 0.48, subtitleY: 1.12 }),
+    slideNumber: { ...contentSlideNumber },
+  });
+
+  pres.defineSlideMaster({
+    title: "STUDIO_CONTENT_2L",
+    background: { color: C.background2 },
+    objects: makeContentObjects({ titleH: 0.92, subtitleY: 1.56 }),
+    slideNumber: { ...contentSlideNumber },
   });
 
   pres.defineSlideMaster({
@@ -429,24 +507,23 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     ],
   });
 
-  pres.defineSlideMaster({
-    title: "STUDIO_CLOSING",
-    background: { color: C.text2 },
-    objects: [
+  function makeClosingObjects({ titleH, subtitleY }) {
+    return [
       {
         placeholder: {
           options: {
             name: "title",
             type: "title",
             x: STAGE.x,
-            y: 0.72,
+            y: 0.66,
             w: STAGE.w,
-            h: 0.56,
+            h: titleH,
             fontFace: theme.headFontFace,
             fontSize: 28,
             bold: true,
             color: C.background1,
             align: "left",
+            valign: "top",
             margin: 0,
           },
           text: "",
@@ -458,13 +535,14 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
             name: "subtitle",
             type: "body",
             x: STAGE.x,
-            y: 1.32,
+            y: subtitleY,
             w: STAGE.w,
-            h: 0.36,
+            h: 0.34,
             fontFace: theme.bodyFontFace,
             fontSize: 14,
             color: NEUTRALS.borderStrong,
             align: "left",
+            valign: "top",
             margin: 0,
           },
           text: "",
@@ -509,7 +587,19 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
               },
             },
           ]),
-    ],
+    ];
+  }
+
+  pres.defineSlideMaster({
+    title: "STUDIO_CLOSING",
+    background: { color: C.text2 },
+    objects: makeClosingObjects({ titleH: 0.54, subtitleY: 1.26 }),
+  });
+
+  pres.defineSlideMaster({
+    title: "STUDIO_CLOSING_2L",
+    background: { color: C.text2 },
+    objects: makeClosingObjects({ titleH: 1.00, subtitleY: 1.72 }),
   });
 
   const sections = new Set();
@@ -756,14 +846,17 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     subtitle = "",
     footer = "",
     sectionTitle,
+    twoLineTitle,
   } = {}) {
     const sec = ensureSection(sectionTitle);
-    const slide = pres.addSlide({ masterName: "STUDIO_CONTENT", ...(sec ? { sectionTitle: sec } : {}) });
+    const isTwoLine = twoLineTitle ?? estimateTitleLines(title, STAGE.w, 26) >= 2;
+    const masterName = isTwoLine ? "STUDIO_CONTENT_2L" : "STUDIO_CONTENT";
+    const slide = pres.addSlide({ masterName, ...(sec ? { sectionTitle: sec } : {}) });
 
     if (kicker) {
       slide.addText(String(kicker).toUpperCase(), {
         x: STAGE.x,
-        y: 0.34,
+        y: 0.30,
         w: STAGE.w,
         h: 0.24,
         fontFace: theme.headFontFace,
@@ -784,7 +877,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
       slide.addText(String(footer), { placeholder: "footer" });
     }
 
-    const stage = { ...STAGE, y: subtitle ? 1.62 : 1.32, h: subtitle ? 5.10 : 5.40 };
+    const stageY = isTwoLine ? (subtitle ? 2.02 : 1.64) : (subtitle ? 1.58 : 1.20);
+    const stage = { ...STAGE, y: stageY, h: Number((6.72 - stageY).toFixed(2)) };
     return { slide, stage };
   }
 
@@ -795,18 +889,21 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     items = [],
     footer = "",
     sectionTitle,
+    twoLineTitle,
   } = {}) {
     const sec = ensureSection(sectionTitle);
-    const slide = pres.addSlide({ masterName: "STUDIO_CLOSING", ...(sec ? { sectionTitle: sec } : {}) });
+    const isTwoLine = twoLineTitle ?? estimateTitleLines(title, STAGE.w, 28) >= 2;
+    const masterName = isTwoLine ? "STUDIO_CLOSING_2L" : "STUDIO_CLOSING";
+    const slide = pres.addSlide({ masterName, ...(sec ? { sectionTitle: sec } : {}) });
     const bgData = await getDarkBg();
     slide.background = { data: bgData };
 
     if (kicker) {
       slide.addText(String(kicker).toUpperCase(), {
         x: STAGE.x,
-        y: 0.42,
+        y: 0.36,
         w: STAGE.w,
-        h: 0.26,
+        h: 0.24,
         fontFace: theme.headFontFace,
         fontSize: 11,
         bold: true,
@@ -827,8 +924,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     const rows = Math.ceil(list.length / cols);
     const gapX = 0.30;
     const gapY = 0.28;
-    const gridY = 1.88;
-    const gridH = 4.78;
+    const gridY = isTwoLine ? (subtitle ? 2.24 : 1.86) : (subtitle ? 1.78 : 1.40);
+    const gridH = Number((6.70 - gridY).toFixed(2));
     const cellW = (STAGE.w - gapX * (cols - 1)) / cols;
     const cellH = (gridH - gapY * (rows - 1)) / Math.max(rows, 1);
 
@@ -893,7 +990,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
           w: cellW - 0.48,
           h: cellH - 0.92,
           fontFace: theme.bodyFontFace,
-          fontSize: 13,
+          fontSize: 14,
           color: NEUTRALS.borderStrong,
           lineSpacingMultiple: 1.25,
           valign: "top",
@@ -945,6 +1042,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
 
   async function save(fileName, { writeThemeJson = false } = {}) {
     await pres.writeFile({ fileName });
+    await stripEmptySlidePlaceholders(fileName);
     await applyTheme(fileName, theme);
     if (writeThemeJson) {
       fs.writeFileSync(`${fileName}.theme.json`, JSON.stringify(theme, null, 2));
@@ -980,6 +1078,7 @@ module.exports = {
   PALETTES,
   NEUTRALS,
   STAGE,
+  estimateTitleLines,
   getTheme,
   cardShadow,
   svgToDataUri,

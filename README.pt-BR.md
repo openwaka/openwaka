@@ -164,6 +164,7 @@ Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente]
 | --- | --- |
 | Pedir uma tarefa à Waka agora | [**Comece grátis no OpenWaka.com →**](https://openwaka.com/login) Entre e abra o chat na web. A gente cuida da hospedagem e das atualizações. |
 | Hospedar a versão de código aberto para a equipe | [**Publique na Vercel**](#como-publicar-na-vercel) para ter uma URL de produção e controlar o código, o armazenamento e as configurações. |
+| Testar o conjunto completo em uma única máquina | [**Rode com Docker Compose**](#como-rodar-com-docker-compose): um comando inicia o app, o banco de dados, o armazenamento e o sandbox. |
 | Rodar localmente para explorar o console e testar alterações | [**Siga o passo a passo**](#como-rodar-localmente) para iniciar o OpenWaka em `localhost:3000`. |
 
 ### Como publicar na Vercel
@@ -179,6 +180,21 @@ A Vercel é a única plataforma com suporte para produção. Você pode publicar
 5. **Mande a primeira mensagem** em `/chat`. Se quiser, conecte o Slack, o Telegram ou o [WhatsApp](#política-do-whatsapp-para-ia) e [configure o envio de e-mails](docs/deploy/self-host-on-vercel.md#set-up-email) para os códigos de acesso e os convites.
 
 [Guia completo de instalação](docs/deploy/self-host-on-vercel.md) · [Variáveis de ambiente](docs/deploy/env.md)
+
+### Como rodar com Docker Compose
+
+Para testar o OpenWaka em uma única máquina sem instalar o Node.js nem um banco de dados, você só precisa do **Docker** com Compose 2.24 ou mais recente.
+
+```bash
+git clone https://github.com/openwaka/openwaka.git
+cd openwaka/docker
+cp .env.example .env          # defina AI_GATEWAY_API_KEY
+docker compose up -d
+```
+
+A primeira inicialização cria a imagem e o sandbox da Waka, o que leva alguns minutos. Depois, abra [o console local](http://localhost:3000/login) e crie uma conta com senha. O conjunto inclui o app, o PostgreSQL, um armazenamento compatível com S3 e o sandbox, e gera os próprios segredos. Ele serve para teste e avaliação, não para produção.
+
+[Serviços, configurações e limites](docs/deploy/docker.md) · [Obter uma chave do AI Gateway](https://vercel.com/docs/ai-gateway)
 
 ### Como rodar localmente
 
@@ -214,7 +230,7 @@ Comece pelo [guia em português](knowledge/locales/pt-BR/getting-started.md). A 
 | --- | --- |
 | Começar com a equipe | [Documentação do produto](https://openwaka.com/pt-br/docs) · [Canais de conversa](docs/channels.md) · [Contas e permissões](docs/auth-and-teams.md) |
 | Automatizar tarefas | [Integrações e MCP](docs/integrations.md) · [Habilidades](docs/skills.md) · [Tarefas agendadas](docs/scheduled-tasks.md) |
-| Gerenciar a instalação | [Vercel](docs/deploy/self-host-on-vercel.md) · [Variáveis de ambiente](docs/deploy/env.md) · [Cobrança](docs/billing.md) |
+| Gerenciar a instalação | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docs/deploy/docker.md) · [Variáveis de ambiente](docs/deploy/env.md) · [Cobrança](docs/billing.md) |
 | Conferir o acesso aos dados | [Segurança e aprovações](docs/security.md) · [Privacidade e telemetria](docs/privacy.md) · [Observabilidade](docs/observability.md) |
 | Trabalhar no código | [CONTRIBUTING.md](CONTRIBUTING.md) · [Arquitetura](docs/architecture.md) · [Agente e sandbox](docs/agent.md) · [Testes](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
@@ -222,7 +238,7 @@ Comece pelo [guia em português](knowledge/locales/pt-BR/getting-started.md). A 
 
 ### Por que só a Vercel? Posso usar Docker ou uma VPS em produção?
 
-O Docker funciona para [desenvolvimento local](#como-rodar-localmente). Em produção, o OpenWaka depende de serviços da Vercel. O [Eve](https://www.npmjs.com/package/eve) executa cada interação em uma sessão durável no Vercel Workflow e agenda tarefas pelo Vercel Schedules. Outra plataforma precisaria oferecer recursos equivalentes, além da [montagem de arquivos no sandbox](apps/web/agent/sandbox.ts) e das credenciais para o AI Gateway e o S3. Ainda não há planos de oferecer suporte a outras plataformas de produção. Se precisar dessa opção, abra uma issue ou inicie uma discussão no GitHub.
+O Docker funciona para [desenvolvimento local](#como-rodar-localmente), e o [Docker Compose](#como-rodar-com-docker-compose) roda o conjunto completo em uma única máquina para teste. Em produção, o OpenWaka depende de serviços da Vercel. O [Eve](https://www.npmjs.com/package/eve) executa cada interação em uma sessão durável no Vercel Workflow e agenda tarefas pelo Vercel Schedules. Outra plataforma precisaria oferecer recursos equivalentes, além da [montagem de arquivos no sandbox](apps/web/agent/sandbox.ts) e das credenciais para o AI Gateway e o S3. Ainda não há planos de oferecer suporte a outras plataformas de produção. Se precisar dessa opção, abra uma issue ou inicie uma discussão no GitHub.
 
 <details>
 <summary><strong>Compare a produção na Vercel com o desenvolvimento local</strong></summary>

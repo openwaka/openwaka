@@ -30,6 +30,7 @@ packages/connector-client/  OOMOL connector client and custom MCP transport
 skills/                     Built-in Waka skills
 knowledge/                  Product manual and its translations
 docs/                       Engineering documentation
+docker/                     Docker Compose stack for a local trial
 scripts/                    Dev, test, e2e and build scripts
 ```
 

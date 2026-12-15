@@ -164,6 +164,7 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 | --- | --- |
 | 直接交给 Waka 第一个任务 | [**免费使用 OpenWaka →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由 OpenWaka 负责。 |
 | 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
+| 在一台机器上试用完整的一套服务 | [**用 Docker Compose 运行**](#用-docker-compose-运行)，一条命令启动应用、数据库、存储和沙盒。 |
 | 在本地运行，预览控制台并测试改动 | 按照[**本地运行指南**](#本地运行)启动 OpenWaka，然后访问 `localhost:3000`。 |
 
 ### 在 Vercel 上部署
@@ -179,6 +180,21 @@ https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
 5. **发送第一条消息。** 打开 `/chat` 即可对话。也可以接入 Slack、Telegram 或 [WhatsApp](#whatsapp-ai-政策)，并[配置邮件服务](docs/deploy/self-host-on-vercel.md#set-up-email)来发送登录验证码和团队邀请。
 
 [完整部署指南](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md)
+
+### 用 Docker Compose 运行
+
+想在一台机器上试用 OpenWaka，又不想安装 Node.js 和数据库，可以用这种方式。只需要 **Docker**（Compose 2.24 或更新版本）。
+
+```bash
+git clone https://github.com/openwaka/openwaka.git
+cd openwaka/docker
+cp .env.example .env          # 填入 AI_GATEWAY_API_KEY
+docker compose up -d
+```
+
+首次启动要构建镜像和 Waka 的沙盒，需要几分钟。之后打开[本地控制台](http://localhost:3000/login)，用密码创建账号。这套服务包含应用、PostgreSQL、兼容 S3 的存储和沙盒，密钥由它自己生成。它用于试用和评估，不用于生产环境。
+
+[服务、配置项和限制](docs/deploy/docker.md) · [获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway)
 
 ### 本地运行
 
@@ -214,7 +230,7 @@ pnpm dev:all                  # http://localhost:3000
 | --- | --- |
 | 邀请团队使用 | [产品文档](https://openwaka.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
 | 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [定时任务](docs/scheduled-tasks.md) |
-| 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
+| 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docs/deploy/docker.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
 | 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |
 | 参与开发 | [CONTRIBUTING.md](CONTRIBUTING.md) · [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
@@ -222,7 +238,7 @@ pnpm dev:all                  # http://localhost:3000
 
 ### 为什么只支持 Vercel？可以用 Docker 或 VPS 部署吗？
 
-Docker 适合[本地开发](#本地运行)。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
+Docker 适合[本地开发](#本地运行)，也可以用 [Docker Compose](#用-docker-compose-运行) 在一台机器上试用完整的一套服务。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
 
 <details>
 <summary><strong>对比 Vercel 生产环境和本地开发环境</strong></summary>

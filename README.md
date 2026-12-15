@@ -164,6 +164,7 @@ For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/de
 | --- | --- |
 | Give Waka a task right away | [**Start free on OpenWaka.com →**](https://openwaka.com/login) Sign in and open web chat. We handle hosting and updates. |
 | Run the open source version for my team | [**Deploy on Vercel**](#deploy-on-vercel) for a production URL and control over your code, storage and settings. |
+| Try the full stack on one machine | [**Run with Docker Compose**](#run-with-docker-compose): one command starts the app, the database, storage and the sandbox. |
 | Run locally to preview the console and test changes | [**Follow the local setup guide**](#run-locally) to start OpenWaka at `localhost:3000`. |
 
 ### Deploy on Vercel
@@ -179,6 +180,21 @@ Vercel is the only supported production host for the open source version. You ca
 5. **Send your first message** at `/chat`. You can also connect Slack, Telegram or [WhatsApp](#whatsapp-ai-policy) and [set up email](docs/deploy/self-host-on-vercel.md#set-up-email) for sign-in codes and invitations.
 
 [Full deployment guide](docs/deploy/self-host-on-vercel.md) · [Environment variables](docs/deploy/env.md)
+
+### Run with Docker Compose
+
+Use this setup to try OpenWaka on one machine without installing Node.js or a database. You need **Docker** with Compose 2.24 or later.
+
+```bash
+git clone https://github.com/openwaka/openwaka.git
+cd openwaka/docker
+cp .env.example .env          # set AI_GATEWAY_API_KEY
+docker compose up -d
+```
+
+The first start builds the image and the agent’s sandbox, which takes several minutes. Then open [the local console](http://localhost:3000/login) and create an account with a password. The stack runs the app, PostgreSQL, S3-compatible storage and the sandbox, and generates its own secrets. It is for trial and evaluation, not production.
+
+[Services, settings and limits](docs/deploy/docker.md) · [Get an AI Gateway key](https://vercel.com/docs/ai-gateway)
 
 ### Run locally
 
@@ -212,7 +228,7 @@ On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `B
 | --- | --- |
 | Get my team started | [Product docs](https://openwaka.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
 | Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Scheduled tasks](docs/scheduled-tasks.md) |
-| Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
+| Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Docker Compose](docs/deploy/docker.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
 | Review data access | [Security and approvals](docs/security.md) · [Privacy and telemetry](docs/privacy.md) · [Observability](docs/observability.md) |
 | Work on the code | [CONTRIBUTING.md](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Agent and sandbox](docs/agent.md) · [Testing](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
@@ -220,7 +236,7 @@ On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `B
 
 ### Why Vercel only? Can I run it with Docker or on a VPS?
 
-Docker works for [local development](#run-locally). Production depends on Vercel services. [Eve](https://www.npmjs.com/package/eve) runs each turn as a durable session on Vercel Workflow and uses Vercel Schedules for recurring work. Other hosts would need equivalents for both, plus [sandbox file mounts](apps/web/agent/sandbox.ts) and credentials for AI Gateway and S3. There are no current plans to support other production hosts. If you need one, open an issue or discussion.
+Docker works for [local development](#run-locally), and [Docker Compose](#run-with-docker-compose) runs the full stack on one machine for a trial. Production depends on Vercel services. [Eve](https://www.npmjs.com/package/eve) runs each turn as a durable session on Vercel Workflow and uses Vercel Schedules for recurring work. Other hosts would need equivalents for both, plus [sandbox file mounts](apps/web/agent/sandbox.ts) and credentials for AI Gateway and S3. There are no current plans to support other production hosts. If you need one, open an issue or discussion.
 
 <details>
 <summary><strong>Compare Vercel and local development</strong></summary>

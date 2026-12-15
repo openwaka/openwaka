@@ -8,7 +8,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 | Setting | Value |
 | --- | --- |
-| Model | An AI Gateway model id read at run time: `WAKA_MODEL`, default `anthropic/claude-sonnet-5.5`. Locally it authenticates with `AI_GATEWAY_API_KEY`; on Vercel with OIDC. |
+| Model | An AI Gateway model id read at run time: `WAKA_MODEL`, default `anthropic/claude-sonnet-5.5`. Locally it authenticates with `AI_GATEWAY_API_KEY`; on Vercel with OIDC. Eve takes the model's context window from the catalog its build recorded; `WAKA_MODEL_CONTEXT_TOKENS` states it for a model that catalog does not list ([`model-selection.ts`](../apps/web/agent/lib/model-selection.ts)). |
 | Session spend limit | A session pauses for a continuation prompt once its cost reaches `WAKA_SESSION_USD_LIMIT` US dollars (default `5`); each approval doubles the next threshold ($5, $10, $20, ...). |
 | [History compaction](#history-compaction) | Eve summarizes older messages when estimated input reaches 90% of the model window (Eve's default), or `WAKA_COMPACTION_TOKENS` when set. It carries the summary and recent messages into the next call. |
 | Build | The Eve service uses the shared Drizzle client with the PostgreSQL driver. |
@@ -113,7 +113,7 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 
 **Slack rooms with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Waka stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Waka omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
 
-**Locally** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
+**Locally and in the [Docker Compose stack](deploy/docker.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
 
 The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope.ts) and [`object-fs.ts`](../packages/db/src/fs/object-fs.ts). Storage is S3 on Vercel and `WAKA_LOCAL_BLOB_DIR` for the console in local development.
 

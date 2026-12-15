@@ -1,0 +1,17 @@
+# Keep the build context to tracked source. See Dockerfile.
+.git
+**/node_modules
+**/.next
+**/.next-e2e*
+**/.output
+**/.eve
+**/.vercel
+**/*.tsbuildinfo
+.env*
+!.env.example
+docker/.env
+.data
+.e2e
+.walkthrough
+coverage
+apps/web/evals/private

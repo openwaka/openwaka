@@ -211,7 +211,8 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 
 - `GOOGLE_SITE_VERIFICATION` renders `<meta name="google-site-verification">` on every page. For a domain property in Search Console, verify with a DNS TXT record instead.
 - [site.ts](../apps/web/lib/site.ts) uses the [configured public origin](deploy/env.md#auth-and-email) for canonical, Open Graph and `hreflang` URLs, structured data, the sitemap and `robots.txt`.
-- `/sitemap.xml` lists every language version (English, Simplified Chinese, Brazilian Portuguese) of the homepage, the WhatsApp page, the product pages and the solution pages, each with `hreflang` alternates and `x-default`. It also lists `/docs` and each published Docs article, only in the languages the Docs exist in (English for now).
+- [Public page metadata](../apps/web/i18n/metadata.ts) points Open Graph and X large cards to the same localized 1200 × 630 JPEG. Docs articles use the guide cover with the article’s own title and summary. A playbook’s optional `ogImage` takes precedence on both networks. A new playbook without artwork uses the playbook library cover. The former `/waka-og.png` URL redirects to the English homepage card. See [rendering share cards](../DESIGN.md#share-cards).
+- [The sitemap](../apps/web/app/sitemap.ts) lists each published language version of every public marketing page, the Docs index and published articles, with `hreflang` alternates and `x-default`.
 - On the app host, `/robots.txt` allows `/`, disallows `/api/`, and names the sitemap. On the [public Doc host](deploy/env.md#auth-and-email), the proxy disallows all crawling and omits the sitemap. The public reader on this host skips browser analytics, Speed Insights and the language cookie.
 - The signed-in app, Docs pages and the 404 page send `noindex, nofollow`.
 

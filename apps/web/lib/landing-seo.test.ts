@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
+import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { getInfoDocument, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
@@ -57,6 +59,42 @@ describe("public page addresses", () => {
         assert.equal(metadata.openGraph?.url, localePath(path, locale));
       }
     }
+  });
+});
+
+describe("share cards", () => {
+  it("publishes a readable, localized large image for each card on both networks", () => {
+    for (const path of [...PATHS, "/docs"] as const) {
+      for (const locale of LOCALES) {
+        const { openGraph, twitter } = publicPageMetadata({ path, locale, title: "t", description: "d" });
+        const slug = path === "/" ? "/home" : path;
+        const url = `/og/${locale.toLowerCase()}${slug}.jpg`;
+        assert.ok(Array.isArray(openGraph?.images));
+        const [image] = openGraph.images;
+        assert.ok(typeof image === "object" && "alt" in image && image.alt && !image.alt.includes("\n"));
+        assert.deepEqual(image, { url, width: 1200, height: 630, type: "image/jpeg", alt: image.alt });
+        assert.ok(twitter && "card" in twitter && twitter.card === "summary_large_image");
+        assert.deepEqual(twitter.images, openGraph.images);
+        const file = readFileSync(new URL(`../public${url}`, import.meta.url));
+        assert.deepEqual(validateDocImageBytes(file, "jpg"), { format: "jpeg", width: image.width, height: image.height }, url);
+      }
+    }
+  });
+
+  it("keeps the article title with the guide cover, and honors a playbook's custom image", () => {
+    const options = { locale: "zh", title: "记忆", description: "d" } as const;
+    const article = publicPageMetadata({ ...options, path: "/docs/memory" });
+    const docs = publicPageMetadata({ ...options, path: "/docs" });
+    assert.equal(article.openGraph?.title, options.title);
+    assert.deepEqual(article.openGraph?.images, docs.openGraph?.images);
+    const path = "/solutions/new-playbook";
+    const playbook = publicPageMetadata({ ...options, path });
+    const library = publicPageMetadata({ ...options, path: "/playbooks" });
+    assert.deepEqual(playbook.openGraph?.images, library.openGraph?.images);
+    const ogImage = "/solutions/new-playbook/cover.png";
+    const custom = publicPageMetadata({ ...options, path, ogImage });
+    assert.deepEqual(custom.openGraph?.images, [{ url: ogImage, alt: options.title }]);
+    assert.deepEqual(custom.twitter?.images, custom.openGraph?.images);
   });
 });
 

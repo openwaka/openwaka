@@ -48,16 +48,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   }
   const { locale, solution } = resolved;
   const copy = solution.locales[locale];
-  const base = publicPageMetadata({
+  return publicPageMetadata({
     path: skillSolutionHref(solution.slug),
     locale,
     title: skillSolutionMetaTitle(solution, locale),
     description: copy.tagline,
+    ogImage: copy.ogImage,
   });
-  if (copy.ogImage && base.openGraph) {
-    return { ...base, openGraph: { ...base.openGraph, images: [{ url: copy.ogImage, alt: copy.title }] } };
-  }
-  return base;
 }
 
 export default async function SolutionPage({ params }: Params) {

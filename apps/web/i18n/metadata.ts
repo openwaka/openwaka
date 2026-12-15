@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getPathname } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import headlines from "@/i18n/share-cards.json";
 import { htmlLanguage, type Locale } from "@/lib/locale";
 import { OPEN_GRAPH_LOCALES } from "@/lib/site";
 
@@ -36,6 +37,21 @@ export function hreflang(path: PublicPath, locales: readonly Locale[] = routing.
   };
 }
 
+/** Docs articles share their localized guide cover. New playbooks can ship before their artwork. */
+function shareImage(path: PublicPath, locale: Locale) {
+  const fallback = path.startsWith("/docs/") ? "/docs" : path.startsWith("/solutions/") ? "/playbooks" : "/";
+  const page = Object.hasOwn(headlines, path) ? path as keyof typeof headlines : fallback;
+  const lines = headlines[page][locale];
+  const headline = lines.replace("\n", locale === "zh" && !lines.startsWith("Waka") ? "" : " ");
+  return {
+    url: `/og/${locale.toLowerCase()}${page === "/" ? "/home" : page}.jpg`,
+    width: 1200,
+    height: 630,
+    type: "image/jpeg",
+    alt: headline.startsWith("Waka") ? headline : `Waka · ${headline}`,
+  };
+}
+
 /** Canonical, language alternates and Open Graph for one language version of a public page in `locales` (default: all). */
 export function publicPageMetadata({
   path,
@@ -43,31 +59,29 @@ export function publicPageMetadata({
   title,
   description,
   locales = routing.locales,
+  ogImage,
 }: {
   path: PublicPath;
   locale: Locale;
   title: string;
   description: string;
   locales?: readonly Locale[];
+  ogImage?: string;
 }): Metadata {
   const url = localePath(path, locale);
+  const images = [ogImage ? { url: ogImage, alt: title } : shareImage(path, locale)];
   return {
     title,
     description,
     alternates: { canonical: url, languages: hreflang(path, locales) },
+    twitter: { card: "summary_large_image", title, description, images },
     openGraph: {
       type: "website",
       siteName: "Waka",
       title,
       description,
       url,
-      images: [{
-        url: "/waka-og.png",
-        width: 1731,
-        height: 909,
-        type: "image/png",
-        alt: "OpenWaka, an AI coworker for your team",
-      }],
+      images,
       locale: OPEN_GRAPH_LOCALES[locale],
       alternateLocale: locales.filter((other) => other !== locale).map((other) => OPEN_GRAPH_LOCALES[other]),
     },

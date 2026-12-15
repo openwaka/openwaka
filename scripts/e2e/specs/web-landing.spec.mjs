@@ -379,7 +379,7 @@ test("web: landing navigation and social links match the homepage metadata", asy
   const graph = JSON.parse(await page.locator('script[type="application/ld+json"]').first().textContent())["@graph"];
   t.assert.deepEqual(graph.find(node => node["@type"] === "WebSite").about.sameAs, profiles);
   const image = await page.locator('meta[property="og:image"]').getAttribute("content");
-  t.assert.equal(new URL(image).pathname, "/waka-og.png");
+  t.assert.equal(new URL(image).pathname, "/og/en/home.jpg");
   t.assert.equal(await page.locator('meta[name="twitter:image"]').getAttribute("content"), image);
   await header.locator('#nav-resources a[href="#faq"]').click();
   await page.waitForURL("**/#faq");

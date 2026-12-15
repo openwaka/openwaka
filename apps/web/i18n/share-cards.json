@@ -1,0 +1,127 @@
+{
+  "/": {
+    "en": "Meet your\nAI coworker.",
+    "zh": "认识一下，\n你的 AI 同事。",
+    "pt-BR": "Conheça sua\ncolega de IA."
+  },
+  "/product": {
+    "en": "How Waka\nworks",
+    "zh": "Waka 能帮你\n做什么？",
+    "pt-BR": "Como a Waka\ntrabalha"
+  },
+  "/pricing": {
+    "en": "Plans and\npricing",
+    "zh": "挑个适合\n团队的套餐",
+    "pt-BR": "Planos e\npreços"
+  },
+  "/integrations": {
+    "en": "Connect the tools\nyou already use",
+    "zh": "把常用应用\n接入 Waka",
+    "pt-BR": "Conecte os apps\nque você já usa"
+  },
+  "/playbooks": {
+    "en": "What can you\nhand off to Waka?",
+    "zh": "这些活儿，\n交给 Waka。",
+    "pt-BR": "O que dá para\ndelegar à Waka?"
+  },
+  "/docs": {
+    "en": "Your guide\nto Waka",
+    "zh": "Waka\n使用指南",
+    "pt-BR": "Guia de uso\nda Waka"
+  },
+  "/security": {
+    "en": "Your data,\nyour call.",
+    "zh": "数据和权限，\n由你掌握。",
+    "pt-BR": "Seus dados,\nsuas regras."
+  },
+  "/support": {
+    "en": "How can\nwe help?",
+    "zh": "有什么可以\n帮你的？",
+    "pt-BR": "Como podemos\najudar?"
+  },
+  "/privacy": {
+    "en": "Privacy\npolicy",
+    "zh": "Waka\n隐私政策",
+    "pt-BR": "Política de\nprivacidade"
+  },
+  "/terms": {
+    "en": "Terms of\nservice",
+    "zh": "Waka\n服务条款",
+    "pt-BR": "Termos de\nserviço"
+  },
+  "/solutions/ecommerce": {
+    "en": "An AI coworker\nfor your store",
+    "zh": "给你的店铺\n添个 AI 帮手",
+    "pt-BR": "Uma colega de IA\npara a sua loja"
+  },
+  "/solutions/agencies": {
+    "en": "An extra hand\nfor your agency",
+    "zh": "把客户周报\n交给 Waka",
+    "pt-BR": "Uma mão extra\nna sua agência"
+  },
+  "/solutions/small-business": {
+    "en": "Small team,\nextra hands.",
+    "zh": "给小团队\n添个帮手",
+    "pt-BR": "Equipe pequena,\nreforço de peso."
+  },
+  "/solutions/account-tracker": {
+    "en": "Track creators\nand competitors",
+    "zh": "追踪竞品和\n达人动态",
+    "pt-BR": "Acompanhe criadores\ne concorrentes"
+  },
+  "/solutions/ad-library-spy": {
+    "en": "Inside your\ncompetitors’ ads",
+    "zh": "拆解竞品的\n广告投放",
+    "pt-BR": "Anúncios da\nconcorrência"
+  },
+  "/solutions/ai-visibility-check": {
+    "en": "Does AI recommend\nyour brand?",
+    "zh": "AI 会推荐\n你的品牌吗？",
+    "pt-BR": "A IA recomenda\nsua marca?"
+  },
+  "/solutions/amazon-category-report": {
+    "en": "Size up an\nAmazon category",
+    "zh": "亚马逊选品，\n先看类目",
+    "pt-BR": "Avalie uma categoria\nna Amazon"
+  },
+  "/solutions/b2b-lead-finder": {
+    "en": "Find your next\nB2B customer",
+    "zh": "寻找下一批\n潜在客户",
+    "pt-BR": "Seu próximo\ncliente B2B"
+  },
+  "/solutions/cn-content-research": {
+    "en": "Social trends\nin China",
+    "zh": "中文平台上\n都在聊什么？",
+    "pt-BR": "O que está em alta\nnas redes chinesas?"
+  },
+  "/solutions/competitor-site-intel": {
+    "en": "Compare your\ncompetitors’ sites",
+    "zh": "对比竞品网站，\n看看差在哪",
+    "pt-BR": "Compare os sites\nda concorrência"
+  },
+  "/solutions/demand-signal-finder": {
+    "en": "Find out what\nbuyers need",
+    "zh": "从讨论里找出\n真实需求",
+    "pt-BR": "O que seus clientes\nprecisam resolver?"
+  },
+  "/solutions/influencer-outreach": {
+    "en": "Find creators\nand reach out",
+    "zh": "找对达人，\n发出合作邀约",
+    "pt-BR": "Encontre criadores\ne entre em contato"
+  },
+  "/solutions/keyword-niche-research": {
+    "en": "Find keywords\nfor your niche",
+    "zh": "从搜索词里\n发现新商机",
+    "pt-BR": "Palavras-chave\npara o seu nicho"
+  },
+  "/solutions/social-trend-radar": {
+    "en": "Spot trends\non social media",
+    "zh": "最近社媒上\n什么最火？",
+    "pt-BR": "O que está em alta\nnas redes sociais?"
+  },
+  "/solutions/voice-of-customer-miner": {
+    "en": "What are customers\nsaying in reviews?",
+    "zh": "顾客在评论里\n说了什么？",
+    "pt-BR": "O que dizem\nas avaliações?"
+  }
+}

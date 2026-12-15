@@ -34,6 +34,7 @@ const nextConfig: NextConfig = {
       ],
     } : {};
     return [
+      { ...appOnly, source: "/waka-og.png", destination: "/og/en/home.jpg", permanent: true },
       { ...appOnly, source: "/overview", destination: "/chat", permanent: true },
       // Send 308 before the workbench renders its loading state and commits a 200 response.
       { ...appOnly, source: "/bots", destination: "/channels", permanent: true },

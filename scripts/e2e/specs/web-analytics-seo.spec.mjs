@@ -37,9 +37,19 @@ test("web: public pages expose canonical URLs, language alternates and a public-
     t.assert.equal(await page.locator('link[hreflang="pt-BR"]').getAttribute("href"), `${origin}/pt-br`);
     t.assert.equal(await page.locator('link[hreflang="x-default"]').getAttribute("href"), origin);
     t.assert.equal(await page.locator('meta[property="og:locale"]').getAttribute("content"), { en: "en_US", zh: "zh_CN", "pt-BR": "pt_BR" }[locale]);
+    const image = `${origin}/og/${locale.toLowerCase()}/home.jpg`;
+    t.assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), image);
+    t.assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
+    t.assert.equal(await page.locator('meta[name="twitter:image"]').getAttribute("content"), image);
     t.assert.equal(await page.locator('meta[name="google-site-verification"]').getAttribute("content"), "e2e-google-verification");
     t.assert.ok((await page.locator('meta[name="description"]').getAttribute("content")).length <= 165, `${path} description fits a search snippet`);
     await t.screenshot(page, `seo-${locale}`, { caption: `Public page ${path} includes the deployment's canonical URL, language alternates and Google verification.` });
+    const card = await page.goto(image);
+    t.assert.equal(card.status(), 200);
+    t.assert.equal(card.headers()["content-type"], "image/jpeg");
+    const preview = page.locator("img");
+    t.assert.deepEqual(await preview.evaluate(img => [img.naturalWidth, img.naturalHeight]), [1200, 630]);
+    await t.screenshot(page, `share-${locale}`, { locator: preview, caption: `The ${locale} homepage image shared by Open Graph and X.` });
   }
   const sitemap = await page.request.get(`${t.base}/sitemap.xml`);
   t.assert.equal(sitemap.status(), 200);
@@ -58,7 +68,11 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.ok(!xml.includes("/landing/") && !xml.includes("/integrations/") && !xml.includes("/product/"), "no redirecting addresses (old chat-app or task pages) in the sitemap");
   await page.goto("/product");
   t.assert.equal(await page.locator('meta[property="og:url"]').getAttribute("content"), `${origin}/product`);
-  t.assert.ok(!/\/login|\/channels/.test(xml));
+  t.assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), `${origin}/og/en/product.jpg`);
+  const legacyImage = await page.request.get(`${origin}/waka-og.png`);
+  t.assert.equal(legacyImage.url(), `${origin}/og/en/home.jpg`);
+  t.assert.equal(legacyImage.status(), 200);
+  t.assert.ok(!/\/login|\/channels|\/bots/.test(xml));
   const robots = await page.request.get(`${t.base}/robots.txt`);
   t.assert.equal(robots.status(), 200);
   t.assert.ok((await robots.text()).includes(`Sitemap: ${origin}/sitemap.xml`));

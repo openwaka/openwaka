@@ -22,6 +22,12 @@ The pages are Server Components rendered per locale. English, Chinese and Brazil
 | --- | --- |
 | ![Waka at the whiteboard with the team above the introduction and launch film](docs/images/marketing-home.webp) | ![All five monthly credit options visible on a 720px-tall screen](docs/images/pricing-picker.webp) |
 
+### Share cards
+
+[Card headlines](apps/web/i18n/share-cards.json) use the unprefixed public path as their key. Each translation has two lines separated by `\n`. The [template](scripts/share-cards/card.html) sets the second line in cobalt and pairs the text with the corresponding editorial illustration. The homepage, integrations and Docs have dedicated artwork alongside the template.
+
+With Chrome and Noto Serif CJK SC installed, run `node scripts/share-cards/render.mjs / /pricing` to render specific paths or omit the paths to render every translation. Check the results at thumbnail size and commit the JPEGs under [public/og](apps/web/public/og) with their sources. Neither the application build nor a crawler request needs a browser or external fonts.
+
 ### Navigation
 
 The [sticky header](apps/web/components/landing/landing-nav.tsx) has Product, Solutions and Resources disclosures, followed by Integrations and Pricing. The Product overview links to product sections and security. Solutions groups the audience pages and up to four playbooks per category. Resources links to documentation, help, homepage sections and the library. Disclosure panels support hover, click, Escape, focus exit and outside clicks. The mobile drawer loads on demand. Preserve language switching, social links and session-aware entry points. The [footer](apps/web/components/landing/channel-links.tsx) includes language links for crawlers.

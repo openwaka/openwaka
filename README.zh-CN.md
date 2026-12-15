@@ -5,9 +5,9 @@
 你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
-<img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Waka 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
-
-<sub>示例对话，来自 openwaka.com 首页 · ▶ <a href="docs/media/openwaka-demo.mp4">观看 1 分钟产品视频</a></sub>
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
+<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka 产品演示"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="打开 OpenWaka 产品演示视频（1 分 03 秒）"></a>
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 
@@ -50,6 +50,11 @@
 - **广告投放和增长团队**复盘自家广告表现时，也能对照竞品的素材和优惠。
 - **销售团队**每天都能看到优先跟进的客户名单和推荐理由。
 - **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
+
+<p align="center">
+  <img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Waka 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
+  <br><sub>示例对话，来自 openwaka.com 首页</sub>
+</p>
 
 | | 网页聊天 | Slack | WhatsApp | Telegram |
 | --- | --- | --- | --- | --- |

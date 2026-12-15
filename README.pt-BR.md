@@ -5,9 +5,9 @@
 Oi, eu sou a Waka, a funcionária de IA da sua equipe. Me contrate no chat que vocês já usam.<br>
 Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resultado.
 
-<img src="docs/images/demo.webp" width="800" alt="Exemplo animado: depois que Mia aprova no Slack, a Waka envia o relatório da loja por e-mail; no WhatsApp, responde sobre os anúncios de um concorrente com uma planilha; no Telegram, agenda um relatório de segunda-feira que a pessoa aprova com um toque">
-
-<sub>Conversas de exemplo da página inicial do openwaka.com · ▶ <a href="docs/media/openwaka-demo.mp4">Assista ao vídeo de 1 minuto (em inglês)</a></sub>
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
+<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="Demonstração do OpenWaka em inglês"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="Abrir o vídeo de demonstração do OpenWaka em inglês (1:03)"></a>
 
 Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwaka) no GitHub. Isso faz toda a diferença!
 
@@ -50,6 +50,11 @@ Mencione a Waka em uma conversa no Slack ou mande uma mensagem no privado pelo W
 - **Gestores de tráfego e equipes de growth** comparam suas campanhas com os anúncios e as ofertas da concorrência.
 - **Equipes comerciais** sabem quais leads priorizar e por quê.
 - **Agências e gerentes de contas** transformam a proposta assinada em um plano de entregas com prazos e responsáveis.
+
+<p align="center">
+  <img src="docs/images/demo.webp" width="800" alt="Exemplo animado: depois que Mia aprova no Slack, a Waka envia o relatório da loja por e-mail; no WhatsApp, responde sobre os anúncios de um concorrente com uma planilha; no Telegram, agenda um relatório de segunda-feira que a pessoa aprova com um toque">
+  <br><sub>Conversas de exemplo da página inicial do openwaka.com</sub>
+</p>
 
 | | Chat na web | Slack | WhatsApp | Telegram |
 | --- | --- | --- | --- | --- |

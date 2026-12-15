@@ -5,9 +5,9 @@
 Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.
 
-<img src="docs/images/demo.webp" width="800" alt="Animated sample: Waka emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
-
-<sub>Sample conversations from the openwaka.com homepage · ▶ <a href="docs/media/openwaka-demo.mp4">Watch the 1-minute product video</a></sub>
+<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
+<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka product demo"></video>
+<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="Open the OpenWaka demo video (1:03)"></a>
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 
@@ -50,6 +50,11 @@ Mention Waka in a Slack thread or send a direct message on WhatsApp or Telegram.
 - **Media buyers and growth teams** compare their campaigns with competitors’ ads and offers.
 - **Sales teams** see which leads to call first and why.
 - **Agencies and account managers** turn a signed proposal into a delivery plan with owners and deadlines.
+
+<p align="center">
+  <img src="docs/images/demo.webp" width="800" alt="Animated sample: Waka emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
+  <br><sub>Sample conversations from the openwaka.com homepage</sub>
+</p>
 
 | | Web chat | Slack | WhatsApp | Telegram |
 | --- | --- | --- | --- | --- |

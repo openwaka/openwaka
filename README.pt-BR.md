@@ -11,7 +11,7 @@ Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resu
 
 Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwaka) no GitHub. Isso faz toda a diferença!
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-pt-BR.svg" width="220" height="44" alt="Entrar no Discord"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-pt-BR.svg" width="220" height="44" alt="Entrar no Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=pt-BR"><img src="https://vercel.com/button" height="44" alt="Implantar na Vercel"></a>
 
 [Experimente](https://openwaka.com/login) · [Primeiros passos](#como-contratar-uma-funcionária-de-ia) · [Rode localmente](#como-rodar-localmente) · [Documentação](#documentação) · [Integrações](#mais-de-1700-integrações-com-apps) · [English](README.md) · [简体中文](README.zh-CN.md)
 
@@ -39,7 +39,7 @@ Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao conso
 | **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) e qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
 | **Onde conversar** | Navegador, Slack, WhatsApp e Telegram | Navegador, Slack, Microsoft Teams, Discord e e-mail |
 
-<sub>A hospedagem e o uso dos modelos são cobrados à parte. Mantenha a marca Waka e os avisos de direitos autorais na interface. Para atender mais de uma equipe na mesma instalação, é preciso ter autorização por escrito. Informações do Viktor consultadas em viktor.com em dezembro de 2026; os nomes de produtos pertencem aos seus donos.</sub>
+<sub>A hospedagem e o uso dos modelos são cobrados à parte. Mantenha a marca Waka e os avisos de direitos autorais na interface. Para atender mais de uma equipe na mesma instalação, é preciso ter uma licença comercial. Informações do Viktor consultadas em viktor.com em dezembro de 2026; os nomes de produtos pertencem aos seus donos.</sub>
 
 ## Para quem usa <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp e Telegram">
 
@@ -150,7 +150,7 @@ Conecte as contas que sua equipe usa em 14 categorias de apps. A Waka pode busca
 
 [![A Waka prepara um relatório semanal no Slack com dados de apps conectados. O diagrama mostra 56 exemplos em 14 categorias, entre elas e-commerce, finanças, marketing e análise de dados.](docs/media/app-integrations-pt-BR.svg)](docs/media/app-integrations-pt-BR.svg)
 
-Se você hospeda o OpenWaka, siga o [guia de configuração dos conectores](docs/integrations.md#setup). As permissões de cada conta determinam quais ações a Waka pode executar.
+Se você hospeda o OpenWaka, siga o [guia de configuração dos conectores](docs/integrations.md#setup). As permissões de cada conta determinam quais ações a Waka pode executar. O número vem do [catálogo de conectores](https://aisa.one/catalog/connectors).
 
 ### Mais de 6.000 APIs de dados externos
 
@@ -158,7 +158,7 @@ Faça uma pesquisa de mercado sem sair da conversa. Peça à Waka que compare pr
 
 [![A Waka compara duas marcas com dados de 48 fontes em 12 categorias, como buscas, anúncios, avaliações, perfis de empresas e registros públicos.](docs/media/data-sources-pt-BR.svg)](docs/media/data-sources-pt-BR.svg)
 
-Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente](docs/deploy/env.md)) para habilitar as ferramentas de dados externos.
+Em uma instalação própria, configure `AISA_API_KEY` ([variáveis de ambiente](docs/deploy/env.md)) para habilitar as ferramentas de dados externos. O número vem da aba Data do [catálogo da AIsa](https://aisa.one/catalog/connectors).
 
 ## Como contratar uma funcionária de IA
 
@@ -277,8 +277,8 @@ O OpenWaka usa a [licença do OpenWaka](LICENSE): a licença Apache 2.0 com cond
 | --- | --- |
 | Usar o OpenWaka na sua empresa ou equipe, inclusive para fins comerciais | Sim |
 | Ter uma instalação separada para cada cliente, com uma equipe em cada | Sim |
-| Hospedar mais de uma equipe na mesma instalação, por exemplo como serviço para várias equipes | Precisa de autorização por escrito da AIsa |
-| Remover ou alterar o logotipo da Waka ou os avisos de direitos autorais no console ou no chat na web | Não (vale quando você usa a interface web) |
+| Hospedar mais de uma equipe na mesma instalação, por exemplo como serviço para várias equipes | Precisa de uma licença comercial da AIsa |
+| Remover ou alterar o logotipo da Waka ou os avisos de direitos autorais no console ou no chat na web | Precisa de uma licença comercial da AIsa (vale quando você usa a interface web) |
 
 Ao contribuir, você concorda que a AIsa pode mudar a licença e usar suas contribuições comercialmente, inclusive no serviço hospedado. O texto que vale é o do arquivo [LICENSE](LICENSE). O código e os demais recursos de terceiros mantêm suas respectivas licenças. Consulte [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

@@ -11,7 +11,7 @@ Tell me what you need. I’ll do the work and deliver the results.
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="196" height="44" alt="Join Discord"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord.svg" width="196" height="44" alt="Join Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch"><img src="https://vercel.com/button" height="44" alt="Deploy with Vercel"></a>
 
 [Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run locally](#run-locally) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md)
 
@@ -39,7 +39,7 @@ From the agent to the team console, you can inspect the code, change how Waka wo
 | **Integrations** | [1,700+ apps](#1700-app-integrations) and any remote MCP server your team adds. | 9,800+ integrations. |
 | **Chat** | Web, Slack, WhatsApp and Telegram | Web, Slack, Microsoft Teams, Discord and email |
 
-<sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires written permission. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
+<sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires a commercial license. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
 
 ## Built for Teams on <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp and Telegram">
 
@@ -150,7 +150,7 @@ Connect the accounts your team uses across 14 categories. Waka can pull orders f
 
 [![A weekly Slack report connects Waka to 56 example apps across commerce, finance, marketing, analytics and 10 other categories.](docs/media/app-integrations.svg)](docs/media/app-integrations.svg)
 
-Self-hosting? Follow the [connector setup guide](docs/integrations.md#setup). Available actions depend on account permissions.
+Self-hosting? Follow the [connector setup guide](docs/integrations.md#setup). Available actions depend on account permissions. The count comes from the [connector catalog](https://aisa.one/catalog/connectors).
 
 ### 6,000+ external data APIs
 
@@ -158,7 +158,7 @@ Bring market research into the same conversation. Compare prices on Amazon, chec
 
 [![Waka compares two brands using 48 example sources across 12 categories, including search, ads, reviews, company profiles and public records.](docs/media/data-sources.svg)](docs/media/data-sources.svg)
 
-For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/deploy/env.md)) to enable external data tools.
+For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/deploy/env.md)) to enable external data tools. The count comes from the Data tab of the [AIsa catalog](https://aisa.one/catalog/connectors).
 
 ## How to hire an AI employee
 
@@ -275,8 +275,8 @@ OpenWaka uses the [OpenWaka License](LICENSE): the Apache License 2.0 with addit
 | --- | --- |
 | Run OpenWaka for your own business or team, including commercially | Yes |
 | Run a separate deployment for each client, with one team in each | Yes |
-| Host more than one team in one deployment, for example as a multi-team service | Needs written permission from AIsa |
-| Remove or change the Waka logo or copyright information in the console or web chat | No (applies when you use the web frontend) |
+| Host more than one team in one deployment, for example as a multi-team service | Needs a commercial license from AIsa |
+| Remove or change the Waka logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
 
 By contributing, you agree that AIsa may change the license and may use your contributions commercially, including in its hosted service. The [LICENSE](LICENSE) file is the binding text. Third-party code and assets keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

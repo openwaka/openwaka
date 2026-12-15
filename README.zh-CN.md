@@ -11,7 +11,7 @@
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 
-<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="196" height="44" alt="加入 Discord"></a>
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="196" height="44" alt="加入 Discord"></a>&nbsp;&nbsp;<a href="https://openwaka.com/deploy?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=launch&amp;utm_content=zh-CN"><img src="https://vercel.com/button" height="44" alt="一键部署到 Vercel"></a>
 
 [体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [本地运行](#本地运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md)
 
@@ -39,7 +39,7 @@
 | **应用集成** | [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
 | **聊天渠道** | 网页、Slack、WhatsApp 和 Telegram | 网页、Slack、Microsoft Teams、Discord 和邮件 |
 
-<sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获书面授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
+<sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获商业授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
 
 ## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
 
@@ -150,7 +150,7 @@
 
 [![一条周报提示词通过 Waka 连接电商、财务、营销、数据分析等 14 类应用，图中展示了 56 个应用示例。](docs/media/app-integrations-zh.svg)](docs/media/app-integrations-zh.svg)
 
-自托管时，按[连接器配置指南](docs/integrations.md#setup)启用应用连接。可用操作取决于账号权限。
+自托管时，按[连接器配置指南](docs/integrations.md#setup)启用应用连接。可用操作取决于账号权限。数量来自[连接器目录](https://aisa.one/catalog/connectors)。
 
 ### 6,000+ 个外部数据 API
 
@@ -158,7 +158,7 @@
 
 [![一条竞品调研提示词连接 12 类外部数据，图中展示了搜索、广告、评价、公司信息和公共记录等 48 个数据源示例。](docs/media/data-sources-zh.svg)](docs/media/data-sources-zh.svg)
 
-自托管时，设置 `AISA_API_KEY`（见[环境变量](docs/deploy/env.md)）即可启用外部数据工具。
+自托管时，设置 `AISA_API_KEY`（见[环境变量](docs/deploy/env.md)）即可启用外部数据工具。数量来自 [AIsa 目录](https://aisa.one/catalog/connectors)的 Data 分类。
 
 ## 如何雇用一名 AI 员工
 
@@ -277,8 +277,8 @@ OpenWaka 采用 [OpenWaka 许可证](LICENSE)：在 Apache License 2.0 基础上
 | --- | --- |
 | 给自己的公司或团队使用，包括商业用途 | 允许 |
 | 给每个客户单独部署一套，每套一个团队 | 允许 |
-| 在一个部署里托管多个团队，比如做成多团队服务 | 需要 AIsa 书面授权 |
-| 去掉或修改控制台和网页聊天里的 Waka logo 或版权信息 | 不允许（使用网页前端时适用） |
+| 在一个部署里托管多个团队，比如做成多团队服务 | 需要 AIsa 的商业授权 |
+| 去掉或修改控制台和网页聊天里的 Waka logo 或版权信息 | 需要 AIsa 的商业授权（使用网页前端时适用） |
 
 参与贡献即表示你同意 AIsa 可以修改许可证，并可以商用你贡献的代码，包括用在其托管服务里。以 [LICENSE](LICENSE) 原文为准。第三方代码和素材保留各自的许可证，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 

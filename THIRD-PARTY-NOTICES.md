@@ -143,8 +143,9 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 - **WhatsApp and Slack**: logo files from OOMOL's integration catalog (`static.oomol.com/logo/third-party/`).
 - **Telegram**: Telegram's own logo (`telegram.org/img/t_logo.svg`).
+- **README diagrams** in `docs/media/app-integrations*.svg` and `docs/media/data-sources*.svg` use logos from the integration and data catalogs, product marketing assets and the Apollo website. The Discord invitation uses the same mark as the website navigation.
 - **Integration logos** in `apps/web/public/brands/integrations/`: the icons from OOMOL's integration catalog.
-- **Usage**: name the chat apps and integrations in the console and on the homepage (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`).
+- **Usage**: identify chat apps and integrations in the console, on the homepage and in the README (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`, `docs/media/chat-apps.svg`).
 - **Trademarks**: the logos are trademarks of their owners. They are used only to refer to these products, without implying endorsement.
 
 ---

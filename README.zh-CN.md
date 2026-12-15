@@ -1,16 +1,17 @@
-<div align="center">
+<div align="center" id="openwaka">
 
-<img src="apps/web/app/icon.svg" width="88" alt="OpenWaka" />
+# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> OpenWaka<br><sub><sup>Viktor 的开源替代方案</sup></sub>
 
-# OpenWaka
+你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
+告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
-**开源的 AI 同事，整个团队共用一个。**
+<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka 产品演示"></video>
 
-每个团队一个 agent，技能、Docs 和已接入的应用全队共享。每个人都能和它单独聊，在浏览器里，或在 WhatsApp、Telegram、Slack 上。一键部署到你自己的 Vercel 账号。
+如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 
-[![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=zh-CN)
+<a href="https://discord.gg/2gqB7tdAzh"><img src="docs/media/join-discord-zh.svg" width="196" height="44" alt="加入 Discord"></a>
 
-[官网](https://openwaka.com) · [架构](docs/architecture.md) · [在 Vercel 上自部署](docs/deploy/self-host-on-vercel.md) · [English](README.md)
+[体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [本地运行](#本地运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md)
 
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![Node 26](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)
@@ -19,17 +20,79 @@
 
 </div>
 
-**WhatsApp AI 政策。** 自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。OpenWaka 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
+## 为什么选择 OpenWaka？
 
----
+从智能体的决策逻辑到团队使用的控制台，你都可以查看源码、按需修改，再[部署到自己的 Vercel 账户](#在-vercel-上部署)。
 
-## 为什么选 OpenWaka
+| 对比项 | OpenWaka | Viktor |
+| --- | --- | --- |
+| **费用** | **100% 开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](LICENSE)。 | 提供免费版。Team 套餐每月 100 美元的档位含 40,000 点团队共享额度。 |
+| **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
+| **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
+| **聊天渠道** | 网页、Slack、WhatsApp 和 Telegram | 网页、Slack、Microsoft Teams、Discord、Telegram 和 iMessage |
 
-- **一个团队一个同事，而不是每人一个机器人。** 技能、Docs、文件和集成配置一次，所有成员的对话都能用上。
-- **对话各归各人。** 每个成员在网页聊天或绑定的聊天应用里单独和它对话。聊天记录不会跨成员、跨团队，同一个 Slack 话题里也一样。
-- **在大家常用的聊天工具里。** 每个部署共用一个 WhatsApp 号码和一个 Telegram 机器人，每个团队接入自己的 Slack 应用。成员各自绑定 WhatsApp 或 Telegram 账号，Slack 按已验证的邮箱识别团队成员。
-- **你不在时也在干活。** 定时任务到点运行 agent，把结果发回对话。
-- **自己掌控。** 一个开源的 Next.js 应用，跑在你自己的 Vercel、Neon Postgres 和 Amazon S3 账号上。
+<sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获书面授权。</sub>
+
+## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
+
+在 Slack 讨论串里 @Waka，或在 WhatsApp、Telegram 上私信 Waka。任务完成后，Waka 会把结果发回原来的对话。
+
+- **创始人和运营负责人**在周一开会前就能看到上周的回款和支出。
+- **电商和客服团队**在回复客户前可以查到订单、退货政策和过往沟通记录。
+- **广告投放和增长团队**复盘自家广告表现时，也能对照竞品的素材和优惠。
+- **销售团队**每天都能看到优先跟进的客户名单和推荐理由。
+- **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
+
+## Waka 能帮你做什么？
+
+可以先在[网页聊天](docs/channels.md#web-chat)里提问或上传文件。成员可以在[聊天应用](docs/channels.md#chat-apps-page)中绑定 WhatsApp 或 Telegram，管理员可以为团队接入 Slack。
+
+<table width="100%">
+  <thead>
+    <tr><th align="left" width="34%">场景与功能</th><th align="left">可以直接发给 Waka 的提示词</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>跟进 Slack 讨论</strong><br><sub><a href="docs/channels.md">聊天</a> · <a href="docs/scheduled-tasks.md">定时任务</a></sub></td>
+      <td>总结这个讨论串，列出每个人答应做的事和还没定下来的问题。明天上午 10 点在这里提醒我跟进。</td>
+    </tr>
+    <tr>
+      <td><strong>周一经营报告</strong><br><sub><a href="docs/scheduled-tasks.md">定时任务</a> · <a href="docs/integrations.md#setup">应用集成</a></sub></td>
+      <td>每周一纽约时间上午 9 点，汇总上周的 Stripe 回款和 Google Ads 广告支出，与前一周对比。把结果发回这个 Slack 讨论串，附上明细表。</td>
+    </tr>
+    <tr>
+      <td><strong>广告投放复盘</strong><br><sub><a href="docs/agent.md#files-and-sandbox">文件与沙盒</a> · <a href="#1700-个应用集成">Google Ads</a></sub></td>
+      <td>在沙盒里运行脚本，把这份 Google Ads CSV 和团队文件里上周的报表按广告系列匹配。标出花费上升、点击量下降的广告，把对比表发给我。</td>
+    </tr>
+    <tr>
+      <td><strong>竞品调研</strong><br><sub><a href="docs/architecture.md#published-docs">文档</a> · <a href="#6000-个外部数据-api">外部数据</a></sub></td>
+      <td>对比耐克和阿迪达斯在美国销售的跑鞋，把价格、广告优惠和买家投诉更新到团队的竞品文档里。每项附上来源，再把新版导出为 PDF 发给我。</td>
+    </tr>
+    <tr>
+      <td><strong>销售线索筛选</strong><br><sub><a href="docs/agent.md#files-and-sandbox">文件与沙盒</a> · <a href="#6000-个外部数据-api">公司数据</a></sub></td>
+      <td>这份 CSV 里有哪些公司向加拿大独立零售商供货？每家附一个来源。给最值得联系的三家各写一封邮件，把名单和草稿存到我的个人文件里。</td>
+    </tr>
+    <tr>
+      <td><strong>退货工单处理</strong><br><sub><a href="docs/integrations.md#setup">应用集成</a> · <a href="docs/security.md#actions-that-need-a-members-approval">操作审批</a></sub></td>
+      <td>把周末收到的 Zendesk 工单和 Shopify 订单匹配起来，按退货政策起草回复，标出例外情况。等我确认后再发送。</td>
+    </tr>
+    <tr>
+      <td><strong>复用项目启动流程</strong><br><sub><a href="docs/skills.md">团队技能</a> · <a href="docs/architecture.md#published-docs">文档</a></sub></td>
+      <td>把这次项目启动的步骤保存为团队技能。以后接到新客户时，读取签约方案，生成包含负责人和截止日期的 30 天计划，发布为团队文档。</td>
+    </tr>
+  </tbody>
+</table>
+
+管理员可以把对话中的步骤保存为[团队技能](docs/skills.md#creating-and-changing-skills)，也可以上传技能包或从公开仓库安装。文档创建者和管理员可以选择仅团队可见或公开分享，并能[恢复历史版本](docs/architecture.md#published-docs)。
+
+### 配置团队工作区
+
+- **[团队](docs/auth-and-teams.md)** — 管理员可以邀请成员、分配角色，并通过[自定义 MCP 服务](docs/integrations.md#custom-mcp-servers)接入内部工具。部署时可配置[登录方式](docs/auth-and-teams.md#sign-in-methods)。
+- **[额度](docs/billing.md)** — 启用计费后，成员可以在账单页查看团队共享的预付余额和用量。配置 Stripe 后，管理员可以为团队充值。
+- **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文或巴西葡萄牙语。Waka 会按你最近一条消息的语言回复。
+
+<details>
+<summary><strong>查看网页聊天、定时任务和集成页面截图</strong></summary>
 
 <p align="center">
   <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Waka 回答订单问题，下方是定时任务发来的结果" />
@@ -46,69 +109,79 @@
   </tr>
 </table>
 
-## 功能
+</details>
 
-| | |
+## 应用与数据生态
+
+### 1,700+ 个应用集成
+
+连接团队日常使用的 14 类应用。Waka 可以从 Shopify 查订单，在 Stripe 核对回款，再把周报发回 Slack。每个账号都可以选择仅自己使用或与团队共享。
+
+[![一条周报提示词通过 Waka 连接电商、财务、营销、数据分析等 14 类应用，图中展示了 56 个应用示例。](docs/media/app-integrations-zh.svg)](docs/media/app-integrations-zh.svg)
+
+自托管时，按[连接器配置指南](docs/integrations.md#setup)启用应用连接。可用操作取决于账号权限。
+
+### 6,000+ 个外部数据 API
+
+在同一段对话里完成市场调研。让 Waka 对比 Amazon 上的商品价格，查找 Meta 广告库里的优惠，再看看 Reddit 上的买家评价。每条结论都可以要求附上来源链接。
+
+[![一条竞品调研提示词连接 12 类外部数据，图中展示了搜索、广告、评价、公司信息和公共记录等 48 个数据源示例。](docs/media/data-sources-zh.svg)](docs/media/data-sources-zh.svg)
+
+自托管时，设置 [API key](https://github.com/openwaka/openwaka/blob/5b81a73/docs/deploy/env.md#L121) 即可启用外部数据工具。
+
+## 如何雇用一名 AI 员工
+
+| 你的目标 | 从这里开始 |
 | --- | --- |
-| 💬 **聊天** | 控制台网页聊天、WhatsApp（Business Platform Cloud API）、Telegram 和 Slack。成员在 **Chat apps** 页面绑定自己的 WhatsApp 或 Telegram 账号，团队管理员为团队接入 Slack。[渠道](docs/channels.md) |
-| 📁 **文件与沙盒** | 团队和个人文件空间存放在对象存储里。agent 读写、发送文件，并在看得到同一批文件的沙盒里执行命令。[Agent](docs/agent.md) |
-| 🧩 **技能** | 全队共享的 [Agent Skills](https://agentskills.io) 文件夹。管理员可以上传、从公开仓库安装，或者让 Waka 根据一段对话写出来。[技能](docs/skills.md) |
-| 📄 **Docs** | Waka 把整理好的内容发布成带版本的团队 Doc，可以只给团队看，也可以公开，支持导出 PDF。[已发布的 Docs](docs/architecture.md#published-docs) |
-| 🔌 **集成** | 接入 SaaS 应用的 OOMOL 连接器，每个账号可以授权给全队，也可以只给自己用；还有管理员为团队添加的自定义远程 MCP 服务。[集成](docs/integrations.md) |
-| ⏰ **定时任务** | 在聊天或控制台里创建单次或周期任务，结果发到任务所在的对话：网页聊天的结果出现在成员自己的对话里，配置了邮件时还会发一封提醒。WhatsApp 结果错过 Meta 的 24 小时窗口时会先暂存，等通知模板把成员叫回来后再发（可选，需要审核通过的模板）。[定时任务](docs/scheduled-tasks.md) |
-| 👥 **团队** | Better Auth：密码或邮箱验证码登录，可选 Google 和 AIsa 登录，角色与邀请。[登录与团队](docs/auth-and-teams.md) |
-| 💳 **额度** | 团队预付额度支付模型用量，可选接入 Stripe 计费。[计费](docs/billing.md) |
-| 🌐 **多语言控制台** | 英文、简体中文和巴西葡萄牙语。 |
+| 直接交给 Waka 第一个任务 | [**免费使用 OpenWaka →**](https://openwaka.com/login) 登录后打开网页聊天即可，托管和更新由 OpenWaka 负责。 |
+| 给团队部署自己的开源版 | [**在 Vercel 上部署**](#在-vercel-上部署)，获得团队可访问的线上地址，自行管理代码、存储和配置。 |
+| 在本地运行，预览控制台并测试改动 | 按照[**本地运行指南**](#本地运行)启动 OpenWaka，然后访问 `localhost:3000`。 |
 
-## 部署
+### 在 Vercel 上部署
 
-页首的 **Deploy with Vercel** 按钮会创建项目，并配好 Neon Postgres 和 Amazon S3。构建完成后打开网址，创建第一个账号，再接入聊天应用。[在 Vercel 上自部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md)
+开源版目前只支持在 Vercel 上运行生产环境。可以直接从 GitHub 部署，无需先在本地运行。
 
-> **Vercel 一键部署提示**：Neon 现会自动注入 `AWS_REGION`，而 Vercel 一键克隆当前未带 `WAKA` 前缀去关联 Amazon S3，首次构建可能报缺少 `WAKA_S3_*`。遇到时打开 **Vercel 控制台 → Storage → `aws-s3-*` → Connect Project**，将 Connection Name 填为 **`WAKA`** 后点击 **Redeploy** 即可完成（[说明](docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection)）。
+[![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=zh-CN)
 
-## 要求与限制
+1. **创建项目。** 选择 Vercel 团队和 Git 账号，Vercel 会复制仓库。将 **Root Directory** 保持为 `apps/web`，勾选 **Include files outside the root directory in the Build Step**。
+2. **连接数据库和存储。** 按提示从 Vercel Marketplace 添加 Neon Postgres 和 Amazon S3，它们会提供构建所需的环境变量。如果提示缺少 `WAKA_S3_*`，请[重新连接 S3](#如何修复-s3-连接)。
+3. **创建管理员账号。** 构建时会自动执行数据库迁移。完成后打开生产环境网址，用密码注册。第一个账号会成为团队管理员。
+4. **启用 AI 回复。** 确保 Vercel 团队有足够的 AI Gateway 额度。新账号需要先在 **AI Gateway** 添加付款卡。项目通过 OIDC 认证，无需填写 `AI_GATEWAY_API_KEY`。
+5. **发送第一条消息。** 打开 `/chat` 即可对话。也可以接入 Slack、Telegram 或 [WhatsApp](#whatsapp-ai-政策)，并[配置邮件服务](docs/deploy/self-host-on-vercel.md#set-up-email)来发送登录验证码和团队邀请。
 
-OpenWaka 为 Vercel 构建，也只在 Vercel 上测试过。部署会用到以下 Vercel 服务：
+[完整部署指南](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md)
 
-| 服务 | 用途 | 离开 Vercel 时 |
-| --- | --- | --- |
-| Vercel Sandbox | agent 的 `bash` 和文件工具，团队和成员文件从 S3 挂载进来 | 改由 Docker 运行沙盒，只有它自己的 `/workspace`，不挂载团队和成员文件。 |
-| AI Gateway | 所有模型调用；`WAKA_MODEL` 是 AI Gateway 的模型 ID | 需要 `AI_GATEWAY_API_KEY`，没有直连模型厂商的选项。 |
-| OIDC | AI Gateway 访问、S3 使用的 AWS 角色、决定定时任务频率的套餐信息 | 不可用。 |
-| AWS 集成（S3） | 团队和成员文件、技能、发布的 Docs | 任意 S3 桶加标准 AWS 凭证，或本地目录。 |
-| Vercel Schedules | 运行定时任务 | 开发服务器运行期间由它执行。 |
-| BotID 和 WAF | 登录接口的机器人检查和按 IP 限流（[详情](docs/auth-and-teams.md#rate-limiting-and-bot-protection)） | 不可用。 |
+### 本地运行
 
-不支持把生产构建跑在其他主机上（容器、VPS 或其他云）。本地开发用 Docker 代替 Vercel Sandbox、用本地目录代替 S3，模型回复仍需要 AI Gateway 密钥。
+在自己的电脑上修改代码，打开 `localhost:3000` 就能预览控制台。请先安装 **Node.js 26**、**pnpm 12.25.1** 和 **Docker**。Waka 的文件沙盒需要 Docker。
 
-## 本地运行
-
-需要：
-
-- Node.js 26 和 pnpm 12.25.1。
-- Docker，用来跑 Postgres 和 agent 的沙盒。
-- `localhost:5432` 上的 PostgreSQL 16 或更新版本。用 Docker 启动：
-
-  ```bash
-  docker run -d --name waka-postgres -p 5432:5432 \
-    -e POSTGRES_USER=waka -e POSTGRES_PASSWORD=waka -e POSTGRES_DB=waka postgres:16
-  ```
-
-- 一个 [AI Gateway API 密钥](https://vercel.com/docs/ai-gateway)，用于模型回复。没有它控制台照常可用，但 agent 无法回答。
+**1. 启动 PostgreSQL。** 如果 `localhost:5432` 已有可用的 PostgreSQL 16 或更新版本，可以直接使用。否则，用 Docker 启动一个实例。
 
 ```bash
+docker run -d --name waka-postgres -p 5432:5432 \
+  -e POSTGRES_USER=waka -e POSTGRES_PASSWORD=waka -e POSTGRES_DB=waka postgres:16
+```
+
+**2. 安装依赖，启动应用。**
+
+```bash
+git clone https://github.com/openwaka/openwaka.git
+cd openwaka
 pnpm install --frozen-lockfile
 pnpm dev:all                  # http://localhost:3000
 ```
 
-`pnpm dev:all` 会用 `.env.example` 生成根目录 `.env`（附随机的 `BETTER_AUTH_SECRET`），创建数据库，执行迁移，未配置 S3 时把工作区文件存到 `.data/blobs`，然后启动应用。之后每次启动也用它。接着：
+首次运行时，`pnpm dev:all` 会根据 `.env.example` 在仓库根目录生成 `.env` 和随机的 `BETTER_AUTH_SECRET`。它会按需创建数据库、执行迁移并启动开发服务器。未指定其他目录或配置 S3 时，工作区文件保存在 `.data/blobs`。
 
-1. 在根目录 `.env` 里加上 `AI_GATEWAY_API_KEY=...`，重启 `pnpm dev:all`。
-2. 打开 <http://localhost:3000/login> 创建账号。没配邮件时可以用密码登录。
+**3. 打开[本地控制台](http://localhost:3000/login)**，用密码注册账号。只看界面无需模型密钥。要让 Waka 回复，在仓库根目录的 `.env` 中添加 `AI_GATEWAY_API_KEY=...`，然后重新运行 `pnpm dev:all`。
 
-根目录脚本读取仓库根目录的 `.env`，请放在根目录，不要放在 `apps/web`。[本地运行](docs/deploy/self-host-on-vercel.md#run-locally)
+[获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway) · [手动配置](docs/deploy/self-host-on-vercel.md#run-locally) · [开发环境凭证](docs/deploy/env.md#development-and-production-instances)
 
-## 开发
+## 开发指南
+
+### 测试与构建
+
+完成[本地配置](#本地运行)后，在仓库根目录按需运行以下命令。
 
 ```bash
 pnpm lint        # web 跑 ESLint，其余包跑类型检查
@@ -118,9 +191,9 @@ pnpm e2e         # 在带假服务的本地栈上跑端到端流程
 pnpm build       # 生产构建
 ```
 
-见[测试](docs/testing.md)。
+[测试指南](docs/testing.md)介绍了测试数据库隔离、各类测试和持续集成流程。
 
-## 项目结构
+### 项目结构
 
 ```
 apps/web/                   Next.js 控制台和 API
@@ -131,33 +204,57 @@ docs/                       文档
 scripts/                    开发、测试、e2e 和构建脚本
 ```
 
-## 文档
+## 文档导航
 
-| 主题 | 页面 |
+[快速上手](knowledge/locales/zh/getting-started.md)提供中文说明，技术文档为英文。
+
+| 你想做什么 | 相关文档 |
 | --- | --- |
-| 组件、请求流程、数据模型 | [架构](docs/architecture.md) |
-| agent：提示词、工具、文件、沙盒 | [Agent](docs/agent.md) |
-| 网页聊天、WhatsApp、Telegram、Slack | [渠道](docs/channels.md) |
-| 技能 | [技能](docs/skills.md) |
-| 连接器和自定义 MCP 服务 | [集成](docs/integrations.md) |
-| 定时任务 | [定时任务](docs/scheduled-tasks.md) |
-| 登录、团队、角色、邀请 | [登录与团队](docs/auth-and-teams.md) |
-| 额度和 Stripe | [计费](docs/billing.md) |
-| 哪些数据会离开你的部署，以及默认关闭的遥测开关 | [隐私与遥测](docs/privacy.md) |
-| 遥测和产品分析 | [可观测性](docs/observability.md) |
-| 部署和配置 | [在 Vercel 上自部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md) |
-| 测试和检查 | [测试](docs/testing.md) |
-| 写给编码 agent 的说明 | [AGENTS.md](AGENTS.md) |
-
-文档为英文。
+| 邀请团队使用 | [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
+| 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [定时任务](docs/scheduled-tasks.md) |
+| 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
+| 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |
+| 参与开发 | [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
 ## 参与贡献
 
 欢迎提 Issue 和 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
 
+## 常见问题
+
+### 为什么只支持 Vercel？可以用 Docker 或 VPS 部署吗？
+
+Docker 适合[本地开发](#本地运行)。生产环境依赖 Vercel 的多项服务。[Eve](https://www.npmjs.com/package/eve) 通过 Vercel Workflow 持久化每轮对话，并使用 Vercel Schedules 调度定时任务。迁移到其他平台还需要解决[沙盒文件挂载](apps/web/agent/sandbox.ts)、AI Gateway 和 S3 的认证问题。目前没有支持其他生产环境的计划。如有需要，欢迎提交 Issue 或发起讨论。
+
+<details>
+<summary><strong>对比 Vercel 生产环境和本地开发环境</strong></summary>
+
+| 服务 | Vercel 生产环境 | 本地开发环境 |
+| --- | --- | --- |
+| 沙盒 | Vercel Sandbox 运行 `bash` 和文件工具，从 S3 挂载团队和成员文件。 | Docker 只提供 `/workspace`，不挂载这些文件。 |
+| AI Gateway | 通过 OIDC 认证，`WAKA_MODEL` 指定网关中的模型。 | 需要 `AI_GATEWAY_API_KEY`，不支持直连模型厂商。 |
+| OIDC | 用于访问 AI Gateway、获取 S3 的 AWS 角色，并识别决定任务调度频率的套餐。 | 不可用。 |
+| 存储 | Amazon S3 保存团队和成员文件、技能以及已发布的文档。 | 使用本地目录，或通过 AWS 凭证连接开发环境的 S3 存储桶。 |
+| 定时任务 | Vercel Schedules 定期检查任务，个人电脑关机也能运行。 | 仅在开发服务器运行期间执行。 |
+| 登录保护 | BotID 检查和 WAF [按 IP 限流](docs/auth-and-teams.md#rate-limiting-and-bot-protection)。 | 不提供这些 Vercel 防护。 |
+
+</details>
+
+### 如何修复 S3 连接？
+
+如果首次构建提示缺少 `WAKA_S3_*` 变量，可能是一键部署时遗漏了 `WAKA` 前缀。Neon 也会设置 `AWS_REGION`，导致 S3 存储桶未能关联项目。打开 **Vercel 控制台 → Storage → `aws-s3-*` → Connect Project**，将 **Connection Name** 设为 **`WAKA`**，再点击 **Redeploy**。[检查连接配置](docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection)
+
+### 为什么能打开控制台，Waka 却没有回复？
+
+**本地运行时**，检查仓库根目录 `.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
+
 ## 许可证
 
 [OpenWaka 许可证](LICENSE)：Apache License 2.0，加两条附加条件。在一个部署里运营多个团队，要先取得 AIsa 的书面授权。使用网页前端时，要保留 Waka 的 logo 和版权信息。第三方代码和素材保留各自的许可证，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
+## WhatsApp AI 政策
+
+自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。OpenWaka 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
 
 <div align="center">
 <sub>由 <a href="https://aisa.one">AIsa</a> 打造。</sub>

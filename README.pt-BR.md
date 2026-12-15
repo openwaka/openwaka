@@ -31,7 +31,7 @@ Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao conso
 
 | O que comparar | OpenWaka | Viktor |
 | --- | --- | --- |
-| **Custo** | **Código aberto · sem taxa de licença** para uma única equipe em instalação própria, conforme a [licença do OpenWaka](#licença). | Tem plano gratuito. A opção de US$ 100 por mês do plano Team inclui 40.000 créditos compartilhados. |
+| **Custo** | **Código aberto · sem taxa de licença** para uma única equipe em instalação própria, conforme a [licença do OpenWaka](#licença). | Tem plano gratuito. Os planos Team pagos começam em US$ 50/mês (20.000 créditos compartilhados), com faixas maiores como US$ 100/mês (40.000 créditos). |
 | **Código e personalização** | Faça um fork do repositório e personalize o agente e o console. | Configure o espaço de trabalho no serviço hospedado pelo Viktor. |
 | **Pesquisa de mercado** | Cruze suas vendas com dados de preços, anúncios e buscas de [mais de 6.000 APIs de dados externos](#mais-de-6000-apis-de-dados-externos). | Pesquise na web e consulte os apps conectados. |
 | **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) e qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
@@ -277,6 +277,8 @@ O OpenWaka usa a [licença do OpenWaka](LICENSE): a licença Apache 2.0 com cond
 | Ter uma instalação separada para cada cliente, com uma equipe em cada | Sim |
 | Hospedar mais de uma equipe na mesma instalação, por exemplo como serviço para várias equipes | Precisa de uma licença comercial da AIsa |
 | Remover ou alterar o logotipo da Waka ou os avisos de direitos autorais no console ou no chat na web | Precisa de uma licença comercial da AIsa (vale quando você usa a interface web) |
+
+Para consultas sobre licença comercial, escreva para [developer@aisa.one](mailto:developer@aisa.one).
 
 Ao contribuir, você concorda que a AIsa pode mudar a licença e usar suas contribuições comercialmente, inclusive no serviço hospedado. O texto que vale é o do arquivo [LICENSE](LICENSE). O código e os demais recursos de terceiros mantêm suas respectivas licenças. Consulte [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

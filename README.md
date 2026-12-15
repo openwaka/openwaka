@@ -31,7 +31,7 @@ From the agent to the team console, you can inspect the code, change how Waka wo
 
 | Comparison | OpenWaka | Viktor |
 | --- | --- | --- |
-| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. The $100/month Team option includes 40,000 shared credits. |
+| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. Paid Team plans start at $50/month (20,000 shared credits), with higher tiers such as $100/month (40,000 shared credits). |
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
 | **Integrations** | [1,700+ apps](#1700-app-integrations) and any remote MCP server your team adds. | 9,800+ integrations. |
@@ -275,6 +275,8 @@ OpenWaka uses the [OpenWaka License](LICENSE): the Apache License 2.0 with addit
 | Run a separate deployment for each client, with one team in each | Yes |
 | Host more than one team in one deployment, for example as a multi-team service | Needs a commercial license from AIsa |
 | Remove or change the Waka logo or copyright information in the console or web chat | Needs a commercial license from AIsa (applies when you use the web frontend) |
+
+For commercial licensing inquiries, email [developer@aisa.one](mailto:developer@aisa.one).
 
 By contributing, you agree that AIsa may change the license and may use your contributions commercially, including in its hosted service. The [LICENSE](LICENSE) file is the binding text. Third-party code and assets keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

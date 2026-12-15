@@ -35,6 +35,7 @@ export function PricingTierPicker({
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const root = React.useRef<HTMLDivElement>(null);
+  const group = React.useRef<HTMLDivElement>(null);
   const groupId = React.useId();
   const initialIndex = Math.max(0, options.findIndex((option) => option.id === defaultTier));
   const [selectedId, setSelectedId] = React.useState<PricingTierId>(options[initialIndex]?.id ?? DEFAULT_TEAM_TIER_ID);
@@ -46,6 +47,11 @@ export function PricingTierPicker({
     setOpen(false);
     trigger.current?.focus({ preventScroll: true });
   }
+
+  // The trigger can be the last visible row on a laptop. Reveal the choices before moving keyboard focus.
+  React.useLayoutEffect(() => {
+    if (open) group.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [open]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -107,7 +113,7 @@ export function PricingTierPicker({
           {selected.creditsPerMonth}
           <ChevronDown size={18} aria-hidden className={open ? "rotate-180" : ""} />
         </button>
-        <div id={groupId} hidden={!open} role="radiogroup" aria-label={label} className="tier-list">
+        <div id={groupId} ref={group} hidden={!open} role="radiogroup" aria-label={label} className="tier-list">
           {options.map((option, index) => (
             <button key={option.id} type="button" role="radio"
               aria-checked={option.id === selected.id} tabIndex={option.id === selected.id ? 0 : -1}

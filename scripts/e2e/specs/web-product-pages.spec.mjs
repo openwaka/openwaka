@@ -31,7 +31,8 @@ test("web: the header's Product and Solutions menus open on hover, click and key
   t.assert.equal(await product.getAttribute("aria-expanded"), "false");
   // The menus are in the HTML before they open, so crawlers follow their links.
   t.assert.equal(await page.locator('header a[href="/product#ask"]').count(), 1);
-  await t.screenshot(page, "header-en", { caption: "The English header shows Product and Solutions menus alongside direct section links." });
+  await page.evaluate(() => document.fonts.ready);
+  await t.screenshot(page, "header-en", { fullPage: false, caption: "The illustrated homepage, launch film entry point and navigation." });
 
   // Hover opens Product: the "Meet Waka" card, the product page's four sections and security.
   await product.hover();
@@ -273,9 +274,14 @@ test("web: Team prices, credits and entry labels change together on desktop and 
   await trigger.waitFor({ timeout: 60_000 });
   t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   t.assert.match(await trigger.innerText(), /40,000/);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await trigger.evaluate(el => el.scrollIntoView({ block: "end" }));
   await trigger.press("ArrowDown");
   const group = team.getByRole("radiogroup");
   await group.waitFor();
+  const bounds = await group.boundingBox();
+  t.assert.ok(bounds.y + bounds.height <= 720, "all tiers fit even when the trigger starts at the viewport edge");
+  await t.screenshot(page, "tiers-expanded", { fullPage: false, caption: "All five tiers remain visible on a 720px-tall screen." });
   await page.keyboard.press("End");
   t.assert.match(await team.getByRole("link").innerText(), /\$500/);
   await page.keyboard.press("Escape");
@@ -318,3 +324,35 @@ test("web: connector search and category filters compose, and sign-in preserves 
   t.assert.match(new URL(next, t.base).searchParams.get("prompt"), /GitHub/);
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 90_000 });
+
+
+test("web: browse a team example, inspect its handoff and find a support article", async (t) => {
+  const page = await t.page(null, { viewport: { width: 1280, height: 860 } });
+  await page.goto("/");
+  const teams = page.locator('section[aria-labelledby="teams"]');
+  const ecommerce = teams.getByRole("group").getByRole("button", { name: /commerce/i });
+  await ecommerce.click();
+  t.assert.equal(await ecommerce.getAttribute("aria-pressed"), "true");
+  const sample = teams.locator("figure:visible");
+  await sample.locator("summary").click();
+  t.assert.equal(await sample.getByRole("row").count(), 6);
+  const next = new URL(await teams.locator('a[href^="/login"]:visible').getAttribute("href"), page.url()).searchParams.get("next");
+  t.assert.match(next, /^\/chat\?prompt=.+/);
+  await t.screenshot(page, "team-example", { locator: teams, caption: "The selected team's spreadsheet opens inline and the task can continue in chat." });
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/support");
+  const search = page.getByRole("searchbox");
+  await search.fill("billing");
+  const article = page.locator('main a[href="/docs/credits-and-billing"]').first();
+  await article.waitFor();
+  await t.screenshot(page, "support-search", { fullPage: false, caption: "On a phone, matching support sections expand to show the articles." });
+  await search.fill("zzzz-no-such-article");
+  await page.getByRole("status").filter({ hasText: /.+/ }).first().waitFor();
+  t.assert.equal(await article.isVisible(), false);
+  await search.fill("billing");
+  await article.click();
+  await page.waitForURL("**/docs/credits-and-billing");
+  await page.getByRole("heading", { level: 1, name: "Credits and billing" }).waitFor();
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });

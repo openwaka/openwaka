@@ -1,9 +1,8 @@
 /** Public pages keep their own light paper and ink palette in both color schemes. */
 export const LANDING_FRAME = "page-width";
 
-export const INK = "#111111";
 export const MUTED = "text-[#5E5E5E]";
-export const SUBTLE = "text-[#8A8A8A]";
+export const SUBTLE = "text-[#68645b]";
 
 export const ACCENT = { text: "text-[#1029D6]" } as const;
 

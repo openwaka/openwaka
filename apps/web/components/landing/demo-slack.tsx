@@ -91,7 +91,7 @@ export function SlackThreadStill({ copy, scene, sample }: { copy: Copy; scene: D
       <figcaption className="flex h-[52px] items-center gap-2 border-b border-[#E8E8E8] px-4 text-[17px] font-extrabold sm:px-5">
         <ChannelLogo id="slack" className="size-5 shrink-0" />
         <span className="truncate"># {scene.chat}</span>
-        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#8A8A8A]">{sample}</span>
+        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#68645b]">{sample}</span>
       </figcaption>
       <ol className="flex flex-col gap-4 px-4 py-5 sm:px-5">
         {messages.map((message, index) => (
@@ -125,7 +125,7 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
       <figcaption className="flex h-[52px] items-center gap-2 border-b border-[#E8E8E8] px-4 text-[17px] font-extrabold sm:px-5">
         <ChannelLogo id="slack" className="size-5 shrink-0" />
         <span className="truncate"># {sample.chat}</span>
-        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#8A8A8A]">{sampleTag}</span>
+        <span className="ml-auto shrink-0 rounded-full border border-[#E5E5E5] px-2 py-0.5 text-xs font-normal text-[#68645b]">{sampleTag}</span>
       </figcaption>
       <ol className="flex flex-col gap-4 px-4 py-5 sm:px-5">
         <li>
@@ -172,7 +172,7 @@ export function SlackSheetSample({ sample, sampleTag }: { sample: ChatSample; sa
                       ))}
                     </tbody>
                   </table>
-                  <p className="m-0 px-3 py-2 text-xs leading-[1.5] text-[#8A8A8A]">{sheet.note}</p>
+                  <p className="m-0 px-3 py-2 text-xs leading-[1.5] text-[#68645b]">{sheet.note}</p>
                 </div>
               </details>
             </div>

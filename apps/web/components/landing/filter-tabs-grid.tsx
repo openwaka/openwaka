@@ -40,7 +40,7 @@ export function FilterTabsGrid({
                 className={`shrink-0 border-b-2 pb-3.5 whitespace-nowrap transition-colors ${selected ? "border-[#111111] font-medium text-[#111111]" : "border-transparent text-[#5E5E5E] hover:text-[#111111]"}`}
               >
                 {option.label}
-                <span className="ml-1.5 font-normal text-[#8A8A8A] tabular-nums">{option.count}</span>
+                <span className="ml-1.5 font-normal text-[#68645b] tabular-nums">{option.count}</span>
               </button>
             );
           })}

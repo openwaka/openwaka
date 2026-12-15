@@ -80,7 +80,14 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   t.assert.equal(await action.getAttribute("href"), "/zh/product");
   t.assert.equal(await bar.getAttribute("lang"), "zh-Hans");
   t.assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), "fixed", "the bar overlays the page instead of pushing it down");
-  await t.screenshot(page, "language-bar-zh", { caption: "中文浏览器打开 /product：内容仍是英文、不跳转，顶部提示条用中文提供 /zh/product。" });
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 720 });
+    const header = await page.getByRole("banner").boundingBox();
+    const prompt = await bar.boundingBox();
+    t.assert.ok(prompt.y >= header.y + header.height, "the prompt leaves the navigation usable");
+    t.assert.ok(prompt.x >= 0 && prompt.x + prompt.width <= width, "the prompt fits the viewport");
+  }
+  await t.screenshot(page, "language-bar-zh", { caption: "The Chinese suggestion leaves the product navigation available." });
   await bar.getByRole("button", { name: "关闭" }).click();
   await bar.waitFor({ state: "hidden" });
   await page.reload();

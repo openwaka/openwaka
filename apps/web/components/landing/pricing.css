@@ -78,7 +78,8 @@ button.plan-terms:hover, button.plan-terms[aria-expanded=true] { border-color: v
   position: absolute;
   top: calc(100% + 7px);
   width: 100%;
-  max-height: min(48vh,290px);
+  max-height: min(48dvh,290px);
+  scroll-margin-block: 16px;
   overflow-y: auto;
   z-index: 2;
   border: 1px solid var(--rule);

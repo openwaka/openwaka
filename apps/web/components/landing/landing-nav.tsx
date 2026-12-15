@@ -173,7 +173,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
               </LocaleLink>
             </div>
           </NavDropdown>
-          <LocaleLink href="/integrations" className={NAV_LABEL}>{copy.nav.integrations}</LocaleLink>
+          <LocaleLink href="/integrations" aria-current={pathname === "/integrations" ? "page" : undefined} className={NAV_LABEL}>{copy.nav.integrations}</LocaleLink>
           <LocaleLink
             href={PRICING_PATH}
             aria-current={pathname === PRICING_PATH ? "page" : undefined}
@@ -282,7 +282,7 @@ function MenuLink({ item, current }: { item: NavMenuItem; current: boolean }) {
 function MenuGroup({ id, label, items, pathname }: { id: string; label: string; items: NavMenuItem[]; pathname: string }) {
   return (
     <div>
-      <p id={id} className="px-3 py-1.5 text-xs font-medium text-[#8A8A8A]">{label}</p>
+      <p id={id} className="px-3 py-1.5 text-xs font-medium text-[#68645b]">{label}</p>
       <ul aria-labelledby={id} className="flex flex-col">
         {items.map((item) => (
           <li key={item.href}><MenuLink item={item} current={pathname === item.href} /></li>

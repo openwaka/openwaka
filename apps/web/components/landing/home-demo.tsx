@@ -157,7 +157,7 @@ export function HomeDemo({ copy, names }: { copy: Copy; names: Record<DemoApp, s
           })}
         </div>
         <span className="flex shrink-0 items-center gap-2">
-          <span className="rounded-full border border-[#E2E2E2] bg-white px-2 py-0.5 text-xs text-[#8A8A8A]">{copy.sample}</span>
+          <span className="rounded-full border border-[#E2E2E2] bg-white px-2 py-0.5 text-xs text-[#68645b]">{copy.sample}</span>
           {playing ? (
             <button
               type="button"

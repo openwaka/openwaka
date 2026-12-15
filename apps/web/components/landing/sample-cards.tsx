@@ -35,7 +35,7 @@ export function StillCard({ card, ask }: { card: Card; ask: string }) {
         <span className="mt-2 flex flex-wrap items-center gap-2">
           <span className="inline-flex h-8 items-center rounded-[8px] bg-[#1029D6] px-4 text-white">{card.confirm}</span>
           <span className="inline-flex h-8 items-center rounded-[8px] border border-[#D6D6D6] px-4">{card.cancel}</span>
-          {card.waiting ? <span className="text-xs text-[#8A8A8A]">{card.waiting}</span> : null}
+          {card.waiting ? <span className="text-xs text-[#68645b]">{card.waiting}</span> : null}
         </span>
       </span>
     </span>

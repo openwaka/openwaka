@@ -67,12 +67,12 @@
 .editorial > header > div > a { font-size: clamp(26px,2.2vw,35px); font-weight: 800; letter-spacing: -.065em; }
 .editorial > header .ink-button { background: var(--ink); height: 41px; padding: 0 1.4em; }
 .editorial > header .ink-button:hover { background: var(--blue); }
-.editorial > header nav > :is(a, div > button), .editorial > header nav > div > button {
+.editorial > header nav > a, .editorial > header nav > div > button {
   color: var(--ink);
   font-weight: 600;
   font-size: clamp(12px,1.025vw,16px);
 }
-.editorial > header nav > a:hover, .editorial > header nav > div > button[aria-expanded=true] { color: var(--blue); }
+.editorial > header nav > a[aria-current=page], .editorial > header nav > a:hover, .editorial > header nav > div > button[aria-expanded=true] { color: var(--blue); }
 .editorial > header nav [id^="nav-"] > div:first-child { border-color: var(--rule); }
 .editorial .spot-art {
   object-fit: cover;

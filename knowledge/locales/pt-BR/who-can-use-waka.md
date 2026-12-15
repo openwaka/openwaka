@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: Quem pode falar com a Waka em cada app e quando o Slack Connect permite participantes externos.
-source: 03f83a5877c6
+source: cac990d08dd4
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ O WhatsApp e o Telegram precisam estar configurados na sua instalação, e o Sla
 - Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. A Waka avisa aos demais que convidados do Slack ainda não podem usar a Waka.
 - Pessoas externas precisam mencionar a Waka com @ em um canal habilitado. Elas não se tornam membros da equipe. Bots e contas excluídas não podem fazer pedidos.
 - Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
-- Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem liberar a leitura da memória da equipe.
+- Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem permitir ler e atualizar a memória da equipe.
 - A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp ou Telegram vinculados e DMs no Slack (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, da Islândia, de Liechtenstein, da Noruega, do Brasil e da Turquia recebem respostas. Outros números podem ser vinculados, mas recebem um aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região.
 - WhatsApp e Telegram são só para conversas privadas. A Waka não participa de grupos do WhatsApp e ignora mensagens de grupos do Telegram.

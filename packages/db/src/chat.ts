@@ -25,7 +25,7 @@ export const CHARGE_ROW_ID_PREFIX = "eve-";
 /**
  * Find or create the chat for an inbound message or a due reminder.
  * Store the Chat SDK adapter's channelIdFromThreadId result as an opaque channelId.
- * threadRootId scopes authenticated conversations to a member and identifies scheduled recipients.
+ * threadRootId identifies the member or, for team-owned Slack Connect tasks, the installation.
  * Use the latest inbound message's chatType.
  */
 export async function ensureChat(input: {

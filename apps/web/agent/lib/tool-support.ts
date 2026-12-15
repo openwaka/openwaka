@@ -14,6 +14,7 @@ export type MemberAuth = {
   current?: {
     principalType: string;
     principalId: string;
+    issuer?: string;
     authenticator: string;
     attributes: Record<string, unknown>;
   } | null;
@@ -67,7 +68,11 @@ export async function requireMember(auth: MemberAuth) {
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,
         typeof attrs.slackTeamId === "string" ? attrs.slackTeamId : null);
-      if (attrs.scheduledRecipientMemberId && recipient !== attrs.scheduledRecipientMemberId) throw new Error("slack_member_unavailable");
+      if (recipient === null) {
+        if (attrs.scheduledRecipientMemberId || attrs.scheduledVisibility !== "org" || auth.current.principalId !== scope.orgId) {
+          throw new Error("slack_member_unavailable");
+        }
+      } else if (attrs.scheduledRecipientMemberId && recipient !== attrs.scheduledRecipientMemberId) throw new Error("slack_member_unavailable");
       return scope;
     }
     if (auth.current?.authenticator === "waka-web") {
@@ -96,10 +101,22 @@ export async function requireMember(auth: MemberAuth) {
   return scope;
 }
 
-export function needsUserApproval(auth: MemberAuth) {
-  if (isExternalSlackSender(auth)) {
-    return { type: "denied" as const, reason: "External participants cannot approve actions. Ask a workspace member to run or approve this." };
+// External service principals share an organization ID. Bind each answer to the original Slack sender and thread.
+export function sameInteractiveRequester(requester: MemberAuth["current"], responder: MemberAuth["current"]) {
+  if (!requester || !responder || requester.principalId !== responder.principalId ||
+      requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
+      requester.attributes.scheduledOccurrenceId || responder.attributes.scheduledOccurrenceId) return false;
+  if (requester.principalType === "user" && responder.principalType === "user") {
+    return typeof requester.attributes.memberId === "string" && requester.attributes.memberId === responder.attributes.memberId;
   }
+  return isExternalSlackSender({ current: requester }) && isExternalSlackSender({ current: responder }) &&
+    requester.attributes.orgId === requester.principalId &&
+    ["orgId", "slackTeamId", "slackUserId", "slackThreadId"].every(key =>
+      typeof requester.attributes[key] === "string" && !!requester.attributes[key] &&
+      requester.attributes[key] === responder.attributes[key]);
+}
+
+export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId) {
     const channel = reminderChannelName(auth.current.authenticator);
     return { type: "denied" as const, reason: `This action needs approval. Ask the person to request it in their ${channel} chat.` };

@@ -880,7 +880,7 @@ test("Slack budget clicks preserve direct, channel and ephemeral thread routes f
   }
 });
 
-test("signed Slack Connect mentions use isolated seatless sessions, respect pauses and cap, and refuse non-human senders", async t => {
+test("signed Slack Connect mentions use isolated seatless sessions, respect pauses and requester identity, and refuse non-human senders", async t => {
   const connection = await connect();
   const channel = "CPARTNERS";
   t.mock.property(process, "env", { ...process.env, FLAGS: "", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: orgId });
@@ -891,7 +891,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   });
   await db.insert(tables.slackChannelPolicy).values({
     organizationId: orgId, slackTeamId: teamId, slackChannelId: channel,
-    allowExternalPrompt: true, threadReplyMode: "auto", dailyExternalLimit: 2,
+    allowExternalPrompt: true, threadReplyMode: "auto",
   });
   const count = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
   const seats = await count();
@@ -913,6 +913,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   });
   const pending: Promise<unknown>[] = [];
   const sends: { address: string; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const answers: typeof sends = [];
   const routes = {
     resolveSession: async () => undefined,
     from: (address: string) => ({
@@ -920,7 +921,11 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
         sends.push({ address, auth });
         return { result: async () => ({ outcome: "completed" }) };
       },
-      respond: never, cancel: never,
+      respond: async (_input: unknown, { auth }: { auth: NonNullable<MemberAuth["current"]> }) => {
+        answers.push({ address, auth });
+        return { result: async () => ({ outcome: "completed" }) };
+      },
+      cancel: never,
     }),
     waitUntil: (promise: Promise<unknown>) => pending.push(promise),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
@@ -948,22 +953,40 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   await deliver("UVISITOR");
   await deliver("UOTHER");
   await deliver("UVISITOR");
-  assert.equal(sends.length, 2);
+  assert.equal(sends.length, 3);
   assert.notEqual(sends[0].address, sends[1].address);
   assert.deepEqual(sends[0].auth, { authenticator: "waka-slack", principalType: "service", principalId: orgId,
     attributes: { orgId, slackTeamId: teamId, slackUserId: "UVISITOR", slackThreadId: channel + ":" + root, slackExternalSender: "true" } });
-  assert.equal(notices.at(-1), SLACK_EXTERNAL_NOTICE.limit.en);
+  assert.equal(sends[0].address, sends[2].address);
   const beforeClick = profileReads;
-  const click = new URLSearchParams({ payload: JSON.stringify({
-    type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: "UVISITOR" }, channel: { id: channel },
-    container: { type: "message", channel_id: channel, message_ts: root, thread_ts: root },
-    message: { ts: root, thread_ts: root },
-    actions: [{ action_id: "eve_input:tool-approval:lookup:button:0", value: "approve", type: "button", action_ts: root }],
-  }) }).toString();
-  const request = slackRequest(click, { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
-  assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
-  await Promise.all(pending.splice(0));
-  assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender without dispatching a response");
-  assert.equal(sends.length, 2);
+  const answer = async (user: string) => {
+    const click = new URLSearchParams({ payload: JSON.stringify({
+      type: "block_actions", api_app_id: appId, team: { id: teamId }, user: { id: user }, channel: { id: channel },
+      container: { type: "message", channel_id: channel, message_ts: root, thread_ts: root },
+      message: { ts: root, thread_ts: root },
+      actions: [{ action_id: "eve_input:tool-approval:lookup:button:0", value: "approve", type: "button", action_ts: root }],
+    }) }).toString();
+    const request = slackRequest(click, { signedWith: secret, contentType: "application/x-www-form-urlencoded" });
+    assert.equal((await slackPostRoute.handler(request, routes)).status, 200);
+    await Promise.all(pending.splice(0));
+  };
+  await answer("UVISITOR");
+  assert.deepEqual(answers[0], sends[0]);
+  await answer("UOTHER");
+  assert.deepEqual(answers[1], sends[1]);
+  await answer("UGUEST");
+  await answer("UROBOT");
+  shared = false;
+  await answer("UVISITOR");
+  shared = true;
+  await pause(false);
+  await answer("UVISITOR");
+  await pause(true);
+  await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: false })
+    .where(eq(tables.slackChannelPolicy.organizationId, orgId));
+  await answer("UVISITOR");
+  assert.equal(answers.length, 2);
+  assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender");
+  assert.equal(sends.length, 3);
   assert.equal(await count(), seats);
 });

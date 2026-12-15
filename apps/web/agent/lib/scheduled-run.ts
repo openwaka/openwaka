@@ -126,7 +126,8 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
     if (!turn) continue;
     try {
       const extra = {
-        scheduledRecipientMemberId: target.memberId, scheduledOccurrenceId: occurrenceId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
+        ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
+        scheduledOccurrenceId: occurrenceId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
         scheduledReminderId: job.reminderId, scheduledContextMode: job.contextMode, scheduledVisibility: job.visibility,
         scheduledChatId: target.chatRowId, scheduledPlatform: target.platform,
       };
@@ -143,7 +144,8 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
         }
         auth = telegramAuth(member, target.telegramUserId, extra, job.visibility === "org");
       } else if (target.platform === "slack") {
-        const slackTeamId = await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
+        const slackTeamId = target.memberId === null ? target.slackTeamId
+          : await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
         auth = memberAuth("waka-slack", memberIdentity, { ...extra, slackTeamId });
         await requireScheduledSlackAudience({ current: auth });
       } else if (target.platform === "web") {

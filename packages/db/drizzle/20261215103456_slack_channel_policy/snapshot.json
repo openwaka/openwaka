@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "ffe73091-04b0-4fbb-b03d-cda555f8476c",
+  "id": "09850053-f823-497b-bd57-3b48fe326cc1",
   "prevIds": [
     "a44499be-8f07-454e-82e8-53e9b5f7edea"
   ],
@@ -239,22 +239,6 @@
       "row": {
         "schema": "public",
         "table": "slack_channel_policy",
-        "name": "daily_external_limit",
-        "type": "integer",
-        "typeSchema": null,
-        "notNull": false,
-        "dimensions": 0,
-        "default": "20",
-        "generated": null,
-        "identity": null,
-        "entityType": "columns"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "slack_channel_policy",
         "name": "updated_by_user_id",
         "type": "text",
         "typeSchema": null,
@@ -408,16 +392,6 @@
         "table": "slack_channel_policy",
         "name": "slack_channel_policy_external_auto",
         "value": "NOT \"allow_external_prompt\" OR \"thread_reply_mode\" = 'auto'",
-        "entityType": "checks"
-      }
-    },
-    {
-      "op": "create",
-      "row": {
-        "schema": "public",
-        "table": "slack_channel_policy",
-        "name": "slack_channel_policy_daily_limit",
-        "value": "\"daily_external_limit\" IS NULL OR \"daily_external_limit\" BETWEEN 1 AND 1000",
         "entityType": "checks"
       }
     }

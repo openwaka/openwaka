@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { db, tables } from "@waka/db";
 import { dropTestOrgs, makeTestOrg } from "@waka/db/testing";
 import {
-  consumeDailyExternalTurn, DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy, resolveSlackChannelPolicy,
+  DEFAULT_SLACK_CHANNEL_POLICY, normalizeSlackChannelPolicy, resolveSlackChannelPolicy,
 } from "./slack-channel-policy";
 
 test("only a matching enabled installation can opt into automatic external replies", async t => {
@@ -28,14 +28,4 @@ test("only a matching enabled installation can opt into automatic external repli
   assert.deepEqual(await resolveSlackChannelPolicy(organizationId, slackTeamId, "C2"), { ...defaults, workspaceAllowExternal: false });
   t.mock.method(db.query.slackChannelPolicy, "findFirst", async () => { throw Error("offline"); });
   assert.deepEqual(await resolve(), { ...defaults, workspaceAllowExternal: false });
-});
-
-test("concurrent external turns cannot exceed the per-channel UTC cap", async () => {
-  const orgId = randomUUID();
-  const claim = () => consumeDailyExternalTurn(orgId, "T1", "C1", 3);
-  const claims = await Promise.all(Array.from({ length: 12 }, claim));
-  assert.deepEqual(claims.filter(c => c.allowed).map(c => c.used).sort(), [1, 2, 3]);
-  assert.deepEqual(await claim(), { allowed: false, used: 3, limit: 3 });
-  assert.deepEqual(await consumeDailyExternalTurn(orgId, "T1", "C2", 3), { allowed: true, used: 1, limit: 3 });
-  assert.deepEqual(await consumeDailyExternalTurn(orgId, "T1", "C1", null), { allowed: true, used: 0, limit: null });
 });

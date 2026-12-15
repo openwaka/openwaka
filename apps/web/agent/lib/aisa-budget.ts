@@ -3,13 +3,19 @@ import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import type { ApprovalResponseContext } from "eve/tools/approval";
 
-import { memberScope, type MemberAuth } from "./tool-support";
+import { isExternalSlackSender, memberScope, sameInteractiveRequester, type MemberAuth } from "./tool-support";
 
 const WEEK = 7 * 86_400_000;
 const digest = (parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
 export function conversationKey(session: { id: string; auth: MemberAuth }) {
   const scope = memberScope(session.auth);
+  if (session.id && scope && isExternalSlackSender(session.auth)) {
+    const { slackTeamId, slackUserId, slackThreadId } = session.auth.current!.attributes;
+    if (typeof slackTeamId === "string" && typeof slackUserId === "string" && typeof slackThreadId === "string") {
+      return digest([scope.orgId, slackTeamId, slackUserId, slackThreadId, session.id]);
+    }
+  }
   if (!session.id || !scope?.memberId || !scope.userId || session.auth.current?.attributes.scheduledOccurrenceId) return null;
   return digest([scope.orgId, scope.memberId, scope.userId, session.id]);
 }
@@ -92,12 +98,8 @@ export async function pinTier(key: string, callId: string, amount: number) {
 }
 
 export function sameMember({ request: { principal: requester }, response: { principal: responder } }: ApprovalResponseContext) {
-  if (requester?.principalType === "user" && responder.principalType === "user" &&
-      requester.principalId === responder.principalId && requester.authenticator === responder.authenticator &&
-      requester.issuer === responder.issuer && typeof requester.attributes.memberId === "string" &&
-      requester.attributes.memberId === responder.attributes.memberId &&
-      typeof requester.attributes.orgId === "string" && requester.attributes.orgId === responder.attributes.orgId &&
-      !requester.attributes.scheduledOccurrenceId && !responder.attributes.scheduledOccurrenceId) {
+  if (sameInteractiveRequester(requester, responder) &&
+      typeof requester?.attributes.orgId === "string" && requester.attributes.orgId === responder.attributes.orgId) {
     return { status: "allowed" as const };
   }
   return { status: "rejected" as const, reason: "Only the requesting member can answer this AIsa approval." };

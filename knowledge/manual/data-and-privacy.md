@@ -54,7 +54,7 @@ The hosted service at openwaka.com is covered by its Privacy Policy, linked from
 - If your account received starter credits, Waka retains keyed cryptographic digests (from your verified email or OAuth sign-in) after account deletion to detect repeat claims, without storing plaintext emails or provider IDs.
 - Team admins manage the team, not your private space; they cannot open your private files, accounts, personal memory, or conversations.
 - Everyone in a Slack channel sees your posts there, and Waka reads the thread for context. Use a DM for private requests.
-- Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including read-only team memory.
+- Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
 - Team memory is readable in every internal team chat, so keep private details out of it.
 - Unlinking or moving a WhatsApp account deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.

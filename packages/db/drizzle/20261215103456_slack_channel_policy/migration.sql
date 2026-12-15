@@ -6,13 +6,11 @@ CREATE TABLE "slack_channel_policy" (
 	"allow_external_prompt" boolean DEFAULT false NOT NULL,
 	"thread_reply_mode" text DEFAULT 'preview' NOT NULL,
 	"new_posts_mode" text DEFAULT 'preview' NOT NULL,
-	"daily_external_limit" integer DEFAULT 20,
 	"updated_by_user_id" text,
 	"updated_at" timestamp(3) DEFAULT CURRENT_TIMESTAMP NOT NULL,
 	CONSTRAINT "slack_channel_policy_reply_mode" CHECK ("thread_reply_mode" IN ('preview', 'auto')),
 	CONSTRAINT "slack_channel_policy_posts_mode" CHECK ("new_posts_mode" IN ('preview', 'auto')),
-	CONSTRAINT "slack_channel_policy_external_auto" CHECK (NOT "allow_external_prompt" OR "thread_reply_mode" = 'auto'),
-	CONSTRAINT "slack_channel_policy_daily_limit" CHECK ("daily_external_limit" IS NULL OR "daily_external_limit" BETWEEN 1 AND 1000)
+	CONSTRAINT "slack_channel_policy_external_auto" CHECK (NOT "allow_external_prompt" OR "thread_reply_mode" = 'auto')
 );
 --> statement-breakpoint
 ALTER TABLE "slack_connection" ADD COLUMN "allow_external_channels" boolean DEFAULT true NOT NULL;--> statement-breakpoint

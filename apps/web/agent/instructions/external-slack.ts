@@ -16,9 +16,7 @@ export default defineDynamic(async (ctx) => {
       : "Your replies and files post directly in this thread.";
     return defineInstructions({ content: [
       "External participants can see this shared Slack channel. Keep unrequested confidential team information private.",
-      "Team access is verified. Work in /team/workspace and use team tools only. Team memory is read-only.",
-      ...(auth.attributes.slackExternalSender === "true"
-        ? ["The requester is external and cannot approve actions, manage tasks, publish Docs or change memory."] : []),
+      "Team access is verified. Work in /team/workspace and use team tools only.",
       routing,
     ].join("\n") });
   }

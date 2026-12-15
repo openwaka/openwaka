@@ -11,7 +11,7 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
-import { consumeDailyExternalTurn, resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { readSlackRoom } from "../lib/slack-channel-meta";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
@@ -77,6 +77,13 @@ import { isExternalSlackSender, memberScope, requireMember } from "../lib/tool-s
 import { turnFailureNotice } from "../lib/turn-failure";
 import { memberAuth } from "../lib/whatsapp-auth";
 
+function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
+  const store = slackWebhookContext.getStore();
+  return { auth: memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+    slackTeamId, slackUserId, slackThreadId, slackExternalSender: "true", ...store?.batch, ...store?.budget,
+  }) };
+}
+
 // A DM or @mention. Channel refusals stay private unless the team has public notices enabled.
 async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessage) {
   const userId = message.author?.userId;
@@ -96,14 +103,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   if (sender && "external" in sender && !ctx.edit && slackTeamId === connection.slackTeamId &&
       policy?.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") {
-    const claim = await consumeDailyExternalTurn(orgId, slackTeamId, channelId, policy.dailyExternalLimit);
-    if (!claim.allowed) {
-      await ctx.thread.postEphemeral(userId, { text: SLACK_EXTERNAL_NOTICE.limit[await slackTeamLocale(orgId)] });
-      return null;
-    }
-    return { auth: memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
-      slackTeamId, slackUserId: userId, slackThreadId: slackContinuationToken({ channelId, threadTs }), slackExternalSender: "true",
-    }) };
+    return externalAuth(orgId, slackTeamId, userId, slackContinuationToken({ channelId, threadTs }));
   }
   const member = sender && "member" in sender ? sender.member : null;
   if (!member) {
@@ -274,8 +274,21 @@ const slack = slackChannel({
     const connection = slackWebhookContext.getStore()?.connection;
     const strict = connection && await isSlackExternalPermissionsEnabled({ team: { id: connection.organizationId } });
     if (strict && teamId !== connection.slackTeamId) return null;
-    const member = await resolveSlackMember(submission.user.id, teamId, false, strict);
-    return member ? { auth: memberAuth("waka-slack", member, { ...(teamId && { slackTeamId: teamId }), slackUserId: submission.user.id, slackThreadId: slackContinuationToken({ channelId, threadTs }), ...slackWebhookContext.getStore()?.batch, ...slackWebhookContext.getStore()?.budget }) } : null;
+    const slackUserId = submission.user.id;
+    const member = await resolveSlackMember(slackUserId, teamId, false, strict);
+    const slackThreadId = slackContinuationToken({ channelId, threadTs });
+    if (member) {
+      return { auth: memberAuth("waka-slack", member, {
+        ...(teamId && { slackTeamId: teamId }), slackUserId, slackThreadId,
+        ...slackWebhookContext.getStore()?.batch, ...slackWebhookContext.getStore()?.budget,
+      }) };
+    }
+    if (!strict || !connection || !teamId || channelId.startsWith("D")) return null;
+    const policy = await resolveSlackChannelPolicy(connection.organizationId, teamId, channelId);
+    if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt ||
+        (await readSlackRoom(connection.botToken, channelId)).audience !== "external") return null;
+    const sender = await resolveSlackSender(slackUserId, teamId, false, "external");
+    return sender && "external" in sender ? externalAuth(connection.organizationId, teamId, slackUserId, slackThreadId) : null;
   },
   renderers: [{
     interactionCard(card, next) {
@@ -849,14 +862,13 @@ const routes = slack.routes.map((route) => {
             return member ? args.resolveSession(memberAddress(address, member.memberId)) : undefined;
           },
           from(address) {
+            const sessionAddress = (attrs?: Record<string, unknown>) => attrs?.slackExternalSender === "true"
+              ? JSON.stringify([address, "external", connection.id, attrs.slackUserId])
+              : memberAddress(address, attrs?.memberId);
             return {
               ...args.from(address),
               async send(message, options) {
-                const attrs = options.auth?.attributes;
-                const sessionAddress = attrs?.slackExternalSender === "true"
-                  ? JSON.stringify([address, "external", connection.id, attrs.slackUserId])
-                  : memberAddress(address, attrs?.memberId);
-                const target = args.from(sessionAddress);
+                const target = args.from(sessionAddress(options.auth?.attributes));
                 const store = slackWebhookContext.getStore();
                 const typedState = store?.typedText && options.auth?.attributes.slackFollow !== "true"
                   ? { ...options.state, wakaTypedText: store.typedText, wakaIsDm: store.isDirectMessage } as typeof options.state
@@ -867,7 +879,7 @@ const routes = slack.routes.map((route) => {
                   ...(typedState !== undefined && { state: typedState }),
                 });
               },
-              respond: (answers, options) => args.from(memberAddress(address, options.auth?.attributes.memberId)).respond(answers, options),
+              respond: (answers, options) => args.from(sessionAddress(options.auth?.attributes)).respond(answers, options),
               async cancel(options) {
                 const member = await resolveActor();
                 return args.from(memberAddress(address, member?.memberId)).cancel(options);

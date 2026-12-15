@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import productManual from "../../lib/generated/product-manual.json";
 import { runtimeCapabilities } from "../lib/runtime-capabilities";
-import { memberScope, parseToolInput } from "../lib/tool-support";
+import { isExternalSlackSender, memberScope, parseToolInput } from "../lib/tool-support";
 
 const shipped = productManual.topics.filter(topic => topic.status === "shipped");
 // List is how the agent chooses an article, and a one-sentence summary says more than a short title.
@@ -32,7 +32,7 @@ const inputSchema = z.object({
 
 export default defineDynamic(ctx => {
   const auth = ctx.session.auth;
-  if (!memberScope(auth)?.memberId || auth.current?.attributes.scheduledOccurrenceId) return null;
+  if ((!memberScope(auth)?.memberId && !isExternalSlackSender(auth)) || auth.current?.attributes.scheduledOccurrenceId) return null;
   return { manual: defineTool({
     // No catalog here, so adding articles does not grow the fixed per-turn text; list returns the summaries.
     description: "First call for questions about what Waka can do, including whether this user can use a connection or skill. " +

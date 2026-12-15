@@ -45,7 +45,7 @@ export async function verifySlackScheduledRun(identity: SessionIdentity, segment
   const segment = await db.query.message
     .findFirst({
       where: { id: segmentId, organizationId: identity.orgId, role: "assistant" },
-      columns: {},
+      columns: { turnId: true, chatId: true },
       with: {
         turn: { columns: { createdByUserId: true } },
         chat: { columns: { platform: true, channelId: true, threadRootId: true } },
@@ -53,6 +53,18 @@ export async function verifySlackScheduledRun(identity: SessionIdentity, segment
     })
     .then((row) => row ?? null);
   const userId = segment?.turn.createdByUserId;
+  if (segment && userId === null && identity.userId === null && identity.memberId === null && workspaceId &&
+      segment.chat.platform === "slack" && segment.chat.channelId === threadId && !slackThreadTarget(threadId).channelId.startsWith("D")) {
+    const connection = await db.query.slackConnection.findFirst({
+      where: { id: segment.chat.threadRootId, organizationId: identity.orgId, slackTeamId: workspaceId }, columns: { id: true },
+    });
+    const occurrence = connection && await db.query.reminderOccurrence.findFirst({
+      where: { messageId: segment.turnId, status: "executed", reminder: {
+        organizationId: identity.orgId, chatId: segment.chatId, visibility: "org", executionMode: "turn", createdByUserId: { isNull: true },
+      } }, columns: { id: true },
+    });
+    if (occurrence) return null;
+  }
   if (!segment || !userId || segment.chat.platform !== "slack" || segment.chat.channelId !== threadId ||
       (identity.userId !== null && identity.userId !== userId) ||
       (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {

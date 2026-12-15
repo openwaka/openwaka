@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { MemoryBlobStore, makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers } from "@waka/db/testing";
-import { teamDocReader, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
+import { teamDocPublisher, teamDocReader, publishDoc as publishSnapshot, readDocCarryForwardAttachments, readDocSource, readDoc, readDocHtml, readDocPdf, listDocs, listDocAttachments, openDocAttachment, restoreDoc, updateDoc, deleteDoc, pruneDocArtifacts, validateDocHtml, DOC_MAX_BYTES } from "./docs";
 const orgs: string[] = [], users: string[] = [];
 async function setup() {
   const organizationId = await makeTestOrg(); orgs.push(organizationId);
@@ -68,6 +68,23 @@ test("PDF exports cache a rendered snapshot by version and check access before r
   assert.equal(await blobs.objects().get(pdfKey), null);
   assert.equal(await blobs.objects().get(pdfKey.replace(first.version.id, second.version.id)), null);
 });
+test("team services can publish and revise team-owned Docs without a member or cross-team access", async () => {
+  const s = await setup(), other = await setup();
+  const actor = teamDocPublisher(s.actor.organizationId);
+  const create = { ...s, actor, title: "Notes", bytes: html("one") };
+  const { doc } = await publishDoc(create);
+  assert.equal(doc.createdByUserId, null);
+  assert.equal((await listDocs(actor)).items[0].canManage, true);
+  assert.equal((await readDoc({ ...actor, docId: doc.id })).canManage, true);
+  assert.equal((await readDoc({ ...teamDocReader(actor.organizationId), docId: doc.id })).canManage, false);
+  const edit = { ...s, actor, docId: doc.id, expectedVersion: 1, bytes: html("two") };
+  await assert.rejects(publishDoc({ ...edit, actor: teamDocPublisher(other.actor.organizationId) }), /not_found/);
+  await assert.rejects(publishDoc({ ...edit, actor: JSON.parse(JSON.stringify(actor)) }), /not_found/);
+  assert.equal((await publishDoc(edit)).version.createdByUserId, null);
+  const owned = await publishDoc({ ...create, actor: s.actor });
+  await assert.rejects(publishDoc({ ...edit, docId: owned.doc.id }), /forbidden/);
+});
+
 test("membership, sharing, anonymous history, cross-team isolation and revocation", async () => {
   const s = await setup(), other = await setup(); const a = await publishDoc({ ...s, title: "private", bytes: html("one") });
   const id = a.doc.id;

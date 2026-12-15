@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 0cf43d8faed6
+source: b5eab810b453
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ Para desconectar, um admin escolhe "Desconectar" no card do Slack. A Waka sai do
 - Membros só do Slack não podem entrar no console web e não têm função de admin. Eles não têm memória pessoal, mas podem usar a memória da equipe e do canal. Quando uma conta web verificada com o mesmo e-mail entra na equipe, a Waka passa a usar essa conta, incluindo a memória pessoal dela.
 - Convidados do Slack não podem usar a Waka, a menos que o e-mail verificado no Slack corresponda a uma conta que já está na equipe; nesse caso, usam essa conta. A Waka não cria contas na equipe para os outros convidados.
 - Quando as permissões do Slack Connect estão disponíveis, admins podem pausar os canais externos ou permitir o uso dos recursos da equipe. Respostas e publicações agendadas passam por revisão na DM por padrão. Cada opção pode ser automática.
-- Permitir @menções externas ativa respostas automáticas. Pessoas de fora podem usar ferramentas da equipe e ler a memória da equipe e do canal. Não podem aprovar ações nem gerenciar tarefas. Os pedidos consomem créditos da equipe anfitriã. Cada canal compartilha 20 pedidos externos por dia por padrão, com renovação à meia-noite UTC. Admins podem escolher de 1 a 1.000 ou deixar sem limite.
+- Com **+ Externos**, a Waka responde diretamente na thread. Participantes externos podem usar ferramentas, conectores e créditos da equipe, aprovar as próprias ações, publicar Docs, atualizar a memória da equipe e do canal e gerenciar tarefas da equipe. Conectores, arquivos e memória pessoais ficam restritos a DMs. O acesso não ocupa uma vaga na equipe nem permite entrar no console.
 - Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, a Waka explica o motivo na thread na primeira @menção recusada. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso. Esses avisos não iniciam nem prolongam o acompanhamento da thread.
 - A mensagem de apresentação é postada uma vez, só quando a própria Waka é adicionada. Outras pessoas entrando, DMs e DMs em grupo não geram nada, e uma postagem que falha não é repetida.
 

@@ -105,9 +105,9 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs and encrypted credentials. |
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), scoped to the connected team and workspace. |
-| `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`) and channel thread. Scheduled tasks post into one. |
+| `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`) and channel thread. Scheduled Slack destinations use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
 | `Message` | Rows for scheduled-run segments (trigger and result) and per-turn charge rows carrying `costMicrosUsd`. Used by run history and usage views. Chat transcripts themselves live in `chat_state_*`. |
-| `Doc` | A published HTML document: title, visibility (`team` or `public`), creator. |
+| `Doc` | A published HTML document: title, visibility (`team` or `public`) and an optional creator. Team service publications have no user ID. |
 | `DocVersion` | An immutable version of a Doc: number, size, SHA-256 of the stored HTML, fingerprint of its source. |
 
 The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter/state-pg`):

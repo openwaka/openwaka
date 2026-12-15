@@ -19,20 +19,20 @@ test("Slack policies default to review, enforce channel rules, and follow tenant
   assert.equal(connection.allowExternalChannels, true);
   const insert = { ...target, slackChannelId: "CONE", updatedByUserId };
   const [policy] = await db.insert(slackChannelPolicy).values(insert).returning();
-  assert.deepEqual([policy.allowExternalPrompt, policy.threadReplyMode, policy.newPostsMode, policy.dailyExternalLimit],
-    [false, "preview", "preview", 20]);
+  assert.deepEqual([policy.allowExternalPrompt, policy.threadReplyMode, policy.newPostsMode],
+    [false, "preview", "preview"]);
   assert.ok(policy.updatedAt instanceof Date);
   await assert.rejects(db.insert(slackChannelPolicy).values({ ...insert, slackTeamId: "TOTHER" }).execute(),
     error => hasDatabaseError(error, "23505"));
   for (const invalid of [
     { allowExternalPrompt: true, threadReplyMode: "preview" }, { threadReplyMode: "invalid" },
-    { newPostsMode: "invalid" }, { dailyExternalLimit: 0 }, { dailyExternalLimit: 1001 },
+    { newPostsMode: "invalid" },
   ]) {
     await assert.rejects(db.insert(slackChannelPolicy).values({ ...target, slackChannelId: "CTWO", ...invalid }).execute(),
       error => hasDatabaseError(error, "23514"));
   }
   await db.insert(slackChannelPolicy).values({
-    ...target, slackChannelId: "CTWO", allowExternalPrompt: true, threadReplyMode: "auto", dailyExternalLimit: null,
+    ...target, slackChannelId: "CTWO", allowExternalPrompt: true, threadReplyMode: "auto",
   });
   await dropTestUsers([updatedByUserId]);
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { id: policy.id } }))?.updatedByUserId, null);

@@ -1,5 +1,4 @@
 import { db } from "@waka/db";
-import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { isSlackExternalPermissionsEnabled } from "./feature-flags";
@@ -10,11 +9,10 @@ const slackChannelPolicySchema = z.object({
   allowExternalPrompt: z.boolean(),
   threadReplyMode: slackPostMode,
   newPostsMode: slackPostMode,
-  dailyExternalLimit: z.number().int().min(1).max(1000).nullable(),
 });
 export type SlackChannelPolicyValue = z.infer<typeof slackChannelPolicySchema>;
 export const DEFAULT_SLACK_CHANNEL_POLICY: SlackChannelPolicyValue = {
-  allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview", dailyExternalLimit: 20,
+  allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview",
 };
 
 export const slackChannelPatchSchema = z.strictObject({
@@ -45,20 +43,4 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
     console.warn("Slack channel policy unavailable, using review defaults");
     return defaults();
   }
-}
-
-export async function consumeDailyExternalTurn(orgId: string, slackTeamId: string, channelId: string, limit: number | null) {
-  if (limit === null) return { allowed: true, used: 0, limit };
-  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Invalid Slack channel limit");
-  const day = new Date().toISOString().slice(0, 10).replaceAll("-", "");
-  // Postgres checks the limit against the locked row, including increments by concurrent requests.
-  const [claim] = await db.execute<{ used: number }>(sql`
-    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES (${"slack-ext-limit:" + orgId}, ${`${slackTeamId}:${channelId}:${day}`}, '1', now() + interval '36 hours')
-    ON CONFLICT (key_prefix, cache_key) DO UPDATE
-      SET value = (chat_state_cache.value::integer + 1)::text, updated_at = now()
-      WHERE chat_state_cache.value::integer < ${limit}
-    RETURNING value::integer AS used
-  `, "objects");
-  return { allowed: !!claim, used: claim?.used ?? limit, limit };
 }

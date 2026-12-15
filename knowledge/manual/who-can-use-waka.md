@@ -39,7 +39,7 @@ WhatsApp and Telegram must be set up for your installation, and Slack must be co
 - Slack guests (single- and multi-channel) cannot use Waka unless their verified Slack email matches an account already on the team, in which case they use that account. Waka tells other guests that Slack guests can't use Waka yet.
 - External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
 - Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For the next 10 minutes, only the sender sees each further notice in that thread.
-- Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading team memory.
+- Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.
 - Personal memory is used only in one-to-one chats: web chat, linked WhatsApp or Telegram, and Slack DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The installation's admin can turn the check off or exempt a team so its linked members can chat from any region.
 - WhatsApp and Telegram are private chats only. Waka does not take part in WhatsApp groups and ignores Telegram group messages.

@@ -116,6 +116,7 @@ export type { McpServerRecord } from "./mcp-server";
 export {
   type DocActor,
   teamDocReader,
+  teamDocPublisher,
   DOC_MAX_BYTES,
   DocError,
   validateDocHtml,

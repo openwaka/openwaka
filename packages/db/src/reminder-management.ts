@@ -6,10 +6,15 @@ import type { ReminderContextMode, ReminderRow } from "./reminder";
 import { minIntervalMinutesForEnv } from "./reminder-cadence";
 import { parseScheduleInput, type ScheduleInput, type ScheduleValidationOptions } from "./reminder-schedule";
 
-/** A verified workspace member. */
-export type ReminderActor = { organizationId: string; userId: string; role?: string };
+/** A verified workspace member, or the team service restricted to the current Slack Connect channel. */
+export type ReminderActor = { organizationId: string; userId: string; role?: string }
+  | { organizationId: string; userId: null; role?: never; slackChatIds: string[] };
 
 export function visibleReminderWhere(actor: ReminderActor) {
+  if (actor.userId === null) return {
+    organizationId: actor.organizationId, executionMode: "turn", visibility: "org",
+    chatId: { in: actor.slackChatIds }, createdByUserId: { isNull: true as const },
+  };
   const shared = { visibility: "org" };
   const mine = { visibility: "personal", createdByUserId: actor.userId };
   const ownerless = { visibility: "personal", createdByUserId: { isNull: true as const } };
@@ -20,7 +25,11 @@ export function visibleReminderWhere(actor: ReminderActor) {
   };
 }
 
-export function canManageReminder(actor: ReminderActor, row: { createdByUserId: string | null }): boolean {
+export function canManageReminder(actor: ReminderActor, row: {
+  createdByUserId: string | null; chatId?: string | null; visibility?: string; organizationId?: string;
+}): boolean {
+  if (actor.userId === null) return row.organizationId === actor.organizationId && row.createdByUserId === null &&
+    row.visibility === "org" && !!row.chatId && actor.slackChatIds.includes(row.chatId);
   return isOwnedBy(actor, row.createdByUserId) || actor.role === "admin";
 }
 
@@ -145,7 +154,7 @@ export async function prepareReminderUpdate(
   if (!existing || existing.status === "cancelled") return { ok: false as const, error: "not_found" as const };
   const pauseOnly = existing.visibility === "org" && body.status === "paused"
     && Object.entries(body).every(([key, value]) => key === "status" || value === undefined);
-  if (!pauseOnly && !canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
+  if ((!pauseOnly || actor.userId === null) && !canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
   let title: string | undefined;
   let instruction: string | undefined;
   let validatedInstruction: string | undefined;
@@ -157,7 +166,7 @@ export async function prepareReminderUpdate(
   if (body.instruction !== undefined) {
     const value = textField(body.instruction, INSTRUCTION_MAX);
     if (!value) return { ok: false as const, error: "instruction_required" as const };
-    if (isPrivateChatTask(existing) && !isOwnedBy(actor, existing.createdByUserId) && value !== existing.instruction) {
+    if (actor.userId !== null && isPrivateChatTask(existing) && !isOwnedBy(actor, existing.createdByUserId) && value !== existing.instruction) {
       return { ok: false as const, error: "private_chat_task" as const };
     }
     validatedInstruction = value;
@@ -238,7 +247,7 @@ export class LockedReminderUpdateRejection extends Error {
  */
 export function assertLockedReminderUpdateAllowed(
   actor: ReminderActor,
-  locked: Pick<ReminderRow, "organizationId" | "executionMode" | "visibility" | "createdByUserId">,
+  locked: Pick<ReminderRow, "organizationId" | "executionMode" | "visibility" | "createdByUserId"> & { chatId?: string | null },
   patch: ReminderUpdate,
 ) {
   if (locked.organizationId !== actor.organizationId || locked.executionMode !== "turn") {
@@ -250,7 +259,7 @@ export function assertLockedReminderUpdateAllowed(
   if (!visible) throw new LockedReminderUpdateRejection("not_found");
   const pauseOnly = locked.visibility === "org" && patch.status === "paused"
     && Object.entries(patch).every(([key, value]) => key === "status" || value === undefined);
-  if (!pauseOnly && !canManageReminder(actor, locked)) {
+  if ((!pauseOnly || actor.userId === null) && !canManageReminder(actor, locked)) {
     throw new LockedReminderUpdateRejection("forbidden");
   }
   if (patch.visibility !== undefined && patch.visibility !== locked.visibility) {

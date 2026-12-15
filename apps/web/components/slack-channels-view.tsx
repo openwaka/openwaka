@@ -29,7 +29,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -41,8 +40,6 @@ import {
   applyPatchResponse,
   buildDraftPolicies,
   computePendingPatch,
-  DAILY_EXTERNAL_LIMIT_OPTIONS,
-  DEFAULT_DAILY_EXTERNAL_LIMIT,
   filterSlackChannels,
   isPermissiveDelta,
   normalizeChannelPolicy,
@@ -67,32 +64,6 @@ type LoadState =
 /** Same solid destructive confirm style used across Waka confirmation dialogs. */
 const DESTRUCTIVE_ACTION =
   "bg-destructive text-destructive-foreground [background-image:none] hover:bg-destructive/90";
-
-function limitToSelectValue(limit: number | null): string {
-  return limit === null ? "unlimited" : String(limit);
-}
-
-function selectValueToLimit(value: string): number | null {
-  if (value === "unlimited") return null;
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : DEFAULT_DAILY_EXTERNAL_LIMIT;
-}
-
-function formatLimitOption(
-  limit: number | null,
-  t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
-): string {
-  if (limit === null) return t("slackChannelsLimitUnlimited");
-  if (limit === DEFAULT_DAILY_EXTERNAL_LIMIT) return t("slackChannelsDailyLimitRecommended", { count: limit });
-  return t("slackChannelsDailyLimitOption", { count: limit });
-}
-
-function formatLimitShort(
-  limit: number | null,
-  t: (key: TranslationKey, vars?: Record<string, string | number>) => string,
-): string {
-  return limit === null ? t("slackChannelsLimitUnlimited") : t("slackChannelsLimitPerDayShort", { count: limit });
-}
 
 export function SlackChannelsView() {
   const { organizationId, canManageOrg } = useDemo();
@@ -704,49 +675,6 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                   ) : null}
                 </div>
 
-                {/* Daily external turn limit (only when + External) */}
-                {modalDraft.allowExternalPrompt ? (
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="slack-daily-external-limit"
-                      className="block text-[13px] font-medium text-foreground"
-                    >
-                      {t("slackChannelsDailyLimitLabel")}
-                    </label>
-                    <Select
-                      value={limitToSelectValue(modalDraft.dailyExternalLimit)}
-                      onValueChange={(next) => {
-                        if (typeof next !== "string") return;
-                        setModalDraft((prev) =>
-                          prev ? { ...prev, dailyExternalLimit: selectValueToLimit(next) } : prev,
-                        );
-                      }}
-                    >
-                      <SelectTrigger
-                        id="slack-daily-external-limit"
-                        aria-label={t("slackChannelsDailyLimitLabel")}
-                        className="w-full"
-                      >
-                        <SelectValue>
-                          {(current) =>
-                            formatLimitOption(
-                              typeof current === "string" ? selectValueToLimit(current) : modalDraft.dailyExternalLimit,
-                              t,
-                            )
-                          }
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent alignItemWithTrigger={false} align="start">
-                        {DAILY_EXTERNAL_LIMIT_OPTIONS.map((option) => (
-                          <SelectItem key={limitToSelectValue(option)} value={limitToSelectValue(option)}>
-                            {formatLimitOption(option, t)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-
                 {/* Control 3: New posts by Waka */}
                 <div className="space-y-2">
                   <p className="text-[13px] font-medium text-foreground">{t("slackChannelsColNewPosts")}</p>
@@ -826,11 +754,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
                 {modalDraft.allowExternalPrompt ? (
                   <li className="flex items-start gap-2">
                     <span aria-hidden className="mt-2 size-1 shrink-0 rounded-full bg-destructive" />
-                    <span>
-                      {t("slackChannelsConfirmBulletExternal", {
-                        limit: formatLimitShort(modalDraft.dailyExternalLimit, t),
-                      })}
-                    </span>
+                    <span>{t("slackChannelsConfirmBulletExternal")}</span>
                   </li>
                 ) : null}
                 {modalDraft.threadReplyMode === "auto" ? (
@@ -880,9 +804,6 @@ function WhoCell({
       <span className="inline-flex items-center gap-1.5 text-sm font-medium text-warning">
         <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning-dot" />
         <span>{t("slackChannelsPlusExternal")}</span>
-      </span>
-      <span className="text-[13px] text-muted-foreground tabular-nums">
-        {formatLimitShort(policy.dailyExternalLimit, t)}
       </span>
     </div>
   );

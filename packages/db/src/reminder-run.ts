@@ -36,13 +36,14 @@ type ScheduledTarget = {
   organizationId: string;
   chatRowId: string;
   threadId: string;
-  memberId: string;
-  userId: string;
 } & (
-  | { platform: "whatsapp"; phoneNumberId: string; waUserId: string }
-  | { platform: "telegram"; telegramUserId: string }
-  | { platform: "slack" }
-  | { platform: "web" }
+  | { platform: "slack"; memberId: null; userId: null; slackTeamId: string }
+  | ({ memberId: string; userId: string } & (
+    | { platform: "whatsapp"; phoneNumberId: string; waUserId: string }
+    | { platform: "telegram"; telegramUserId: string }
+    | { platform: "slack" }
+    | { platform: "web" }
+  ))
 );
 
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
@@ -67,7 +68,7 @@ export type ScheduledRunJob = {
 
 type ScheduledRunDispatch = (job: ScheduledRunJob) => void;
 
-type ReminderTargetRow = { organizationId: string; createdByUserId: string | null; chatId: string | null };
+type ReminderTargetRow = { visibility: string; executionMode: string; organizationId: string; createdByUserId: string | null; chatId: string | null };
 
 /**
  * Resolve the target when due and identify failures before starting (no message or retry). A task is delivered to
@@ -109,6 +110,17 @@ async function resolveScheduledTarget(
     return { ok: true, target: {
       platform: "web", organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
+    } };
+  }
+  if (chat?.platform === "slack" && reminder.createdByUserId === null && reminder.visibility === "org" && reminder.executionMode === "turn") {
+    // Only installation-bound team threads qualify. A former member's orphaned task must never be promoted.
+    const connection = await db.query.slackConnection.findFirst({
+      where: { id: chat.threadRootId, organizationId: reminder.organizationId }, columns: { slackTeamId: true },
+    });
+    if (!connection || !/^[CG][A-Z0-9]+:\d+\.\d+$/.test(chat.channelId)) return { ok: false, reason: "slack_member_unavailable" };
+    return { ok: true, target: {
+      platform: "slack", organizationId: reminder.organizationId, chatRowId: chat.id, slackTeamId: connection.slackTeamId,
+      threadId: chat.channelId, memberId: null, userId: null,
     } };
   }
   if (chat?.platform === "telegram" || chat?.platform === "slack") {

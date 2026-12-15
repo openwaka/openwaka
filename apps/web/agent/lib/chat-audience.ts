@@ -40,6 +40,11 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   if (scheduled) {
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
+    if (recipient === undefined && attrs.scheduledVisibility === "org" && room.audience === "external") {
+      const policy = await resolveSlackChannelPolicy(identity.orgId, team, channelId);
+      return { audience: "external", room: [team, channelId], policy,
+        teamAllowed: policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt };
+    }
     if (typeof recipient !== "string" || (room.audience === "direct" && !room.peer)) return unknown;
     const member = await db.query.member.findFirst({
       where: { id: recipient, organizationId: identity.orgId, ...(identity.userId && { userId: identity.userId }) },
@@ -108,7 +113,7 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
     throw new Error("slack_task_audience_unavailable");
   }
   if (slackNeedsReview(current, true)) {
-    if (!recipient) throw new Error("slack_member_unavailable");
+    if (!recipient) throw new Error("slack_preview_requires_member");
     return recipient;
   }
 }

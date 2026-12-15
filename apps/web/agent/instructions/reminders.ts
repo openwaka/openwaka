@@ -8,12 +8,15 @@ import { memberScope } from "../lib/tool-support";
 export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
-  if (!scope?.userId || attrs?.scheduledOccurrenceId || !reminderChatOf(ctx.session.auth.current)) return null;
-  const { audience, teamAllowed } = await chatAudience(ctx.session.auth, ctx.turn);
+  if (!scope || attrs?.scheduledOccurrenceId || !reminderChatOf(ctx.session.auth.current)) return null;
+  const { audience, teamAllowed, policy } = await chatAudience(ctx.session.auth, ctx.turn);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
   return defineInstructions({ content: [
-    `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`,
+    scope.userId ? `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`
+      : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,
+    ...(!scope.userId && policy?.newPostsMode === "preview"
+      ? ["Only workspace members can create tasks here while new posts require a DM preview. Explain this before offering a task."] : []),
     ...(audience !== "direct" ? ["This is a shared Slack channel: schedule_task defaults to team (org) tasks here and asks for approval; personal tasks require a direct chat."] : []),
     "Call schedule_task as soon as the time, frequency and instruction are clear. Eve pauses to ask for the user's approval before saving a task, except a personal one-off follow-up for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active one-off tasks, which saves without asking. Report success after the tool has created it. A request to change the proposal needs a new call.",
     "When a scheduled task will run paid AIsa data lookups (such as site traffic, SEO, lead search, or social monitoring), first tell the user the expected per-run data cost based on the recent quote or estimate and propose a concrete per-run cap with a small buffer (for example, 'this run cost about $0.42, so I suggest a $0.50 per-run budget'), then pass aisaBudgetUsd to schedule_task so the user approves the cap once in the confirmation card. Without aisaBudgetUsd, scheduled runs stay on the default $0.10/call and $0.30/run automatic limit and block calls above it.",

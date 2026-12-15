@@ -21,7 +21,6 @@ const SAFE_POLICY: SlackChannelPolicy = {
   allowExternalPrompt: false,
   threadReplyMode: "preview",
   newPostsMode: "preview",
-  dailyExternalLimit: 20,
 };
 
 const SAMPLE_RESPONSE: SlackChannelsResponse = {
@@ -45,7 +44,6 @@ const SAMPLE_RESPONSE: SlackChannelsResponse = {
         allowExternalPrompt: true,
         threadReplyMode: "auto",
         newPostsMode: "preview",
-        dailyExternalLimit: 50,
       },
     },
     {
@@ -57,7 +55,6 @@ const SAMPLE_RESPONSE: SlackChannelsResponse = {
         allowExternalPrompt: false,
         threadReplyMode: "auto",
         newPostsMode: "auto",
-        dailyExternalLimit: null,
       },
     },
   ],
@@ -79,7 +76,6 @@ describe("parseSlackChannelsResponse", () => {
             allowExternalPrompt: true,
             threadReplyMode: "preview",
             newPostsMode: "preview",
-            dailyExternalLimit: 20,
           },
         },
         {
@@ -91,7 +87,6 @@ describe("parseSlackChannelsResponse", () => {
             allowExternalPrompt: false,
             threadReplyMode: "auto",
             newPostsMode: "auto",
-            dailyExternalLimit: null,
           },
         },
       ],
@@ -101,7 +96,6 @@ describe("parseSlackChannelsResponse", () => {
     assert.equal(parsed.workspaceName, "Acme Workspace");
     assert.equal(parsed.channels.length, 2);
     assert.equal(parsed.channels[0]?.policy.threadReplyMode, "auto");
-    assert.equal(parsed.channels[1]?.policy.dailyExternalLimit, null);
   });
 
   it("rejects malformed payloads", () => {
@@ -131,7 +125,6 @@ describe("parseSlackChannelsResponse", () => {
               allowExternalPrompt: false,
               threadReplyMode: "invalid",
               newPostsMode: "preview",
-              dailyExternalLimit: 20,
             },
           },
         ],
@@ -146,14 +139,13 @@ describe("parseSlackChannelsResponse", () => {
         channels: [
           {
             id: "C1",
-            name: "ext-zero",
+            name: "ext-invalid-posts",
             isPrivate: false,
             isExternal: true,
             policy: {
               allowExternalPrompt: false,
               threadReplyMode: "preview",
-              newPostsMode: "preview",
-              dailyExternalLimit: 0,
+              newPostsMode: "invalid",
             },
           },
         ],
@@ -169,13 +161,11 @@ describe("normalizeChannelPolicy", () => {
       allowExternalPrompt: true,
       threadReplyMode: "preview",
       newPostsMode: "preview",
-      dailyExternalLimit: 20,
     });
     assert.deepEqual(normalized, {
       allowExternalPrompt: true,
       threadReplyMode: "auto",
       newPostsMode: "preview",
-      dailyExternalLimit: 20,
     });
   });
 
@@ -209,10 +199,8 @@ describe("isPermissiveDelta", () => {
       allowExternalPrompt: true,
       threadReplyMode: "auto",
       newPostsMode: "auto",
-      dailyExternalLimit: 20,
     };
     assert.equal(isPermissiveDelta(permissive, SAFE_POLICY), false);
-    assert.equal(isPermissiveDelta(permissive, { ...permissive, dailyExternalLimit: 50 }), false);
     assert.equal(isPermissiveDelta(SAFE_POLICY, { ...SAFE_POLICY }), false);
   });
 });
@@ -238,14 +226,12 @@ describe("computePendingPatch", () => {
       allowExternalPrompt: true,
       threadReplyMode: "preview", // should normalize to auto
       newPostsMode: "preview",
-      dailyExternalLimit: 10,
     };
     // Modifying an internal channel entry in drafts should be ignored.
     drafts.C_INT_1 = {
       allowExternalPrompt: true,
       threadReplyMode: "auto",
       newPostsMode: "auto",
-      dailyExternalLimit: null,
     };
 
     const result = computePendingPatch(SAMPLE_RESPONSE, false, drafts);
@@ -258,7 +244,6 @@ describe("computePendingPatch", () => {
           allowExternalPrompt: true,
           threadReplyMode: "auto",
           newPostsMode: "preview",
-          dailyExternalLimit: 10,
         },
       ],
     });
@@ -302,7 +287,6 @@ describe("parseSlackChannelsPatchResponse & applyPatchResponse", () => {
           allowExternalPrompt: true,
           threadReplyMode: "preview",
           newPostsMode: "auto",
-          dailyExternalLimit: null,
         },
       },
     });
@@ -316,7 +300,6 @@ describe("parseSlackChannelsPatchResponse & applyPatchResponse", () => {
       allowExternalPrompt: true,
       threadReplyMode: "auto",
       newPostsMode: "auto",
-      dailyExternalLimit: null,
     });
     assert.deepEqual(merged.channels[1]?.policy, SAMPLE_RESPONSE.channels[1]?.policy);
   });
@@ -375,7 +358,6 @@ describe("Slack channels client endpoints", () => {
           allowExternalPrompt: true,
           threadReplyMode: "auto",
           newPostsMode: "preview",
-          dailyExternalLimit: 20,
         },
       ],
     });
@@ -396,7 +378,6 @@ describe("Slack channels client endpoints", () => {
           allowExternalPrompt: true,
           threadReplyMode: "auto",
           newPostsMode: "preview",
-          dailyExternalLimit: 20,
         },
       ],
     });

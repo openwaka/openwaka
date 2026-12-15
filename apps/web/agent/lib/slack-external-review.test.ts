@@ -3,7 +3,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
-import { db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
+import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
@@ -17,6 +17,8 @@ import {
   clearOrgSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
   SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
+import { dispatchDueReminders } from "./scheduled-run";
+import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -834,5 +836,72 @@ for (const mode of ["auto", "preview", "paused"]) {
       f.privateOnly();
       assert.equal(f.buttons().length, 0);
     }
+  });
+}
+
+test("external team service publishes team Docs without granting member or public access", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const { channelId, threadTs, teamId } = f.ctx.slack;
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: f.orgId, slackTeamId: teamId,
+    slackChannelId: channelId, allowExternalPrompt: true, threadReplyMode: "auto" });
+  const current = memberAuth("waka-slack", { orgId: f.orgId, memberId: null, userId: null }, {
+    slackThreadId: channelId + ":" + threadTs, slackTeamId: teamId, slackUserId: "UPARTNER", slackExternalSender: "true",
+  });
+  f.tool.session.auth.current = current;
+  f.tool.session.auth.initiator = current;
+  await f.emit("turn.started");
+  const { docId } = await f.doc();
+  const { doc, version } = await readDoc({ docId, userId: f.userId });
+  assert.equal(doc.createdByUserId, null);
+  assert.equal(version.createdByUserId, null);
+  assert.equal(f.buttons().length, 0);
+});
+
+for (const mode of ["auto", "preview", "paused", "revoked"]) {
+  test(`a team-owned Slack Connect task checks the live installation and policy before delivery (${mode})`, async t => {
+    const f = await fixture(t, "en", true, "CROOM", false, true);
+    const organizationId = f.orgId;
+    process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = organizationId;
+    const { channelId, threadTs, teamId } = f.ctx.slack;
+    const connection = await db.query.slackConnection.findFirst({ where: { organizationId } });
+    assert.ok(connection);
+    const chat = await ensureChat({ organizationId, platform: "slack", channelId: channelId + ":" + threadTs,
+      threadRootId: connection.id, chatType: "group" });
+    const [policy] = await db.insert(tables.slackChannelPolicy).values({ organizationId, slackTeamId: teamId,
+      slackChannelId: channelId, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" }).returning();
+    const at = new Date(Date.now() - 60_000);
+    const reminder = await createReminder({ organizationId, createdByUserId: null, chatId: chat.id, title: "Digest",
+      instruction: "Check updates", visibility: "org", timeZone: "UTC", schedule: { kind: "once", at: at.toISOString().slice(0, 16) },
+      now: new Date(at.getTime() - 60_000) });
+    const jobs: Parameters<Parameters<typeof dispatchDueReminders>[0]>[0][] = [];
+    await dispatchDueReminders(async job => { jobs.push(job); }, undefined, { reminderIds: [reminder.id] });
+    assert.equal(jobs.length, 1);
+    const { auth } = jobs[0];
+    assert.equal(auth.principalType, "service");
+    assert.equal(auth.principalId, organizationId);
+    assert.ok(!("scheduledRecipientMemberId" in auth.attributes));
+    f.tool.session.auth.current = auth;
+    f.tool.session.auth.initiator = auth;
+    const { abortSignal, session } = f.tool;
+    assert.equal((await memoryGrant("organization", session.auth, abortSignal))?.writable, false);
+    assert.equal(await memoryGrant("personal", session.auth, abortSignal), undefined);
+    assert.equal((await memoryGrant("task", session.auth, abortSignal))?.writable, true);
+    await f.emit("turn.started");
+    if (mode === "paused") await db.update(tables.slackConnection).set({ allowExternalChannels: false })
+      .where(eq(tables.slackConnection.id, connection.id));
+    if (mode === "preview") await db.update(tables.slackChannelPolicy).set({ newPostsMode: "preview" })
+      .where(eq(tables.slackChannelPolicy.id, policy.id));
+    if (mode === "revoked") await db.update(tables.slackChannelPolicy).set({ allowExternalPrompt: false })
+      .where(eq(tables.slackChannelPolicy.id, policy.id));
+    await f.reply("Team digest");
+    await f.settle();
+    const segment = await db.query.message.findFirst({ where: { id: String(Reflect.get(auth.attributes, "scheduledSegmentId")) } });
+    assert.equal(segment?.error, mode === "paused" ? "slack_external_paused" : mode === "preview" ? "slack_preview_requires_member" :
+      mode === "revoked" ? "slack_task_audience_unavailable" : null);
+    assert.equal(segment?.status, mode === "auto" ? "done" : "failed");
+    assert.equal(f.buttons().length, 0);
+    if (mode === "auto") assert.equal(f.posts.length + f.writes().length, 1);
+    else f.privateOnly();
   });
 }

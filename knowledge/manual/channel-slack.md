@@ -46,7 +46,7 @@ To disconnect, an admin chooses Disconnect on the Slack card. Waka leaves the wo
 - Slack-only members cannot sign in to the web console and have no admin role. They have no personal memory but can use team and channel memory. Once a verified web account with the same email is on the team, Waka uses that account, including its personal memory.
 - Guests need a verified Slack email matching a team account. Other guests get no membership.
 - Where Slack Connect permissions are available, admins can pause external channels or let them use team resources. Thread replies and scheduled posts each default to DM review and can be automatic.
-- Allowing external @mentions turns on automatic replies. Outside participants can use team tools and read team and channel memory. They cannot approve actions or manage tasks. Their requests cost the host team credits. The shared limit resets at midnight UTC and defaults to 20 per channel per day. Admins can choose 1–1,000 or unlimited.
+- Enabling **+ External** sends replies directly in the thread. External participants can use team tools, connectors and credits, approve their own actions, publish Docs, update team and channel memory, and manage team tasks. Personal connectors, files and memory stay in DMs. They get no team seat or console login.
 - Waka explains access restrictions privately by default. If public notices are enabled, the first refused @mention gets a public reply in the thread. For the next 10 minutes, only the sender sees each further notice in that thread. Notices never start or extend thread following.
 - The intro message is posted once, only when Waka itself is added. Other people joining, DMs and group DMs produce nothing, and a failed post is not retried.
 

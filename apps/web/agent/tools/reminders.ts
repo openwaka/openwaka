@@ -23,7 +23,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
   assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX,
-  LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere,
+  LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, type Schedule } from "@waka/db/reminder-schedule";
 import { calls } from "eve/events";
@@ -38,7 +38,7 @@ import { reminderChannelNames, reminderChatOf } from "../lib/identity";
 import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
-import { isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { verifiedExternalSlackRoom, sameInteractiveRequester, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const scheduleQuestion = {
   en: (title: string) => `Schedule ${title}?`,
@@ -229,17 +229,14 @@ function usdToBudgetMicros(value: number | null | undefined): number | null | un
   return parsed.value;
 }
 
-function sameMemberResponder({ request: { principal: requester }, response: { principal: responder } }: {
-  request: { principal?: { principalType: string; principalId: string; authenticator: string; issuer?: string; attributes: Record<string, unknown> } | null };
-  response: { principal: { principalType: string; principalId: string; authenticator: string; issuer?: string; attributes: Record<string, unknown> } };
+function sameMemberResponder({ request, response }: {
+  request: { principal?: MemberAuth["current"] };
+  response: { principal: MemberAuth["current"] };
 }) {
-  if (requester?.principalType === "user" && responder.principalType === "user" &&
-      requester.principalId === responder.principalId && requester.authenticator === responder.authenticator &&
-      requester.issuer === responder.issuer && typeof requester.attributes.memberId === "string" &&
-      requester.attributes.memberId === responder.attributes.memberId) {
+  if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
-  return { status: "rejected" as const, reason: "Only the member who requested this scheduled task change can answer." };
+  return { status: "rejected" as const, reason: "Only the person who requested this scheduled task change can answer." };
 }
 
 const UPDATE_APPROVAL_REQUIRED =
@@ -287,14 +284,34 @@ type Task = Awaited<ReturnType<typeof lookup>>;
 
 const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. Use visibility "org" for a team task in a shared Slack channel.';
 
-async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal") {
+const PREVIEW_REQUIRES_MEMBER = "New posts require DM preview. Ask a workspace member to create this task or an admin to enable auto-send for new posts.";
+
+async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", creating = false) {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
-  if (isExternalSlackSender(auth) || !scope?.userId || !scope.memberId || attrs?.scheduledOccurrenceId) {
-    throw new Error("A linked member's chat is required to manage reminders.");
-  }
   const destination = reminderChatOf(auth.current);
-  if (!destination) throw new Error("A linked member's chat is required to manage reminders.");
+  if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
+  if (isExternalSlackSender(auth)) {
+    const verified = await verifiedExternalSlackRoom(auth);
+    if (!verified || destination.platform !== "slack") throw new Error("External Slack access is no longer available.");
+    if (visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
+    if (creating && verified.policy.newPostsMode !== "auto") throw new Error(PREVIEW_REQUIRES_MEMBER);
+    const [team, channel] = verified.room;
+    const organizationId = scope.orgId;
+    const installation = await db.query.slackConnection.findFirst({
+      where: { organizationId, slackTeamId: team }, columns: { id: true },
+      with: { organization: { columns: { timeZone: true } } },
+    }).then(requireRow);
+    // A team-owned destination uses the installation as its root. Reinstalling cannot inherit old tasks.
+    const chat = await ensureChat({ ...destination, organizationId, threadRootId: installation.id });
+    const chats = await db.query.chat.findMany({
+      where: { organizationId, platform: "slack", threadRootId: installation.id, channelId: { like: channel + ":%" } },
+      columns: { id: true },
+    });
+    return { teamOnly: true, organizationId, userId: null, slackChatIds: chats.map(c => c.id),
+      timeZone: resolveTimeZone(null, installation.organization.timeZone), chatId: chat.id, installationId: installation.id };
+  }
+  if (!scope.userId || !scope.memberId) throw new Error("A linked member's chat is required to manage reminders.");
   const audience = await requireTeamAudience(auth);
   if (audience !== "direct" && visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   switch (destination.platform) {
@@ -322,7 +339,7 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal") 
   return { teamOnly: audience !== "direct", organizationId: scope.orgId, userId: scope.userId, role: member.role, timeZone: resolveTimeZone(member.user.timeZone, member.organization.timeZone), chatId: chat.id };
 }
 
-async function lookup(actor: { organizationId: string; userId: string; role?: string; teamOnly?: boolean }, id: string) {
+async function lookup(actor: ReminderActor & { teamOnly?: boolean }, id: string) {
   const row = await db.query.reminder.findFirst({ where: { ...visibleReminderWhere(actor), ...(actor.teamOnly && { visibility: "org" }), id }, with: related }).then((row) => row ?? null);
   if (!row) throw new Error("Scheduled task was not found in this workspace.");
   return row;
@@ -504,7 +521,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
-  if (isExternalSlackSender(ctx.session.auth) || !scope?.userId || attrs?.scheduledOccurrenceId || !destination) return null;
+  if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
   const { audience, teamAllowed } = await chatAudience(ctx.session.auth, ctx.turn);
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
@@ -538,10 +555,14 @@ export async function reminderTools(ctx: DynamicContext) {
         async request({ toolInput, session }) {
           let task;
           try {
-            const liveAudience = await requireTeamAudience(session.auth);
+            const { audience: liveAudience, teamAllowed, policy } = await chatAudience(session.auth);
+            if (!teamAllowed) return { type: "denied", reason: "Team resources are unavailable in this chat." };
             const parsedInput = parseToolInput(newTask, toolInput);
             if (liveAudience !== "direct" && parsedInput.visibility === "personal") {
               return { type: "denied", reason: PERSONAL_TASK_DIRECT_CHAT_ERROR };
+            }
+            if (isExternalSlackSender(session.auth) && policy?.newPostsMode !== "auto") {
+              return { type: "denied", reason: PREVIEW_REQUIRES_MEMBER };
             }
             task = createInput(parsedInput, timeZone, ctx.now, minInterval, liveAudience === "direct" ? "personal" : "org");
           } catch (error) {
@@ -566,7 +587,7 @@ export async function reminderTools(ctx: DynamicContext) {
         },
       },
       async execute(input, ctx) {
-        const actor = await reminderActor(ctx.session.auth, input.visibility);
+        const actor = await reminderActor(ctx.session.auth, input.visibility, true);
         const now = new Date();
         const task = createInput(input, actor.timeZone, now, minInterval, actor.teamOnly ? "org" : "personal");
         if (task.aisaBudgetMicros !== null && !ctx.approval) {
@@ -579,18 +600,18 @@ export async function reminderTools(ctx: DynamicContext) {
         // so concurrent calls cannot all pass. A refused call saves nothing; the next call goes to the approval policy.
         const unapproved = !ctx.approval && followUpShaped(task, now);
         const id = await transaction(async (tx) => {
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}), hashtext(${actor.userId}))`);
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}), hashtext(${actor.userId ?? actor.installationId}))`);
           const count = await tx.$count(
             tables.reminder,
             and(
               eq(tables.reminder.organizationId, actor.organizationId),
-              eq(tables.reminder.createdByUserId, actor.userId),
+              actor.userId === null ? inArray(tables.reminder.chatId, actor.slackChatIds) : eq(tables.reminder.createdByUserId, actor.userId),
               eq(tables.reminder.executionMode, "turn"),
               inArray(tables.reminder.status, ["active", "paused"]),
             ),
           );
           if (count >= 30) throw new Error("You already have 30 active or paused tasks. Cancel one before creating another.");
-          if (unapproved && await activeOnceTasks(tx, actor.organizationId, actor.userId) >= FOLLOW_UP_LIMIT) return null;
+          if (unapproved && actor.userId && await activeOnceTasks(tx, actor.organizationId, actor.userId) >= FOLLOW_UP_LIMIT) return null;
           const row = await createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
@@ -609,7 +630,7 @@ export async function reminderTools(ctx: DynamicContext) {
           where: {
             AND: [
               visibleReminderWhere(actor),
-              { OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] },
+              ...(actor.userId ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
             ],
             ...(actor.teamOnly && { visibility: "org" }),
             status: { in: ["active", "paused"] },

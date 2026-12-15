@@ -36,7 +36,7 @@ Available in signed-in web chat, linked WhatsApp and Telegram chats, Slack, and 
 
 ## Limits and boundaries
 
-- Personal Slack tasks require a verified DM. Members can schedule team tasks in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). External participants cannot manage tasks. External posts default to a DM preview for the creator. Approval posts to the original thread. Admins can allow automatic posting. Paused or unverified external destinations block delivery.
+- Personal Slack tasks require a verified DM. Members can schedule team tasks in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Posts default to DM review by the member who created the task. With external requests and automatic posts enabled, external participants can schedule team tasks in the workspace time zone and manage them in that channel. Switching to preview blocks these posts until a member creates a task or automatic posting resumes. Paused or unverified external destinations block delivery.
 - Up to 30 active or paused tasks per member in a team when creating from chat.
 - Repeating every N minutes: at least 10 minutes (30 minutes on Vercel Hobby deployments, which poll every 15 minutes), at most 31 days.
 - Titles up to 60 characters, instructions up to 2,000.

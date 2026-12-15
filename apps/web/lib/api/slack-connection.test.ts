@@ -298,13 +298,12 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   await finish(await start(), "connected");
   const patch = (body: unknown) => patchChannels(new Request(base, { method: "PATCH", body: JSON.stringify(body) }),
     { params: Promise.resolve({ orgId }) });
-  const update = { channelId: "CA", allowExternalPrompt: true, dailyExternalLimit: null, threadReplyMode: "preview", newPostsMode: "auto" };
-  for (const invalid of [{ channelId: "D1" }, { threadReplyMode: "other" }, { dailyExternalLimit: 0 },
-    { dailyExternalLimit: 1001 }, { dailyExternalLimit: 1.5 }, { newPostsMode: true }]) {
+  const update = { channelId: "CA", allowExternalPrompt: true, threadReplyMode: "preview", newPostsMode: "auto" };
+  for (const invalid of [{ channelId: "D1" }, { threadReplyMode: "other" }, { newPostsMode: true }]) {
     assert.equal((await patch({ updates: [{ ...update, ...invalid }] })).status, 400);
   }
   const saved = await patch({ allowExternalChannels: false, updates: [update] });
-  const normalized = { allowExternalPrompt: true, dailyExternalLimit: null, threadReplyMode: "auto", newPostsMode: "auto" };
+  const normalized = { allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { allowExternalChannels: false, policies: { CA: normalized } });
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }))?.updatedByUserId, admin);
@@ -323,7 +322,7 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   const response = await orgRequest(channels, admin);
   assert.equal(response.status, 200);
   assert.equal(pages, 2);
-  const defaults = { allowExternalPrompt: false, dailyExternalLimit: 20, threadReplyMode: "preview", newPostsMode: "preview" };
+  const defaults = { allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
   assert.deepEqual(await response.json(), {
     workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false,
     channels: [

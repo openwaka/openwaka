@@ -4,7 +4,6 @@ export type SlackChannelPolicy = {
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
-  dailyExternalLimit: number | null; // null = unlimited
 };
 
 export type SlackManagedChannel = {
@@ -27,7 +26,6 @@ type SlackChannelPolicyUpdate = {
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;
   newPostsMode: SlackPostMode;
-  dailyExternalLimit: number | null;
 };
 
 export type SlackChannelsPatchPayload = {
@@ -42,15 +40,8 @@ export type SlackChannelsPatchResponse = {
 
 export type SlackChannelFilterTab = "external" | "all";
 
-export const DEFAULT_DAILY_EXTERNAL_LIMIT = 20;
-export const DAILY_EXTERNAL_LIMIT_OPTIONS = [10, 20, 50, null] as const;
-
 function isPostMode(value: unknown): value is SlackPostMode {
   return value === "preview" || value === "auto";
-}
-
-function isDailyLimit(value: unknown): value is number | null {
-  return value === null || (typeof value === "number" && Number.isInteger(value) && value > 0);
 }
 
 /**
@@ -69,8 +60,7 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
   if (
     typeof value.allowExternalPrompt !== "boolean" ||
     !isPostMode(value.threadReplyMode) ||
-    !isPostMode(value.newPostsMode) ||
-    !isDailyLimit(value.dailyExternalLimit)
+    !isPostMode(value.newPostsMode)
   ) {
     return null;
   }
@@ -78,7 +68,6 @@ function parseChannelPolicy(raw: unknown): SlackChannelPolicy | null {
     allowExternalPrompt: value.allowExternalPrompt,
     threadReplyMode: value.threadReplyMode,
     newPostsMode: value.newPostsMode,
-    dailyExternalLimit: value.dailyExternalLimit,
   });
 }
 
@@ -157,8 +146,7 @@ export function policiesEqual(a: SlackChannelPolicy, b: SlackChannelPolicy): boo
   return (
     left.allowExternalPrompt === right.allowExternalPrompt &&
     left.threadReplyMode === right.threadReplyMode &&
-    left.newPostsMode === right.newPostsMode &&
-    left.dailyExternalLimit === right.dailyExternalLimit
+    left.newPostsMode === right.newPostsMode
   );
 }
 
@@ -199,7 +187,6 @@ export function computePendingPatch(
         allowExternalPrompt: normalized.allowExternalPrompt,
         threadReplyMode: normalized.threadReplyMode,
         newPostsMode: normalized.newPostsMode,
-        dailyExternalLimit: normalized.dailyExternalLimit,
       });
     }
   }

@@ -26,7 +26,7 @@ The pages are Server Components rendered per locale. English, Chinese and Brazil
 
 [Card headlines](apps/web/i18n/share-cards.json) use the unprefixed public path as their key. Each translation has two lines separated by `\n`. The [template](scripts/share-cards/card.html) sets the second line in cobalt and pairs the text with the corresponding editorial illustration. The homepage, integrations and Docs have dedicated artwork alongside the template.
 
-With Chrome and Noto Serif CJK SC installed, run `node scripts/share-cards/render.mjs / /pricing` to render specific paths or omit the paths to render every translation. Check the results at thumbnail size and commit the JPEGs under [public/og](apps/web/public/og) with their sources. Neither the application build nor a crawler request needs a browser or external fonts.
+With Chrome and Noto Serif CJK SC installed, run `pnpm og:render / /pricing` to render specific paths or omit the paths to render every translation. Check the results at thumbnail size and commit the JPEGs under [public/og](apps/web/public/og) with their sources. Neither the application build nor a crawler request needs a browser or external fonts.
 
 ### Navigation
 

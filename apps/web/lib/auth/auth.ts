@@ -390,8 +390,13 @@ function buildAuth(passwordSignIn: boolean) {
           },
         },
         organizationHooks: {
-          afterCreateOrganization: async ({ user }) => { captureConversion("waka_team_created", user.id); },
+          afterCreateOrganization: async ({ organization, user }) => {
+            captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id });
+          },
           beforeCreateInvitation: async ({ invitation }) => assertOrgRole(invitation.role),
+          afterCreateInvitation: async ({ inviter, organization }) => {
+            captureConversion("waka_member_invited", inviter.id, undefined, { org_id: organization.id, method: "email" });
+          },
           beforeAcceptInvitation: async ({ invitation }) => {
             const database = currentAuthTransaction();
             const [inviter] = await database
@@ -409,6 +414,9 @@ function buildAuth(passwordSignIn: boolean) {
               }
               throw new APIError("BAD_REQUEST", { code: "INVITATION_INVALID", message: "This invitation is no longer valid" });
             }
+          },
+          afterAcceptInvitation: async ({ user, organization }) => {
+            captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" });
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);

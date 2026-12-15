@@ -147,7 +147,9 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`), `destination` (`/bots` or `/login`). |
 | `waka_signed_up` | Server | A web user is created. Sets the person property `email`. |
 | `waka_signed_in` | Server | A session is created, including OAuth. |
-| `waka_team_created` | Server | A team is created, including the automatic first team. |
+| `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |
+| `waka_member_invited` | Server | A team member sends an email invitation. Properties: `org_id`, `method` (`email`). |
+| `waka_invite_accepted` | Server | A user joins a team via email invitation or shareable join link. Properties: `org_id`, `method` (`email` or `link`). |
 | `waka_scheduled_task_created` | Server | A member creates a scheduled task through the web API. |
 | `waka_deploy_clicked` | Server | A request to `/deploy`, the address behind the README's **Deploy with Vercel** button. See [Deploy clicks](#deploy-clicks). |
 
@@ -168,7 +170,7 @@ The route reads no cookies, IP address or user agent, and GeoIP is disabled. Lin
 
 | `utm_source` | Where the link is posted |
 | --- | --- |
-| `github` | The repository README (`utm_medium=readme`; the Simplified Chinese README adds `utm_content=zh-CN`) |
+| `github` | The repository README (`utm_medium=readme`; the Simplified Chinese and Brazilian Portuguese READMEs add `utm_content=zh-CN` and `utm_content=pt-BR`) |
 | `hn` | Hacker News |
 | `x` | X |
 | `reddit` | Reddit |

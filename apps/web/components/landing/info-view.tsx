@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { LandingFooter } from "@/components/landing/channel-links";
 import { LandingNav } from "@/components/landing/landing-nav";
-import { AISA_CONTACT_URL, getInfoDocument, SUPPORT_EMAIL, type InfoPageId } from "@/components/landing/legal-content";
+import { AISA_CONTACT_URL, getInfoDocument, PRIVACY_EMAIL, SUPPORT_EMAIL, type InfoPageId } from "@/components/landing/legal-content";
 import { getLandingMessages } from "@/components/landing/messages";
 import { ACCENT, INK, MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { navMenus } from "@/components/landing/product-nav";
@@ -15,15 +15,15 @@ function pagePath(page: InfoPageId): PublicPath {
   return `/${page}`;
 }
 
-const INLINE_LINK = /(https:\/\/[^\s）)。,]+|developer@aisa\.one)/g;
+const INLINE_LINK = /(https:\/\/[^\s）)。,]+|developer@aisa\.one|privacy@aisa\.one)/g;
 
 function renderInlineLinks(text: string) {
   const parts = text.split(INLINE_LINK);
   if (parts.length === 1) return text;
   return parts.map((part, index) => {
-    if (part === SUPPORT_EMAIL) {
+    if (part === SUPPORT_EMAIL || part === PRIVACY_EMAIL) {
       return (
-        <a key={index} href={`mailto:${SUPPORT_EMAIL}`} className="font-medium text-[#1029D6] underline underline-offset-4 hover:text-[#0C20B0]">
+        <a key={index} href={`mailto:${part}`} className="font-medium text-[#1029D6] underline underline-offset-4 hover:text-[#0C20B0]">
           {part}
         </a>
       );

@@ -64,7 +64,7 @@ export function OrgSwitcher() {
       side="bottom"
       align="start"
       sideOffset={4}
-      popupClassName="w-[var(--anchor-width)] min-w-56"
+      popupClassName="flex w-[var(--anchor-width)] min-w-56 flex-col overflow-hidden"
       trigger={
         <button
           type="button"
@@ -81,40 +81,49 @@ export function OrgSwitcher() {
         </button>
       }
     >
-      {workbench.organizations.map((org) => {
-        const active = org.id === workbench.orgId;
-        return (
-          <AccountMenuItem
-            key={org.id}
-            className="px-2 py-1.5"
-            disabled={Boolean(busyId)}
-            closeOnClick={false}
-            onClick={() => void onPick(org.id)}
-          >
-            <OrgAvatar orgId={org.id} name={org.name} logo={org.logo} className="size-7 rounded-sm text-xs" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm">{org.name}</span>
-              <span className="block text-xs text-muted-foreground">{t(roleKey(org.role))}</span>
-            </span>
-            {busyId === org.id ? (
-              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
-            ) : active ? (
-              <Check className="size-4 shrink-0" aria-hidden />
-            ) : (
-              <span className="size-4 shrink-0" />
-            )}
-          </AccountMenuItem>
-        );
-      })}
-      {workbench.organizations.length > 0 ? <AccountMenuSeparator /> : null}
-      {workbench.canCreateTeam ? (
-        <AccountMenuLink render={<Link href="/onboarding/org" />} onClick={closeMobile}>
-          {t("orgCreateLink")}
-        </AccountMenuLink>
+      {workbench.organizations.length > 0 ? (
+        <div
+          data-testid="org-switcher-list"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+        >
+          {workbench.organizations.map((org) => {
+            const active = org.id === workbench.orgId;
+            return (
+              <AccountMenuItem
+                key={org.id}
+                className="px-2 py-1.5"
+                disabled={Boolean(busyId)}
+                closeOnClick={false}
+                onClick={() => void onPick(org.id)}
+              >
+                <OrgAvatar orgId={org.id} name={org.name} logo={org.logo} className="size-7 rounded-sm text-xs" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{org.name}</span>
+                  <span className="block text-xs text-muted-foreground">{t(roleKey(org.role))}</span>
+                </span>
+                {busyId === org.id ? (
+                  <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
+                ) : active ? (
+                  <Check className="size-4 shrink-0" aria-hidden />
+                ) : (
+                  <span className="size-4 shrink-0" />
+                )}
+              </AccountMenuItem>
+            );
+          })}
+        </div>
       ) : null}
-      <AccountMenuLink render={<Link href="/account" />} onClick={closeMobile}>
-        {t("orgManageLink")}
-      </AccountMenuLink>
+      <div className="shrink-0">
+        {workbench.organizations.length > 0 ? <AccountMenuSeparator /> : null}
+        {workbench.canCreateTeam ? (
+          <AccountMenuLink render={<Link href="/onboarding/org" />} onClick={closeMobile}>
+            {t("orgCreateLink")}
+          </AccountMenuLink>
+        ) : null}
+        <AccountMenuLink render={<Link href="/account" />} onClick={closeMobile}>
+          {t("orgManageLink")}
+        </AccountMenuLink>
+      </div>
     </AccountMenu>
   );
 }

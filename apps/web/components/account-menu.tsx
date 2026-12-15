@@ -39,11 +39,17 @@ export function AccountMenu({
     <Menu.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <Menu.Trigger render={trigger} />
       <Menu.Portal>
-        <Menu.Positioner side={side} align={align} sideOffset={sideOffset} className="z-30 outline-none">
+        <Menu.Positioner
+          side={side}
+          align={align}
+          sideOffset={sideOffset}
+          collisionPadding={8}
+          className="isolate z-50 outline-none"
+        >
           <Menu.Popup
             aria-label={label}
             className={cn(
-              "rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-overlay outline-none",
+              "max-h-(--available-height) overflow-y-auto overscroll-contain rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-overlay outline-none",
               popupClassName,
             )}
           >

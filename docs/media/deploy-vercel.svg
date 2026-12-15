@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="228" height="44" viewBox="0 0 228 44" role="img" aria-label="Deploy on Vercel">
+  <rect width="228" height="44" rx="10" fill="#000"/>
+  <rect x=".5" y=".5" width="227" height="43" rx="9.5" fill="none" stroke="#fff" stroke-opacity=".2"/>
+  <path fill="#fff" d="M32 13.6L41 29.2H23Z"/>
+  <text x="119" y="28" text-anchor="middle" font-family="Arial, Helvetica, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-weight="bold" font-size="16" fill="#fff">Deploy on Vercel</text>
+  <path d="M198 27l10-10m-9 0h9v9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

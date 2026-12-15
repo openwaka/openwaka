@@ -15,7 +15,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "knip": "knip",
     "test": "node scripts/test-db.mjs pnpm -r --if-present test && pnpm run test:scripts",
-    "test:scripts": "node scripts/check-migrations.mjs && python3 -B -m unittest discover -s scripts -p 'test_*.py' && node --test scripts/amazon-category-collector.test.mjs scripts/check-deploy-env.test.mjs scripts/check-migrations.test.mjs scripts/next-release-tag.test.mjs scripts/run-tests-shard.test.mjs scripts/dev-all.test.mjs scripts/e2e/e2e.test.mjs scripts/vercel-waf.test.mjs",
+    "test:scripts": "node scripts/check-migrations.mjs && python3 -B -m unittest discover -s scripts -p 'test_*.py' && node --test scripts/amazon-category-collector.test.mjs scripts/check-deploy-env.test.mjs scripts/check-migrations.test.mjs scripts/eve-package-boundary.test.mjs scripts/next-release-tag.test.mjs scripts/run-tests-shard.test.mjs scripts/dev-all.test.mjs scripts/e2e/e2e.test.mjs scripts/vercel-waf.test.mjs",
     "db:generate": "pnpm --filter @waka/db generate",
     "db:migrate": "node scripts/with-root-env.mjs pnpm --filter @waka/db migrate:deploy",
     "credits:grant": "pnpm --filter @waka/db exec tsx scripts/grant-credits.ts",

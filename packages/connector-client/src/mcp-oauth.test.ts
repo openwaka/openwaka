@@ -178,6 +178,36 @@ test("refuses private and plain-HTTP addresses unless the private network is all
   }
 });
 
+test("refuses authorization servers whose issuer or endpoints belong to another server, and checks the callback issuer", async () => {
+  const tools: never[] = [];
+  const mismatched = await startFakeMcpServer({ tools, oauth: { metadata: () => ({ issuer: "https://other.example" }) } });
+  const slashed = await startFakeMcpServer({ tools, oauth: { metadata: (base) => ({ issuer: base + "/" }) } });
+  const foreignToken = await startFakeMcpServer({ tools, oauth: { metadata: () => ({ token_endpoint: "https://attacker.example/token" }) } });
+  const foreignAuthorize = await startFakeMcpServer({ tools, oauth: { metadata: () => ({ authorization_endpoint: "https://victim.example/authorize" }) } });
+  const advertisesIss = await startFakeMcpServer({ tools, oauth: { metadata: () => ({ authorization_response_iss_parameter_supported: true }) } });
+  try {
+    for (const fake of [mismatched, slashed, foreignToken, foreignAuthorize]) {
+      await assert.rejects(
+        () => beginMcpAuthorization({ serverUrl: fake.url, redirectUrl, state: "s", current: {}, options: open }),
+        (error: unknown) => error instanceof McpOAuthError && error.code === "discovery_failed",
+      );
+    }
+
+    const begun = await beginMcpAuthorization({ serverUrl: advertisesIss.url, redirectUrl, state: "s", current: {}, options: open });
+    const code = await approve(begun.authorizationUrl);
+    const finish = (iss?: string) => finishMcpAuthorization({ current: begun.next, code, codeVerifier: begun.codeVerifier, redirectUrl, iss, options: open });
+    const issuer = new URL(advertisesIss.url).origin;
+    // A response that names another issuer (even one differing only by a trailing slash, or empty), or omits iss when
+    // the server says it sends one, is refused before any token request.
+    for (const iss of ["https://other.example", issuer + "/", "", undefined]) {
+      await assert.rejects(() => finish(iss), (error: unknown) => error instanceof McpOAuthError && error.code === "token_failed");
+    }
+    assert.ok((await finish(issuer)).grant);
+  } finally {
+    await Promise.all([mismatched, slashed, foreignToken, foreignAuthorize, advertisesIss].map((fake) => fake.close()));
+  }
+});
+
 test("reads only well-formed state and drops everything else", () => {
   assert.deepEqual(readMcpOAuthState(null), {});
   assert.deepEqual(readMcpOAuthState({ manualClient: { client_id: "c" }, grant: { client: {} }, extra: 1 }), {});

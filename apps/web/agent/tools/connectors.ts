@@ -15,6 +15,7 @@ import { z } from "zod";
 
 import { selectedIndices } from "../../lib/batch-selection";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { appBaseURL } from "../../lib/auth/origin";
 import { approveBatchTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode } from "../../lib/connector-connect-mode";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
@@ -290,8 +291,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (!userId || !memberId) throw new Error("No account is available in this scope. Ask the person to connect one from their own chat or Integrations.");
     const { displayName, mode } = await inspectConnectable(orgId, target.service, ctx.abortSignal);
     if (mode === "web_only") {
+      const path = `/connector/${encodeURIComponent(target.service)}`;
+      const base = appBaseURL(env);
+      const url = base ? new URL(path, base).href : path;
       throw new Error(
-        `Cannot connect ${displayName} from a chat link because it requires setup on the web console (such as an API key, credentials, or a team OAuth app). Ask the user to connect ${displayName} on the Integrations page, then try again.`,
+        `Cannot connect ${displayName} from a chat link because it requires setup on the web console (such as an API key, credentials, or a team OAuth app). Ask the user to set up and connect ${displayName} on the Integrations page (${url}), then try again.`,
       );
     }
     if (mode === "unsupported") {

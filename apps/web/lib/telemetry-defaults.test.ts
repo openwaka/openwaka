@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { langfuseConfig } from "../agent/lib/langfuse-trace";
+import { agentTraceConfig } from "../agent/lib/agent-trace";
 import { analyticsConfig } from "./analytics/config";
 import { eventLogsEnabled } from "./event-log";
 import { eventMetricsEnabled } from "./event-metrics";
@@ -26,7 +26,7 @@ function telemetrySwitches(env: Env) {
     "OpenTelemetry request traces": webTelemetryEnabled(env),
     "OpenTelemetry event logs": eventLogsEnabled(env),
     "OpenTelemetry alert metrics": eventMetricsEnabled(env),
-    "Langfuse agent traces": langfuseConfig(env) !== null,
+    "OpenTelemetry agent traces": agentTraceConfig(env) !== null,
     "PostHog server events": analyticsConfig(env.POSTHOG_KEY, env.POSTHOG_HOST) !== null,
     "PostHog browser events": analyticsConfig(env.NEXT_PUBLIC_POSTHOG_KEY, env.NEXT_PUBLIC_POSTHOG_HOST) !== null,
     "Vercel Speed Insights": speedInsightsEnabled(env.WAKA_SPEED_INSIGHTS),
@@ -55,8 +55,8 @@ test("blank values and one half of a key pair keep telemetry off", () => {
     OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: "",
     OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "",
     VERCEL_OTEL_ENDPOINTS: "",
-    LANGFUSE_PUBLIC_KEY: "pk-lf-test",
-    LANGFUSE_SECRET_KEY: "sk-lf-test",
+    WAKA_AGENT_TRACES_ENDPOINT: " ",
+    WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20phc_test",
     POSTHOG_KEY: "phc_test",
     NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com",
     WAKA_SPEED_INSIGHTS: "true",
@@ -69,7 +69,7 @@ test("each switch turns on only with its own variables", () => {
     "OpenTelemetry request traces": { OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://collector.test/v1/traces" },
     "OpenTelemetry event logs": { OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: "http://collector.test/v1/logs" },
     "OpenTelemetry alert metrics": { OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: "http://collector.test/v1/metrics" },
-    "Langfuse agent traces": { LANGFUSE_PUBLIC_KEY: "pk", LANGFUSE_SECRET_KEY: "sk", LANGFUSE_BASE_URL: "http://langfuse.test" },
+    "OpenTelemetry agent traces": { WAKA_AGENT_TRACES_ENDPOINT: "http://collector.test/v1/traces" },
     "PostHog server events": { POSTHOG_KEY: "phc_test", POSTHOG_HOST: "http://posthog.test" },
     "PostHog browser events": { NEXT_PUBLIC_POSTHOG_KEY: "phc_test", NEXT_PUBLIC_POSTHOG_HOST: "http://posthog.test" },
     "Vercel Speed Insights": { WAKA_SPEED_INSIGHTS: "1" },
@@ -84,14 +84,15 @@ test("each switch turns on only with its own variables", () => {
  * Modules allowed to load an observability or analytics SDK, each behind a switch above. Adding an SDK elsewhere means
  * adding its off-by-default switch to telemetrySwitches and documenting it in docs/privacy.md first.
  */
-const REPORTING_SDK = /^(?:posthog-|@vercel\/speed-insights|@vercel\/analytics|@vercel\/otel|@langfuse\/|@opentelemetry\/(?:exporter-|sdk-)|eve\/instrumentation\/otel|@sentry\/|@datadog\/|dd-trace|newrelic|@segment\/|@amplitude\/|mixpanel|@bugsnag\/|rollbar|logrocket|@honeycombio\/|@highlight-run\/)/;
+const REPORTING_SDK = /^(?:posthog-|@vercel\/speed-insights|@vercel\/analytics|@vercel\/otel|@opentelemetry\/(?:exporter-|sdk-|otlp-)|eve\/instrumentation\/otel|@sentry\/|@datadog\/|dd-trace|newrelic|@segment\/|@amplitude\/|mixpanel|@bugsnag\/|rollbar|logrocket|@honeycombio\/|@highlight-run\/)/;
 const ALLOWED: Record<string, string> = {
   "apps/web/instrumentation.ts": "OpenTelemetry request traces",
   "apps/web/lib/event-log.ts": "OpenTelemetry event logs",
   "apps/web/lib/event-metrics.ts": "OpenTelemetry alert metrics",
-  "apps/web/agent/instrumentation/langfuse.ts": "Langfuse agent traces",
-  "apps/web/agent/instrumentation/otel.ts": "Langfuse agent traces",
-  "apps/web/agent/lib/langfuse-trace.ts": "Langfuse agent traces",
+  "apps/web/agent/instrumentation/traces.ts": "OpenTelemetry agent traces",
+  "apps/web/agent/instrumentation/otel.ts": "OpenTelemetry agent traces",
+  "apps/web/agent/lib/agent-trace.ts": "OpenTelemetry agent traces",
+  "apps/web/agent/lib/otlp-trace-exporter.ts": "OpenTelemetry agent traces",
   "apps/web/lib/analytics/server.ts": "PostHog server events",
   "apps/web/lib/deploy-link.ts": "PostHog server events",
   "apps/web/lib/analytics/client.ts": "PostHog browser events",
@@ -131,7 +132,7 @@ test("docs/privacy.md names every switch variable", () => {
   const variables = [
     "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "VERCEL_OTEL_ENDPOINTS", "OTEL_SDK_DISABLED",
-    "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL", "WAKA_TRACE_CONTENT",
+    "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS", "WAKA_TRACE_CONTENT",
     "POSTHOG_KEY", "POSTHOG_HOST", "NEXT_PUBLIC_POSTHOG_KEY", "NEXT_PUBLIC_POSTHOG_HOST",
     "WAKA_SPEED_INSIGHTS", "WAKA_AGENT_TELEMETRY", "NEXT_TELEMETRY_DISABLED", "EVE_TELEMETRY_DISABLED",
   ];

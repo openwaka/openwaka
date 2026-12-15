@@ -1,5 +1,5 @@
 import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -19,6 +19,8 @@ import {
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_KEY_PREFIX,
   recordTurnCharge,
+  releaseAisaCredits,
+  reserveAisaCredits,
   setLowBalanceLeaseTtlMsForTests,
   spendNotification,
 } from "./turn-credits";
@@ -120,18 +122,108 @@ test("records charges once, cancels when either charge exhausts credits, and kee
   ]);
 });
 
-test("skips charges for missing chats and invalid costs without throwing", async (t) => {
+test("reports charges it cannot write and invalid costs without throwing", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const userId = randomUUID();
   const auth = {
     current: whatsappAuth({ orgId: randomUUID(), userId, memberId: randomUUID() }, { scheduledSegmentId: randomUUID() }),
   };
+  // The organization itself is gone, so even the unattributed charge chat cannot be written.
   await recordTurnCharge({ auth, sessionId: "session-1", turnId: "turn_0", chargeId: "model:step-0", costMicrosUsd: 10 });
   assert.equal(costMicros(Infinity), 0);
   assert.deepEqual(warn.mock.calls.map(({ arguments: [message] }) => message), [
-    "Skipping Eve charge without a chat",
+    "Could not record Eve charge",
     "Skipping invalid Eve charge",
   ]);
+});
+
+test("charges still land when the acting account or its scheduled conversation is deleted mid-turn", async (t) => {
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Deleted mid-turn", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(10_000));
+  const web = { current: memberAuth("waka-web", { orgId, userId, memberId }) };
+  const scheduled = { current: whatsappAuth({ orgId, userId, memberId }, { scheduledSegmentId: randomUUID() }) };
+
+  // The account is deleted while the turn runs: the user and member rows (and its p2p chats) are gone.
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  await db.delete(tables.user).where(eq(tables.user.id, userId));
+
+  const interactive = await recordTurnCharge({ auth: web, sessionId: "s-web", turnId: "turn_0", chargeId: "model:a", costMicrosUsd: 1_000, markup: "1" });
+  assert.deepEqual(interactive && [interactive.before, interactive.after], [BigInt(10_000), BigInt(9_000)]);
+  const fromSchedule = await recordTurnCharge({ auth: scheduled, sessionId: "s-sched", turnId: "turn_0", chargeId: "model:b", costMicrosUsd: 2_000, markup: "1" });
+  assert.deepEqual(fromSchedule && [fromSchedule.before, fromSchedule.after], [BigInt(9_000), BigInt(7_000)]);
+  assert.equal(await readCreditBalance(orgId), BigInt(7_000));
+
+  const chats = await db.query.chat.findMany({ where: { organizationId: orgId } });
+  assert.deepEqual(chats.map((chat) => [chat.platform, chat.channelId, chat.threadRootId]), [["web", "billing:unattributed", ""]]);
+  const anchors = await db.query.message.findMany({ where: { organizationId: orgId, role: "user" }, columns: { createdByUserId: true } });
+  assert.deepEqual(anchors.map((row) => row.createdByUserId), [null, null]);
+});
+
+test("aisa credit holds stop concurrent batches from spending the same balance", async (t) => {
+  const orgId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Concurrent holds", slug: orgId });
+  await grantManualCredits(orgId, BigInt(1_000_000));
+
+  // Five sessions each try to hold $0.40 of a $1.00 balance at once: only two fit.
+  const results = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+    reserveAisaCredits({ orgId, holdId: "call-" + i, micros: BigInt(400_000) })));
+  assert.equal(results.filter((r) => r.ok).length, 2);
+  // Re-holding the same call replaces its own hold instead of adding to it.
+  const granted = results.flatMap((r, i) => r.ok ? ["call-" + i] : []);
+  assert.equal((await reserveAisaCredits({ orgId, holdId: granted[0]!, micros: BigInt(400_000) })).ok, true);
+  assert.equal((await reserveAisaCredits({ orgId, holdId: "late", micros: BigInt(300_000) })).ok, false);
+
+  await releaseAisaCredits({ orgId, holdId: granted[0]! });
+  assert.equal((await reserveAisaCredits({ orgId, holdId: "late", micros: BigInt(300_000) })).ok, true);
+
+  // An expired hold no longer counts.
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second' WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
+  assert.equal((await reserveAisaCredits({ orgId, holdId: "after-expiry", micros: BigInt(1_000_000) })).ok, true);
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${"aisa-credit-hold:" + orgId}`);
+});
+
+test("model.requested cancels the turn once the member is removed, even with billing off", async (t) => {
+  const prevBilling = process.env.WAKA_BILLING;
+  t.after(() => {
+    if (prevBilling === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = prevBilling;
+  });
+  process.env.WAKA_BILLING = "0";
+  const orgId = randomUUID();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Removed mid-turn", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: `${userId}@example.test` });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  const session = { id: "web-session", auth: { current: memberAuth("waka-web", { orgId, userId, memberId }) } };
+  const request = (cancel: () => void) => credits.events["model.requested"]!(
+    { type: "model.requested", data: { owner: { turnId: "turn_0" } } } as never,
+    { session, cancel } as unknown as HookContext,
+  );
+
+  const active = t.mock.fn();
+  await request(active);
+  assert.equal(active.mock.callCount(), 0);
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  const removed = t.mock.fn();
+  await request(removed);
+  assert.equal(removed.mock.callCount(), 1);
 });
 
 test("detects only new balance crossings and selects the highest credit usage alert", () => {

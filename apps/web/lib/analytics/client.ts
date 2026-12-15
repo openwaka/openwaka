@@ -5,7 +5,7 @@ import { type BrowserSessionUser, readBrowserSessionUser } from "../auth/browser
 import { analyticsConfig } from "./config";
 import { sanitizeAnalyticsProperties } from "./privacy";
 
-export type EntryPlacement = "navigation" | "hero" | "use_cases" | "getting_started" | "bottom";
+export type EntryPlacement = "navigation" | "hero" | "use_cases" | "getting_started" | "bottom" | "pricing";
 
 let sessionUser: BrowserSessionUser | null = null;
 let clientPromise: Promise<PostHogInterface | null> | undefined;

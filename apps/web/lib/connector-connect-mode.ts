@@ -1,4 +1,5 @@
-import type { ServiceDetail } from "@waka/connector-client";
+import type { CustomOAuthClient, ServiceDetail } from "@waka/connector-client";
+import { maskedOAuthSecret } from "./connector-oauth-scopes";
 
 const VALUE_MAX = 4096;
 const ARRAY_MAX = 32;
@@ -10,7 +11,6 @@ export type ChatConnectMode = "oauth" | "web_only" | "unsupported";
 
 type CatalogFieldInputType = "text" | "password" | "textarea" | "json" | "string_array";
 
-/** Provider-specific fields remain unsupported until their application/account scope is established. */
 export type CatalogClientConfigField = {
   key: string;
   label: string | null;
@@ -18,6 +18,7 @@ export type CatalogClientConfigField = {
   location: "extra" | "secretExtra";
   inputType: CatalogFieldInputType;
   required: boolean;
+  connectOnly: boolean;
   secret: boolean;
   defaultValue: string | string[] | null;
   placeholder: string | null;
@@ -29,14 +30,8 @@ export type CatalogClientConfigField = {
 
 const INPUT_TYPES = new Set<CatalogFieldInputType>(["text", "password", "textarea", "json", "string_array"]);
 
-function readInputType(value: unknown, secret: boolean): CatalogFieldInputType {
-  if (typeof value === "string" && INPUT_TYPES.has(value as CatalogFieldInputType)) return value as CatalogFieldInputType;
-  return secret ? "password" : "text";
-}
-
-function readBound(value: unknown, max: number): number | null {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > max) return null;
-  return value;
+function readBound(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
 function readFieldDefault(value: unknown, inputType: CatalogFieldInputType, secret: boolean): string | string[] | null {
@@ -49,17 +44,24 @@ function readFieldDefault(value: unknown, inputType: CatalogFieldInputType, secr
   return typeof value === "string" ? value : null;
 }
 
-export function readClientConfigFields(config: ServiceDetail["oauthClientConfig"] | undefined): CatalogClientConfigField[] {
-  const raw = config && typeof config === "object" ? (config as { clientConfigFields?: unknown }).clientConfigFields : null;
-  if (!Array.isArray(raw)) return [];
+/** A malformed declaration must never turn into permission to configure an app without that field. */
+function parseClientConfigFields(config: ServiceDetail["oauthClientConfig"] | undefined): CatalogClientConfigField[] | null {
+  const raw = config?.clientConfigFields;
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) return null;
   const fields: CatalogClientConfigField[] = [];
   for (const item of raw) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
     const row = item as Record<string, unknown>;
     const key = typeof row.key === "string" ? row.key : "";
-    const location = row.location === "secretExtra" ? "secretExtra" : row.location === "extra" ? "extra" : null;
-    if (!FIELD_KEY_RE.test(key) || !location) continue;
-    const inputType = readInputType(row.inputType, location === "secretExtra");
+    const location = row.location;
+    if (location !== "extra" && location !== "secretExtra") return null;
+    if (!FIELD_KEY_RE.test(key) || key === "__proto__" || fields.some((field) => field.key === key)) return null;
+    if (row.connectOnly !== undefined && typeof row.connectOnly !== "boolean") return null;
+    if (row.required !== undefined && typeof row.required !== "boolean") return null;
+    const defaultType = location === "secretExtra" ? "password" : "text";
+    const inputType = row.inputType === undefined ? defaultType : row.inputType as CatalogFieldInputType;
+    if (!INPUT_TYPES.has(inputType) || (location === "secretExtra" && inputType === "string_array")) return null;
     const secret = location === "secretExtra" || inputType === "password";
     fields.push({
       key,
@@ -68,31 +70,86 @@ export function readClientConfigFields(config: ServiceDetail["oauthClientConfig"
       location,
       inputType,
       required: row.required === true,
+      connectOnly: row.connectOnly === true,
       secret,
       defaultValue: readFieldDefault(row.defaultValue, inputType, secret),
       placeholder: typeof row.placeholder === "string" ? row.placeholder : null,
-      minLength: readBound(row.minLength, VALUE_MAX),
-      maxLength: readBound(row.maxLength, VALUE_MAX),
-      minItems: readBound(row.minItems, ARRAY_MAX),
-      maxItems: readBound(row.maxItems, ARRAY_MAX),
+      minLength: readBound(row.minLength),
+      maxLength: readBound(row.maxLength),
+      minItems: readBound(row.minItems),
+      maxItems: readBound(row.maxItems),
     });
   }
   return fields;
 }
 
-/**
- * Hosted-client readiness. Optional provider-specific fields fall back to platform defaults, while required fields stay
- * blocked until their application/account scope is supported. A team OAuth app takes precedence at authorization.
- */
+export function readClientConfigFields(config: ServiceDetail["oauthClientConfig"] | undefined): CatalogClientConfigField[] {
+  return parseClientConfigFields(config) ?? [];
+}
+
+/** Hosted clients can use platform defaults for optional fields. */
 export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | null | undefined): boolean {
   if (!oauth?.configured) return false;
   if (oauth.clientConfigPolicy !== "default_only") return false;
-  return readClientConfigFields(oauth).every((field) => !field.required);
+  return parseClientConfigFields(oauth)?.every((field) => !field.required) ?? false;
 }
 
-/** This release supports app credentials alone. Provider-specific fields need their own account/app classification. */
+/** null means app setup is unsupported. An empty array means only standard credentials are needed. */
+export function appClientConfigFields(detail: ServiceDetail): CatalogClientConfigField[] | null {
+  if (!detail.authTypes.includes("oauth2")) return null;
+  const fields = parseClientConfigFields(detail.oauthClientConfig);
+  if (!fields || fields.some((field) => field.connectOnly && field.required)) return null;
+  return fields.filter((field) => !field.connectOnly);
+}
+
 export function canConfigureOAuth(detail: ServiceDetail): boolean {
-  return detail.authTypes.includes("oauth2") && readClientConfigFields(detail.oauthClientConfig).length === 0;
+  return appClientConfigFields(detail) !== null;
+}
+
+type OAuthFieldValues = Pick<CustomOAuthClient, "extra" | "secretExtra">;
+
+/** Validate the same wire shape in the form and on the server, before replacing any existing app. */
+export function normalizeOAuthFields(fields: CatalogClientConfigField[], body: Record<string, unknown>):
+  | { ok: true; values: OAuthFieldValues }
+  | { ok: false; error: "invalid_input" | "oauth_client_secret_masked"; field?: CatalogClientConfigField } {
+  const invalid = { ok: false, error: "invalid_input" } as const;
+  const values: OAuthFieldValues = {};
+  for (const location of ["extra", "secretExtra"] as const) {
+    const bucket = body[location] === undefined ? {} : body[location];
+    if (!bucket || typeof bucket !== "object" || Array.isArray(bucket)) return invalid;
+    const declared = fields.filter((field) => field.location === location);
+    if (Object.keys(bucket).some((key) => !declared.some((field) => field.key === key))) return invalid;
+    for (const field of declared) {
+      const { key, inputType } = field;
+      const value = Object.hasOwn(bucket, key) ? (bucket as Record<string, unknown>)[key] : undefined;
+      const fail = { ...invalid, field };
+      if (value === undefined) {
+        if (field.required) return fail;
+        continue;
+      }
+      const maxLength = Math.min(VALUE_MAX, field.maxLength ?? VALUE_MAX);
+      const validLength = (text: string) => text.length >= (field.minLength ?? 0) && text.length <= maxLength;
+      if (inputType === "string_array") {
+        if (location !== "extra" || !Array.isArray(value) || !value.every((item) => typeof item === "string")) return fail;
+        const items = value.map((item) => item.trim()).filter(Boolean);
+        if (!items.length && !field.required) continue;
+        const maxItems = Math.min(ARRAY_MAX, field.maxItems ?? ARRAY_MAX);
+        if (!items.length || items.length < (field.minItems ?? 0) || items.length > maxItems || !items.every(validLength)) return fail;
+        (values.extra ??= {})[key] = items;
+        continue;
+      }
+      if (typeof value !== "string") return fail;
+      const text = value.trim();
+      if (!text && !field.required) continue;
+      if (field.secret && maskedOAuthSecret(text)) return { ok: false, error: "oauth_client_secret_masked", field };
+      if (!text || !validLength(text)) return fail;
+      if (inputType === "json") {
+        try { JSON.parse(text); } catch { return fail; }
+      }
+      (values[location] ??= {})[key] = text;
+    }
+  }
+  return { ok: true, values };
 }
 
 export function connectModes(detail: ServiceDetail): CatalogConnectMode[] {

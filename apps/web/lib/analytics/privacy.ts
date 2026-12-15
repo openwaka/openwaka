@@ -1,11 +1,11 @@
 import { localePrefix } from "../../i18n/routing";
-import { PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "../landing-path";
+import { PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "../landing-path";
 import { LOCALES } from "../locale";
 
 /** Every language version of the public pages: `/`, `/zh`, `/pt-br/solutions/agencies`. */
 const publicLandingPaths = LOCALES.flatMap((locale) => {
   const prefix = localePrefix(locale);
-  const paths = [PRODUCT_OVERVIEW, ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
+  const paths = [PRODUCT_OVERVIEW, PRICING_PATH, ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
 const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/overview", "/orgs", "/onboarding/org", "/bots", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);

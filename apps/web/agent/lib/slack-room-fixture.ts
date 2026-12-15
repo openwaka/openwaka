@@ -34,6 +34,11 @@ export async function slackRoomFixture(t: TestContext, organizationId: string, p
       case "users.info": return Response.json({ ok: true, user: {
         id: sender, team_id: team, is_restricted: room.senderGuest, profile: { email: profiles[sender] },
       } });
+      case "users.lookupByEmail": {
+        const email = (body.get("email") ?? "").toLowerCase();
+        const id = Object.keys(profiles).find((user) => profiles[user]?.toLowerCase() === email);
+        return Response.json(id ? { ok: true, user: { id, team_id: team, profile: { email: profiles[id] } } } : { ok: false, error: "users_not_found" });
+      }
       default: throw new Error("Unexpected Slack operation: " + url.pathname);
     }
   });

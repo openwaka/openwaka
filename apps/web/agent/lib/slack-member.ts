@@ -1,4 +1,5 @@
-import { db, hasDatabaseError, requireRow, tables } from "@waka/db";
+import { db, hasDatabaseError, requireRow, tables, transaction } from "@waka/db";
+import { and, eq, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { callSlackApi } from "eve/channels/slack";
 
@@ -100,6 +101,38 @@ async function scheduledPlaceholderPeer(botToken: string, teamId: string, email:
     if (typeof next !== "string" || !next || seen.has(next)) return;
     cursor = next;
   } while (cursor);
+}
+
+/**
+ * Block (or lift the block on) the Slack account that an email maps to from auto-joining a team. Removing a member
+ * blocks their email; this also blocks the Slack user ID behind it, so changing the Slack profile email later does not
+ * let them auto-join again as a Slack-only member. Best effort: it needs the team's Slack connection.
+ */
+export async function setSlackAccountBlock(organizationId: string, email: string, blocked: boolean, request: typeof callSlackApi = callSlackApi) {
+  if (isPlaceholderEmail(email)) return;
+  const teams = await db.query.slackConnection.findMany({ where: { organizationId }, columns: { slackTeamId: true } });
+  for (const { slackTeamId } of teams) {
+    const connection = await slackConnectionForTeam(slackTeamId);
+    if (!connection) continue;
+    const response = await request({ botToken: connection.botToken, operation: "users.lookupByEmail", body: { email } });
+    const slackUserId = (response.user as SlackUser | undefined)?.id;
+    if (!response.ok || typeof slackUserId !== "string") continue;
+    const placeholder = placeholderEmail(slackTeamId, slackUserId);
+    const block = tables.slackAutoJoinBlock;
+    await transaction(async (tx) => {
+      // Serialize with other updates for this account, then act on the membership as it is now: a rejoin or a
+      // removal that committed while Slack was answering decides, not the one that started this call.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"slack-account-block:" + organizationId + ":" + email}, 0))`);
+      const [user] = await tx.select({ id: tables.user.id }).from(tables.user).where(sql`lower(${tables.user.email}) = ${email}`).limit(1);
+      const member = user && await tx.query.member.findFirst({ where: { organizationId, userId: user.id }, columns: { id: true } });
+      if (blocked && !member) {
+        await tx.insert(block).values({ organizationId, email: placeholder })
+          .onConflictDoUpdate({ target: [block.organizationId, block.email], set: { revokedAt: sql`now()` } });
+      } else if (!blocked && member) {
+        await tx.delete(block).where(and(eq(block.organizationId, organizationId), eq(block.email, placeholder)));
+      }
+    });
+  }
 }
 
 export async function scheduledSlackMember(

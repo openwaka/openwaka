@@ -1,3 +1,4 @@
+import { poolSlots } from "./pool-slots";
 import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow } from "./client";
 import { and, eq, sql } from "drizzle-orm";
@@ -134,7 +135,8 @@ export async function withMcpOAuthLock<T>(
   fn: (state: Record<string, unknown> | null) => Promise<{ value: T; next?: object }>,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ value: T } | null> {
-  return transaction(
+  // fn makes outbound OAuth requests while this transaction holds a pool connection; cap how many do so at once.
+  const held = await mcpOAuthSlots(() => transaction(
     async (tx) => {
       const rows = await tx.execute<{ oauthCiphertext: string | null }>(sql`
         SELECT "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
@@ -144,14 +146,18 @@ export async function withMcpOAuthLock<T>(
       if (next !== undefined) await tx
         .update(tables.mcpServer)
         .set({ oauthCiphertext: sealMcpOAuth(next, env) })
-        .where(eq(tables.mcpServer.id, id))
+        .where(and(eq(tables.mcpServer.id, id), eq(tables.mcpServer.organizationId, organizationId)))
         .returning()
         .then(([row]) => requireRow(row));
       return { value };
     },
     { timeout: 30_000, maxWait: 10_000 },
-  );
+  ));
+  if (!held) throw new Error("Too many OAuth requests are in progress. Try again shortly.");
+  return held.value;
 }
+
+const mcpOAuthSlots = poolSlots(2, 10_000);
 
 export async function deleteMcpServer(organizationId: string, id: string): Promise<boolean> {
   const result = await db

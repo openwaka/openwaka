@@ -73,11 +73,15 @@ Some services have no OAuth client hosted by OOMOL, or need one per team. For th
 
 | Method | Body | Result |
 | --- | --- | --- |
-| `POST` | `{ clientId, clientSecret, scopes }` | Creates the app. `409 oauth_application_exists` if the team already has one. |
+| `POST` | `{ clientId, clientSecret, scopes, extra?, secretExtra? }` | Creates the app. `409 oauth_application_exists` if the team already has one. |
 | `PUT` | Same as `POST` | Replaces the app. `404 not_found` if the team has none. |
 | `DELETE` | None | Removes the app. `404 not_found` if the team has none. The service then uses OOMOL's hosted client if it has one, and otherwise needs setup again. |
 
-A client secret made only of mask characters, or containing a run of four or more (such as `*`, `•` or `·`), is refused with `400 oauth_client_secret_masked` by the form and the server (`maskedOAuthSecret` in [connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)). Provider consoles show a saved secret that way, and saving that copy makes every token exchange fail with `invalid_client`. Saving does not otherwise verify the secret.
+The form uses the provider's non-`connectOnly` `clientConfigFields` and pre-fills public defaults. For example, QuickBooks Online defaults to `extra.environment = "production"`. A `connectOnly` field belongs to an individual sign-in: optional `connectOnly` fields are omitted from app setup (using provider defaults at sign-in), while a required `connectOnly` field or an unsupported field declaration blocks app setup with `409 oauth_fields_unsupported`. Hosted clients still use provider defaults for optional fields.
+
+[Field validation](../apps/web/lib/connector-connect-mode.ts) runs before replacement. Both objects accept only keys declared for that location. Values are trimmed strings up to 4,096 characters, including JSON supplied as valid JSON text. Only `extra` accepts string arrays (up to 32 nonempty items, one per line in the form). Empty optional values are omitted. Unknown keys, missing required values and violations of provider limits return `400 invalid_input`.
+
+The form and server reject masked values for the client secret, password inputs and all `secretExtra` fields with `400 oauth_client_secret_masked`. [`maskedOAuthSecret`](../apps/web/lib/connector-oauth-scopes.ts) detects values made only of mask characters or containing a run of four or more (such as `*`, `•` or `·`). Saving does not otherwise verify the secret.
 
 OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one.
 

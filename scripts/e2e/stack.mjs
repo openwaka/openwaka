@@ -19,7 +19,7 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
-  "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "LANGFUSE_BASE_URL",
+  "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
   "WAKA_E2E_TELEGRAM_ORIGIN",
   "WAKA_E2E_SLACK_ORIGIN",

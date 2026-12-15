@@ -66,6 +66,7 @@ What happens after you click **Deploy with Vercel** at the top:
 
 1. Vercel copies the repository to your Git account and creates a project with Root Directory `apps/web`.
 2. It asks you to add Neon Postgres and Amazon S3 from the Vercel Marketplace. They supply the database and storage environment variables; nothing else is required to build.
+   - **Known Vercel one-click quirk:** Neon now also sets `AWS_REGION`, and Vercel's one-click clone currently omits the `WAKA` prefix when connecting Amazon S3, so the first build can stop with missing `WAKA_S3_*` variables. If that happens, open **Vercel Dashboard → Storage → `aws-s3-*` → Connect Project**, enter **`WAKA`** as the connection name, and click **Redeploy** ([details](docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection)).
 3. The build applies the database migrations and deploys. Open the production URL and create the first account. Password sign-up works without email setup, and the web chat at `/chat` needs no chat app.
 4. Before the agent can reply, the Vercel team needs AI Gateway credits. Every model call goes through Vercel AI Gateway, which the deployment reaches with the project's OIDC identity (no API key to set). On a new Vercel account, add a payment card in **AI Gateway** first. Until then, chat shows: "Waka’s AI needs a payment method before it can reply."
 5. Optional: connect WhatsApp, Telegram or Slack, and set up email for sign-in codes and invitations.

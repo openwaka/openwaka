@@ -17,10 +17,13 @@ import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, re
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
 import {
   acquireOrRenewLowBalanceLease,
+  aisaCreditHoldId,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   MAX_CHARGE_MICROS,
   recordAisaCallCharge,
+  releaseAisaCredits,
+  reserveAisaCredits,
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
@@ -775,6 +778,19 @@ export function aisaTools(
           }
         }
 
+        // Hold this batch's quote against the team balance so concurrent sessions cannot spend the same credits.
+        // The call.settled hook releases the hold after recording the charge; it also expires on its own.
+        const holdId = typeof ctx.callId === "string" && ctx.callId && sessionId ? aisaCreditHoldId(sessionId, ctx.callId) : null;
+        if (billing && holdId) {
+          const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
+          if (!hold.ok) {
+            throw new Error(hold.held > BigInt(0)
+              ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
+              : "The team does not have enough credits for this AIsa quote.");
+          }
+        }
+        const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;
+
         const key = scheduled.scheduled ? null : conversationKey(ctx.session);
         const expected = ctx.approval?.responder?.attributes.budgetMicros;
         // No awaits between checking availability and reserving it. The cache row also serializes other workers.
@@ -795,12 +811,17 @@ export function aisaTools(
           inFlight += total;
           if (state) state.reserved += total;
         };
-        if (key) await updateConversation(key, reserve, ctx.approval ? { callId: ctx.callId, expected } : undefined);
-        else if (scheduled.scheduled) {
-          const decision = evaluateScheduledBatch(scheduled, quoted, refs);
-          if (!decision.allowed) throw new Error(decision.reason);
-          reserve();
-        } else reserve(await readConversation(null));
+        try {
+          if (key) await updateConversation(key, reserve, ctx.approval ? { callId: ctx.callId, expected } : undefined);
+          else if (scheduled.scheduled) {
+            const decision = evaluateScheduledBatch(scheduled, quoted, refs);
+            if (!decision.allowed) throw new Error(decision.reason);
+            reserve();
+          } else reserve(await readConversation(null));
+        } catch (error) {
+          await releaseHold();
+          throw error;
+        }
 
         let conversationSettled = false;
         async function finish(output: RunResult, unknown: UnknownCallRef[] = [], unbounded = 0) {
@@ -824,6 +845,7 @@ export function aisaTools(
           inFlight -= total;
         }
         if ("error" in result && result.error === "aborted_before_send") {
+          await releaseHold();
           if (key && !conversationSettled) {
             conversationSettled = true;
             await updateConversation(key, state => {
@@ -897,7 +919,7 @@ export function aisaTools(
             turnId,
             callId,
             billedMicros,
-          })
+          }).finally(releaseHold)
           : null;
         if (settledCharge && process.env.VERCEL) waitUntil(settledCharge);
         try {

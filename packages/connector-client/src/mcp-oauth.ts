@@ -18,6 +18,7 @@ import {
 import { InvalidClientError, InvalidGrantError, UnauthorizedClientError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import type { AuthorizationServerMetadata, OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
+import { parse as parseDomain } from "tldts";
 
 import { McpClientError, asMcpClientError, mcpFetch, validateMcpUrl, type McpConnectOptions } from "./mcp";
 
@@ -128,6 +129,7 @@ export async function beginMcpAuthorization(input: {
     throw oauthFailure(error, "discovery_failed", "Could not discover the MCP server's authorization server.", options.signal);
   }
   const metadata = info.authorizationServerMetadata;
+  if (metadata) checkAuthorizationServer(info.authorizationServerUrl, metadata);
   let resource = resourceUrlFromServerUrl(checked.url).href;
   const declared = info.resourceMetadata?.resource;
   if (declared) {
@@ -187,18 +189,65 @@ export async function beginMcpAuthorization(input: {
   };
 }
 
+/**
+ * Issuer identifiers compare as exact strings (RFC 8414 section 3.3, RFC 9207 section 2.4). The one allowance is the
+ * expected value the MCP SDK builds itself when a server has no protected resource metadata: `new URL("/", server)`
+ * always ends in "/", while the server's issuer for its bare origin usually does not.
+ */
+function sameIssuer(actual: string, expected: string) {
+  if (actual === expected) return true;
+  try {
+    return actual + "/" === expected && new URL(expected).pathname === "/" && !new URL(expected).search;
+  } catch {
+    return false;
+  }
+}
+
+/** Same origin, or HTTPS on the same registrable domain (public suffix list, including private suffixes). */
+function sameSite(endpoint: URL, issuer: URL) {
+  if (endpoint.origin === issuer.origin) return true;
+  if (endpoint.protocol !== "https:" || issuer.protocol !== "https:") return false;
+  const domain = parseDomain(issuer.hostname, { allowPrivateDomains: true }).domain;
+  return !!domain && parseDomain(endpoint.hostname, { allowPrivateDomains: true }).domain === domain;
+}
+
+/**
+ * The authorization server must identify as the server we discovered (RFC 8414 section 3.3), and its endpoints must
+ * belong to that server's site, so one server's metadata cannot send the user to another server's authorization page
+ * and receive that server's code at its own token endpoint.
+ */
+function checkAuthorizationServer(authorizationServerUrl: string, metadata: AuthorizationServerMetadata) {
+  if (!sameIssuer(metadata.issuer, authorizationServerUrl)) {
+    throw new McpOAuthError("discovery_failed", "The authorization server metadata names a different issuer.");
+  }
+  const issuer = new URL(metadata.issuer);
+  for (const endpoint of [metadata.authorization_endpoint, metadata.token_endpoint, metadata.registration_endpoint]) {
+    if (endpoint && !sameSite(new URL(endpoint), issuer)) {
+      throw new McpOAuthError("discovery_failed", "The authorization server's endpoints are on a different site than its issuer.");
+    }
+  }
+}
+
 /** Finish authorizing in the callback: exchange the code with the PKCE verifier and make the pending grant the one in use. */
 export async function finishMcpAuthorization(input: {
   current: McpOAuthState;
   code: string;
   codeVerifier: string;
   redirectUrl: string;
+  /** The callback's `iss` parameter (RFC 9207), when the authorization server sent one. */
+  iss?: string | null;
   options?: McpConnectOptions;
   now?: number;
 }): Promise<McpOAuthState> {
   const pending = input.current.pending;
   if (!pending) throw new McpOAuthError("not_started", "No authorization is in progress for this MCP server.");
   const options = input.options ?? {};
+  // Compare with the issuer the metadata named, exactly; without metadata, with the discovered server.
+  const iss = input.iss ?? null;
+  const issuerMismatch = iss !== null && (pending.metadata ? iss !== pending.metadata.issuer : !sameIssuer(iss, pending.authorizationServer));
+  if (iss !== null ? issuerMismatch : (pending.metadata as { authorization_response_iss_parameter_supported?: unknown } | undefined)?.authorization_response_iss_parameter_supported === true) {
+    throw new McpOAuthError("token_failed", "The authorization response came from a different authorization server.");
+  }
   let tokens: OAuthTokens;
   try {
     tokens = await exchangeAuthorization(pending.authorizationServer, {

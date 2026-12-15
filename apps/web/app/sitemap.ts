@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { hreflang, localePath, type PublicPath } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
 import type { Locale } from "@/lib/locale";
-import { DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { publishedIds } from "@/lib/product-docs";
 import { SITE_ORIGIN } from "@/lib/site";
 import { SKILL_SOLUTION_SLUGS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const paths: PublicPath[] = [
     "/",
     PRODUCT_OVERVIEW,
+    PRICING_PATH,
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
     ...SKILL_SOLUTION_SLUGS.map(skillSolutionHref),

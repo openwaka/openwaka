@@ -63,7 +63,11 @@ export async function startFakeMcpServer(options: {
    * metadata, dynamic registration, an /authorize that approves at once and redirects back with a code, and /token with PKCE and
    * rotating refresh tokens. /mcp then requires one of its Bearer tokens. The MCP endpoint stays at /mcp.
    */
-  oauth?: { accessTokenTtlSeconds?: number; dynamicRegistration?: boolean; clientIdMetadataDocuments?: boolean };
+  oauth?: {
+    accessTokenTtlSeconds?: number; dynamicRegistration?: boolean; clientIdMetadataDocuments?: boolean;
+    /** Override fields of the authorization server metadata (given the server's base URL), e.g. a foreign token endpoint. */
+    metadata?: (base: string) => Record<string, unknown>;
+  };
 }): Promise<FakeMcpServer> {
   const requests: IncomingHttpHeaders[] = [];
   const calls: FakeMcpServer["calls"] = [];
@@ -150,6 +154,7 @@ export async function startFakeMcpServer(options: {
         grant_types_supported: ["authorization_code", "refresh_token"],
         code_challenge_methods_supported: ["S256"],
         token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+        ...options.oauth.metadata?.(base),
       });
       return true;
     }

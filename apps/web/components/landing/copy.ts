@@ -46,7 +46,7 @@ export type LandingCopy = {
   seeMore: string;
   tagline: string;
   byAisa: string;
-  nav: { joinDiscord: string; community: string; github: string; what: string; channels: string; integrations: string; faq: string; menu: string };
+  nav: { joinDiscord: string; community: string; github: string; what: string; channels: string; integrations: string; pricing: string; faq: string; menu: string };
   hero: { repository: string; badge: string; title: readonly [string, string]; body: string; note: string };
   demo: {
     /** The tab list's name. */

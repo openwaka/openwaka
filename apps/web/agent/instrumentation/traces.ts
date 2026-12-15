@@ -1,13 +1,15 @@
-import { LangfuseSpanProcessor } from "@langfuse/otel";
+import { BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
 import { disableInstrumentation } from "eve/instrumentation";
 import { otelIntegration } from "eve/instrumentation/otel";
-import { exportSpan, langfuseConfig, langfuseProcessor, redactLinks, traceDimensions } from "../lib/langfuse-trace";
+import { agentTraceConfig, agentTraceProcessor, redactLinks, traceDimensions } from "../lib/agent-trace";
+import { OtlpJsonTraceExporter } from "../lib/otlp-trace-exporter";
 
-const config = langfuseConfig(process.env);
+const config = agentTraceConfig(process.env);
 export default config ? otelIntegration({
-  spanProcessors: [langfuseProcessor(new LangfuseSpanProcessor({
-    ...config, timeout: 2, shouldExportSpan: ({ otelSpan }) => exportSpan(otelSpan),
-  }))],
+  spanProcessors: [agentTraceProcessor(new BatchSpanProcessor(
+    new OtlpJsonTraceExporter({ url: config.url, headers: config.headers, timeoutMs: 2_000 }),
+    { maxExportBatchSize: 64, scheduledDelayMillis: 1_000, exportTimeoutMillis: 2_000 },
+  ))],
   runtimeContext: ({ session }) => traceDimensions(session.auth.current),
   exportPolicy: {
     attribute({ value }) {

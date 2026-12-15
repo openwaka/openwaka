@@ -16,6 +16,12 @@ export function webThreadId(memberId: string) {
 /** Prefix for internal conversations excluded from member-facing turn lists. */
 export const AGENT_CHAT_PREFIX = "agent:";
 
+/** Web channelId of the team chat that holds charge rows whose own conversation no longer exists. */
+export const UNATTRIBUTED_CHARGE_CHANNEL = "billing:unattributed";
+
+/** Id prefix of the content-free anchor and charge rows that record turn charges. */
+export const CHARGE_ROW_ID_PREFIX = "eve-";
+
 /**
  * Find or create the chat for an inbound message or a due reminder.
  * Store the Chat SDK adapter's channelIdFromThreadId result as an opaque channelId.

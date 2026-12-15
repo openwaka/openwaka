@@ -58,11 +58,11 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await page.getByRole("heading", { level: 1, name: /不是工具，\s*是同事。/ }).waitFor({ timeout: 60_000 });
   t.assert.equal(await page.getByRole("link", { name: "免费开始" }).first().getAttribute("href"), "/login");
   const hero = page.locator('section[aria-labelledby="landing-hero"]');
-  const repository = hero.getByRole("link", { name: "查看 OpenWaka 源码 GitHub", exact: true });
+  const repository = hero.getByRole("link", { name: "Viktor 的开源替代方案 GitHub", exact: true });
   t.assert.equal(await repository.getAttribute("href"), "https://github.com/openwaka/openwaka");
   t.assert.equal(await repository.locator('img[src="/brands/integrations/github.svg"]').count(), 1);
   t.assert.equal(await repository.locator('svg[aria-hidden="true"]').count(), 1);
-  t.assert.equal(await repository.getByRole("heading", { level: 2, name: "查看 OpenWaka 源码", exact: true }).count(), 1);
+  t.assert.equal(await repository.getByRole("heading", { level: 2, name: "Viktor 的开源替代方案", exact: true }).count(), 1);
   const channels = hero.locator("p > span").filter({ has: page.locator("svg") });
   t.assert.equal(await channels.locator('svg[aria-hidden="true"]').count(), 3);
   t.assert.deepEqual(await channels.locator("[data-hero-channel]").allTextContents(), ["Slack", "WhatsApp", "Telegram"]);
@@ -204,6 +204,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await en.goto("/");
   const enHeroTitle = en.getByRole("heading", { level: 1, name: /Open Source AI employee:\s*Not a chatbot\. A hire\./ });
   await enHeroTitle.waitFor({ timeout: 60_000 });
+  await en.getByRole("heading", { level: 2, name: "The Open Source Alternative to Viktor", exact: true }).waitFor();
   t.assert.deepEqual(await enHeroTitle.locator(":scope > span").allTextContents(), ["Open Source AI employee:", "Not a chatbot. A hire."]);
   await en.getByRole("heading", { name: "FAQ" }).waitFor();
   await en.getByRole("heading", { name: "Same task. Different result." }).waitFor();
@@ -242,6 +243,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   const pt = await t.page(null, { locale: "pt-BR", viewport: { width: 1024, height: 800 } });
   await pt.goto("/pt-br");
   await pt.getByRole("heading", { level: 1, name: /Não é uma ferramenta/ }).waitFor({ timeout: 60_000 });
+  await pt.getByRole("heading", { level: 2, name: "A alternativa de código aberto ao Viktor", exact: true }).waitFor();
   const wrapped = await pt.getByRole("banner").getByRole("navigation").locator(":scope > a, :scope > div > button").evaluateAll((links) => links.filter((link) => link.getBoundingClientRect().height > 24).map((link) => link.textContent));
   t.assert.deepEqual(wrapped, [], "no Portuguese header link wraps at 1024px");
   t.assert.ok(await pt.getByRole("banner").evaluate((el) => el.getBoundingClientRect().height <= 64), "the header stays one row");

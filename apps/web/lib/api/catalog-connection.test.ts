@@ -106,6 +106,88 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); }
   });
 
+  it("passes the QuickBooks environment through the application route and omits blank optional values", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    setSessionResolverForTests(async () => admin);
+    const input = { clientId: "fixture-id", clientSecret: "fixture-value", scopes: [] };
+    try {
+      const page = await listServiceAccounts(actor(), "quickbooks");
+      assert.ok(!("ok" in page));
+      assert.equal(page.oauthSettings?.configurable, true);
+      assert.equal(page.oauthSettings?.clientConfigFields[0]?.defaultValue, "production");
+      assert.deepEqual(page.service.modes, ["setup_required"]);
+      const response = await saveApplicationRoute(new Request("http://localhost/oauth-application", {
+        method: "POST", body: JSON.stringify({ ...input, extra: { environment: " sandbox " } }),
+      }), { params: Promise.resolve({ orgId: orgA, service: "quickbooks" }) });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await saveOAuthApplication({ ...actor(), organizationId: orgB }, "quickbooks", {
+        ...input, extra: { environment: " " }, secretExtra: {},
+      }), { ok: true });
+      const writes = fixture.recorded.filter((call) => call.method === "POST").map((call) => call.body?.oauth as Record<string, unknown>);
+      assert.equal(writes.length, 2);
+      assert.deepEqual(writes[0].extra, { environment: "sandbox" });
+      assert.equal("scopes" in writes[0], false);
+      assert.equal("extra" in writes[1], false);
+      assert.equal("secretExtra" in writes[1], false);
+    } finally { await fixture.close(); setSessionResolverForTests(undefined); }
+  });
+
+  it("validates Shopee application fields before creating or retiring a configuration", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const input = { clientId: "fixture-id", clientSecret: "fixture-value", scopes: [], extra: { environment: "production" } };
+    const invalid = { ok: false, status: 400, error: "invalid_input" };
+    try {
+      for (const fields of [
+        {}, { secretExtra: null }, { secretExtra: [] }, { secretExtra: { partnerKey: " " } },
+        { secretExtra: { partnerKey: ["value"] } }, { secretExtra: { partnerKey: "value", unknown: "x" } },
+        { secretExtra: { partnerKey: "value", environment: "sandbox" } },
+        { extra: { ...input.extra, partnerKey: "value" }, secretExtra: { partnerKey: "value" } },
+        { extra: { ...input.extra, undeclared: "" }, secretExtra: { partnerKey: "value" } },
+      ]) {
+        assert.deepEqual(await saveOAuthApplication(actor(), "shopee", { ...input, ...fields }), invalid);
+      }
+      assert.deepEqual(await saveOAuthApplication(actor(), "shopee", { ...input, secretExtra: { partnerKey: " ab****cd " } }),
+        { ok: false, status: 400, error: "oauth_client_secret_masked" });
+      assert.deepEqual(await saveOAuthApplication(actor(), "shopee", { ...input, secretExtra: { partnerKey: " fixture-partner " } }), { ok: true });
+      assert.deepEqual(await saveOAuthApplication(actor(), "shopee", input, "replace"), invalid);
+      const writes = fixture.recorded.filter((call) => call.method !== "GET");
+      assert.equal(writes.length, 1);
+      const oauth = writes[0].body?.oauth as Record<string, unknown>;
+      assert.deepEqual(oauth.extra, input.extra);
+      assert.deepEqual(oauth.secretExtra, { partnerKey: "fixture-partner" });
+      const page = await listServiceAccounts(actor(), "shopee");
+      assert.ok(!("ok" in page));
+      assert.deepEqual(page.service.modes, ["oauth"]);
+      assert.equal(JSON.stringify(page).includes("fixture-partner"), false);
+    } finally { await fixture.close(); }
+  });
+
+  it("validates JSON and string arrays before sending normalized values to the provider", async () => {
+    const detail = policyDetail("user_required", false);
+    assert.ok(detail.oauthClientConfig);
+    detail.oauthClientConfig.clientConfigFields = [
+      { key: "options", location: "extra", inputType: "json", maxLength: 16 },
+      { key: "regions", location: "extra", inputType: "string_array", minLength: 2, maxLength: 3, minItems: 2, maxItems: 3, required: true },
+    ];
+    setOomolTeamClientForTests({ async listServices() { return { services: [detail], totalCount: 1 }; }, async getService() { return detail; } });
+    const writes: unknown[] = [];
+    setOomolProjectClientForTests({ ...scriptedProject({}), async createCustomOAuthConfig({ client }) { writes.push(client.extra); return { id: "pc_fixture" }; } });
+    const save = (regions: unknown, options: unknown = "{}") => saveOAuthApplication(actor(), detail.service, {
+      clientId: "fixture-id", clientSecret: "fixture-value", scopes: [], extra: { regions, options },
+    });
+    const invalid = { ok: false, status: 400, error: "invalid_input" };
+    for (const regions of [[], [" "], ["us"], ["us", 2], ["us", "a"], ["us", "long"], ["us", "ca", "gb", "de"], "us\nca"]) {
+      assert.deepEqual(await save(regions), invalid);
+    }
+    for (const options of ["{", {}, null, JSON.stringify({ key: "x".repeat(16) })]) {
+      assert.deepEqual(await save(["us", "ca"], options), invalid);
+    }
+    assert.deepEqual(await save([" us ", "", "ca"], ' {"key":1} '), { ok: true });
+    assert.deepEqual(writes, [{ regions: ["us", "ca"], options: '{"key":1}' }]);
+  });
+
   it("keeps raw-only provider defaults and rejects scope overrides before remote creation", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -591,7 +673,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(read.status, 200);
       const body = (await read.json()) as CatalogList;
       assert.equal(body.canManage, false);
-      assert.deepEqual(body.services.map((item) => item.service), ["notification_app", "notification_webhook", "github"]);
+      assert.deepEqual(body.services.map((item) => item.service), ["quickbooks", "document_service", "notification_app", "notification_webhook", "github", "shopee"]);
       const webhook = body.services.find((item) => item.service === "notification_webhook");
       assert.deepEqual(webhook, {
         service: "notification_webhook",
@@ -608,7 +690,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         body.services
           .filter((item) => [item.service, item.displayName, ...item.searchAliases].join(" ").toLowerCase().includes(query))
           .map((item) => item.service),
-        ["notification_app", "notification_webhook"],
+        ["document_service", "notification_app", "notification_webhook"],
       );
       assert.equal(fixture.recorded.some((call) =>
         call.path.endsWith("/provider-configs") || call.path.startsWith("/v1/providers/notification_"),
@@ -681,9 +763,15 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const github = await listServiceAccounts(actor(), "github");
       assert.ok(!("ok" in github));
       assert.equal(github.service.modes.includes("oauth"), true);
-      // Shopee requires the team's partnerKey and the document service requires operator configuration. Omit both from the catalog because neither can connect.
-      assert.deepEqual(page.services.map((item) => item.service), ["github"]);
+      assert.deepEqual(page.services.map((item) => item.service), ["document_service", "github", "shopee"]);
+      const shopee = await listServiceAccounts(actor(), "shopee");
+      assert.ok(!("ok" in shopee));
+      assert.equal(shopee.oauthSettings?.configurable, true);
+      assert.equal(shopee.oauthSettings?.systemAvailable, false);
+      assert.equal(JSON.stringify(shopee).includes("do-not-echo"), false);
       const shopeeFields = readClientConfigFields(shopeeDetail().oauthClientConfig);
+      assert.deepEqual(shopee.oauthSettings?.clientConfigFields, shopeeFields);
+      assert.equal(shopeeFields[0]?.connectOnly, false);
       assert.equal(shopeeFields[0]?.key, "partnerKey");
       assert.equal(shopeeFields[0]?.location, "secretExtra");
       assert.equal(shopeeFields[0]?.defaultValue, null);
@@ -1656,7 +1744,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     assert.equal(calls[1]?.apiKey, "cf-test-key");
   });
 
-  it("keeps Shopify and Shopee field shapes but does not start OAuth", async () => {
+  it("keeps Shopify per-connection fields out of application setup and does not start OAuth", async () => {
     const calls: Array<Record<string, unknown>> = [];
     setOomolTeamClientForTests({
       async listServices() {
@@ -1682,6 +1770,12 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     assert.deepEqual(scopes?.defaultValue, [...SHOPIFY_REQUESTED_SCOPES]);
     assert.equal(domain?.inputType, "text");
     assert.equal(domain?.placeholder, "acme.myshopify.com");
+    assert.equal(domain?.connectOnly, true);
+    assert.equal(scopes?.connectOnly, true);
+    assert.equal(accountPage.oauthSettings?.configurable, false);
+    assert.deepEqual(accountPage.oauthSettings?.clientConfigFields, []);
+    assert.deepEqual(await saveOAuthApplication(actor(), "shopify", { clientId: "id", clientSecret: "fixture", scopes: [] }),
+      { ok: false, status: 409, error: "oauth_fields_unsupported" });
     assert.equal(accountPage.service.modes.includes("oauth"), false);
     assert.equal(accountPage.service.modes.includes("setup_required"), true);
     assert.equal(accountPage.service.modes.includes("api_key"), true);

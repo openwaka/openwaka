@@ -2,18 +2,26 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { context as otelContext, createTraceState, trace } from "@opentelemetry/api";
-import { LangfuseSpanProcessor } from "@langfuse/otel";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
-import { captureTurn, exportSpan, langfuseConfig, langfuseProcessor, redactLinks, traceDimensions, webSearchSummary } from "./langfuse-trace";
+import { BasicTracerProvider, BatchSpanProcessor, InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { agentTraceConfig, agentTraceProcessor, captureTurn, exportSpan, parseTraceHeaders, redactLinks, traceDimensions, webSearchSummary } from "./agent-trace";
+import { OtlpJsonTraceExporter } from "./otlp-trace-exporter";
 
-test("both declarations require all three project settings", () => {
-  const env = { LANGFUSE_PUBLIC_KEY: "public", LANGFUSE_SECRET_KEY: "secret", LANGFUSE_BASE_URL: "http://localhost" };
-  assert.ok(langfuseConfig(env));
-  assert.equal(langfuseConfig({ ...env, LANGFUSE_BASE_URL: "http://localhost///" })?.baseUrl, "http://localhost");
-  for (const key of Object.keys(env)) assert.equal(langfuseConfig({ ...env, [key]: "  " }), null);
+test("agent traces turn on with their own OTLP traces endpoint and ignore the web request OTLP settings", () => {
+  const endpoint = "https://traces.example/i/v0/ai/otel";
+  assert.deepEqual(agentTraceConfig({ WAKA_AGENT_TRACES_ENDPOINT: endpoint, WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20phc_test", NODE_ENV: "test" }), {
+    url: endpoint, headers: { Authorization: "Bearer phc_test" }, environment: "test", release: undefined,
+  });
+  assert.deepEqual(agentTraceConfig({ WAKA_AGENT_TRACES_ENDPOINT: " http://localhost:4318/v1/traces " })?.headers, {});
+  for (const env of [{}, { WAKA_AGENT_TRACES_ENDPOINT: "  " }, { WAKA_AGENT_TRACES_ENDPOINT: "not a url" }, { WAKA_AGENT_TRACES_ENDPOINT: "file:///tmp/x" },
+    { WAKA_AGENT_TRACES_ENDPOINT: endpoint, WAKA_AGENT_TRACES_HEADERS: "Authorization" },
+    { OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_ENDPOINT: endpoint }]) {
+    assert.equal(agentTraceConfig(env), null);
+  }
+  assert.deepEqual(parseTraceHeaders(" a=1 , b=x%3Dy ,"), { a: "1", b: "x=y" });
+  for (const bad of ["=1", "a=", "a b=1", "a=%E0", "a=1%0D%0Ab: 2"]) assert.equal(parseTraceHeaders(bad), null);
   assert.deepEqual(captureTurn(), { emit: true, recordInputs: true, recordOutputs: true });
 });
 
@@ -91,11 +99,8 @@ test("a stalled HTTP collector does not hold the turn until the SDK transport ti
   await once(server, "listening");
   const address = server.address();
   assert.ok(address && typeof address === "object");
-  const delegate = new LangfuseSpanProcessor({
-    publicKey: "test", secretKey: "test", baseUrl: "http://127.0.0.1:" + address.port,
-    timeout: 2, shouldExportSpan: () => true,
-  });
-  const provider = new BasicTracerProvider({ spanProcessors: [langfuseProcessor(delegate)] });
+  const delegate = new BatchSpanProcessor(new OtlpJsonTraceExporter({ url: "http://127.0.0.1:" + address.port + "/v1/traces", headers: {}, timeoutMs: 2_000 }));
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(delegate)] });
   try {
     provider.getTracer("eve.agent").startSpan("invoke_agent waka").end();
     const received = once(server, "request", { signal: AbortSignal.timeout(5000) });
@@ -115,7 +120,7 @@ test("a stalled HTTP collector does not hold the turn until the SDK transport ti
 test("a completed SDK span keeps its identity, session, user and metadata through the processor", async (t) => {
   t.mock.property(process, "env", { ...process.env, WAKA_TRACE_CONTENT: "full" });
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [langfuseProcessor(new SimpleSpanProcessor(exporter))] });
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
   const attrs = { "gen_ai.conversation.id": "session", "gen_ai.input.messages": "# Persistent memories for personal\nSynthetic preference", "ai.settings.context.waka.trigger": "scheduled",
     "ai.settings.context.waka.channel": "slack", "ai.settings.context.waka.org_id": "org", "ai.settings.context.waka.user_id": "member" };
   for (const scope of ["eve.agent", "eve.channel", "eve.mcp", "gen_ai", "ai", "eve.registration", "workflow", "http", "@opentelemetry/instrumentation-http", "@opentelemetry/instrumentation-undici", "@vercel/workflow", "next.js", "db"]) {
@@ -123,21 +128,26 @@ test("a completed SDK span keeps its identity, session, user and metadata throug
   }
   await provider.forceFlush();
   const spans = exporter.getFinishedSpans();
-  assert.equal(spans.length, 13);
-  assert.deepEqual(spans.filter(exportSpan).map((span) => span.instrumentationScope.name), ["eve.agent", "eve.channel", "eve.mcp", "gen_ai", "ai"]);
+  assert.deepEqual(spans.map((span) => span.instrumentationScope.name), ["eve.agent", "eve.channel", "eve.mcp", "gen_ai", "ai"]);
+  assert.ok(spans.every(exportSpan));
   const span = spans[0]!;
   assert.equal(span.attributes["session.id"], "session");
   assert.equal(span.attributes["user.id"], "member");
-  assert.equal(span.attributes["langfuse.trace.metadata.org_id"], "org");
-  assert.deepEqual(span.attributes["langfuse.trace.tags"], ["slack", "scheduled"]);
-  assert.equal(span.attributes["langfuse.observation.input"], attrs["gen_ai.input.messages"]);
+  assert.equal(span.attributes["posthog.distinct_id"], "member");
+  assert.equal(span.attributes["gen_ai.conversation.id"], "session");
+  assert.equal(span.attributes["gen_ai.operation.name"], "chat");
+  assert.equal(span.attributes["waka.org_id"], "org");
+  assert.equal(span.attributes["waka.channel"], "slack");
+  assert.equal(span.attributes["waka.trigger"], "scheduled");
+  assert.equal(span.attributes["gen_ai.input.messages"], attrs["gen_ai.input.messages"]);
+  assert.ok(!Object.keys(span.attributes).some((key) => key.startsWith("langfuse.")));
   assert.equal(span.spanContext().traceId.length, 32);
   await provider.shutdown();
 });
 
 test("root observations retain the channel and internal user before any model step", async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [langfuseProcessor(new SimpleSpanProcessor(exporter))] });
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
   const channels = ["web", "slack", "telegram", "whatsapp"];
   for (const channel of channels) {
     provider.getTracer("eve.agent").startSpan("invoke_agent waka", { attributes: {
@@ -146,14 +156,14 @@ test("root observations retain the channel and internal user before any model st
   }
   await provider.forceFlush();
   assert.deepEqual(exporter.getFinishedSpans().map(({ attributes }) => [
-    attributes["langfuse.trace.metadata.channel"], attributes["langfuse.trace.tags"], attributes["user.id"],
-  ]), channels.map((channel) => [channel, [channel], "internal-user"]));
+    attributes["waka.channel"], attributes["waka.trigger"], attributes["gen_ai.operation.name"], attributes["user.id"], attributes["posthog.distinct_id"],
+  ]), channels.map((channel) => [channel, "message", "invoke_agent", "internal-user", "internal-user"]));
   await provider.shutdown();
 });
 
-test("root observations inherit per-turn trigger and tags on shared sessions instead of session origin", async () => {
+test("root spans inherit per-turn trigger and channel on shared sessions instead of session origin", async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [langfuseProcessor(new SimpleSpanProcessor(exporter))] });
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
   const tracer = provider.getTracer("eve.agent");
 
   // Scenario 1: chat-opened session running a personal scheduled turn.
@@ -195,28 +205,82 @@ test("root observations inherit per-turn trigger and tags on shared sessions ins
     },
   }, trace.setSpan(otelContext.active(), messageRoot));
   messageChat.end();
+  const deliver = tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "schedule-first-session" } },
+    trace.setSpan(otelContext.active(), messageRoot));
+  deliver.end();
   messageRoot.end();
 
   await provider.forceFlush();
+  const delivered = exporter.getFinishedSpans().find((span) => span.name === "agent.channel.deliver")!;
+  assert.equal(delivered.attributes["user.id"], "user-2");
+  assert.equal(delivered.attributes["posthog.distinct_id"], "user-2");
+  assert.equal(delivered.attributes["waka.channel"], "whatsapp");
   const roots = exporter.getFinishedSpans().filter((span) => span.name.startsWith("invoke_agent"));
   assert.equal(roots.length, 2);
   assert.equal(roots[0]!.attributes["session.id"], "shared-session");
-  assert.equal(roots[0]!.attributes["langfuse.trace.metadata.trigger"], "scheduled");
-  assert.deepEqual(roots[0]!.attributes["langfuse.trace.tags"], ["web", "scheduled"]);
-  assert.equal(roots[0]!.attributes["langfuse.trace.metadata.org_id"], "org-1");
+  assert.equal(roots[0]!.attributes["waka.trigger"], "scheduled");
+  assert.equal(roots[0]!.attributes["waka.channel"], "web");
+  assert.equal(roots[0]!.attributes["waka.org_id"], "org-1");
   assert.equal(roots[0]!.attributes["user.id"], "user-1");
 
   assert.equal(roots[1]!.attributes["session.id"], "schedule-first-session");
-  assert.equal(roots[1]!.attributes["langfuse.trace.metadata.trigger"], "message");
-  assert.deepEqual(roots[1]!.attributes["langfuse.trace.tags"], ["whatsapp"]);
-  assert.equal(roots[1]!.attributes["langfuse.trace.metadata.org_id"], "org-1");
+  assert.equal(roots[1]!.attributes["waka.trigger"], "message");
+  assert.equal(roots[1]!.attributes["waka.channel"], "whatsapp");
+  assert.equal(roots[1]!.attributes["waka.org_id"], "org-1");
   assert.equal(roots[1]!.attributes["user.id"], "user-2");
+  await provider.shutdown();
+});
+
+test("a delivery that ends before the turn's model span still carries the turn's user", async () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
+  const tracer = provider.getTracer("eve.agent");
+  const root = tracer.startSpan("invoke_agent waka", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1" } });
+  const parent = trace.setSpan(otelContext.active(), root);
+  // Eve's order for a single-step text reply: delivery, then model, then invoke_agent.
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1", "agent.channel.delivery.outcome": "completed" } }, parent).end();
+  assert.equal(exporter.getFinishedSpans().length, 0);
+  tracer.startSpan("chat test", { attributes: { "gen_ai.conversation.id": "s1", "ai.settings.context.waka.user_id": "user-1", "ai.settings.context.waka.channel": "whatsapp" } }, parent).end();
+  root.end();
+  // A delivery outside any turn is not held.
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s2" } }).end();
+  // A turn that never reaches a model call still exports its delivery when the turn ends.
+  const failed = tracer.startSpan("invoke_agent waka", { attributes: { "gen_ai.conversation.id": "s3", "agent.turn.id": "t3" } });
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s3", "agent.turn.id": "t3" } }, trace.setSpan(otelContext.active(), failed)).end();
+  failed.end();
+  await provider.forceFlush();
+
+  const spans = exporter.getFinishedSpans();
+  assert.deepEqual(spans.map((span) => [span.name, span.attributes["gen_ai.conversation.id"]]), [
+    ["agent.channel.deliver", "s1"], ["chat model", "s1"], ["invoke_agent waka", "s1"], ["agent.channel.deliver", "s2"],
+    ["agent.channel.deliver", "s3"], ["invoke_agent waka", "s3"],
+  ]);
+  assert.equal(spans[0]!.attributes["agent.channel.delivery.outcome"], "completed");
+  for (const span of spans.slice(0, 3)) {
+    assert.equal(span.attributes["user.id"], "user-1", span.name);
+    assert.equal(span.attributes["posthog.distinct_id"], "user-1", span.name);
+    assert.equal(span.attributes["waka.channel"], "whatsapp", span.name);
+  }
+  assert.equal(spans[3]!.attributes["user.id"], undefined);
+  await provider.shutdown();
+});
+
+test("a flush exports held deliveries so a turn that moves to another instance does not lose them", async () => {
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
+  const tracer = provider.getTracer("eve.agent");
+  // An approved turn resumed on an instance that never saw the turn's model span or invoke_agent span.
+  tracer.startSpan("agent.channel.deliver", { attributes: { "gen_ai.conversation.id": "s1", "agent.turn.id": "t1" } }).end();
+  assert.equal(exporter.getFinishedSpans().length, 0);
+  await provider.forceFlush();
+  assert.deepEqual(exporter.getFinishedSpans().map((span) => span.name), ["agent.channel.deliver"]);
+  assert.equal(exporter.getFinishedSpans()[0]!.attributes["gen_ai.conversation.id"], "s1");
   await provider.shutdown();
 });
 
 test("provider-executed web_search exports its query and redacted sources on the tool span and its generation", async () => {
   const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({ spanProcessors: [langfuseProcessor(new SimpleSpanProcessor(exporter))] });
+  const provider = new BasicTracerProvider({ spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))] });
   const input = { objective: "How many employees does Acme Robotics have?", search_queries: ["Acme Robotics headcount"] };
   const results = Array.from({ length: 12 }, (_, i) => ({
     url: i === 0 ? "https://acme.example/about?ref=search&token=private-value" : `https://news.example/acme-${i}`,
@@ -243,12 +307,13 @@ test("provider-executed web_search exports its query and redacted sources on the
     })),
   };
   const { sources, ...query } = expected;
-  assert.deepEqual(JSON.parse(String(tool!.attributes["langfuse.observation.input"])), query);
-  assert.deepEqual(JSON.parse(String(tool!.attributes["langfuse.observation.output"])), { sources });
-  assert.equal(generation!.attributes["langfuse.observation.type"], "generation");
-  assert.deepEqual(JSON.parse(String(generation!.attributes["langfuse.observation.metadata.web_search"])), [expected]);
+  assert.deepEqual(JSON.parse(String(tool!.attributes["gen_ai.tool.call.arguments"])), query);
+  assert.deepEqual(JSON.parse(String(tool!.attributes["gen_ai.tool.call.result"])), { sources });
+  assert.equal(tool!.attributes["gen_ai.operation.name"], "execute_tool");
+  assert.equal(generation!.attributes["gen_ai.operation.name"], "chat");
+  assert.deepEqual(JSON.parse(String(generation!.attributes["waka.web_search"])), [expected]);
   for (const span of [tool!, generation!]) {
-    const exported = JSON.stringify(Object.entries(span.attributes).filter(([key]) => key.startsWith("langfuse.observation.")));
+    const exported = JSON.stringify(span.attributes);
     assert.ok(exported.includes("https://acme.example/about"));
     assert.ok(!exported.includes("private-value"));
   }
@@ -268,7 +333,7 @@ test("web search summaries read Anthropic, OpenAI and error results and skip unu
 });
 
 for (const mode of [undefined, "FULL", "full"]) {
-  test(`Langfuse exports the search summary with WAKA_TRACE_CONTENT=${mode ?? "(unset)"}`, async (t) => {
+  test(`agent traces export the search summary with WAKA_TRACE_CONTENT=${mode ?? "(unset)"}`, async (t) => {
     const env = { ...process.env };
     if (mode === undefined) delete env.WAKA_TRACE_CONTENT;
     else env.WAKA_TRACE_CONTENT = mode;
@@ -283,13 +348,12 @@ for (const mode of [undefined, "FULL", "full"]) {
     const exporter = new InMemorySpanExporter();
     const provider = new BasicTracerProvider({
       resource: resourceFromAttributes({ "service.name": "waka", custom: user }),
-      spanProcessors: [langfuseProcessor(new SimpleSpanProcessor(exporter))],
+      spanProcessors: [agentTraceProcessor(new SimpleSpanProcessor(exporter))],
     });
     t.after(() => provider.shutdown());
     const tracer = provider.getTracer("eve.agent", "1", { schemaUrl: assistant });
     const poison = {
-      "langfuse.observation.metadata.web_search": user, "langfuse.observation.input": user,
-      "langfuse.observation.output": assistant, "langfuse.trace.input": user,
+      "waka.web_search": user, "session.id": user, "user.id": user, "posthog.distinct_id": user,
       "ai.settings.context.waka.extra": user, "future.payload": assistant, "gen_ai.usage.output_tokens": assistant,
     };
     const chat = tracer.startSpan("chat model", { attributes: {
@@ -318,29 +382,27 @@ for (const mode of [undefined, "FULL", "full"]) {
     const [model, search, other, malformed] = spans.map((span) => span.attributes);
     const query = { query: input.query, queries: input.queries };
     const summaries = [{ ...query, sources: [source], ...(mode === "full" && { error: assistant }) }, nextSearch];
-    assert.deepEqual(JSON.parse(String(model!["langfuse.observation.metadata.web_search"])), summaries);
-    assert.deepEqual(JSON.parse(String(search!["langfuse.observation.input"])), query);
-    assert.deepEqual(JSON.parse(String(search!["langfuse.observation.output"])), {
-      sources: [source], ...(mode === "full" && { error: assistant }),
-    });
+    assert.deepEqual(JSON.parse(String(model!["waka.web_search"])), summaries);
     if (mode === "full") {
-      assert.equal(model!["langfuse.observation.input"], user);
-      assert.equal(model!["langfuse.observation.output"], assistant);
-      assert.equal(other!["langfuse.observation.input"], user);
-      assert.equal(other!["langfuse.observation.output"], assistant);
+      // Full content keeps the raw (redacted) model and tool payloads.
+      assert.equal(model!["gen_ai.input.messages"], user);
+      assert.equal(model!["gen_ai.output.messages"], assistant);
+      assert.equal(search!["gen_ai.tool.call.arguments"], JSON.stringify(input));
+      assert.equal(search!["gen_ai.tool.call.result"], JSON.stringify(output));
+      assert.equal(other!["gen_ai.tool.call.arguments"], user);
+      assert.equal(other!["gen_ai.tool.call.result"], assistant);
       return;
     }
     assert.deepEqual(model, {
-      "gen_ai.conversation.id": "session", "session.id": "session", "gen_ai.request.model": "model",
-      "gen_ai.usage.input_tokens": 27, "langfuse.observation.model.name": "model", "langfuse.observation.type": "generation",
-      "langfuse.observation.metadata.web_search": JSON.stringify(summaries),
+      "gen_ai.operation.name": "chat", "gen_ai.conversation.id": "session", "session.id": "session", "gen_ai.request.model": "model",
+      "gen_ai.usage.input_tokens": 27, "waka.web_search": JSON.stringify(summaries),
     });
     assert.deepEqual(search, {
-      "gen_ai.tool.name": "web_search", "langfuse.observation.type": "tool",
-      "langfuse.observation.input": JSON.stringify(query), "langfuse.observation.output": JSON.stringify({ sources: [source] }),
+      "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "web_search",
+      "gen_ai.tool.call.arguments": JSON.stringify(query), "gen_ai.tool.call.result": JSON.stringify({ sources: [source] }),
     });
-    assert.deepEqual(other, { "langfuse.observation.type": "tool" });
-    assert.deepEqual(malformed, { "gen_ai.tool.name": "web_search", "langfuse.observation.type": "tool" });
+    assert.deepEqual(other, { "gen_ai.operation.name": "execute_tool" });
+    assert.deepEqual(malformed, { "gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "web_search" });
     assert.deepEqual(spans[0]!.status, { code: 2 });
     const wireFields = spans.map(({ name, attributes, status, events, links, instrumentationScope, resource }) =>
       ({ name, attributes, status, events, links: links.map((link) => ({ ...link, state: link.context.traceState?.serialize() })), instrumentationScope, resource: resource.attributes }));
@@ -369,12 +431,12 @@ test("redacts Telegram and team credentials in plain and slash-escaped JSON link
   }
 });
 
-test("full-content export redacts names, status, events and mapped attributes on the Langfuse view", async (t) => {
+test("full-content export redacts names, status, events and mapped attributes on the exported view", async (t) => {
   t.mock.property(process, "env", { ...process.env, WAKA_TRACE_CONTENT: "full" });
   const exporter = new InMemorySpanExporter();
   const original = new InMemorySpanExporter();
   const provider = new BasicTracerProvider({ spanProcessors: [
-    langfuseProcessor(new SimpleSpanProcessor(exporter)), new SimpleSpanProcessor(original),
+    agentTraceProcessor(new SimpleSpanProcessor(exporter)), new SimpleSpanProcessor(original),
   ] });
   t.after(() => provider.shutdown());
   const url = "https://api.telegram.org/file/bot123:private/photos/1.jpg";
@@ -396,7 +458,7 @@ test("full-content export redacts names, status, events and mapped attributes on
   assert.deepEqual(sent.events[0].attributes, { detail: "Bearer [redacted]", refs: [cleanUrl, "/connect/[redacted]", "[redacted]"] });
   assert.deepEqual(sent.attributes, {
     refs: [cleanUrl, "/connect/[redacted]", "[redacted]"], attempts: 2,
-    "gen_ai.input.messages": "Bearer [redacted]", "langfuse.observation.input": "Bearer [redacted]",
+    "gen_ai.input.messages": "Bearer [redacted]",
   });
   const [raw] = original.getFinishedSpans();
   assert.equal(raw.name, "fetch " + url);

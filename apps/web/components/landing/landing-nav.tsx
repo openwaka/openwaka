@@ -15,7 +15,7 @@ import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { LocalePicker } from "@/components/locale-picker";
 import { getPathname, Link as LocaleLink, usePathname } from "@/i18n/navigation";
 import type { Locale } from "@/lib/locale";
-import { OPENWAKA_REPOSITORY_URL, SECURITY_PATH } from "@/lib/landing-path";
+import { OPENWAKA_REPOSITORY_URL, PRICING_PATH, SECURITY_PATH } from "@/lib/landing-path";
 import { rememberLocale } from "@/lib/locale-preference";
 import { captureEntryClick } from "@/lib/analytics/client";
 
@@ -90,13 +90,13 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   return (
     <header className="sticky top-0 z-30 border-b border-[#111111]/[0.07] bg-white/95 backdrop-blur">
       {/* `relative`: the Solutions menu's panel spans this frame (NavDropdown anchor="frame"). */}
-      <div className={`${LANDING_FRAME} relative flex flex-wrap items-center gap-x-2 pt-2 lg:grid lg:h-[63px] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2.5 lg:pt-0 xl:gap-x-4`}>
+      <div className={`${LANDING_FRAME} relative flex flex-wrap items-center gap-x-2 pt-2 lg:grid lg:h-[63px] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2 lg:pt-0 xl:gap-x-4`}>
         <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
           <WakaMark className="size-7" />
           <span className="text-[19px] leading-none font-bold tracking-[-0.045em] max-[360px]:sr-only">Waka</span>
         </LocaleLink>
 
-        <nav className="order-last mt-2 flex w-full flex-wrap items-center justify-between gap-x-0.5 gap-y-1 border-t border-[#f1f1f1] py-1.5 sm:justify-center sm:gap-x-6 lg:order-none lg:mt-0 lg:w-auto lg:flex-nowrap lg:justify-self-center lg:gap-x-2.5 lg:border-0 lg:py-0 xl:gap-x-6" aria-label={copy.nav.menu}>
+        <nav className="order-last mt-2 flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1 border-t border-[#f1f1f1] py-1.5 sm:gap-x-6 lg:order-none lg:mt-0 lg:w-auto lg:flex-nowrap lg:justify-self-center lg:gap-x-2 lg:border-0 lg:py-0 xl:gap-x-4" aria-label={copy.nav.menu}>
           <NavDropdown id="nav-product" label={menus.product.label} wide>
             <div className="grid gap-2 sm:grid-cols-[232px_minmax(0,1fr)]">
               <LocaleLink
@@ -147,6 +147,13 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
               </LocaleLink>
             </div>
           </NavDropdown>
+          <LocaleLink
+            href={PRICING_PATH}
+            aria-current={pathname === PRICING_PATH ? "page" : undefined}
+            className={`${NAV_LABEL} aria-[current=page]:font-semibold aria-[current=page]:text-[#111111]`}
+          >
+            {copy.nav.pricing}
+          </LocaleLink>
           {sections.map((section) => (
             <a key={section.href} href={section.href} className={NAV_LABEL}>{section.label}</a>
           ))}
@@ -208,6 +215,9 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   more: drawerLink(menus.solutions.all),
                 },
                 {
+                  links: [drawerLink({ href: PRICING_PATH, label: copy.nav.pricing })],
+                },
+                {
                   title: menus.resources.label,
                   links: [
                     { href: docsHref, label: menus.resources.docs.label },
@@ -228,7 +238,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   );
 }
 
-const NAV_LABEL = "inline-flex items-center gap-1 whitespace-nowrap py-1 text-xs max-[359px]:text-[11px] font-medium text-[#55585e] hover:text-[#111111] sm:text-sm lg:py-0 lg:text-[12.5px] xl:text-sm";
+const NAV_LABEL = "inline-flex items-center gap-1 whitespace-nowrap py-1 text-xs max-[359px]:text-[11px] font-medium text-[#55585e] transition-colors hover:text-[#111111] sm:text-sm lg:py-0 lg:text-[12px] xl:text-sm";
 
 const MENU_LINK = "flex flex-col gap-0.5 rounded-sm px-3 py-2.5 transition-colors hover:bg-[#F4F4F4] aria-[current=page]:bg-[#F4F4F4]";
 

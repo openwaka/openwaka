@@ -285,6 +285,8 @@ function needsUpdateApproval(
 const related = { chat: { columns: destinationSelect }, createdBy: { columns: { name: true } } } as const;
 type Task = Awaited<ReturnType<typeof lookup>>;
 
+const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. Use visibility "org" for a team task in a shared Slack channel.';
+
 async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal") {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
@@ -294,7 +296,7 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal") 
   const destination = reminderChatOf(auth.current);
   if (!destination) throw new Error("A linked member's chat is required to manage reminders.");
   const audience = await requireTeamAudience(auth);
-  if (audience !== "direct" && visibility === "personal") throw new Error("Personal tasks require a direct chat.");
+  if (audience !== "direct" && visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   switch (destination.platform) {
     case "telegram":
       if (typeof attrs?.telegramUserId !== "string" || !await currentTelegramLink(auth.current, attrs.telegramUserId)) {
@@ -341,11 +343,17 @@ function view(task: Task) {
   };
 }
 
-function createInput(input: NewTaskInput, timeZone: string, now: Date, minInterval: number) {
+function createInput(
+  input: NewTaskInput,
+  timeZone: string,
+  now: Date,
+  minInterval: number,
+  defaultVisibility: "org" | "personal" = "personal",
+) {
   const title = textField(input.title, TITLE_MAX);
   const instruction = textField(input.instruction, INSTRUCTION_MAX);
   if (!title || !instruction) throw new Error(`Provide a title up to ${TITLE_MAX} characters and an instruction up to ${INSTRUCTION_MAX} characters.`);
-  const visibility = input.visibility ?? "personal";
+  const visibility = input.visibility ?? defaultVisibility;
   const mode = contextModeFor(input.contextMode, visibility);
   if (!mode.ok) throw new Error("A team task always runs separately each time. Use contextMode task or omit it.");
   const aisaBudgetMicros = usdToBudgetMicros(input.aisaBudgetUsd) ?? null;
@@ -499,6 +507,7 @@ export async function reminderTools(ctx: DynamicContext) {
   if (!scope?.userId || attrs?.scheduledOccurrenceId || !destination) return null;
   const { audience } = await chatAudience(ctx.session.auth, ctx.turn);
   if (!teamAudience(audience)) return null;
+  const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
   const { timeZone, locale } = await memberPreferences(ctx, scope);
   const turnQuote = ctx.turn && ctx.view ? latestTurnAisaQuote(calls(ctx.view, { turnId: ctx.turn.id })) : null;
@@ -522,17 +531,19 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms pass visibility org. In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
         async request({ toolInput, session }) {
           let task;
           try {
-            task = createInput(parseToolInput(newTask, toolInput), timeZone, ctx.now, minInterval);
-            if (await requireTeamAudience(session.auth) !== "direct" && task.visibility === "personal") {
-              return { type: "denied", reason: "Personal tasks require a direct chat." };
+            const liveAudience = await requireTeamAudience(session.auth);
+            const parsedInput = parseToolInput(newTask, toolInput);
+            if (liveAudience !== "direct" && parsedInput.visibility === "personal") {
+              return { type: "denied", reason: PERSONAL_TASK_DIRECT_CHAT_ERROR };
             }
+            task = createInput(parsedInput, timeZone, ctx.now, minInterval, liveAudience === "direct" ? "personal" : "org");
           } catch (error) {
             return { type: "denied", reason: (error as Error).message };
           }
@@ -542,7 +553,7 @@ export async function reminderTools(ctx: DynamicContext) {
         },
         response: sameMemberResponder,
         prompt({ input }) {
-          const task = createInput(input, timeZone, ctx.now, minInterval);
+          const task = createInput(input, timeZone, ctx.now, minInterval, defaultVisibility);
           const promptLocale = inferApprovalLocale(`${task.title}\n${task.instruction}`, locale);
           const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, timeZone, promptLocale);
           return [
@@ -555,9 +566,9 @@ export async function reminderTools(ctx: DynamicContext) {
         },
       },
       async execute(input, ctx) {
-        const actor = await reminderActor(ctx.session.auth, input.visibility ?? "personal");
+        const actor = await reminderActor(ctx.session.auth, input.visibility);
         const now = new Date();
-        const task = createInput(input, actor.timeZone, now, minInterval);
+        const task = createInput(input, actor.timeZone, now, minInterval, actor.teamOnly ? "org" : "personal");
         if (task.aisaBudgetMicros !== null && !ctx.approval) {
           throw new Error("A scheduled task with an AIsa data budget requires the user's approval.");
         }

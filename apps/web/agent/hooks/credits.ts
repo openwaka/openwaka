@@ -9,11 +9,13 @@ import { memberScope, record, requireMember } from "../lib/tool-support";
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
+  aisaCreditHoldId,
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
   LOW_BALANCE_LEASE_THRESHOLD_MICROS,
   recordAisaCallCharge,
   recordTurnCharge,
+  releaseAisaCredits,
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
@@ -72,9 +74,17 @@ export default defineHook({
       await cancelForCredits(ctx);
     },
     async "model.requested"({ data }, ctx) {
-      if (!billingEnabled() || !("turnId" in data.owner)) return;
       const scope = memberScope(ctx.session.auth);
       if (!scope) return;
+      // Membership can end mid-turn (removal or account deletion); stop before the next paid model call.
+      try {
+        await requireMember(ctx.session.auth);
+      } catch (error) {
+        logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "membership_revoked" }, "ERROR");
+        ctx.cancel(error instanceof Error ? error.message : "A current workspace member is required.");
+        return;
+      }
+      if (!billingEnabled() || !("turnId" in data.owner)) return;
       const lease = await acquireOrRenewLowBalanceLease({
         orgId: scope.orgId,
         sessionId: ctx.session.id,
@@ -108,19 +118,26 @@ export default defineHook({
       }
     },
     async "call.settled"({ data }, ctx) {
-      if (!billingEnabled() || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
+      if (!billingEnabled()) return;
       const observed = call(ctx.view, data.callId);
-      if (observed?.name !== "aisa_run" || !observed.turnId) return;
-      const output = record(observed.output);
-      const billedMicros = output && "billedMicros" in output ? output.billedMicros : output?.spentMicros;
-      const { exhausted } = await recordAisaCallCharge({
-        auth: ctx.session.auth,
-        sessionId: ctx.session.id,
-        turnId: observed.turnId,
-        callId: data.callId,
-        billedMicros,
-      });
-      if (exhausted && data.outcome === "completed") await cancelForCredits(ctx);
+      if (observed?.name !== "aisa_run") return;
+      const scope = memberScope(ctx.session.auth);
+      try {
+        if (!observed.turnId || (data.outcome !== "completed" && data.outcome !== "interrupted" && data.outcome !== "abandoned")) return;
+        const output = record(observed.output);
+        const billedMicros = output && "billedMicros" in output ? output.billedMicros : output?.spentMicros;
+        const { exhausted } = await recordAisaCallCharge({
+          auth: ctx.session.auth,
+          sessionId: ctx.session.id,
+          turnId: observed.turnId,
+          callId: data.callId,
+          billedMicros,
+        });
+        if (exhausted && data.outcome === "completed") await cancelForCredits(ctx);
+      } finally {
+        // The charge is recorded (or the call never billed): free the credits aisa_run held for this batch.
+        if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: aisaCreditHoldId(ctx.session.id, data.callId) });
+      }
     },
     async "turn.paused"(event, ctx) {
       const scope = memberScope(ctx.session.auth);

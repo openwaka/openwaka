@@ -41,6 +41,7 @@ import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
 import { uninstallSlack } from "./slack-oauth";
+import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
 const DELETION_CODE_TTL_MS = 10 * 60 * 1000;
 const DELETION_CODE_MAX_ATTEMPTS = 3;
@@ -832,6 +833,12 @@ export async function deleteOrganizationForAdmin(input: {
   code?: string;
   password?: string;
 }): Promise<DeletionResult<{ deletedOrgId: string; deletedOrgName: string }>> {
+  // Check the caller is an admin of this team before taking any lock (re-checked under the lock below).
+  const caller = await db.query.member
+    .findFirst({ where: { organizationId: input.orgId, userId: input.session.userId }, columns: { role: true } })
+    .then((row) => row ?? null);
+  if (!caller) return { ok: false, status: 404, error: "not_found" };
+  if (!isOrgAdminRole(caller.role)) return { ok: false, status: 403, error: "forbidden_role" };
   const locked = await withDeletionLocks([`waka:delete-org:${input.orgId}`, teamBillingLockKey(input.orgId)], async (): Promise<DeletionResult<{ deletedOrgId: string; deletedOrgName: string }>> => {
     const membership = await db.query.member
       .findFirst({
@@ -1068,6 +1075,13 @@ export async function deleteAccountForUser(input: {
         })),
         waUserIds,
       });
+
+      // Also block the Slack accounts behind this email in the teams the account leaves (best effort, after commit).
+      for (const snap of keptSnapshots) {
+        await setSlackAccountBlock(snap.organizationId, user.email.toLowerCase(), true).catch(() => {
+          console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: snap.organizationId }));
+        });
+      }
 
       // Best-effort drain of personal OOMOL revocations enqueued by connection DELETE trigger.
       await drainConnectorRevocationsForSubjects(keptSnapshots.map((s) => s.memberId)).catch(() => {});

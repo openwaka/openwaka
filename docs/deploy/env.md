@@ -164,9 +164,9 @@ See [Observability](../observability.md).
 | `GOOGLE_SITE_VERIFICATION` | Optional | Google Search Console HTML-tag verification token, rendered as `<meta name="google-site-verification">`. |
 | `WAKA_SPEED_INSIGHTS` | Optional | Exactly `1` mounts Vercel Speed Insights on every page. Static pages read it at build time: redeploy after changing it. Billing follows your Vercel plan. |
 
-### Langfuse agent traces
+### Agent traces
 
-Set `LANGFUSE_BASE_URL` to the Langfuse instance for the project, with its `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Together they enable [agent traces](../observability.md#agent-traces-langfuse) with web-search queries and sources. Chat content and other tool payloads are omitted by default. Set `WAKA_TRACE_CONTENT=full` to include them. Any other value uses the default. Use separate development and production projects. The production privacy policy must cover conversation processing before enabling it.
+Set `WAKA_AGENT_TRACES_ENDPOINT` to the full URL of an OTLP/HTTP traces endpoint to enable [agent traces](../observability.md#agent-traces). Put credentials in `WAKA_AGENT_TRACES_HEADERS`, in the OpenTelemetry header format: comma-separated `key=value` pairs with percent-encoded values, for example `Authorization=Bearer%20<token>`. Only these headers are sent; the `OTEL_EXPORTER_OTLP_*` variables for request traces, logs and metrics do not apply. Any OTLP backend works. For PostHog AI observability, use PostHog's AI OTLP traces endpoint for your region and the project token as the bearer token. Web-search queries and sources are exported; chat content and other tool payloads are omitted by default. Set `WAKA_TRACE_CONTENT=full` to include them. Any other value uses the default. Use separate development and production projects. The production privacy policy must cover conversation processing before enabling it.
 
 ## Vercel-provided
 

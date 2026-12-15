@@ -341,9 +341,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
   const web = await t.stack.startWeb("web-chat", {
     ...stackEnv,
     WAKA_TRACE_CONTENT: "full",
-    LANGFUSE_BASE_URL: t.otel.origin,
-    LANGFUSE_PUBLIC_KEY: "test-public",
-    LANGFUSE_SECRET_KEY: "test-secret",
+    WAKA_AGENT_TRACES_ENDPOINT: t.otel.origin + "/agent/v1/traces",
+    WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20test-token",
     WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
     WAKA_MODEL: modelId,
     WAKA_BILLING: "1",
@@ -698,7 +697,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.equal(modelRequests.length, requestsBeforeCancellation);
 
     t.assert.deepEqual(page.errors, []);
-    const spans = t.otel.spans.filter((span) => span.path === "/api/public/otel/v1/traces");
+    const spans = t.otel.spans.filter((span) => span.path === "/agent/v1/traces");
     t.assert.ok(!JSON.stringify(spans).includes("e2e-secret-"));
     t.assert.ok(JSON.stringify(spans).includes("/join/[redacted]"));
     t.assert.ok(JSON.stringify(spans).includes("https://assets.invalid/report(final).pdf"));
@@ -708,13 +707,18 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       const root = spans.find((span) => span.name.startsWith("invoke_agent") && span.traceId === delivery.traceId);
       t.assert.ok(root?.attributes["session.id"]);
       t.assert.equal(delivery.attributes["session.id"], root.attributes["session.id"]);
+      // PostHog drops spans without a gen_ai.* attribute: delivery spans keep the standard conversation ID.
+      t.assert.equal(delivery.attributes["gen_ai.conversation.id"], root.attributes["gen_ai.conversation.id"]);
     }
     const model = spans.find((span) => span.name.startsWith("chat ") && span.attributes["user.id"] === admin.userId);
-    t.assert.ok(model, "the local Langfuse collector received the member's model span");
-    t.assert.equal(model.attributes["langfuse.trace.metadata.org_id"], team.id);
-    t.assert.equal(model.attributes["langfuse.trace.metadata.channel"], "web");
-    t.assert.ok(model.attributes["langfuse.observation.input"]);
-    t.assert.ok(model.attributes["langfuse.observation.output"]);
+    t.assert.ok(model, "the local OTLP collector received the member's model span");
+    t.assert.ok(t.otel.requests.filter((request) => request.path === "/agent/v1/traces").every((request) => request.authorization === "Bearer test-token"));
+    t.assert.equal(model.attributes["gen_ai.operation.name"], "chat");
+    t.assert.equal(model.attributes["waka.org_id"], team.id);
+    t.assert.equal(model.attributes["waka.channel"], "web");
+    t.assert.ok(model.attributes["gen_ai.input.messages"]);
+    t.assert.ok(model.attributes["gen_ai.output.messages"]);
+    t.assert.ok(spans.every((span) => !Object.keys(span.attributes).some((key) => key.startsWith("langfuse."))));
     t.assert.ok(spans.some((span) => span.name.startsWith("agent.approval")));
     t.assert.ok(spans.every((span) => span.scope !== "eve.registration"));
     t.assert.ok(spans.some((span) => span.name.startsWith("invoke_agent") && span.traceId === model.traceId));
@@ -722,11 +726,10 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     const turns = roots.filter((root) => root.attributes["session.id"] === model.attributes["session.id"]);
     t.assert.ok(turns.length > 1);
     for (const turn of turns) {
-      t.assert.equal(turn.attributes["langfuse.trace.metadata.channel"], "web");
-      t.assert.ok(turn.attributes["langfuse.trace.tags"].includes("web"));
+      t.assert.equal(turn.attributes["waka.channel"], "web");
       t.assert.equal(turn.attributes["user.id"], admin.userId);
     }
-    t.assert.equal(new Set(turns.map((root) => root.attributes["langfuse.trace.metadata.turn_id"])).size, turns.length);
+    t.assert.equal(new Set(turns.map((root) => root.attributes["waka.turn_id"])).size, turns.length);
     t.assert.equal(new Set(turns.map((root) => root.traceId)).size, turns.length);
     t.assert.ok(spans.some((span) => span.name.startsWith("execute_tool ") && roots.some((root) => root.traceId === span.traceId)));
     t.assert.ok(new Set(spans.filter((span) => span.name.startsWith("invoke_agent")).map((span) => span.traceId)).size > 1);
@@ -831,9 +834,8 @@ test("personal scheduled tasks share web chat context without leaking across con
     web = await t.stack.startWeb("web-shared-schedule", {
       ...stackEnv,
       WAKA_TRACE_CONTENT: "full",
-      LANGFUSE_BASE_URL: t.otel.origin,
-      LANGFUSE_PUBLIC_KEY: "test-public",
-      LANGFUSE_SECRET_KEY: "test-secret",
+      WAKA_AGENT_TRACES_ENDPOINT: t.otel.origin + "/agent/v1/traces",
+      WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20test-token",
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
@@ -982,14 +984,14 @@ test("personal scheduled tasks share web chat context without leaking across con
     await otherPage.getByRole("button", { name: "Send" }).waitFor();
     t.assert.deepEqual(otherPage.errors, []);
 
-    // Cross-validate Langfuse OTLP traces: shared sessions keep one session.id while each turn's root span gets its real trigger & tags.
+    // Cross-validate OTLP agent traces: shared sessions keep one session.id while each turn's root span gets its real trigger.
     const findTurnRoot = async (outputSnippet) => waitFor(() => {
-      const spans = t.otel.spans.slice(spansBefore).filter((span) => span.path === "/api/public/otel/v1/traces");
+      const spans = t.otel.spans.slice(spansBefore).filter((span) => span.path === "/agent/v1/traces");
       const chat = spans.find((span) =>
-        span.name.startsWith("chat ") && String(span.attributes["langfuse.observation.output"] ?? "").includes(outputSnippet));
+        span.name.startsWith("chat ") && String(span.attributes["gen_ai.output.messages"] ?? "").includes(outputSnippet));
       if (!chat) return null;
       return spans.find((span) => span.name.startsWith("invoke_agent") && span.traceId === chat.traceId) ?? null;
-    }, { timeout: 30_000, message: `Langfuse root span for "${outputSnippet}"` });
+    }, { timeout: 30_000, message: `agent trace root span for "${outputSnippet}"` });
 
     const ownerRememberRoot = await findTurnRoot(`Saved ${secretCode}.`);
     const ownerPersonalRoot = await findTurnRoot(personalReply);
@@ -1003,22 +1005,16 @@ test("personal scheduled tasks share web chat context without leaking across con
     t.assert.equal(ownerFollowUpRoot.attributes["session.id"], ownerRememberRoot.attributes["session.id"]);
     t.assert.notEqual(teamIsolatedRoot.attributes["session.id"], ownerRememberRoot.attributes["session.id"]);
 
-    t.assert.equal(ownerRememberRoot.attributes["langfuse.trace.metadata.trigger"], "message");
-    t.assert.deepEqual(ownerRememberRoot.attributes["langfuse.trace.tags"], ["web"]);
-    t.assert.equal(ownerPersonalRoot.attributes["langfuse.trace.metadata.trigger"], "scheduled");
-    t.assert.deepEqual(ownerPersonalRoot.attributes["langfuse.trace.tags"], ["web", "scheduled"]);
-    t.assert.equal(ownerFollowUpRoot.attributes["langfuse.trace.metadata.trigger"], "message");
-    t.assert.deepEqual(ownerFollowUpRoot.attributes["langfuse.trace.tags"], ["web"]);
-    t.assert.equal(teamIsolatedRoot.attributes["langfuse.trace.metadata.trigger"], "scheduled");
-    t.assert.deepEqual(teamIsolatedRoot.attributes["langfuse.trace.tags"], ["web", "scheduled"]);
+    t.assert.equal(ownerRememberRoot.attributes["waka.trigger"], "message");
+    t.assert.equal(ownerPersonalRoot.attributes["waka.trigger"], "scheduled");
+    t.assert.equal(ownerFollowUpRoot.attributes["waka.trigger"], "message");
+    t.assert.equal(teamIsolatedRoot.attributes["waka.trigger"], "scheduled");
 
     t.assert.ok(teammateScheduledRoot.attributes["session.id"]);
     t.assert.notEqual(teammateScheduledRoot.attributes["session.id"], ownerRememberRoot.attributes["session.id"]);
     t.assert.equal(teammateManualRoot.attributes["session.id"], teammateScheduledRoot.attributes["session.id"]);
-    t.assert.equal(teammateScheduledRoot.attributes["langfuse.trace.metadata.trigger"], "scheduled");
-    t.assert.deepEqual(teammateScheduledRoot.attributes["langfuse.trace.tags"], ["web", "scheduled"]);
-    t.assert.equal(teammateManualRoot.attributes["langfuse.trace.metadata.trigger"], "message");
-    t.assert.deepEqual(teammateManualRoot.attributes["langfuse.trace.tags"], ["web"]);
+    t.assert.equal(teammateScheduledRoot.attributes["waka.trigger"], "scheduled");
+    t.assert.equal(teammateManualRoot.attributes["waka.trigger"], "message");
   } finally {
     personalStarted.resolve();
     personalHeld.resolve();

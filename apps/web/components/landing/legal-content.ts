@@ -116,7 +116,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
         id: "subprocessors",
         heading: "6. Service Providers & Sub-processors",
         paragraphs: [
-          "We share data only with vetted infrastructure and service providers strictly necessary to run the hosted service, under contractual confidentiality and data protection obligations (optional analytics or trace tools such as PostHog or Langfuse are only active if explicitly configured on a deployment and are not enabled on openwaka.com):",
+          "We share data only with vetted infrastructure and service providers strictly necessary to run the hosted service, under contractual confidentiality and data protection obligations. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
         ],
         table: {
           headers: ["Provider", "Role"],
@@ -129,6 +129,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
             ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
             ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
+            ["PostHog", "Agent operation traces (OpenTelemetry) used to monitor reliability, cost and quality of the hosted service."],
           ],
         },
         bullets: [
@@ -271,7 +272,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. 基础设施与子处理方",
-        paragraphs: ["我们仅在运行托管服务所必需的范围内，与受保密和数据保护条款约束的服务商协作（PostHog、Langfuse 等可选分析/追踪服务仅在显式配置时启用，openwaka.com 当前未开启）："],
+        paragraphs: ["我们仅在运行托管服务所必需的范围内，与受保密和数据保护条款约束的服务商协作。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
         table: {
           headers: ["服务商", "职责"],
           rows: [
@@ -283,6 +284,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
             ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
             ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
+            ["PostHog", "接收 Agent 运行追踪（OpenTelemetry），用于监控托管服务的稳定性、成本与质量。"],
           ],
         },
         bullets: ["组织如需为团队使用托管服务签署数据处理协议（DPA），可发信至 privacy@aisa.one 申请。"],
@@ -421,7 +423,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. Provedores e subprocessadores",
-        paragraphs: ["Compartilhamos dados apenas com provedores essenciais para operar o serviço hospedado, sob obrigações contratuais de confidencialidade e proteção de dados (ferramentas opcionais de analytics ou rastreamento, como PostHog ou Langfuse, só atuam se configuradas explicitamente e não estão ativas em openwaka.com):"],
+        paragraphs: ["Compartilhamos dados apenas com provedores essenciais para operar o serviço hospedado, sob obrigações contratuais de confidencialidade e proteção de dados. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
         table: {
           headers: ["Provedor", "Função"],
           rows: [
@@ -433,6 +435,7 @@ const PRIVACY: Record<Locale, InfoDocument> = {
             ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
             ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],
+            ["PostHog", "Rastros de execução do agente (OpenTelemetry) para monitorar estabilidade, custo e qualidade do serviço hospedado."],
           ],
         },
         bullets: [

@@ -1,4 +1,4 @@
-import { createSlackSenderResolver, scheduledSlackMember } from "../../agent/lib/slack-member";
+import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock } from "../../agent/lib/slack-member";
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
 import { db, requireRow, tables, whereSql } from "@waka/db";
 
@@ -205,6 +205,37 @@ describe("organization members through Better Auth", () => {
       const restored = await resolve("USENDER", team);
       assert.ok(restored && "member" in restored && restored.member.userId === person.userId);
     }
+  });
+
+  it("keeps a removed member out after they change their Slack email", async t => {
+    const auth = await getAuth();
+    const admin = await signUp("admin");
+    const person = await signUp("renamed");
+    const organizationId = await createOrg(admin.headers);
+    const profiles: Record<string, string> = { USENDER: person.email };
+    const { team } = await slackRoomFixture(t, organizationId, profiles);
+    const resolve = createSlackSenderResolver();
+    const invitation = await auth.api.createInvitation({ body: { organizationId, email: person.email, role: "member" }, headers: admin.headers });
+    await auth.api.acceptInvitation({ body: { invitationId: invitation.id }, headers: person.headers });
+    const matched = await resolve("USENDER", team);
+    assert.ok(matched && "member" in matched && matched.member.userId === person.userId);
+
+    await auth.api.removeMember({ body: { memberIdOrEmail: matched.member.memberId, organizationId }, headers: admin.headers });
+    // The Slack profile email no longer matches the removed account, so only the Slack user ID can keep them out.
+    profiles.USENDER = "someone-else@example.test";
+    const members = await db.query.member.findMany({ where: { organizationId }, columns: { id: true } });
+    assert.equal(await resolve("USENDER", team, true, "fresh"), null);
+    assert.deepEqual(await db.query.member.findMany({ where: { organizationId }, columns: { id: true } }), members);
+
+    // Rejoining explicitly lifts the Slack account block too.
+    profiles.USENDER = person.email;
+    const again = await auth.api.createInvitation({ body: { organizationId, email: person.email, role: "member" }, headers: admin.headers });
+    await auth.api.acceptInvitation({ body: { invitationId: again.id }, headers: person.headers });
+    // A stale removal that finishes its Slack lookup after the rejoin committed does not block them again.
+    await setSlackAccountBlock(organizationId, person.email, true);
+    profiles.USENDER = "someone-else@example.test";
+    const back = await resolve("USENDER", team, true, "fresh");
+    assert.ok(back && "member" in back);
   });
 
   it("requires a verified email to accept an invitation with Resend configured", async (t) => {

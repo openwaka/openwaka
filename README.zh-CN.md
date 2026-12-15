@@ -64,6 +64,8 @@
 
 页首的 **Deploy with Vercel** 按钮会创建项目，并配好 Neon Postgres 和 Amazon S3。构建完成后打开网址，创建第一个账号，再接入聊天应用。[在 Vercel 上自部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md)
 
+> **Vercel 一键部署提示**：Neon 现会自动注入 `AWS_REGION`，而 Vercel 一键克隆当前未带 `WAKA` 前缀去关联 Amazon S3，首次构建可能报缺少 `WAKA_S3_*`。遇到时打开 **Vercel 控制台 → Storage → `aws-s3-*` → Connect Project**，将 Connection Name 填为 **`WAKA`** 后点击 **Redeploy** 即可完成（[说明](docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection)）。
+
 ## 要求与限制
 
 OpenWaka 为 Vercel 构建，也只在 Vercel 上测试过。部署会用到以下 Vercel 服务：

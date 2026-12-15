@@ -6,7 +6,7 @@ import { getLandingMessages } from "@/components/landing/messages";
 import { MUTED } from "@/components/landing/palette";
 import { PRODUCT_SECTIONS } from "@/components/landing/product-copy";
 import { localePath, type PublicPath } from "@/i18n/metadata";
-import { DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
+import { DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { OPENWAKA_SOCIAL_PROFILES } from "@/lib/site";
 import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -61,6 +61,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
         { href: localePath(PRODUCT_OVERVIEW, locale), label: product.shared.menu.overview.menu },
         ...PRODUCT_SECTIONS.map((id) => ({ href: `${localePath(PRODUCT_OVERVIEW, locale)}#${id}`, label: product.shared.menu.sections[id].menu })),
         { href: localePath(SECURITY_PATH, locale), label: product.shared.menu.trust.menu },
+        { href: localePath(PRICING_PATH, locale), label: home.nav.pricing },
       ],
     },
     {

@@ -44,8 +44,10 @@ import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
 import {
+  appClientConfigFields,
   canConfigureOAuth,
   connectModes,
+  normalizeOAuthFields,
   oauthClientReady,
   readClientConfigFields,
   resolveChatConnectMode,
@@ -106,7 +108,7 @@ type CatalogServiceCard = {
   apiKeyDescription: string | null;
   apiKeyFields: CatalogField[];
   customFields: CatalogField[];
-  /** OAuth configuration returned by the client. Keep clientConfigFields intact to determine whether OAuth can start. */
+  /** Return only parsed field metadata so secret defaults cannot leak through the raw config. */
   oauthClientConfig: ServiceDetail["oauthClientConfig"];
   clientConfigFields: CatalogClientConfigField[];
   categories: CatalogCategory[];
@@ -164,6 +166,7 @@ export type OAuthApplicationSettings = {
   configurable: boolean;
   callbackUrl: string;
   registrationUrl: string | null;
+  clientConfigFields: CatalogClientConfigField[];
   scopeOptions: OAuthScopeOption[];
 };
 
@@ -398,11 +401,13 @@ function rememberDetail(service: string, detail: ServiceDetail, now: number) {
 
 function oauthApplicationSettings(detail: ServiceDetail, configured: boolean, unavailable: boolean): OAuthApplicationSettings {
   const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  const fields = appClientConfigFields(detail);
   return {
     configured,
     unavailable: unavailable || !callback.ok,
     systemAvailable: oauthClientReady(detail.oauthClientConfig),
-    configurable: canConfigureOAuth(detail),
+    configurable: fields !== null,
+    clientConfigFields: fields ?? [],
     callbackUrl: callback.ok ? callback.uri : "",
     registrationUrl: ({ attio: "https://build.attio.com/", reddit: "https://www.reddit.com/prefs/apps" } as Record<string, string>)[detail.service] ?? null,
     scopeOptions: readOAuthScopeOptions(detail.oauthClientConfig),
@@ -426,7 +431,10 @@ export async function saveOAuthApplication(actor: OrgActor, service: string, raw
   if (!callback.ok) return { ok: false, status: 503, error: callback.error };
   try {
     const detail = await cachedDetail(catalog, service);
-    if (!canConfigureOAuth(detail)) return { ok: false, status: 409, error: "oauth_fields_unsupported" };
+    const fields = appClientConfigFields(detail);
+    if (!fields) return { ok: false, status: 409, error: "oauth_fields_unsupported" };
+    const normalized = normalizeOAuthFields(fields, body);
+    if (!normalized.ok) return { ok: false, status: 400, error: normalized.error };
     if (!validOAuthScopeSelection(readOAuthScopeOptions(detail.oauthClientConfig), scopes)) return { ok: false, status: 400, error: "oauth_scopes_invalid" };
     const slug = organizationOAuthConfigSlug(actor.organizationId, service);
     const existing = (await project.listProviderConfigs()).find((config) => config.slug === slug);
@@ -437,7 +445,10 @@ export async function saveOAuthApplication(actor: OrgActor, service: string, raw
     }
     // OOMOL enforces unique project slugs. Concurrent saves cannot replace an existing application.
     try {
-      await project.createCustomOAuthConfig({ service, slug, client: { clientId, clientSecret, redirectUri: callback.uri, ...(scopes.length ? { scopes: [...new Set(scopes as string[])] } : {}) } });
+      await project.createCustomOAuthConfig({
+        service, slug,
+        client: { clientId, clientSecret, redirectUri: callback.uri, ...(scopes.length ? { scopes: [...new Set(scopes)] } : {}), ...normalized.values },
+      });
     } catch (error) {
       if (error instanceof OomolConnectorError && error.status === 409) return { ok: false, status: 409, error: "oauth_application_exists" };
       throw error;
@@ -527,7 +538,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     // Refresh visibility immediately if the catalog's service IDs or auth types change.
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
     const [connectableIds, rows, usage] = await Promise.all([
-      cachedCatalogValue("oomol-catalog-connectable-v1", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor) }),
       countServiceTurns(actor),
     ]);
@@ -586,6 +597,7 @@ async function toCard(
   const modes: CatalogConnectMode[] = detail ? connectModes(detail) : ["unavailable"];
   if (custom && modes.includes("setup_required")) modes[modes.indexOf("setup_required")] = "oauth";
   if (unavailable && modes.includes("oauth")) modes[modes.indexOf("oauth")] = "setup_required";
+  const clientConfigFields = readClientConfigFields(detail?.oauthClientConfig);
   return {
     service: summary.service,
     displayName: summary.displayName,
@@ -597,8 +609,8 @@ async function toCard(
     apiKeyDescription: detail?.apiKeyConfig?.description ?? null,
     apiKeyFields: (detail?.apiKeyConfig?.fields ?? []).map(catalogField),
     customFields: (detail?.customCredentialConfig?.fields ?? []).map(catalogField),
-    oauthClientConfig: detail?.oauthClientConfig ?? null,
-    clientConfigFields: readClientConfigFields(detail?.oauthClientConfig),
+    oauthClientConfig: detail?.oauthClientConfig ? { ...detail.oauthClientConfig, clientConfigFields } : null,
+    clientConfigFields,
     categories: summary.categories,
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
     accounts: { ...accounts },

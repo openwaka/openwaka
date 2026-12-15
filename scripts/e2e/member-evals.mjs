@@ -29,7 +29,7 @@ export async function startMemberEvals() {
     Object.assign(process.env, connector.env, {
       DATABASE_URL: url, DATABASE_URL_UNPOOLED: url, WAKA_EVAL_TOKEN: randomUUID(),
       WAKA_LOCAL_BLOB_DIR: blobs, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_BILLING: "0",
-      AISA_API_KEY: "", LANGFUSE_PUBLIC_KEY: "", LANGFUSE_SECRET_KEY: "",
+      AISA_API_KEY: "", WAKA_AGENT_TRACES_ENDPOINT: "",
     });
   } catch (error) {
     await close();

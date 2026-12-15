@@ -12,15 +12,15 @@ license: Complete terms in LICENSE.txt
 ## Workflow for new decks (fast & studio-grade)
 
 1. **Explore all source data in one script.** Run **one** Python script to inspect every input sheet/file and compute all metrics, rankings, breakdowns, and chart series at once (do not poke data across 4–5 small turns).
-2. **Build the deck using `scripts/deck_kit.js`.** Import `createDeck` from `scripts/deck_kit.js` (gives you the 5 curated palettes, `LAYOUT_WIDE` masters, slide chrome, QuickLook-safe cards/KPIs, atmospheric SVG cover/divider/closing slides, chart defaults, and `await deck.save("outputs/deck.pptx")` which writes + applies `THEME`). Focus your script on the slide story and data — do not rewrite palette tables, shadow/card helpers, or dark cover SVGs from scratch.
+2. **Build the deck using `scripts/deck_kit.js`.** Import `createDeck` from `scripts/deck_kit.js` (gives you the 5 curated palettes, structured `LAYOUT_WIDE` slide layouts with named `title`/`subtitle`/`footer` placeholders and layout-level `slideNumber`, `pres.SchemeColor` theme-aware colors, QuickLook-safe opaque cards/KPIs, atmospheric dark SVG cover/divider/closing backgrounds, chart defaults, and `await deck.save("outputs/deck.pptx")` which writes + applies `THEME`). Focus your script on the slide story and data — do not rewrite palette tables, shadow/card helpers, or dark cover SVGs from scratch.
 3. **Finalize & render in one command:**
    ```bash
    python scripts/finalize.py outputs/deck.pptx --out-dir drafts/qa
    ```
    `finalize.py` runs the complete required pipeline in strict order and stops immediately on any failure, naming the failing step:
-   `apply_theme` (when `--theme` is passed) → `embed_chart_fallbacks.py` (300 DPI chart rasterization) → `validate.py` → `soffice.py` PDF → `pdftoppm` 150 DPI per-slide JPEGs → `thumbnail.py` whole-deck color overview → `slide_text.py` content extraction, and prints every generated image path.
+   `apply_theme` (when `--theme` is passed) → `embed_chart_fallbacks.py` (300 DPI chart rasterization for new decks; skipped when `--original` is passed so existing editable charts stay untouched) → `validate.py` → `soffice.py` PDF → `pdftoppm` 150 DPI per-slide JPEGs → `thumbnail.py` whole-deck color overview → `slide_text.py` content extraction, and prints every generated image path.
 4. **Visual QA in one parallel turn.** Call `read_file` on **all** printed 150 DPI `slide-*.jpg` files and `qa-overview*.jpg` **in parallel in a single step** (never read 2–3 slides per turn sequentially).
-5. **Fix once and re-check only changed slides.** If Visual or Content QA finds issues, fix all of them in `build.js`, re-run `node build.js && python scripts/finalize.py outputs/deck.pptx --out-dir drafts/qa`, then `read_file` **only the modified slides plus `qa-overview*.jpg`** in parallel before calling `send_file`.
+5. **Fix cleanly and re-check changed slides.** If Visual or Content QA finds issues, fix all of them together in `build.js`, re-run `node build.js && python scripts/finalize.py outputs/deck.pptx --out-dir drafts/qa`, then `read_file` **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat if any defects remain, and deliver with `send_file` once clean.
 
 | Task | Approach |
 |---|---|
@@ -34,8 +34,8 @@ Paths are relative to this skill's directory. Everything else is plain Python, `
 
 | Script | What it does |
 |---|---|
-| `scripts/deck_kit.js` | Node helper module for new `pptxgenjs` decks: 5 curated palettes (`PALETTES`), `createDeck(palette, meta)` with `addCoverSlide`, `addDividerSlide`, `addContentSlide`, `addClosingSlide`, QuickLook-safe `addCard` / `addKpiCard` / `addBadge`, `chartOptions()`, `svgToDataUri()`, and `save()` (`writeFile` + `applyTheme`). |
-| `scripts/finalize.py deck.pptx [--theme theme.json] [--out-dir DIR] [--original src.pptx] [--keep-native-charts]` | **Preferred one-shot finalize & QA command.** Runs `apply_theme.js` (if `--theme`) → `embed_chart_fallbacks.py` (300 DPI `<p:pic>` chart rasterization) → `validate.py` → `soffice.py` PDF → `pdftoppm -r 150` slide JPEGs → `thumbnail.py` overview → `slide_text.py`, stopping on the first error and printing all image paths. |
+| `scripts/deck_kit.js` | Node helper module for structured `pptxgenjs` decks: 5 curated palettes (`PALETTES`), `createDeck(palette, meta)` with `defineSlideMaster()` layouts (named `title`/`subtitle`/`footer` placeholders + layout-level `slideNumber`), `pres.SchemeColor` (`deck.scheme` / `deck.toSchemeColor`), `addCoverSlide`, `addDividerSlide`, `addContentSlide`, `addClosingSlide`, QuickLook-safe `addCard` / `addKpiCard` / `addBadge`, `chartOptions()`, `svgToDataUri()`, and `save()` (`writeFile` + `applyTheme`). |
+| `scripts/finalize.py deck.pptx [--theme theme.json] [--out-dir DIR] [--original src.pptx] [--keep-native-charts]` | **Preferred one-shot finalize & QA command.** Runs `apply_theme.js` (if `--theme`) → `embed_chart_fallbacks.py` (300 DPI `<p:pic>` chart rasterization on new decks; skipped with `--original` so template/existing editable charts are preserved) → `validate.py` → `soffice.py` PDF → `pdftoppm -r 150` slide JPEGs → `thumbnail.py` overview → `slide_text.py`, stopping on the first error and printing all image paths. |
 | `scripts/apply_theme.js` | Writes `THEME` colors, name, and East Asian font slots (`Noto Sans CJK SC` + chart `+mj-ea`/`+mn-ea`) into `theme1.xml` and `chart*.xml`. Called automatically by `deck.save()` or `finalize.py --theme`. |
 | `scripts/embed_chart_fallbacks.py deck.pptx` | Validates chart XML + palette compliance and rasterizes `<c:chart>` to verified non-blank 300 DPI `<p:pic>` images with chart data in alt text for Slack Web/iOS, QuickLook, WPS, and PowerPoint compatibility. Pass `--keep-native-charts` (and `validate.py --allow-native-charts`) **only** when the user explicitly requests PowerPoint-editable native charts. |
 | `scripts/office/validate.py deck.pptx [--original src.pptx]` | Schema, relationship, content-type, chart, Slack/QuickLook rasterization compliance, palette compliance, and slide checks. Pass `--original` for template-derived decks. |
@@ -63,10 +63,20 @@ Paths are relative to this skill's directory. Everything else is plain Python, `
 - **Never reorder children of `<p:presentation>`.**
 - **Icons:** render `react-icons` to SVG (`ReactDOMServer.renderToStaticMarkup`), rasterize with `sharp` at ≥256px, and insert via `addImage({ data: "image/png;base64," + buf.toString("base64") })`.
 - **Tables that auto-page:** pass explicit `x`, `y`, `w`, and `autoPageSlideStartY`, and populate continuation titles via `slide.newAutoPagedSlides`.
+- **Custom diagrams & infographics:** compose 2×–3× SVG (`font-family="Noto Sans CJK SC, Arial, sans-serif"`), rasterize with `await deck.svgToDataUri(svg)`, and insert via `addImage({ data, ..., altText })` — never crude `OVAL` + `LINE` primitives.
+- **Native charts opt-in only:** pass `--keep-native-charts` (and `validate.py --allow-native-charts`) only when the user explicitly requests PowerPoint-editable native charts, and note in your reply that Slack inline preview may show blank chart regions in native mode.
+
+### Structured decks (built in via `deck_kit.js`)
+
+Build every new deck as a structured deck (theme + layouts + named placeholders + scheme colors + sections) so it can be restyled in one place and edited cleanly in PowerPoint:
+
+- **`deck_kit.js` handles this automatically:** `createDeck(palette, { title, footer })` sets `pres.theme`, defines layouts (`STUDIO_COVER`, `STUDIO_CONTENT`, `STUDIO_DIVIDER`, `STUDIO_CLOSING`) with named `title`/`subtitle`/`footer` placeholders and layout-level `slideNumber` (and layout-level footer when `meta.footer` is set), uses `pres.SchemeColor` (`deck.scheme` / `deck.toSchemeColor()`) for theme-aware shapes and text, registers `pres.addSection` via `sectionTitle`, and runs `applyTheme()` in `deck.save()` (writing `theme1.xml` colors + `Noto Sans CJK SC` East Asian slots + chart `"+mn-ea"`/`"+mj-ea"`).
+- **When adding custom elements on top of a layout:** use `deck.scheme` (`pres.SchemeColor`) for theme colors, give every shape an `objectName`, keep hex-only options (`valGridLine.color`, `catGridLine.color`, `shadow.color`, multi-color `chartColors`/`invertedColors`) as 6-digit hex from `deck.colors`, and remember `defineSlideMaster()` creates a slide *layout* (call them layouts when talking to the user).
+- **Placeholder sizing caveats:** only `title`, `body`, and `chart` placeholders fill by name alone — `addImage({ placeholder })` also needs `w`/`h`, and `addTable({ placeholder })` needs `w` (plus `x`, `y`, `autoPageSlideStartY`, and `slide.newAutoPagedSlides` when auto-paging).
 
 ## Editing existing decks and templates
 
-Inspect template layouts first with `python scripts/thumbnail.py template.pptx template-thumbs` + `python scripts/slide_text.py template.pptx`, then unpack, do all structural edits (`add_slide.py`, `<p:sldIdLst>`, `clean.py`) **before** editing slide XML, rezip from inside `unpacked/`, and run `python scripts/finalize.py out.pptx --original template.pptx --out-dir drafts/qa`:
+Inspect template layouts first with `python scripts/thumbnail.py template.pptx template-thumbs` (copy `.potx` to `.pptx` first for `thumbnail.py`) + `python scripts/slide_text.py template.pptx`, then unpack, do all structural edits (`add_slide.py`, `<p:sldIdLst>`, `clean.py`) **before** editing slide XML, rezip from inside `unpacked/`, and run `python scripts/finalize.py out.pptx --original template.pptx --out-dir drafts/qa` (`--original` preserves existing editable charts and baselines XSD schema checks against the template):
 
 ```bash
 python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('unpacked')" deck.pptx
@@ -78,28 +88,29 @@ python scripts/clean.py unpacked/
 python scripts/finalize.py out.pptx --original deck.pptx --out-dir drafts/qa
 ```
 
-- Pass `-o out.pptx` when calling `add_slide.py` on a `.pptx` directly, or it overwrites in place. Duplicated slides share chart/embedded-object parts.
-- Legacy `.ppt` must be converted first via `python scripts/office/soffice.py --headless --convert-to pptx file.ppt`.
-- When filling templates: delete unused slot groups completely (and delete `<p:timing>` if deleting an animated shape); use one `<a:p>` per list item; add `xml:space="preserve"` on `<a:t>` with leading/trailing spaces; grep `slide_text.py` output for leftover placeholders (`xxx`, `lorem`, `TODO`, `[insert`).
+- Pass `-o out.pptx` when calling `add_slide.py` on a `.pptx` directly, or it overwrites in place. Duplicated slides share chart/SmartArt/embedded-object parts.
+- If using `python-pptx`: it cannot duplicate slides, `text_frame.text = "..."` collapses runs (assign `run.text` instead), and `add_picture` cannot read SVG/EMF template art.
+- Legacy `.ppt` must be converted first via `python scripts/office/soffice.py --headless --convert-to pptx file.ppt`. Keep `.potx` extension on `.potx` template outputs.
+- When filling templates: delete unused slot groups completely (and delete `<p:timing>` if deleting an animated shape, or PowerPoint offers to repair the deck); use one `<a:p>` per list item; inherit bullets from the layout (never literal `•`); add `xml:space="preserve"` on `<a:t>` with leading/trailing spaces; grep `slide_text.py` output for leftover placeholders (`\bx{3,}\b|lorem|ipsum|\bTODO|\[insert|this.*(page|slide).*layout`).
 
 ## Deck design & typography rules
 
 Read `references/design-system.md` for the 5 studio palettes, 4-layer card layout, entity color lock, SVG diagram recipes, and layout rhythm. Key rules:
 
-- **One message per slide**, pyramid flow (headline takeaway up front), varied layouts across consecutive slides, visual anchor (chart, SVG infographic, table, or KPI cards) on every slide — never flat-white text-only walls.
-- **Safe Latin fonts** (true-to-width in LibreOffice QA and Office): **Arial, Calibri, Cambria, Times New Roman, Courier New, Bookman Old Style, Century Schoolbook**. Never default to Aptos; avoid QA-unreliable fonts (Georgia, Trebuchet MS, Impact, Arial Black, Garamond, Consolas, Palatino, Calibri Light) where text fit matters.
+- **One message per slide**, pyramid flow (headline takeaway up front), tailored to audience/use (live talk ~1.5–2 min/slide vs offline pre-read), varied layouts across consecutive slides, visual anchor (chart, SVG infographic, table, or KPI cards) on every slide — never flat-white text-only walls or half-styled decks.
+- **Safe Latin fonts** (true-to-width in LibreOffice QA and Office): **Arial, Calibri, Cambria, Times New Roman, Courier New, Bookman Old Style, Century Schoolbook** (pair a safe serif header like Cambria with Calibri/Arial body for personality at zero QA risk). Never default to Aptos; avoid QA-unreliable fonts (Georgia, Trebuchet MS, Impact, Arial Black, Garamond, Consolas, Palatino Linotype, Calibri Light) where text fit matters (if the user explicitly requests one, leave ~10% container slack).
 - **Chinese / CJK decks:** keep `eaHeadFontFace`/`eaBodyFontFace: "Noto Sans CJK SC"` (`deck_kit.js` default) and `font-family="Noto Sans CJK SC, Arial, sans-serif"` in SVGs.
-- **Size floors:** Slide titles `26–44pt` bold (no trailing period, consistent position across content slides), card/section headers `15–20pt` bold, body `13.5–16pt` left-aligned, captions/footnotes `9.5–12pt` muted. Never shrink below floors to cram text — cut words, enlarge containers, or split slides.
-- **Spacing & contrast:** `0.5"` minimum edge margins, `0.25"–0.5"` consistent gaps, strong text contrast, **no decorative accent edge stripes on cards and no underline bars beneath titles**, no warm beige defaults (`F5F5DC`, `FAF0E6`).
+- **Size floors:** Cover/divider titles `36–44pt` bold, content action titles `26pt+` bold (no trailing period, consistent position/font/size across content slides), section headers `20–24pt` bold (card titles `15–20pt` bold), body text `14–16pt` left-aligned (never centered), captions/footnotes `10–12pt` muted. Never shrink below the floors (`14pt` body, `10pt` caption) in a new deck — cut words, enlarge containers, or split slides instead (when editing a template, match its sizes).
+- **Spacing, alignment & visual discipline:** `0.5"` minimum edge margins, consistent `0.3"–0.5"` gaps (`0.25"+` minimum), strong text/icon contrast, consistent chart label styles across the deck, **NEVER underline bars beneath titles and NEVER decorative color bars / edge accent stripes / single-side borders on cards or slides**, no warm cream/beige defaults (`F5F5DC`, `FAF0E6`, `FAEBD7`, `FFF8E1`).
 
 ## QA (Required — never skip)
 
-`python scripts/finalize.py output.pptx --out-dir drafts/qa` runs **Content QA** (`slide_text.py`), **Chart Rasterization** (`embed_chart_fallbacks.py` 300 DPI), **File QA** (`validate.py`), **150 DPI Per-Slide Rendering** (`soffice.py` + `pdftoppm -r 150`), and **Whole-Deck Color Overview** (`thumbnail.py`) in one step.
+`python scripts/finalize.py output.pptx --out-dir drafts/qa` runs **Content QA** (`slide_text.py`), **Chart Rasterization** (`embed_chart_fallbacks.py` 300 DPI for new decks), **File QA** (`validate.py`), **150 DPI Per-Slide Rendering** (`soffice.py` + `pdftoppm -r 150`), and **Whole-Deck Color Overview** (`thumbnail.py`) in one step.
 
 1. **Full-resolution slide-by-slide inspection (mandatory):** Call `read_file` on **every** printed 150 DPI `slide-*.jpg` **in parallel in a single step**. **NEVER lower `--dpi` below 150**, and **NEVER skip individual 150 DPI slide checks in favor of only the thumbnail grid**.
 2. **Whole-deck color consistency sweep (mandatory):** Call `read_file` on `qa-overview*.jpg` (in the same parallel batch) to confirm unified palette & entity colors across all slides and SVGs.
-3. **Check BOTH defects and visual craft:** text overflow/clipping/missing CJK glyphs, overlapping shapes/labels, footer collisions, cramped `<0.25"` gaps, awkward word/number wraps, low contrast, drifting titles/chart styles, flat/amateurish slides, or leftover placeholders.
-4. **After fixes:** rerun `node build.js && python scripts/finalize.py output.pptx --out-dir drafts/qa`, then re-read **only the modified slides plus `qa-overview*.jpg`** in parallel and stop once clean.
+3. **Check BOTH defects and visual craft:** text overflow/clipping/missing CJK glyphs, overlapping shapes/labels, footer collisions, cramped `<0.25"` gaps or `<0.5"` edge margins, awkward word/number wraps (`"26"` / `"M"`), misaligned columns, low contrast, drifting titles/chart styles, flat/empty/amateurish slides, or leftover placeholders.
+4. **After fixes:** rerun `node build.js && python scripts/finalize.py output.pptx --out-dir drafts/qa`, then re-read **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat until clean.
 
 ## Dependencies
 

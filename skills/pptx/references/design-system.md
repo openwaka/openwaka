@@ -2,7 +2,7 @@
 
 Use this reference whenever creating a new deck. The goal is **executive / design-studio polish** — layered depth, crisp typography, custom SVG+`sharp` infographics, publication-grade 300 DPI rasterized charts (`addChart()` + `embed_chart_fallbacks.py`), and flawless CJK rendering across PowerPoint, WPS, LibreOffice, macOS QuickLook, and Slack Web/iOS previews.
 
-**Reuse `scripts/deck_kit.js` instead of rewriting boilerplate.** All 5 palettes, `LAYOUT_WIDE` masters, slide headers/footers, QuickLook-safe cards & KPI tiles, atmospheric dark cover backgrounds, SVG rasterizer, chart defaults, and `save()` (`writeFile` + `applyTheme`) live in `scripts/deck_kit.js`.
+**Reuse `scripts/deck_kit.js` instead of rewriting boilerplate.** All 5 palettes, structured `LAYOUT_WIDE` slide layouts (named `title`/`subtitle`/`footer` placeholders + layout-level `slideNumber`), `pres.SchemeColor` theme-aware colors (`deck.scheme` / `deck.toSchemeColor`), QuickLook-safe opaque cards & KPI tiles, atmospheric dark cover backgrounds, SVG rasterizer, chart defaults, and `save()` (`writeFile` + `applyTheme`) live in `scripts/deck_kit.js`.
 
 ---
 
@@ -17,7 +17,7 @@ Structure every content slide on **four distinct visual layers** (never dump bar
    - **Action Title (`y = 0.60"`, `26pt` bold, `dk1`)**: states the *takeaway*, not a generic label.
    - **1-Line Subtitle (`y = 1.15"`, `13pt` muted `accent6`)**: scope or key nuance.
    - **Main Stage (`x = 0.65"`, `y = 1.62"`, `w = 12.03"`, `h = 5.10"`)**: cards, charts, SVG diagrams, and KPI callouts with consistent `0.25"–0.35"` gaps.
-   - **Footer (`y = 6.96"`, `9.5pt` muted `accent6`)**: left source note; right slide number.
+   - **Footer (`y = 6.96"`, `10pt` muted `accent6`)**: left source note (on layout via `meta.footer` or per-slide `footer` placeholder); right layout-level `slideNumber`.
 4. **Hero Accent Focus**: `accent1` (plus lighter `accent2` and tint `accent3`) carries 60–70% of chromatic weight; neutrals carry supporting elements; at most ONE contrast hue (`accent4` + tint `accent5`) marks the primary comparison counterpart.
 
 ---
@@ -51,8 +51,11 @@ const path = require("node:path");
 const { createDeck } = require(path.join(SKILL_DIR, "scripts/deck_kit.js"));
 
 async function main() {
-  const deck = createDeck("cobalt", { title: "Annual Operations Review" });
-  const { pres, colors } = deck;
+  const deck = createDeck("cobalt", {
+    title: "Annual Operations Review",
+    footer: "Source: Internal operations log", // placed on the layout once
+  });
+  const { pres, colors, scheme } = deck;
 
   await deck.addCoverSlide({
     kicker: "OPERATIONS REVIEW",
@@ -60,19 +63,20 @@ async function main() {
     subtitle: "Scope and key headline finding in one line",
     chips: ["Metric 1", "Metric 2", "Metric 3"],
     meta: "Prepared from source data · 2025",
+    sectionTitle: "Overview",
   });
 
   const { slide, stage } = deck.addContentSlide({
     kicker: "01 · SUMMARY",
     title: "Action takeaway stating the conclusion",
     subtitle: "Supporting nuance or scope",
-    footer: "Source: Internal operations log",
+    sectionTitle: "Findings",
   });
 
   deck.addKpiCard(slide, {
     x: stage.x, y: stage.y, w: 3.8, h: 1.5,
     label: "TOTAL EVENTS", value: "128", delta: "-14% vs prior period",
-    accent: colors.accent1,
+    accent: scheme.accent1,
   });
 
   const chartBox = deck.addCard(slide, {
@@ -90,6 +94,7 @@ async function main() {
       { title: "Action 1", body: "Concrete owner, scope, and measurable impact." },
       { title: "Action 2", body: "Concrete owner, scope, and measurable impact." },
     ],
+    sectionTitle: "Next Steps",
   });
 
   await deck.save("outputs/deck.pptx"); // writes PPTX and applies THEME + CJK font slots
@@ -97,7 +102,7 @@ async function main() {
 main().catch((err) => { console.error(err); process.exit(1); });
 ```
 
-Available helpers on `deck`: `pres`, `theme`, `colors`, `neutrals`, `stage`, `cardShadow()`, `svgToDataUri(svg)`, `escapeSvgText(str)`, `renderDarkCoverBg(opts)`, `addCard(slide, opts)`, `addKpiCard(slide, opts)`, `addBadge(slide, opts)`, `addCoverSlide(opts)`, `addDividerSlide(opts)`, `addContentSlide(opts)`, `addClosingSlide(opts)`, `chartOptions(overrides)`, `save(fileName)`.
+Available helpers on `deck`: `pres`, `theme`, `colors`, `scheme` (`pres.SchemeColor`), `neutrals`, `stage`, `toSchemeColor(val)`, `cardShadow()`, `svgToDataUri(svg)`, `escapeSvgText(str)`, `renderDarkCoverBg(opts)`, `addCard(slide, opts)`, `addKpiCard(slide, opts)`, `addBadge(slide, opts)`, `addCoverSlide(opts)`, `addDividerSlide(opts)`, `addContentSlide(opts)`, `addClosingSlide(opts)`, `chartOptions(overrides)`, `save(fileName)`.
 
 ---
 

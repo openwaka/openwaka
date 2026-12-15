@@ -98,14 +98,17 @@ def main() -> None:
         _run_step(1, "apply_theme", ["node", str(SCRIPT_DIR / "apply_theme.js"), str(deck_path), str(theme_path)])
         completed_steps.append("apply_theme")
 
-    # Step 2: embed_chart_fallbacks (300 DPI chart rasterization)
-    chart_cmd = [py, str(SCRIPT_DIR / "embed_chart_fallbacks.py"), str(deck_path)]
-    if args.keep_native_charts:
-        chart_cmd.extend(["--keep-native-charts", "--refresh"])
-    if args.skip_palette_check or args.original:
-        chart_cmd.append("--skip-palette-check")
-    _run_step(2, "embed_chart_fallbacks", chart_cmd, timeout=180)
-    completed_steps.append("embed_chart_fallbacks")
+    # Step 2: embed_chart_fallbacks (300 DPI chart rasterization for new decks).
+    # When editing an existing/template deck (--original), do NOT touch existing editable <c:chart>
+    # elements or rewrite the deck in place.
+    if not args.original:
+        chart_cmd = [py, str(SCRIPT_DIR / "embed_chart_fallbacks.py"), str(deck_path)]
+        if args.keep_native_charts:
+            chart_cmd.extend(["--keep-native-charts", "--refresh"])
+        if args.skip_palette_check:
+            chart_cmd.append("--skip-palette-check")
+        _run_step(2, "embed_chart_fallbacks", chart_cmd, timeout=180)
+        completed_steps.append("embed_chart_fallbacks")
 
     # Step 3: validate
     val_cmd = [py, str(OFFICE_DIR / "validate.py"), str(deck_path)]

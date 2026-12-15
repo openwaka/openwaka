@@ -29,6 +29,29 @@ MAX_HEAD_ROWS = 12
 MAX_TAIL_ROWS = 8
 MAX_COLS_PREVIEW = 16
 MAX_CELL_CHARS = 48
+DEFAULT_MAX_PAGES = 12
+
+
+def _count_pdf_pages(pdf_path: Path) -> int | None:
+    try:
+        proc = subprocess.run(
+            ["pdfinfo", str(pdf_path)],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if proc.returncode == 0:
+            match = re.search(r"^Pages:\s*(\d+)", proc.stdout, re.MULTILINE)
+            if match:
+                return int(match.group(1))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        from pypdf import PdfReader
+
+        return len(PdfReader(str(pdf_path)).pages)
+    except Exception:
+        return None
 
 
 def _natural_key(path: Path) -> list[int | str]:
@@ -108,7 +131,13 @@ def inspect_workbook(xlsx_path: Path) -> list[dict]:
     return summaries
 
 
-def render_pages(xlsx_path: Path, out_dir: Path, dpi: int, timeout: int) -> tuple[Path, list[Path]]:
+def render_pages(
+    xlsx_path: Path,
+    out_dir: Path,
+    dpi: int,
+    timeout: int,
+    max_pages: int = DEFAULT_MAX_PAGES,
+) -> tuple[Path, list[Path], int]:
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = xlsx_path.stem
     pdf_path = out_dir / f"{stem}.pdf"
@@ -127,9 +156,11 @@ def render_pages(xlsx_path: Path, out_dir: Path, dpi: int, timeout: int) -> tupl
         detail = (res.stderr or res.stdout or "").strip()[-800:]
         raise RuntimeError(f"LibreOffice PDF export failed (exit {res.returncode}): {detail}")
 
+    total_pdf_pages = _count_pdf_pages(pdf_path)
     prefix = out_dir / f"{stem}-page"
+    ppm_cmd = ["pdftoppm", "-png", "-r", str(dpi), "-f", "1", "-l", str(max_pages), str(pdf_path), str(prefix)]
     ppm = subprocess.run(
-        ["pdftoppm", "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
+        ppm_cmd,
         capture_output=True,
         text=True,
         timeout=max(timeout, 60),
@@ -139,7 +170,7 @@ def render_pages(xlsx_path: Path, out_dir: Path, dpi: int, timeout: int) -> tupl
         raise RuntimeError(f"pdftoppm failed (exit {ppm.returncode}): {detail}")
 
     images = sorted(out_dir.glob(f"{stem}-page-*.png"), key=_natural_key)
-    return pdf_path, images
+    return pdf_path, images, (total_pdf_pages if total_pdf_pages is not None else len(images))
 
 
 def verify_workbook(
@@ -148,6 +179,7 @@ def verify_workbook(
     out_dir: Path | None = None,
     dpi: int = 150,
     timeout: int = 30,
+    max_pages: int = DEFAULT_MAX_PAGES,
     render: bool = True,
 ) -> dict:
     xlsx_path = xlsx_path.resolve()
@@ -169,17 +201,28 @@ def verify_workbook(
             "recalc": recalc_result,
             "sheets": sheets,
             "rendered_pages": [],
+            "total_pdf_pages": 0,
+            "omitted_pages": 0,
             "render_note": "Skipped page screenshots because formula errors were found; fix errors and rerun verify.py.",
         }
 
     rendered_pages: list[str] = []
+    total_pdf_pages = 0
+    omitted_pages = 0
     pdf_out: str | None = None
     if render:
         target_dir = (out_dir or (xlsx_path.parent / f".verify-{xlsx_path.stem}")).resolve()
         try:
-            pdf_path, images = render_pages(xlsx_path, target_dir, dpi=dpi, timeout=timeout)
+            pdf_path, images, total_pdf_pages = render_pages(
+                xlsx_path,
+                target_dir,
+                dpi=dpi,
+                timeout=timeout,
+                max_pages=max_pages,
+            )
             pdf_out = str(pdf_path)
             rendered_pages = [str(p.resolve()) for p in images]
+            omitted_pages = max(0, total_pdf_pages - len(rendered_pages))
         except Exception as exc:
             return {
                 "ok": False,
@@ -188,6 +231,8 @@ def verify_workbook(
                 "sheets": sheets,
                 "error": str(exc),
                 "rendered_pages": [],
+                "total_pdf_pages": 0,
+                "omitted_pages": 0,
             }
 
     return {
@@ -198,6 +243,8 @@ def verify_workbook(
         "sheets": sheets,
         "pdf": pdf_out,
         "rendered_pages": rendered_pages,
+        "total_pdf_pages": total_pdf_pages,
+        "omitted_pages": omitted_pages,
     }
 
 
@@ -248,8 +295,13 @@ def _format_human(report: dict) -> str:
         lines.append(f"\nError: {report['error']}")
 
     pages = report.get("rendered_pages") or []
+    omitted_pages = int(report.get("omitted_pages", 0) or 0)
+    total_pdf_pages = int(report.get("total_pdf_pages", len(pages)) or len(pages))
     if pages:
-        lines.append(f"\n## Rendered pages ({len(pages)} PNGs — inspect in parallel with read_file)")
+        heading = f"\n## Rendered pages ({len(pages)} of {total_pdf_pages} PNGs — inspect in parallel with read_file)"
+        lines.append(heading)
+        if omitted_pages > 0:
+            lines.append(f"Note: {omitted_pages} additional PDF page(s) omitted by --max-pages cap (formula recalculation and error checks still covered the entire workbook).")
         for page in pages:
             lines.append(page)
 
@@ -264,6 +316,7 @@ def main() -> None:
     parser.add_argument("--out-dir", help="Directory for rendered PDF and PNG screenshots")
     parser.add_argument("--dpi", type=int, default=150, help="PNG screenshot DPI (default: 150)")
     parser.add_argument("--timeout", type=int, default=30, help="Recalculation timeout in seconds (default: 30)")
+    parser.add_argument("--max-pages", type=int, default=DEFAULT_MAX_PAGES, help=f"Maximum PDF pages to rasterize as PNGs (default: {DEFAULT_MAX_PAGES})")
     parser.add_argument("--no-render", action="store_true", help="Skip PDF/PNG page screenshot rendering")
     parser.add_argument("--json", action="store_true", help="Emit JSON instead of human-readable report")
     args = parser.parse_args()
@@ -274,12 +327,16 @@ def main() -> None:
     if args.timeout <= 0:
         print("Error: --timeout must be positive", file=sys.stderr)
         sys.exit(2)
+    if args.max_pages <= 0:
+        print("Error: --max-pages must be positive", file=sys.stderr)
+        sys.exit(2)
 
     report = verify_workbook(
         Path(args.workbook),
         out_dir=Path(args.out_dir) if args.out_dir else None,
         dpi=args.dpi,
         timeout=args.timeout,
+        max_pages=args.max_pages,
         render=not args.no_render,
     )
     if args.json:

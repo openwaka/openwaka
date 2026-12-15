@@ -17,8 +17,8 @@ license: Complete terms in LICENSE.txt
    ```bash
    python scripts/verify.py output.xlsx --out-dir drafts/qa
    ```
-   `verify.py` calls `recalc.py` internally (same LibreOffice recalculation and zero-error rules), prints any formula errors plus a key-value/summary preview of every sheet, and — when formula errors are 0 — renders PNG page screenshots and lists their paths.
-4. **Inspect and finalize cleanly.** Read all needed PNG screenshots **in parallel in one turn** with `read_file`. If anything needs fixing, apply all fixes together in one pass and rerun `verify.py` once (at most one fix-and-reverify cycle), then deliver with `send_file`.
+   `verify.py` calls `recalc.py` internally (same LibreOffice recalculation and zero-error rules across the entire workbook), prints any formula errors plus a key-value/summary preview of every sheet, and — when formula errors are 0 — renders up to `--max-pages 12` PNG page screenshots (reporting any omitted PDF pages) and lists their paths.
+4. **Inspect and fix cleanly.** Read all needed PNG screenshots **in parallel in one turn** with `read_file`. If anything needs fixing, apply all fixes together in one pass and rerun `verify.py`; if any formula errors or wrong calculated values remain, keep fixing and rerunning until zero errors remain and values are verified, then deliver with `send_file`.
 
 | Task | Approach |
 |---|---|
@@ -49,7 +49,7 @@ formula cell reads back as `None` to anything reading cached values — `pandas`
 `load_workbook(data_only=True)`, and most previewers.
 
 ```bash
-python scripts/verify.py output.xlsx --out-dir drafts/qa   # recommended: recalc + error summary + sheet preview + PNG screenshots
+python scripts/verify.py output.xlsx --out-dir drafts/qa   # recommended: recalc + error summary + sheet preview + PNG screenshots (capped at --max-pages 12)
 python scripts/recalc.py output.xlsx [timeout_seconds]     # standalone recalc JSON only (default 30s)
 ```
 

@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -31,6 +33,16 @@ def _has_openpyxl() -> bool:
         return True
     except ImportError:
         return False
+
+
+def _has_pptx_node_deps() -> bool:
+    proc = subprocess.run(
+        ["node", "-e", 'require("pptxgenjs"); require("sharp");'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0
 
 
 class XlsxVerifyTest(unittest.TestCase):
@@ -63,7 +75,7 @@ class XlsxVerifyTest(unittest.TestCase):
             fake_pages[0].write_bytes(b"\x89PNG\r\n\x1a\n")
 
             with mock.patch.object(verify, "recalc", return_value=fake_recalc) as m_recalc, \
-                 mock.patch.object(verify, "render_pages", return_value=(Path(tmp) / "sample.pdf", fake_pages)) as m_render:
+                 mock.patch.object(verify, "render_pages", return_value=(Path(tmp) / "sample.pdf", fake_pages, 1)) as m_render:
                 report = verify.verify_workbook(wb_path, out_dir=Path(tmp) / "out", dpi=150, timeout=30, render=True)
 
             m_recalc.assert_called_once()
@@ -79,11 +91,66 @@ class XlsxVerifyTest(unittest.TestCase):
             self.assertEqual(sheet["preview_rows"][0]["row"], 1)
             self.assertEqual(sheet["preview_rows"][-1]["row"], 27)
             self.assertEqual(len(report["rendered_pages"]), 1)
+            self.assertEqual(report["total_pdf_pages"], 1)
+            self.assertEqual(report["omitted_pages"], 0)
 
             rendered_text = verify._format_human(report)
             self.assertIn("[verify] PASSED", rendered_text)
             self.assertIn("7 middle non-empty rows omitted", rendered_text)
             self.assertIn("sample-page-1.png", rendered_text)
+
+    @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
+    def test_verify_workbook_caps_rendered_pages_and_reports_omitted(self):
+        import openpyxl
+
+        verify = _load_module("xlsx_verify_cap", XLSX_VERIFY_PATH)
+        with tempfile.TemporaryDirectory() as tmp:
+            wb_path = Path(tmp) / "big.xlsx"
+            out_dir = Path(tmp) / "out"
+            wb = openpyxl.Workbook()
+            ws = wb.active
+            ws["A1"] = "Header"
+            ws["A2"] = "=1+1"
+            wb.save(wb_path)
+
+            captured_ppm_cmds: list[list[str]] = []
+
+            def fake_soffice(args, **kwargs):
+                (out_dir / "big.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+                return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+            def fake_subproc(cmd, **kwargs):
+                captured_ppm_cmds.append(list(cmd))
+                for idx in range(1, 13):
+                    (out_dir / f"big-page-{idx:02d}.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            fake_recalc = {
+                "status": "success",
+                "total_formulas": 1,
+                "total_errors": 0,
+                "error_summary": {},
+            }
+
+            with mock.patch.object(verify, "recalc", return_value=fake_recalc), \
+                 mock.patch.object(verify, "run_soffice", side_effect=fake_soffice), \
+                 mock.patch.object(verify, "_count_pdf_pages", return_value=48), \
+                 mock.patch.object(verify.subprocess, "run", side_effect=fake_subproc):
+                report = verify.verify_workbook(wb_path, out_dir=out_dir, dpi=150, timeout=30, max_pages=12, render=True)
+
+            self.assertTrue(report["ok"])
+            self.assertEqual(len(captured_ppm_cmds), 1)
+            self.assertIn("-f", captured_ppm_cmds[0])
+            self.assertIn("-l", captured_ppm_cmds[0])
+            self.assertEqual(captured_ppm_cmds[0][captured_ppm_cmds[0].index("-l") + 1], "12")
+            self.assertEqual(len(report["rendered_pages"]), 12)
+            self.assertEqual(report["total_pdf_pages"], 48)
+            self.assertEqual(report["omitted_pages"], 36)
+
+            text = verify._format_human(report)
+            self.assertIn("12 of 48 PNGs", text)
+            self.assertIn("36 additional PDF page(s) omitted", text)
+            self.assertIn("entire workbook", text)
 
     @unittest.skipUnless(_has_openpyxl(), "openpyxl not installed on host")
     def test_verify_workbook_fails_and_skips_render_on_formula_errors(self):
@@ -164,6 +231,59 @@ console.log("OK");
         self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
         self.assertEqual(proc.stdout.strip(), "OK")
 
+    @unittest.skipUnless(_has_pptx_node_deps(), "pptxgenjs/sharp not available in current NODE_PATH")
+    def test_structured_deck_uses_placeholders_scheme_colors_and_layout_slide_numbers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_pptx = Path(tmp) / "structured.pptx"
+            script = f"""
+const {{ createDeck }} = require({json.dumps(str(PPTX_DECK_KIT_PATH))});
+(async () => {{
+  const deck = createDeck("cobalt", {{ title: "Quarterly Review", footer: "Source: Internal Ops" }});
+  const {{ pres, scheme }} = deck;
+  await deck.addCoverSlide({{ kicker: "REVIEW", title: "Cover Title", subtitle: "Cover Subtitle", chips: ["A", "B"] }});
+  const {{ slide, stage }} = deck.addContentSlide({{ kicker: "01 · KPI", title: "Content Title", subtitle: "Sub", sectionTitle: "KPIs" }});
+  deck.addKpiCard(slide, {{ x: stage.x, y: stage.y, w: 3.8, h: 1.5, label: "ARR", value: "$4.2M", accent: scheme.accent1 }});
+  const box = deck.addCard(slide, {{ x: stage.x, y: stage.y + 1.8, w: 7.5, h: 3.0, title: "Trend" }});
+  slide.addChart(pres.charts.BAR, [{{ name: "S", labels: ["Q1", "Q2"], values: [10, 20] }}], {{
+    x: box.x, y: box.y, w: box.w, h: box.h,
+    ...deck.chartOptions({{ title: "Quarterly", barDir: "col" }}),
+  }});
+  await deck.addDividerSlide({{ kicker: "02", title: "Divider Title", subtitle: "Divider Sub" }});
+  await deck.addClosingSlide({{ title: "Next Steps", items: [{{ title: "Step 1", body: "Do X" }}] }});
+  await deck.save({json.dumps(str(out_pptx))});
+}})();
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, f"stdout={proc.stdout}\nstderr={proc.stderr}")
+            self.assertTrue(out_pptx.is_file())
+
+            with zipfile.ZipFile(out_pptx) as zf:
+                slide_files = sorted(n for n in zf.namelist() if re.match(r"ppt/slides/slide\d+\.xml$", n))
+                self.assertEqual(len(slide_files), 4)
+                for sname in slide_files:
+                    xml = zf.read(sname).decode("utf-8")
+                    self.assertRegex(xml, r'<p:ph[^>]*type="title"', f"{sname} missing title placeholder")
+                    self.assertIn("<a:schemeClr ", xml, f"{sname} missing scheme colors")
+                    # Never write a scheme slot token like "bg2" or "tx1" into srgbClr.
+                    self.assertNotRegex(xml, r'<a:srgbClr val="(?:bg|tx|accent)[0-9]"', f"{sname} invalid srgbClr")
+
+                # Content slide (slide2) and its layout must carry slide number field.
+                slide2_xml = zf.read("ppt/slides/slide2.xml").decode("utf-8")
+                self.assertIn("slidenum", slide2_xml)
+                layouts_xml = "\n".join(
+                    zf.read(n).decode("utf-8")
+                    for n in zf.namelist()
+                    if re.match(r"ppt/slideLayouts/slideLayout\d+\.xml$", n)
+                )
+                self.assertIn("slidenum", layouts_xml)
+                self.assertIn("Source: Internal Ops", layouts_xml)
+
+                # Dark slides use <p:bg> blipFill rather than a foreground image covering layout footers.
+                for dark_slide in ("ppt/slides/slide1.xml", "ppt/slides/slide3.xml", "ppt/slides/slide4.xml"):
+                    dark_xml = zf.read(dark_slide).decode("utf-8")
+                    self.assertIn("<p:bg>", dark_xml, f"{dark_slide} should set background via <p:bg>")
+                    self.assertIn("<a:blipFill", dark_xml, f"{dark_slide} missing background blipFill")
+
 
 class PptxFinalizeTest(unittest.TestCase):
     def test_rejects_dpi_below_150(self):
@@ -216,6 +336,52 @@ class PptxFinalizeTest(unittest.TestCase):
             self.assertEqual(len(calls), 2)
             self.assertTrue(any("embed_chart_fallbacks.py" in c for c in calls))
             self.assertTrue(any("validate.py" in c for c in calls))
+
+    def test_original_mode_preserves_native_charts_and_skips_rasterization(self):
+        finalize = _load_module("pptx_finalize_orig", PPTX_FINALIZE_PATH)
+        calls: list[str] = []
+
+        with tempfile.TemporaryDirectory() as tmp:
+            orig = Path(tmp) / "template.pptx"
+            edited = Path(tmp) / "edited.pptx"
+            out_dir = Path(tmp) / "qa"
+
+            def write_chart_pptx(path: Path) -> None:
+                with zipfile.ZipFile(path, "w") as zf:
+                    zf.writestr("ppt/slides/slide1.xml", '<p:sld><c:chart r:id="rId1"/></p:sld>')
+                    zf.writestr("ppt/charts/chart1.xml", "<c:chartSpace/>")
+
+            write_chart_pptx(orig)
+            write_chart_pptx(edited)
+            before_bytes = edited.read_bytes()
+
+            def fake_run(cmd, cwd=None, capture_output=True, text=True, timeout=120):
+                joined = " ".join(cmd)
+                calls.append(joined)
+                if "soffice.py" in joined:
+                    (out_dir / "edited.pdf").write_bytes(b"%PDF-1.4\n%%EOF\n")
+                elif cmd[0] == "pdftoppm":
+                    (out_dir / "slide-1.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+                elif "thumbnail.py" in joined:
+                    (out_dir / "qa-overview.jpg").write_bytes(b"\xff\xd8\xff\xd9")
+                elif "slide_text.py" in joined:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="<!-- Slide number: 1 -->\nTitle\n", stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+
+            with mock.patch.object(finalize.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(
+                     sys,
+                     "argv",
+                     ["finalize.py", str(edited), "--original", str(orig), "--out-dir", str(out_dir)],
+                 ):
+                finalize.main()
+
+            self.assertFalse(any("embed_chart_fallbacks.py" in c for c in calls))
+            self.assertTrue(any("validate.py" in c and "--original" in c for c in calls))
+            self.assertEqual(edited.read_bytes(), before_bytes)
+            with zipfile.ZipFile(edited) as zf:
+                self.assertIn("ppt/charts/chart1.xml", zf.namelist())
+                self.assertIn("<c:chart", zf.read("ppt/slides/slide1.xml").decode("utf-8"))
 
 
 if __name__ == "__main__":

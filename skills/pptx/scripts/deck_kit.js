@@ -1,18 +1,18 @@
 "use strict";
 
 /**
- * Reusable PPTX design system & layout helpers for PptxGenJS.
+ * Reusable PPTX design system & structured-deck helpers for PptxGenJS.
  *
- * Encapsulates the five curated studio palettes, 4-layer LAYOUT_WIDE slide chrome,
- * QuickLook-safe opaque cards & KPI tiles, atmospheric sharp-rendered SVG cover/divider
- * backdrops, publication-grade chart defaults, and save()+applyTheme() integration so
- * deck scripts focus on data and storytelling instead of repeating boilerplate.
+ * Encapsulates the five curated studio palettes, structured slide layouts with named
+ * title/subtitle/footer placeholders and layout-level slide numbers, pres.SchemeColor
+ * theme-aware colors, QuickLook-safe opaque cards & KPI tiles, cached sharp-rendered
+ * SVG cover/divider backdrops, palette-safe chart defaults, and save()+applyTheme().
  *
  * Usage:
  *   const { createDeck, PALETTES } = require("<skill_dir>/scripts/deck_kit.js");
- *   const deck = createDeck("cobalt", { title: "Q3 Review" });
+ *   const deck = createDeck("cobalt", { title: "Q3 Review", footer: "Source: Operations log" });
  *   await deck.addCoverSlide({ kicker: "Q3 REVIEW", title: "...", subtitle: "..." });
- *   const { slide, stage } = deck.addContentSlide({ kicker: "01 · OVERVIEW", title: "...", footer: "Source: ..." });
+ *   const { slide, stage } = deck.addContentSlide({ kicker: "01 · OVERVIEW", title: "..." });
  *   deck.addKpiCard(slide, { x: stage.x, y: stage.y, w: 3.8, h: 1.5, label: "Revenue", value: "$4.2M", delta: "+18% YoY" });
  *   await deck.save("outputs/deck.pptx");
  */
@@ -209,6 +209,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
   const colors = theme.colors;
 
   const pres = new PptxGenJS();
+  const C = pres.SchemeColor;
   pres.layout = "LAYOUT_WIDE";
   pres.theme = { headFontFace: theme.headFontFace, bodyFontFace: theme.bodyFontFace };
   if (meta.title) pres.title = String(meta.title);
@@ -216,17 +217,302 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
   if (meta.author) pres.author = String(meta.author);
   if (meta.company) pres.company = escapeXmlEntity(meta.company);
 
+  // Map palette hex values to pres.SchemeColor slots so theme-aware fills/text
+  // always emit <a:schemeClr> (and re-theme cleanly in PowerPoint).
+  const hexToScheme = new Map([
+    [colors.dk1.toUpperCase(), C.text1],
+    [colors.lt1.toUpperCase(), C.background1],
+    [colors.dk2.toUpperCase(), C.text2],
+    [colors.lt2.toUpperCase(), C.background2],
+    [colors.accent1.toUpperCase(), C.accent1],
+    [colors.accent2.toUpperCase(), C.accent2],
+    [colors.accent3.toUpperCase(), C.accent3],
+    [colors.accent4.toUpperCase(), C.accent4],
+    [colors.accent5.toUpperCase(), C.accent5],
+    [colors.accent6.toUpperCase(), C.accent6],
+  ]);
+  const schemeValues = new Set(Object.values(C));
+
+  function toSchemeColor(value, fallback = C.text1) {
+    if (!value) return fallback;
+    if (schemeValues.has(value)) return value;
+    const key = String(value).replace(/^#/, "").toUpperCase();
+    return hexToScheme.get(key) || key;
+  }
+
+  const defaultFooter = meta.footer ? String(meta.footer) : "";
+
+  const contentObjects = [
+    {
+      placeholder: {
+        options: {
+          name: "title",
+          type: "title",
+          x: STAGE.x,
+          y: 0.60,
+          w: STAGE.w,
+          h: 0.52,
+          fontFace: theme.headFontFace,
+          fontSize: 26,
+          bold: true,
+          color: C.text1,
+          align: "left",
+          valign: "middle",
+          margin: 0,
+        },
+        text: "",
+      },
+    },
+    {
+      placeholder: {
+        options: {
+          name: "subtitle",
+          type: "body",
+          x: STAGE.x,
+          y: 1.15,
+          w: STAGE.w,
+          h: 0.34,
+          fontFace: theme.bodyFontFace,
+          fontSize: 13,
+          color: C.accent6,
+          align: "left",
+          valign: "top",
+          margin: 0,
+        },
+        text: "",
+      },
+    },
+    ...(defaultFooter
+      ? [
+          {
+            text: {
+              text: defaultFooter,
+              options: {
+                x: STAGE.x,
+                y: 6.96,
+                w: 10.6,
+                h: 0.28,
+                fontFace: theme.bodyFontFace,
+                fontSize: 10,
+                color: C.accent6,
+                align: "left",
+                margin: 0,
+              },
+            },
+          },
+        ]
+      : [
+          {
+            placeholder: {
+              options: {
+                name: "footer",
+                type: "body",
+                x: STAGE.x,
+                y: 6.96,
+                w: 10.6,
+                h: 0.28,
+                fontFace: theme.bodyFontFace,
+                fontSize: 10,
+                color: C.accent6,
+                align: "left",
+                margin: 0,
+              },
+              text: "",
+            },
+          },
+        ]),
+  ];
+
   pres.defineSlideMaster({
     title: "STUDIO_CONTENT",
-    background: { color: colors.lt2 },
+    background: { color: C.background2 },
+    objects: contentObjects,
+    slideNumber: {
+      x: 11.4,
+      y: 6.96,
+      w: 1.28,
+      h: 0.28,
+      fontFace: theme.bodyFontFace,
+      fontSize: 10,
+      color: C.accent6,
+      align: "right",
+    },
   });
+
   pres.defineSlideMaster({
-    title: "STUDIO_DARK",
-    background: { color: colors.dk2 },
+    title: "STUDIO_COVER",
+    background: { color: C.text2 },
+    objects: [
+      {
+        placeholder: {
+          options: {
+            name: "title",
+            type: "title",
+            x: 0.85,
+            y: 1.92,
+            w: 11.4,
+            h: 1.85,
+            fontFace: theme.headFontFace,
+            fontSize: 44,
+            bold: true,
+            color: C.background1,
+            align: "left",
+            valign: "top",
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+      {
+        placeholder: {
+          options: {
+            name: "subtitle",
+            type: "body",
+            x: 0.85,
+            y: 3.92,
+            w: 10.6,
+            h: 0.95,
+            fontFace: theme.bodyFontFace,
+            fontSize: 18,
+            color: NEUTRALS.borderStrong,
+            align: "left",
+            lineSpacingMultiple: 1.25,
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+    ],
+  });
+
+  pres.defineSlideMaster({
+    title: "STUDIO_DIVIDER",
+    background: { color: C.text2 },
+    objects: [
+      {
+        placeholder: {
+          options: {
+            name: "title",
+            type: "title",
+            x: 0.85,
+            y: 2.82,
+            w: 11.4,
+            h: 1.35,
+            fontFace: theme.headFontFace,
+            fontSize: 40,
+            bold: true,
+            color: C.background1,
+            align: "left",
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+      {
+        placeholder: {
+          options: {
+            name: "subtitle",
+            type: "body",
+            x: 0.85,
+            y: 4.30,
+            w: 10.6,
+            h: 0.85,
+            fontFace: theme.bodyFontFace,
+            fontSize: 16,
+            color: NEUTRALS.borderStrong,
+            align: "left",
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+    ],
+  });
+
+  pres.defineSlideMaster({
+    title: "STUDIO_CLOSING",
+    background: { color: C.text2 },
+    objects: [
+      {
+        placeholder: {
+          options: {
+            name: "title",
+            type: "title",
+            x: STAGE.x,
+            y: 0.72,
+            w: STAGE.w,
+            h: 0.56,
+            fontFace: theme.headFontFace,
+            fontSize: 28,
+            bold: true,
+            color: C.background1,
+            align: "left",
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+      {
+        placeholder: {
+          options: {
+            name: "subtitle",
+            type: "body",
+            x: STAGE.x,
+            y: 1.32,
+            w: STAGE.w,
+            h: 0.36,
+            fontFace: theme.bodyFontFace,
+            fontSize: 14,
+            color: NEUTRALS.borderStrong,
+            align: "left",
+            margin: 0,
+          },
+          text: "",
+        },
+      },
+      ...(defaultFooter
+        ? [
+            {
+              text: {
+                text: defaultFooter,
+                options: {
+                  x: STAGE.x,
+                  y: 6.96,
+                  w: 10.6,
+                  h: 0.28,
+                  fontFace: theme.bodyFontFace,
+                  fontSize: 10,
+                  color: NEUTRALS.slate400,
+                  align: "left",
+                  margin: 0,
+                },
+              },
+            },
+          ]
+        : [
+            {
+              placeholder: {
+                options: {
+                  name: "footer",
+                  type: "body",
+                  x: STAGE.x,
+                  y: 6.96,
+                  w: 10.6,
+                  h: 0.28,
+                  fontFace: theme.bodyFontFace,
+                  fontSize: 10,
+                  color: NEUTRALS.slate400,
+                  align: "left",
+                  margin: 0,
+                },
+                text: "",
+              },
+            },
+          ]),
+    ],
   });
 
   const sections = new Set();
-  let slideCount = 0;
   let cachedDarkBgPromise = null;
 
   function ensureSection(sectionTitle) {
@@ -249,11 +535,11 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     return cachedDarkBgPromise;
   }
 
-  function addCard(slide, { x, y, w, h, title, fill = colors.lt1, border = NEUTRALS.border, name = "card" }) {
+  function addCard(slide, { x, y, w, h, title, fill = C.background1, border = NEUTRALS.border, name = "card" }) {
     slide.addShape(pres.shapes.RECTANGLE, {
       x, y, w, h,
-      fill: { color: fill },
-      line: { color: border, pt: 1 },
+      fill: { color: toSchemeColor(fill, C.background1) },
+      line: { color: toSchemeColor(border, NEUTRALS.border), pt: 1 },
       shadow: cardShadow(colors.dk1),
       objectName: name,
     });
@@ -266,7 +552,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontFace: theme.headFontFace,
         fontSize: 15,
         bold: true,
-        color: colors.dk1,
+        color: C.text1,
         isTextBox: true,
         margin: 0,
         objectName: `${name}-title`,
@@ -282,10 +568,10 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
 
   function addKpiCard(slide, {
     x, y, w, h, label, value, delta,
-    accent = colors.accent1,
-    muted = colors.accent6,
-    ink = colors.dk1,
-    fill = colors.lt1,
+    accent = C.accent1,
+    muted = C.accent6,
+    ink = C.text1,
+    fill = C.background1,
     border = NEUTRALS.border,
     valueFontSize = 36,
     name,
@@ -300,7 +586,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
       fontFace: theme.bodyFontFace,
       fontSize: 11.5,
       bold: true,
-      color: muted,
+      color: toSchemeColor(muted, C.accent6),
       isTextBox: true,
       margin: 0,
       objectName: `${safeName}-label`,
@@ -315,7 +601,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
       fontFace: theme.headFontFace,
       fontSize: valueFontSize,
       bold: true,
-      color: accent || ink,
+      color: toSchemeColor(accent || ink, C.accent1),
       isTextBox: true,
       margin: 0,
       valign: "middle",
@@ -329,7 +615,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         h: 0.28,
         fontFace: theme.bodyFontFace,
         fontSize: 11,
-        color: muted,
+        color: toSchemeColor(muted, C.accent6),
         isTextBox: true,
         margin: 0,
         objectName: `${safeName}-delta`,
@@ -337,11 +623,12 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     }
   }
 
-  function addBadge(slide, { x, y, w = 1.6, h = 0.30, text, fill = colors.accent3, color = colors.accent1, fontSize = 10.5, name = "badge" }) {
+  function addBadge(slide, { x, y, w = 1.6, h = 0.30, text, fill = C.accent3, color = C.accent1, fontSize = 10.5, name = "badge" }) {
+    const fillColor = toSchemeColor(fill, C.accent3);
     slide.addShape(pres.shapes.RECTANGLE, {
       x, y, w, h,
-      fill: { color: fill },
-      line: { color: fill, pt: 0 },
+      fill: { color: fillColor },
+      line: { color: fillColor, pt: 0 },
       objectName: `${name}-bg`,
     });
     slide.addText(String(text || ""), {
@@ -352,7 +639,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
       fontFace: theme.bodyFontFace,
       fontSize,
       bold: true,
-      color,
+      color: toSchemeColor(color, C.accent1),
       align: "center",
       valign: "middle",
       isTextBox: true,
@@ -362,11 +649,10 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
   }
 
   async function addCoverSlide({ kicker = "", title, subtitle = "", chips = [], meta: metaLine = "", sectionTitle } = {}) {
-    slideCount += 1;
     const sec = ensureSection(sectionTitle);
-    const slide = pres.addSlide({ masterName: "STUDIO_DARK", ...(sec ? { sectionTitle: sec } : {}) });
+    const slide = pres.addSlide({ masterName: "STUDIO_COVER", ...(sec ? { sectionTitle: sec } : {}) });
     const bgData = await getDarkBg();
-    slide.addImage({ data: bgData, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, altText: "Cover background" });
+    slide.background = { data: bgData };
 
     if (kicker) {
       slide.addText(String(kicker).toUpperCase(), {
@@ -378,40 +664,15 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontSize: 12,
         bold: true,
         charSpacing: 2,
-        color: colors.accent2,
+        color: C.accent2,
         isTextBox: true,
         margin: 0,
         objectName: "cover-kicker",
       });
     }
-    slide.addText(String(title || ""), {
-      x: 0.85,
-      y: kicker ? 1.92 : 1.70,
-      w: 11.4,
-      h: 1.85,
-      fontFace: theme.headFontFace,
-      fontSize: 44,
-      bold: true,
-      color: colors.lt1,
-      isTextBox: true,
-      margin: 0,
-      valign: "top",
-      objectName: "cover-title",
-    });
+    slide.addText(String(title || ""), { placeholder: "title" });
     if (subtitle) {
-      slide.addText(String(subtitle), {
-        x: 0.85,
-        y: 3.92,
-        w: 10.6,
-        h: 0.95,
-        fontFace: theme.bodyFontFace,
-        fontSize: 18,
-        color: NEUTRALS.borderStrong,
-        isTextBox: true,
-        margin: 0,
-        lineSpacingMultiple: 1.25,
-        objectName: "cover-subtitle",
-      });
+      slide.addText(String(subtitle), { placeholder: "subtitle" });
     }
     if (Array.isArray(chips) && chips.length > 0) {
       const chipGap = 0.22;
@@ -423,8 +684,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
           y: 5.18,
           w: chipW,
           h: 0.72,
-          fill: { color: colors.dk1 },
-          line: { color: colors.accent2, pt: 1 },
+          fill: { color: C.text1 },
+          line: { color: C.accent2, pt: 1 },
           objectName: `cover-chip-${idx + 1}`,
         });
         slide.addText(String(chip), {
@@ -435,7 +696,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
           fontFace: theme.bodyFontFace,
           fontSize: 12.5,
           bold: true,
-          color: colors.lt1,
+          color: C.background1,
           valign: "middle",
           isTextBox: true,
           margin: 0,
@@ -461,11 +722,10 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
   }
 
   async function addDividerSlide({ kicker = "", title, subtitle = "", sectionTitle } = {}) {
-    slideCount += 1;
     const sec = ensureSection(sectionTitle || title);
-    const slide = pres.addSlide({ masterName: "STUDIO_DARK", ...(sec ? { sectionTitle: sec } : {}) });
+    const slide = pres.addSlide({ masterName: "STUDIO_DIVIDER", ...(sec ? { sectionTitle: sec } : {}) });
     const bgData = await getDarkBg();
-    slide.addImage({ data: bgData, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, altText: "Section divider background" });
+    slide.background = { data: bgData };
 
     if (kicker) {
       slide.addText(String(kicker).toUpperCase(), {
@@ -477,38 +737,15 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontSize: 12,
         bold: true,
         charSpacing: 2,
-        color: colors.accent2,
+        color: C.accent2,
         isTextBox: true,
         margin: 0,
         objectName: "divider-kicker",
       });
     }
-    slide.addText(String(title || ""), {
-      x: 0.85,
-      y: 2.82,
-      w: 11.4,
-      h: 1.35,
-      fontFace: theme.headFontFace,
-      fontSize: 40,
-      bold: true,
-      color: colors.lt1,
-      isTextBox: true,
-      margin: 0,
-      objectName: "divider-title",
-    });
+    slide.addText(String(title || ""), { placeholder: "title" });
     if (subtitle) {
-      slide.addText(String(subtitle), {
-        x: 0.85,
-        y: 4.30,
-        w: 10.6,
-        h: 0.85,
-        fontFace: theme.bodyFontFace,
-        fontSize: 16,
-        color: NEUTRALS.borderStrong,
-        isTextBox: true,
-        margin: 0,
-        objectName: "divider-subtitle",
-      });
+      slide.addText(String(subtitle), { placeholder: "subtitle" });
     }
     return slide;
   }
@@ -518,11 +755,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     title = "",
     subtitle = "",
     footer = "",
-    pageNumber,
-    totalPages,
     sectionTitle,
   } = {}) {
-    slideCount += 1;
     const sec = ensureSection(sectionTitle);
     const slide = pres.addSlide({ masterName: "STUDIO_CONTENT", ...(sec ? { sectionTitle: sec } : {}) });
 
@@ -536,72 +770,19 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontSize: 10.5,
         bold: true,
         charSpacing: 1.5,
-        color: colors.accent1,
+        color: C.accent1,
         isTextBox: true,
         margin: 0,
         objectName: "slide-kicker",
       });
     }
-    if (title) {
-      slide.addText(String(title), {
-        x: STAGE.x,
-        y: 0.60,
-        w: STAGE.w,
-        h: 0.52,
-        fontFace: theme.headFontFace,
-        fontSize: 26,
-        bold: true,
-        color: colors.dk1,
-        isTextBox: true,
-        margin: 0,
-        valign: "middle",
-        objectName: "slide-title",
-      });
-    }
+    slide.addText(String(title || ""), { placeholder: "title" });
     if (subtitle) {
-      slide.addText(String(subtitle), {
-        x: STAGE.x,
-        y: 1.15,
-        w: STAGE.w,
-        h: 0.34,
-        fontFace: theme.bodyFontFace,
-        fontSize: 13,
-        color: colors.accent6,
-        isTextBox: true,
-        margin: 0,
-        valign: "top",
-        objectName: "slide-subtitle",
-      });
+      slide.addText(String(subtitle), { placeholder: "subtitle" });
     }
-    if (footer) {
-      slide.addText(String(footer), {
-        x: STAGE.x,
-        y: 6.96,
-        w: 10.6,
-        h: 0.28,
-        fontFace: theme.bodyFontFace,
-        fontSize: 9.5,
-        color: colors.accent6,
-        isTextBox: true,
-        margin: 0,
-        objectName: "slide-footer",
-      });
+    if (footer && !defaultFooter) {
+      slide.addText(String(footer), { placeholder: "footer" });
     }
-    const num = pageNumber ?? slideCount;
-    const pageLabel = totalPages ? `${num} / ${totalPages}` : String(num);
-    slide.addText(pageLabel, {
-      x: 11.4,
-      y: 6.96,
-      w: 1.28,
-      h: 0.28,
-      fontFace: theme.bodyFontFace,
-      fontSize: 9.5,
-      color: colors.accent6,
-      align: "right",
-      isTextBox: true,
-      margin: 0,
-      objectName: "slide-number",
-    });
 
     const stage = { ...STAGE, y: subtitle ? 1.62 : 1.32, h: subtitle ? 5.10 : 5.40 };
     return { slide, stage };
@@ -615,11 +796,10 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     footer = "",
     sectionTitle,
   } = {}) {
-    slideCount += 1;
     const sec = ensureSection(sectionTitle);
-    const slide = pres.addSlide({ masterName: "STUDIO_DARK", ...(sec ? { sectionTitle: sec } : {}) });
+    const slide = pres.addSlide({ masterName: "STUDIO_CLOSING", ...(sec ? { sectionTitle: sec } : {}) });
     const bgData = await getDarkBg();
-    slide.addImage({ data: bgData, x: 0, y: 0, w: SLIDE_W, h: SLIDE_H, altText: "Closing slide background" });
+    slide.background = { data: bgData };
 
     if (kicker) {
       slide.addText(String(kicker).toUpperCase(), {
@@ -631,40 +811,15 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontSize: 11,
         bold: true,
         charSpacing: 1.8,
-        color: colors.accent2,
+        color: C.accent2,
         isTextBox: true,
         margin: 0,
         objectName: "closing-kicker",
       });
     }
-    if (title) {
-      slide.addText(String(title), {
-        x: STAGE.x,
-        y: 0.72,
-        w: STAGE.w,
-        h: 0.56,
-        fontFace: theme.headFontFace,
-        fontSize: 28,
-        bold: true,
-        color: colors.lt1,
-        isTextBox: true,
-        margin: 0,
-        objectName: "closing-title",
-      });
-    }
+    slide.addText(String(title || ""), { placeholder: "title" });
     if (subtitle) {
-      slide.addText(String(subtitle), {
-        x: STAGE.x,
-        y: 1.32,
-        w: STAGE.w,
-        h: 0.36,
-        fontFace: theme.bodyFontFace,
-        fontSize: 13.5,
-        color: NEUTRALS.borderStrong,
-        isTextBox: true,
-        margin: 0,
-        objectName: "closing-subtitle",
-      });
+      slide.addText(String(subtitle), { placeholder: "subtitle" });
     }
 
     const list = items.slice(0, 4);
@@ -689,8 +844,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         y: cy,
         w: cellW,
         h: cellH,
-        fill: { color: colors.dk1 },
-        line: { color: colors.accent2, pt: 1 },
+        fill: { color: C.text1 },
+        line: { color: C.accent2, pt: 1 },
         objectName: `closing-card-${idx + 1}`,
       });
       slide.addShape(pres.shapes.RECTANGLE, {
@@ -698,8 +853,8 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         y: cy + 0.22,
         w: 0.56,
         h: 0.34,
-        fill: { color: colors.accent1 },
-        line: { color: colors.accent1, pt: 0 },
+        fill: { color: C.accent1 },
+        line: { color: C.accent1, pt: 0 },
         objectName: `closing-badge-${idx + 1}`,
       });
       slide.addText(numText, {
@@ -710,7 +865,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontFace: theme.headFontFace,
         fontSize: 12,
         bold: true,
-        color: colors.lt1,
+        color: C.background1,
         align: "center",
         valign: "middle",
         isTextBox: true,
@@ -725,7 +880,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
         fontFace: theme.headFontFace,
         fontSize: 16,
         bold: true,
-        color: colors.lt1,
+        color: C.background1,
         valign: "middle",
         isTextBox: true,
         margin: 0,
@@ -741,6 +896,7 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
           fontSize: 13,
           color: NEUTRALS.borderStrong,
           lineSpacingMultiple: 1.25,
+          valign: "top",
           isTextBox: true,
           margin: 0,
           objectName: `closing-item-body-${idx + 1}`,
@@ -748,47 +904,37 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
       }
     });
 
-    if (footer) {
-      slide.addText(String(footer), {
-        x: STAGE.x,
-        y: 6.96,
-        w: STAGE.w,
-        h: 0.28,
-        fontFace: theme.bodyFontFace,
-        fontSize: 9.5,
-        color: NEUTRALS.slate400,
-        isTextBox: true,
-        margin: 0,
-        objectName: "closing-footer",
-      });
+    if (footer && !defaultFooter) {
+      slide.addText(String(footer), { placeholder: "footer" });
     }
     return slide;
   }
 
   function chartOptions(overrides = {}) {
+    // Hex-only options (chartColors, valGridLine.color, catGridLine.color) stay 6-digit hex per apply_theme.js.
     const baseColors = [colors.accent1, colors.accent4, colors.accent2, colors.accent6];
     const hasTitle = Boolean(overrides.title);
     return {
       chartColors: baseColors,
       showTitle: hasTitle,
-      titleColor: colors.dk1,
+      titleColor: C.text1,
       titleFontFace: "+mj-lt",
       titleFontSize: 13,
       showLegend: false,
       legendPos: "b",
       legendFontFace: "+mn-lt",
       legendFontSize: 10,
-      legendColor: colors.accent6,
+      legendColor: C.accent6,
       showValue: true,
       dataLabelFontFace: "+mn-lt",
       dataLabelFontSize: 10,
-      dataLabelColor: colors.dk1,
+      dataLabelColor: C.text1,
       catAxisLabelFontFace: "+mn-lt",
       catAxisLabelFontSize: 10,
-      catAxisLabelColor: colors.accent6,
+      catAxisLabelColor: C.accent6,
       valAxisLabelFontFace: "+mn-lt",
       valAxisLabelFontSize: 10,
-      valAxisLabelColor: colors.accent6,
+      valAxisLabelColor: C.accent6,
       valGridLine: { color: NEUTRALS.border, size: 0.75 },
       catGridLine: { style: "none" },
       catAxisLineShow: true,
@@ -810,8 +956,10 @@ function createDeck(themeOrName = "cobalt", meta = {}) {
     pres,
     theme,
     colors,
+    scheme: C,
     neutrals: NEUTRALS,
     stage: { ...STAGE },
+    toSchemeColor,
     cardShadow: () => cardShadow(colors.dk1),
     svgToDataUri,
     escapeSvgText,

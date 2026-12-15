@@ -8,6 +8,33 @@ By contributing, you accept the contribution terms in [LICENSE](LICENSE): the pr
 
 Follow [Run locally](README.md#run-locally). Tests use the same local Postgres; they create and drop their own `waka_test_*` databases ([Testing](docs/testing.md)).
 
+## Development commands
+
+```bash
+pnpm lint        # ESLint for web, type checks for packages
+pnpm typecheck   # TypeScript
+pnpm test        # unit and integration tests on disposable databases
+pnpm e2e         # end-to-end flows on a local stack with fake services
+pnpm build       # production build
+```
+
+See [Testing](docs/testing.md).
+
+## Project structure
+
+```
+apps/web/                   Next.js console, API, homepage and product docs site
+apps/web/agent/             Eve agent: channels, tools, skills, schedules, sandbox
+packages/db/                Drizzle schema, migrations, storage and data access
+packages/connector-client/  OOMOL connector client and custom MCP transport
+skills/                     Built-in Waka skills
+knowledge/                  Product manual and its translations
+docs/                       Engineering documentation
+scripts/                    Dev, test, e2e and build scripts
+```
+
+Good places to start are the [good first issues](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22). Ask questions in [GitHub Discussions](https://github.com/openwaka/openwaka/discussions) or on [Discord](https://discord.gg/2gqB7tdAzh).
+
 ## Before you open a pull request
 
 - Run `pnpm lint`, `pnpm typecheck` and `pnpm test`. CI runs the same checks on every pull request.

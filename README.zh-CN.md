@@ -5,9 +5,9 @@
 你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
-<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
-<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka 产品演示"></video>
-<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="打开 OpenWaka 产品演示视频（4K，1 分 03 秒）"></a>
+<img src="docs/images/demo.webp" width="800" alt="动画示例：Mia 在 Slack 里批准后，Waka 把门店报告发邮件出去；在 WhatsApp 里回答竞品广告问题并附上表格；在 Telegram 里创建每周一的报告任务，成员点一下就批准">
+
+<sub>示例对话，来自 openwaka.com 首页 · ▶ <a href="docs/media/openwaka-demo.mp4">观看 1 分钟产品视频</a></sub>
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 
@@ -15,25 +15,31 @@
 
 [体验 OpenWaka](https://openwaka.com/login) · [快速开始](#如何雇用一名-ai-员工) · [本地运行](#本地运行) · [文档](#文档导航) · [应用集成](#1700-个应用集成) · [English](README.md) · [Português (Brasil)](README.pt-BR.md)
 
-![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
-![Node 26](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)
-![pnpm 12](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)
-![Postgres 16+](https://img.shields.io/badge/Postgres-16%2B-4169E1?logo=postgresql&logoColor=white)
+[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#许可证)
+[![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
+[![CI](https://github.com/openwaka/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/openwaka/openwaka/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/openwaka/openwaka?logo=github&label=discussions)](https://github.com/openwaka/openwaka/discussions)
+[![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
 
 ## 为什么选择 OpenWaka？
 
+- **一个团队一个 AI 员工，而不是每人一个机器人。** 技能、文档、文件和已接入的应用配置一次，所有成员的对话都能用上。
+- **对话各归各人。** 每个成员单独和 Waka 对话。聊天记录不会跨成员、跨团队，同一个 Slack 讨论串里也一样。
+- **难以撤销的事先问你。** 发送、发布、删除、付款和周期任务，都要成员在对话里批准（[哪些操作需要批准](docs/security.md#actions-that-need-a-members-approval)）。
+
 从智能体的决策逻辑到团队使用的控制台，你都可以查看源码、按需修改，再[部署到自己的 Vercel 账户](#在-vercel-上部署)。
 
 | 对比项 | OpenWaka | Viktor |
 | --- | --- | --- |
-| **费用** | **100% 开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](LICENSE)。 | 提供免费版。Team 套餐每月 100 美元的档位含 40,000 点团队共享额度。 |
+| **费用** | **开源 · 单团队自托管授权费 $0**，适用 [OpenWaka 许可证](#许可证)。 | 提供免费版。Team 套餐每月 100 美元的档位含 40,000 点团队共享额度。 |
 | **源码与部署** | 直接 Fork 仓库，修改智能体和控制台，自行部署。 | 在 Viktor 的托管服务中创建工作区。 |
 | **市场调研** | 结合自家销售数据和 [6,000+ 个外部数据 API](#6000-个外部数据-api)，分析竞品价格、广告素材和搜索需求。 | 搜索网页，并使用已连接的业务应用开展调研。 |
-| **聊天渠道** | 网页、Slack、WhatsApp 和 Telegram | 网页、Slack、Microsoft Teams、Discord、Telegram 和 iMessage |
+| **应用集成** | [1,700+ 个应用](#1700-个应用集成)，以及团队添加的任意远程 MCP 服务。 | 9,800+ 个集成。 |
+| **聊天渠道** | 网页、Slack、WhatsApp 和 Telegram | 网页、Slack、Microsoft Teams、Discord 和邮件 |
 
-<sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获书面授权。</sub>
+<sub>自托管的基础设施和模型用量另计。使用前端需保留品牌和版权信息，同一部署服务多个团队需另获书面授权。Viktor 的信息来自 2026 年 12 月的 viktor.com；产品名称归各自所有者。</sub>
 
 ## 为使用 <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack、WhatsApp 和 Telegram"> 的团队而建
 
@@ -44,6 +50,20 @@
 - **广告投放和增长团队**复盘自家广告表现时，也能对照竞品的素材和优惠。
 - **销售团队**每天都能看到优先跟进的客户名单和推荐理由。
 - **代理商和客户经理**能把签约时的承诺整理成交付计划，列明负责人和截止日期。
+
+| | 网页聊天 | Slack | WhatsApp | Telegram |
+| --- | --- | --- | --- | --- |
+| 配置 | 无需配置 | 团队管理员点 **Add to Slack** | 部署接入一个 Meta Cloud API 号码 | 部署添加一个机器人 token |
+| 成员怎么加入 | 登录控制台 | 按已验证邮箱匹配；工作区正式成员首次发消息时自动加入 | 一次性绑定码 | `/start` 绑定码 |
+| 在哪里问 | 自己的对话 | 私信、频道里 @，以及 Waka 跟随的讨论串里直接回复 | 私聊 | 私聊 |
+| 回复方式 | 流式输出 | 完成后发送 | 完成后发送 | 实时草稿，再发最终消息 |
+| 审批方式 | 复选框和按钮 | Block Kit 按钮 | 回复数字选项 | 内联按钮 |
+
+文件收发、WhatsApp 24 小时窗口外的定时结果等细节见[聊天渠道](docs/channels.md)。
+
+### WhatsApp AI 政策
+
+自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。OpenWaka 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
 
 ## Waka 能帮你做什么？
 
@@ -87,14 +107,18 @@
 
 管理员可以把对话中的步骤保存为[团队技能](docs/skills.md#creating-and-changing-skills)，也可以上传技能包或从公开仓库安装。文档创建者和管理员可以选择仅团队可见或公开分享，并能[恢复历史版本](docs/architecture.md#published-docs)。
 
-### 配置团队工作区
+### 团队功能
 
+- **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、大多数新建的定时任务，以及会话花费达到上限，都会等成员批准。定时任务运行时无法批准，这类操作会被拒绝。
+- **[内置技能](docs/skills.md#waka-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
+- **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Waka 的事能帮到全队，个人信息不会外泄。
+- **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.5。
 - **[团队](docs/auth-and-teams.md)** — 管理员可以邀请成员、分配角色，并通过[自定义 MCP 服务](docs/integrations.md#custom-mcp-servers)接入内部工具。部署时可配置[登录方式](docs/auth-and-teams.md#sign-in-methods)。
 - **[额度](docs/billing.md)** — 启用计费后，成员可以在账单页查看团队共享的预付余额和用量。配置 Stripe 后，管理员可以为团队充值。
 - **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文或巴西葡萄牙语。Waka 会按你最近一条消息的语言回复。
 
 <details>
-<summary><strong>查看网页聊天、定时任务和集成页面截图</strong></summary>
+<summary><strong>查看网页聊天、定时任务和审批截图</strong></summary>
 
 <p align="center">
   <img src="docs/images/web-chat.png" width="860" alt="网页聊天：Waka 回答订单问题，下方是定时任务发来的结果" />
@@ -102,12 +126,12 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/scheduled-tasks.png" alt="定时任务页面上的三个任务" /></td>
-    <td width="50%"><img src="docs/images/integrations.png" alt="集成页面上的连接器目录" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="定时任务页面上的三个任务" /></td>
+    <td width="45%"><img src="docs/images/approval.png" alt="审批示例：Waka 先把 30 个已下架商品导出到表格存档，等 Mia 确认后再删除" /></td>
   </tr>
   <tr>
     <td align="center"><sub>定时任务</sub></td>
-    <td align="center"><sub>集成：连接器和自定义 MCP 服务</sub></td>
+    <td align="center"><sub>破坏性操作前的审批（示例）</sub></td>
   </tr>
 </table>
 
@@ -129,7 +153,7 @@
 
 [![一条竞品调研提示词连接 12 类外部数据，图中展示了搜索、广告、评价、公司信息和公共记录等 48 个数据源示例。](docs/media/data-sources-zh.svg)](docs/media/data-sources-zh.svg)
 
-自托管时，设置 [API key](https://github.com/openwaka/openwaka/blob/5b81a73/docs/deploy/env.md#L121) 即可启用外部数据工具。
+自托管时，设置 `AISA_API_KEY`（见[环境变量](docs/deploy/env.md)）即可启用外部数据工具。
 
 ## 如何雇用一名 AI 员工
 
@@ -177,34 +201,7 @@ pnpm dev:all                  # http://localhost:3000
 
 **3. 打开[本地控制台](http://localhost:3000/login)**，用密码注册账号。只看界面无需模型密钥。要让 Waka 回复，在仓库根目录的 `.env` 中添加 `AI_GATEWAY_API_KEY=...`，然后重新运行 `pnpm dev:all`。
 
-[获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway) · [手动配置](docs/deploy/self-host-on-vercel.md#run-locally) · [开发环境凭证](docs/deploy/env.md#development-and-production-instances)
-
-## 开发指南
-
-### 测试与构建
-
-完成[本地配置](#本地运行)后，在仓库根目录按需运行以下命令。
-
-```bash
-pnpm lint        # web 跑 ESLint，其余包跑类型检查
-pnpm typecheck   # TypeScript
-pnpm test        # 在一次性数据库上跑单元和集成测试
-pnpm e2e         # 在带假服务的本地栈上跑端到端流程
-pnpm build       # 生产构建
-```
-
-[测试指南](docs/testing.md)介绍了测试数据库隔离、各类测试和持续集成流程。
-
-### 项目结构
-
-```
-apps/web/                   Next.js 控制台和 API
-apps/web/agent/             Eve agent：渠道、工具、技能、定时任务、沙盒
-packages/db/                Drizzle schema、迁移、存储和数据访问
-packages/connector-client/  OOMOL 连接器客户端
-docs/                       文档
-scripts/                    开发、测试、e2e 和构建脚本
-```
+[获取 AI Gateway 密钥](https://vercel.com/docs/ai-gateway) · [手动配置](docs/deploy/self-host-on-vercel.md#run-locally) · [开发环境凭证](docs/deploy/env.md#development-and-production-instances) · [测试与构建命令](CONTRIBUTING.md#development-commands)
 
 ## 文档导航
 
@@ -212,15 +209,11 @@ scripts/                    开发、测试、e2e 和构建脚本
 
 | 你想做什么 | 相关文档 |
 | --- | --- |
-| 邀请团队使用 | [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
+| 邀请团队使用 | [产品文档](https://openwaka.com/zh/docs) · [聊天渠道](docs/channels.md) · [账号与团队权限](docs/auth-and-teams.md) |
 | 设置自动化任务 | [应用集成与 MCP](docs/integrations.md) · [技能](docs/skills.md) · [定时任务](docs/scheduled-tasks.md) |
 | 管理部署 | [Vercel 部署](docs/deploy/self-host-on-vercel.md) · [环境变量](docs/deploy/env.md) · [计费](docs/billing.md) |
 | 了解数据访问范围 | [安全与审批](docs/security.md) · [隐私与遥测](docs/privacy.md) · [可观测性](docs/observability.md) |
-| 参与开发 | [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
-
-## 参与贡献
-
-欢迎提 Issue 和 PR，见 [CONTRIBUTING.md](CONTRIBUTING.md)。安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
+| 参与开发 | [CONTRIBUTING.md](CONTRIBUTING.md) · [架构](docs/architecture.md) · [智能体与沙盒](docs/agent.md) · [测试](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
 ## 常见问题
 
@@ -250,13 +243,39 @@ Docker 适合[本地开发](#本地运行)。生产环境依赖 Vercel 的多项
 
 **本地运行时**，检查仓库根目录 `.env` 中的 `AI_GATEWAY_API_KEY`，然后重新运行 `pnpm dev:all`。**在 Vercel 上**，如果看到 “Waka’s AI needs a payment method before it can reply.”，请管理员在 **AI Gateway** 中添加付款卡并检查团队额度。
 
+## 社区与贡献
+
+- **提问和想法：** [GitHub Discussions](https://github.com/openwaka/openwaka/discussions)
+- **和团队及其他用户聊天：** [Discord](https://discord.gg/2gqB7tdAzh)
+- **报告 bug：** [GitHub Issues](https://github.com/openwaka/openwaka/issues)
+- **动态：** [X](https://x.com/openwaka) 和 [LinkedIn](https://www.linkedin.com/company/openwaka/)
+
+欢迎各种形式的贡献：
+
+- **代码：** 先读 [CONTRIBUTING.md](CONTRIBUTING.md)（环境、命令和项目结构），再挑一个 [good first issue](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22)。
+- **技能：** 在 [`skills/`](skills) 下添加内置技能（[格式](docs/skills.md#format)）。
+- **翻译：** 控制台文案在 [`apps/web/messages/`](apps/web/messages)，产品文档译文在 [`knowledge/locales/`](knowledge/README.md#translations)。
+
+<a href="https://github.com/openwaka/openwaka/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka 贡献者" />
+</a>
+
+## 安全
+
+请通过 GitHub 的私密漏洞报告提交安全问题，流程见 [SECURITY.md](SECURITY.md)。不要在公开的 issue、discussion 或 PR 里报告。agent 受哪些限制见[安全概览](docs/security.md)。
+
 ## 许可证
 
-[OpenWaka 许可证](LICENSE)：Apache License 2.0，加两条附加条件。在一个部署里运营多个团队，要先取得 AIsa 的书面授权。使用网页前端时，要保留 Waka 的 logo 和版权信息。第三方代码和素材保留各自的许可证，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+OpenWaka 采用 [OpenWaka 许可证](LICENSE)：在 Apache License 2.0 基础上加了附加条件。简单说：
 
-## WhatsApp AI 政策
+| 你想 | 是否允许 |
+| --- | --- |
+| 给自己的公司或团队使用，包括商业用途 | 允许 |
+| 给每个客户单独部署一套，每套一个团队 | 允许 |
+| 在一个部署里托管多个团队，比如做成多团队服务 | 需要 AIsa 书面授权 |
+| 去掉或修改控制台和网页聊天里的 Waka logo 或版权信息 | 不允许（使用网页前端时适用） |
 
-自托管者在启用 WhatsApp 前，须自行确认 Meta 的 [WhatsApp 商业解决方案条款](https://www.whatsapp.com/legal/business-solution-terms)允许在每个服务市场运营自己的 AI 助手。OpenWaka 默认按发送者所属国家判断，允许欧盟各国、冰岛、列支敦士登、挪威、巴西和土耳其的用户使用 AI 聊天。设置 `WHATSAPP_AI_REGION_RESTRICTION=false`（不区分大小写）可关闭地区检查。[市场名单及单个号码的例外设置](docs/channels.md#ai-region-allow-list)
+参与贡献即表示你同意 AIsa 可以修改许可证，并可以商用你贡献的代码，包括用在其托管服务里。以 [LICENSE](LICENSE) 原文为准。第三方代码和素材保留各自的许可证，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 <div align="center">
 <sub>由 <a href="https://aisa.one">AIsa</a> 打造。</sub>

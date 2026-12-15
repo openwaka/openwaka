@@ -168,7 +168,7 @@ The route reads no cookies, IP address or user agent, and GeoIP is disabled. Lin
 
 | `utm_source` | Where the link is posted |
 | --- | --- |
-| `github` | The repository README (`utm_medium=readme`; the Simplified Chinese README adds `utm_content=zh-CN`) |
+| `github` | The repository README (`utm_medium=readme`; the Simplified Chinese and Brazilian Portuguese READMEs add `utm_content=zh-CN` and `utm_content=pt-BR`) |
 | `hn` | Hacker News |
 | `x` | X |
 | `reddit` | Reddit |

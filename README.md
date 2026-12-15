@@ -5,9 +5,9 @@
 Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.
 
-<!-- GitHub removes the video element and the hidden attribute, leaving a linked poster. -->
-<video src="docs/media/openwaka-demo.mp4" poster="docs/media/openwaka-poster.jpg" controls playsinline preload="metadata" width="800" style="max-width: 100%; height: auto;" aria-label="OpenWaka product demo"></video>
-<a hidden href="docs/media/openwaka-demo.mp4"><img src="docs/media/openwaka-poster.jpg" width="800" alt="Open the OpenWaka demo video (4K, 1:03)"></a>
+<img src="docs/images/demo.webp" width="800" alt="Animated sample: Waka emails a store report from Slack after Mia approves, answers a competitor-ads question in WhatsApp with a spreadsheet, and sets up a Monday report in Telegram that a member approves with a tap">
+
+<sub>Sample conversations from the openwaka.com homepage · ▶ <a href="docs/media/openwaka-demo.mp4">Watch the 1-minute product video</a></sub>
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 
@@ -15,25 +15,31 @@ If you find me useful, please [**give me a star ⭐**](https://github.com/openwa
 
 [Try OpenWaka](https://openwaka.com/login) · [Get started](#how-to-hire-an-ai-employee) · [Run locally](#run-locally) · [Documentation](#documentation) · [Integrations](#1700-app-integrations) · [简体中文](README.zh-CN.md) · [Português (Brasil)](README.pt-BR.md)
 
-![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
-![Node 26](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)
-![pnpm 12](https://img.shields.io/badge/pnpm-12-F69220?logo=pnpm&logoColor=white)
-![Postgres 16+](https://img.shields.io/badge/Postgres-16%2B-4169E1?logo=postgresql&logoColor=white)
+[![License](https://img.shields.io/badge/license-OpenWaka_License-blue)](#license)
+[![Release](https://img.shields.io/github/v/release/openwaka/openwaka?sort=date&display_name=tag&label=release)](https://github.com/openwaka/openwaka/releases)
+[![CI](https://github.com/openwaka/openwaka/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/openwaka/openwaka/actions/workflows/ci.yml)
+[![GitHub Discussions](https://img.shields.io/github/discussions/openwaka/openwaka?logo=github&label=discussions)](https://github.com/openwaka/openwaka/discussions)
+[![Follow on X](https://img.shields.io/badge/follow-%40openwaka-000?logo=x)](https://x.com/openwaka)
 
 </div>
 
 ## Why OpenWaka?
 
+- **One AI employee per team, not one bot per person.** Skills, Docs, files and connected apps are set up once, and every member's conversations use them.
+- **Private conversations.** Each member talks to Waka on their own. History never crosses members or teams, even in a shared Slack thread.
+- **Asks before anything hard to undo.** Sending, posting, deleting, paying and recurring tasks wait for a member's approval in the chat ([what needs approval](docs/security.md#actions-that-need-a-members-approval)).
+
 From the agent to the team console, you can inspect the code, change how Waka works and [deploy your own copy](#deploy-on-vercel) on Vercel.
 
 | Comparison | OpenWaka | Viktor |
 | --- | --- | --- |
-| **Cost** | **100% Open Source · $0 license fee** for one self-hosted team under the [OpenWaka License](LICENSE). | Free tier available. The $100/month Team option includes 40,000 shared credits. |
+| **Cost** | **Open source · $0 license fee** for one self-hosted team under the [OpenWaka License](#license). | Free tier available. The $100/month Team option includes 40,000 shared credits. |
 | **Source code** | Fork the repo and customize the agent and console. | Set up a workspace in Viktor’s hosted service. |
 | **Market research** | Combine your sales data with [6,000+ external data APIs](#6000-external-data-apis) covering prices, ads, search demand and more. | Research the web and use connected business apps. |
-| **Chat** | Web, Slack, WhatsApp and Telegram | Web, Slack, Microsoft Teams, Discord, Telegram and iMessage |
+| **Integrations** | [1,700+ apps](#1700-app-integrations) and any remote MCP server your team adds. | 9,800+ integrations. |
+| **Chat** | Web, Slack, WhatsApp and Telegram | Web, Slack, Microsoft Teams, Discord and email |
 
-<sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires written permission.</sub>
+<sub>Hosting and model usage cost extra. Keep the Waka branding and copyright notices in the frontend. Hosting multiple teams in one deployment requires written permission. Viktor details from viktor.com in December 2026; product names belong to their owners.</sub>
 
 ## Built for Teams on <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp and Telegram">
 
@@ -44,6 +50,20 @@ Mention Waka in a Slack thread or send a direct message on WhatsApp or Telegram.
 - **Media buyers and growth teams** compare their campaigns with competitors’ ads and offers.
 - **Sales teams** see which leads to call first and why.
 - **Agencies and account managers** turn a signed proposal into a delivery plan with owners and deadlines.
+
+| | Web chat | Slack | WhatsApp | Telegram |
+| --- | --- | --- | --- | --- |
+| Setup | None | A team admin clicks **Add to Slack** | The deployment connects one Meta Cloud API number | The deployment adds one bot token |
+| How members join | Console sign-in | Matched by verified email, or added on first message as a full workspace member | One-time link code | `/start` link code |
+| Where to ask | Their own conversation | DMs, @mentions in channels and replies in threads Waka follows | Private chat | Private chat |
+| Replies | Streamed | Posted when complete | Posted when complete | Live draft, then final message |
+| Approvals | Checkboxes and buttons | Block Kit buttons | Numbered text reply | Inline buttons |
+
+Details, including files and scheduled results outside WhatsApp's 24-hour window: [Channels](docs/channels.md).
+
+### WhatsApp AI policy
+
+Before enabling WhatsApp, self-hosters must confirm that Meta’s [WhatsApp Business Solution Terms](https://www.whatsapp.com/legal/business-solution-terms) permit their AI assistant in each market they serve. By default, OpenWaka checks the sender’s country and allows AI chat in the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye. Setting `WHATSAPP_AI_REGION_RESTRICTION=false` (case-insensitive) disables that check. See the [market list and per-number exceptions](docs/channels.md#ai-region-allow-list).
 
 ## What Can OpenWaka Do For You?
 
@@ -87,14 +107,18 @@ Start in [web chat](docs/channels.md#web-chat) with a file or a question. In [Ch
 
 Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills), upload a ZIP or install a skill from a public repository. Doc creators and admins can [restore earlier versions](docs/architecture.md#published-docs), keep a Doc private to the team or share it publicly.
 
-### Set up your team
+### Team features
 
+- **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — Outgoing and destructive connector actions, MCP tools that are not read-only, paid lookups over the budget, most new scheduled tasks and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
+- **[Built-in skills](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
+- **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Waka helps the team without exposing private facts.
+- **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.5.
 - **[Teams](docs/auth-and-teams.md)** — Admins can invite members, assign roles and connect internal tools via [custom MCP servers](docs/integrations.md#custom-mcp-servers). Choose [sign-in methods](docs/auth-and-teams.md#sign-in-methods) at deployment.
 - **[Credits](docs/billing.md)** — When billing is enabled, check the shared prepaid balance and usage in **Billing**. Admins can manage top-ups when Stripe is configured.
 - **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese or Brazilian Portuguese in **Profile**. Waka replies in the language of your latest message.
 
 <details>
-<summary><strong>See the web chat, scheduled tasks and integrations</strong></summary>
+<summary><strong>See the web chat, scheduled tasks and an approval</strong></summary>
 
 <p align="center">
   <img src="docs/images/web-chat.png" width="860" alt="Web chat with Waka: an answer about an order, then a scheduled task's result delivered into the conversation" />
@@ -102,12 +126,12 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/scheduled-tasks.png" alt="The Scheduled tasks page with three tasks" /></td>
-    <td width="50%"><img src="docs/images/integrations.png" alt="The Integrations page with the connector catalog" /></td>
+    <td width="55%"><img src="docs/images/scheduled-tasks.png" alt="The Scheduled tasks page with three tasks" /></td>
+    <td width="45%"><img src="docs/images/approval.png" alt="Sample approval: Waka exports 30 delisted products to a sheet and waits for Mia to confirm the deletion" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Scheduled tasks</sub></td>
-    <td align="center"><sub>Integrations: connectors and custom MCP servers</sub></td>
+    <td align="center"><sub>An approval before a destructive action (sample)</sub></td>
   </tr>
 </table>
 
@@ -129,7 +153,7 @@ Bring market research into the same conversation. Compare prices on Amazon, chec
 
 [![Waka compares two brands using 48 example sources across 12 categories, including search, ads, reviews, company profiles and public records.](docs/media/data-sources.svg)](docs/media/data-sources.svg)
 
-For self-hosted deployments, set the [API key](https://github.com/openwaka/openwaka/blob/5b81a73/docs/deploy/env.md#L121) to enable external data tools.
+For self-hosted deployments, set `AISA_API_KEY` ([environment variables](docs/deploy/env.md)) to enable external data tools.
 
 ## How to hire an AI employee
 
@@ -177,48 +201,17 @@ On first run, `pnpm dev:all` creates `.env` from `.env.example` with a random `B
 
 **3. Open [the local console](http://localhost:3000/login)** and create an account with a password. You can explore the console without a model key. For AI replies, add `AI_GATEWAY_API_KEY=...` to the repository-root `.env` and restart `pnpm dev:all`.
 
-[Get an AI Gateway key](https://vercel.com/docs/ai-gateway) · [Manual setup](docs/deploy/self-host-on-vercel.md#run-locally) · [Development credentials](docs/deploy/env.md#development-and-production-instances)
-
-## Developer guide
-
-### Test and build
-
-Run these commands from the repository root after [local setup](#run-locally).
-
-```bash
-pnpm lint        # ESLint for web, type checks for packages
-pnpm typecheck   # TypeScript
-pnpm test        # unit and integration tests on disposable databases
-pnpm e2e         # end-to-end flows on a local stack with fake services
-pnpm build       # production build
-```
-
-See the [testing guide](docs/testing.md) for database isolation, test suites and CI.
-
-### Project structure
-
-```
-apps/web/                   Next.js console and API
-apps/web/agent/             Eve agent: channels, tools, skills, schedules, sandbox
-packages/db/                Drizzle schema, migrations, storage and data access
-packages/connector-client/  OOMOL connector client
-docs/                       Documentation
-scripts/                    Dev, test, e2e and build scripts
-```
+[Get an AI Gateway key](https://vercel.com/docs/ai-gateway) · [Manual setup](docs/deploy/self-host-on-vercel.md#run-locally) · [Development credentials](docs/deploy/env.md#development-and-production-instances) · [Test and build commands](CONTRIBUTING.md#development-commands)
 
 ## Documentation
 
 | I want to… | Guides |
 | --- | --- |
-| Get my team started | [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
+| Get my team started | [Product docs](https://openwaka.com/docs) · [First steps](knowledge/manual/getting-started.md) · [Chat channels](docs/channels.md) · [Accounts and roles](docs/auth-and-teams.md) |
 | Automate work | [Integrations and MCP](docs/integrations.md) · [Skills](docs/skills.md) · [Scheduled tasks](docs/scheduled-tasks.md) |
 | Manage a deployment | [Vercel](docs/deploy/self-host-on-vercel.md) · [Environment variables](docs/deploy/env.md) · [Billing](docs/billing.md) |
 | Review data access | [Security and approvals](docs/security.md) · [Privacy and telemetry](docs/privacy.md) · [Observability](docs/observability.md) |
-| Work on the code | [Architecture](docs/architecture.md) · [Agent and sandbox](docs/agent.md) · [Testing](docs/testing.md) · [AGENTS.md](AGENTS.md) |
-
-## Contributing
-
-Issues and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately as described in [SECURITY.md](SECURITY.md).
+| Work on the code | [CONTRIBUTING.md](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Agent and sandbox](docs/agent.md) · [Testing](docs/testing.md) · [AGENTS.md](AGENTS.md) |
 
 ## FAQ
 
@@ -248,13 +241,39 @@ If the first build reports missing `WAKA_S3_*` variables, the one-click setup ma
 
 **Locally**, check `AI_GATEWAY_API_KEY` in the repository-root `.env` and restart `pnpm dev:all`. **On Vercel**, if you see “Waka’s AI needs a payment method before it can reply,” ask your admin to add a card in **AI Gateway** and check the team’s credits.
 
+## Community and contributing
+
+- **Questions and ideas:** [GitHub Discussions](https://github.com/openwaka/openwaka/discussions)
+- **Chat with the team and other users:** [Discord](https://discord.gg/2gqB7tdAzh)
+- **Bugs:** [GitHub Issues](https://github.com/openwaka/openwaka/issues)
+- **News:** [X](https://x.com/openwaka) and [LinkedIn](https://www.linkedin.com/company/openwaka/)
+
+Contributions of all kinds are welcome:
+
+- **Code:** read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, commands and the project layout, then pick a [good first issue](https://github.com/openwaka/openwaka/issues?q=is%3Aissue%20state%3Aopen%20label%3A%22good%20first%20issue%22).
+- **Skills:** add a built-in skill under [`skills/`](skills) ([format](docs/skills.md#format)).
+- **Translations:** console strings live in [`apps/web/messages/`](apps/web/messages) and product docs in [`knowledge/locales/`](knowledge/README.md#translations).
+
+<a href="https://github.com/openwaka/openwaka/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=openwaka/openwaka" alt="OpenWaka contributors" />
+</a>
+
+## Security
+
+Report vulnerabilities privately through GitHub's private vulnerability reporting, as described in [SECURITY.md](SECURITY.md). Do not report them in public issues, discussions or pull requests. How the agent is contained: [Security overview](docs/security.md).
+
 ## License
 
-[OpenWaka License](LICENSE): the Apache License 2.0 with two additional conditions. Running more than one team in one deployment needs written permission from AIsa. When you use the web frontend, keep the Waka logo and copyright information. Third-party code and assets keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+OpenWaka uses the [OpenWaka License](LICENSE): the Apache License 2.0 with additional conditions. In short:
 
-## WhatsApp AI policy
+| You want to | Allowed? |
+| --- | --- |
+| Run OpenWaka for your own business or team, including commercially | Yes |
+| Run a separate deployment for each client, with one team in each | Yes |
+| Host more than one team in one deployment, for example as a multi-team service | Needs written permission from AIsa |
+| Remove or change the Waka logo or copyright information in the console or web chat | No (applies when you use the web frontend) |
 
-Before enabling WhatsApp, self-hosters must confirm that Meta’s [WhatsApp Business Solution Terms](https://www.whatsapp.com/legal/business-solution-terms) permit their AI assistant in each market they serve. By default, OpenWaka checks the sender’s country and allows AI chat in the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye. Setting `WHATSAPP_AI_REGION_RESTRICTION=false` (case-insensitive) disables that check. See the [market list and per-number exceptions](docs/channels.md#ai-region-allow-list).
+By contributing, you agree that AIsa may change the license and may use your contributions commercially, including in its hosted service. The [LICENSE](LICENSE) file is the binding text. Third-party code and assets keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 <div align="center">
 <sub>Built by <a href="https://aisa.one">AIsa</a>.</sub>

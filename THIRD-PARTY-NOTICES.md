@@ -145,7 +145,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 - **Telegram**: Telegram's own logo (`telegram.org/img/t_logo.svg`).
 - **README diagrams** in `docs/media/app-integrations*.svg` and `docs/media/data-sources*.svg` use logos from the integration and data catalogs, product marketing assets and the Apollo website. The Discord invitation uses the same mark as the website navigation.
 - **Integration logos** in `apps/web/public/brands/integrations/`: the icons from OOMOL's integration catalog.
-- **Usage**: identify chat apps and integrations in the console, on the homepage and in the README (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`, `docs/media/chat-apps.svg`).
+- **Usage**: identify chat apps and integrations in the console, on the homepage and in the README (`apps/web/components/brand-icons.tsx`, `apps/web/public/brands/`, `docs/media/chat-apps.svg`, and the homepage demo recorded in `docs/images/demo.webp`).
 - **Trademarks**: the logos are trademarks of their owners. They are used only to refer to these products, without implying endorsement.
 
 ---

@@ -22,7 +22,7 @@ export type SlackChannelsResponse = {
   channels: SlackManagedChannel[];
 };
 
-export type SlackChannelPolicyUpdate = {
+type SlackChannelPolicyUpdate = {
   channelId: string;
   allowExternalPrompt: boolean;
   threadReplyMode: SlackPostMode;

@@ -4,10 +4,9 @@ import { z } from "zod";
 
 import { isSlackExternalPermissionsEnabled } from "./feature-flags";
 
-export const slackPostMode = z.enum(["preview", "auto"]);
-export type SlackPostMode = z.infer<typeof slackPostMode>;
+const slackPostMode = z.enum(["preview", "auto"]);
 
-export const slackChannelPolicySchema = z.object({
+const slackChannelPolicySchema = z.object({
   allowExternalPrompt: z.boolean(),
   threadReplyMode: slackPostMode,
   newPostsMode: slackPostMode,

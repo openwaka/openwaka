@@ -53,7 +53,7 @@ Some tools in the repository report their own anonymous usage to their vendor, V
 
 | Tool | When | Turn off with |
 | --- | --- | --- |
-| Next.js CLI | `next dev`, `next build` | `NEXT_TELEMETRY_DISABLED=1` (CI, the e2e stack and the [Docker image](deploy/docker.md) set it) |
+| Next.js CLI | `next dev`, `next build` | `NEXT_TELEMETRY_DISABLED=1` (CI, the e2e stack and the [Docker image](../docker/README.md) set it) |
 | eve CLI | `eve` commands, such as `pnpm evals`, and `eve build` each time the Docker Compose stack starts `web` | `EVE_TELEMETRY_DISABLED=1` (the Docker image sets it), or `eve telemetry disable` |
 | Vercel Sandbox SDK | Adds the name of the coding agent driving it, if any, to sandbox requests | `VERCEL_TELEMETRY_DISABLED=1` |
 

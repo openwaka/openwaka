@@ -2,7 +2,7 @@
 
 Every variable the code reads. The list is built from the source, not from [`.env.example`](../../.env.example).
 
-- **Required** is one of: `Vercel` (the deployment fails or a feature is unusable without it; Vercel integrations supply most of these), `Local` (needed for local development), or `Optional`. The [Docker Compose stack](docker.md#configuration) reads the same variables from `docker/.env` and supplies the database, auth secret and storage values itself.
+- **Required** is one of: `Vercel` (the deployment fails or a feature is unusable without it; Vercel integrations supply most of these), `Local` (needed for local development), or `Optional`. The [Docker Compose stack](../../docker/README.md#configuration) reads the same variables from `docker/.env` and supplies the database, auth secret and storage values itself.
 - Unless a row says otherwise, a value that is unset or whitespace-only counts as unset.
 - Locally, `pnpm dev`, `pnpm build`, `pnpm start`, and `pnpm db:migrate` load the repository-root `.env` through [with-root-env.mjs](../../scripts/with-root-env.mjs). Variables already in the process environment win. `pnpm dev:all` creates `.env` from `.env.example` with a random `BETTER_AUTH_SECRET` when it is missing.
 - `pnpm check:deploy-env` checks for `DATABASE_URL`. On Vercel it also checks for `DATABASE_URL_UNPOOLED` and the workspace bucket, region and role. The Vercel build runs this check automatically. The output lists key names only.
@@ -183,7 +183,7 @@ Vercel sets these. Leave **OIDC** and **system environment variables** enabled o
 
 ## Docker Compose
 
-Read by [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml) and [`docker/entrypoint.mjs`](../../docker/entrypoint.mjs), not by the app. See [Run with Docker Compose](docker.md#configuration).
+Read by [`docker/docker-compose.yaml`](../../docker/docker-compose.yaml) and [`docker/entrypoint.mjs`](../../docker/entrypoint.mjs), not by the app. See [Run with Docker Compose](../../docker/README.md#configuration).
 
 | Variable | What it does |
 | --- | --- |

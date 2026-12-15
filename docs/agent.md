@@ -113,7 +113,7 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 
 **Slack rooms with external, guest or unverified listeners** use `/tmp/waka-scratch` on both providers after a live membership check. On Vercel, Waka stops the previous s3fs processes and removes all three workspace mounts under the mount lock without requesting AWS credentials. A failed teardown blocks the call. Members can read built-in skill references, run scripts and [send generated files](channels.md#replies-files-and-approvals). Large tool results stay in the sandbox. Waka omits stored file search, existing Doc exports and scheduling guidance. [External Slack instructions](../apps/web/agent/instructions/external-slack.ts) request a single final reply and suggest a new Doc or a generated PDF for long reports. The [Doc tool](../apps/web/agent/tools/docs.ts) stages new reader links for private review, even when a subsequent audience check succeeds.
 
-**Locally and in the [Docker Compose stack](deploy/docker.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
+**Locally and in the [Docker Compose stack](../docker/README.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
 
 The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope.ts) and [`object-fs.ts`](../packages/db/src/fs/object-fs.ts). Storage is S3 on Vercel and `WAKA_LOCAL_BLOB_DIR` for the console in local development.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Entrypoint of the OpenWaka image (Dockerfile) in the Docker Compose stack (docker/docker-compose.yaml).
-// See docs/deploy/docker.md.
+// See docker/README.md.
 //
 //   init           As root, before any other service: create the stack's secrets once and give the app user its
 //                  volume.

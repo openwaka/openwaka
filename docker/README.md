@@ -1,6 +1,6 @@
 # Run with Docker Compose
 
-[`docker/docker-compose.yaml`](../../docker/docker-compose.yaml) runs OpenWaka on one machine: the web app and the Eve agent, PostgreSQL, S3-compatible storage and a Docker daemon for the agent's sandbox. It is for local trial and evaluation. Production deployments run on Vercel ([Self-host on Vercel](self-host-on-vercel.md)); [Limits](#limits) lists what this stack does not do.
+[`docker/docker-compose.yaml`](docker-compose.yaml) runs OpenWaka on one machine: the web app and the Eve agent, PostgreSQL, S3-compatible storage and a Docker daemon for the agent's sandbox. It is for local trial and evaluation. Production deployments run on Vercel ([Self-host on Vercel](../docs/deploy/self-host-on-vercel.md)); [Limits](#limits) lists what this stack does not do.
 
 ## Requirements
 
@@ -19,9 +19,9 @@ docker compose up -d
 docker compose logs -f web    # wait for "start OpenWaka"
 ```
 
-Open <http://localhost:3000/login> and create the first account. Password sign-up needs no email setup, and the first account creates the deployment's team ([Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)).
+Open <http://localhost:3000/login> and create the first account. Password sign-up needs no email setup, and the first account creates the deployment's team ([Auth and teams](../docs/auth-and-teams.md#first-account-default-team-and-sign-ups)).
 
-The first start takes several minutes: Compose builds the image from the checkout, then the `web` container pulls Eve's sandbox image and installs the workspace packages into the agent's sandbox template ([`sandbox.ts`](../../apps/web/agent/sandbox.ts)). Later starts reuse both and take about 20 seconds.
+The first start takes several minutes: Compose builds the image from the checkout, then the `web` container pulls Eve's sandbox image and installs the workspace packages into the agent's sandbox template ([`sandbox.ts`](../apps/web/agent/sandbox.ts)). Later starts reuse both and take about 20 seconds.
 
 `node docker/smoke.mjs` checks a running stack without a model and changes nothing: the app and the agent answer, and the sandbox template has its packages. `--account` also signs up an account, creates the team on a new stack and reads an uploaded file back from storage. Use it only on a stack you will delete, as CI does: the account stays, and on a new stack it owns the deployment's one team.
 
@@ -31,18 +31,18 @@ The first start takes several minutes: Compose builds the image from the checkou
 | --- | --- | --- |
 | `init` | The app image | Runs once before the others: creates the stack's [secrets](#secrets) and gives the app user its volumes. |
 | `db` | `postgres:16-alpine` | The application database. |
-| `storage` | `chrislusf/seaweedfs` | S3-compatible storage for team and member files, skills and published Docs ([object-store.ts](../../packages/db/src/object-store.ts)). |
+| `storage` | `chrislusf/seaweedfs` | S3-compatible storage for team and member files, skills and published Docs ([object-store.ts](../packages/db/src/object-store.ts)). |
 | `sandbox` | `docker:29-dind` | The Docker daemon that runs one container per agent session. See [Sandbox](#sandbox). |
-| `web` | The app image, built from the [`Dockerfile`](../../Dockerfile) | The Next.js app on port 3000 and the Eve agent it starts. |
+| `web` | The app image, built from the [`Dockerfile`](../Dockerfile) | The Next.js app on port 3000 and the Eve agent it starts. |
 
 Only `web` publishes a port, bound to `127.0.0.1` unless `WAKA_BIND` says otherwise. Keep it that way for `storage`: its admin, filer and volume ports take no credentials.
 
 ### How `web` starts
 
-[`docker/entrypoint.mjs`](../../docker/entrypoint.mjs) runs these steps on every start:
+[`docker/entrypoint.mjs`](entrypoint.mjs) runs these steps on every start:
 
 1. Read the stack's secrets and fill in the variables `.env` leaves unset ([Configuration](#configuration)).
-2. Apply database migrations ([`migrate.mjs`](../../packages/db/scripts/migrate.mjs)).
+2. Apply database migrations ([`migrate.mjs`](../packages/db/scripts/migrate.mjs)).
 3. Run `eve build`. Eve records the sandbox template of a build on the Docker daemon the agent will use and never prepares one at run time, so the agent is built here against the `sandbox` daemon rather than in the image, where no daemon is reachable.
 4. Run `next start`, which serves the app and starts the agent on `127.0.0.1:4274` inside the container.
 
@@ -50,7 +50,7 @@ A failed step stops the container, and Compose starts it again, so a step that k
 
 ## Configuration
 
-Everything in `docker/.env` reaches the app, so any variable in [Environment variables](env.md) can be set there. [`docker/.env.example`](../../docker/.env.example) lists the ones a trial needs. All are optional.
+Everything in `docker/.env` reaches the app, so any variable in [Environment variables](../docs/deploy/env.md) can be set there. [`docker/.env.example`](.env.example) lists the ones a trial needs. All are optional.
 
 | Variable | Default | What it does |
 | --- | --- | --- |
@@ -65,9 +65,9 @@ The stack sets these itself. A value in `.env` replaces the bundled service for 
 
 | Variable | Stack value |
 | --- | --- |
-| `DATABASE_URL` | The `db` service, with the generated password. For an external database set `DATABASE_URL_UNPOOLED` as well, or leave it out: migrations run on it when it is set ([`migrate.mjs`](../../packages/db/scripts/migrate.mjs)). |
+| `DATABASE_URL` | The `db` service, with the generated password. For an external database set `DATABASE_URL_UNPOOLED` as well, or leave it out: migrations run on it when it is set ([`migrate.mjs`](../packages/db/scripts/migrate.mjs)). |
 | `BETTER_AUTH_SECRET` | The generated auth secret. |
-| `S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `WAKA_S3_ENDPOINT`, `WAKA_S3_FORCE_PATH_STYLE` | The `storage` service and its bucket `waka`, with the generated keys. Set as a unit, and only when `.env` sets none of `S3_BUCKET_NAME`, `WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN` and `WAKA_LOCAL_BLOB_DIR`, which select the app's storage ([`s3-env.ts`](../../packages/db/src/s3-env.ts)). |
+| `S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `WAKA_S3_ENDPOINT`, `WAKA_S3_FORCE_PATH_STYLE` | The `storage` service and its bucket `waka`, with the generated keys. Set as a unit, and only when `.env` sets none of `S3_BUCKET_NAME`, `WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN` and `WAKA_LOCAL_BLOB_DIR`, which select the app's storage ([`s3-env.ts`](../packages/db/src/s3-env.ts)). |
 
 Two settings are refused: `RESEND_API_KEY` (see [Limits](#limits)), and `DATABASE_URL_UNPOOLED` without `DATABASE_URL`, which would migrate one database and run the app on another. `web` prints what to change and exits with code 78, and Compose keeps restarting it until `docker/.env` is fixed.
 
@@ -82,7 +82,7 @@ The agent's `bash` and file tools run in Docker containers started by the `sandb
 - `web` reaches the daemon through a Unix socket in a shared volume. The daemon listens on no TCP port, and the socket belongs to the app user's group.
 - `sandbox` is on its own network. Sandbox containers reach the internet. They reach neither the database nor the storage service, which publish no port, nor the app while `WAKA_BIND` is `127.0.0.1`. With `WAKA_BIND` on another address, the app's port is open to them through the host, as it is to every client on that network.
 - The daemon runs privileged, and a session's isolation is that of a Docker container, not of a Vercel Sandbox virtual machine. Run the stack on a machine where you accept that for the code the agent writes.
-- A sandbox has only its own `/workspace`. Team and member files are not mounted, and files a session writes are not shared with other sessions or shown in the console, as in [local development](../agent.md#files-and-sandbox). Files uploaded in the console and web chat go to `storage`.
+- A sandbox has only its own `/workspace`. Team and member files are not mounted, and files a session writes are not shared with other sessions or shown in the console, as in [local development](../docs/agent.md#files-and-sandbox). Files uploaded in the console and web chat go to `storage`.
 
 ## Data
 
@@ -104,6 +104,6 @@ To upgrade, update the checkout and run `docker compose up -d --build`. Migratio
 - **Team and member files are not mounted in the sandbox.** See [Sandbox](#sandbox).
 - **Password sign-in only.** Email sign-in codes are checked by Vercel BotID, which answers 500 outside Vercel, and setting `RESEND_API_KEY` replaces password sign-in with them. The entrypoint refuses to start `web` with that variable set, so the stack sends no email. Invitations are shared as links.
 - **One rate-limit bucket for all clients.** Better Auth limits password sign-in and sign-up to 10 requests a minute each. Outside Vercel no trusted header carries the client address, so all clients share those budgets.
-- **No Docs PDF export.** The image has no Chrome or Chromium ([doc-pdf.ts](../../apps/web/lib/api/doc-pdf.ts)).
+- **No Docs PDF export.** The image has no Chrome or Chromium ([doc-pdf.ts](../apps/web/lib/api/doc-pdf.ts)).
 - **Scheduled tasks run only while the stack is up.** The agent process checks for due tasks every minute.
 - **No published image.** Compose builds the image from the checkout.

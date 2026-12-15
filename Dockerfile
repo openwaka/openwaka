@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# The OpenWaka web app and Eve agent in one image, for docker/docker-compose.yaml. See docs/deploy/docker.md.
+# The OpenWaka web app and Eve agent in one image, for docker/docker-compose.yaml. See docker/README.md.
 #
 # The image holds the source, its dependencies and the Next.js build. The Eve agent is built when the container
 # starts (docker/entrypoint.mjs), because Eve prepares its sandbox template on the Docker daemon the agent will

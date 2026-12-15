@@ -16,7 +16,7 @@ Maintainers reply in the advisory and coordinate the fix and its disclosure ther
 
 ## Testing
 
-Test against a local stack ([Run locally](README.md#run-locally)) or a deployment you own. Do not test against deployments run by others.
+Test against a local stack ([Docker Compose](README.md#run-with-docker-compose) or [from source](CONTRIBUTING.md#set-up)) or a deployment you own. Do not test against deployments run by others.
 
 ## Supported versions
 

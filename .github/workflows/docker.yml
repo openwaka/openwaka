@@ -1,4 +1,4 @@
-# Builds the image and starts the Docker Compose stack as docs/deploy/docker.md describes, then runs docker/smoke.mjs.
+# Builds the image and starts the Docker Compose stack as docker/README.md describes, then runs docker/smoke.mjs.
 # No secrets and no model key: the check stops before a chat turn.
 name: docker
 

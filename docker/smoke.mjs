@@ -2,7 +2,7 @@
 // Check a running Docker Compose stack (docker/docker-compose.yaml) without a model. By default it changes nothing:
 // the app and the agent answer, and the sandbox daemon holds the agent's template with the workspace packages.
 // With --account it also signs up an account, creates the team on a new stack and reads an uploaded file back from
-// the bundled storage. See docs/deploy/docker.md.
+// the bundled storage. See docker/README.md.
 //
 // Usage: node docker/smoke.mjs [--origin http://localhost:3000] [--wait 1800] [--account] [--base-sandbox]
 //   --wait          Seconds to wait for the first start, which installs the sandbox packages.

@@ -1,4 +1,4 @@
-# OpenWaka on one machine with Docker Compose, for local trial and evaluation. See docs/deploy/docker.md.
+# OpenWaka on one machine with Docker Compose, for local trial and evaluation. See docker/README.md.
 #
 #   cp .env.example .env    # then set AI_GATEWAY_API_KEY
 #   docker compose up -d

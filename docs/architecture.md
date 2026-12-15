@@ -123,7 +123,7 @@ The Drizzle schema includes CHECK constraints and partial unique indexes. Postgr
 
 ## Files and sandbox
 
-Each chat session gets a sandbox (Vercel Sandbox on Vercel, Docker locally and in the [Docker Compose stack](deploy/docker.md#sandbox)). On Vercel it mounts the team's files at `/team` and the member's private files at `/member` from object storage, so the model sees one file tree in `bash` and in the file tools, and the console reads the same objects.
+Each chat session gets a sandbox (Vercel Sandbox on Vercel, Docker locally and in the [Docker Compose stack](../docker/README.md#sandbox)). On Vercel it mounts the team's files at `/team` and the member's private files at `/member` from object storage, so the model sees one file tree in `bash` and in the file tools, and the console reads the same objects.
 
 | Path the model sees | Storage key |
 | --- | --- |

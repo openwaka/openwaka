@@ -192,7 +192,7 @@ test("auth: a new visitor signs in by email and returns to Chat apps to link Wha
   page.on("framenavigated", (frame) => {
     if (frame === page.mainFrame()) visited.push(new URL(frame.url()).pathname);
   });
-  const connectPath = "/bots?connect=whatsapp";
+  const connectPath = "/channels?connect=whatsapp";
   await page.goto(connectPath);
   await page.waitForURL((url) => url.pathname === "/login" && url.searchParams.get("next") === connectPath, { timeout: 60_000 });
   const after = t.mailCursor();
@@ -200,7 +200,7 @@ test("auth: a new visitor signs in by email and returns to Chat apps to link Wha
   await page.getByRole("button", { name: "Continue with email", exact: true }).click();
   const otp = await t.latestSignInCode(email, { after });
   await page.getByLabel("Code").fill(otp);
-  await page.waitForURL((url) => url.pathname === "/bots", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/channels", { timeout: 60_000 });
   const dialog = page.getByRole("dialog", { name: "WhatsApp" });
   const send = dialog.getByRole("link", { name: "Open WhatsApp and send" });
   await send.waitFor({ timeout: 60_000 });

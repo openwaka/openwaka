@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     } : {};
     return [
       { ...appOnly, source: "/overview", destination: "/chat", permanent: true },
+      // Send 308 before the workbench renders its loading state and commits a 200 response.
+      { ...appOnly, source: "/bots", destination: "/channels", permanent: true },
       { source: `/docs/${docId}`, destination: "/p/:docId", permanent: true },
       { source: `/docs/${docId}/raw`, destination: "/p/:docId/raw", permanent: true },
       { ...appOnly, source: `/docs/${docId}/manage`, destination: "/p/:docId/manage", permanent: true },

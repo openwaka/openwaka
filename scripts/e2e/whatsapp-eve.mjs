@@ -149,7 +149,7 @@ try {
     const res = await post(webhook, body(UNLINKED, "Olá, quero usar o Waka"));
     const replies = await settle(() => graph.replies().slice(sent0).filter((r) => r.to === UNLINKED), 1);
     const calls = modelCalls().slice(calls0);
-    const expected = `Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:\n${origin}/login?next=%2Fbots%3Fconnect%3Dwhatsapp`;
+    const expected = `Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:\n${origin}/login?next=%2Fchannels%3Fconnect%3Dwhatsapp`;
     log(`(b) webhook ${res.status}; replies ${JSON.stringify(replies.map((r) => r.text))}; model calls ${calls.length}`);
     check("(b) unlinked sender: exactly one reply, the sign-in/link onboarding", replies.length === 1 && replies[0].text === expected, JSON.stringify(replies));
     check("(b) unlinked sender: no model call", calls.length === 0, `${calls.length} calls`);

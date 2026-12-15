@@ -611,7 +611,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     // The member hasn't linked WhatsApp, the only chat app set up here, so a quiet hint points to Chat apps.
     const hint = other.getByRole("note");
     await hint.getByText("You can also chat with Waka in WhatsApp.").waitFor();
-    t.assert.equal(await hint.getByRole("link", { name: "Chat apps →" }).getAttribute("href"), "/bots?connect=whatsapp");
+    t.assert.equal(await hint.getByRole("link", { name: "Chat apps →" }).getAttribute("href"), "/channels?connect=whatsapp");
     await t.screenshot(other, "introduction", { caption: "A new member's first visit: Waka introduces itself, and the hint links to Chat apps." });
     const introRequests = modelRequests.filter((request) => lastUserText(request.prompt).includes("for the first time"));
     t.assert.equal(introRequests.length, 2);

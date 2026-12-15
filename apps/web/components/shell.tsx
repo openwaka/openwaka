@@ -73,10 +73,10 @@ const NAV_CONFIG: NavItemConfig[] = [
     icon: MessageCircle,
   },
   {
-    key: "bots",
+    key: "channels",
     titleKey: "navBots",
-    href: "/bots",
-    match: (pathname: string) => pathname.startsWith("/bots"),
+    href: "/channels",
+    match: (pathname: string) => pathname.startsWith("/channels"),
     icon: Smartphone,
   },
   {

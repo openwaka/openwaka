@@ -58,7 +58,7 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.ok(!xml.includes("/landing/") && !xml.includes("/integrations/") && !xml.includes("/product/"), "no redirecting addresses (old chat-app or task pages) in the sitemap");
   await page.goto("/product");
   t.assert.equal(await page.locator('meta[property="og:url"]').getAttribute("content"), `${origin}/product`);
-  t.assert.ok(!/\/login|\/bots/.test(xml));
+  t.assert.ok(!/\/login|\/channels/.test(xml));
   const robots = await page.request.get(`${t.base}/robots.txt`);
   t.assert.equal(robots.status(), 200);
   t.assert.ok((await robots.text()).includes(`Sitemap: ${origin}/sitemap.xml`));
@@ -180,8 +180,8 @@ test("web: a revoked session resets analytics when returning to the public landi
   await t.team(user);
   const page = await visitorPage(t, user);
   const beforeOverview = t.posthog.events.length;
-  await page.goto("/bots");
-  const signedInView = await t.waitFor(() => t.posthog.events.slice(beforeOverview).find((event) => event.event === "$pageview" && event.properties.$pathname === "/bots"), { timeout: 20_000, message: "first signed-in pageview" });
+  await page.goto("/channels");
+  const signedInView = await t.waitFor(() => t.posthog.events.slice(beforeOverview).find((event) => event.event === "$pageview" && event.properties.$pathname === "/channels"), { timeout: 20_000, message: "first signed-in pageview" });
   t.assert.equal(signedInView.properties.distinct_id, user.userId);
   const updatedEmail = `updated-${user.email}`;
   for (const email of [user.email, updatedEmail]) {

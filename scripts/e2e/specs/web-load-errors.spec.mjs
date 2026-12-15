@@ -83,7 +83,7 @@ test("chat apps: a failed channel refresh shows when, in the viewer's own time z
   await cdp.send("Emulation.setTimezoneOverride", { timezoneId: timeZone });
   const channels = new RegExp(`/api/orgs/${team.id}/channels$`);
   const firstRead = page.waitForResponse((res) => channels.test(new URL(res.url()).pathname) && res.status() === 200, { timeout: 60_000 });
-  await page.goto("/bots");
+  await page.goto("/channels");
   await page.getByRole("heading", { level: 1, name: "Chat apps" }).waitFor({ timeout: 60_000 });
   await firstRead;
   t.assert.equal(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone), timeZone);

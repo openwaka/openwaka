@@ -89,7 +89,7 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
       WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_E2E_BASE_SANDBOX: "1", WAKA_MODEL: model,
       AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
     const page = await t.page(owner);
-    await page.goto(web.url + "/bots");
+    await page.goto(web.url + "/channels");
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();

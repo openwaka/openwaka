@@ -210,7 +210,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
             <nav aria-label={doc.relatedTitle} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E5E5E5] pt-8 text-sm">
               <span className={`font-semibold ${MUTED}`}>{doc.relatedTitle}</span>
               {doc.related.map((item) => {
-                const href = item.href === "/bots" ? item.href : localePath(item.href, locale);
+                const href = item.href === "/channels" ? item.href : localePath(item.href, locale);
                 return (
                   <Link key={item.href} href={href} className="font-medium text-[#1029D6] underline-offset-4 hover:underline">
                     {item.label} →

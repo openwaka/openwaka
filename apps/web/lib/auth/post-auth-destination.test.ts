@@ -5,9 +5,9 @@ import { loginHref, resolvePostAuthDestination, sanitizeNextPath } from "./post-
 
 describe("sanitizeNextPath", () => {
   it("keeps same-origin paths and drops open redirects", () => {
-    assert.equal(sanitizeNextPath("/bots"), "/bots");
+    assert.equal(sanitizeNextPath("/channels"), "/channels");
     assert.equal(sanitizeNextPath("/reminders"), "/reminders");
-    assert.equal(sanitizeNextPath("/bots?tab=1"), "/bots?tab=1");
+    assert.equal(sanitizeNextPath("/channels?tab=1"), "/channels?tab=1");
     assert.equal(sanitizeNextPath("  /account  "), "/account");
     assert.equal(sanitizeNextPath("/"), "/");
 
@@ -16,7 +16,7 @@ describe("sanitizeNextPath", () => {
     assert.equal(sanitizeNextPath(""), null);
     assert.equal(sanitizeNextPath("   "), null);
     assert.equal(sanitizeNextPath("https://evil.example"), null);
-    assert.equal(sanitizeNextPath("http://evil.example/bots"), null);
+    assert.equal(sanitizeNextPath("http://evil.example/channels"), null);
     assert.equal(sanitizeNextPath("//evil.example"), null);
     assert.equal(sanitizeNextPath("///evil.example"), null);
     assert.equal(sanitizeNextPath("/\\evil.example"), null);
@@ -25,13 +25,13 @@ describe("sanitizeNextPath", () => {
     assert.equal(sanitizeNextPath("/%2f%2fevil.example"), null);
     assert.equal(sanitizeNextPath("/%2F%2Fevil.example"), null);
     assert.equal(sanitizeNextPath("/%255Cevil.example"), null);
-    assert.equal(sanitizeNextPath("/bots bar"), null);
+    assert.equal(sanitizeNextPath("/channels bar"), null);
     assert.equal(sanitizeNextPath("/\nevil"), null);
     assert.equal(sanitizeNextPath("/\tevil"), null);
     assert.equal(sanitizeNextPath("javascript:alert(1)"), null);
     assert.equal(sanitizeNextPath("/login"), null);
     assert.equal(sanitizeNextPath("/login/"), null);
-    assert.equal(sanitizeNextPath("/login?next=/bots"), null);
+    assert.equal(sanitizeNextPath("/login?next=/channels"), null);
     assert.equal(sanitizeNextPath("/login/extra"), null);
   });
 });
@@ -41,8 +41,8 @@ describe("resolvePostAuthDestination", () => {
   const two = [{ id: "org-1" }, { id: "org-2" }];
 
   it("lets a safe next win over the organization count", () => {
-    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: two }), {
-      path: "/bots",
+    assert.deepEqual(resolvePostAuthDestination({ next: "/channels", organizations: two }), {
+      path: "/channels",
       activateOrganizationId: null,
       createTeam: false,
     });
@@ -54,8 +54,8 @@ describe("resolvePostAuthDestination", () => {
   });
 
   it("creates a team first when there is none, then follows a workbench next", () => {
-    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: [] }), {
-      path: "/bots",
+    assert.deepEqual(resolvePostAuthDestination({ next: "/channels", organizations: [] }), {
+      path: "/channels",
       activateOrganizationId: null,
       createTeam: true,
     });
@@ -132,7 +132,7 @@ describe("resolvePostAuthDestination", () => {
       activateOrganizationId: null,
       createTeam: false,
     });
-    assert.deepEqual(resolvePostAuthDestination({ next: "/bots", organizations: [], allowCreateTeam: false }), {
+    assert.deepEqual(resolvePostAuthDestination({ next: "/channels", organizations: [], allowCreateTeam: false }), {
       path: "/onboarding/org",
       activateOrganizationId: null,
       createTeam: false,

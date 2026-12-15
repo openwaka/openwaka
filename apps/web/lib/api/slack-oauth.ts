@@ -89,7 +89,7 @@ export async function startSlackOAuth(
       const state = result === "forbidden" ? "admin_required" : "error";
       return redirect(new URL(`/connect/done?state=${state}&service=Slack&svc=slack&code=${result}`, base).href);
     }
-    return redirect(new URL(`/bots?slack=${result}`, base).href);
+    return redirect(new URL(`/channels?slack=${result}`, base).href);
   };
   try {
     const ctx = await requireOrgAdmin(request, orgId);
@@ -248,5 +248,5 @@ export async function completeSlackOAuth(request: Request) {
     const params = new URLSearchParams({ state: doneState, service: "Slack", svc: "slack", code: result });
     return redirect(new URL(`/connect/done?${params.toString()}`, base).href, clearCookie);
   }
-  return redirect(new URL(`/bots?slack=${result}`, base).href, clearCookie);
+  return redirect(new URL(`/channels?slack=${result}`, base).href, clearCookie);
 }

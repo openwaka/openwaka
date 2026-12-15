@@ -719,7 +719,7 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
       <span className="min-w-0">
         {t("chatAppsHint", { apps: listApps(unlinked, locale) })}{" "}
         <Link
-          href={unlinked.length === 1 && unlinked[0] === "whatsapp" ? "/bots?connect=whatsapp" : "/bots"}
+          href={unlinked.length === 1 && unlinked[0] === "whatsapp" ? "/channels?connect=whatsapp" : "/channels"}
           className="font-medium whitespace-nowrap text-foreground underline-offset-4 hover:underline"
         >
           {t("navBots")} →

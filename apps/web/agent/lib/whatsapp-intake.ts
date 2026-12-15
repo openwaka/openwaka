@@ -82,7 +82,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
-    if (origin) text += "\n" + new URL("/login?next=%2Fbots%3Fconnect%3Dwhatsapp", origin).href;
+    if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;
     return { kind: "reply", reason, text };
   }
 
@@ -91,7 +91,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
   if (!member) {
     if (!origin) return { kind: "ignore" };
     const link = new URL("/login", origin);
-    link.searchParams.set("next", "/bots?connect=whatsapp");
+    link.searchParams.set("next", "/channels?connect=whatsapp");
     const greeting = market === "BR"
       ? "Para conversar com o Waka, entre ou crie sua conta e vincule seu WhatsApp:"
       : "To chat with Waka, sign in or create an account and link your WhatsApp:";
@@ -103,7 +103,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
 }
 
 function whatsappAvailabilityNotice(market: string | null, origin: string | null): string {
-  const channelsUrl = new URL("/bots", origin ?? "https://openwaka.com");
+  const channelsUrl = new URL("/channels", origin ?? "https://openwaka.com");
   const message = market === "CN"
     ? "这个号码暂不支持 WhatsApp AI 对话。前往 Open Waka 官网选择其他聊天应用。"
     : "WhatsApp AI chat is unavailable for this number. Visit Open Waka to choose another chat app.";

@@ -63,7 +63,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const slackResult = searchParams.get("slack");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
   React.useEffect(() => {
-    if (slackResult !== null) router.replace("/bots", { scroll: false });
+    if (slackResult !== null) router.replace("/channels", { scroll: false });
   }, [slackResult, router]);
   const slack = useSlackConnection(organizationId);
   // A deployment without a Slack app lists Slack under "Not set up", like an unconfigured WhatsApp or Telegram.
@@ -77,7 +77,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
     setDialogOpen(true);
   }
   React.useEffect(() => {
-    if (connectRequested) router.replace("/bots", { scroll: false });
+    if (connectRequested) router.replace("/channels", { scroll: false });
   }, [connectRequested, router]);
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;

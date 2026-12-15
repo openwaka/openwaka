@@ -413,7 +413,7 @@ function RunRow({ run, timeZone, formatAt }: { run: SimulationRecord; timeZone: 
           </Link>
         ) : null}
         {bad && isChannelProblem(run.reason) ? (
-          <Button variant="outline" size="sm" className="mt-2" nativeButton={false} render={<Link href="/bots" />}>
+          <Button variant="outline" size="sm" className="mt-2" nativeButton={false} render={<Link href="/channels" />}>
             {t("remindersReconnect")}
           </Button>
         ) : null}

@@ -20,7 +20,7 @@ const message: TelegramMessage = {
 
 test("an unlinked private Telegram sender gets a console link", async () => {
   assert.deepEqual(await telegramIntake(message, { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" }), {
-    reply: "To chat with Waka, link your Telegram account from Chat apps first.\nhttps://waka.example/login?next=%2Fbots",
+    reply: "To chat with Waka, link your Telegram account from Chat apps first.\nhttps://waka.example/login?next=%2Fchannels",
   });
 });
 

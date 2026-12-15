@@ -1,6 +1,7 @@
+# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> OpenWaka<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub>
+
 <div align="center" id="openwaka">
 
-# <img src="apps/web/app/icon.svg" width="40" height="40" align="absmiddle" alt=""> OpenWaka<br><sub><sup>The Open Source Alternative&nbsp;to&nbsp;Viktor</sup></sub>
 
 Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.

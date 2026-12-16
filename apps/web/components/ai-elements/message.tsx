@@ -15,6 +15,7 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 const DefaultLink = defaultComponents.a;
+const DefaultCell = defaultComponents.td;
 
 /**
  * Render same-origin links (such as workspace file downloads, PDF exports, and console pages) as native
@@ -49,7 +50,26 @@ function MessageLink({
   );
 }
 
-const streamdownComponents = { a: MessageLink };
+type HastNode = { type: string; value?: string; children?: HastNode[] };
+
+function nodeText(node: HastNode | undefined): string {
+  return node?.value ?? node?.children?.map(nodeText).join("") ?? "";
+}
+
+/**
+ * Reserve a readable width for each cell. An auto-layout table otherwise squeezes Chinese text and phone numbers
+ * to a few characters per line before it lets the table scroll. Wide characters count as two.
+ */
+function cellMinWidth(text: string): string {
+  const width = text.trim().replace(/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60]/g, "00").length;
+  return `calc(${Math.min(width, 24)}ch + 1.5rem)`;
+}
+
+function MessageTableCell({ node, style, ...props }: ComponentProps<typeof DefaultCell>) {
+  return <DefaultCell node={node} style={{ minWidth: cellMinWidth(nodeText(node as HastNode | undefined)), ...style }} {...props} />;
+}
+
+const streamdownComponents = { a: MessageLink, td: MessageTableCell };
 
 export const MessageResponse = memo(
   ({ className, components, ...props }: MessageResponseProps) => (
@@ -60,6 +80,7 @@ export const MessageResponse = memo(
       )}
       components={components ? { ...streamdownComponents, ...components } : streamdownComponents}
       plugins={streamdownPlugins}
+      tableMaxHeight={0}
       {...props}
     />
   ),

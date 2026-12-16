@@ -196,7 +196,7 @@ describe("ChatApprovalCard", () => {
   });
 });
 
-describe("MessageResponse link safety", () => {
+describe("MessageResponse", () => {
   it("renders same-origin links as native anchors while keeping Streamdown safety buttons for external links", async (t) => {
     // tsx runs tests as CommonJS; @streamdown/* exposes only its import condition.
     const hook = registerHooks({
@@ -231,6 +231,10 @@ describe("MessageResponse link safety", () => {
       );
       assert.match(html, /<a[^>]*data-streamdown="link"[^>]*href="\/billing"[^>]*>Billing<\/a>/);
       assert.match(html, /<button[^>]*data-streamdown="link"[^>]*type="button"[^>]*>Example<\/button>/);
+
+      const table = renderToStaticMarkup(<MessageResponse mode="static">{"| A | B | C |\n|---|---|---|\n| 12 | **雨伞**批发 | a long cell that should wrap at some point |"}</MessageResponse>);
+      assert.deepEqual([...table.matchAll(/min-width:calc\((\d+)ch/g)].map(match => match[1]), ["2", "8", "24"], "each cell reserves a readable width");
+      assert.doesNotMatch(table, /max-height/, "tables grow with their rows");
     } finally {
       if (previousWindow === undefined) {
         Reflect.deleteProperty(globalThis, "window");

@@ -1086,6 +1086,8 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
       AI_GATEWAY_API_KEY: "test-gateway-key",
       AISA_API_KEY: "test-aisa-key",
       AISA_MCP_URL: origin + "/mcp",
+      // Keep the US$0.11 quote above the automatic limit, whatever its default.
+      WAKA_AISA_TURN_USD_LIMIT: "0.10",
       WAKA_SESSION_USD_LIMIT: "0.010",
       RESEND_API_KEY: "",
     }, { cleanEnv: true });

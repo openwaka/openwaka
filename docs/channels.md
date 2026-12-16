@@ -209,6 +209,16 @@ When a member asks a follow-up in a thread, [the Slack channel](../apps/web/agen
 - **Scheduled tasks.** Tasks created in Slack deliver to the same thread or DM ([scheduled-tasks.md](scheduled-tasks.md#delivery)).
 - **Limits.** [External request limits](#slack-connect-permissions) apply only to opted-in Slack Connect channels.
 
+## Discord connection APIs
+
+[Discord configuration](deploy/env.md#discord) enables server and identity management for selected teams. These APIs do not provide chat delivery or a console card.
+
+- Members read the server status and their own link at `GET /api/orgs/{orgId}/channels/discord`. Under that path, admins start installation with `GET /install` and members link their own account with `GET /link`. The [OAuth callback](../apps/web/lib/api/discord-oauth.ts) validates the initiating session, membership, role and ten-minute state. It takes the guild from the code exchange and the user from Discord's identity endpoint. OAuth tokens are discarded.
+- Installing also links the admin. Each team can have one server and each server one team. Each member can link one Discord account, which can belong to one member per team. An identity or server conflict rolls back the whole installation and redirects to `/channels?discord=user_taken` or `/channels?discord=guild_taken`. Members can unlink independently with `DELETE /link`.
+- Admins use `GET /channels` to read text and announcement channels, available roles and effective policies. A denial of View Channel for `@everyone` implies internal scope. Other or unreadable overwrites imply external scope. Explicit channel settings take precedence. `PATCH /channels` saves the team switch and channel rules under the installation lock. [Policy resolution](../apps/web/lib/discord-channel-policy.ts) blocks external access when the installation or policy store is unavailable.
+- Internal scope requires membership and sets both delivery modes to automatic. External scope defaults to members only and preview for both modes. Allowing external prompts forces automatic thread replies. A null role list allows everyone when external prompts are enabled. A nonempty list requires any listed role.
+- An admin can disconnect with `DELETE` on the status route. Disconnecting or replacing the server clears channel rules and review cache entries. Personal links survive until unlinked or the membership ends. Disconnecting in OpenWaka leaves the bot installed on Discord.
+
 ## Chat apps page
 
 **Chat apps** (`/channels`) is where members link their accounts and admins see what is configured. [Next.js redirects](../apps/web/next.config.ts) send old `/bots` links to `/channels` with HTTP 308 and all query parameters before the workbench renders. Source: [`channels/page.tsx`](../apps/web/app/%28app%29/%28workbench%29/channels/page.tsx), [`components/bots-view.tsx`](../apps/web/components/bots-view.tsx), [`components/channel-card.tsx`](../apps/web/components/channel-card.tsx).

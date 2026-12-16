@@ -1,0 +1,1059 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bc2b77df-7906-48ba-8d2c-df33971bd36d",
+  "prevIds": [
+    "09850053-f823-497b-bd57-3b48fe326cc1"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_binding"
+      ],
+      "writes": [
+        "s|tbl|public.discord_binding",
+        "n|tbl|public.discord_binding",
+        "e|tbl|public.discord_binding",
+        "n|rel|public.discord_binding",
+        "n|type|public.discord_binding",
+        "n|rel|public.discord_binding_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_channel_policy"
+      ],
+      "writes": [
+        "s|tbl|public.discord_channel_policy",
+        "n|tbl|public.discord_channel_policy",
+        "e|tbl|public.discord_channel_policy",
+        "n|rel|public.discord_channel_policy",
+        "n|type|public.discord_channel_policy",
+        "n|rel|public.discord_channel_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_connection"
+      ],
+      "writes": [
+        "s|tbl|public.discord_connection",
+        "n|tbl|public.discord_connection",
+        "e|tbl|public.discord_connection",
+        "n|rel|public.discord_connection",
+        "n|type|public.discord_connection",
+        "n|rel|public.discord_connection_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "discord_binding",
+        "discord_binding_org_user_key"
+      ],
+      "writes": [
+        "s|idx|public.discord_binding_org_user_key",
+        "n|idx|public.discord_binding_org_user_key",
+        "e|idx|public.discord_binding_org_user_key",
+        "n|rel|public.discord_binding_org_user_key"
+      ],
+      "reads": [
+        "n|tbl|public.discord_binding",
+        "n|sch|public",
+        "n|col|public.discord_binding.organization_id",
+        "n|col|public.discord_binding.discord_user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "discord_binding",
+        "discord_binding_user_idx"
+      ],
+      "writes": [
+        "s|idx|public.discord_binding_user_idx",
+        "n|idx|public.discord_binding_user_idx",
+        "e|idx|public.discord_binding_user_idx",
+        "n|rel|public.discord_binding_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.discord_binding",
+        "n|sch|public",
+        "n|col|public.discord_binding.discord_user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "discord_channel_policy",
+        "discord_channel_policy_org_channel_key"
+      ],
+      "writes": [
+        "s|idx|public.discord_channel_policy_org_channel_key",
+        "n|idx|public.discord_channel_policy_org_channel_key",
+        "e|idx|public.discord_channel_policy_org_channel_key",
+        "n|rel|public.discord_channel_policy_org_channel_key"
+      ],
+      "reads": [
+        "n|tbl|public.discord_channel_policy",
+        "n|sch|public",
+        "n|col|public.discord_channel_policy.organization_id",
+        "n|col|public.discord_channel_policy.discord_channel_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "discord_connection",
+        "discord_connection_organizationId_key"
+      ],
+      "writes": [
+        "s|idx|public.discord_connection_organizationId_key",
+        "n|idx|public.discord_connection_organizationId_key",
+        "e|idx|public.discord_connection_organizationId_key",
+        "n|rel|public.discord_connection_organizationId_key"
+      ],
+      "reads": [
+        "n|tbl|public.discord_connection",
+        "n|sch|public",
+        "n|col|public.discord_connection.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "discord_connection",
+        "discord_connection_guild_id_key"
+      ],
+      "writes": [
+        "s|idx|public.discord_connection_guild_id_key",
+        "n|idx|public.discord_connection_guild_id_key",
+        "e|idx|public.discord_connection_guild_id_key",
+        "n|rel|public.discord_connection_guild_id_key"
+      ],
+      "reads": [
+        "n|tbl|public.discord_connection",
+        "n|sch|public",
+        "n|col|public.discord_connection.guild_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_binding"
+      ],
+      "writes": [
+        "s|fk|public.discord_binding.discord_binding_member_id_member_id_fkey",
+        "n|fk|public.discord_binding.discord_binding_member_id_member_id_fkey",
+        "e|fk|public.discord_binding.discord_binding_member_id_member_id_fkey",
+        "n|con|public.discord_binding.discord_binding_member_id_member_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_binding",
+        "n|sch|public",
+        "n|tbl|public.member",
+        "n|sch|public",
+        "n|col|public.discord_binding.member_id",
+        "n|col|public.member.id",
+        "e|uniqueness|public.member.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_binding"
+      ],
+      "writes": [
+        "s|fk|public.discord_binding.discord_binding_organization_id_organization_id_fkey",
+        "n|fk|public.discord_binding.discord_binding_organization_id_organization_id_fkey",
+        "e|fk|public.discord_binding.discord_binding_organization_id_organization_id_fkey",
+        "n|con|public.discord_binding.discord_binding_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_binding",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.discord_binding.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_channel_policy"
+      ],
+      "writes": [
+        "s|fk|public.discord_channel_policy.discord_channel_policy_organization_id_organization_id_fkey",
+        "n|fk|public.discord_channel_policy.discord_channel_policy_organization_id_organization_id_fkey",
+        "e|fk|public.discord_channel_policy.discord_channel_policy_organization_id_organization_id_fkey",
+        "n|con|public.discord_channel_policy.discord_channel_policy_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_channel_policy",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.discord_channel_policy.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_channel_policy"
+      ],
+      "writes": [
+        "s|fk|public.discord_channel_policy.discord_channel_policy_updated_by_user_id_user_id_fkey",
+        "n|fk|public.discord_channel_policy.discord_channel_policy_updated_by_user_id_user_id_fkey",
+        "e|fk|public.discord_channel_policy.discord_channel_policy_updated_by_user_id_user_id_fkey",
+        "n|con|public.discord_channel_policy.discord_channel_policy_updated_by_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_channel_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.discord_channel_policy.updated_by_user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_connection"
+      ],
+      "writes": [
+        "s|fk|public.discord_connection.discord_connection_organizationId_organization_id_fkey",
+        "n|fk|public.discord_connection.discord_connection_organizationId_organization_id_fkey",
+        "e|fk|public.discord_connection.discord_connection_organizationId_organization_id_fkey",
+        "n|con|public.discord_connection.discord_connection_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_connection",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.discord_connection.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "discord_connection"
+      ],
+      "writes": [
+        "s|fk|public.discord_connection.discord_connection_createdById_user_id_fkey",
+        "n|fk|public.discord_connection.discord_connection_createdById_user_id_fkey",
+        "e|fk|public.discord_connection.discord_connection_createdById_user_id_fkey",
+        "n|con|public.discord_connection.discord_connection_createdById_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.discord_connection",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.discord_connection.createdById",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "discord_binding",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "discord_channel_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "discord_connection",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "member_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_username",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "bound_at",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "guild_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "channel_scope",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'external'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "allow_external_prompt",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "allowed_role_ids",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "thread_reply_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'preview'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "new_posts_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'preview'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "updated_by_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "guild_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "guild_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "allow_external_channels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "createdById",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_binding_org_user_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "discord_user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_binding_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "discord_user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_org_channel_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "discord_channel_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "discord_connection_organizationId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "discord_connection_guild_id_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "guild_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_binding_member_id_member_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "member_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "member",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_binding_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_updated_by_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updated_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "discord_connection_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "discord_connection_createdById_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdById"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_binding",
+        "name": "discord_binding_pkey",
+        "columns": [
+          "member_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_connection",
+        "name": "discord_connection_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_scope",
+        "value": "\"channel_scope\" IN ('internal', 'external')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_reply_mode",
+        "value": "\"thread_reply_mode\" IN ('preview', 'auto')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_posts_mode",
+        "value": "\"new_posts_mode\" IN ('preview', 'auto')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_external_auto",
+        "value": "NOT \"allow_external_prompt\" OR \"thread_reply_mode\" = 'auto'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "discord_channel_policy",
+        "name": "discord_channel_policy_internal_no_ext",
+        "value": "\"channel_scope\" = 'external' OR NOT \"allow_external_prompt\"",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

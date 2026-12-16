@@ -32,7 +32,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `WAKA_DOCS_PUBLIC_ORIGIN` | Optional | Separate origin for anonymous [public Docs](../architecture.md#published-docs). Route both domains to this deployment and set the app origin explicitly. For hosted OpenWaka use `BETTER_AUTH_URL=https://openwaka.com` and `WAKA_DOCS_PUBLIC_ORIGIN=https://openwaka.ai`. Set these at build time and runtime, including the agent. Use a domain outside the app cookie scope and configure your reverse proxy to overwrite `X-Forwarded-Host` with the original host. |
 | `NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN` | Optional | Public build-time value for the same origin. The server setting takes precedence and the app passes the resolved origin to the browser. Only the origin is used. Leave both settings empty for single-domain hosting. A matching app host (including port) also keeps single-domain behavior. |
 | `BETTER_AUTH_SECRET` | Optional | Session and token signing secret. When unset it is derived from the `DATABASE_URL` password if that has at least 12 characters (a managed database such as Neon generates one); otherwise auth fails to start, so set it whenever the password is short or chosen by hand. Rotating the database password signs everyone out when the secret is derived. Also keys the Telegram webhook secret, and the fallback for `CHANNEL_SECRET_KEY`. |
-| `CHANNEL_SECRET_KEY` | Optional | At least 16 characters. Encrypts stored Slack bot tokens, custom-MCP-server headers and Slack and MCP OAuth state (AES-256-GCM). Resolution order: `CHANNEL_SECRET_KEY`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). If you rely on the derived key, rotating the database password makes stored Slack and MCP credentials unreadable and teams must reauthorize or re-enter them. |
+| `CHANNEL_SECRET_KEY` | Optional | At least 16 characters. Encrypts stored Slack bot tokens, custom-MCP-server headers and OAuth state for Slack, Discord and MCP (AES-256-GCM). Resolution order: `CHANNEL_SECRET_KEY`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). If you rely on the derived key, rotating the database password makes stored Slack and MCP credentials unreadable and teams must reauthorize or re-enter them. |
 | `RESEND_API_KEY` | Optional | Resend key. Without a key, the console uses password sign-in, invitations are shared as links, and the sign-in code is written to the server log outside production. |
 | `RESEND_EMAIL_DOMAIN` | Optional | Sending domain used for `noreply@<domain>`. When unset, OpenWaka asks Resend for verified domains (cached 5 minutes, or 1 minute while none is verified) and uses the first one alphabetically. Set it to pick a domain or to use a send-only key. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional | Both enable Google sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/google`. |
@@ -87,6 +87,18 @@ Set all three variables to enable installation of the deployment's shared app. S
 | `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation. |
 | `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
+
+### Discord
+
+The [Discord connection APIs](../channels.md#discord-connection-apis) require the team flag and all four app settings. Register `/api/discord/oauth/callback` on the public auth origin as a Discord OAuth redirect and enable **Requires OAuth2 Code Grant** for the bot.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | For Discord | OAuth authorization and code exchange. |
+| `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` | For Discord | App public key and shared bot credential. The bot lists channels and roles. |
+| `DISCORD_APPLICATION_ID` | Optional | Defaults to the client ID. |
+| `WAKA_FLAG_DISCORD_CHANNEL` | Optional | Overrides the `discord-channel` flag, off by default. Use team IDs separated by commas or `on` for all teams. |
+| `WAKA_E2E_DISCORD_ORIGIN` | Tests only | Local HTTP origin for fake Discord OAuth and REST endpoints. Ignored in production. |
 
 ### Reminder cadence
 

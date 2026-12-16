@@ -60,3 +60,9 @@ const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
   return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
 }
+
+export const DISCORD_CHANNEL_FLAG = "discord-channel";
+
+export function isDiscordChannelEnabled(entities?: FlagEntities): Promise<boolean> {
+  return evaluateBooleanFlag(DISCORD_CHANNEL_FLAG, false, entities);
+}

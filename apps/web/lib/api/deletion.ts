@@ -38,6 +38,7 @@ import { isFreshAuthSession } from "../auth/session-freshness";
 import { emailSenderFromEnv, hasResendKey, type EmailSender } from "../email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
 import { invalidateSlackConnections } from "../slack-connection";
+import { clearDiscordReviews, invalidateDiscordConnections } from "../discord-connection";
 import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
 import { isOrgAdminRole } from "./org-role";
@@ -775,6 +776,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
   // Step 3: Stop scheduled runs and disconnect Slack.
   await cancelOrgReminders(orgId);
   await clearOrgSlackReviews(orgId).catch(() => {});
+  await clearDiscordReviews(orgId);
   if (snapshot.slackConnection) {
     invalidateSlackConnections();
     await clearSlackThreadCache(snapshot.slackConnection.id).catch(() => {});
@@ -813,6 +815,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     waUserIds: snapshot.waUserIds,
     slackPlaceholderUserIds: snapshot.slackPlaceholderUserIds,
   });
+  invalidateDiscordConnections();
 
   // Best-effort drain of OOMOL revocations enqueued by the connection DELETE trigger.
   await drainConnectorRevocationsForSubjects([orgId, ...memberIds]).catch(() => {});
@@ -1031,7 +1034,10 @@ export async function deleteAccountForUser(input: {
         remainingMemberships.map((m) => loadKeptMemberCleanupSnapshot(m.organizationId, m.id, user.id)),
       );
       // Doc deletion checks the creator's live membership, so discard pending reviews before removing the user.
-      for (const snap of keptSnapshots) await clearMemberSlackReviews(snap.organizationId, user.id);
+      for (const snap of keptSnapshots) {
+        await clearMemberSlackReviews(snap.organizationId, user.id);
+        await clearDiscordReviews(snap.organizationId, user.id);
+      }
       const blobs = resolveBlobStore();
       if (blobs) {
         const objects = blobs.objects();

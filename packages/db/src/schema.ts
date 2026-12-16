@@ -497,6 +497,55 @@ export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   check("slack_auto_join_block_email_lower", sql`${table.email} = lower(${table.email})`),
 ]);
 
+export const discordConnection = pgTable("discord_connection", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  guildId: text("guild_id").notNull(),
+  guildName: text("guild_name").notNull(),
+  allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  createdById: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("discord_connection_organizationId_key").on(table.organizationId),
+  uniqueIndex("discord_connection_guild_id_key").on(table.guildId),
+]);
+
+// Writes lock the installation and copy its guild ID. Replacing or removing it clears its policies.
+export const discordChannelPolicy = pgTable("discord_channel_policy", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  guildId: text("guild_id").notNull(),
+  discordChannelId: text("discord_channel_id").notNull(),
+  channelScope: text("channel_scope").notNull().default("external"),
+  allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
+  // With external prompts enabled, null allows everyone and a list requires any matching role.
+  allowedRoleIds: text("allowed_role_ids").array(),
+  threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
+  newPostsMode: text("new_posts_mode").notNull().default("preview"),
+  updatedByUserId: text("updated_by_user_id").references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("discord_channel_policy_org_channel_key").on(table.organizationId, table.discordChannelId),
+  check("discord_channel_policy_scope", sql`${table.channelScope} IN ('internal', 'external')`),
+  check("discord_channel_policy_reply_mode", sql`${table.threadReplyMode} IN ('preview', 'auto')`),
+  check("discord_channel_policy_posts_mode", sql`${table.newPostsMode} IN ('preview', 'auto')`),
+  check("discord_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
+  check("discord_channel_policy_internal_no_ext", sql`${table.channelScope} = 'external' OR NOT ${table.allowExternalPrompt}`),
+]);
+
+// OAuth copies the verified member's organization ID to enforce unique Discord identities per team.
+export const discordBinding = pgTable("discord_binding", {
+  memberId: text("member_id").primaryKey().references(() => member.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  discordUserId: text("discord_user_id").notNull(),
+  discordUsername: text("discord_username"),
+  boundAt: timestamp("bound_at", { precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+  uniqueIndex("discord_binding_org_user_key").on(table.organizationId, table.discordUserId),
+  index("discord_binding_user_idx").on(table.discordUserId),
+]);
+
 export const slackConnection = pgTable("slack_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: ea7d05c31656
+source: 4e77a756ce58
 ---
 
 ## Überblick
@@ -51,6 +51,7 @@ Der gehostete Dienst auf openwaka.com unterliegt seiner Datenschutzerklärung, d
 - Slack-Kanäle nutzen nie das persönliche Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Team-Ressourcen nutzen, auch zum Lesen und Aktualisieren des Team-Gedächtnisses.
 - Geplante Team-Aufgaben laufen als das Team und greifen nie auf persönliche Dateien oder Konten zu.
 - Das Team-Gedächtnis ist in jedem internen Team-Chat lesbar. Halten Sie private Angaben daher daraus fern.
+- Wenn der Discord-Server getrennt wird, bleibt Ihre persönliche Verknüpfung erhalten, bis Sie sie aufheben oder das Team verlassen.
 - Wer die Verknüpfung eines WhatsApp-Kontos aufhebt oder es verschiebt, löscht den gespeicherten Chatverlauf. Das Trennen von Slack löscht den gespeicherten Zugriff auf den Slack-Workspace.
 - Einzige Admins von Teams mit anderen Konsolenmitgliedern können ihr Konto nicht löschen, bis sie unter Mitglieder ein anderes Mitglied zum Admin ernennen oder auf der Seite Team das Team löschen.
 - Das Löschen eines Teams (oder eines Kontos, das ein Einzelteam löscht) ist blockiert, solange ein ausstehendes oder aktives Stripe-Abonnement (auch mit Kündigung zum Periodenende) oder eine unbezahlte Pix-Upgrade-Rechnung besteht. Kündigen Sie zuerst auf der Seite Abrechnung. Ist Stripe nicht erreichbar, versuchen Sie es später erneut. Eine bestätigte Löschung lässt offene Checkout-Sitzungen verfallen und storniert unbezahlte Rechnungen für das Aufladen, bevor die Abonnements erneut geprüft werden.

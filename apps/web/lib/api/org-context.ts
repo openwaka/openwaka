@@ -6,6 +6,8 @@ import { isOrgAdminRole } from "./org-role";
 export type OrgActor = {
   organizationId: string;
   userId: string;
+  /** The current membership, when resolved from a request. */
+  memberId?: string;
   /** From member.role. Optional for data functions called with a directly constructed actor. */
   role?: string;
 };
@@ -36,7 +38,7 @@ export async function requireOrgMember(
   const member = await db.query.member
     .findFirst({
       where: { organizationId: orgIdFromPath, userId },
-      columns: { organizationId: true, userId: true, role: true },
+      columns: { id: true, organizationId: true, userId: true, role: true },
     })
     .then((row) => row ?? null);
   if (!member) {
@@ -47,6 +49,7 @@ export async function requireOrgMember(
   return {
     ok: true,
     actor: {
+      memberId: member.id,
       organizationId: member.organizationId,
       userId: member.userId,
       role: member.role,

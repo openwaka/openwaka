@@ -57,6 +57,7 @@ The hosted service at openwaka.com is covered by its Privacy Policy, linked from
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
 - Team memory is readable in every internal team chat, so keep private details out of it.
+- Disconnecting a Discord server keeps your link until you unlink or leave.
 - Unlinking or moving a WhatsApp account deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
 - Sole admins of teams with other console members cannot delete their account until they promote another admin on Members or delete the team on Team.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.

@@ -15,6 +15,7 @@ import { DELETE as deleteMe } from "../../app/api/me/route";
 import { DELETE as deleteOrg } from "../../app/api/orgs/[orgId]/route";
 import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import { teamBillingLockKey } from "../billing/top-ups";
+import { discordBindingForMember, discordConnectionForGuild } from "../discord-connection";
 import { setDeletionDepsForTests, type DeletionSession } from "./deletion";
 
 const createdOrgs: string[] = [];
@@ -423,6 +424,10 @@ describe("self-service account and team deletion", () => {
     const adminMember = await seedMember(orgId, adminId, "admin");
     await seedMember(orgId, memberIdUser, "member");
 
+    const guildId = randomUUID();
+    await db.insert(tables.discordConnection).values({ organizationId: orgId, guildId, guildName: "Acme Discord" });
+    await db.insert(tables.discordBinding).values({ organizationId: orgId, memberId: adminMember, discordUserId: randomUUID() });
+    assert.equal((await discordConnectionForGuild(guildId))?.organizationId, orgId);
     const [slackConn] = await db.insert(tables.slackConnection).values({
       organizationId: orgId,
       slackTeamId: "T_ACME_1",
@@ -435,6 +440,7 @@ describe("self-service account and team deletion", () => {
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
       VALUES ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
+             (${`openwaka:discord-review:${orgId}`}, 'pending', '{}'),
              ('web', ${`active:${webThreadId(adminMember)}`}, '{}')
     `);
     await db.insert(tables.connection).values({
@@ -514,12 +520,15 @@ describe("self-service account and team deletion", () => {
     assert.deepEqual(notices, [adminId, memberIdUser].map((id) => `The team Acme Corp was deleted -> ${address(id)}`));
     assert.deepEqual(uninstalled, ["sealed_acme_tok"]);
     assert.deepEqual(revoked, ["ca_acme_gh"]);
+    assert.equal(await discordConnectionForGuild(guildId), null);
+    assert.equal(await discordBindingForMember(adminMember), null);
     assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgId)), 0);
     assert.equal(await objects.head(`${orgId}/team/workspace/a.txt`), null);
     assert.equal(await objects.head(chanMem), null);
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
       WHERE (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
+         OR key_prefix = ${`openwaka:discord-review:${orgId}`}
          OR (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(adminMember)}`})
     `, "objects");
     assert.equal(cacheLeft[0]?.c, BigInt(0));

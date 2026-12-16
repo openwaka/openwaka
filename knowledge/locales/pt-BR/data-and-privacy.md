@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: ea7d05c31656
+source: 4e77a756ce58
 ---
 
 ## O que faz
@@ -51,6 +51,7 @@ O serviço hospedado em openwaka.com segue a Política de Privacidade, com link 
 - Canais do Slack nunca usam memória pessoal. [Canais do Slack Connect](channel-slack.md) habilitados podem usar recursos da equipe, inclusive para ler e atualizar a memória da equipe.
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.
+- Ao desconectar o servidor do Discord, o vínculo pessoal permanece até você desvincular a conta ou sair da equipe.
 - Quando uma conta do WhatsApp é desvinculada ou levada para outra equipe, o histórico de conversa do WhatsApp guardado é apagado, para que a próxima equipe nunca o veja. Desconectar o Slack apaga o acesso ao Slack guardado para o seu workspace.
 - Se você for o único admin de uma equipe que tem outros membros no console, a exclusão da conta fica bloqueada até você promover outro membro em "Membros" ou excluir essa equipe em "Equipe".
 - Excluir uma equipe (ou excluir uma conta que apagaria uma equipe individual) fica bloqueado enquanto houver uma assinatura Stripe pendente ou ativa — incluindo uma marcada para cancelar ao fim do período — ou uma fatura Pix de upgrade pendente; cancele a assinatura em "Cobrança" primeiro. Se não for possível verificar o status da cobrança (por exemplo, se a Stripe estiver temporariamente indisponível), a exclusão é recusada com aviso para tentar novamente mais tarde. Após a confirmação, as sessões de Checkout abertas são encerradas e as faturas de recarga em aberto são anuladas antes da última verificação das assinaturas.

@@ -16,6 +16,8 @@ export const relations = defineRelations(tables, (r) => ({
     createdMcpServers: r.many.mcpServer({ from: r.user.id, to: r.mcpServer.createdByUserId }),
     updatedSlackPolicies: r.many.slackChannelPolicy({ from: r.user.id, to: r.slackChannelPolicy.updatedByUserId }),
     slackConnections: r.many.slackConnection({ from: r.user.id, to: r.slackConnection.createdById }),
+    updatedDiscordPolicies: r.many.discordChannelPolicy({ from: r.user.id, to: r.discordChannelPolicy.updatedByUserId }),
+    discordConnections: r.many.discordConnection({ from: r.user.id, to: r.discordConnection.createdById }),
   },
   session: {
     user: r.one.user({ from: r.session.userId, to: r.user.id, optional: false }),
@@ -34,6 +36,9 @@ export const relations = defineRelations(tables, (r) => ({
     mcpServers: r.many.mcpServer({ from: r.organization.id, to: r.mcpServer.organizationId }),
     slackChannelPolicies: r.many.slackChannelPolicy({ from: r.organization.id, to: r.slackChannelPolicy.organizationId }),
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
+    discordConnection: r.one.discordConnection({ from: r.organization.id, to: r.discordConnection.organizationId }),
+    discordChannelPolicies: r.many.discordChannelPolicy({ from: r.organization.id, to: r.discordChannelPolicy.organizationId }),
+    discordBindings: r.many.discordBinding({ from: r.organization.id, to: r.discordBinding.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
   },
@@ -49,6 +54,7 @@ export const relations = defineRelations(tables, (r) => ({
     connections: r.many.connection({ from: r.member.id, to: r.connection.ownerMemberId }),
     whatsappBinding: r.one.whatsappBinding({ from: r.member.id, to: r.whatsappBinding.memberId }),
     telegramBinding: r.one.telegramBinding({ from: r.member.id, to: r.telegramBinding.memberId }),
+    discordBinding: r.one.discordBinding({ from: r.member.id, to: r.discordBinding.memberId }),
   },
   invitation: {
     organization: r.one.organization({ from: r.invitation.organizationId, to: r.organization.id, optional: false }),
@@ -59,6 +65,18 @@ export const relations = defineRelations(tables, (r) => ({
   },
   telegramBinding: {
     member: r.one.member({ from: r.telegramBinding.memberId, to: r.member.id, optional: false }),
+  },
+  discordBinding: {
+    member: r.one.member({ from: r.discordBinding.memberId, to: r.member.id, optional: false }),
+    organization: r.one.organization({ from: r.discordBinding.organizationId, to: r.organization.id, optional: false }),
+  },
+  discordChannelPolicy: {
+    organization: r.one.organization({ from: r.discordChannelPolicy.organizationId, to: r.organization.id, optional: false }),
+    updatedBy: r.one.user({ from: r.discordChannelPolicy.updatedByUserId, to: r.user.id }),
+  },
+  discordConnection: {
+    organization: r.one.organization({ from: r.discordConnection.organizationId, to: r.organization.id, optional: false }),
+    createdBy: r.one.user({ from: r.discordConnection.createdById, to: r.user.id }),
   },
   slackChannelPolicy: {
     organization: r.one.organization({ from: r.slackChannelPolicy.organizationId, to: r.organization.id, optional: false }),

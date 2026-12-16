@@ -64,20 +64,38 @@ function csvCell(value: string): string {
 }
 
 /**
- * The runs already shown on a task's detail page as CSV: run number, ISO
- * timestamp, status, trigger, duration in milliseconds (empty while a run
- * has no duration yet) and summary. Callers pass only runs the viewer can
- * already see, so the export never widens access to run history.
+ * The runs already shown on a task's detail page as UTF-8 CSV (with BOM so
+ * spreadsheet apps detect UTF-8 automatically): run number, ISO timestamp,
+ * status, trigger, who triggered a manual run, delivery channel, duration in
+ * milliseconds (empty while a run has no duration yet), failure/skip reason,
+ * confirmed sent message bodies, and confirmed sent file names. Callers pass
+ * only runs the viewer can already see (backend already strips messages/files
+ * on private chat tasks), so the export never widens access to run history.
  */
 export function runHistoryCsv(
-  runs: readonly Pick<SimulationRecord, "number" | "runAt" | "status" | "trigger" | "durationMs" | "summary">[],
+  runs: readonly Pick<
+    SimulationRecord,
+    "number" | "runAt" | "status" | "trigger" | "triggeredBy" | "channelUsed" | "durationMs" | "reason" | "summary" | "messages" | "files"
+  >[],
 ): string {
+  const header = "run_number,timestamp,status,trigger,triggered_by,channel,duration_ms,reason,messages,files";
   const rows = runs.map((run) =>
-    [String(run.number), run.runAt, run.status, run.trigger, run.durationMs === null ? "" : String(run.durationMs), run.summary]
+    [
+      String(run.number),
+      run.runAt,
+      run.status,
+      run.trigger,
+      run.triggeredBy?.name ?? "",
+      run.channelUsed,
+      run.durationMs === null ? "" : String(run.durationMs),
+      run.reason ?? run.summary,
+      run.messages.join("\n\n"),
+      run.files.join(", "),
+    ]
       .map(csvCell)
       .join(","),
   );
-  return ["run_number,timestamp,status,trigger,duration_ms,summary", ...rows].join("\r\n") + "\r\n";
+  return "\uFEFF" + [header, ...rows].join("\r\n") + "\r\n";
 }
 
 // ---- Weekly calendar ----

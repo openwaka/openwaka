@@ -161,32 +161,64 @@ describe("calendar week", () => {
 });
 
 describe("run history CSV export", () => {
-  it("writes a header and one row per run, with an empty duration while a run has none", () => {
-    const done = { ...run("delivered", "2026-11-04T01:00:00Z"), number: 2, durationMs: 1500, summary: "Sent the digest" };
-    const pending = { ...run("running", "2026-11-05T01:00:00Z"), number: 3, trigger: "manual" as const };
+  it("writes a UTF-8 BOM, header, and one row per run including delivered messages, files, channel and triggerer", () => {
+    const done = {
+      ...run("delivered", "2026-11-04T01:00:00Z"),
+      number: 2,
+      trigger: "manual" as const,
+      triggeredBy: { id: "u1", name: "Alice", image: null },
+      channelUsed: "web",
+      durationMs: 1500,
+      reason: null,
+      summary: "",
+      messages: ["今日汇总：销售增长 12%", "详见附件"],
+      files: ["sales.xlsx", "summary.pdf"],
+    };
+    const failed = {
+      ...run("failed", "2026-11-05T01:00:00Z"),
+      number: 3,
+      trigger: "schedule" as const,
+      channelUsed: "whatsapp",
+      durationMs: null,
+      reason: "whatsapp_window_closed",
+      summary: "whatsapp_window_closed",
+      messages: [],
+      files: [],
+    };
     assert.equal(
-      runHistoryCsv([pending, done]),
-      "run_number,timestamp,status,trigger,duration_ms,summary\r\n" +
-        "3,2026-11-05T01:00:00Z,running,manual,,\r\n" +
-        "2,2026-11-04T01:00:00Z,delivered,schedule,1500,Sent the digest\r\n",
+      runHistoryCsv([failed, done]),
+      "\uFEFFrun_number,timestamp,status,trigger,triggered_by,channel,duration_ms,reason,messages,files\r\n" +
+        "3,2026-11-05T01:00:00Z,failed,schedule,,whatsapp,,whatsapp_window_closed,,\r\n" +
+        '2,2026-11-04T01:00:00Z,delivered,manual,Alice,web,1500,,"今日汇总：销售增长 12%\n\n详见附件","sales.xlsx, summary.pdf"\r\n',
     );
-    assert.equal(runHistoryCsv([]), "run_number,timestamp,status,trigger,duration_ms,summary\r\n");
+    assert.equal(
+      runHistoryCsv([]),
+      "\uFEFFrun_number,timestamp,status,trigger,triggered_by,channel,duration_ms,reason,messages,files\r\n",
+    );
   });
 
-  it("quotes commas, quotes and newlines, and neutralizes formula prefixes", () => {
+  it("quotes commas, quotes and newlines, and neutralizes formula prefixes across text columns", () => {
     const tricky = {
       ...run("failed", "2026-11-04T01:00:00Z"),
+      triggeredBy: { id: "u1", name: "@admin", image: null },
+      reason: '=HYPERLINK("https://example.com","click"), then\nsecond line',
       summary: '=HYPERLINK("https://example.com","click"), then\nsecond line',
+      messages: ["- Bullet item 1\n- Bullet item 2"],
+      files: ["=evil.csv"],
     };
     const csv = runHistoryCsv([tricky]);
+    assert.ok(csv.includes(",'@admin,"));
     assert.ok(csv.includes(`"'=HYPERLINK(""https://example.com"",""click""), then\nsecond line"`));
-    for (const summary of ["+1+1", "-1+1", "@SUM(A1:A2)", "  =1+1", "\t=1+1"]) {
-      assert.ok(runHistoryCsv([{ ...tricky, summary }]).includes(`,'${summary}`), summary);
+    assert.ok(csv.includes(`"'- Bullet item 1\n- Bullet item 2"`));
+    assert.ok(csv.includes(",'=evil.csv\r\n"));
+    for (const reason of ["+1+1", "-1+1", "@SUM(A1:A2)", "  =1+1", "\t=1+1"]) {
+      assert.ok(runHistoryCsv([{ ...tricky, reason, summary: reason }]).includes(`,'${reason},`), reason);
     }
-    for (const summary of ["\n=1+1", "\r=1+1"]) {
-      assert.ok(runHistoryCsv([{ ...tricky, summary }]).includes(`,"'${summary}"`), JSON.stringify(summary));
+    for (const reason of ["\n=1+1", "\r=1+1"]) {
+      assert.ok(runHistoryCsv([{ ...tricky, reason, summary: reason }]).includes(`,"'${reason}",`), JSON.stringify(reason));
     }
     // Ordinary text starting with a letter is left alone.
-    assert.ok(runHistoryCsv([{ ...tricky, summary: "All good" }]).includes(",All good\r\n"));
+    const clean = { ...run("delivered", "2026-11-04T01:00:00Z"), messages: ["All good"], files: ["report.pdf"] };
+    assert.ok(runHistoryCsv([clean]).includes(",All good,report.pdf\r\n"));
   });
 });

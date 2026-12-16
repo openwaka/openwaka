@@ -243,7 +243,7 @@
   "chatAppsPersonal": "Apps pessoais",
   "chatAppsPersonalHint": "Cada membro vincula a própria conta à Waka, assim a Waka sabe quem está falando.",
   "chatAppsTeam": "Apps da equipe",
-  "chatAppsTeamHint": "Qualquer pessoa no workspace do Slack conectado pode enviar uma mensagem direta ou mencionar a Waka.",
+  "chatAppsTeamHint": "Conecte a Waka ao espaço de chat compartilhado da equipe para que os membros possam enviar mensagens diretas ou mencionar a Waka.",
   "chatAppsNotSetUp": "Não configurados",
   "whatsappSetupAdmin": "Depois de ativado, sua equipe pode mandar mensagens para a Waka no WhatsApp.",
   "chatSend": "Enviar",

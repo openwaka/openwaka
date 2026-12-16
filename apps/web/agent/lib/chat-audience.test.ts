@@ -25,7 +25,8 @@ import { runtimeCapabilities } from "./runtime-capabilities";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberScope, needsUserApproval, record, requireMember, sameInteractiveRequester } from "./tool-support";
-import { chatAudience, requireTeamAudience } from "./chat-audience";
+import { chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audience";
+import { verifiedSlackAudience } from "./slack-channel-meta";
 import { conversationKey } from "./aisa-budget";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
@@ -373,4 +374,108 @@ test("verified external participants use team capabilities and host credits with
   assert.doesNotMatch(preview, /workspace search are unavailable/);
   assert.ok((await dynamicEvaluate(dynamicDocs)(internal)).list_docs);
   assert.equal((await memoryGrant("organization", internal.session.auth, internal.abortSignal))?.writable, true);
+});
+
+test("Slack dynamic definitions share one directory lookup across distinct ctx.turn objects, memoize across steps, and keep live checks fresh", async t => {
+  const { makeContext, room } = await slackWorkspace(t);
+
+  const counts = { "conversations.info": 0, "conversations.members": 0, "users.list": 0 };
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const op = url.pathname.split("/").at(-1) as keyof typeof counts;
+    if (url.hostname === "slack.com" && op in counts) counts[op] += 1;
+    return baseFetch(input, init);
+  });
+
+  // Simulate Eve calling multiple defineDynamic modules concurrently with fresh ctx.turn
+  // and cloned principal objects that share the same turn.id.
+  const base = makeContext("CPUBLIC");
+  const sharedTurnId = base.turn.id;
+  const durableMemos = new Map<string, Map<string, unknown>>();
+  const freshEvalCtx = (slot: string) => {
+    const slotMemo = durableMemos.get(slot) ?? new Map<string, unknown>();
+    durableMemos.set(slot, slotMemo);
+    const clonedPrincipal = structuredClone(base.session.auth.current);
+    const turn = { id: sharedTurnId };
+    return {
+      ...base,
+      session: { ...base.session, auth: { current: clonedPrincipal, initiator: clonedPrincipal }, turn },
+      turn,
+      memo: async <T,>(key: unknown, read: () => Promise<T>): Promise<T> => {
+        const k = JSON.stringify(key);
+        if (slotMemo.has(k)) return slotMemo.get(k) as T;
+        const value = await read();
+        slotMemo.set(k, value);
+        return value;
+      },
+    } as unknown as DynamicContext;
+  };
+
+  const step1 = await Promise.all([
+    dynamicEvaluate(dynamicDocs)(freshEvalCtx("docs")),
+    dynamicEvaluate(reminderInstructions)(freshEvalCtx("reminder-instr")),
+    dynamicEvaluate(externalSlack)(freshEvalCtx("external-slack")),
+    dynamicEvaluate(managedSkills)(freshEvalCtx("managed-skills")),
+    dynamicEvaluate(teamSkills)(freshEvalCtx("team-skills")),
+    teamMcpConnections(freshEvalCtx("mcp")),
+    reminderTools(freshEvalCtx("reminders")),
+  ]);
+  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  assert.ok(step1[1]);
+  assert.equal(step1[2], null);
+  assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
+
+  // Step 2 in the same turn (even with a new turn object and if Slack were later rate-limited):
+  // durable ctx.memo returns the exact same audience with zero extra Slack API calls.
+  room.unavailable = true;
+  const step2Docs = await dynamicEvaluate(dynamicDocs)(freshEvalCtx("docs"));
+  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
+
+  // Live security checks (readScope omitted) never reuse turn cache and immediately see the room change.
+  const liveAfterUnavailable = await chatAudience(base.session.auth);
+  assert.equal(liveAfterUnavailable.audience, "unknown");
+  assert.equal(liveAfterUnavailable.teamAllowed, false);
+  assert.equal(counts["conversations.info"], 2);
+
+  // A new turn (new turn.id) also re-verifies immediately.
+  room.unavailable = false;
+  room.guest = true;
+  const nextTurnCtx = makeContext("CPUBLIC") as unknown as DynamicContext;
+  const nextTurnAudience = await turnChatAudience(nextTurnCtx);
+  assert.equal(nextTurnAudience.audience, "unknown");
+  assert.equal(nextTurnAudience.teamAllowed, false);
+  assert.equal(counts["users.list"], 2);
+});
+
+test("verifiedSlackAudience logs sanitized warnings when Slack rate-limits users.list or conversations.members", async t => {
+  const warnings: string[] = [];
+  t.mock.method(console, "warn", (message: unknown) => { warnings.push(String(message)); });
+  let mode: "members_429" | "users_429" | "throw" = "users_429";
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
+    const op = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1);
+    if (mode === "throw") throw new Error("socket hang up");
+    if (op === "conversations.members") {
+      return Response.json(mode === "members_429" ? { ok: false, error: "ratelimited" } : { ok: true, members: ["UBOT", "ULISTENER"] });
+    }
+    if (op === "users.list") {
+      return Response.json({ ok: false, error: "ratelimited" });
+    }
+    throw new Error("Unexpected Slack op: " + op);
+  });
+
+  const signal = new AbortController().signal;
+  assert.equal(await verifiedSlackAudience("public", "xoxb-secret", "T1", "C1", ["UBOT"], signal), "unknown");
+  mode = "members_429";
+  assert.equal(await verifiedSlackAudience("public", "xoxb-secret", "T1", "C1", ["UBOT"], signal), "unknown");
+  mode = "throw";
+  assert.equal(await verifiedSlackAudience("public", "xoxb-secret", "T1", "C1", ["UBOT"], signal), "unknown");
+
+  assert.deepEqual(warnings, [
+    "Slack audience verification unavailable (users.list: ratelimited)",
+    "Slack audience verification unavailable (conversations.members: ratelimited)",
+    "Slack audience verification unavailable (request_failed)",
+  ]);
+  assert.ok(warnings.every(w => !w.includes("xoxb-secret") && !w.includes("C1")));
 });

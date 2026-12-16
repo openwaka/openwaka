@@ -1,6 +1,6 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
-import { chatAudience } from "../lib/chat-audience";
+import { turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChatOf } from "../lib/identity";
 import { memberScope } from "../lib/tool-support";
@@ -9,7 +9,7 @@ export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
   if (!scope || attrs?.scheduledOccurrenceId || !reminderChatOf(ctx.session.auth.current)) return null;
-  const { audience, teamAllowed, policy } = await chatAudience(ctx.session.auth, ctx.turn);
+  const { audience, teamAllowed, policy } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
   return defineInstructions({ content: [

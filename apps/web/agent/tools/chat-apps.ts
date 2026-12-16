@@ -8,7 +8,7 @@ import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
 import { chatAppAuthKey, chatAppDisplayName, chatAppSignIn, finishedChatAppSignIn } from "../lib/chat-app-sign-in";
-import { chatAudience } from "../lib/chat-audience";
+import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { teamAdminsForOrg } from "../lib/runtime-capabilities";
 import { memberScope, requireMember } from "../lib/tool-support";
@@ -162,7 +162,7 @@ export default defineDynamic(async (ctx) => {
   const current = ctx.session.auth.current;
   if (!current || current.principalType !== "user" || current.attributes.scheduledOccurrenceId) return null;
   if (!CHAT_APP_CONNECT_AUTHENTICATORS.has(current.authenticator)) return null;
-  if ((await chatAudience(ctx.session.auth, ctx.turn)).audience !== "direct") return null;
+  if ((await turnChatAudience(ctx)).audience !== "direct") return null;
   const scope = memberScope(ctx.session.auth);
   if (!scope?.memberId || !scope.userId) return null;
   const member = await db.query.member.findFirst({

@@ -523,7 +523,14 @@ const slack = slackChannel({
         const segmentId = auth?.attributes.scheduledSegmentId;
         const scheduled = auth && typeof segmentId === "string";
         if (data.kind !== "text" || data.phase !== "reply" || typeof data.value !== "string" ||
-            !data.value.trim() || data.interrupted) {
+            data.value === "") {
+          // Non-posting events (reasoning/narration/empty) only update typing status;
+          // reuse turn.started's audience check instead of hitting Slack directory APIs every step.
+          if (!scheduled && !externalTurn(ctx)) await next();
+          return;
+        }
+        if (!data.value.trim() || data.interrupted) {
+          // Non-empty reply payloads (including interrupted partial replies) can post via Eve's default handler, so verify live.
           if (!scheduled && !await needsReview(ctx)) await next();
           return;
         }

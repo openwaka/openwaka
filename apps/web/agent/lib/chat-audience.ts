@@ -68,26 +68,126 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   return { audience, room: [team, channelId], teamAllowed, policy, recipient: reviewRecipient };
 }
 
-// Share directory reads for one principal and turn. Execution and delivery omit the cache key.
-const reads = new WeakMap<object, WeakMap<object, Promise<ChatAudience>>>();
+const TURN_CACHE_TTL_MS = 10 * 60_000;
+const MAX_TURN_CACHE_ENTRIES = 512;
+
+function principalCacheKey(principal: NonNullable<MemberAuth["current"]>): string {
+  const attrs = principal.attributes ?? {};
+  return JSON.stringify([
+    principal.authenticator,
+    principal.principalType,
+    principal.principalId,
+    attrs.orgId ?? null,
+    attrs.memberId ?? null,
+    attrs.userId ?? null,
+    attrs.slackTeamId ?? null,
+    attrs.slackUserId ?? null,
+    attrs.slackThreadId ?? null,
+    attrs.threadId ?? null,
+    attrs.slackExternalSender ?? null,
+    attrs.scheduledOccurrenceId ?? null,
+    attrs.scheduledVisibility ?? null,
+    attrs.scheduledRecipientMemberId ?? null,
+  ]);
+}
+
+function readTurnCache(key: string): Promise<ChatAudience> | undefined {
+  const entry = turnReads.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= Date.now()) {
+    turnReads.delete(key);
+    return undefined;
+  }
+  // Refresh LRU recency.
+  turnReads.delete(key);
+  turnReads.set(key, entry);
+  return entry.promise;
+}
+
+function writeTurnCache(key: string, promise: Promise<ChatAudience>): void {
+  turnReads.delete(key);
+  if (turnReads.size >= MAX_TURN_CACHE_ENTRIES) {
+    const oldest = turnReads.keys().next().value;
+    if (oldest !== undefined) turnReads.delete(oldest);
+  }
+  turnReads.set(key, { promise, expiresAt: Date.now() + TURN_CACHE_TTL_MS });
+}
+
+// Share directory reads for one principal and turn across concurrent and sequential evaluations.
+// Execution and delivery omit the cache key so live writes always perform a fresh check
+// (coalescing only simultaneous in-flight lookups for the exact same principal).
+const signalReads = new WeakMap<AbortSignal, WeakMap<object, Promise<ChatAudience>>>();
+const turnReads = new Map<string, { promise: Promise<ChatAudience>; expiresAt: number }>();
+const inFlightReads = new Map<string, Promise<ChatAudience>>();
+
+function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
+  if (signal) {
+    return slackRoom(auth, signal).catch(() => {
+      signal.throwIfAborted();
+      console.warn("Slack audience lookup failed; falling back to restricted mode");
+      return unknown;
+    });
+  }
+  const existing = inFlightReads.get(principalKey);
+  if (existing) return existing;
+  const pending = slackRoom(auth, new AbortController().signal).catch(() => {
+    console.warn("Slack audience lookup failed; falling back to restricted mode");
+    return unknown;
+  }).finally(() => {
+    if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
+  });
+  inFlightReads.set(principalKey, pending);
+  return pending;
+}
+
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
   if (principal.authenticator !== "waka-slack") {
     return ["waka-web", "waka-telegram", "waka-whatsapp"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
-  const signal = readScope instanceof AbortSignal ? readScope : undefined;
-  signal?.throwIfAborted();
-  const read = () => slackRoom(auth, signal ?? new AbortController().signal).catch(() => {
-    signal?.throwIfAborted();
-    return unknown;
-  });
-  if (!readScope) return read();
-  let cache = reads.get(readScope);
-  if (!cache) reads.set(readScope, cache = new WeakMap());
-  let result = cache.get(principal);
-  if (!result) cache.set(principal, result = read());
-  return result;
+  const key = principalCacheKey(principal);
+  if (readScope instanceof AbortSignal) {
+    readScope.throwIfAborted();
+    let cache = signalReads.get(readScope);
+    if (!cache) signalReads.set(readScope, cache = new WeakMap());
+    let result = cache.get(principal);
+    if (!result) cache.set(principal, result = readSlackRoomOnce(auth, key, readScope));
+    return result;
+  }
+  if (readScope && typeof readScope.id === "string" && readScope.id) {
+    const turnKey = `${readScope.id}\0${key}`;
+    const cached = readTurnCache(turnKey);
+    if (cached) return cached;
+    const result = readSlackRoomOnce(auth, key);
+    writeTurnCache(turnKey, result);
+    return result;
+  }
+  return readSlackRoomOnce(auth, key);
+}
+
+type TurnAudienceContext = {
+  session: { auth: MemberAuth };
+  turn?: { id: string } | null;
+  memo?: <T>(key: unknown, read: () => Promise<T>) => Promise<T>;
+};
+
+/**
+ * Resolve Slack room audience once per turn for `defineDynamic` assembly.
+ * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
+ * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
+ * and MCP definitions share a single Slack directory lookup and keep the prompt prefix stable.
+ */
+export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
+  const principal = ctx.session.auth.current;
+  if (!principal || principal.authenticator !== "waka-slack" || !ctx.turn?.id || !ctx.memo) {
+    return chatAudience(ctx.session.auth, ctx.turn);
+  }
+  const turn = ctx.turn;
+  return ctx.memo(
+    ["chat-audience", principalCacheKey(principal), turn.id],
+    () => chatAudience(ctx.session.auth, turn),
+  );
 }
 
 export function teamAudience(audience: SlackAudience) {

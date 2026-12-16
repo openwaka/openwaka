@@ -1,7 +1,7 @@
 import { defineDynamic, defineTool } from "eve/tools";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { chatAudience } from "../lib/chat-audience";
+import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { hasSlackReview } from "../lib/slack-external-review";
 import { sandboxSpace } from "../lib/workspace";
 import { searchInput, searchWorkspaceFiles } from "../lib/workspace-search";
@@ -19,6 +19,6 @@ const searchFiles = defineTool({
 // Local Docker sessions keep their files in the sandbox rather than the object store.
 export default defineDynamic(async (ctx) => {
   if (!process.env.VERCEL) return null;
-  const room = await chatAudience(ctx.session.auth, ctx.turn);
+  const room = await turnChatAudience(ctx);
   return room.teamAllowed && (room.audience === "external" || !await hasSlackReview(ctx.session, ctx.turn?.id)) ? searchFiles : null;
 });

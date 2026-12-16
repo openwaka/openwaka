@@ -1,7 +1,7 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
 import { isSlackExternalPermissionsEnabled } from "../../lib/feature-flags";
-import { chatAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
+import { slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
 
 export default defineDynamic(async (ctx) => {
   const auth = ctx.session.auth.current;
@@ -9,7 +9,7 @@ export default defineDynamic(async (ctx) => {
   const scheduled = !!auth.attributes.scheduledOccurrenceId;
   const orgId = auth.attributes.orgId;
   if (scheduled && (typeof orgId !== "string" || !await isSlackExternalPermissionsEnabled({ team: { id: orgId } }))) return null;
-  const room = await chatAudience(ctx.session.auth, ctx.turn);
+  const room = await turnChatAudience(ctx);
   if (room.audience === "external" && room.teamAllowed) {
     const routing = slackNeedsReview(room, scheduled)
       ? "Write one final reply for the thread. The requester reviews it and any files in a DM before posting. Skip progress messages and do not claim it has been posted."

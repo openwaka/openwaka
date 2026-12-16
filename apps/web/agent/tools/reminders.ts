@@ -32,7 +32,7 @@ import { z } from "zod";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { DEFAULT_AISA_TURN_CAP_MICROS, formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
-import { chatAudience, requireTeamAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
 import { checkSlackScheduledMember } from "../lib/slack-auth";
@@ -546,7 +546,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
-  const { audience, teamAllowed } = await chatAudience(ctx.session.auth, ctx.turn);
+  const { audience, teamAllowed } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];

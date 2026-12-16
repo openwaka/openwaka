@@ -31,7 +31,7 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
 import type { Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
-import { chatAudience, requireTeamAudience, slackNeedsReview } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, slackNeedsReview, turnChatAudience } from "../lib/chat-audience";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
@@ -739,7 +739,7 @@ export default defineDynamic(async (ctx) => {
   const external = isExternalSlackSender(ctx.session.auth);
   if (!external && !memberScope(ctx.session.auth)?.userId) return null;
   const auth = ctx.session.auth.current;
-  const room = await chatAudience(ctx.session.auth, ctx.turn);
+  const room = await turnChatAudience(ctx);
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),

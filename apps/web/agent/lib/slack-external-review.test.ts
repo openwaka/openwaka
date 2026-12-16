@@ -905,3 +905,25 @@ for (const mode of ["auto", "preview", "paused", "revoked"]) {
     else f.privateOnly();
   });
 }
+
+test("Slack reasoning and narration content.completed events reuse turn.started audience while final replies still check live", async t => {
+  const f = await fixture(t, "en", false, "CINTERNAL");
+  const infoCallsBefore = f.all("conversations.info").length;
+  const usersListBefore = f.all("users.list").length;
+  assert.equal(infoCallsBefore, 1);
+  assert.equal(usersListBefore, 1);
+
+  await f.emit("content.completed", { kind: "reasoning", runId: "r1", value: "Thinking about tools" });
+  await f.emit("content.completed", { kind: "text", phase: "narration", runId: "r1", value: "Checking data" });
+  await f.emit("content.completed", { kind: "text", phase: "reply", runId: "r1", value: "" });
+  assert.equal(f.all("conversations.info").length, infoCallsBefore);
+  assert.equal(f.all("users.list").length, usersListBefore);
+
+  // Interrupted replies and final replies still perform a live check and catch a room that became external mid-turn.
+  f.room.external = true;
+  await f.emit("content.completed", { kind: "text", phase: "reply", runId: "r1", value: "partial", interrupted: true });
+  await f.reply("Final team reply");
+  await f.settle();
+  assert.ok(f.all("conversations.info").length > infoCallsBefore);
+  f.privateOnly();
+});

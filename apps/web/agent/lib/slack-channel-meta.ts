@@ -32,6 +32,10 @@ export async function readSlackRoom(botToken: string, channelId: string): Promis
   return { audience: "unknown" };
 }
 
+function sanitizedSlackError(error: unknown, fallback = "invalid_response"): string {
+  return typeof error === "string" && /^[a-z0-9_]+$/i.test(error) ? error : fallback;
+}
+
 // A workspace channel can include restricted guests. Verify each listener before granting team access.
 async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal) {
   const listeners = new Set<string>();
@@ -41,7 +45,12 @@ async function internalListeners(token: string, team: string, channel: string, v
   do {
     signal.throwIfAborted();
     const page = await callSlackApi({ botToken: token, operation: "conversations.members", body: { channel, cursor, limit: 200 } });
-    if (!page.ok || !Array.isArray(page.members) || !page.members.length) return false;
+    if (!page.ok || !Array.isArray(page.members) || !page.members.length) {
+      if (!page.ok) {
+        console.warn(`Slack audience verification unavailable (conversations.members: ${sanitizedSlackError(page.error)})`);
+      }
+      return false;
+    }
     for (const id of page.members) {
       if (typeof id !== "string") return false;
       if (!known.has(id)) listeners.add(id);
@@ -58,7 +67,12 @@ async function internalListeners(token: string, team: string, channel: string, v
   while (listeners.size) {
     signal.throwIfAborted();
     const page = await callSlackApi({ botToken: token, operation: "users.list", body: { cursor, limit: 200, team_id: team } });
-    if (!page.ok || !Array.isArray(page.members)) return false;
+    if (!page.ok || !Array.isArray(page.members)) {
+      if (!page.ok) {
+        console.warn(`Slack audience verification unavailable (users.list: ${sanitizedSlackError(page.error)})`);
+      }
+      return false;
+    }
     for (const entry of page.members) {
       const user = record(entry);
       if (!user || typeof user.id !== "string" || !listeners.delete(user.id)) continue;
@@ -79,7 +93,11 @@ export async function verifiedSlackAudience(
   audience: SlackAudience, token: string, team: string, channel: string, verified: string[], signal: AbortSignal,
 ): Promise<SlackAudience> {
   if (audience !== "public" && audience !== "private" && audience !== "group") return audience;
-  const internal = await internalListeners(token, team, channel, verified, signal).catch(() => false);
+  const internal = await internalListeners(token, team, channel, verified, signal).catch(() => {
+    signal.throwIfAborted();
+    console.warn("Slack audience verification unavailable (request_failed)");
+    return false;
+  });
   signal.throwIfAborted();
   return internal ? audience : "unknown";
 }

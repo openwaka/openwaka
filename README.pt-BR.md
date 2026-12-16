@@ -173,7 +173,7 @@ A Vercel é a única plataforma com suporte para produção. Você pode publicar
 [![Implantar na Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=pt-BR)
 
 1. **Crie o projeto.** Escolha a equipe na Vercel e a conta Git. A Vercel copia o repositório. Mantenha `apps/web` em **Root Directory** e marque **Include files outside the root directory in the Build Step**.
-2. **Conecte o banco e o armazenamento.** Quando a Vercel solicitar, adicione o Neon Postgres e o Amazon S3 pelo Vercel Marketplace. Eles fornecem as variáveis de ambiente para o build. Se faltarem variáveis `WAKA_S3_*`, [reconecte o bucket do S3](#como-corrigir-a-conexão-com-o-s3).
+2. **Conecte o banco e o armazenamento.** Quando a Vercel solicitar, adicione o Neon Postgres e o Amazon S3 pelo Vercel Marketplace. Eles fornecem as variáveis de ambiente para o build.
 3. **Crie a conta de administrador.** O build aplica as migrações do banco. Ao terminar, abra a URL de produção e cadastre-se com uma senha. A primeira pessoa a se cadastrar passa a administrar a equipe.
 4. **Ative as respostas da IA.** Confira se a equipe na Vercel tem créditos no AI Gateway. Se a conta for nova, cadastre um cartão em **AI Gateway**. O projeto usa OIDC para se autenticar, então você pode deixar `AI_GATEWAY_API_KEY` em branco.
 5. **Mande a primeira mensagem** em `/chat`. Se quiser, conecte o Slack, o Telegram ou o [WhatsApp](#política-do-whatsapp-para-ia) e [configure o envio de e-mails](docs/deploy/self-host-on-vercel.md#set-up-email) para os códigos de acesso e os convites.

@@ -173,7 +173,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 [![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch&utm_content=zh-CN)
 
 1. **创建项目。** 选择 Vercel 团队和 Git 账号，Vercel 会复制仓库。将 **Root Directory** 保持为 `apps/web`，勾选 **Include files outside the root directory in the Build Step**。
-2. **连接数据库和存储。** 按提示从 Vercel Marketplace 添加 Neon Postgres 和 Amazon S3，它们会提供构建所需的环境变量。如果提示缺少 `WAKA_S3_*`，请[重新连接 S3](#如何修复-s3-连接)。
+2. **连接数据库和存储。** 按提示从 Vercel Marketplace 添加 Neon Postgres 和 Amazon S3，它们会提供构建所需的环境变量。
 3. **创建管理员账号。** 构建时会自动执行数据库迁移。完成后打开生产环境网址，用密码注册。第一个账号会成为团队管理员。
 4. **启用 AI 回复。** 确保 Vercel 团队有足够的 AI Gateway 额度。新账号需要先在 **AI Gateway** 添加付款卡。项目通过 OIDC 认证，无需填写 `AI_GATEWAY_API_KEY`。
 5. **发送第一条消息。** 打开 `/chat` 即可对话。也可以接入 Slack、Telegram 或 [WhatsApp](#whatsapp-ai-政策)，并[配置邮件服务](docs/deploy/self-host-on-vercel.md#set-up-email)来发送登录验证码和团队邀请。

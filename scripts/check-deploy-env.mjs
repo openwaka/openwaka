@@ -29,7 +29,7 @@ console.log(`required present (${present.length}/${required.length}): ${present.
 if (missing.length) console.log(`required missing: ${missing.join(", ")}`);
 if (vercel && Object.keys(storage).some((key) => missing.includes(key))) {
   if (env.AWS_REGION?.trim()) {
-    console.log("hint: Vercel one-click deploy currently fails to auto-connect Amazon S3 when Neon already sets AWS_REGION.");
+    console.log("hint: AWS_REGION is already set (for example by Neon); connect Amazon S3 with Connection Name WAKA to avoid variable name conflicts.");
   }
   console.log("hint: Fix in Vercel Dashboard -> Storage -> open your aws-s3-* store -> Connect Project -> set Connection Name to WAKA -> Redeploy.");
   console.log("hint: Details: https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md#recover-an-existing-s3-connection");

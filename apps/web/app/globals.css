@@ -314,6 +314,26 @@ body {
   border: 0;
   background: none;
 
+  /* Streamdown wraps two of the three actions, which leaves their icons on different lines and sizes. */
+  > :first-child:not(:last-child) {
+    align-items: center;
+
+    > button,
+    > div > button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+
+      svg {
+        width: 15px;
+        height: 15px;
+      }
+    }
+  }
+
   > :last-child {
     overflow: auto hidden;
     border-radius: var(--r-xl);

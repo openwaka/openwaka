@@ -211,7 +211,7 @@ describe("MessageResponse", () => {
     });
     t.after(() => hook.deregister());
 
-    const { MessageResponse } = await import("@/components/ai-elements/message");
+    const { DocsPublicOriginProvider, MessageResponse } = await import("@/components/ai-elements/message");
     const previousWindow = globalThis.window;
     Object.defineProperty(globalThis, "window", {
       value: { location: { origin: "https://openwaka.com" } },
@@ -255,6 +255,14 @@ describe("MessageResponse", () => {
       assert.match(cards, /<a[^>]*data-streamdown="link"[^>]*>leads\.csv<\/a> inline/, "a file link inside a sentence stays a link");
       assert.match(cards, /<a[^>]*data-chat-card="doc"[^>]*href="https:\/\/openwaka\.com\/p\/doc_1"[^>]*target="_blank"/);
       assert.match(cards, /Read <a[^>]*data-streamdown="link"[^>]*href="\/p\/doc_1"[^>]*>Launch notes<\/a> first/, "a Doc link inside a sentence stays a link");
+
+      const publicDoc = <MessageResponse mode="static">{"[Launch notes](https://share.example.test/p/doc_1)"}</MessageResponse>;
+      assert.match(
+        renderToStaticMarkup(<DocsPublicOriginProvider origin="https://share.example.test">{publicDoc}</DocsPublicOriginProvider>),
+        /<a[^>]*data-chat-card="doc"[^>]*href="https:\/\/share\.example\.test\/p\/doc_1"/,
+        "a Doc on the configured public origin becomes a card",
+      );
+      assert.doesNotMatch(renderToStaticMarkup(publicDoc), /data-chat-card/, "other hosts stay external links");
 
       const emails = renderToStaticMarkup(<MessageResponse mode="static">{"Write to vendas@example.com.br or [sales](mailto:sales@example.com?subject=Hi)."}</MessageResponse>);
       assert.doesNotMatch(emails, /mailto:/, "email addresses do not open a mail app");

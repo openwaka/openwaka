@@ -9,7 +9,7 @@ import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
 import { ChatDocCard, ChatEmail, ChatFileCard, mailtoAddress } from "@/components/chat-reply-parts";
 import { chatFileLink, chatMediaLink, isChatDocLink } from "@/lib/chat-media";
-import { createContext, memo, useContext, type ComponentProps } from "react";
+import { createContext, memo, useContext, type ComponentProps, type ReactNode } from "react";
 import { defaultComponents, Streamdown } from "streamdown";
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
@@ -18,27 +18,32 @@ const streamdownPlugins = { cjk, code, math, mermaid };
 const DefaultLink = defaultComponents.a;
 const DefaultParagraph = defaultComponents.p;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
-const DOCS_PUBLIC_ORIGIN = process.env.NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN?.trim() || null;
+const DocsPublicOrigin = createContext<string | null>(null);
+
+/** The server page passes the origin in, because WAKA_DOCS_PUBLIC_ORIGIN can be set at runtime only. */
+export function DocsPublicOriginProvider({ origin, children }: { origin: string | null; children: ReactNode }) {
+  return <DocsPublicOrigin.Provider value={origin}>{children}</DocsPublicOrigin.Provider>;
+}
 
 /** True inside a paragraph that holds nothing but file and Doc links: those links render as cards. */
 const CardParagraph = createContext(false);
 
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { href?: unknown }; children?: HastNode[] };
 
-function cardHref(href: string): boolean {
-  if (isChatDocLink(href, undefined, DOCS_PUBLIC_ORIGIN)) return true;
+function cardHref(href: string, docsOrigin: string | null): boolean {
+  if (isChatDocLink(href, undefined, docsOrigin)) return true;
   const file = chatFileLink(href);
   return Boolean(file && !chatMediaLink(href));
 }
 
 /** A paragraph of only file or Doc links (with line breaks between them) becomes a stack of cards. */
-function isCardParagraph(node: HastNode | undefined): boolean {
+function isCardParagraph(node: HastNode | undefined, docsOrigin: string | null): boolean {
   const children = node?.children ?? [];
   let links = 0;
   for (const child of children) {
     if (child.type === "text" && !child.value?.trim()) continue;
     if (child.type === "element" && child.tagName === "br") continue;
-    if (child.type === "element" && child.tagName === "a" && typeof child.properties?.href === "string" && cardHref(child.properties.href)) {
+    if (child.type === "element" && child.tagName === "a" && typeof child.properties?.href === "string" && cardHref(child.properties.href, docsOrigin)) {
       links++;
       continue;
     }
@@ -48,7 +53,8 @@ function isCardParagraph(node: HastNode | undefined): boolean {
 }
 
 function MessageParagraph({ node, className, children, ...props }: ComponentProps<typeof DefaultParagraph>) {
-  if (!isCardParagraph(node as HastNode | undefined)) {
+  const docsOrigin = useContext(DocsPublicOrigin);
+  if (!isCardParagraph(node as HastNode | undefined, docsOrigin)) {
     return <DefaultParagraph className={className} node={node} {...props}>{children}</DefaultParagraph>;
   }
   return (

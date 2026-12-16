@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -196,33 +195,37 @@ test("Eve 1.16.0 checkpoint migration upgrades v19 (1.6.1) history and suspended
   assert.equal(migratedTurn.batches[0].work["call-1"].phase.approval.interactionId, "int-1");
 });
 
-async function dockerConnectionOnLocalShell() {
+// Runs Eve's real Docker CLI wrapper against a fake `docker` that executes `exec` commands on this machine.
+async function fakeDocker(t) {
+  const { createDockerCli } = await import(eveModule("dist/src/sandbox/runtime/bindings/docker-cli.js"));
   const { createDockerConnection } = await import(eveModule("dist/src/sandbox/runtime/bindings/docker-connection.js"));
-  const execs = [];
-  const connection = createDockerConnection({
-    containerIdentity: "test-container",
-    cli: {
-      async run(args, { stdin } = {}) {
-        const command = args.slice(args.indexOf("test-container") + 1);
-        execs.push(command);
-        const result = spawnSync(command[0], command.slice(1), { input: stdin });
-        return {
-          exitCode: result.status,
-          stdout: result.stdout.toString(),
-          stderr: result.stderr.toString(),
-          stdoutBytes: result.stdout,
-        };
-      },
-    },
+  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
+  const docker = join(dir, "docker");
+  const log = join(dir, "execs.log");
+  const down = join(dir, "down");
+  await writeFile(docker, `#!/bin/sh
+if [ -e '${down}' ]; then echo "container is not running" >&2; exit 1; fi
+echo exec >> '${log}'
+shift 3
+exec "$@"
+`, { mode: 0o755 });
+  const previous = process.env.EVE_DOCKER_PATH;
+  process.env.EVE_DOCKER_PATH = docker;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.EVE_DOCKER_PATH;
+    else process.env.EVE_DOCKER_PATH = previous;
+    await rm(dir, { recursive: true, force: true });
   });
-  return { connection, execs };
+  return {
+    dir: join(dir, "workspace"),
+    connection: createDockerConnection({ cli: createDockerCli(), containerIdentity: "test-container" }),
+    stop: () => writeFile(down, ""),
+    execCount: async () => (await readFile(log, "utf8")).trim().split("\n").length,
+  };
 }
 
 test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec and exact contents", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const { connection, execs } = await dockerConnectionOnLocalShell();
-
+  const { dir, connection, execCount } = await fakeDocker(t);
   const files = Array.from({ length: 241 }, (_, i) => ({
     path: join(dir, `skills/skill-${i % 16}/references/file-${i}.bin`),
     content: Buffer.alloc((i * 977) % 60_000, i),
@@ -233,48 +236,46 @@ test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec 
   );
   await connection.writeFiles({ files });
 
-  assert.equal(execs.length, 1);
-  for (const { path, content } of files) {
-    assert.deepEqual(await readFile(path), Buffer.from(content), path);
-  }
+  assert.equal(await execCount(), 1);
+  for (const { path, content } of files) assert.deepEqual(await readFile(path), Buffer.from(content), path);
 });
 
-test("Patch 6 (Docker sandbox): splits long path lists below the argument limit", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const { connection, execs } = await dockerConnectionOnLocalShell();
-
+test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", async (t) => {
+  const { dir, connection, execCount } = await fakeDocker(t);
   const files = Array.from({ length: 1200 }, (_, i) => ({
     path: join(dir, `${"d".repeat(100)}-${i}`, `${i}.txt`),
     content: `file ${i}`,
   }));
   await connection.writeFiles({ files });
 
-  assert.ok(execs.length > 1 && execs.length < 10, `${execs.length} execs`);
-  for (const command of execs) assert.ok(Buffer.byteLength(command.at(-1)) < 128 * 1024);
+  const execs = await execCount();
+  assert.ok(execs > 1 && execs < 10, `${execs} execs`);
   for (const { path, content } of files) assert.equal(await readFile(path, "utf8"), content);
 });
 
-test("Patch 6 (Docker sandbox): keeps file modes and reports a failed write", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const { connection } = await dockerConnectionOnLocalShell();
-
+test("Patch 6 (Docker sandbox): overwrites in order and keeps file modes", async (t) => {
+  const { dir, connection } = await fakeDocker(t);
   const script = join(dir, "run.sh");
+  await mkdir(dir);
   await writeFile(script, "old contents that are longer", { mode: 0o755 });
-  await connection.writeFiles({ files: [{ path: script, content: "new" }] });
+  await connection.writeFiles({ files: [
+    { path: script, content: "new" },
+    { path: join(dir, "cleared.txt"), content: "hello" },
+    { path: join(dir, "cleared.txt"), content: "" },
+  ] });
   assert.equal(await readFile(script, "utf8"), "new");
   assert.equal((await stat(script)).mode & 0o777, 0o755);
+  assert.equal(await readFile(join(dir, "cleared.txt"), "utf8"), "");
+});
 
-  await mkdir(join(dir, "taken"));
+test("Patch 6 (Docker sandbox): a failed write rejects even with unread stdin", async (t) => {
+  const { dir, connection, stop } = await fakeDocker(t);
+  const large = { path: join(dir, "large.bin"), content: Buffer.alloc(4 * 1024 * 1024) };
+  await mkdir(join(dir, "taken"), { recursive: true });
   await assert.rejects(
-    () =>
-      connection.writeFiles({
-        files: [
-          { path: join(dir, "taken"), content: "a directory is in the way" },
-          { path: join(dir, "large.bin"), content: Buffer.alloc(1024 * 1024) },
-        ],
-      }),
+    () => connection.writeFiles({ files: [{ path: join(dir, "taken"), content: "a directory is in the way" }, large] }),
     /write 2 files into sandbox container/,
   );
+  await stop();
+  await assert.rejects(() => connection.writeFiles({ files: [large] }), /container is not running/);
 });

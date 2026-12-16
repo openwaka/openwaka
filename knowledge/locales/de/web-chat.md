@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: f467cb74aa3e
+source: 3c33b9a748cd
 ---
 
 ## Überblick
@@ -16,7 +16,8 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 
 ## Verwendung
 
-- Öffnen Sie Chat und tippen Sie Ihre Anfrage. In einer neuen, leeren Unterhaltung beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: ein paar Dinge, die er mit den Skills und Verbindungen Ihres Teams tun kann, und welche Chat-Apps verfügbar sind. Diese erste Antwort zählt als normale Anfrage.
+- Öffnen Sie Chat und tippen Sie Ihre Anfrage. In einer neuen, leeren Unterhaltung beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: was er ist und drei Aufgaben, die er mit den Skills und Verbindungen Ihres Teams sofort erledigen kann. Diese erste Antwort zählt als normale Anfrage. Wenn Ihre erste Nachricht nur ein Gruß oder eine Frage dazu ist, was Waka ist, antwortet er kurz und bietet drei Aufgaben zur Auswahl an.
+- Vor Ihrer ersten Nachricht schlägt die Seite über dem Nachrichtenfeld bis zu vier Aufgaben vor. Klicken Sie auf eine, um eine fertige Anfrage in das Nachrichtenfeld zu setzen; Sie können sie bearbeiten, und nichts wird gesendet, bevor Sie senden.
 - Freigaben und Fragen erscheinen als Schaltflächen unter der Antwort von Waka. Klicken Sie auf eine, tippen Sie ihre Nummer oder Beschriftung, oder antworten Sie für die aktive Freigabe mit einem kurzen Bestätigungs- oder Abbruchwort in Ihrer Sprache (siehe [Freigaben](approvals.md)). Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Aufforderungen, sich bei einem verbundenen Dienst anzumelden oder WhatsApp, Telegram oder Slack zu verbinden (für Admins), erscheinen im Chat als Link oder Schaltflächenkarte.
 - Um Waka Bilder oder Dateien zu senden, klicken Sie auf die Büroklammer, ziehen Sie sie auf das Nachrichtenfeld oder fügen Sie einen Screenshot ein. Jede Datei wird sofort hochgeladen. Senden Sie, sobald sie bereit sind, mit oder ohne Text. Ihre Bilder und Videos erscheinen in Ihrer Nachricht, andere Dateien als Links, die nur Sie öffnen können.
 - Stoppen Sie eine Antwort mit Stopp, solange sie läuft.
@@ -25,7 +26,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 - Ein Link auf ein [Online-Doc](online-docs.md), den Waka in eine eigene Zeile setzt, erscheint als Karte; ein Klick öffnet das Doc in einem neuen Tab.
 - E-Mail-Adressen in einer Antwort werden beim Anklicken kopiert, mit einem kurzen Hinweis „Kopiert“. Sie öffnen keine Mail-App.
 - Unter jeder fertigen Antwort kopiert „Kopieren“ die ganze Antwort als Markdown. Antworten, die um eine Freigabe oder eine Anmeldung bitten, haben diese Schaltfläche nicht.
-- Über dem Nachrichtenfeld kann ein Hinweis auf Chat-Apps zeigen, die Ihr Team anbietet und die Sie noch nicht verknüpft haben. Sie können ihn ausblenden.
+- Über dem Nachrichtenfeld kann jeweils ein Hinweis erscheinen, den Sie ausblenden können. Nach einer Antwort bietet er, wenn Sie keine geplante Aufgabe haben, an, die Arbeit regelmäßig zu wiederholen: Bei Auswahl wird eine Anfrage entworfen, die Sie bearbeiten und senden. Sobald Sie eine geplante Aufgabe haben, zeigt er auf Chat-Apps, die Ihr Team anbietet und die Sie noch nicht verknüpft haben.
 
 ## Grenzen
 

@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: f467cb74aa3e
+source: 3c33b9a748cd
 ---
 
 ## O que faz
@@ -16,7 +16,8 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Como usar
 
-- Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
+- Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: o que ela é e três tarefas que pode fazer agora com as habilidades e conexões que a sua equipe realmente tem. Essa primeira resposta conta como um pedido normal. Se a sua primeira mensagem for só um cumprimento ou uma pergunta sobre o que é a Waka, ela responde em poucas palavras e oferece três tarefas para você escolher.
+- Antes da sua primeira mensagem, a página sugere até quatro tarefas acima da caixa de mensagem. Clique em uma para colocar um pedido pronto na caixa de mensagem; edite se quiser, e nada é enviado até você enviar.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com uma palavra curta de confirmação ou cancelamento no seu idioma para a aprovação ativa (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
 - Para mandar imagens ou arquivos para a Waka, clique no botão de clipe, arraste-os para a caixa de mensagem ou cole uma captura de tela. Cada arquivo é enviado na hora; mande a mensagem quando estiverem prontos, com ou sem texto. Suas imagens e vídeos aparecem na sua mensagem, e os outros arquivos viram links que só você consegue abrir.
 - Interrompa uma resposta em andamento com "Parar".
@@ -25,7 +26,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 - Um link para um [Doc online](online-docs.md) que a Waka coloca sozinho numa linha aparece como card; clique nele para abrir o Doc em uma nova aba.
 - Endereços de e-mail na resposta são copiados quando você clica neles, com um aviso rápido de "Copiado". Eles não abrem o seu app de e-mail.
 - Abaixo de cada resposta concluída, "Copiar" copia a resposta inteira em Markdown. Respostas que pedem uma aprovação ou um login não têm esse botão.
-- Acima da caixa de mensagem, um aviso pode indicar apps de mensagem que a sua equipe oferece e que você ainda não vinculou. Você pode fechar o aviso.
+- Acima da caixa de mensagem pode aparecer um aviso por vez, e você pode fechá-lo. Depois de uma resposta, se você não tiver nenhuma tarefa agendada, ele oferece repetir o trabalho de forma agendada: ao escolher, um pedido é rascunhado para você editar e enviar. Quando você já tem uma tarefa agendada, ele indica apps de mensagem que a sua equipe oferece e que você ainda não vinculou.
 
 ## Limites
 

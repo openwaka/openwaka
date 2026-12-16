@@ -10,8 +10,13 @@ import {
   importSkill,
   orgSkillExportUrl,
   orgSkillFileUrl,
+  readDiscordChannels,
+  readDiscordConnection,
   saveSkillFile,
   startWhatsappLink,
+  unbindOrgChannel,
+  unlinkDiscordMember,
+  updateDiscordChannels,
 } from "./real-client";
 
 import { MeErrorSchema, MeOrganizationSchema } from "../contracts/me";
@@ -129,5 +134,27 @@ describe("real-client sendJson", () => {
     assert.equal((calls[0]!.form.get("zip") as File).name, "skill.zip");
     assert.deepEqual(calls[1]!.form.getAll("file").map((file) => (file as File).name), ["my-skill/SKILL.md", "notes.txt"]);
     assert.equal(orgSkillExportUrl("org_1", "weekly-report"), "/api/orgs/org_1/skills/weekly-report/export");
+  });
+
+  it("calls Discord connection, channels, policy patch, member unlink, and server disconnect endpoints", async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    globalThis.fetch = async (input, init) => {
+      calls.push({ url: String(input), method: init?.method ?? "GET", body: init?.body });
+      return Response.json({ ok: true });
+    };
+
+    await readDiscordConnection("org 1");
+    await readDiscordChannels("org 1");
+    await updateDiscordChannels("org 1", { allowExternalChannels: false });
+    await unlinkDiscordMember("org 1");
+    await unbindOrgChannel("org_1", "discord");
+
+    assert.deepEqual(calls, [
+      { url: "/api/orgs/org%201/channels/discord", method: "GET", body: undefined },
+      { url: "/api/orgs/org%201/channels/discord/channels", method: "GET", body: undefined },
+      { url: "/api/orgs/org%201/channels/discord/channels", method: "PATCH", body: JSON.stringify({ allowExternalChannels: false }) },
+      { url: "/api/orgs/org%201/channels/discord/link", method: "DELETE", body: undefined },
+      { url: "/api/orgs/org_1/channels/discord", method: "DELETE", body: undefined },
+    ]);
   });
 });

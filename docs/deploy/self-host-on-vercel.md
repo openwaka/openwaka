@@ -10,7 +10,7 @@ Enable Fluid Compute on the Vercel project. Eve's Workflow function requests the
 2. Wait for the build and open the project's production URL. Leave OIDC and system environment variables enabled. The integrations supply the database and storage environment variables. The build applies Drizzle migrations over Neon's direct URL and the app uses its pooled URL at runtime. Start with an empty database for a new installation.
 3. Open **Sign in** and create your account. Password sign-up is available until you configure a Resend key. With a key, complete [email setup](#set-up-email) to receive codes. The first account becomes admin of the deployment's one team; people who sign up later without an invitation are asked for one ([one team per deployment](../auth-and-teams.md#one-team-per-deployment)). To bring someone into your team, use **Members → Invite people** or share the team join link. While email is unavailable, copy the invitation link and share it privately with the invitee. Team admins can upload a skill under **Skills**.
 4. Give the Vercel team AI Gateway credits before you message the agent. Every model call goes through [Vercel AI Gateway](https://vercel.com/docs/ai-gateway); on Vercel the app authenticates with the project's OIDC token, so there is no API key to set. The model is `WAKA_MODEL`, an AI Gateway model ID (default `anthropic/claude-sonnet-5.5`). On a new Vercel account, open **AI Gateway** in the Vercel dashboard and add a payment card first: in our test on a new Hobby account, the agent could not reply until a card was added. Until then each chat reply is "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway." If the configured model is unavailable on your plan, the reply says so instead. In both cases **Chat apps** shows the same notice until a later turn succeeds ([turn-failure.ts](../../apps/web/agent/lib/turn-failure.ts), [ai-readiness.ts](../../apps/web/lib/ai-readiness.ts)).
-5. Web chat at `/chat` works now. Follow [Connect WhatsApp](#connect-whatsapp), [Telegram](#telegram) or [Slack](#slack) when you are ready.
+5. Web chat at `/chat` works now. Follow [Connect WhatsApp](#connect-whatsapp), [Telegram](#telegram), [Slack](#slack) or [Discord](#discord) when you are ready.
 
 On the Hobby plan, scheduled tasks are checked every 15 minutes instead of every minute (see [Environment variables](#environment-variables)).
 
@@ -86,6 +86,26 @@ Telegram supports private chats, inline approvals, and replies to scheduled task
 An app created from an older manifest also needs the `member_joined_channel` bot event under **Event Subscriptions** for the channel greeting. To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). All of these use the existing scopes (`channels:read`, `groups:read`, `assistant:write`, and `chat:write`).
 
 See [Slack](../channels.md#slack) for identity and delivery behavior.
+
+## Discord
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application for this deployment and add a Bot under **Bot**. Enable **Requires OAuth2 Code Grant** for the bot so server installation uses OAuth2 authorization code exchange.
+2. Under **OAuth2 → Redirects**, add `<origin>/api/discord/oauth/callback` using your public HTTPS app origin (`BETTER_AUTH_URL`).
+3. Under **General Information**, set **Interactions Endpoint URL** to `<origin>/eve/v1/discord` after deploying the environment variables below so Discord can verify the Ed25519 signature with `DISCORD_PUBLIC_KEY`.
+4. In the Vercel project's **Settings → Environment Variables**, add the four Discord variables and redeploy (see [Discord environment variables](env.md#discord)):
+
+   | Variable | Value |
+   | --- | --- |
+   | `DISCORD_CLIENT_ID` | OAuth2 Client ID from **OAuth2** (also used as the default application ID). |
+   | `DISCORD_CLIENT_SECRET` | OAuth2 Client Secret from **OAuth2**. |
+   | `DISCORD_PUBLIC_KEY` | Application Public Key from **General Information**, used to verify `/eve/v1/discord` interactions. |
+   | `DISCORD_BOT_TOKEN` | Bot Token from **Bot**, used to list server channels and roles and post replies. |
+
+5. Enable the `discord-channel` flag for the teams that should see Discord (for example via `WAKA_FLAG_DISCORD_CHANNEL=on` or a comma-separated list of team IDs).
+6. For real-time `@Waka` channel mentions and direct messages over Discord's Gateway WebSocket, run the optional Gateway Relay daemon under `apps/web/daemon/` alongside your deployment.
+7. Team admins open **Chat apps**, choose **Add to Discord** to connect a server, and open **Manage channels** (`/channels/discord`) to configure external-channel permissions and role rules. Each team member links their own Discord account once from the Discord card footer.
+
+See [Discord connection APIs](../channels.md#discord-connection-apis) for server binding, member links, and policy details.
 
 ## Environment variables
 

@@ -33,7 +33,8 @@ import {
   phaseLabelKey,
   type ChannelView,
 } from "@/lib/channel-view";
-import { readSlackConnection, unbindOrgChannel } from "@/lib/api/real-client";
+import { readDiscordConnection, readSlackConnection, unbindOrgChannel, unlinkDiscordMember } from "@/lib/api/real-client";
+import { discordResultNotice, parseDiscordConnection, type DiscordConnection, type DiscordResultNotice } from "@/lib/discord-connection-view";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { useDemo } from "@/lib/state";
@@ -66,9 +67,20 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   React.useEffect(() => {
     if (slackResult !== null) router.replace("/channels", { scroll: false });
   }, [slackResult, router]);
+  // "?discord=<result>" is where Discord's install and member-link flows come back to: shown once, then dropped.
+  const discordResult = searchParams.get("discord");
+  const [discordNotice, setDiscordNotice] = React.useState(() => discordResultNotice(discordResult));
+  React.useEffect(() => {
+    if (discordResult !== null) router.replace("/channels", { scroll: false });
+  }, [discordResult, router]);
   const slack = useSlackConnection(organizationId);
+  const discord = useDiscordConnection(organizationId);
   // A deployment without a Slack app lists Slack under "Not set up", like an unconfigured WhatsApp or Telegram.
   const slackNotSetUp = slack.connection?.configured === false;
+  // Discord is only shown when the team's feature flag is on; flag-off teams see no change on /channels.
+  const discordEnabled = discord.connection?.enabled === true;
+  const discordNotSetUp = discordEnabled && discord.connection?.configured === false;
+  const discordVisible = discordEnabled && discord.connection?.configured === true;
   const [dialogOpen, setDialogOpen] = React.useState(false);
   // "?connect=whatsapp" opens the dialog once, then the parameter is dropped from the address.
   const [connectHandled, setConnectHandled] = React.useState(false);
@@ -80,6 +92,20 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   React.useEffect(() => {
     if (connectRequested) router.replace("/channels", { scroll: false });
   }, [connectRequested, router]);
+
+  // "?connect=discord-link" highlights the member's 1-click Link button once Discord status has loaded, then cleans the URL.
+  const [discordLinkHandled, setDiscordLinkHandled] = React.useState(false);
+  const [highlightDiscordLink, setHighlightDiscordLink] = React.useState(false);
+  const discordLinkRequested = connect === "discord-link" && Boolean(organizationId) && Boolean(discord.connection);
+  if (discordLinkRequested && !discordLinkHandled) {
+    setDiscordLinkHandled(true);
+    if (discord.connection?.enabled && discord.connection.connected && !discord.connection.memberLinked && discord.connection.linkUrl) {
+      setHighlightDiscordLink(true);
+    }
+  }
+  React.useEffect(() => {
+    if (discordLinkRequested) router.replace("/channels", { scroll: false });
+  }, [discordLinkRequested, router]);
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
 
@@ -94,6 +120,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         </div>
       ) : null}
       {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
+      {discordNotice ? <DiscordNotice notice={discordNotice} onDismiss={() => setDiscordNotice(null)} /> : null}
       {whatsappConfigured && !channelsReady && syncError ? (
         <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
       ) : null}
@@ -116,11 +143,22 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         ) : slackNotSetUp ? null : (
           <SlackCard key={organizationId} orgId={organizationId} locale={locale} {...slack} />
         )}
+        {organizationId && discordVisible && discord.connection ? (
+          <DiscordCard
+            key={`discord-${organizationId}`}
+            orgId={organizationId}
+            locale={locale}
+            connection={discord.connection}
+            update={discord.update}
+            highlightLink={highlightDiscordLink}
+          />
+        ) : null}
       </ChatAppGroup>
       <ChatAppGroup title={t("chatAppsNotSetUp")}>
         {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
         {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
         {slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null}
+        {discordNotSetUp ? <UnconfiguredChannelCard id="discord" admin={canManageOrg} setupHint={t("discordSetupAdmin")} /> : null}
       </ChatAppGroup>
 
       {dialogOpen && organizationId ? (
@@ -336,6 +374,225 @@ function SlackCard({
           <AlertDialogFooter>
             <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
             <AlertDialogAction disabled={busy} onClick={() => void disconnect()}>
+              {t("botsConfigureRemoveBtn")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+/** The team's Discord connection and the current member's personal Discord link, read once per team. */
+function useDiscordConnection(orgId: string | null) {
+  const [loaded, setLoaded] = React.useState<{ orgId: string; connection?: DiscordConnection }>();
+
+  React.useEffect(() => {
+    if (!orgId) return;
+    let cancelled = false;
+    void readDiscordConnection(orgId).then((result) => {
+      if (cancelled) return;
+      const connection = result.status === 200 ? parseDiscordConnection(result.body) : null;
+      if (connection) setLoaded({ orgId, connection });
+    });
+    return () => { cancelled = true; };
+  }, [orgId]);
+
+  const current = orgId && loaded?.orgId === orgId ? loaded : undefined;
+  return {
+    connection: current?.connection,
+    update: (connection: DiscordConnection) => {
+      if (orgId) setLoaded({ orgId, connection });
+    },
+  };
+}
+
+/** The result of coming back from Discord OAuth: one line, green for connected/linked and red otherwise, until dismissed. */
+function DiscordNotice({ notice, onDismiss }: { notice: DiscordResultNotice; onDismiss: () => void }) {
+  const { t } = useLocale();
+  return (
+    <div
+      role={notice.ok ? "status" : "alert"}
+      className="flex items-center gap-3 rounded-xl border border-border bg-card py-1.5 pr-1.5 pl-4 text-sm"
+    >
+      <ChannelLogo id="discord" className="size-4 shrink-0" />
+      <p className={cn("min-w-0 flex-1 py-1.5", notice.ok ? "font-medium text-success" : "text-destructive")}>{t(notice.key)}</p>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={onDismiss}>
+        <X aria-hidden />
+      </Button>
+    </div>
+  );
+}
+
+const DISCORD_DESTRUCTIVE_ACTION =
+  "bg-destructive text-destructive-foreground [background-image:none] hover:bg-destructive/90";
+
+/**
+ * Discord on a deployment where the team's feature flag and app settings are active: shows server install state,
+ * channel permissions entry for admins, and a footer strip where each member links or unlinks their Discord account.
+ */
+function DiscordCard({
+  orgId,
+  locale,
+  connection: discord,
+  update,
+  highlightLink,
+}: {
+  orgId: string;
+  locale: Locale;
+  connection: DiscordConnection;
+  update: (connection: DiscordConnection) => void;
+  highlightLink: boolean;
+}) {
+  const { t } = useLocale();
+  const [actionError, setActionError] = React.useState<TranslationKey>();
+  const [confirming, setConfirming] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+  const [unlinkBusy, setUnlinkBusy] = React.useState(false);
+  const linkRef = React.useRef<HTMLAnchorElement>(null);
+
+  React.useEffect(() => {
+    if (highlightLink && discord.connected && !discord.memberLinked && discord.linkUrl) {
+      linkRef.current?.focus();
+    }
+  }, [highlightLink, discord.connected, discord.memberLinked, discord.linkUrl]);
+
+  async function disconnect() {
+    if (busy) return;
+    setBusy(true);
+    setActionError(undefined);
+    const result = await unbindOrgChannel(orgId, "discord");
+    setBusy(false);
+    setConfirming(false);
+    const next = result.status === 200 ? parseDiscordConnection(result.body) : null;
+    if (next) update(next);
+    else setActionError(errorCopyKey(result.body.error ?? { status: result.status }));
+  }
+
+  async function unlinkMember() {
+    if (unlinkBusy || busy) return;
+    setUnlinkBusy(true);
+    setActionError(undefined);
+    const result = await unlinkDiscordMember(orgId);
+    if (result.status !== 200) {
+      setUnlinkBusy(false);
+      setActionError(errorCopyKey(result.body.error ?? { status: result.status }));
+      return;
+    }
+    update({ ...discord, memberLinked: false, memberDiscordUsername: null });
+    const refreshed = await readDiscordConnection(orgId);
+    setUnlinkBusy(false);
+    const next = refreshed.status === 200 ? parseDiscordConnection(refreshed.body) : null;
+    if (next) update(next);
+  }
+
+  const since = formatSince(discord.connectedAt ?? null, locale);
+
+  return (
+    <>
+      <ChannelCard
+        id="discord"
+        status={
+          discord.connected ? (
+            <>
+              <ChannelConnected
+                label={discord.guildName ? t("discordConnectedTo", { server: discord.guildName }) : t("discordConnected")}
+                detail={since || undefined}
+              />
+              <p>{t("discordHowToChat")}</p>
+              {actionError ? <p role="alert" className="text-destructive">{t(actionError)}</p> : null}
+            </>
+          ) : discord.installUrl ? (
+            <>
+              <p>{t("botsPhaseNotBound")}</p>
+              <p>{t("discordAddHint")}</p>
+              {actionError ? <p role="alert" className="text-destructive">{t(actionError)}</p> : null}
+            </>
+          ) : (
+            <p>{t("discordAskAdmin")}</p>
+          )
+        }
+        action={
+          discord.connected ? (
+            discord.openUrl || discord.canManage ? (
+              <>
+                {discord.openUrl ? <ChannelOpenLink href={discord.openUrl} label={t("discordOpen")} /> : null}
+                {discord.canManage ? (
+                  <Link href="/channels/discord" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+                    {t("discordManageChannels")}
+                  </Link>
+                ) : null}
+                {discord.canManage ? (
+                  <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>
+                    {t("botsConfigureRemoveBtn")}
+                  </Button>
+                ) : null}
+              </>
+            ) : null
+          ) : discord.installUrl ? (
+            <a href={discord.installUrl} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              <ChannelLogo id="discord" className="size-4" />
+              {t("discordAddToDiscord")}
+            </a>
+          ) : null
+        }
+        footer={
+          discord.connected ? (
+            <div
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg px-3 py-2 text-[13px]",
+                highlightLink && !discord.memberLinked
+                  ? "border border-primary/35 bg-primary/[0.04] text-foreground"
+                  : "bg-muted/70 text-muted-foreground",
+              )}
+            >
+              {discord.memberLinked ? (
+                <>
+                  <p className="inline-flex min-w-0 items-center gap-2 text-foreground">
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success-dot" />
+                    <span className="truncate font-medium">
+                      {discord.memberDiscordUsername
+                        ? t("discordMemberLinkedAs", { username: discord.memberDiscordUsername })
+                        : t("discordMemberLinked")}
+                    </span>
+                  </p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={unlinkBusy || busy}
+                    onClick={() => void unlinkMember()}
+                  >
+                    {t("discordUnlinkAccount")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="min-w-0 flex-1">{t("discordMemberUnlinkedHint")}</p>
+                  {discord.linkUrl ? (
+                    <a
+                      ref={linkRef}
+                      href={discord.linkUrl}
+                      className={cn(buttonVariants({ variant: highlightLink ? "default" : "outline", size: "sm" }))}
+                    >
+                      {t("discordLinkAccount")}
+                    </a>
+                  ) : null}
+                </>
+              )}
+            </div>
+          ) : null
+        }
+      />
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive">{t("discordDisconnectTitle")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("discordDisconnectHint")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+            <AlertDialogAction className={DISCORD_DESTRUCTIVE_ACTION} disabled={busy} onClick={() => void disconnect()}>
               {t("botsConfigureRemoveBtn")}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -9,8 +9,8 @@ import { useLocale } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
 const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
-const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", slack: "slack" };
-const NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack" };
+const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", slack: "slack", discord: "discord" };
+const NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", discord: "Discord" };
 
 /** One chat app on the Chat apps page: logo, name, a one-line status and the action, the same for every app. */
 export function ChannelCard({
@@ -41,7 +41,7 @@ export function ChannelCard({
 }
 
 /** Primary external button on a connected chat-app card that jumps straight into chatting with Waka. */
-export function ChannelOpenLink({ href }: { href: string }) {
+export function ChannelOpenLink({ href, label }: { href: string; label?: string }) {
   const { t } = useLocale();
   return (
     <a
@@ -50,7 +50,7 @@ export function ChannelOpenLink({ href }: { href: string }) {
       rel="noopener noreferrer"
       className={cn(buttonVariants({ size: "sm" }))}
     >
-      {t("chatAppOpenChat")}
+      {label ?? t("chatAppOpenChat")}
       <ArrowUpRight aria-hidden data-icon="inline-end" />
     </a>
   );

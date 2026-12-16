@@ -4,6 +4,7 @@
  */
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
+import type { DiscordChannelsPatchPayload } from "../discord-channels-view-model";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { InvitationPreview } from "./invitation-preview";
 
@@ -104,6 +105,22 @@ export function readSlackChannels(orgId: string) {
 
 export function updateSlackChannels(orgId: string, body: SlackChannelsPatchPayload) {
   return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`, "PATCH", body);
+}
+
+export function readDiscordConnection(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/discord`);
+}
+
+export function readDiscordChannels(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/discord/channels`);
+}
+
+export function updateDiscordChannels(orgId: string, body: DiscordChannelsPatchPayload) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/discord/channels`, "PATCH", body);
+}
+
+export function unlinkDiscordMember(orgId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/discord/link`, "DELETE");
 }
 
 export async function unbindOrgChannel(orgId: string, platform: string) {

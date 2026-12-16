@@ -4,14 +4,16 @@ import { useId } from "react";
 // WhatsApp: OOMOL's integration catalog file (static.oomol.com/logo/third-party/whatsapp.svg).
 // Telegram: Telegram's own logo (telegram.org/img/t_logo.svg).
 // Slack: OOMOL's integration catalog file (static.oomol.com/logo/third-party/).
+// Discord: Discord's official Clyde brand mark (discord.com/branding).
 
 /** Chat apps with a logo here. */
-export type BrandChannelId = "whatsapp" | "telegram" | "slack";
+export type BrandChannelId = "whatsapp" | "telegram" | "slack" | "discord";
 
 /** The channel's logo; className sets the size (for example h-5 w-5). */
 export function ChannelLogo({ id, className }: { id: BrandChannelId; className?: string }) {
   if (id === "telegram") return <TelegramLogo className={className} />;
   if (id === "slack") return <SlackLogo className={className} />;
+  if (id === "discord") return <DiscordLogo className={className} />;
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" className={className}>
       <path
@@ -56,6 +58,17 @@ function SlackLogo({ className }: { className?: string }) {
       <path fill="#2EB67D" d="M94.3322 47.114C94.3322 54.5147 88.2866 60.5603 80.8859 60.5603C73.4853 60.5603 67.4397 54.5147 67.4397 47.114V13.4463C67.4397 6.0456 73.4853 0 80.8859 0C88.2866 0 94.3322 6.0456 94.3322 13.4463V47.114Z" />
       <path fill="#ECB22E" d="M80.8859 101.107C88.2866 101.107 94.3322 107.153 94.3322 114.554C94.3322 121.954 88.2866 128 80.8859 128C73.4853 128 67.4397 121.954 67.4397 114.554V101.107H80.8859Z" />
       <path fill="#ECB22E" d="M80.8859 94.3323C73.4853 94.3323 67.4397 88.2866 67.4397 80.886C67.4397 73.4853 73.4853 67.4397 80.8859 67.4397H114.554C121.954 67.4397 128 73.4853 128 80.886C128 88.2866 121.954 94.3323 114.554 94.3323H80.8859Z" />
+    </svg>
+  );
+}
+
+function DiscordLogo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path
+        fill="#5865F2"
+        d="M20.317 4.37a19.8 19.8 0 0 0-4.885-1.515 13.7 13.7 0 0 0-.626 1.286 18.3 18.3 0 0 0-5.425 0 13.5 13.5 0 0 0-.633-1.286 19.7 19.7 0 0 0-4.89 1.519C.765 9.05-.073 13.61.346 18.11a19.9 19.9 0 0 0 5.993 3.029 14.5 14.5 0 0 0 1.281-2.085 12.9 12.9 0 0 1-2.017-.963l.5-.389c3.89 1.813 8.11 1.813 11.95 0l.503.39c-.646.38-1.322.704-2.021.964.368.728.797 1.424 1.28 2.082a19.9 19.9 0 0 0 6-3.03c.49-5.217-.838-9.737-3.498-13.738ZM8.02 15.33c-1.17 0-2.13-1.076-2.13-2.39s.94-2.393 2.13-2.393c1.195 0 2.15 1.086 2.13 2.393 0 1.314-.94 2.39-2.13 2.39Zm7.97 0c-1.17 0-2.13-1.076-2.13-2.39s.94-2.393 2.13-2.393c1.195 0 2.15 1.086 2.13 2.393 0 1.314-.935 2.39-2.13 2.39Z"
+      />
     </svg>
   );
 }

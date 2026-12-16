@@ -3,13 +3,19 @@ import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 import type { ApprovalResponseContext } from "eve/tools/approval";
 
-import { isExternalSlackSender, memberScope, sameInteractiveRequester, type MemberAuth } from "./tool-support";
+import { isExternalDiscordSender, isExternalSlackSender, memberScope, sameInteractiveRequester, type MemberAuth } from "./tool-support";
 
 const WEEK = 7 * 86_400_000;
 const digest = (parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
 export function conversationKey(session: { id: string; auth: MemberAuth }) {
   const scope = memberScope(session.auth);
+  if (session.id && scope && isExternalDiscordSender(session.auth)) {
+    const { discordGuildId, discordUserId, discordThreadId } = session.auth.current!.attributes;
+    if (typeof discordGuildId === "string" && typeof discordUserId === "string" && typeof discordThreadId === "string") {
+      return digest([scope.orgId, discordGuildId, discordUserId, discordThreadId, session.id]);
+    }
+  }
   if (session.id && scope && isExternalSlackSender(session.auth)) {
     const { slackTeamId, slackUserId, slackThreadId } = session.auth.current!.attributes;
     if (typeof slackTeamId === "string" && typeof slackUserId === "string" && typeof slackThreadId === "string") {

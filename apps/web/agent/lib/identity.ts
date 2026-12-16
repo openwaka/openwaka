@@ -9,12 +9,12 @@ export function sessionIdentity(auth: { current?: { attributes?: Record<string, 
   return { orgId: a.orgId, userId: typeof a.userId === "string" ? a.userId : null, memberId: typeof a.memberId === "string" ? a.memberId : null };
 }
 
-export const reminderChannelNames = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", web: "Web chat" } as const;
+export const reminderChannelNames = { whatsapp: "WhatsApp", telegram: "Telegram", slack: "Slack", discord: "Discord", web: "Web chat" } as const;
 
 export function reminderChatOf(auth: { authenticator: string; attributes: Record<string, unknown> } | null | undefined):
   { platform: keyof typeof reminderChannelNames; channelId: string; chatType: ChatType } | null {
   if (!auth) return null;
-  const { waUserId, telegramUserId, slackThreadId, memberId, webThreadId: threadId } = auth.attributes;
+  const { waUserId, telegramUserId, slackThreadId, discordChannelId, discordIsDm, memberId, webThreadId: threadId } = auth.attributes;
   switch (auth.authenticator) {
     case "waka-web":
       return typeof memberId === "string" && threadId === webThreadId(memberId)
@@ -23,6 +23,10 @@ export function reminderChatOf(auth: { authenticator: string; attributes: Record
     case "waka-telegram":
       return typeof telegramUserId === "string"
         ? { platform: "telegram", channelId: telegramThreadId(telegramUserId), chatType: "p2p" }
+        : null;
+    case "waka-discord":
+      return typeof discordChannelId === "string"
+        ? { platform: "discord", channelId: discordChannelId, chatType: discordIsDm === "true" ? "p2p" : "group" }
         : null;
     case "waka-slack":
       return typeof slackThreadId === "string"
@@ -40,6 +44,7 @@ export function reminderChatOf(auth: { authenticator: string; attributes: Record
 }
 
 export function reminderChannelName(authenticator: string) {
+  if (authenticator === "waka-discord") return reminderChannelNames.discord;
   if (authenticator === "waka-slack") return reminderChannelNames.slack;
   if (authenticator === "waka-telegram") return reminderChannelNames.telegram;
   if (authenticator === "waka-web") return reminderChannelNames.web;

@@ -6,8 +6,8 @@ import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
 import { slackThreadTarget } from "./slack-auth";
-import { type SlackAudience } from "./slack-channel-meta";
-import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
+import type { Audience } from "./chat-audience";
+import { isExternalDiscordSender, isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
 export type MemorySlot = "organization" | "personal" | "channel" | "task";
 type Grant = { scope: string[]; writable: boolean };
@@ -17,7 +17,7 @@ type Grants = Partial<Record<MemorySlot, Grant>>;
  * Conversation memory for a turn. A scheduled run reads but never writes it. A task-mode run (isolated) reads
  * organization memory and, in a 1:1 chat, the member's personal memory, but not the room's channel memory.
  */
-export function memoryGrants(identity: SessionIdentity, audience: SlackAudience, scheduled: boolean, room?: [string, string], isolated = false, teamAllowed = teamAudience(audience)): Grants {
+export function memoryGrants(identity: SessionIdentity, audience: Audience, scheduled: boolean, room?: [string, string], isolated = false, teamAllowed = teamAudience(audience), platform = "slack"): Grants {
   const { orgId, memberId } = identity;
   const grants: Grants = {};
   if (teamAllowed) {
@@ -26,12 +26,12 @@ export function memoryGrants(identity: SessionIdentity, audience: SlackAudience,
   }
   if (!memberId) {
     if (teamAllowed && audience === "external" && room && !isolated) {
-      grants.channel = { scope: [orgId, "slack", ...room], writable: !scheduled };
+      grants.channel = { scope: [orgId, platform, ...room], writable: !scheduled };
     }
     return grants;
   }
   if (audience === "direct") grants.personal = { scope: [orgId, memberId], writable: !scheduled };
-  else if (room && !isolated) grants.channel = { scope: [orgId, "slack", ...room], writable: !scheduled };
+  else if (room && !isolated) grants.channel = { scope: [orgId, platform, ...room], writable: !scheduled };
   return grants;
 }
 
@@ -41,7 +41,7 @@ export function memoryGrants(identity: SessionIdentity, audience: SlackAudience,
  * same visibility, mode and destination. A cancelled task stays readable for the claimed run but rejects writes; a
  * paused one does not interrupt it.
  */
-async function taskGrant(orgId: string, attrs: Record<string, unknown>, audience: SlackAudience, teamAllowed = teamAudience(audience)): Promise<Grant | undefined> {
+async function taskGrant(orgId: string, attrs: Record<string, unknown>, audience: Audience, teamAllowed = teamAudience(audience)): Promise<Grant | undefined> {
   const { scheduledContextMode: mode, scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId,
     scheduledVisibility: visibility, scheduledChatId: chatId, scheduledPlatform: platform, scheduledSegmentId: segmentId } = attrs;
   if (mode !== "task" || !teamAllowed || (visibility === "personal" && audience !== "direct")) return;
@@ -76,6 +76,17 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
   const attrs = principal.attributes;
   const scheduled = !!attrs.scheduledOccurrenceId;
   const isolated = scheduled && attrs.scheduledContextMode === "task";
+  if (principal.authenticator === "waka-discord") {
+    const { audience, room, teamAllowed } = await chatAudience(auth, fresh ? undefined : signal);
+    if (!teamAllowed) return {};
+    const grants = memoryGrants(identity, audience, scheduled, room, isolated, true, "discord");
+    if (isExternalDiscordSender(auth)) {
+      for (const grant of Object.values(grants)) grant.writable = false;
+    }
+    const task = scheduled ? await taskGrant(orgId, attrs, audience, true) : undefined;
+    if (task) grants.task = task;
+    return grants;
+  }
   if (isExternalSlackSender(auth)) {
     const { audience, room, teamAllowed } = await chatAudience(auth, fresh ? undefined : signal);
     return room && audience === "external" && teamAllowed ? memoryGrants(identity, audience, false, room, false, true) : {};
@@ -238,7 +249,7 @@ export async function memoryToolsWritable(
     if (!Array.isArray(expectedScope) || expectedScope.length !== 6) return false;
     const audience = expectedScope[4];
     if (typeof audience !== "string") return false;
-    const grant = await taskGrant(identity.orgId, attrs, audience as SlackAudience, true);
+    const grant = await taskGrant(identity.orgId, attrs, audience as Audience, true);
     return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
   }
   // slot === "organization"

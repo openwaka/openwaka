@@ -34,9 +34,12 @@ import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, turnChatAudience } from "../lib/chat-audience";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
-import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
+import { hasChannelReview } from "../lib/channel-review";
+import { stageDiscordDoc } from "../lib/discord-external-review";
+import { uploadDiscordFile } from "../lib/discord-api";
+import { stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
-import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, isExternalChannelSender, isExternalDiscordSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
@@ -274,9 +277,9 @@ class StoredSourceVerificationError extends Error {}
 async function docReader(session: ToolContext["session"]) {
   const audience = await requireTeamAudience(session.auth);
   const { orgId, userId } = await requireMember(session.auth);
-  if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
+  if (audience === "external" && isExternalChannelSender(session.auth)) return teamDocPublisher(orgId);
   if (!userId) throw new Error("A current workspace member is required.");
-  if (audience !== "external" && await hasSlackReview(session, session.turn?.id)) {
+  if (audience !== "external" && await hasChannelReview(session, session.turn?.id)) {
     throw new Error("Team resources are unavailable in this chat.");
   }
   return { organizationId: orgId, userId };
@@ -398,7 +401,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           await requireTeamAudience(session.auth);
           const { orgId, userId } = await requireMember(session.auth);
           if (!userId && !isExternalSlackSender(session.auth)) return { type: "denied", reason: "A current workspace member is required." };
-          if (await hasSlackReview(session, session.turn?.id)) {
+          if (await hasChannelReview(session, session.turn?.id)) {
             return { type: "denied", reason: "Team resources are unavailable in this chat." };
           }
           const doc = await db.query.doc
@@ -462,26 +465,27 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const { auth, id: sessionId, turn } = ctx.session;
       const current = auth.current;
       const updating = args.docId !== undefined;
-      const interactiveSlack = current?.authenticator === "waka-slack" && !current.attributes.scheduledOccurrenceId;
+      const discord = current?.authenticator === "waka-discord";
+      const interactiveReview = (discord || current?.authenticator === "waka-slack") && !current.attributes.scheduledOccurrenceId;
 
-      if (updating || !interactiveSlack) {
+      if (updating || !interactiveReview) {
         await requireTeamAudience(auth);
       }
       const { orgId, userId } = await requireMember(auth);
       if (!userId && !isExternalSlackSender(auth)) throw new Error("A current workspace member is required.");
 
       if (updating) {
-        if (await hasSlackReview(ctx.session, turn?.id)) {
+        if (await hasChannelReview(ctx.session, turn?.id)) {
           throw new Error("Team resources are unavailable in this chat.");
         }
       }
 
       const review =
         !updating &&
-        interactiveSlack &&
-        (slackNeedsReview(await chatAudience(auth)) || (await hasSlackReview(ctx.session, turn?.id)));
+        interactiveReview &&
+        (slackNeedsReview(await chatAudience(auth)) || (await hasChannelReview(ctx.session, turn?.id)));
       if (review && (!sessionId || !turn?.id || !userId)) {
-        throw new Error("Slack turn is unavailable.");
+        throw new Error(discord ? "Discord turn is unavailable." : "Slack turn is unavailable.");
       }
 
       const validationError = validatePublishArgs(args);
@@ -617,7 +621,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         throw error;
       }
 
-      // Write phase: commit snapshot bytes + metadata (and stage for external Slack DM review when applicable).
+      // Write phase: commit snapshot bytes + metadata (and stage for external DM review when applicable).
       try {
         const result = await publishDoc({
           actor,
@@ -637,10 +641,11 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         if (review && userId) {
           try {
             ctx.abortSignal?.throwIfAborted();
-            await stageSlackDoc(orgId, sessionId!, turn!.id, { id: result.doc.id, title: result.doc.title, url }, userId);
+            const stage = discord ? stageDiscordDoc : stageSlackDoc;
+            await stage(orgId, sessionId!, turn!.id, { id: result.doc.id, title: result.doc.title, url }, userId);
           } catch (error) {
             await deleteDoc({ organizationId: orgId, userId }, result.doc.id, store).catch(() =>
-              console.warn("Slack Doc staging rollback failed"),
+              console.warn("Doc staging rollback failed"),
             );
             throw error;
           }
@@ -674,7 +679,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
     async execute({ doc, version }, ctx) {
       const auth = ctx.session.auth.current;
       const reader = await docReader(ctx.session);
-      if (await hasSlackReview(ctx.session, ctx.session.turn?.id)) {
+      if (await hasChannelReview(ctx.session, ctx.session.turn?.id)) {
         throw new Error("Team resources are unavailable in this chat.");
       }
 
@@ -717,6 +722,14 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
         await deliverWhatsappFile(threadId, {
           filename, data: Buffer.from(found.bytes), mimeType: "application/pdf",
         }, await requireMember(ctx.session.auth), ctx.abortSignal);
+      } else if (auth?.authenticator === "waka-discord") {
+        const target = ctx.channel?.metadata.channelId;
+        if (typeof target !== "string" || target !== auth.attributes.discordThreadId ||
+            (ctx.channel?.metadata.guildId ?? undefined) !== auth.attributes.discordGuildId ||
+            slackNeedsReview(await chatAudience(ctx.session.auth), !!auth.attributes.scheduledOccurrenceId)) {
+          throw new Error("Discord file delivery is unavailable.");
+        }
+        await uploadDiscordFile(target, { data: found.bytes, filename }, ctx.abortSignal);
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
@@ -736,20 +749,20 @@ export function docTools() {
 }
 
 export default defineDynamic(async (ctx) => {
-  const external = isExternalSlackSender(ctx.session.auth);
+  const external = isExternalChannelSender(ctx.session.auth);
   if (!external && !memberScope(ctx.session.auth)?.userId) return null;
   const auth = ctx.session.auth.current;
   const room = await turnChatAudience(ctx);
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),
-      publish_doc: publishDocTool(),
+      ...(!isExternalDiscordSender(ctx.session.auth) && { publish_doc: publishDocTool() }),
       ...(!slackNeedsReview(room) && { export_doc_pdf: exportDocPdfTool() }),
     };
   }
   if (external) return null;
-  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) return docTools();
-  return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
+  if (room.teamAllowed && !(await hasChannelReview(ctx.session, ctx.turn?.id))) return docTools();
+  return (auth?.authenticator === "waka-slack" || auth?.authenticator === "waka-discord") && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }
     : null;
 });

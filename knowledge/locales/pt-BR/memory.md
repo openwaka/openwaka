@@ -2,7 +2,7 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 37030137a12e
+source: 96afc67653f3
 ---
 
 ## O que faz
@@ -15,6 +15,8 @@ A Waka guarda fatos curtos e duradouros para você não precisar repeti-los, e o
 - Tarefa: anotações que uma tarefa agendada guarda entre uma execução e outra, quando ela roda separadamente a cada vez.
 
 ## Disponibilidade e pré-requisitos
+
+As DMs do Discord usam a memória pessoal e da equipe. Membros vinculados podem atualizar a memória do canal e, em canais externos habilitados, a da equipe. Participantes externos só podem ler as memórias da equipe e do canal.
 
 A memória exige armazenamento de arquivos configurado na instalação (em openwaka.com está). A memória que vale depende de onde você conversa:
 

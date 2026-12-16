@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/auth-and-teams.md
 ---
 
@@ -17,7 +17,7 @@ Waka keeps a personal space for each member and a shared space for the team, and
 
 Private to you (teammates and admins cannot open it):
 
-- Your conversations and pending approvals in every app. Anyone in a Slack channel can see posted replies. In shared channels, check whether replies post automatically or go to your DM for review first.
+- Your chats and pending approvals. Posted replies are visible to everyone in a Slack or Discord channel. Check whether Waka sends a DM preview first.
 - Your private files.
 - Your private connected accounts.
 - Your personal memory, which Waka uses only in your one-to-one chats.

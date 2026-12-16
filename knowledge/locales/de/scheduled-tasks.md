@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: d966492e69ab
+source: 3d8c1b699119
 ---
 
 ## Überblick
@@ -31,6 +31,8 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp- und Telegram-Chat
 - Verlauf exportieren: Auf der Seite einer Aufgabe in der Web-App lädt die Schaltfläche „CSV exportieren“ im Tab Läufe die dort gezeigten Läufe herunter (die letzten 50).
 
 ## Grenzen
+
+Persönliche Discord-Aufgaben erfordern eine verknüpfte Direktnachricht. Teambeiträge gehen an den übergeordneten Serverkanal und können eine Freigabe per Direktnachricht erfordern. Externe können sie nur bei automatischer Veröffentlichung ohne Rollenbeschränkung planen.
 
 - Persönliche Slack-Aufgaben erfordern eine verifizierte Direktnachricht. Mitglieder können Team-Aufgaben in verifizierten internen Kanälen, Gruppen-Direktnachrichten und aktivierten [Slack-Connect-Kanälen](channel-slack.md) planen. Beiträge gehen standardmäßig zur Prüfung an das Mitglied, das die Aufgabe angelegt hat, in die Direktnachricht. Sind externe Anfragen und automatische Beiträge aktiviert, können externe Teilnehmer Team-Aufgaben in der Zeitzone des Workspaces planen und in diesem Kanal verwalten. Die Umstellung auf Vorschau blockiert diese Beiträge, bis ein Mitglied eine Aufgabe anlegt oder das automatische Posten wieder aufgenommen wird. Pausierte oder nicht verifizierte externe Ziele blockieren die Zustellung.
 - Beim Erstellen aus dem Chat sind bis zu 30 aktive oder pausierte Aufgaben pro Mitglied in einem Team möglich.

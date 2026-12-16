@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { reminderChannelName, sessionIdentity } from "./identity";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { discordGuildRoom, verifiedDiscordMemberRoom } from "./discord-auth";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
@@ -26,11 +27,27 @@ export function isExternalSlackSender(auth: MemberAuth) {
     principal.attributes.slackExternalSender === "true";
 }
 
+export function isExternalDiscordSender(auth: MemberAuth) {
+  const principal = auth.current;
+  return principal?.authenticator === "waka-discord" && principal.principalType === "service" &&
+    principal.attributes.discordExternalSender === "true";
+}
+
+export function isExternalChannelSender(auth: MemberAuth) {
+  return isExternalSlackSender(auth) || isExternalDiscordSender(auth);
+}
+
+export async function verifiedExternalDiscordRoom(auth: MemberAuth) {
+  const scope = memberScope(auth);
+  if (!scope || !auth.current || !isExternalDiscordSender(auth)) return;
+  return discordGuildRoom(scope.orgId, auth.current.attributes, true).catch(() => undefined);
+}
+
 export function memberScope(auth: MemberAuth) {
   const principal = auth.current;
   if (!principal || !(MEMBER_AUTHENTICATORS as readonly string[]).includes(principal.authenticator) || typeof principal.attributes.orgId !== "string" || !principal.attributes.orgId) return null;
   const scope = sessionIdentity({ current: principal });
-  if (isExternalSlackSender(auth)) {
+  if (isExternalChannelSender(auth)) {
     return principal.principalId === scope.orgId && !principal.attributes.scheduledOccurrenceId &&
       scope.memberId === null && scope.userId === null ? scope : null;
   }
@@ -58,6 +75,12 @@ export async function requireMember(auth: MemberAuth) {
   if (!scope) throw new Error("A current workspace identity is required.");
   if (isExternalSlackSender(auth)) {
     if (!await verifiedExternalSlackRoom(auth)) throw new Error("External Slack access is no longer available.");
+    return scope;
+  }
+  if (auth.current?.authenticator === "waka-discord") {
+    const verified = isExternalDiscordSender(auth)
+      ? await verifiedExternalDiscordRoom(auth) : await verifiedDiscordMemberRoom(scope, auth);
+    if (!verified) throw new Error("Discord access is no longer available.");
     return scope;
   }
   const attrs = auth.current?.attributes;
@@ -101,7 +124,7 @@ export async function requireMember(auth: MemberAuth) {
   return scope;
 }
 
-// External service principals share an organization ID. Bind each answer to the original Slack sender and thread.
+// External service principals share an organization ID. Bind each answer to the original sender and thread.
 export function sameInteractiveRequester(requester: MemberAuth["current"], responder: MemberAuth["current"]) {
   if (!requester || !responder || requester.principalId !== responder.principalId ||
       requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
@@ -109,9 +132,12 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
   if (requester.principalType === "user" && responder.principalType === "user") {
     return typeof requester.attributes.memberId === "string" && requester.attributes.memberId === responder.attributes.memberId;
   }
-  return isExternalSlackSender({ current: requester }) && isExternalSlackSender({ current: responder }) &&
+  const keys = requester.authenticator === "waka-discord"
+    ? ["orgId", "discordGuildId", "discordUserId", "discordThreadId"]
+    : ["orgId", "slackTeamId", "slackUserId", "slackThreadId"];
+  return isExternalChannelSender({ current: requester }) && isExternalChannelSender({ current: responder }) &&
     requester.attributes.orgId === requester.principalId &&
-    ["orgId", "slackTeamId", "slackUserId", "slackThreadId"].every(key =>
+    keys.every(key =>
       typeof requester.attributes[key] === "string" && !!requester.attributes[key] &&
       requester.attributes[key] === responder.attributes[key]);
 }

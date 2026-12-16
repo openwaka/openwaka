@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, no_reply, report_problem]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/scheduled-tasks.md
 ---
 
@@ -37,6 +37,8 @@ Available in signed-in web chat, linked WhatsApp and Telegram chats, Slack, and 
 - Export run history: on a task's page in the web app, the Runs tab has an Export CSV button that downloads the runs shown there (the latest 50).
 
 ## Limits and boundaries
+
+In Discord use a linked DM for personal tasks. Team posts go to the parent server channel and may require DM review. External participants can schedule team posts only with automatic posting and no role restriction.
 
 - Personal Slack tasks require a verified DM. Members can schedule team tasks in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Posts default to DM review by the member who created the task. With external requests and automatic posts enabled, external participants can schedule team tasks in the workspace time zone and manage them in that channel. Switching to preview blocks these posts until a member creates a task or automatic posting resumes. Paused or unverified external destinations block delivery.
 - Up to 30 active or paused tasks per member in a team when creating from chat.

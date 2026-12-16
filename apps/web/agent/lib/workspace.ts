@@ -205,7 +205,7 @@ export async function workspaceDirectory(ctx: {
   abortSignal?: AbortSignal;
 }): Promise<string> {
   const auth = ctx.session.auth;
-  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack") return "/workspace";
+  if (!process.env.VERCEL && auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-discord") return "/workspace";
   const identity = workspaceIdentity(auth);
   await requireMember(auth);
   const { audience, teamAllowed } = await chatAudience(auth);

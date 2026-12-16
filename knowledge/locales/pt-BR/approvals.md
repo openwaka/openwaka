@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 0c8f430797b2
+source: 1b7120cf0be8
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ As aprovações funcionam em todos os apps de mensagem. Só quem fez o pedido po
 - Chat na web: o pedido aparece no fim da resposta da Waka com botões no idioma da conversa, como "Aprovar" e "Recusar". Você também pode digitar o número, o nome da opção ou uma palavra curta de confirmação ou cancelamento. Os botões travam depois que você escolhe ou a conversa segue em frente. Se a conexão cair, os botões voltam na próxima vez que o chat verificar o pedido pendente.
 - WhatsApp: o pedido chega com botões de resposta no idioma da conversa ou uma lista numerada; toque num botão, responda com o número ou com uma palavra curta de confirmação ou cancelamento.
 - Telegram: o pedido tem botões no idioma da conversa abaixo da mensagem. Só a sua conta vinculada, no seu chat privado com a Waka, pode tocar neles ou responder com uma palavra curta de confirmação ou cancelamento, e um botão de um pedido antigo não responde a um novo.
-- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Apenas o membro que recebe a prévia por DM pode publicar ou rejeitar o conteúdo. No [Slack Connect](channel-slack.md), respostas e publicações agendadas passam pela DM por padrão, salvo no modo automático. Aprovar envia o rascunho e os arquivos à thread original e libera os novos Docs para qualquer pessoa com o link. **Rejeitar** exclui o rascunho e os novos Docs. Os botões expiram em 24 horas.
+- No Slack e no Discord, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Respostas externas e publicações agendadas passam por revisão por DM por padrão. Em até 24 horas, o membro que recebeu a prévia pode publicar o texto e os arquivos, liberando os novos documentos para quem tiver o link, ou rejeitar. A rejeição exclui os novos documentos no Slack e os mantém privados para a equipe no Discord.
 
 ## Como usar
 

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 4e77a756ce58
+source: a8611672f66e
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Waka führt für jedes Mitglied einen persönlichen Bereich und für das Team ei
 
 Privat für Sie (Teammitglieder und Admins können es nicht öffnen):
 
-- Ihre Unterhaltungen und ausstehenden Freigaben in jeder App. Alle in einem Slack-Kanal sehen veröffentlichte Antworten. Prüfen Sie in geteilten Kanälen, ob Antworten automatisch gepostet werden oder zuerst zur Prüfung in Ihre Direktnachricht gehen.
+- Ihre Chats und offenen Freigaben. Alle im Slack- oder Discord-Kanal sehen veröffentlichte Antworten. Prüfen Sie, ob Sie zuerst eine Vorschau per Direktnachricht erhalten.
 - Ihre privaten Dateien.
 - Ihre privaten verbundenen Konten.
 - Ihr persönliches Gedächtnis, das Waka nur in Ihren Einzelchats verwendet.

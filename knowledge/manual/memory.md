@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/agent.md
 ---
 
@@ -21,6 +21,8 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 - Task: notes that one scheduled task keeps between its runs when it runs separately each time.
 
 ## Availability and prerequisites
+
+Discord DMs use personal and team memory. Linked members can update channel memory in server channels and team memory in enabled external channels. External participants have read-only team and channel memory.
 
 Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:
 

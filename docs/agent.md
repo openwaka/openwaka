@@ -21,7 +21,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 Tools are defined in [`agent/tools/`](../apps/web/agent/tools). Dynamic tools check the session’s member or authorized team service (`memberScope` in [`tool-support.ts`](../apps/web/agent/lib/tool-support.ts)) and require the corresponding configuration.
 
-The Slack audience limits in [Channels](channels.md#chats) apply to the tools below. Workspace search, connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat or an [enabled Slack Connect channel](channels.md#slack-connect-permissions). Personal accounts and files require a direct chat.
+The [Slack](channels.md#chats) and [Discord](channels.md#discord-chat-delivery) audience limits apply to the tools below. Workspace search, connectors, scheduled tasks and access to existing Docs require a verified direct or internal chat or an enabled external Discord or [Slack Connect channel](channels.md#slack-connect-permissions). Personal accounts and files require a direct chat.
 
 | Tool | What it does | Available |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Both providers run the same template preparation before a session starts. The te
 
 | Path in the sandbox and file tools | Storage key | Who can read | Who can write | Mounted when |
 | --- | --- | --- | --- | --- |
-| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats, verified internal Slack rooms and enabled Slack Connect channels |
+| `/team/…` | `{orgId}/team/…` | Authorized team turns and the console | Authorized team turns (team skills require an admin) | Direct chats, verified internal Slack and Discord rooms and enabled external channels |
 | `/member/…` | `{orgId}/member/{userId}/…` | Only that member's turns | Only that member's turns | A direct chat acting for the member |
 | `/linked-member/…` | `{orgId}/member/{linkedUserId}/…` | The member's turns (read-only) | Nobody | A direct chat acting for a member carries a `linkedUserId`. No channel handler sets this attribute |
 | `/workspace/.eve/attachments/…` | Not stored | The session | The channel (incoming attachments) | WhatsApp and similar channel attachments |
@@ -155,6 +155,8 @@ With workspace storage configured, members of every organization can keep durabl
 | Slack direct chat with an internal member who has only used Slack | Read/write | — | — | — |
 | Internal public Slack channel | Read/write | — | Read/write | — |
 | Internal private Slack channel or group DM | Read | — | Read/write | — |
+| Discord server channel, linked member | Read in internal channels, read/write in external channels | — | Read/write | — |
+| Discord server channel, authorized external participant | Read | — | Read | — |
 | Enabled Slack Connect channel, internal member or authorized external participant | Read/write | — | Read/write | — |
 | Other external or unclassified Slack room with a verified workspace and room ID | — | — | Read/write | — |
 | Unverified identity or direct-chat audience | — | — | — | — |

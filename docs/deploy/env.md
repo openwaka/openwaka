@@ -95,9 +95,11 @@ The [Discord connection APIs](../channels.md#discord-connection-apis) require th
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | For Discord | OAuth authorization and code exchange. |
-| `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` | For Discord | App public key and shared bot credential. The bot lists channels and roles. |
+| `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN` | For Discord | App public key and shared bot credential. The bot reads channel and role metadata and delivers replies. |
 | `DISCORD_APPLICATION_ID` | Optional | Defaults to the client ID. |
 | `WAKA_FLAG_DISCORD_CHANNEL` | Optional | Overrides the `discord-channel` flag, off by default. Use team IDs separated by commas or `on` for all teams. |
+| `DISCORD_DAILY_EXTERNAL_TURNS` | Optional | Maximum external Discord requests per team per UTC day. Defaults to 100. Zero blocks external requests. |
+| `DISCORD_MESSAGE_CONTENT_INTENT` | Relay only | Set to `true` after enabling the privileged intent for unmentioned thread text. See [relay setup](../../apps/web/daemon/README.md). |
 | `WAKA_E2E_DISCORD_ORIGIN` | Tests only | Local HTTP origin for fake Discord OAuth and REST endpoints. Ignored in production. |
 
 ### Reminder cadence

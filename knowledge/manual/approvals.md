@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [ask_question]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/channels.md
 ---
 
@@ -37,7 +37,7 @@ Approvals work in every chat app. Only the person who made the request can appro
 - Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
-- In Slack, only the requester can approve their actions, including external participants where enabled. Only the workspace member who receives a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and scheduled posts default to DM review unless set to automatic. Approving a preview sends the draft and files to the original thread and makes new Docs public to anyone with the link. **Reject** discards the draft and new Docs. Buttons expire after 24 hours.
+- In Slack and Discord, only the requester can approve actions, including external participants where enabled. External replies and scheduled posts default to DM review. Within 24 hours the member who received the preview can post the draft and files, making new Docs public by link, or reject it. Rejection deletes staged Docs in Slack and keeps them team-only in Discord.
 
 ## How to use it
 

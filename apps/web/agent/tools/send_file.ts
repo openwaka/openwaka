@@ -3,7 +3,9 @@ import { z } from "zod";
 
 import { shareChatFile } from "../../lib/api/chat-file";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
-import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
+import { uploadDiscordFile } from "../lib/discord-api";
+import { hasDiscordReview, stageDiscordFile } from "../lib/discord-external-review";
+import { chatAudience, discordNeedsReview, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { requireMember } from "../lib/tool-support";
 import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
@@ -50,6 +52,23 @@ export default defineTool({
         }
         const adapter = new FileAdapter();
         await adapter.postMessage(adapter.encodeThreadId({ chatId }), { markdown: "", files: [upload] });
+        break;
+      }
+      case "waka-discord": {
+        const target = metadata?.channelId;
+        const room = await chatAudience(ctx.session.auth);
+        const direct = directory === "/member/workspace" || directory === "/workspace";
+        if (!room.teamAllowed || (room.audience === "direct" ? !direct : directory !== "/team/workspace") ||
+            typeof target !== "string" || target !== attrs?.discordThreadId ||
+            (metadata?.guildId ?? undefined) !== attrs.discordGuildId) throw new Error("Discord conversation is unavailable.");
+        const turn = ctx.session.turn.id;
+        if (discordNeedsReview(room, !!attrs.scheduledOccurrenceId) || await hasDiscordReview(ctx.session, turn)) {
+          const reviewer = room.discordRecipient?.userId;
+          if (!reviewer || !ctx.session.id || !turn) throw new Error("Discord review is unavailable.");
+          await stageDiscordFile(identity.orgId, ctx.session.id, turn, upload, ctx.abortSignal, reviewer);
+        } else {
+          await uploadDiscordFile(target, upload, ctx.abortSignal);
+        }
         break;
       }
       case "waka-slack": {

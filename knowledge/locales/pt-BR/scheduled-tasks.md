@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: d966492e69ab
+source: 3d8c1b699119
 ---
 
 ## O que faz
@@ -31,6 +31,8 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp e do Tele
 - Exportar o histórico de execuções: na página da tarefa no app web, a aba Execuções tem um botão Exportar CSV que baixa as execuções mostradas ali (as últimas 50).
 
 ## Limites
+
+No Discord, use uma DM vinculada para tarefas pessoais. As da equipe vão para o canal principal e podem exigir revisão por DM. Participantes externos só podem agendar com publicação automática e sem restrição de cargo.
 
 - Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. Por padrão, o membro que criou a tarefa recebe uma prévia por DM. Com pedidos externos e envio automático habilitados, participantes externos podem agendar tarefas da equipe no fuso do workspace e gerenciá-las nesse canal. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
 - Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.

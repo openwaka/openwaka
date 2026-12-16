@@ -2,7 +2,7 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: 19e8de6e5fc7
+source: 8ec0c84decfe
 ---
 
 ## O que faz
@@ -21,6 +21,8 @@ A Waka executa comandos e código, como scripts em Python, num sandbox isolado q
 A Waka consegue ler páginas públicas da web e mandar arquivos prontos de volta no seu chat.
 
 ## Disponibilidade e pré-requisitos
+
+As DMs do Discord permitem arquivos pessoais e da equipe. Canais do servidor usam só os da equipe. Na revisão por DM, quem fez o pedido vê os anexos antes de publicar.
 
 As ferramentas de arquivos e a leitura da web funcionam em todos os apps de mensagem. Guardar arquivos entre sessões exige armazenamento de workspace configurado na sua instalação. Sem isso, os arquivos só existem durante a sessão.
 

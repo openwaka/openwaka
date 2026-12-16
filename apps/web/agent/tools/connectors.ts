@@ -28,7 +28,7 @@ import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connecto
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import type { Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
-import { isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
+import { isExternalChannelSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
 /** The chat's language, so a sign-in message reads like the rest of the conversation (not the account setting). */
@@ -95,7 +95,7 @@ function sameMemberConnectorResponder({ request, response }: {
 }
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
-const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
+const CHAT_CONNECT_CHANNELS = new Set(["waka-discord", "waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account: string; error: string; httpStatus?: number; detail?: string };
@@ -367,7 +367,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (!project) throw new Error("Connector execution credentials are missing.");
     const { orgId, userId: memberUserId } = await requireMember(ctx.session.auth);
     // Batch pins also include the isolated session and call, and are consumed with the same principal ID.
-    const userId = isExternalSlackSender(ctx.session.auth) ? orgId : memberUserId;
+    const userId = isExternalChannelSender(ctx.session.auth) ? orgId : memberUserId;
     if (!userId) throw new Error("A linked member's chat is required.");
     const visible = await accounts(ctx.session.auth, input.service, input.scope);
     const matches = visible.filter(a => a.scope === input.scope && a.label === input.account);

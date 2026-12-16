@@ -2,7 +2,7 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: 37030137a12e
+source: 96afc67653f3
 ---
 
 ## Überblick
@@ -15,6 +15,8 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 - Aufgabe: Notizen, die eine geplante Aufgabe zwischen ihren Läufen behält, wenn sie jedes Mal getrennt läuft.
 
 ## Verfügbarkeit und Voraussetzungen
+
+Discord-Direktnachrichten nutzen persönliches und Teamgedächtnis. Verknüpfte Mitglieder können das Kanalgedächtnis und in aktivierten externen Kanälen auch das Teamgedächtnis ändern. Externe können beide nur lesen.
 
 Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
 

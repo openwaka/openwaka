@@ -12,7 +12,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { formatAisaUsd } from "../tools/aisa";
 import { reminderChannelNames } from "./identity";
-import { requireScheduledSlackAudience } from "./chat-audience";
+import { chatAudience, requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
@@ -57,6 +57,8 @@ export function scheduledSessionAddress(
     case "whatsapp":
     case "slack":
       return JSON.stringify([address, memberId]);
+    case "discord":
+      return JSON.stringify([address, attrs!.orgId, memberId, attrs!.discordUserId, attrs!.discordBoundAt]);
     case "telegram": {
       const boundAt = attrs?.telegramBoundAt;
       if (typeof boundAt !== "string" || !boundAt) throw new Error("Telegram session requires a linked member");
@@ -143,6 +145,14 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
           throw new Error("telegram_not_linked");
         }
         auth = telegramAuth(member, target.telegramUserId, extra, job.visibility === "org");
+      } else if (target.platform === "discord") {
+        auth = memberAuth("waka-discord", memberIdentity, {
+          ...extra, discordChannelId: target.threadId, discordThreadId: target.threadId,
+          ...(target.memberId !== null && { discordUserId: target.discordUserId, discordBoundAt: target.boundAt }),
+          ...(target.guildId && target.connectionId
+            ? { discordGuildId: target.guildId, discordConnectionId: target.connectionId } : { discordIsDm: "true" }),
+        });
+        if (!(await chatAudience({ current: auth })).teamAllowed) throw new Error("discord_destination_unavailable");
       } else if (target.platform === "slack") {
         const slackTeamId = target.memberId === null ? target.slackTeamId
           : await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
@@ -156,7 +166,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
       }
       await send({ occurrenceId, target, title: job.title, text: scheduledTriggerText(job), auth });
     } catch (error) {
-      const reason = error instanceof Error && /^(whatsapp|telegram|slack)_[a-z_]+$/.test(error.message) ? error.message : null;
+      const reason = error instanceof Error && /^(whatsapp|telegram|slack|discord)_[a-z_]+$/.test(error.message) ? error.message : null;
       // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
       if (reason) {
         await db

@@ -1,5 +1,6 @@
 import { defineSchedule } from "eve/schedules";
 
+import discord from "../channels/discord";
 import slack from "../channels/slack";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
@@ -20,6 +21,8 @@ export default defineSchedule({
         switch (target.platform) {
           case "web":
             return to(web, { threadId: target.threadId }).send(text, options);
+          case "discord":
+            return to(discord, { channelId: target.threadId, conversationId: "channel" }).send(text, options);
           case "slack":
             return to(slack, slackThreadTarget(target.threadId)).send(text, options);
           case "telegram":

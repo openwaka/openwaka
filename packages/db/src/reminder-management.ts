@@ -46,7 +46,7 @@ export type ChatTypeRef = { chatId: string | null; chat?: { chatType: string; pl
  */
 export function isPrivateChatTask(row: ChatTypeRef): boolean {
   if (row.chatId === null || row.chat?.platform === "web") return false;
-  return row.chat?.chatType !== "group" || row.chat.platform === "slack";
+  return row.chat?.chatType !== "group" || row.chat.platform === "slack" || row.chat.platform === "discord";
 }
 
 type ManagedReminder = ReminderRow & ChatTypeRef;
@@ -63,7 +63,7 @@ export async function reminderChannelError(input: {
 }): Promise<"channel_not_connected" | null> {
   if (input.chatId) {
     const chat = await db.query.chat.findFirst({ where: { id: input.chatId, organizationId: input.organizationId }, columns: { platform: true } }).then((row) => row ?? null);
-    return chat?.platform === "whatsapp" || chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "web"
+    return chat?.platform === "whatsapp" || chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "discord" || chat?.platform === "web"
       ? null : "channel_not_connected";
   }
   const linked = input.creatorUserId

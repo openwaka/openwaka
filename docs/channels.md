@@ -211,13 +211,23 @@ When a member asks a follow-up in a thread, [the Slack channel](../apps/web/agen
 
 ## Discord connection APIs
 
-[Discord configuration](deploy/env.md#discord) enables server and identity management for selected teams. These APIs do not provide chat delivery or a console card.
+[Discord configuration](deploy/env.md#discord) enables server and identity management for selected teams. See [Discord chat delivery](#discord-chat-delivery) for runtime requirements.
 
 - Members read the server status and their own link at `GET /api/orgs/{orgId}/channels/discord`. Under that path, admins start installation with `GET /install` and members link their own account with `GET /link`. The [OAuth callback](../apps/web/lib/api/discord-oauth.ts) validates the initiating session, membership, role and ten-minute state. It takes the guild from the code exchange and the user from Discord's identity endpoint. OAuth tokens are discarded.
 - Installing also links the admin. Each team can have one server and each server one team. Each member can link one Discord account, which can belong to one member per team. An identity or server conflict rolls back the whole installation and redirects to `/channels?discord=user_taken` or `/channels?discord=guild_taken`. Members can unlink independently with `DELETE /link`.
 - Admins use `GET /channels` to read text and announcement channels, available roles and effective policies. A denial of View Channel for `@everyone` implies internal scope. Other or unreadable overwrites imply external scope. Explicit channel settings take precedence. `PATCH /channels` saves the team switch and channel rules under the installation lock. [Policy resolution](../apps/web/lib/discord-channel-policy.ts) blocks external access when the installation or policy store is unavailable.
 - Internal scope requires membership and sets both delivery modes to automatic. External scope defaults to members only and preview for both modes. Allowing external prompts forces automatic thread replies. A null role list allows everyone when external prompts are enabled. A nonempty list requires any listed role.
 - An admin can disconnect with `DELETE` on the status route. Disconnecting or replacing the server clears channel rules and review cache entries. Personal links survive until unlinked or the membership ends. Disconnecting in OpenWaka leaves the bot installed on Discord.
+
+## Discord chat delivery
+
+The [Eve channel](../apps/web/agent/channels/discord.ts) verifies signed commands and components at `/eve/v1/discord`. A [single gateway relay per bot](../apps/web/daemon/README.md) sends ordinary messages to `/eve/v1/discord/gateway` using Eve's local development or same-environment Vercel authentication.
+
+- DMs use the most recent enabled team link. A server mention, reply to Waka, active thread message or slash command uses the connected team's policy. Threads inherit their parent text or announcement channel. Eve can start a thread for a new mention. Sessions are isolated by requester and binding or installation.
+- Internal channels require a member link. External channels default to linked members with DM preview. Pausing external channels blocks both members and guests there. Public refusals are limited to one per channel or thread every ten minutes.
+- Opening a channel to external requests enables automatic replies. Optional role filters require a matching role at intake and a current role check for tools and delivery. Requests use team credits and a [daily UTC quota](deploy/env.md#discord). Participants use team resources only, with read-only Docs and memory. Personal files, accounts and memory require a verified DM.
+- In [preview mode](../apps/web/agent/lib/discord-external-review.ts), Waka sends the draft, files and a warning about Doc visibility to the requesting member in a DM. Approval within 24 hours rechecks the member link, installation, channel and policy before posting to the original destination. Approval makes staged Docs public by link. Rejection keeps Docs team-only and discards staged files. If DMs fail, the draft stays out of the channel.
+- [Scheduled posts](scheduled-tasks.md#delivery) use the parent channel's new-post setting independently of thread replies.
 
 ## Chat apps page
 

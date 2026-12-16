@@ -2,12 +2,12 @@
 id: who-can-use-waka
 title: Wer Waka nutzen kann
 summary: Wer in welcher App mit Waka sprechen kann und wann Slack Connect externe Teilnehmer zulässt.
-source: cac990d08dd4
+source: 177396d90d5f
 ---
 
 ## Überblick
 
-Waka prüft Absender und Team, bevor er eine Anfrage ausführt. Der Zugriff ist auf Mitglieder beschränkt, es sei denn, ein Admin aktiviert externe Anfragen für einen verifizierten Slack-Connect-Kanal.
+Waka prüft Absender und Team, bevor er eine Anfrage ausführt. Der Zugriff ist auf Mitglieder beschränkt, es sei denn, ein Admin aktiviert externe Anfragen für einen verifizierten Slack-Connect-Kanal oder Discord-Kanal.
 
 Mitglieder haben getrennte Unterhaltungen und können in Direktchats ihre persönlichen Dateien und Konten nutzen.
 
@@ -18,6 +18,7 @@ Wer mit Waka sprechen kann, nach Chat-App:
 - Web-Chat: alle, die in der Konsole angemeldet und Mitglied des Teams sind. Jede Person hat pro Team ihre eigene Unterhaltung.
 - WhatsApp: Teammitglieder, die ihr WhatsApp-Konto auf der Seite Chat-Apps verknüpft haben. Eine Nummer, die nicht verknüpft ist, erhält eine Antwort mit einem Link zur Einrichtung, und es läuft keine Anfrage.
 - Telegram: Teammitglieder, die ihr Telegram-Konto unter Chat-Apps verknüpft haben. Ein nicht verknüpftes Konto erhält den Hinweis, es zuerst unter Chat-Apps zu verknüpfen.
+- Verknüpfen Sie Ihr Discord-Konto für Direktnachrichten und Mitgliederkanäle. Direktnachrichten nutzen das zuletzt verknüpfte aktive Team. Erwähnen Sie Waka auf dem verbundenen Server oder antworten Sie ihr. Threads übernehmen die Kanalregeln. Admins können externe Anfragen für alle oder bestimmte Rollen erlauben. Diese nutzen Teamguthaben und teilen sich ein Tageslimit, das um Mitternacht UTC zurückgesetzt wird.
 - Slack: Personen im Slack-Workspace, den Ihr Team-Admin verbunden hat. Stimmt die verifizierte Slack-E-Mail-Adresse einer Person mit einem Konto im Team überein, nutzt sie dieses Konto. Jedes andere vollwertige Mitglied des Workspaces wird mit der ersten Direktnachricht oder @-Erwähnung Nur-Slack-Mitglied des Teams.
 
 WhatsApp und Telegram müssen für Ihre Installation eingerichtet und Slack muss von einem Team-Admin verbunden sein, bevor sie jemand nutzen kann.

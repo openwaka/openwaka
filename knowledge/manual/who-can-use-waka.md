@@ -7,13 +7,13 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/channels.md
 ---
 
 ## What it does
 
-Waka checks the sender and team before running a request. Access is limited to members unless an admin enables external requests for a verified Slack Connect channel.
+Waka checks the sender and team before running a request. Access is limited to members unless an admin enables external requests for a verified Slack Connect channel or Discord channel.
 
 Members have separate conversations and can use their personal files and accounts in direct chats.
 
@@ -24,6 +24,7 @@ Who can talk to Waka, by chat app:
 - Web chat: anyone signed in to the console who is a member of the team. Each person gets their own conversation per team.
 - WhatsApp: team members who have linked their WhatsApp account on the Chat apps page. A number that is not linked gets a reply with a link to set it up, and no request runs.
 - Telegram: team members who have linked their Telegram account on Chat apps. An unlinked account is told to link it from Chat apps first.
+- In Discord, link your account for DMs and members-only channels. DMs use the most recently linked enabled team. Mention Waka or reply in a connected server. Threads follow their parent channel. Admins can allow external requests, optionally for specific roles. These requests use team credits and share a daily limit that resets at midnight UTC.
 - Slack: people in the Slack workspace your team admin connected. A person whose verified Slack email matches an account already on the team uses that account. Any other full member of the workspace becomes a Slack-only member of the team with their first DM or @mention.
 
 WhatsApp and Telegram must be set up for your installation, and Slack must be connected by a team admin, before anyone can use them.

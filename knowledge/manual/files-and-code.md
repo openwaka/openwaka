@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [bash, search_files, read_file, write_file, edit_file, send_file, web_fetch]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, slack, discord]
 ownerDoc: docs/agent.md
 ---
 
@@ -27,6 +27,8 @@ Waka runs commands and code, such as Python scripts, in an isolated sandbox that
 Waka can read public web pages and send finished files back to your chat.
 
 ## Availability and prerequisites
+
+Discord DMs support private and team files. Server channels use team files only. With DM review enabled, the requester sees attachments before posting.
 
 File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
 

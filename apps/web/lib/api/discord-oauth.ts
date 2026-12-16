@@ -8,7 +8,7 @@ import { authBaseURL } from "../auth/origin";
 import { resolveRequestUserId } from "../auth/session-user";
 import { discordOrigin, exchangeDiscordOAuthCode, fetchDiscordCurrentUser } from "../discord-api";
 import { DISCORD_BOT_PERMISSIONS, readDiscordSettings } from "../discord-config";
-import { clearDiscordGuildState, invalidateDiscordConnections } from "../discord-connection";
+import { clearDiscordGuildState, invalidateDiscordConnections, removeDiscordReviewFiles } from "../discord-connection";
 import type { DiscordOAuthResult } from "../discord-connection-view";
 import { isDiscordChannelEnabled } from "../feature-flags";
 import { requireOrgAdmin, requireOrgMember } from "./org-context";
@@ -114,6 +114,7 @@ async function finishDiscordOAuth(request: Request, base: string): Promise<Disco
       const [member] = await tx.select({ role: tables.member.role }).from(tables.member)
         .where(whereSql("member", { id: memberId, organizationId, userId })).for("share");
       if (!member || (guild && !isOrgAdminRole(member.role))) return false;
+      let discarded: { value: string }[] = [];
       if (guild) {
         const table = tables.discordConnection;
         const [existing] = await tx.select({ guildId: table.guildId }).from(table)
@@ -121,14 +122,15 @@ async function finishDiscordOAuth(request: Request, base: string): Promise<Disco
         const data = { guildId: guild.id, guildName: guild.name, createdById: userId };
         await tx.insert(table).values({ ...data, organizationId })
           .onConflictDoUpdate({ target: table.organizationId, set: data });
-        if (existing && existing.guildId !== guild.id) await clearDiscordGuildState(tx, organizationId);
+        if (existing && existing.guildId !== guild.id) discarded = await clearDiscordGuildState(tx, organizationId);
       }
       const binding = { discordUserId: user.id, discordUsername: user.username, boundAt: new Date() };
       await tx.insert(tables.discordBinding).values({ ...binding, organizationId, memberId })
         .onConflictDoUpdate({ target: tables.discordBinding.memberId, set: binding });
-      return true;
+      return discarded;
     });
     if (!saved) return "forbidden";
+    await removeDiscordReviewFiles(organizationId, saved);
   } catch (error) {
     if (hasDatabaseError(error, "23505", "discord_connection_guild_id_key")) return "guild_taken";
     if (hasDatabaseError(error, "23505", "discord_binding_org_user_key")) return "user_taken";

@@ -37,9 +37,11 @@ type ScheduledTarget = {
   chatRowId: string;
   threadId: string;
 } & (
+  | { platform: "discord"; guildId: string; connectionId: string; memberId: null; userId: null }
   | { platform: "slack"; memberId: null; userId: null; slackTeamId: string }
   | ({ memberId: string; userId: string } & (
     | { platform: "whatsapp"; phoneNumberId: string; waUserId: string }
+    | { platform: "discord"; discordUserId: string; boundAt: string; guildId?: string; connectionId?: string }
     | { platform: "telegram"; telegramUserId: string }
     | { platform: "slack" }
     | { platform: "web" }
@@ -87,13 +89,33 @@ async function resolveScheduledTarget(
     ? await db.query.chat
       .findFirst({
         where: { id: reminder.chatId },
-        columns: { id: true, platform: true, channelId: true, threadRootId: true, organizationId: true },
+        columns: { id: true, platform: true, channelId: true, chatType: true, threadRootId: true, organizationId: true },
       })
       .then((row) => row ?? null)
     : null;
   if (reminder.chatId && (!chat || chat.organizationId !== reminder.organizationId ||
-      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "web"))) {
+      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "discord" && chat.platform !== "web"))) {
     return { ok: false, reason: "channel_not_connected" };
+  }
+  if (chat?.platform === "discord") {
+    const organizationId = reminder.organizationId;
+    const unavailable = { ok: false as const, reason: "discord_destination_unavailable" };
+    const destination = { platform: "discord" as const, organizationId, chatRowId: chat.id, threadId: chat.channelId };
+    const guild = chat.chatType === "group";
+    const connection = guild ? await db.query.discordConnection.findFirst({ where: { organizationId } }) : undefined;
+    if (guild && (!connection || reminder.visibility !== "org")) return unavailable;
+    if (!reminder.createdByUserId) {
+      if (!connection || connection.id !== chat.threadRootId || reminder.executionMode !== "turn") return unavailable;
+      return { ok: true, target: { ...destination, memberId: null, userId: null,
+        guildId: connection.guildId, connectionId: connection.id } };
+    }
+    const link = await db.query.discordBinding.findFirst({
+      where: { organizationId, memberId: chat.threadRootId, member: { organizationId, userId: reminder.createdByUserId } },
+    });
+    if (!link) return unavailable;
+    return { ok: true, target: { ...destination, memberId: link.memberId, userId: reminder.createdByUserId,
+      discordUserId: link.discordUserId, boundAt: link.boundAt.toISOString(),
+      ...(connection && { guildId: connection.guildId, connectionId: connection.id }) } };
   }
   if (chat?.platform === "web") {
     const member = reminder.createdByUserId && await db.query.member

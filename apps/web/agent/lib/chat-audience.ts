@@ -5,17 +5,31 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
-import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
+import { verifiedDiscordMemberRoom, type DiscordReviewRecipient } from "./discord-auth";
+import { isExternalDiscordSender, verifiedExternalDiscordRoom, isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
+export type Audience = SlackAudience | "internal";
 type ChatAudience = {
-  audience: SlackAudience;
+  audience: Audience;
+  discordRecipient?: DiscordReviewRecipient;
   room?: [string, string];
   teamAllowed: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
   recipient?: SlackReviewRecipient;
 };
 const unknown: ChatAudience = { audience: "unknown", teamAllowed: false };
+
+async function discordRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
+  signal.throwIfAborted();
+  const scope = memberScope(auth);
+  if (!scope) return unknown;
+  if (isExternalDiscordSender(auth)) {
+    const verified = await verifiedExternalDiscordRoom(auth);
+    return verified ? { ...verified, audience: "external", teamAllowed: true } : unknown;
+  }
+  return await verifiedDiscordMemberRoom(scope, auth) ?? unknown;
+}
 
 async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
   const identity = memberScope(auth);
@@ -83,6 +97,14 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,
+    attrs.discordGuildId ?? null,
+    attrs.discordChannelId ?? null,
+    attrs.discordThreadId ?? null,
+    attrs.discordUserId ?? null,
+    attrs.discordExternalSender ?? null,
+    attrs.discordConnectionId ?? null,
+    attrs.discordBoundAt ?? null,
+    attrs.discordIsDm ?? null,
     attrs.threadId ?? null,
     attrs.slackExternalSender ?? null,
     attrs.scheduledOccurrenceId ?? null,
@@ -132,11 +154,12 @@ function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
-function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
+function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
-    pending = slackRoom(auth, new AbortController().signal).catch(() => {
-      console.warn("Slack audience lookup failed; falling back to restricted mode");
+    const read = auth.current?.authenticator === "waka-discord" ? discordRoom : slackRoom;
+    pending = read(auth, new AbortController().signal).catch(() => {
+      console.warn("Channel audience lookup failed; falling back to restricted mode");
       return unknown;
     }).finally(() => {
       if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
@@ -149,7 +172,7 @@ function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: Abor
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  if (principal.authenticator !== "waka-slack") {
+  if (!["waka-slack", "waka-discord"].includes(principal.authenticator)) {
     return ["waka-web", "waka-telegram", "waka-whatsapp"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const key = principalCacheKey(principal);
@@ -158,18 +181,18 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     let cache = signalReads.get(readScope);
     if (!cache) signalReads.set(readScope, cache = new Map());
     let result = cache.get(key);
-    if (!result) cache.set(key, result = readSlackRoomOnce(auth, key, readScope));
+    if (!result) cache.set(key, result = readRoomOnce(auth, key, readScope));
     return result;
   }
   if (readScope && typeof readScope.id === "string" && readScope.id) {
     const turnKey = `${readScope.id}\0${key}`;
     const cached = readTurnCache(turnKey);
     if (cached) return cached;
-    const result = readSlackRoomOnce(auth, key);
+    const result = readRoomOnce(auth, key);
     writeTurnCache(turnKey, result);
     return result;
   }
-  return readSlackRoomOnce(auth, key);
+  return readRoomOnce(auth, key);
 }
 
 type TurnAudienceContext = {
@@ -179,14 +202,14 @@ type TurnAudienceContext = {
 };
 
 /**
- * Resolve Slack room audience once per turn for `defineDynamic` assembly.
+ * Resolve room audience once per turn for `defineDynamic` assembly.
  * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
  * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
- * and MCP definitions share a single Slack directory lookup and keep the prompt prefix stable.
+ * and MCP definitions share a single directory lookup and keep the prompt prefix stable.
  */
 export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
   const principal = ctx.session.auth.current;
-  if (!principal || principal.authenticator !== "waka-slack" || !ctx.turn?.id || !ctx.memo) {
+  if (!principal || !["waka-slack", "waka-discord"].includes(principal.authenticator) || !ctx.turn?.id || !ctx.memo) {
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
@@ -196,8 +219,8 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
   );
 }
 
-export function teamAudience(audience: SlackAudience) {
-  return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
+export function teamAudience(audience: Audience) {
+  return audience === "direct" || audience === "internal" || audience === "public" || audience === "private" || audience === "group";
 }
 
 export async function requireTeamAudience(auth: MemberAuth) {
@@ -209,6 +232,10 @@ export async function requireTeamAudience(auth: MemberAuth) {
 export function slackNeedsReview(room: ChatAudience, scheduled = false) {
   return !room.teamAllowed || (room.audience === "external" &&
     (scheduled ? room.policy?.newPostsMode : room.policy?.threadReplyMode) !== "auto");
+}
+
+export function discordNeedsReview(room: ChatAudience, scheduled = false) {
+  return slackNeedsReview(room, scheduled);
 }
 
 export async function requireScheduledSlackAudience(auth: MemberAuth, room?: ChatAudience) {

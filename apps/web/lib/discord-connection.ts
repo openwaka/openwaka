@@ -1,6 +1,8 @@
 import { db, tables, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
+import { workspaceBlobStore } from "./api/blob-runtime";
+
 type Connection = typeof tables.discordConnection.$inferSelect;
 type Entry = { connection: Connection; expiresAt: number };
 
@@ -35,17 +37,38 @@ export async function discordConnectionForOrg(organizationId: string) {
   return await db.query.discordConnection.findFirst({ where: { organizationId } }) ?? null;
 }
 
-export function clearDiscordReviews(organizationId: string, userId?: string, client: Database = db) {
+async function deleteReviews(client: Database, organizationId: string, userId?: string) {
   const { keyPrefix, value } = tables.chatStateCache;
   return client.delete(tables.chatStateCache).where(and(
     sql`${keyPrefix} LIKE 'openwaka:discord-review%:%' AND split_part(${keyPrefix}, ':', 3) = ${organizationId}`,
     userId ? sql`CASE WHEN ${value} IS JSON THEN coalesce(${value}::jsonb ->> 'userId', ${value}::jsonb -> 0 ->> 'userId') END = ${userId}` : undefined,
-  ));
+  )).returning({ value });
+}
+
+// Delete private staging objects only after the transaction removing their references commits.
+export async function removeDiscordReviewFiles(orgId: string, rows: { value: string }[]) {
+  for (const row of rows) {
+    try {
+      const files = JSON.parse(row.value)?.files;
+      if (!Array.isArray(files)) continue;
+      for (const file of files) {
+        if (typeof file.key === "string" && file.key.startsWith(orgId + "/discord-external-review/")) {
+          await workspaceBlobStore(process.env, orgId).delete(file.key);
+        }
+      }
+    } catch {
+      console.warn("Discord review cleanup failed");
+    }
+  }
+}
+
+export async function clearDiscordReviews(organizationId: string, userId?: string) {
+  await removeDiscordReviewFiles(organizationId, await deleteReviews(db, organizationId, userId));
 }
 
 export async function clearDiscordGuildState(tx: Database, organizationId: string) {
   await tx.delete(tables.discordChannelPolicy).where(eq(tables.discordChannelPolicy.organizationId, organizationId));
-  await clearDiscordReviews(organizationId, undefined, tx);
+  return deleteReviews(tx, organizationId);
 }
 
 export async function removeDiscordConnection(organizationId: string, guildId: string) {
@@ -55,11 +78,12 @@ export async function removeDiscordConnection(organizationId: string, guildId: s
       eq(connection.organizationId, organizationId), eq(connection.guildId, guildId),
     ));
     if (!result.rowCount) return false;
-    await clearDiscordGuildState(tx, organizationId);
-    return true;
+    return clearDiscordGuildState(tx, organizationId);
   });
-  if (removed) invalidateDiscordConnections();
-  return removed;
+  if (!removed) return false;
+  invalidateDiscordConnections();
+  await removeDiscordReviewFiles(organizationId, removed);
+  return true;
 }
 
 export async function discordBindingForGuildUser(guildId: string, discordUserId: string) {

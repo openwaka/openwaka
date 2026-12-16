@@ -235,6 +235,31 @@ describe("MessageResponse", () => {
       const table = renderToStaticMarkup(<MessageResponse mode="static">{"| A | B | C |\n|---|---|---|\n| 12 | **雨伞**批发 | a long cell that should wrap at some point |"}</MessageResponse>);
       assert.deepEqual([...table.matchAll(/min-width:calc\((\d+)ch/g)].map(match => match[1]), ["2", "8", "24"], "each cell reserves a readable width");
       assert.doesNotMatch(table, /max-height/, "tables grow with their rows");
+
+      const file = `https://openwaka.com/api/orgs/org_1/files/${"a".repeat(64)}`;
+      const cards = renderToStaticMarkup(<MessageResponse mode="static">{[
+        `Here is the list, also as [leads.csv](${file}/leads.csv) inline.`,
+        "",
+        `[leads.csv](${file}/leads.csv)`,
+        `[notes.pdf](${file}/notes.pdf)`,
+        "",
+        "[Launch notes](https://openwaka.com/p/doc_1)",
+        "",
+        "Read [Launch notes](/p/doc_1) first.",
+      ].join("\n")}</MessageResponse>);
+      const fileCards = [...cards.matchAll(/<a[^>]*data-chat-card="file"[^>]*>/g)].map(match => match[0]);
+      assert.equal(fileCards.length, 2, "a paragraph of file links becomes one card per file");
+      assert.match(fileCards[0]!, /download="leads\.csv"/);
+      assert.match(cards, /CSV<\/span>/);
+      assert.match(cards, /PDF<\/span>/);
+      assert.match(cards, /<a[^>]*data-streamdown="link"[^>]*>leads\.csv<\/a> inline/, "a file link inside a sentence stays a link");
+      assert.match(cards, /<a[^>]*data-chat-card="doc"[^>]*href="https:\/\/openwaka\.com\/p\/doc_1"[^>]*target="_blank"/);
+      assert.match(cards, /Read <a[^>]*data-streamdown="link"[^>]*href="\/p\/doc_1"[^>]*>Launch notes<\/a> first/, "a Doc link inside a sentence stays a link");
+
+      const emails = renderToStaticMarkup(<MessageResponse mode="static">{"Write to vendas@example.com.br or [sales](mailto:sales@example.com?subject=Hi)."}</MessageResponse>);
+      assert.doesNotMatch(emails, /mailto:/, "email addresses do not open a mail app");
+      assert.match(emails, /<button[^>]*aria-label="Copy vendas@example\.com\.br"[^>]*data-streamdown="email"[^>]*type="button"[^>]*>vendas@example\.com\.br<\/button>/);
+      assert.match(emails, /aria-label="Copy sales@example\.com"[^>]*>sales<\/button>/);
     } finally {
       if (previousWindow === undefined) {
         Reflect.deleteProperty(globalThis, "window");

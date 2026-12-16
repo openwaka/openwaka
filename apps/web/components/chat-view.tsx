@@ -13,6 +13,7 @@ import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
+import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
 import { PageLoadError } from "@/components/page-header";
@@ -598,6 +599,7 @@ function AssistantText({
           onSelect={onSelectOption}
         />
       ) : null}
+      {prose && !isAnimating && !signIn && !resolvedPrompt ? <ChatCopyReply text={prose} /> : null}
     </div>
   );
 }

@@ -22,7 +22,7 @@ The chat tools are `schedule_task`, `list_scheduled_tasks`, `update_scheduled_ta
 
 The agent may also offer a task unprompted, when the person describes a routine of their own or asks for the same work repeatedly. It does the immediate work first and asks once.
 
-Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%28workbench%29/reminders/page.tsx), [`lib/api/reminders-api.ts`](../apps/web/lib/api/reminders-api.ts), routes under `/api/orgs/{orgId}/reminders` (list and create; get, update and cancel by id; `POST .../run`). The page lists every active or paused task and the 100 newest cancelled or completed ones (the list response sets `hasMore` and the page notes that older finished tasks are not shown) as a list or a calendar, with status filters, a detail page with the last 50 runs, and a copy action.
+Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%28workbench%29/reminders/page.tsx), [`lib/api/reminders-api.ts`](../apps/web/lib/api/reminders-api.ts), routes under `/api/orgs/{orgId}/reminders` (list and create; get, update and cancel by id; `POST .../run`). The page lists every active or paused task and the 100 newest cancelled or completed ones (the list response sets `hasMore` and the page notes that older finished tasks are not shown) as a list or a calendar, with status filters, a detail page with the last 50 runs (exportable as CSV from the Runs tab; the file contains only the runs shown there), and a copy action.
 
 ### Destination
 

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: 9fcdad7d4180
+source: c3c18e882d6a
 ---
 
 ## O que faz
@@ -27,6 +27,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp e do Tele
 - Listar: "Quais tarefas eu tenho?"
 - Alterar: peça para editar, pausar ou retomar a tarefa.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
+- Exportar o histórico de execuções: na página da tarefa no app web, a aba Execuções tem um botão Exportar CSV que baixa as execuções mostradas ali (as últimas 50).
 
 ## Limites
 

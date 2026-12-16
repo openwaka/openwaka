@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: 9fcdad7d4180
+source: c3c18e882d6a
 ---
 
 ## Überblick
@@ -27,6 +27,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp- und Telegram-Chat
 - Auflisten: „Welche Aufgaben habe ich?“
 - Ändern: Bitten Sie darum, sie zu bearbeiten, zu pausieren oder fortzusetzen.
 - Abbrechen: endgültig, nach Freigabe. Um vorerst zu stoppen, pausieren Sie. Verpasste Termine werden übersprungen.
+- Verlauf exportieren: Auf der Seite einer Aufgabe in der Web-App lädt die Schaltfläche „CSV exportieren“ im Tab Läufe die dort gezeigten Läufe herunter (die letzten 50).
 
 ## Grenzen
 

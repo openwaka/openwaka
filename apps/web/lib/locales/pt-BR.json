@@ -490,6 +490,7 @@
   "remindersRunStatusUnknown": "Resultado desconhecido",
   "remindersSaveBtn": "Salvar tarefa",
   "remindersRecordEmpty": "Nenhuma execução ainda.",
+  "remindersExportCsv": "Exportar CSV",
   "remindersRecordRunning": "Na fila. Quando a Waka terminar, o resultado e o que foi enviado aparecerão aqui.",
   "remindersRunRejectedChannel": "Este canal não está conectado, então nada foi executado.",
   "remindersRecordRunAtLabel": "Executada em:",

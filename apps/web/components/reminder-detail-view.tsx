@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Ban, Check, ChevronRight, Clock, Copy, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
+import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
@@ -32,7 +32,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { describeSchedule, mapApiReminderToDemo } from "@/lib/api/reminder-view-model";
 import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/org-data";
 import { errorCopyKey } from "@/lib/error-copy";
-import { formatDuration, isChannelProblem, failingRun } from "@/lib/reminder-view-model";
+import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
 import { runInProgress, runNotSent, type RunStatus } from "@waka/db/turn-outcome";
 
@@ -294,6 +294,14 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           </div>
         </TabsContent>
         <TabsContent value="runs" className="mt-4 space-y-3">
+          {item.simulationHistory.length > 0 ? (
+            <div className="flex justify-end">
+              <Button variant="outline" size="sm" onClick={() => downloadRunHistoryCsv(item)}>
+                <Download strokeWidth={1.7} />
+                {t("remindersExportCsv")}
+              </Button>
+            </div>
+          ) : null}
           {runQueued || item.simulationHistory.length > 0 ? (
             <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
               {runQueued ? (
@@ -330,6 +338,16 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
       />
     </div>
   );
+}
+
+/** Download the runs this page already shows (the latest 50) as CSV. Nothing is fetched, so the export only ever contains runs the viewer can see here. */
+function downloadRunHistoryCsv(item: ReminderItem) {
+  const url = URL.createObjectURL(new Blob([runHistoryCsv(item.simulationHistory)], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${item.id}-run-history.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 function formatAisaBudgetMeta(micros: number): string {

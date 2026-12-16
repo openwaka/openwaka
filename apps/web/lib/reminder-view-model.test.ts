@@ -10,6 +10,7 @@ import {
   failingRun,
   matchesCreator,
   otherCreators,
+  runHistoryCsv,
   shiftWeek,
   weekEntries,
   weekStartOf,
@@ -156,5 +157,33 @@ describe("calendar week", () => {
     const start = weekStartOf(now, SH);
     const entries = weekEntries([item({ id: "once", schedule: { kind: "once", at: "2026-11-06T18:30" } })], start, SH, now);
     assert.deepEqual(entries.map((entry) => [entry.day, entry.minute, entry.kind]), [[4, 18 * 60 + 30, "upcoming"]]);
+  });
+});
+
+describe("run history CSV export", () => {
+  it("writes a header and one row per run, with an empty duration while a run has none", () => {
+    const done = { ...run("delivered", "2026-11-04T01:00:00Z"), number: 2, durationMs: 1500, summary: "Sent the digest" };
+    const pending = { ...run("running", "2026-11-05T01:00:00Z"), number: 3, trigger: "manual" as const };
+    assert.equal(
+      runHistoryCsv([pending, done]),
+      "run_number,timestamp,status,trigger,duration_ms,summary\r\n" +
+        "3,2026-11-05T01:00:00Z,running,manual,,\r\n" +
+        "2,2026-11-04T01:00:00Z,delivered,schedule,1500,Sent the digest\r\n",
+    );
+    assert.equal(runHistoryCsv([]), "run_number,timestamp,status,trigger,duration_ms,summary\r\n");
+  });
+
+  it("quotes commas, quotes and newlines, and neutralizes formula prefixes", () => {
+    const tricky = {
+      ...run("failed", "2026-11-04T01:00:00Z"),
+      summary: '=HYPERLINK("https://example.com","click"), then\nsecond line',
+    };
+    const csv = runHistoryCsv([tricky]);
+    assert.ok(csv.includes(`"'=HYPERLINK(""https://example.com"",""click""), then\nsecond line"`));
+    for (const summary of ["+1+1", "-1+1", "@SUM(A1:A2)", "  =1+1", "\t=1+1"]) {
+      assert.ok(runHistoryCsv([{ ...tricky, summary }]).includes(`,'${summary}`), summary);
+    }
+    // Ordinary text starting with a letter is left alone.
+    assert.ok(runHistoryCsv([{ ...tricky, summary: "All good" }]).includes(",All good\r\n"));
   });
 });

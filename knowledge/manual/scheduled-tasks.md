@@ -33,6 +33,7 @@ Available in signed-in web chat, linked WhatsApp and Telegram chats, Slack, and 
 - List: "What tasks do I have?"
 - Change: ask to edit, pause or resume it.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
+- Export run history: on a task's page in the web app, the Runs tab has an Export CSV button that downloads the runs shown there (the latest 50).
 
 ## Limits and boundaries
 

@@ -53,6 +53,33 @@ export function formatDuration(ms: number, locale: Locale): string {
   return restMinutes ? `${hours}h ${restMinutes}m` : `${hours}h`;
 }
 
+// ---- Run history CSV export ----
+
+/** One CSV cell: RFC 4180 quoting, with spreadsheet formula prefixes neutralized. */
+function csvCell(value: string): string {
+  // A leading =, +, - or @ (after optional spaces or tabs, which spreadsheets
+  // trim) would be read as a formula, so mark the cell as text with a quote.
+  const safe = /^[ \t]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+
+/**
+ * The runs already shown on a task's detail page as CSV: run number, ISO
+ * timestamp, status, trigger, duration in milliseconds (empty while a run
+ * has no duration yet) and summary. Callers pass only runs the viewer can
+ * already see, so the export never widens access to run history.
+ */
+export function runHistoryCsv(
+  runs: readonly Pick<SimulationRecord, "number" | "runAt" | "status" | "trigger" | "durationMs" | "summary">[],
+): string {
+  const rows = runs.map((run) =>
+    [String(run.number), run.runAt, run.status, run.trigger, run.durationMs === null ? "" : String(run.durationMs), run.summary]
+      .map(csvCell)
+      .join(","),
+  );
+  return ["run_number,timestamp,status,trigger,duration_ms,summary", ...rows].join("\r\n") + "\r\n";
+}
+
 // ---- Weekly calendar ----
 
 export type CalendarEntry = {

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { db, startTelegramBinding, tables, telegramMemberOf } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
@@ -45,8 +46,12 @@ test("Telegram confirms the destination before moving the link and resuming the 
   }
   const first = await member("Source", true);
   const second = await member("Destination", false);
+  const events = captureProductEvents(t);
   const start = async (id: string) => send("/start " + (await startTelegramBinding(id)).code);
   assert.deepEqual(await start(first), { reply: "Linked to Waka for Source. You can chat here now." });
+  const connected = await events.next();
+  assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", first]);
+  assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: first, channel: "telegram" });
   assert.deepEqual(await start(second), { reply: "Verify your email in Waka before linking Telegram." });
   await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, second));
   const { code, expiresAt } = await startTelegramBinding(second);
@@ -59,8 +64,11 @@ test("Telegram confirms the destination before moving the link and resuming the 
   for (const part of ["Source", "Destination", second + "@example.com", "/confirm_move"]) assert.ok(prompt.reply.includes(part));
   assert.equal((await telegramMemberOf(sender))?.memberId, first);
   assert.deepEqual(deliveries, []);
+  await events.none();
   assert.deepEqual(await send("/confirm_move"), { reply: "Linked to Waka for Destination. You can chat here now." });
   assert.equal((await telegramMemberOf(sender))?.memberId, second);
   await send("/confirm_move");
   assert.deepEqual(deliveries, [{ outcome: "connected", connection: second }]);
+  assert.equal((await events.next()).distinct_id, second);
+  await events.none();
 });

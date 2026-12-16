@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { startFakeMcpServer, type FakeMcpServer } from "@waka/connector-client/testing";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { MCP_OAUTH_COOKIE, completeMcpOAuth, mcpClientMetadata, startMcpOAuth } from "./mcp-oauth";
 import { addMcpServer, editMcpServer, listMcpServerViews, testMcpServer } from "./mcp-servers";
 import type { OrgActor, OrgContextResult } from "./org-context";
@@ -68,11 +69,13 @@ describe("mcp oauth", () => {
     assert.deepEqual(await testMcpServer(asAdmin, { url: fake.url, auth: { type: "oauth" } }), { ok: false, status: 400, error: "invalid_auth" });
   });
 
-  it("authorizes through the callback, then tests with the stored token", async () => {
+  it("authorizes through the callback, then tests with the stored token", async (t) => {
+    const events = captureProductEvents(t);
     const added = await addMcpServer(asAdmin, { name: "Daily", url: fake.url, auth: { type: "oauth" } });
     const id = added.ok ? added.server.id : "";
     assert.deepEqual(await startMcpOAuth(asMember, id, env), { ok: false, status: 403, error: "forbidden_role" });
 
+    await events.none();
     const done = await authorize(id);
     assert.equal(done.status, 302);
     assert.equal(done.headers.get("location"), "http://localhost:3000/connector/callback");
@@ -82,15 +85,22 @@ describe("mcp oauth", () => {
     const tested = await testMcpServer(asMember, { id });
     assert.ok(tested.ok && tested.result.ok, JSON.stringify(tested));
     assert.deepEqual(tested.ok && tested.result.ok && tested.result.tools.map((tool) => tool.name), ["today"]);
+    const connected = await events.next();
+    assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
+    assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect: false });
+    await authorize(id);
+    assert.equal((await events.next()).properties.reconnect, true);
   });
 
-  it("keeps the server unauthorized when the state, the admin, or the cookie does not match", async () => {
+  it("keeps the server unauthorized when the state, the admin, or the cookie does not match", async (t) => {
+    const events = captureProductEvents(t);
     const added = await addMcpServer(asAdmin, { name: "Strict", url: fake.url, auth: { type: "oauth" } });
     const id = added.ok ? added.server.id : "";
     await authorize(id, { state: "forged-state" });
     await authorize(id, { actor: { organizationId: orgId, userId: otherAdmin, role: "admin" } });
     await authorize(id, { cookie: () => `${MCP_OAUTH_COOKIE}=garbage` });
     assert.equal((await serverView(id)).auth.authorized, false);
+    await events.none();
   });
 
   it("drops the grant when the URL changes", async () => {

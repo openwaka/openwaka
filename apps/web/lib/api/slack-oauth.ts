@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 
 import { z } from "zod";
 
+import { captureConversion } from "../analytics/server";
 import { authBaseURL } from "../auth/origin";
 import { resolveRequestUserId } from "../auth/session-user";
 import { deliverConnectCallback } from "../connect-link";
@@ -198,6 +199,7 @@ async function finishSlackOAuth(request: Request, base: string): Promise<Result 
     return "workspace_taken";
   }
   invalidateSlackConnections();
+  captureConversion("waka_channel_connected", userId, undefined, { org_id: organizationId, channel: "slack" });
   return "connected";
 }
 

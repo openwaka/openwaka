@@ -26,6 +26,6 @@ export async function POST(request: Request, { params }: Params) {
   }
   const result = await createReminderForOrg(ctx.actor, body);
   if (!result.ok) return json({ error: result.error }, 400);
-  captureConversion("waka_scheduled_task_created", ctx.actor.userId);
+  captureConversion("waka_scheduled_task_created", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId });
   return json({ reminder: result.reminder }, 201);
 }

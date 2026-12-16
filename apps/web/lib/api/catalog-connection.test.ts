@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { OomolConnectorError, type ServiceDetail } from "@waka/connector-client";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 import {
@@ -818,9 +819,10 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     }
   });
 
-  it("starts GitHub from the server origin, confirms the stored request, and disconnects the account", async () => {
+  it("starts GitHub from the server origin, confirms the stored request, and disconnects the account", async (t) => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
+    const events = captureProductEvents(t);
     setSessionResolverForTests(async () => admin);
     const previousOrigin = process.env.BETTER_AUTH_URL;
     process.env.BETTER_AUTH_URL = "http://localhost:3000";
@@ -884,6 +886,8 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(mismatched.services.find((item) => item.service === "github")?.accounts, { active: 0, reconnecting: 0, expired: 0 });
       assert.equal(await db.$count(tables.connection, eq(tables.connection.id, stored.id)), 0);
 
+      await events.none();
+
       // Retry with a matching user to create an account named for the remote account.
       const again = await startCatalogOAuth({ organizationId: orgA, userId: admin, role: "admin" }, "github", { scope: "team" });
       assert.ok(again.ok);
@@ -896,6 +900,9 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(active.services[0]?.accounts, { active: 1, reconnecting: 0, expired: 0 });
       const activated = await db.query.connection.findFirst({ where: { id: again.connectionId } }).then(requireRow);
       assert.equal(activated.status, "active");
+      const connected = await events.next();
+      assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
+      assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgA, connector: "github", auth: "oauth", scope: "team", reconnect: false });
       assert.equal(activated.connectedAccountId, "app_org_a");
       assert.equal(activated.accountLabel, "Admin's GitHub");
 
@@ -922,6 +929,8 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const disconnected = await disconnectServiceAccount({ organizationId: orgA, userId: admin, role: "admin" }, "github", again.connectionId);
       assert.equal(disconnected.ok, true);
       assert.deepEqual(fixture.deletedAppIds, ["app_org_a"]);
+      assert.equal((await events.next()).event, "waka_connector_disconnected");
+      await events.none();
       assert.equal(await db.$count(tables.connection, and(eq(tables.connection.organizationId, orgA), eq(tables.connection.provider, "github"))), 0);
     } finally {
       if (previousOrigin === undefined) delete process.env.BETTER_AUTH_URL;
@@ -931,7 +940,8 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     }
   });
 
-  it("keeps an API key out of the database, audit, response, and logs", async () => {
+  it("keeps an API key out of the database, audit, response, and logs", async (t) => {
+    const events = captureProductEvents(t);
     const secret = "sk-waka-c2-probe-secret-value";
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -961,6 +971,9 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(JSON.stringify(row).includes(secret), false);
       assert.ok(row.connectedAccountId);
       assert.equal(row.status, "active");
+      const connected = await events.next();
+      assert.deepEqual([connected.event, connected.properties.auth], ["waka_connector_connected", "api_key"]);
+      assert.equal(JSON.stringify(connected).includes(secret), false);
       assert.equal(logs.join("\n").includes(secret), false);
       const link = fixture.recorded.find((call) => call.method === "POST" && call.path === "/v1/saas/connected-accounts/api-key");
       assert.equal(link?.body?.alias, undefined);

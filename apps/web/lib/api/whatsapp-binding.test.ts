@@ -1,5 +1,5 @@
-import { POST as linkTelegram } from "@/app/api/orgs/[orgId]/channels/telegram/route";
-import { db, hashWhatsappBindCode, requireRow, tables, whereSql } from "@waka/db";
+import { DELETE as unlinkTelegram, POST as linkTelegram } from "@/app/api/orgs/[orgId]/channels/telegram/route";
+import { db, hashWhatsappBindCode, requireRow, startTelegramBinding, startWhatsappBinding, tables, whereSql } from "@waka/db";
 
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { DELETE, GET, POST } from "../../app/api/orgs/[orgId]/channels/whatsapp/route";
 import { listChannelsForOrg } from "./channels-api";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
 
 const tag = randomUUID().slice(0, 8);
@@ -159,6 +160,24 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     } finally {
       process.env.WHATSAPP_DISPLAY_NUMBER = "+1 (555) 000-1111";
       await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberRow.id));
+    }
+  });
+
+  it("reports a disconnect only for a linked account, whatever the current number, not for an unused code", async (t) => {
+    await as(memberUser);
+    const events = captureProductEvents(t);
+    const memberId = (await db.query.member.findFirst({ where: { organizationId: orgId, userId: memberUser } }).then(requireRow)).id;
+    for (const [channel, start, unlink] of [["whatsapp", startWhatsappBinding, DELETE], ["telegram", startTelegramBinding, unlinkTelegram]] as const) {
+      await start(memberId);
+      assert.equal((await unlink(request("DELETE"), params())).status, 200);
+      await events.none();
+      const boundAt = new Date();
+      if (channel === "whatsapp") await db.insert(tables.whatsappBinding).values({ memberId, waUserId: `5511${Date.now()}`, teamNumber: "19998887777", boundAt });
+      else await db.insert(tables.telegramBinding).values({ memberId, telegramUserId: randomUUID(), boundAt });
+      assert.equal((await unlink(request("DELETE"), params())).status, 200);
+      const sent = await events.next();
+      assert.deepEqual([sent.event, sent.distinct_id], ["waka_channel_disconnected", memberUser]);
+      assert.deepEqual(ownProperties(sent), { source: "web", product: "waka", org_id: orgId, channel });
     }
   });
 

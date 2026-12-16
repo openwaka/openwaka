@@ -2,7 +2,7 @@ import { db, openChannelSecret, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
 import { clearSlackThreadCache } from "../agent/lib/slack-thread-cache";
-
+import { captureConversion } from "./analytics/server";
 
 const TTL_MS = 60_000;
 const MAX_CONNECTIONS = 256;
@@ -76,5 +76,8 @@ export async function removeRevokedSlackConnection(connection: Connection) {
   if (count) {
     invalidateSlackConnections();
     await clearSlackThreadCache(connection.id).catch(() => {});
+    if (connection.createdById) {
+      captureConversion("waka_channel_disconnected", connection.createdById, undefined, { org_id: connection.organizationId, channel: "slack", source: "slack" });
+    }
   }
 }

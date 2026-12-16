@@ -9,6 +9,7 @@ import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
 import { emailBillingAdmins } from "../billing/billing-email";
+import { capturePayment } from "../billing/payment-event";
 import { applyPaidPixUpgrade, PIX_UPGRADE, startPixUpgrade, voidPixUpgrades } from "../billing/pix-upgrades";
 import { grantPaidTopUpInvoice, invoiceTopUpSource, lockTeamBilling, teamBillingTransaction } from "../billing/top-ups";
 
@@ -47,6 +48,7 @@ export function stripePlugins() {
         } else {
           await handleSubscriptionInvoice(stripeClient, invoice, event.type, event.created);
         }
+        if (event.type === "invoice.paid") await capturePayment(invoice);
       }
       if (event.type === "charge.refunded") await handleRefundedCharge(stripeClient, event.data.object);
       if (event.type === "charge.dispute.created" || event.type === "charge.dispute.funds_withdrawn" || event.type === "charge.dispute.closed") {

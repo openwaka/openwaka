@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { resolveWhatsappInputAuth } from "./whatsapp-auth";
 import { whatsappIntake } from "./whatsapp-intake";
 
@@ -50,7 +51,8 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     });
   });
 
-  it("links the account that sends a code, once, then starts turns as that member", async () => {
+  it("links the account that sends a code, once, then starts turns as that member", async (t) => {
+    const events = captureProductEvents(t);
     const { code } = await startWhatsappBinding(memberId);
     assert.deepEqual(await whatsappIntake({ waUserId: BR, text: `  ${code.toLowerCase()} `, env: ENV }), {
       kind: "reply",
@@ -67,6 +69,10 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
       kind: "turn",
       member: { memberId, organizationId: orgId, userId },
     });
+    const connected = await events.next();
+    assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", userId]);
+    assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: orgId, channel: "whatsapp" });
+    await events.none();
   });
 
   it("connects a linked member through the current number when it changed", async () => {

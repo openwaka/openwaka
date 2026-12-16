@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
 import { startFakeMcpServer, type FakeMcpServer } from "@waka/connector-client/testing";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { addMcpServer, authHeaders, authSummary, editMcpServer, listMcpServerViews, removeMcpServer, testMcpServer } from "./mcp-servers";
 import type { OrgActor } from "./org-context";
 
@@ -64,7 +65,8 @@ describe("mcp server api", () => {
     assert.deepEqual(authSummary({}), { type: "none", headerNames: [] });
   });
 
-  it("lets admins add, edit, disable and delete, members only read, and never returns secrets", async () => {
+  it("lets admins add, edit, disable and delete, members only read, and never returns secrets", async (t) => {
+    const events = captureProductEvents(t);
     assert.deepEqual(await addMcpServer(asMember, { name: "Orders", url: fake.url }), { ok: false, status: 403, error: "forbidden_role" });
     assert.deepEqual(await addMcpServer(asAdmin, { name: " ", url: fake.url }), { ok: false, status: 400, error: "invalid_name" });
     assert.deepEqual(await addMcpServer(asAdmin, { name: "Orders", url: "ftp://x" }), { ok: false, status: 400, error: "invalid_url" });
@@ -72,6 +74,9 @@ describe("mcp server api", () => {
 
     const added = await addMcpServer(asAdmin, { name: "Orders", url: fake.url, auth: { type: "bearer", token: "tok-123" } });
     assert.ok(added.ok);
+    const connected = await events.next();
+    assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
+    assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, connector: "custom_mcp", auth: "headers", scope: "team", reconnect: false });
     assert.deepEqual(added.server.auth, { type: "bearer", headerNames: ["Authorization"] });
     assert.equal(added.server.addedBy?.name, "Ada");
     assert.deepEqual(await addMcpServer(asAdmin, { name: "Orders", url: fake.url }), { ok: false, status: 409, error: "name_taken" });
@@ -99,6 +104,8 @@ describe("mcp server api", () => {
     assert.deepEqual(await removeMcpServer(asMember, added.server.id), { ok: false, status: 403, error: "forbidden_role" });
     assert.deepEqual(await removeMcpServer(asAdmin, added.server.id), { ok: true });
     assert.deepEqual(await removeMcpServer(asAdmin, added.server.id), { ok: false, status: 404, error: "not_found" });
+    assert.equal((await events.next()).event, "waka_connector_disconnected");
+    await events.none();
   });
 
   it("offers favicons for HTTPS servers and the icon a server declares", async () => {

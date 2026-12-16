@@ -1,4 +1,5 @@
 import { createReminder, db, ensureChat, pollDueReminders, requireRow, tables, webThreadId } from "@waka/db";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -142,6 +143,17 @@ test("schedule_task approval prompt includes readable recurrence summary before 
   } as never));
   assert.match(zhOnce, /单次 · /);
   assert.doesNotMatch(zhOnce, /接着原对话运行|每次独立运行|WhatsApp ·|Slack ·|Telegram ·|Web chat ·/);
+});
+
+test("a task created in chat reports who created it and where, never its text", async (t) => {
+  const who = await member();
+  const { tools } = await chatTools(who);
+  const events = captureProductEvents(t);
+  assert.equal((await save(tools, once(minute(Date.now() + 2 * 60 * 60_000), "Private title"), approved(who))).ok, true);
+  const sent = await events.next();
+  assert.deepEqual([sent.event, sent.distinct_id], ["waka_scheduled_task_created", who.userId]);
+  assert.deepEqual(ownProperties(sent), { source: "agent", product: "waka", org_id: orgId, channel: "web" });
+  await events.none();
 });
 
 test("the free quota counts every active once task, manual ones included, and is rechecked when saving", async () => {

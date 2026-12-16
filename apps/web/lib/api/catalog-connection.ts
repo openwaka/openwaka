@@ -55,6 +55,7 @@ import {
   type CatalogConnectMode,
   type ChatConnectMode,
 } from "../connector-connect-mode";
+import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
@@ -918,6 +919,7 @@ async function saveCredential(
       remoteProjectId: account.projectId,
       providerConfigId: account.providerConfigId,
       serviceName: detail.displayName,
+      auth: mode,
       label: checked.label,
     });
     if (!label) {
@@ -946,7 +948,9 @@ export async function disconnectServiceAccount(
   service: string,
   id: string,
 ): Promise<{ ok: true } | Failure> {
-  return disconnectConnectorAccount(actor, service, id, projectClient());
+  const result = await disconnectConnectorAccount(actor, service, id, projectClient());
+  if (result.ok) captureConversion("waka_connector_disconnected", actor.userId, undefined, { org_id: actor.organizationId, connector: service });
+  return result;
 }
 
 async function confirmPending(actor: OrgActor, loadDetail: CatalogTeamClient["getService"]) {
@@ -993,6 +997,7 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
         remoteProjectId,
         providerConfigId,
         serviceName: row.accountLabel ? row.provider : await serviceDisplayName(row.provider, loadDetail),
+        auth: "oauth",
         requestId,
       });
       if (!activated) {
@@ -1169,9 +1174,9 @@ async function recordOauthRequest(
  * Return the final name, or null if the row is no longer pending or the attempt ID has changed.
  */
 async function activateAttempt(
-  row: { id: string; organizationId: string; connectedByUserId: string | null; provider: string; accountLabel: string | null },
+  row: { id: string; organizationId: string; ownerMemberId: string | null; connectedByUserId: string | null; provider: string; accountLabel: string | null },
   attemptId: string,
-  data: { connectedAccountId: string; remoteProjectId: string; providerConfigId: string; serviceName: string; requestId?: string; label?: string },
+  data: { connectedAccountId: string; remoteProjectId: string; providerConfigId: string; serviceName: string; auth: "oauth" | "api_key" | "custom"; requestId?: string; label?: string },
 ): Promise<string | null> {
   const owned = {
     id: row.id,
@@ -1197,7 +1202,13 @@ async function activateAttempt(
           remoteProjectId: data.remoteProjectId,
           providerConfigId: data.providerConfigId,
         }).where(whereSql("connection", owned)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-      return updated.count === 1 ? label : null;
+      if (updated.count !== 1) return null;
+      if (row.connectedByUserId) {
+        captureConversion("waka_connector_connected", row.connectedByUserId, undefined, {
+          org_id: row.organizationId, connector: row.provider, auth: data.auth, scope: row.ownerMemberId ? "personal" : "team", reconnect: row.accountLabel !== null,
+        });
+      }
+      return label;
     } catch (error) {
       if (!isUniqueConflict(error) || row.accountLabel) throw error;
     }

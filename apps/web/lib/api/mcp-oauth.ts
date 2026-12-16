@@ -11,6 +11,7 @@ import {
 } from "@waka/connector-client/mcp-oauth";
 import { openChannelSecret, readMcpServer, sealChannelSecret, withMcpOAuthLock } from "@waka/db";
 
+import { captureConversion } from "../analytics/server";
 import { appBaseURL } from "../auth/origin";
 import { requireOrgMember, type OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -130,10 +131,14 @@ export async function completeMcpOAuth(
   const ctx = await member(request, pending.organizationId);
   if (!ctx.ok || ctx.actor.userId !== pending.userId || !isOrgAdminRole(ctx.actor.role)) return done;
   try {
+    let reconnect = false;
     await lockMcpOAuth(pending.organizationId, pending.serverId, async (current) => ({
-      value: true,
+      value: reconnect = Boolean(current.grant),
       next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
     }));
+    captureConversion("waka_connector_connected", ctx.actor.userId, undefined, {
+      org_id: pending.organizationId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect,
+    });
   } catch {
     // The detail page sees the server is still not authorized and says so.
   }

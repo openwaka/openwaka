@@ -9,10 +9,12 @@ import Stripe from "stripe";
 
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
 import { getAuth, resetAuthForTests } from "../auth/auth";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { mintSignInCode } from "../auth/sign-in-code";
 import { authorizeStripeReference } from "../auth/stripe";
 import { getStripeConnection, packsFromPrices, plansFromPrices, requestCurrency, resetStripeForTests } from "./stripe";
 import { validateBillingSettings } from "./settings";
+import { capturePayment, paymentKind } from "./payment-event";
 import { unpaidRenewal } from "./invoice-report";
 import { grantPaidSubscriptionInvoice, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice, renewalGraceMicros } from "./stripe-invoices";
 import { grantPaidTopUpInvoice } from "./top-ups";
@@ -620,7 +622,8 @@ describe("subscription invoice credits", () => {
 
   it("accepts a verified invoice webhook and grants once across concurrent redelivery", async (t) => {
     const events = captureEvents(t);
-    const data = invoice();
+    const product = captureProductEvents(t);
+    const data = invoice({ amount_paid: 2_000, created: monthEnd, status_transitions: { paid_at: monthEnd + 60, finalized_at: null, marked_uncollectible_at: null, voided_at: null } });
     const payload = JSON.stringify({ id: "evt_fixture", type: "invoice.paid", data: { object: data } });
     const signed = stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
     const post = (signature: string) => authPost(new Request("http://localhost:3000/api/auth/stripe/webhook", {
@@ -628,12 +631,32 @@ describe("subscription invoice credits", () => {
     }));
     assert.equal((await post(stripe.webhooks.generateTestHeaderString({ payload, secret: "wrong" }))).status, 400);
     assert.equal(await readGrant(data.id), null);
+    await product.none();
     const responses = await Promise.all([post(signed), post(signed)]);
     assert.deepEqual(events.map(e => e.attributes), [{ event: "billing.failed", reason: "webhook_error" }]);
     for (const response of responses) assert.equal(response.status, 200, await response.text());
     const grants = await db.query.creditGrant.findMany({ where: { stripeInvoiceId: data.id } });
     assert.equal(grants.length, 1);
     assert.equal(grants[0].amountMicros, BigInt(20_000_000));
+    const [first, second] = [await product.next(), await product.next()];
+    assert.deepEqual([first.event, first.distinct_id], ["waka_payment_received", adminId]);
+    assert.deepEqual(ownProperties(first), { source: "stripe", product: "waka", org_id: teamId, kind: "subscription_started", amount: 20, currency: "usd" });
+    // PostHog keeps one of two events with the same ID and time, so a redelivered webhook counts once.
+    assert.match(first.uuid!, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.deepEqual([second.uuid, second.timestamp], [first.uuid, first.timestamp]);
+    assert.equal(new Date(first.timestamp!).getTime(), (monthEnd + 60) * 1_000);
+  });
+
+  it("records no payment for a free, unpaid or unrelated invoice, and names each kind", async (t) => {
+    const product = captureProductEvents(t);
+    await capturePayment(invoice({ amount_paid: 0 }));
+    await capturePayment(invoice({ amount_paid: 2_000, status: "open" }));
+    await capturePayment(invoice({ amount_paid: 2_000, billing_reason: "manual" }));
+    await capturePayment(invoice({ amount_paid: 2_000, customer: "cus_unknown" }));
+    await product.none();
+    assert.equal(paymentKind(invoice({ billing_reason: "subscription_cycle" })), "subscription_renewed");
+    assert.equal(paymentKind(invoice({ billing_reason: "subscription_update" })), "subscription_upgraded");
+    assert.equal(paymentKind(invoice({ billing_reason: "manual", metadata: { waka_kind: "auto_top_up" } })), "auto_top_up");
   });
 });
 

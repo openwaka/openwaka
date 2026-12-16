@@ -14,6 +14,7 @@ import {
 import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
 import { McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
+import { captureConversion } from "../analytics/server";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
@@ -63,6 +64,7 @@ export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: 
   return { canManage, servers: rows.map((row) => view(row, canManage)) };
 }
 
+/** Add a server. Admins only. */
 export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok: true; server: McpServerView } | Failure> {
   if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
   const fields = record(body);
@@ -82,6 +84,12 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
     oauthCiphertext: credentials.oauthCiphertext,
   });
   if (!created.ok) return fail(409, "name_taken");
+  // Analytics never gets the server's own name or URL. An OAuth server counts once an admin authorizes it (completeMcpOAuth).
+  if (!credentials.oauthCiphertext) {
+    captureConversion("waka_connector_connected", actor.userId, undefined, {
+      org_id: actor.organizationId, connector: "custom_mcp", auth: credentials.headersCiphertext ? "headers" : "none", scope: "team", reconnect: false,
+    });
+  }
   return readView(actor, created.id);
 }
 
@@ -131,7 +139,9 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
 
 export async function removeMcpServer(actor: OrgActor, id: string): Promise<{ ok: true } | Failure> {
   if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
-  return (await deleteMcpServer(actor.organizationId, id)) ? { ok: true } : fail(404, "not_found");
+  if (!await deleteMcpServer(actor.organizationId, id)) return fail(404, "not_found");
+  captureConversion("waka_connector_disconnected", actor.userId, undefined, { org_id: actor.organizationId, connector: "custom_mcp" });
+  return { ok: true };
 }
 
 export type McpTestResult =

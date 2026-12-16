@@ -9,8 +9,9 @@ import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/instal
 import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET } from "../../app/api/orgs/[orgId]/channels/slack/route";
 import { GET as callback } from "../../app/api/slack/oauth/callback/route";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { invalidateSlackConnections, resolveSlackBotToken } from "../slack-connection";
+import { invalidateSlackConnections, removeRevokedSlackConnection, resolveSlackBotToken, slackConnectionForTeam } from "../slack-connection";
 
 const orgId = randomUUID();
 const otherOrg = randomUUID();
@@ -250,7 +251,11 @@ test("Slack revokes a conflicting new token without storing it and accepts anoth
 
 test("Slack disconnect deletes the row and clears the cache before attempting to uninstall", async (t) => {
   const fetch = slackApi(t);
+  const events = captureProductEvents(t);
   await finish(await start(), "connected");
+  const connected = await events.next();
+  assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", admin]);
+  assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, channel: "slack" });
   await resolveSlackBotToken({ teamId: "TPRIMARY" });
   await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
   let countAtUninstall = -1;
@@ -277,6 +282,22 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   assert.deepEqual(Object.fromEntries(init?.body as URLSearchParams), { client_id: "local-client", client_secret: "local-secret" });
   assert.deepEqual(await (await orgRequest(DELETE, admin)).json(), status);
   assert.equal(fetch.mock.callCount(), 2);
+  assert.equal((await events.next()).event, "waka_channel_disconnected");
+  await events.none();
+});
+
+test("Slack revoking the app reports one disconnect for whoever installed it", async (t) => {
+  slackApi(t);
+  await finish(await start(), "connected");
+  const events = captureProductEvents(t);
+  const connection = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(connection);
+  await removeRevokedSlackConnection(connection);
+  await removeRevokedSlackConnection(connection);
+  const sent = await events.next();
+  assert.deepEqual([sent.event, sent.distinct_id], ["waka_channel_disconnected", admin]);
+  assert.deepEqual(ownProperties(sent), { source: "slack", product: "waka", org_id: orgId, channel: "slack" });
+  await events.none();
 });
 
 test("Slack channel administration requires an authenticated admin, flag and installation", async t => {

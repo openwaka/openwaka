@@ -1,4 +1,5 @@
 import { db, startTelegramBinding, tables } from "@waka/db";
+import { captureConversion } from "@/lib/analytics/server";
 import { canLinkChat } from "@/lib/auth/placeholder-email";
 import { eq } from "drizzle-orm";
 import { json, requireOrgMember } from "@/lib/api/org-context";
@@ -19,7 +20,7 @@ async function ownBinding(request: Request, { params }: Params) {
       with: { user: { columns: { email: true, emailVerified: true } }, telegramBinding: { columns: { boundAt: true } } },
     })
     .then((row) => row ?? null);
-  return member ? { member, admin: isOrgAdminRole(role) } : json({ error: "not_found" }, 404);
+  return member ? { member, organizationId, userId, admin: isOrgAdminRole(role) } : json({ error: "not_found" }, 404);
 }
 
 export async function GET(request: Request, params: Params) {
@@ -58,6 +59,9 @@ export async function POST(request: Request, params: Params) {
 export async function DELETE(request: Request, params: Params) {
   const binding = await ownBinding(request, params);
   if (binding instanceof Response) return binding;
-  await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, binding.member.id));
+  const [removed] = await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, binding.member.id))
+    .returning({ boundAt: tables.telegramBinding.boundAt });
+  // A row without boundAt is an unused link code, not a connection.
+  if (removed?.boundAt) captureConversion("waka_channel_disconnected", binding.userId, undefined, { org_id: binding.organizationId, channel: "telegram" });
   return json({ linked: false, openUrl: null });
 }

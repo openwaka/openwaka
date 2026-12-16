@@ -1,6 +1,7 @@
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { clearSlackThreadCache } from "@/agent/lib/slack-thread-cache";
+import { captureConversion } from "@/lib/analytics/server";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { uninstallSlack } from "@/lib/api/slack-oauth";
@@ -59,6 +60,7 @@ export async function DELETE(request: Request, { params }: Params) {
   });
   invalidateSlackConnections();
   if (removed) {
+    captureConversion("waka_channel_disconnected", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId, channel: "slack" });
     await clearSlackThreadCache(removed.id).catch(() => {});
     await uninstallSlack(removed.botTokenSealed);
   }

@@ -54,10 +54,13 @@ export async function startOwnWhatsappLink(actor: OrgActor, displayNumber: strin
   return { code, expiresAt: expiresAt.toISOString(), link, qrImage: await QRCode.toDataURL(link, { width: 240 }) };
 }
 
-export async function unlinkOwnWhatsapp(actor: OrgActor): Promise<{ removed: boolean } | null> {
+export async function unlinkOwnWhatsapp(actor: OrgActor): Promise<{ removed: boolean; wasLinked: boolean } | null> {
   const memberId = await memberIdOf(actor);
   if (!memberId) return null;
-  return { removed: await deleteWhatsappBinding(memberId) };
+  const binding = await db.query.whatsappBinding.findFirst({ where: { memberId }, columns: { boundAt: true } });
+  const removed = await deleteWhatsappBinding(memberId);
+  // A row without boundAt is an unused link code, not a connection.
+  return { removed, wasLinked: removed && Boolean(binding?.boundAt) };
 }
 
 async function memberIdOf(actor: OrgActor): Promise<string | null> {

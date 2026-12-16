@@ -1,6 +1,7 @@
 import { consumeTelegramCode, resolveTelegramMove, telegramMemberOf } from "@waka/db";
 import type { TelegramMessage } from "eve/channels/telegram";
 
+import { captureConversion } from "../../lib/analytics/server";
 import { consumeTelegramConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
 import { appBaseURL } from "../../lib/auth/origin";
 
@@ -31,6 +32,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status === "cancelled") return { reply: "Move cancelled." };
     if (outcome?.status === "email_verification_required") return { reply: "Verify your email in Waka before linking Telegram." };
     if (outcome?.status !== "linked") return { reply: "This link code is wrong or expired. Get a new one in Waka." };
+    captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent" });
     const pending = await consumeTelegramConnectCallback(outcome.codeHash).catch(() => null);
     if (pending) {
       await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);

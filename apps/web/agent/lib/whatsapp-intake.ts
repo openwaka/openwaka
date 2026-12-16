@@ -12,6 +12,7 @@ import {
   type WhatsappMember,
 } from "@waka/db";
 
+import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 
 /**
@@ -63,6 +64,9 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
         return { kind: "reply", reason: outcome.status, text: localized("Too many link attempts. Try again in 15 minutes.", "关联尝试次数过多，请在 15 分钟后重试。", "Muitas tentativas. Tente novamente em 15 minutos.") };
       case "email_verification_required":
         return { kind: "reply", reason: outcome.status, text: localized("Verify your Waka email before linking WhatsApp.", "请先验证 Waka 邮箱，再关联 WhatsApp。", "Verifique seu e-mail no Waka antes de vincular o WhatsApp.") };
+    }
+    if (outcome.status === "linked") {
+      captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "whatsapp", source: "agent" });
     }
     const reason = outcome.status === "linked" ? "linked" : "link_invalid";
     const canChat = outcome.status === "linked" ? allowed(outcome.organizationId) : await linkedSenderAllowed();

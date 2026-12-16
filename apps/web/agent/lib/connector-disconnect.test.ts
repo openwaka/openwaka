@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 
 import type { ToolContext } from "eve/tools";
 
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -127,6 +128,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   const miaGmail1 = await seedConnection({ provider: "gmail", label: "Work Gmail", ownerMemberId: regularMemberId, connectedAccountId: "ca_gmail_1" });
   const miaGmail2 = await seedConnection({ provider: "gmail", label: "Side Gmail", ownerMemberId: regularMemberId, connectedAccountId: "ca_gmail_2" });
 
+  const events = captureProductEvents(t);
   const tools = connectorTools(testEnv)!;
   assert.ok(tools.connector_disconnect);
   const disc = tools.connector_disconnect;
@@ -237,6 +239,10 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   assert.equal(teamDone.scope, "team");
   assert.equal(await db.query.connection.findFirst({ where: { id: teamLinearId } }), undefined);
   assert.ok(revoked.includes("ca_team_linear"));
+  assert.equal((await events.next()).distinct_id, memberUserId);
+  const sent = await events.next();
+  assert.deepEqual(ownProperties(sent), { source: "agent", product: "waka", org_id: orgId, connector: "linear" });
+  assert.deepEqual([sent.event, sent.distinct_id], ["waka_connector_disconnected", adminUserId]);
 
   // 9. Stale card safety: if the approved connection is replaced by a new row (even with the same label) before Approve,
   //    even if Eve re-runs approval.request on resume with the same callId, the originally pinned ID stays immutable and

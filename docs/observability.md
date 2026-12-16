@@ -140,7 +140,7 @@ The meter provider is created on the first point in each Node process and never 
 
 ## Product analytics (PostHog)
 
-PostHog measures the public website and the sign-up funnel. It needs a project key and an ingestion host (`https://us.i.posthog.com` or `https://eu.i.posthog.com`) for each SDK; with either missing that SDK does nothing. Use ingestion project keys, never personal API keys.
+PostHog measures the public website, the sign-up funnel, and what teams do next: connect chat apps and connectors, schedule tasks and pay. It needs a project key and an ingestion host (`https://us.i.posthog.com` or `https://eu.i.posthog.com`) for each SDK; with either missing that SDK does nothing. Use ingestion project keys, never personal API keys.
 
 | SDK | Variables | Code |
 | --- | --- | --- |
@@ -160,10 +160,17 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |
 | `waka_member_invited` | Server | A team member sends an email invitation. Properties: `org_id`, `method` (`email`). |
 | `waka_invite_accepted` | Server | A user joins a team via email invitation or shareable join link. Properties: `org_id`, `method` (`email` or `link`). |
-| `waka_scheduled_task_created` | Server | A member creates a scheduled task through the web API. |
+| `waka_scheduled_task_created` | Server | A member creates a scheduled task on the web or in a chat. Properties: `org_id`, and `channel` (`web`, `slack`, `telegram` or `whatsapp`) when created in a chat. |
+| `waka_channel_connected` | Server | An admin installs or reinstalls Slack for the team, or a member links their own Telegram or WhatsApp account. Moving a linked account to another team counts as a new connection. Properties: `org_id`, `channel` (`slack`, `telegram` or `whatsapp`). |
+| `waka_channel_disconnected` | Server | A working connection is removed: in the app, or for Slack also when the workspace uninstalls the app or revokes its token (attributed to the admin who installed it). Discarding an unused link code sends nothing. Properties: `org_id`, `channel`. |
+| `waka_connector_connected` | Server | A connector account becomes usable: OAuth completes, or a key is accepted. Starting OAuth sends nothing. A custom MCP server counts when it is added, or when an admin authorizes it if it uses OAuth. Properties: `org_id`, `connector` (the catalog service ID, or `custom_mcp`), `auth` (`oauth`, `api_key`, `custom`, `headers` or `none`), `scope` (`team` or `personal`), `reconnect` (whether an existing account was signed in again). |
+| `waka_connector_disconnected` | Server | A member disconnects a connector account on the web or in a chat, or an admin deletes a custom MCP server. Properties: `org_id`, `connector`. |
+| `waka_payment_received` | Server | Stripe reports a paid invoice with an amount above zero ([payment-event.ts](../apps/web/lib/billing/payment-event.ts)). Attributed to the team's earliest owner, or earliest admin without one, because the webhook names no member. Properties: `org_id`, `kind` (`subscription_started`, `subscription_renewed`, `subscription_upgraded`, `top_up` or `auto_top_up`), `amount` (in major units, such as 20 for $20), `currency`. Later refunds are not subtracted. |
 | `waka_deploy_clicked` | Server | A request to `/deploy`, the address behind the README's **Deploy with Vercel** button. See [Deploy clicks](#deploy-clicks). |
 
-Every event carries `product: "waka"`. Server events also carry `source: "web"`. They run in Next.js `after` once the response is sent, with a 3-second timeout, no retry, and GeoIP disabled. A delivery failure is logged and never fails sign-up, sign-in or team creation.
+Every event carries `product: "waka"`. Server events also carry `source`: `web` for the web app, `agent` for something done in a chat, `slack` when Slack removed the connection, and `stripe` for payments. They run in Next.js `after` once the response is sent, or in the background in the Eve agent, with a 3-second timeout, no retry, and GeoIP disabled. A delivery failure is logged and never fails the action it records.
+
+Properties hold internal IDs, fixed names and amounts only. Account names, workspace names, phone numbers, custom MCP names and URLs, task text and credentials are never sent. Stripe can deliver one invoice more than once, so each invoice has a fixed event ID and time and PostHog keeps one copy.
 
 ### Deploy clicks
 

@@ -30,6 +30,7 @@ import { calls } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } from "eve/tools";
 import { z } from "zod";
 
+import { captureConversion } from "../../lib/analytics/server";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { DEFAULT_AISA_TURN_CAP_MICROS, formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, requireTeamAudience } from "../lib/chat-audience";
@@ -642,6 +643,12 @@ export async function reminderTools(ctx: DynamicContext) {
           return row.id;
         });
         if (!id) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
+        if (actor.userId) {
+          const channel = reminderChatOf(ctx.session.auth.current)?.platform;
+          captureConversion("waka_scheduled_task_created", actor.userId, undefined, {
+            org_id: actor.organizationId, source: "agent", ...(channel && { channel }),
+          });
+        }
         return { ok: true, task: view(await lookup(actor, id)) } as { ok: true; task: ReturnType<typeof view> };
       },
     }),

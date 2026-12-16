@@ -20,6 +20,7 @@ import { approveBatchTarget, consumeConnectorTarget, rememberConnectorTarget } f
 import { connectModes, resolveChatConnectMode } from "../../lib/connector-connect-mode";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { captureConversion } from "../../lib/analytics/server";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -717,6 +718,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             }
             throw new Error(`Could not disconnect ${input.service} (${result.error}).`);
           }
+          captureConversion("waka_connector_disconnected", resolved.actor.userId, undefined, {
+            org_id: resolved.actor.organizationId, connector: input.service, source: "agent",
+          });
           return {
             ok: true,
             status: "disconnected",

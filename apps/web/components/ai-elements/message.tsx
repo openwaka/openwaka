@@ -62,7 +62,7 @@ function nodeText(node: HastNode | undefined): string {
  */
 function cellMinWidth(text: string): string {
   const width = text.trim().replace(/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60]/g, "00").length;
-  return `calc(${Math.min(width, 24)}ch + 1.5rem)`;
+  return `calc(${Math.min(width, 24)}ch + 2 * var(--table-cell-x))`;
 }
 
 function MessageTableCell({ node, style, ...props }: ComponentProps<typeof DefaultCell>) {

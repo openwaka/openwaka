@@ -220,8 +220,8 @@ function pt(notice: Notice): Content {
     case "welcome": return {
       subject: "Boas-vindas à Waka", title: ["Boas-vindas à ", { accent: "Waka" }],
       paragraphs: [
-        "A Waka é sua colega de trabalho com IA. Peça no chat da web para pesquisar, trabalhar com arquivos e usar os apps que sua equipe conecta.",
-        "Você também pode falar com a Waka no Slack, WhatsApp ou Telegram e pedir que ela execute tarefas agendadas.",
+        "Waka é seu colega de trabalho com IA. Peça no chat da web para pesquisar, trabalhar com arquivos e usar os apps que sua equipe conecta.",
+        "Você também pode falar com a Waka no Slack, WhatsApp ou Telegram e pedir a execução de tarefas agendadas.",
       ],
       action: { label: "Abrir a Waka", path: "/chat" }, reason: "Você recebeu este e-mail porque criou uma conta Waka.",
     };

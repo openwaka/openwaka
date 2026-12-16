@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isMetaPixelExcludedUrl, metaPixelId, metaPixelInitScript, metaPixelNoScriptUrl } from "./meta-pixel";
+import {
+  hasMetaPixelRegistrationCookie,
+  isMetaPixelExcludedUrl,
+  isPublicMetaPixelRegistration,
+  META_PIXEL_REGISTRATION_COOKIE,
+  metaPixelId,
+  metaPixelInitScript,
+  metaPixelNoScriptUrl,
+} from "./meta-pixel";
 
 describe("metaPixelId", () => {
   it("accepts trimmed numeric pixel IDs", () => {
@@ -76,5 +84,39 @@ describe("metaPixelInitScript and metaPixelNoScriptUrl", () => {
   it("throws when passed an invalid pixel ID", () => {
     assert.throws(() => metaPixelInitScript("bad');alert(1)//"), /Invalid Meta Pixel ID/);
     assert.throws(() => metaPixelNoScriptUrl("not-numeric"), /Invalid Meta Pixel ID/);
+  });
+});
+
+describe("Meta Pixel CompleteRegistration helpers", () => {
+  it("allows public sign-up referers and OAuth callbacks without referer", () => {
+    assert.equal(isPublicMetaPixelRegistration(undefined), true);
+    assert.equal(isPublicMetaPixelRegistration(new Headers()), true);
+    assert.equal(isPublicMetaPixelRegistration(new Headers({ referer: "https://openwaka.com/login" })), true);
+    assert.equal(isPublicMetaPixelRegistration(new Headers({ referer: "https://openwaka.com/sign-up?utm_source=meta" })), true);
+    assert.equal(isPublicMetaPixelRegistration(new Headers({ referer: "https://accounts.google.com/" })), true);
+  });
+
+  it("blocks private invite, join, connect, doc, and OAuth callback referers", () => {
+    for (const referer of [
+      "https://openwaka.com/invite/inv_secret_123",
+      "https://openwaka.com/join/tok_secret_456",
+      "https://openwaka.com/connect/sealed_token",
+      "https://openwaka.com/p/550e8400-e29b-41d4-a716-446655440000",
+      "https://openwaka.com/login?next=%2Finvite%2Finv_secret_123",
+      "https://openwaka.com/login?next=%2Fconnect%2Fsealed_token",
+      "not-a-valid-url",
+    ]) {
+      assert.equal(isPublicMetaPixelRegistration(new Headers({ referer })), false, referer);
+    }
+  });
+
+  it("matches only an exact waka_meta_reg=1 cookie entry", () => {
+    assert.equal(META_PIXEL_REGISTRATION_COOKIE, "waka_meta_reg");
+    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=1"), true);
+    assert.equal(hasMetaPixelRegistrationCookie("foo=bar; waka_meta_reg=1; baz=2"), true);
+    assert.equal(hasMetaPixelRegistrationCookie(""), false);
+    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=0"), false);
+    assert.equal(hasMetaPixelRegistrationCookie("other_waka_meta_reg=1"), false);
+    assert.equal(hasMetaPixelRegistrationCookie("waka_meta_reg=12"), false);
   });
 });

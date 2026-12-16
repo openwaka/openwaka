@@ -15,10 +15,34 @@ export function metaPixelId(value: string | undefined): string | null {
   return trimmed && META_PIXEL_ID_PATTERN.test(trimmed) ? trimmed : null;
 }
 
+/** Short-lived one-shot cookie set on public sign-up responses so the browser fires CompleteRegistration once. */
+export const META_PIXEL_REGISTRATION_COOKIE = "waka_meta_reg";
+
 /** Return true when the path or query carries a private link, token, or OAuth callback. */
 export function isMetaPixelExcludedUrl(pathname: string, search = ""): boolean {
   const cleanPath = pathname.split(/[?#]/)[0] || "/";
   return META_PIXEL_EXCLUDED_PATH.test(cleanPath) || META_PIXEL_EXCLUDED_QUERY.test(search);
+}
+
+/**
+ * Return true when an auth request's Referer points to a public sign-up surface rather than an excluded/private route.
+ * OAuth callbacks arriving from external providers omit or carry the provider's Referer and are validated again client-side
+ * on the landing destination.
+ */
+export function isPublicMetaPixelRegistration(headers: Headers | null | undefined): boolean {
+  const referer = headers?.get("referer");
+  if (!referer) return true;
+  try {
+    const url = new URL(referer);
+    return !isMetaPixelExcludedUrl(url.pathname, url.search);
+  } catch {
+    return false;
+  }
+}
+
+/** Check whether the one-shot Meta Pixel registration flag cookie is present in document.cookie. */
+export function hasMetaPixelRegistrationCookie(cookieHeader: string): boolean {
+  return /(?:^|;\s*)waka_meta_reg=1(?:;|$)/.test(cookieHeader);
 }
 
 /**

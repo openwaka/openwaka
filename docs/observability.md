@@ -215,7 +215,7 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 
 ## Meta Pixel
 
-`NEXT_PUBLIC_META_PIXEL_ID` (a numeric Meta Pixel ID, inlined at build time) mounts the Meta Pixel base snippet in `<head>` and tracks App Router `PageView` transitions. Leaving it unset or non-numeric renders no script or `<noscript>` beacon. Published and private Docs (`/p/*`), 404 pages, and token-bearing routes (`/invite/*`, `/join/*`, `/connect/*`, `/connector/callback`, plus `/login?next=` targets pointing to them) never load the pixel. Redeploy after changing the variable.
+`NEXT_PUBLIC_META_PIXEL_ID` (a numeric Meta Pixel ID, inlined at build time) mounts the Meta Pixel base snippet in `<head>`, tracks App Router `PageView` transitions, and fires `CompleteRegistration` once after a new public account signs up (signaled by a short-lived `waka_meta_reg` cookie set on user creation and cleared immediately on the client). Leaving it unset or non-numeric renders no script, cookie or `<noscript>` beacon. Published and private Docs (`/p/*`), 404 pages, and token-bearing routes (`/invite/*`, `/join/*`, `/connect/*`, `/connector/callback`, plus `/login?next=` targets pointing to them) never load the pixel or emit registration events. Redeploy after changing the variable.
 
 ## Real-user performance
 

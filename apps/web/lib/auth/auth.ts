@@ -31,6 +31,7 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { captureConversion } from "../analytics/server";
+import { isPublicMetaPixelRegistration, META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -278,7 +279,22 @@ function buildAuth(passwordSignIn: boolean) {
       user: {
         create: {
           before: async (user) => (user.name?.trim() ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
-          after: async (user) => { captureConversion("waka_signed_up", user.id, user.email); },
+          after: async (user, ctx) => {
+            captureConversion("waka_signed_up", user.id, user.email);
+            if (
+              ctx
+              && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
+              && isPublicMetaPixelRegistration(ctx.headers ?? ctx.request?.headers)
+            ) {
+              ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, "1", {
+                path: "/",
+                maxAge: 600,
+                sameSite: "lax",
+                httpOnly: false,
+                secure: authBaseURL().startsWith("https://"),
+              });
+            }
+          },
         },
       },
       session: {

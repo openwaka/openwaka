@@ -919,4 +919,41 @@ describe("account language (user.locale)", () => {
     const fallback = await invite(`fb-${randomUUID()}@example.com`, { cookie: `${cookie}; waka_locale=zh` });
     assert.match(fallback[0]!.subject, /邀请你加入/);
   });
+
+  it("sets waka_meta_reg only on new public sign-ups when Meta Pixel is enabled", async () => {
+    const previousPixel = process.env.NEXT_PUBLIC_META_PIXEL_ID;
+    const hasMetaRegCookie = (res: Response) =>
+      res.headers.getSetCookie().some((cookie) => /^waka_meta_reg=1(?:;|$)/.test(cookie));
+    try {
+      delete process.env.NEXT_PUBLIC_META_PIXEL_ID;
+      const offEmail = newEmail("meta-off");
+      const offRes = await post("/sign-in/email-otp", { email: offEmail, otp: await mintSignInCode(offEmail) }, { referer: `${BASE}/login` });
+      assert.equal(offRes.status, 200);
+      assert.equal(hasMetaRegCookie(offRes), false, "must not set cookie when NEXT_PUBLIC_META_PIXEL_ID is unset");
+
+      process.env.NEXT_PUBLIC_META_PIXEL_ID = "123456789012345";
+      const pubEmail = newEmail("meta-pub");
+      const pubRes = await post("/sign-in/email-otp", { email: pubEmail, otp: await mintSignInCode(pubEmail) }, { referer: `${BASE}/login` });
+      assert.equal(pubRes.status, 200);
+      assert.equal(hasMetaRegCookie(pubRes), true, "new public sign-up must set waka_meta_reg=1");
+      assert.ok(
+        pubRes.headers.getSetCookie().some((cookie) => cookie.startsWith("waka_meta_reg=1;") && !/HttpOnly/i.test(cookie)),
+        "waka_meta_reg must be readable by browser JS to fire and clear",
+      );
+
+      // Returning sign-in for the same account must not re-set the registration cookie.
+      const returnRes = await post("/sign-in/email-otp", { email: pubEmail, otp: await mintSignInCode(pubEmail) }, { referer: `${BASE}/login` });
+      assert.equal(returnRes.status, 200);
+      assert.equal(hasMetaRegCookie(returnRes), false, "returning sign-in must not set waka_meta_reg");
+
+      // Private invite sign-up must not set the registration cookie.
+      const privEmail = newEmail("meta-invite");
+      const privRes = await post("/sign-in/email-otp", { email: privEmail, otp: await mintSignInCode(privEmail) }, { referer: `${BASE}/invite/inv_secret_123` });
+      assert.equal(privRes.status, 200);
+      assert.equal(hasMetaRegCookie(privRes), false, "private invite sign-up must not set waka_meta_reg");
+    } finally {
+      if (previousPixel === undefined) delete process.env.NEXT_PUBLIC_META_PIXEL_ID;
+      else process.env.NEXT_PUBLIC_META_PIXEL_ID = previousPixel;
+    }
+  });
 });

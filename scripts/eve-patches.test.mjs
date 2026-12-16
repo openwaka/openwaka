@@ -195,6 +195,9 @@ test("Eve 1.16.0 checkpoint migration upgrades v19 (1.6.1) history and suspended
   assert.equal(migratedTurn.batches[0].work["call-1"].phase.approval.interactionId, "int-1");
 });
 
+// The fake runs this machine's `head`. BSD `head` on macOS reads past its byte count; the sandbox is always Linux.
+const linuxOnly = { skip: process.platform === "linux" ? false : "needs GNU head, as in the sandbox" };
+
 // Runs Eve's real Docker CLI wrapper against a fake `docker` that executes `exec` commands on this machine.
 async function fakeDocker(t) {
   const { createDockerCli } = await import(eveModule("dist/src/sandbox/runtime/bindings/docker-cli.js"));
@@ -224,7 +227,7 @@ exec "$@"
   };
 }
 
-test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec and exact contents", async (t) => {
+test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec and exact contents", linuxOnly, async (t) => {
   const { dir, connection, execCount } = await fakeDocker(t);
   const files = Array.from({ length: 241 }, (_, i) => ({
     path: join(dir, `skills/skill-${i % 16}/references/file-${i}.bin`),
@@ -240,7 +243,7 @@ test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec 
   for (const { path, content } of files) assert.deepEqual(await readFile(path), Buffer.from(content), path);
 });
 
-test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", async (t) => {
+test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", linuxOnly, async (t) => {
   const { dir, connection, execCount } = await fakeDocker(t);
   const files = Array.from({ length: 1200 }, (_, i) => ({
     path: join(dir, `${"d".repeat(100)}-${i}`, `${i}.txt`),
@@ -253,7 +256,7 @@ test("Patch 6 (Docker sandbox): splits path lists that exceed one argument", asy
   for (const { path, content } of files) assert.equal(await readFile(path, "utf8"), content);
 });
 
-test("Patch 6 (Docker sandbox): overwrites in order and keeps file modes", async (t) => {
+test("Patch 6 (Docker sandbox): overwrites in order and keeps file modes", linuxOnly, async (t) => {
   const { dir, connection } = await fakeDocker(t);
   const script = join(dir, "run.sh");
   await mkdir(dir);

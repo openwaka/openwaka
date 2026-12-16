@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -191,4 +194,87 @@ test("Eve 1.16.0 checkpoint migration upgrades v19 (1.6.1) history and suspended
   assert.equal(migratedTurn.batches.length, 1);
   assert.equal(migratedTurn.batches[0].work["call-1"].phase.kind, "awaiting_approval");
   assert.equal(migratedTurn.batches[0].work["call-1"].phase.approval.interactionId, "int-1");
+});
+
+async function dockerConnectionOnLocalShell() {
+  const { createDockerConnection } = await import(eveModule("dist/src/sandbox/runtime/bindings/docker-connection.js"));
+  const execs = [];
+  const connection = createDockerConnection({
+    containerIdentity: "test-container",
+    cli: {
+      async run(args, { stdin } = {}) {
+        const command = args.slice(args.indexOf("test-container") + 1);
+        execs.push(command);
+        const result = spawnSync(command[0], command.slice(1), { input: stdin });
+        return {
+          exitCode: result.status,
+          stdout: result.stdout.toString(),
+          stderr: result.stderr.toString(),
+          stdoutBytes: result.stdout,
+        };
+      },
+    },
+  });
+  return { connection, execs };
+}
+
+test("Patch 6 (Docker sandbox): writes a skill-sized set of files with one exec and exact contents", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { connection, execs } = await dockerConnectionOnLocalShell();
+
+  const files = Array.from({ length: 241 }, (_, i) => ({
+    path: join(dir, `skills/skill-${i % 16}/references/file-${i}.bin`),
+    content: Buffer.alloc((i * 977) % 60_000, i),
+  }));
+  files.push(
+    { path: join(dir, "it's a $HOME `file`.md"), content: "no trailing newline: 你好" },
+    { path: join(dir, "empty.txt"), content: "" },
+  );
+  await connection.writeFiles({ files });
+
+  assert.equal(execs.length, 1);
+  for (const { path, content } of files) {
+    assert.deepEqual(await readFile(path), Buffer.from(content), path);
+  }
+});
+
+test("Patch 6 (Docker sandbox): splits long path lists below the argument limit", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { connection, execs } = await dockerConnectionOnLocalShell();
+
+  const files = Array.from({ length: 1200 }, (_, i) => ({
+    path: join(dir, `${"d".repeat(100)}-${i}`, `${i}.txt`),
+    content: `file ${i}`,
+  }));
+  await connection.writeFiles({ files });
+
+  assert.ok(execs.length > 1 && execs.length < 10, `${execs.length} execs`);
+  for (const command of execs) assert.ok(Buffer.byteLength(command.at(-1)) < 128 * 1024);
+  for (const { path, content } of files) assert.equal(await readFile(path, "utf8"), content);
+});
+
+test("Patch 6 (Docker sandbox): keeps file modes and reports a failed write", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "eve-docker-write-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { connection } = await dockerConnectionOnLocalShell();
+
+  const script = join(dir, "run.sh");
+  await writeFile(script, "old contents that are longer", { mode: 0o755 });
+  await connection.writeFiles({ files: [{ path: script, content: "new" }] });
+  assert.equal(await readFile(script, "utf8"), "new");
+  assert.equal((await stat(script)).mode & 0o777, 0o755);
+
+  await mkdir(join(dir, "taken"));
+  await assert.rejects(
+    () =>
+      connection.writeFiles({
+        files: [
+          { path: join(dir, "taken"), content: "a directory is in the way" },
+          { path: join(dir, "large.bin"), content: Buffer.alloc(1024 * 1024) },
+        ],
+      }),
+    /write 2 files into sandbox container/,
+  );
 });

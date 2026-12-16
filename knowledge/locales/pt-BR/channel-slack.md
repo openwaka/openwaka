@@ -2,12 +2,14 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: b5eab810b453
+source: 6f7fe0bf1897
 ---
 
 ## O que faz
 
 Um admin conecta o workspace com "Adicionar ao Slack". Membros plenos podem mandar DM para a Waka, mencioná-la com @ nos canais dos quais ela participa ou responder nas threads que ela acompanha. A Waka lê a thread para ter contexto e mantém uma sessão separada para cada pessoa.
+
+Ao mencionar a Waka em uma nova mensagem fora de uma thread, ela pode consultar até 20 mensagens das últimas 24 horas. Mesmo em uma thread, você pode pedir que a Waka confira mensagens anteriores ou outras threads do mesmo canal, se o Slack permitir.
 
 Ao entrar em um canal público ou privado, a Waka se apresenta e acompanha a thread de apresentação. A mensagem fixa explica como chamar a Waka e as restrições para convidados. Usa o idioma de resposta da equipe (inglês por padrão) e não consome créditos.
 

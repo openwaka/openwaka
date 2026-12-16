@@ -192,7 +192,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
-  eve@1.16.0: d00ffdd6aca0d2be579012ba4300a3eb3cddae71fcb85bee49074780557ac4cb
+  eve@1.16.0: ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44
 
 importers:
 
@@ -350,7 +350,7 @@ importers:
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
       eve:
         specifier: 1.16.0
-        version: 1.16.0(patch_hash=d00ffdd6aca0d2be579012ba4300a3eb3cddae71fcb85bee49074780557ac4cb)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        version: 1.16.0(patch_hash=ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
@@ -10440,7 +10440,7 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.16.0(patch_hash=d00ffdd6aca0d2be579012ba4300a3eb3cddae71fcb85bee49074780557ac4cb)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.16.0(patch_hash=ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       ai: 7.1.7(zod@4.6.7)
       nitro: 3.0.261103-rc

@@ -291,6 +291,76 @@ test("Reddit requires an app, then connects through the Waka callback", async (t
   t.assert.equal((await t.api(admin, `/api/orgs/${team.id}/connectors/reddit/accounts`)).accounts.length, 0);
 }, { timeout: 120_000 });
 
+test("an OAuth app provided by the deployment lets a new team connect Reddit without registering its own", async (t) => {
+  const admin = await t.user("Deployment App Admin");
+  const team = await t.team(admin, "Deployment OAuth app");
+  const member = await t.member(admin, team, "Deployment App Member");
+  const app = { clientId: "reddit-deployment-e2e-client", clientSecret: "reddit-deployment-e2e-secret" };
+
+  const before = await t.page(admin);
+  await before.goto("/connector/reddit");
+  await before.getByText("OAuth needs configuration", { exact: true }).waitFor();
+  await t.screenshot(before, "without-deployment-app", { caption: "未配置 WAKA_CONNECTOR_OAUTH_APPS 时与以前一致：新团队的 Reddit 显示「OAuth needs configuration」，必须自己注册应用。" });
+
+  const web = await t.stack.startWeb("web-deployment-oauth", { WAKA_CONNECTOR_OAUTH_APPS: JSON.stringify({ reddit: app }) });
+  try {
+    const page = await t.page(admin);
+    await page.goto(web.url + "/connector/reddit");
+    await page.getByRole("button", { name: "Add account", exact: true }).waitFor({ timeout: 120_000 });
+    t.assert.equal(await page.getByText("OAuth needs configuration", { exact: true }).count(), 0);
+    await page.getByRole("tab", { name: "Connection settings", exact: true }).click();
+    await page.getByText("Using the OAuth application provided by this deployment", { exact: true }).waitFor();
+    t.assert.equal(await page.getByLabel("Client ID", { exact: true }).count(), 0);
+    await t.screenshot(page, "deployment-app-settings", { caption: "部署配置了 Reddit 的应用后，新团队的连接设置显示「正在使用此部署提供的 OAuth 应用」，不需要填写 Client ID 或 Secret。" });
+    await page.getByRole("button", { name: "Use your team application", exact: true }).click();
+    await page.getByLabel("Client ID", { exact: true }).waitFor();
+    await t.screenshot(page, "team-app-still-possible", { caption: "管理员仍可改用团队自己的应用；表单为空，部署应用的凭据不会出现在页面上。" });
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByText("Using the OAuth application provided by this deployment", { exact: true }).waitFor();
+
+    const memberPage = await t.page(member);
+    let forwarded = false;
+    await memberPage.context().route("https://oauth.example.test/**", (route) => route.fulfill({ status: 302, headers: { location: `${t.connector.origin}/oauth/${new URL(route.request().url()).pathname.slice(1)}` } }));
+    memberPage.context().on("response", (response) => {
+      if (response.url().startsWith(`${web.url}/api/connector-oauth/callback`) && response.status() === 302) forwarded = true;
+    });
+    await memberPage.goto(web.url + "/connector/reddit");
+    await memberPage.getByRole("button", { name: "Add account", exact: true }).waitFor({ timeout: 60_000 });
+    t.assert.equal(await memberPage.getByText("Please contact a team administrator", { exact: true }).count(), 0);
+    await memberPage.getByRole("button", { name: "Add account", exact: true }).click();
+    await memberPage.getByRole("button", { name: "Continue", exact: true }).click();
+    await memberPage.getByRole("dialog").getByRole("button", { name: /Connect|Authorize|Continue/, exact: false }).last().click();
+    await memberPage.getByRole("link", { name: "Deployment App Member's Reddit", exact: true }).waitFor({ timeout: 45_000 });
+    t.assert.equal(forwarded, true, "authorization returns through this deployment's callback");
+    await t.screenshot(memberPage, "member-connected-with-deployment-app", { caption: "普通成员直接一键授权，经部署的回调地址返回后得到自己的私有 Reddit 账号，无需管理员先配置。" });
+
+    const read = async (user, path) => {
+      const response = await fetch(web.url + path, { headers: { cookie: user.cookie } });
+      const text = await response.text();
+      t.assert.equal(response.status, 200, path);
+      t.assert.equal(text.includes(app.clientId) || text.includes(app.clientSecret), false, `${path} does not return the deployment's credentials`);
+      return JSON.parse(text);
+    };
+    const own = await read(member, `/api/orgs/${team.id}/connectors/reddit/accounts`);
+    t.assert.equal(own.accounts[0].status, "active");
+    t.assert.equal(own.accounts[0].scope, "personal");
+    const adminView = await read(admin, `/api/orgs/${team.id}/connectors/reddit/accounts`);
+    t.assert.deepEqual(adminView.service.modes, ["oauth"]);
+    t.assert.deepEqual([adminView.oauthSettings.configured, adminView.oauthSettings.deploymentAvailable], [false, true]);
+    await read(admin, `/api/orgs/${team.id}/connectors`);
+
+    await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
+    const zh = await t.page(admin, { locale: "zh" });
+    await zh.goto(web.url + "/connector/reddit");
+    await zh.getByRole("tab", { name: "连接设置", exact: true }).click({ timeout: 60_000 });
+    await zh.getByText("正在使用此部署提供的 OAuth 应用", { exact: true }).waitFor();
+    await t.screenshot(zh, "deployment-app-settings-zh", { caption: "中文界面同样说明正在使用此部署提供的 OAuth 应用。" });
+    t.assert.deepEqual([...page.errors, ...memberPage.errors, ...zh.errors], []);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 300_000 });
+
 test("OAuth permission lists follow the user's language without resetting credentials or selected scopes", async (t) => {
   const admin = await t.user("Permission Admin");
   const team = await t.team(admin, "Localized permissions");

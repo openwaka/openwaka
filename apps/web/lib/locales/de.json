@@ -755,6 +755,7 @@
   "connectorOAuthSaved": "Konfiguration gespeichert",
   "connectorOAuthSavedHelp": "Verbinden Sie ein Konto, um zu autorisieren. Das Speichern prüft das Client-Secret nicht.",
   "connectorOAuthSystem": "Die OAuth-Anwendung der Plattform wird verwendet",
+  "connectorOAuthDeployment": "Die OAuth-Anwendung dieser Bereitstellung wird verwendet",
   "connectorOAuthUseCustom": "Anwendung Ihres Teams verwenden",
   "connectorOAuthReplace": "Anwendung ersetzen",
   "connectorOAuthReplaceHelp": "Mit der aktuellen Anwendung verbundene Konten müssen erneut verbunden werden.",

@@ -78,7 +78,9 @@
     ".next-e2e-one-team/types/**/*.ts",
     ".next-e2e-one-team/dev/types/**/*.ts",
     ".next-e2e-web-docs/types/**/*.ts",
-    ".next-e2e-web-docs/dev/types/**/*.ts"
+    ".next-e2e-web-docs/dev/types/**/*.ts",
+    ".next-e2e-web-deployment-oauth/types/**/*.ts",
+    ".next-e2e-web-deployment-oauth/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

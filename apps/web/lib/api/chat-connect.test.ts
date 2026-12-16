@@ -367,4 +367,26 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       assert.equal(doneOf(await startChatConnect(post({ token }))).state, "unavailable");
     }
   });
+
+  it("signs in from a chat link with the deployment's app when the team has none", async () => {
+    const app = { clientId: "docs-deployment-client", clientSecret: "docs-deployment-fixture", extra: { appId: "docs-app" } };
+    process.env.WAKA_CONNECTOR_OAUTH_APPS = JSON.stringify({ document_service: app });
+    try {
+      const token = sealConnectLink(link({ service: "document_service", callbackUrl: `${CALLBACK}/deployment-app` }));
+      const read = await readChatConnect(token, null);
+      assert.ok(read.ok);
+      if (read.ok) assert.equal(read.summary.mode, "oauth");
+      const response = await startChatConnect(post({ token }));
+      assert.equal(response.status, 303);
+      assert.match(response.headers.get("location") ?? "", /^https:/);
+      const [config] = await fixture.projectClient().listProviderConfigs();
+      assert.match(config?.slug ?? "", /^waka-deployment-[0-9a-f]{40}$/);
+      const created = fixture.recorded.find((call) => call.method === "POST" && call.path.endsWith("/provider-configs"));
+      assert.deepEqual((created?.body?.oauth as Record<string, unknown> | undefined)?.extra, { appId: "docs-app" });
+      const started = fixture.recorded.find((call) => call.path === "/v1/saas/connected-accounts/link");
+      assert.equal(started?.body?.providerConfigId, config?.id);
+    } finally {
+      delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
+    }
+  });
 });

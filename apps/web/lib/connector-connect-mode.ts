@@ -4,6 +4,7 @@ import { maskedOAuthSecret } from "./connector-oauth-scopes";
 const VALUE_MAX = 4096;
 const ARRAY_MAX = 32;
 const FIELD_KEY_RE = /^[A-Za-z0-9_]{1,64}$/;
+export const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
 
 export type CatalogConnectMode = "oauth" | "api_key" | "custom" | "setup_required" | "unavailable";
 
@@ -165,13 +166,13 @@ export function connectModes(detail: ServiceDetail): CatalogConnectMode[] {
 
 /**
  * Shared availability rule for chat connect links and the Integrations page:
- * - oauth: can start OAuth directly from a chat link (system OAuth or existing team OAuth app)
+ * - oauth: can start OAuth directly from a chat link (system OAuth, the deployment's app or an existing team OAuth app)
  * - web_only: visible on Integrations (API key, custom credentials, or configurable team OAuth)
  * - unsupported: hidden from Integrations and cannot be connected yet
  */
-export function resolveChatConnectMode(detail: ServiceDetail, hasOrgOAuthConfig: boolean): ChatConnectMode {
+export function resolveChatConnectMode(detail: ServiceDetail, hasOAuthApp: boolean): ChatConnectMode {
   const modes = connectModes(detail);
-  if (modes.includes("oauth") || hasOrgOAuthConfig) return "oauth";
+  if (modes.includes("oauth") || hasOAuthApp) return "oauth";
   if (modes.some((mode) => mode === "api_key" || mode === "custom") || canConfigureOAuth(detail)) return "web_only";
   return "unsupported";
 }

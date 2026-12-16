@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 7cf65f73f72d
+source: eb3644749a9c
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Sie können auch aus einem Chat verbinden: Web-Chat, Slack, Telegram oder WhatsA
 
 Sie können eine verbundene Drittanbieter-Integration auch aus dem Chat trennen (zum Beispiel „trenne mein Linear-Konto“). Waka bittet Sie immer zuerst um Bestätigung und zeigt dabei den Dienst, den Kontonamen und ob es persönlich oder ein Teamkonto ist. Nur die Person, die gefragt hat, kann bestätigen. Mitglieder können nur ihre eigenen persönlichen Konten trennen, und nur Team-Admins können Teamkonten trennen. Das Trennen widerruft den Zugriff von Waka beim Dienst. Chat-Kanäle (Telegram, Slack, WhatsApp) werden weiterhin auf der Seite Chat-Apps getrennt.
 
-Einige Dienste brauchen die eigene App des Teams, die beim Dienst registriert ist, bevor jemand die Autorisierung mit einem Klick nutzen kann. In diesem Fall gibt ein Admin die Client-ID und das Secret der App in den Einstellungen des Dienstes ein, mit der Callback-Adresse, die die Seite anzeigt, und wählt die anzufordernden Berechtigungen. Die Mitglieder autorisieren dann ihre eigenen Konten. Bis das erledigt ist, sehen Mitglieder „Bitte wenden Sie sich an einen Team-Admin“. Kopieren Sie das vollständige Secret: Ein maskiertes, etwa die Sternchen oder Punkte, die die Konsole eines Dienstes für ein gespeichertes Secret zeigt, wird abgelehnt. Später kann ein Admin Anwendung ersetzen wählen, um eine neue Client-ID und ein neues Secret einzugeben, oder Anwendung entfernen. Ohne die App des Teams nutzt der Dienst die App der Plattform, falls es eine gibt, und braucht sonst diese Einrichtung erneut. In beiden Fällen zeigt jedes Konto, das über die alte App verbunden wurde, auch die privaten Konten der Mitglieder, „Anmeldung abgelaufen“, bis es erneut verbunden wird.
+Einige Dienste brauchen eine beim Dienst registrierte App für die Autorisierung mit einem Klick. Stellt die Bereitstellung eine bereit, zeigen die Einstellungen des Dienstes „Die OAuth-Anwendung dieser Bereitstellung wird verwendet“, und alle können verbinden. Andernfalls, oder um stattdessen die eigene App des Teams zu nutzen, gibt ein Admin deren Client-ID und Secret in den Einstellungen des Dienstes ein, mit der Callback-Adresse, die die Seite anzeigt, und wählt die anzufordernden Berechtigungen. Die Mitglieder autorisieren dann ihre eigenen Konten. Bis dahin sehen Mitglieder „Bitte wenden Sie sich an einen Team-Admin“. Kopieren Sie das vollständige Secret: Ein maskiertes, etwa die Sternchen oder Punkte, die die Konsole eines Dienstes zeigt, wird abgelehnt. Später kann ein Admin Anwendung ersetzen oder Anwendung entfernen wählen. Ohne die App des Teams nutzt der Dienst die App der Bereitstellung oder der Plattform, falls es eine gibt, und braucht sonst diese Einrichtung erneut. In beiden Fällen zeigt jedes Konto, das über die alte App des Teams verbunden wurde, auch die privaten Konten der Mitglieder, „Anmeldung abgelaufen“, bis es erneut verbunden wird.
 
 Füllen Sie alle zusätzlichen App-Einstellungen aus, die der Dienst verlangt. Lassen Sie bei QuickBooks Online „Environment“ auf `production` mit „Production keys“ oder geben Sie `sandbox` mit „Development keys“ ein. Geben Sie bei Listen einen Eintrag pro Zeile ein. Beim Ersetzen einer App geben Sie ihre Secrets erneut ein.
 

@@ -24,6 +24,8 @@ if (env.VERCEL === "1" && !hosted) {
 }
 run("pnpm", ["--filter", "@waka/web", "exec", "tsx", "-e",
   "require('./lib/billing/settings.ts').validateBillingSettings()"], {}, "billing_settings_invalid");
+run("pnpm", ["--filter", "@waka/web", "exec", "tsx", "-e",
+  "require('./lib/connector-oauth-apps.ts').validateConnectorOAuthApps()"], {}, "connector_oauth_apps_invalid");
 
 if (hosted) run(process.execPath, ["scripts/check-deploy-env.mjs", "--vercel"], {}, "deploy_env_invalid");
 

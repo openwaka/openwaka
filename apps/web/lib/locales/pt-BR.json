@@ -755,6 +755,7 @@
   "connectorOAuthSaved": "Configuração salva",
   "connectorOAuthSavedHelp": "Conecte uma conta para autorizar. Salvar não verifica o Client Secret.",
   "connectorOAuthSystem": "Usando o aplicativo OAuth da plataforma",
+  "connectorOAuthDeployment": "Usando o aplicativo OAuth fornecido por esta implantação",
   "connectorOAuthUseCustom": "Usar o aplicativo da sua equipe",
   "connectorOAuthReplace": "Substituir aplicativo",
   "connectorOAuthReplaceHelp": "As contas conectadas com o aplicativo atual precisarão ser reconectadas.",

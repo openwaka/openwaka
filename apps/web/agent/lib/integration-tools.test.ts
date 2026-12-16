@@ -954,13 +954,14 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     throw new Error(`Unexpected fetch URL: ${url}`);
   });
 
-  const tools = connectorTools({
+  const env: NodeJS.ProcessEnv = {
     NODE_ENV: "test",
     OOMOL_PERSONAL_API_KEY: "team-key",
     OOMOL_PROJECT_API_KEY: "project-key",
     OOMOL_PROJECT_ID: "project",
     OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test",
-  }, context(user).session)!;
+  };
+  const tools = connectorTools(env, context(user).session)!;
 
   let getTokenCalls = 0;
   const trackedCtx = {
@@ -994,7 +995,17 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 0);
 
-  // 3. Once the team configures its own OAuth app for Attio, chat OAuth becomes available.
+  // 3. An app the deployment provides for Attio makes chat OAuth available before the team configures its own.
+  const deploymentApp = { attio: { clientId: "attio-deployment-client", clientSecret: "attio-deployment-fixture" } };
+  const withDeploymentApp = connectorTools({ ...env, WAKA_CONNECTOR_OAUTH_APPS: JSON.stringify(deploymentApp) }, context(user).session)!;
+  await assert.rejects(
+    async () => withDeploymentApp.connector_connect.execute({ service: "attio" }, trackedCtx),
+    (error) => isConnectionAuthorizationRequiredError(error),
+  );
+  assert.equal(getTokenCalls, 1);
+  getTokenCalls = 0;
+
+  // 4. Once the team configures its own OAuth app for Attio, chat OAuth becomes available.
   providerConfigs = [{
     id: "pc_attio",
     service: "attio",
@@ -1008,7 +1019,7 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 1);
 
-  // 4. Per-connection fields or unknown service: refuse without a link or Integrations detour.
+  // 5. Per-connection fields or unknown service: refuse without a link or Integrations detour.
   getTokenCalls = 0;
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "unsupported_oauth" }, trackedCtx),

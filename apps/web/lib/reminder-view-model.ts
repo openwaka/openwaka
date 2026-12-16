@@ -57,9 +57,9 @@ export function formatDuration(ms: number, locale: Locale): string {
 
 /** One CSV cell: RFC 4180 quoting, with spreadsheet formula prefixes neutralized. */
 function csvCell(value: string): string {
-  // A leading =, +, - or @ (after optional spaces or tabs, which spreadsheets
+  // A leading =, +, - or @ (after optional whitespace, which spreadsheets may
   // trim) would be read as a formula, so mark the cell as text with a quote.
-  const safe = /^[ \t]*[=+\-@]/.test(value) ? `'${value}` : value;
+  const safe = /^\s*[=+\-@]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 

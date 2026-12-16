@@ -346,8 +346,10 @@ function downloadRunHistoryCsv(item: ReminderItem) {
   const link = document.createElement("a");
   link.href = url;
   link.download = `${item.id}-run-history.csv`;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function formatAisaBudgetMeta(micros: number): string {

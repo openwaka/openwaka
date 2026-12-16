@@ -183,6 +183,9 @@ describe("run history CSV export", () => {
     for (const summary of ["+1+1", "-1+1", "@SUM(A1:A2)", "  =1+1", "\t=1+1"]) {
       assert.ok(runHistoryCsv([{ ...tricky, summary }]).includes(`,'${summary}`), summary);
     }
+    for (const summary of ["\n=1+1", "\r=1+1"]) {
+      assert.ok(runHistoryCsv([{ ...tricky, summary }]).includes(`,"'${summary}"`), JSON.stringify(summary));
+    }
     // Ordinary text starting with a letter is left alone.
     assert.ok(runHistoryCsv([{ ...tricky, summary: "All good" }]).includes(",All good\r\n"));
   });

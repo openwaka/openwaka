@@ -15,7 +15,7 @@ export const metadata: Metadata = { ...ROOT_METADATA, title: "404 · Waka", robo
  */
 export default function GlobalNotFound() {
   return (
-    <RootDocument>
+    <RootDocument metaPixel={false}>
       <NotFoundView
         buttonClassName={buttonVariants({ className: STATUS_ACTION_CLASS })}
         secondaryButtonClassName={buttonVariants({ variant: "outline", className: STATUS_ACTION_CLASS })}

@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const locale = await resolveRequestLocale();
   return (
-    <RootDocument lang={htmlLanguage(locale)} publicDocs={isDocsPublicHost(await headers())}>
+    <RootDocument lang={htmlLanguage(locale)} publicDocs={isDocsPublicHost(await headers())} metaPixel={false}>
       <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
     </RootDocument>
   );

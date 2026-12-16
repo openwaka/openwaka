@@ -10,6 +10,7 @@ OpenWaka writes agent lifecycle events to its server logs by default. The web ap
 | Event logs for alerts | [event-log.ts](../apps/web/lib/event-log.ts) | Yes |
 | Alert metrics | [event-metrics.ts](../apps/web/lib/event-metrics.ts) | Yes |
 | Product analytics | [lib/analytics](../apps/web/lib/analytics/) | Yes |
+| Advertising attribution (Meta Pixel) | [meta-pixel.ts](../apps/web/lib/analytics/meta-pixel.ts), [html-document.tsx](../apps/web/components/html-document.tsx) | Yes |
 | Real-user performance | [root-document.tsx](../apps/web/components/root-document.tsx) | Yes |
 | Search metadata | [root-document.tsx](../apps/web/components/root-document.tsx), [robots.ts](../apps/web/app/robots.ts), [sitemap.ts](../apps/web/app/sitemap.ts) | Verification tag only |
 
@@ -211,6 +212,10 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 - URLs lose query strings and fragments. Public landing pages keep their path (each language has its own); invitation, document, skill, conversation, bot, reminder and connector pages become `/<section>/[id]`; other unknown paths become `/other`.
 - External referrers keep only their origin.
 - Properties named like `title` or `search_keyword` are dropped. UTM properties are kept.
+
+## Meta Pixel
+
+`NEXT_PUBLIC_META_PIXEL_ID` (a numeric Meta Pixel ID, inlined at build time) mounts the Meta Pixel base snippet in `<head>` and tracks App Router `PageView` transitions. Leaving it unset or non-numeric renders no script or `<noscript>` beacon. Published and private Docs (`/p/*`), 404 pages, and token-bearing routes (`/invite/*`, `/join/*`, `/connect/*`, `/connector/callback`, plus `/login?next=` targets pointing to them) never load the pixel. Redeploy after changing the variable.
 
 ## Real-user performance
 

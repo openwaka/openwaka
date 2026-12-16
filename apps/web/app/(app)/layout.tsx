@@ -25,7 +25,7 @@ export default async function AppLayout({
   const locale = await resolveRequestLocale();
 
   return (
-    <RootDocument lang={htmlLanguage(locale)}>
+    <RootDocument lang={htmlLanguage(locale)} metaPixel="script">
       <LocaleProvider initialLocale={locale}>
         <AnalyticsIdentity />
         <TooltipProvider>

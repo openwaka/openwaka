@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { MetaPixelRouteTracker } from "@/components/meta-pixel";
+import { metaPixelId, metaPixelInitScript, metaPixelNoScriptUrl } from "@/lib/analytics/meta-pixel";
 import { cn } from "@/lib/utils";
 import { SITE_ORIGIN } from "@/lib/site";
 import { speedInsightsEnabled } from "@/lib/telemetry";
@@ -27,14 +29,48 @@ export const ROOT_METADATA: Metadata = {
 const speedInsights = speedInsightsEnabled(process.env.WAKA_SPEED_INSIGHTS);
 
 /**
+ * Mount the Meta Pixel base snippet only when NEXT_PUBLIC_META_PIXEL_ID is set to a valid numeric pixel ID.
+ * Inlined at build time; leave unset for self-hosted deployments.
+ */
+const pixelId = metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID);
+
+export type MetaPixelMode = "full" | "script" | false;
+
+/**
  * The `<html>` and `<body>` of every root layout, without a stylesheet: each root layout's module brings its own
  * (components/root-document.tsx imports app/globals.css; the product documentation imports app/docs.css).
  */
-export function HtmlDocument({ lang, bodyClassName, publicDocs, children }: Readonly<{ lang?: string; publicDocs?: boolean; bodyClassName?: string; children: React.ReactNode }>) {
+export function HtmlDocument({
+  lang,
+  bodyClassName,
+  publicDocs,
+  metaPixel = "full",
+  children,
+}: Readonly<{
+  lang?: string;
+  publicDocs?: boolean;
+  metaPixel?: MetaPixelMode;
+  bodyClassName?: string;
+  children: React.ReactNode;
+}>) {
+  const pixelMode = pixelId && !publicDocs ? metaPixel : false;
   return (
     <html lang={lang} data-public-docs={publicDocs || undefined} suppressHydrationWarning className={cn("font-sans", inter.variable)}>
+      {pixelMode && pixelId ? (
+        // eslint-disable-next-line @next/next/no-head-element -- App Router root layout mounts Meta Pixel inside <head>.
+        <head>
+          <script id="meta-pixel" dangerouslySetInnerHTML={{ __html: metaPixelInitScript(pixelId) }} />
+        </head>
+      ) : null}
       <body className={bodyClassName}>
         {children}
+        {pixelMode === "full" && pixelId ? (
+          <noscript>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img height="1" width="1" style={{ display: "none" }} src={metaPixelNoScriptUrl(pixelId)} alt="" />
+          </noscript>
+        ) : null}
+        {pixelMode ? <MetaPixelRouteTracker /> : null}
         {speedInsights && !publicDocs ? <SpeedInsights /> : null}
       </body>
     </html>

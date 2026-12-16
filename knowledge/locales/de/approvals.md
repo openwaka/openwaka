@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0c461ee5f64d
+source: 0c8f430797b2
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Diese Aktionen warten auf Freigabe:
 - Das Ändern einer geplanten Aufgabe im Chat, um ihre Anweisung, ihren Zeitplan oder ihre Sichtbarkeit zu ändern, sie fortzusetzen oder ihr AIsa-Budget zu erhöhen oder zu aktivieren (Pausieren, Umbenennen oder Senken des Budgets braucht keine Freigabe).
 - Das endgültige Abbrechen einer geplanten Aufgabe. Die Freigabe nennt die Aufgabe und ihren nächsten Lauf.
 - Das Ändern eines öffentlich geteilten Online-Docs (zeigt das Doc und die Version; der öffentliche Link wird sofort aktualisiert).
-- Kostenpflichtige Daten über 0,10 US-Dollar pro Aufruf oder 0,30 US-Dollar pro Anfrage oder über einem freigegebenen Chat- oder Aufgabenbudget. Geben Sie einen Stapel frei, legen Sie ein Unterhaltungsbudget für sieben Tage fest oder lehnen Sie ab. Budgetänderungen im Chat erfordern immer eine Freigabe.
+- Kostenpflichtige Daten über standardmäßig 0,30 US-Dollar pro Anfrage oder über einem freigegebenen Chat- oder Aufgabenbudget. Geben Sie einen Stapel frei, legen Sie ein Unterhaltungsbudget für sieben Tage fest oder lehnen Sie ab. Budgetänderungen im Chat erfordern immer eine Freigabe.
 
 Eine lange Unterhaltung kann auch anhalten und fragen, ob sie fortfahren soll, sobald ihre Nutzung eine Grenze erreicht, die Ihre Installation festlegt (5 US-Dollar, sofern nicht geändert). Jedes Mal, wenn Sie fortfahren, kommt die nächste Pause beim doppelten Betrag.
 

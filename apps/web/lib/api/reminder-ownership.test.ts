@@ -11,6 +11,7 @@ import {
   PATCH as patchReminder,
 } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { POST as runReminder } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/run/route";
+import { aisaTurnLimitMicros } from "../aisa-limit";
 import { defaultVisibility, turnDurationMs, visibleReminderIds } from "./reminders-api";
 
 // Visibility is independent of delivery target. Everyone sees team tasks, but only the creator and admins can manage them. Personal tasks are private to their creator.
@@ -77,7 +78,7 @@ async function cancel(reminderId: string) {
 
 async function list() {
   const res = await listReminders(req("GET"), { params: Promise.resolve({ orgId }) });
-  return (await res.json()) as { items: Item[]; aisaEnabled?: boolean };
+  return (await res.json()) as { items: Item[]; aisaEnabled?: boolean; aisaTurnLimitMicros?: number };
 }
 
 async function detail(reminderId: string) {
@@ -543,6 +544,7 @@ describe("per-run AIsa data budget", () => {
       assert.equal((await list()).aisaEnabled, false);
       process.env.AISA_API_KEY = "test-aisa-key";
       assert.equal((await list()).aisaEnabled, true);
+      assert.equal((await list()).aisaTurnLimitMicros, aisaTurnLimitMicros());
     } finally {
       if (previousKey === undefined) delete process.env.AISA_API_KEY;
       else process.env.AISA_API_KEY = previousKey;

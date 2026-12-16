@@ -50,7 +50,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Waka asks before sending email or taking an action a service marks as destructive. It also asks before using a custom MCP tool unless the tool is marked read-only.",
           "Creating a scheduled task usually requires approval, with an exception for short personal follow-ups. Permanently cancelling a task always requires approval.",
-          "By default, Waka asks before paid lookups exceed US$0.10 per call or US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
+          "By default, Waka asks before paid lookups exceed US$0.30 per request. If you’ve approved a budget, the remaining amount determines when Waka asks again.",
           "Only the requester can approve an action. That approval applies to that action alone.",
           "If a scheduled task reaches a step that needs approval, Waka blocks that step.",
         ],
@@ -122,7 +122,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "发送邮件、执行服务标记为破坏性的操作，或调用未标明只读的自定义 MCP 工具，都需要审批。",
           "创建定时任务通常需要审批，短期的个人跟进提醒除外。永久取消定时任务也需要审批。",
-          "默认情况下，付费数据查询单次超过 0.10 美元，或一次请求合计超过 0.30 美元，就需要审批。已批准预算的，按剩余预算判断。",
+          "默认情况下，一次请求的付费数据查询合计超过 0.30 美元，就需要审批。已批准预算的，按剩余预算判断。",
           "只有发起请求的人能批准操作。每次批准仅对当前操作有效。",
           "定时任务运行时，如果某一步需要审批，Waka 会阻止这一步。",
         ],
@@ -197,7 +197,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "A Waka pede autorização para enviar e-mails, executar ações que o serviço classifica como destrutivas ou usar ferramentas de um servidor MCP personalizado sem a indicação de somente leitura.",
           "Criar uma tarefa agendada exige aprovação, com exceção de lembretes pessoais de curto prazo. Cancelar uma tarefa em definitivo também exige aprovação.",
-          "Por padrão, a Waka pede autorização para consultas pagas acima de US$ 0,10 por chamada ou US$ 0,30 por pedido. Se você já aprovou um orçamento, vale o saldo restante.",
+          "Por padrão, a Waka pede autorização para consultas pagas acima de US$ 0,30 por pedido. Se você já aprovou um orçamento, vale o saldo restante.",
           "Só quem fez o pedido pode autorizar a ação. A aprovação vale apenas para aquela ação.",
           "Se uma etapa de uma tarefa agendada exigir aprovação, a Waka bloqueia essa etapa.",
         ],
@@ -274,7 +274,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         bullets: [
           "Das Senden von E-Mails, Aktionen, die der verbundene Dienst als zerstörerisch kennzeichnet, sowie eigene MCP-Tools, die nicht als schreibgeschützt (nur lesend) markiert sind.",
           "Das Anlegen einer geplanten Aufgabe (außer einer kurzen persönlichen Erinnerung) sowie das endgültige Abbrechen einer geplanten Aufgabe.",
-          "Kostenpflichtige Abfragen über 0,10 US$ pro Aufruf oder 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
+          "Kostenpflichtige Abfragen über 0,30 US$ pro Anfrage (Standard) oder über dem freigegebenen Budget.",
           "Nur wer die Anfrage gestellt hat, kann freigeben, und die Freigabe einer Aktion gilt nicht für die nächsten.",
           "Geplante Aufgaben laufen ohne Person, die freigeben könnte. Eine Aktion mit Freigabepflicht wird deshalb in einem geplanten Lauf abgelehnt.",
         ],

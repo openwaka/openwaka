@@ -31,7 +31,7 @@ Founders, product teams and shop owners skim app store reviews, Amazon pages and
 ### How it works
 #### From a product name to a fix list in one message
 1. **Name what to read**: Tell Waka the product, app, place or post, which sites to check, and any competitors to compare.
-2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when one lookup costs more than $0.10 or the turn's total would pass $0.30.
+2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
 3. **Read, group and count**: Waka pulls the newest reviews and the busiest comment threads, sorts each one into a theme and counts them.
 4. **Get the read, then make it weekly**: The top complaints, requests and praise arrive in chat with a spreadsheet of every review, and you can get new reviews every week.
 
@@ -95,7 +95,7 @@ Here is a real run from December 7, 2026: what people said about Duolingo in the
 ### How it works
 #### 一句话，从产品名到一份待改清单
 1. **说清要看什么**：告诉 Waka 产品、App、店铺或帖子，看哪些平台，以及要不要和竞品对比。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，单次查询超过 $0.10，或这一轮累计超过 $0.30 时，会在聊天里等你点头。
+2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **读、归类、计数**：拉取最新的评价和最热的评论串，把每一条归进主题并计数。
 4. **拿到结论，再设成每周**：主要的抱怨、需求和夸奖直接发到聊天里，附一张列出每条评价的表格；也可以每周自动收到新评价。
 
@@ -159,7 +159,7 @@ Fundadores, times de produto e donos de loja leem avaliações de loja de apps, 
 ### How it works
 #### Do nome do produto a uma lista de correções em uma mensagem
 1. **Diga o que ler**: Conte à Waka o produto, app, lugar ou post, em quais sites olhar e se quer comparar com concorrentes.
-2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando uma consulta passa de $0.10 ou o total da rodada passaria de $0.30.
+2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
 3. **Leia, agrupe e conte**: A Waka traz as avaliações mais recentes e as discussões mais movimentadas, coloca cada uma em um tema e conta.
 4. **Receba o resumo e deixe semanal**: As principais reclamações, pedidos e elogios chegam no chat com uma planilha de todas as avaliações, e dá para receber as novas toda semana.
 
@@ -223,7 +223,7 @@ Gründer, Produktteams und Shop-Inhaber überfliegen App-Store-Bewertungen, Amaz
 ### How it works
 #### Von einem Produktnamen zu einer Maßnahmenliste in einer Nachricht
 1. **Nennen, was gelesen werden soll**: Sagen Sie Waka das Produkt, die App, den Ort oder den Beitrag, welche Seiten er prüfen soll und welche Wettbewerber zum Vergleich dazukommen.
-2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
 3. **Lesen, gruppieren und zählen**: Waka holt die neuesten Bewertungen und die aktivsten Kommentar-Threads, ordnet jede einem Thema zu und zählt sie.
 4. **Überblick erhalten, dann wöchentlich machen**: Die wichtigsten Beschwerden, Wünsche und das Lob kommen im Chat an, dazu eine Tabelle mit jeder Bewertung. Neue Bewertungen können Sie jede Woche erhalten.
 

@@ -114,6 +114,8 @@ export interface DemoState {
   reminderTargets: ReminderTarget[];
   /** Whether the deployment has an AIsa API key configured. */
   aisaEnabled: boolean;
+  /** Automatic AIsa spend per run for a task without its own budget; null until loaded. */
+  aisaTurnLimitMicros: number | null;
   /** Minimum interval-task spacing enforced by this deployment (10 min normally; 30 min on Vercel Hobby). */
   minIntervalMinutes: number;
   /** The list left out older finished tasks (GET reminders' hasMore). */

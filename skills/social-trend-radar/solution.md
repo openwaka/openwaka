@@ -31,7 +31,7 @@ Marketers, founders and agency teams check X, Reddit and TikTok by hand every we
 ### How it works
 #### From a topic to a weekly read in one message
 1. **Name the topic or the accounts**: Tell Waka the subject or the accounts to watch, which apps, how far back, and an optional budget.
-2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when one lookup costs more than $0.10 or the turn's total would pass $0.30.
+2. **Keep the cost in check**: Waka prices the data lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
 3. **Group and count**: Waka keeps only posts inside your window, sorts them into themes and counts posts and engagement for each one.
 4. **Get the read, then make it routine**: The themes and what to do next arrive in chat with a spreadsheet of every post, and you can turn it into a daily or weekly digest.
 
@@ -95,7 +95,7 @@ Here is a real run from December 7, 2026: what people posted about AI coding too
 ### How it works
 #### 一句话，从话题到一份每周速读
 1. **说清话题或账号**：告诉 Waka 要看的话题或账号、哪些平台、往回看多久，以及预算上限（可选）。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，单次查询超过 $0.10，或这一轮累计超过 $0.30 时，会在聊天里等你点头。
+2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **归类和计数**：只保留时间窗口内的帖子，归到各个主题里，算出每个主题的帖子数和互动量。
 4. **拿到速读，再设成定期**：主题和下一步建议直接发到聊天里，附一张列出每条帖子的表格；也可以设成每天或每周自动发。
 
@@ -159,7 +159,7 @@ Times de marketing, fundadores e agências olham X, Reddit e TikTok na mão toda
 ### How it works
 #### De um tema a um resumo semanal em uma mensagem
 1. **Diga o tema ou as contas**: Conte à Waka o assunto ou as contas a acompanhar, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
-2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando uma consulta passa de $0.10 ou o total da rodada passaria de $0.30.
+2. **Custo sob controle**: A Waka cota as consultas de dados antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
 3. **Agrupe e conte**: A Waka mantém só os posts do período, separa por tema e conta posts e engajamento de cada um.
 4. **Receba o resumo e deixe no automático**: Os temas e o que fazer chegam no chat com uma planilha de todos os posts, e dá para transformar em resumo diário ou semanal.
 
@@ -223,7 +223,7 @@ Marketer, Gründer und Agentur-Teams prüfen jede Woche von Hand X, Reddit und T
 ### How it works
 #### Von einem Thema zum Wochenüberblick in einer Nachricht
 1. **Thema oder Konten nennen**: Sagen Sie Waka das Thema oder die Konten, die er beobachten soll, welche Apps, wie weit zurück, und optional ein Budget.
-2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Datenabfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
 3. **Gruppieren und zählen**: Waka behält nur Beiträge in Ihrem Zeitfenster, ordnet sie Themen zu und zählt Beiträge und Engagement je Thema.
 4. **Überblick erhalten, dann zur Routine machen**: Die Themen und die nächsten Schritte kommen im Chat an, dazu eine Tabelle mit jedem Beitrag. Sie können daraus eine tägliche oder wöchentliche Übersicht machen.
 

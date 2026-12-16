@@ -31,7 +31,7 @@ Brands, agencies and founders selling into China open Xiaohongshu, WeChat, Zhihu
 ### How it works
 #### From one topic to a clear read in one message
 1. **Name the topic**: Tell Waka the keyword, which apps, how far back and an optional budget.
-2. **Keep the cost in check**: Waka prices the lookups before running them and asks for your approval in chat when one lookup costs more than $0.10 or the turn's total would pass $0.30.
+2. **Keep the cost in check**: Waka prices the lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
 3. **Search, rank and read the comments**: Waka searches each app, keeps posts inside your window, ranks them within each app and reads the comments under the top few.
 4. **Get the read, then make it weekly**: Themes, the accounts behind them and what to do next arrive in chat with a spreadsheet of every post, and you can turn it into a Monday pulse.
 
@@ -96,7 +96,7 @@ Here is a real run from December 8, 2026: how people talked about camping (露�
 ### How it works
 #### 一句话，从话题到一份速读
 1. **说清话题**：告诉 Waka 关键词、看哪些平台、往回看多久，以及预算上限（可选）。
-2. **费用心里有数**：Waka 先给数据查询报价再运行，单次查询超过 $0.10，或这一轮累计超过 $0.30 时，会在聊天里等你点头。
+2. **费用心里有数**：Waka 先给数据查询报价再运行，这一轮累计超过 $0.30 时，会在聊天里等你点头。
 3. **搜索、排名、看评论**：逐个平台搜索，只留时间范围内的内容，在各平台内排好名，再翻最热几条下面的评论。
 4. **拿到速读，再设成每周一次**：主题、背后的账号和下一步建议直接发到聊天里，附一张列出每条内容的表格；也可以设成每周一自动发。
 
@@ -161,7 +161,7 @@ Marcas, agências e fundadores que vendem para a China abrem Xiaohongshu, WeChat
 ### How it works
 #### De um tema a um resumo claro em uma mensagem
 1. **Diga o tema**: Conte à Waka a palavra-chave, em quais apps, de quanto tempo atrás e, se quiser, um teto de gasto.
-2. **Custo sob controle**: A Waka cota as consultas antes de rodar e pede sua aprovação no chat quando uma consulta passa de $0.10 ou o total da rodada passaria de $0.30.
+2. **Custo sob controle**: A Waka cota as consultas antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
 3. **Busque, ordene e leia os comentários**: A Waka busca em cada app, mantém só os posts do período, ordena dentro de cada app e lê os comentários dos primeiros colocados.
 4. **Receba o resumo e deixe semanal**: Os temas, as contas por trás e o que fazer chegam no chat com uma planilha de todos os posts, e dá para transformar em resumo de toda segunda-feira.
 
@@ -226,7 +226,7 @@ Marken, Agenturen und Gründer, die nach China verkaufen, öffnen Xiaohongshu, W
 ### How it works
 #### Von einem Thema zu einem klaren Überblick in einer Nachricht
 1. **Thema nennen**: Sagen Sie Waka das Stichwort, welche Apps, wie weit zurück und optional ein Budget.
-2. **Die Kosten im Griff behalten**: Waka nennt vor dem Lauf den Preis der Abfragen und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+2. **Die Kosten im Griff behalten**: Waka nennt vor dem Lauf den Preis der Abfragen und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
 3. **Suchen, ordnen und Kommentare lesen**: Waka durchsucht jede App, behält Posts innerhalb Ihres Zeitraums, ordnet sie innerhalb jeder App und liest die Kommentare unter den besten.
 4. **Überblick erhalten, dann wöchentlich machen**: Themen, die Konten dahinter und die nächsten Schritte kommen im Chat an, dazu eine Tabelle mit jedem Post, und Sie können daraus einen Montags-Überblick machen.
 

@@ -24,7 +24,7 @@ These actions wait for approval:
 - Updating a scheduled task in chat to change its instruction, schedule, visibility, resume it, or raise/enable its AIsa budget (pausing, renaming, or lowering budget skips approval).
 - Cancelling a scheduled task for good. The approval names the task and its next run.
 - Updating a publicly shared online Doc (shows the Doc and version; the public link updates immediately).
-- Paid data over US$0.10 per call or US$0.30 per request, or above an approved chat or task budget. Approve one batch, set a seven-day conversation budget, or deny. Budget changes in chat always require approval.
+- Paid data over US$0.30 per request by default, or above an approved chat or task budget. Approve one batch, set a seven-day conversation budget, or deny. Budget changes in chat always require approval.
 
 A long conversation can also pause to ask whether to continue once its usage reaches a limit set by your installation (US$5 unless it was changed). Each time you continue, the next pause comes at double the amount.
 

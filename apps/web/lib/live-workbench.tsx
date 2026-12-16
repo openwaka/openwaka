@@ -30,6 +30,7 @@ const EMPTY_STATE: DemoState = {
   reminders: [],
   reminderTargets: ["web"],
   aisaEnabled: false,
+  aisaTurnLimitMicros: null,
   minIntervalMinutes: MIN_INTERVAL_MINUTES,
   remindersHasMore: false,
 };
@@ -122,6 +123,7 @@ export function LiveWorkbenchProvider({
       reminders: reminderItems,
       reminderTargets,
       aisaEnabled: reminders.body.aisaEnabled === true,
+      aisaTurnLimitMicros: typeof reminders.body.aisaTurnLimitMicros === "number" ? reminders.body.aisaTurnLimitMicros : null,
       minIntervalMinutes,
       remindersHasMore: reminders.body.hasMore === true,
     }));

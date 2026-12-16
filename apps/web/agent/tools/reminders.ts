@@ -30,9 +30,10 @@ import { calls } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } from "eve/tools";
 import { z } from "zod";
 
+import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { captureConversion } from "../../lib/analytics/server";
 import { inferApprovalLocale } from "../../lib/approval-copy";
-import { DEFAULT_AISA_TURN_CAP_MICROS, formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
+import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
@@ -101,10 +102,10 @@ const budgetPromptLine = {
 };
 
 const defaultBudgetPromptLine = {
-  en: "AIsa data budget: default automatic limit (up to US$0.10/call, US$0.30/run)",
-  zh: "AIsa 数据预算：默认自动上限（单次最多 US$0.10，每次运行最多 US$0.30）",
-  "pt-BR": "Orçamento de dados AIsa: limite automático padrão (até US$0.10/chamada, US$0.30/execução)",
-  de: "AIsa-Datenbudget: automatisches Standardlimit (bis zu 0,10 US$ pro Aufruf, 0,30 US$ pro Ausführung)",
+  en: (limit: string) => `AIsa data budget: default automatic limit (up to ${limit}/run)`,
+  zh: (limit: string) => `AIsa 数据预算：默认自动上限（每次运行最多 ${limit}）`,
+  "pt-BR": (limit: string) => `Orçamento de dados AIsa: limite automático padrão (até ${limit}/execução)`,
+  de: (limit: string) => `AIsa-Datenbudget: automatisches Standardlimit (bis zu ${limit} pro Ausführung)`,
 };
 
 const updateVisibilityLine = {
@@ -269,12 +270,12 @@ const UPDATE_APPROVAL_REQUIRED =
 
 function budgetIncreased(existingMicros: number | null, nextMicros: number | null): boolean {
   if (existingMicros === nextMicros) return false;
-  // 0 blocks paid AIsa calls; null restores default automatic paid spending (up to US$0.10/call, US$0.30/run).
+  // 0 blocks paid AIsa calls; null restores default automatic paid spending (aisaTurnLimitMicros per run).
   if (existingMicros === 0) return nextMicros !== 0;
-  // Moving from default null to any positive explicit cap lifts the US$0.10/call cap.
+  // Replacing the default with any positive explicit cap always asks, even one below the default.
   if (existingMicros === null) return nextMicros !== null && nextMicros > 0;
-  // Moving from an explicit cap below US$0.30 back to default null raises the per-run ceiling.
-  if (nextMicros === null) return existingMicros < DEFAULT_AISA_TURN_CAP_MICROS;
+  // Moving from an explicit cap below the default back to null raises the per-run ceiling.
+  if (nextMicros === null) return existingMicros < aisaTurnLimitMicros();
   return nextMicros > existingMicros;
 }
 
@@ -419,7 +420,7 @@ const MAX_SELF_RESCHEDULES = 3;
 const FOLLOW_UP_LIMIT = 5;
 export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once tasks without approval was reached. Call schedule_task again and the user will be asked to approve it.";
 
-const updateDescription = `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to US$0.10/call, US$0.30/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat or Slack tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
+const updateDescription = () => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat or Slack tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
 const updateScheduledSentence = `In a scheduled run of a personal once task without an explicit positive AIsa budget, it can only move that task to a later time, up to ${MAX_SELF_RESCHEDULES} times within 7 days after the task was created, without asking.`;
 const cancelDescription = "Permanently cancel a task by an id from list_scheduled_tasks after the user's approval. Use update_scheduled_task to pause it temporarily.";
 const cancelScheduledSentence = "In a scheduled run of a personal task, it can cancel only that task, without asking.";
@@ -507,7 +508,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
   return {
     cancel_scheduled_task: cancel,
     update_scheduled_task: defineTool({
-      description: `${updateDescription} ${updateScheduledSentence} This task's id is ${task.id}; send only its id and a once schedule.`,
+      description: `${updateDescription()} ${updateScheduledSentence} This task's id is ${task.id}; send only its id and a once schedule.`,
       inputSchema: reschedule,
       async execute(input, ctx) {
         const { id, schedule } = parseToolInput(reschedule, input);
@@ -674,7 +675,7 @@ export async function reminderTools(ctx: DynamicContext) {
       },
     }),
     update_scheduled_task: defineTool({
-      description: `${updateDescription} ${updateScheduledSentence}`,
+      description: `${updateDescription()} ${updateScheduledSentence}`,
       inputSchema: updateTask,
       approval: {
         async request({ callId, toolInput, session }) {
@@ -742,7 +743,7 @@ export async function reminderTools(ctx: DynamicContext) {
             return [
               updateQuestion[promptLocale](input.title ?? input.id),
               ...(input.visibility ? [updateVisibilityLine[promptLocale](input.visibility)] : []),
-              ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale]] : []),
+              ...(input.aisaBudgetUsd === null ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))] : []),
               ...(typeof input.aisaBudgetUsd === "number" ? [budgetPromptLine[promptLocale](Math.round(input.aisaBudgetUsd * 1_000_000))] : []),
               ...(fallbackScheduleLine ? [fallbackScheduleLine] : []),
               ...(input.status === "active" ? [updateResumeLine[promptLocale]] : []),
@@ -756,7 +757,7 @@ export async function reminderTools(ctx: DynamicContext) {
             ...(target.budgetMicros !== null
               ? [budgetPromptLine[promptLocale](target.budgetMicros)]
               : target.budgetChanged
-                ? [defaultBudgetPromptLine[promptLocale]]
+                ? [defaultBudgetPromptLine[promptLocale](formatAisaUsd(aisaTurnLimitMicros()))]
                 : []),
             ...(target.schedule ? [updateScheduleLine[promptLocale](formatScheduleTiming(target.schedule, target.nextRunAt, target.timeZone, promptLocale))] : []),
             ...(target.resumed ? [updateResumeLine[promptLocale]] : []),

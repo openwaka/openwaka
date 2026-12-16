@@ -46,7 +46,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `aisa_search` | Finds AIsa data tools (web, finance, social, company, SEO, e-commerce). Free. | When `AISA_API_KEY` is set. |
 | `aisa_get_schema` | Returns the argument schema of named AIsa tools. Free. | Same. |
 | `aisa_quote` | Quotes exact calls, free. A quote is required before running them in the same turn. | Same. |
-| `aisa_run` | Runs up to 20 quoted calls. The default automatic limits are $0.10 per call and $0.30 per turn. An approved conversation budget replaces both limits. A model usage approval never covers a lookup. | Same. |
+| `aisa_run` | Runs up to 20 quoted calls. Without an approved budget, a turn may spend up to [`WAKA_AISA_TURN_USD_LIMIT`](deploy/env.md#model-and-agent) (default $0.30) automatically; no single-call limit applies. An approved conversation budget replaces this limit. A model usage approval never covers a lookup. | Same. |
 | `aisa_set_budget` | Requests approval for an explicit conversation budget up to US$100. Setting a new cap preserves prior spend. | Interactive chats with `AISA_API_KEY` set. |
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |

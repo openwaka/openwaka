@@ -14,7 +14,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 
 - **Hard user caps**: Any user-stated spend limit, keyword count, market, or exclusion (e.g. "no competitor check") is a hard ceiling.
 - **Defaults when unspecified**: market United States / English; 1 main seed (up to 5 seeds or comparison terms); 50 long-tail ideas; top 10 checked for at most 3 keywords, always including the user's main seed; max `$0.50` AIsa spend.
-- **Budget on quotes**: Quotes for these tools are conservative (the default plan quotes about $0.43; the verified run was charged $0.06). Keep the sum of quotes within the cap; report the actual charge from `costUsd` / `spentMicros`. The default limits are $0.10 per call and $0.30 per turn. Follow the quote’s `needsConfirmation` and state the amount before approval.
+- **Budget on quotes**: Quotes for these tools are conservative (the default plan quotes about $0.43; the verified run was charged $0.06). Keep the sum of quotes within the cap; report the actual charge from `costUsd` / `spentMicros`. The default limit is $0.30 per turn. Follow the quote’s `needsConfirmation` and state the amount before approval.
 - **One batch per stage**: demand (one `aisa_quote()` → `aisa_run()`), top-10 results (one), authority (one). Never split a stage into repeated small approvals, never re-fetch data already on disk.
 - **Stop & deliver**: When the cap would be exceeded, skip the remaining stage, deliver with what you have, and mark the unchecked part **Unverified** (e.g. "Top 10 not checked — budget").
 

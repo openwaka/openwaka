@@ -31,7 +31,7 @@ Founders, indie makers and agencies pick what to build or pitch from a hunch, a 
 ### How it works
 #### From a problem to a demand verdict in one message
 1. **Name the problem or the tool**: Tell Waka what people might want to replace or what problem they have, any competitors, and how far back to look.
-2. **Keep the cost in check**: Waka prices the lookups before running them and asks for your approval in chat when one lookup costs more than $0.10 or the turn's total would pass $0.30.
+2. **Keep the cost in check**: Waka prices the lookups before running them and asks for your approval in chat when the turn's total would pass $0.30.
 3. **Read what people actually say**: Waka searches Reddit and X the way buyers ask, opens the busiest threads, and sorts people asking from people complaining and people selling their own fix.
 4. **Get the verdict, then keep watching**: The verdict, the main pains, wanted features, named alternatives and prices arrive in chat with a spreadsheet of every post, and you can get new threads every week.
 
@@ -97,7 +97,7 @@ Here is a real run from December 8, 2026: people asking for scheduling tools and
 ### How it works
 #### 一句话，从一个问题到需求判断
 1. **说出问题或工具**：告诉 Waka 大家可能想换掉什么，或者遇到了什么问题，有没有竞品，要往回看多久。
-2. **先报价再花钱**：Waka 先给数据查询报价，单次查询超过 $0.10，或这一轮累计超过 $0.30 时，会在聊天里请你确认。
+2. **先报价再花钱**：Waka 先给数据查询报价，这一轮累计超过 $0.30 时，会在聊天里请你确认。
 3. **看大家真实怎么说**：Waka 用买家提问的说法去搜 Reddit 和 X，点开讨论最多的帖子，把求推荐、吐槽和推销自家产品的分开。
 4. **拿到判断，再持续盯**：需求强弱、主要痛点、想要的功能、提到的替代品和价格都会发到聊天里，附一张列出每条帖子的表格；还可以每周推送新帖。
 
@@ -163,7 +163,7 @@ Fundadores, desenvolvedores independentes e agências escolhem o que construir o
 ### How it works
 #### De um problema a um veredito de demanda em uma mensagem
 1. **Diga o problema ou a ferramenta**: Conte à Waka o que as pessoas talvez queiram trocar ou qual problema enfrentam, os concorrentes e até quando olhar para trás.
-2. **Custo sob controle**: A Waka mostra o preço das consultas antes de rodar e pede sua aprovação no chat quando uma consulta passa de $0.10 ou o total da rodada passaria de $0.30.
+2. **Custo sob controle**: A Waka mostra o preço das consultas antes de rodar e pede sua aprovação no chat quando o total da rodada passaria de $0.30.
 3. **Leia o que as pessoas dizem de verdade**: A Waka busca no Reddit e no X do jeito que o comprador pergunta, abre os tópicos mais movimentados e separa quem pede, quem reclama e quem vende a própria solução.
 4. **Receba o veredito e continue de olho**: O veredito, as principais dores, as funções pedidas, as alternativas e os preços chegam no chat com uma planilha de cada post, e você pode receber novos tópicos toda semana.
 
@@ -229,7 +229,7 @@ Gründer, Indie-Entwickler und Agenturen entscheiden nach Bauchgefühl, ein paar
 ### How it works
 #### Von einem Problem zu einem Nachfrage-Urteil in einer Nachricht
 1. **Problem oder Tool nennen**: Sagen Sie Waka, was Menschen ersetzen wollen oder welches Problem sie haben, nennen Sie mögliche Wettbewerber und wie weit er zurückschauen soll.
-2. **Kosten im Griff behalten**: Waka nennt den Preis der Abfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn eine Abfrage mehr als 0,10 $ kostet oder die Summe des Durchgangs 0,30 $ überschreiten würde.
+2. **Kosten im Griff behalten**: Waka nennt den Preis der Abfragen, bevor er sie ausführt, und bittet im Chat um Ihre Freigabe, wenn die Summe des Durchgangs 0,30 $ überschreiten würde.
 3. **Lesen, was Menschen wirklich sagen**: Waka sucht auf Reddit und X so, wie Käufer fragen, öffnet die aktivsten Threads und trennt Menschen, die fragen, von Menschen, die klagen, und von Menschen, die ihre eigene Lösung verkaufen.
 4. **Urteil erhalten, dann weiter beobachten**: Das Urteil, die wichtigsten Probleme, gewünschte Funktionen, genannte Alternativen und Preise kommen im Chat an, dazu eine Tabelle mit jedem Beitrag. Neue Threads können Sie jede Woche bekommen.
 

@@ -568,7 +568,7 @@
   "remindersContextConversation": "Im Chat",
   "remindersContextTask": "Jedes Mal separat",
   "remindersFieldAisaBudget": "AIsa-Datenbudget pro Lauf (USD, optional)",
-  "remindersFieldAisaBudgetPlaceholder": "Standard (0,10 $/Aufruf, 0,30 $/Lauf)",
+  "remindersFieldAisaBudgetPlaceholder": "Standard ({limit}/Lauf)",
   "remindersFieldAisaBudgetHint": "Kostenpflichtige AIsa-Abfragen innerhalb dieser Obergrenze pro Lauf laufen automatisch. Geben Sie 0 ein, um kostenpflichtige Abfragen zu blockieren, oder lassen Sie das Feld für das Standardlimit leer.",
   "remindersErrorAisaBudgetInvalid": "Geben Sie einen nicht negativen Betrag in USD ein oder lassen Sie das Feld für das Standardlimit leer.",
   "remindersAisaBudgetMeta": "AIsa-Budget: {amount}/Lauf",

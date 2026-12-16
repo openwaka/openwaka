@@ -1168,7 +1168,7 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
     const results = calls.map((call: { call_id: string; arguments: { price: number } }) => ({
       call_id: call.call_id, successful: true,
       data: { currency: "USD", estimated_cost_micros_usd: call.arguments.price, may_exceed_estimate: unknown },
-      customer_cost_micros_usd: call.arguments.price === 260_000 ? 250_000 : call.arguments.price,
+      customer_cost_micros_usd: call.arguments.price === 310_000 ? 250_000 : call.arguments.price,
     }));
     return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
   });
@@ -1192,19 +1192,28 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
   }
 
   for (const [prices, needed] of [[[80_000], false], [[70_000, 70_000, 70_000, 70_000], false],
-    [[100_000, 100_000, 100_000], false], [[110_000], true], [[80_000, 80_000, 80_000, 70_000], true]] as [number[], boolean][]) {
+    [[100_000, 100_000, 100_000], false], [[210_000], false], [[300_000], false], [[310_000], true], [[80_000, 80_000, 80_000, 70_000], true]] as [number[], boolean][]) {
     const result = await step(prices, randomUUID());
     assert.equal(result.quote.needsConfirmation, needed);
     assert.equal(result.request, needed ? "user-approval" : "not-applicable");
   }
-  const first = await step([260_000]);
+  // A deployment can move the limit; a scheduled run without its own budget follows the same one.
+  for (const [limit, price, needed] of [["1", 900_000, false], ["1", 1_010_000, true], ["0", 10_000, true], ["0", 0, false]] as const) {
+    const input = { calls: [{ tool: "lookup", arguments: { price } }] };
+    for (const scheduled of [undefined, { scheduled: true, valid: true, budgetMicros: null }] as const) {
+      const tools = aisaTools({ ...env, WAKA_AISA_TURN_USD_LIMIT: limit }, [], session, undefined, scheduled)!;
+      assert.equal(record(await tools.aisa_quote.execute(input, ctx))?.needsConfirmation, needed, `${limit} ${price} ${!!scheduled}`);
+      assert.ok(tools.aisa_run.description.includes(`over US$${limit}.00 asks for approval`));
+    }
+  }
+  const first = await step([310_000]);
   assert.match(first.prompt(), /Optional conversation budget .*US\$1$/);
   const grant = { budgetInteraction: "card", budgetMicros: "1000000" };
   for (const forged of [{ budgetMicros: "5000000" }, { budgetInteraction: "another" }, { memberId: "other" }, { orgId: "other" }] as Record<string, string>[]) {
     assert.equal((await first.answer({ ...grant, ...forged })).status, "rejected");
   }
   assert.equal((await first.answer(grant, "approve", { ...principal, issuer: "other" })).status, "rejected");
-  const expired = await step([260_000], "expired");
+  const expired = await step([310_000], "expired");
   const pin = createHash("sha256").update(JSON.stringify([conversationKey(session), "expired"])).digest("hex");
   await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() - interval '1 second'
     WHERE key_prefix = 'aisa-tier' AND cache_key = ${pin}`);
@@ -1213,7 +1222,7 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
   assert.equal((await first.answer(grant)).status, "allowed");
   assert.equal((await first.answer(grant)).status, "rejected");
   // Eve re-evaluates the policy after approval and can rebuild the dynamic tool on resume.
-  const resumed = await step([260_000]);
+  const resumed = await step([310_000]);
   await resumed.execute(grant);
   assert.equal(paid, 1);
   const second = await step([600_000], "next");
@@ -1249,7 +1258,7 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
   const other = context(await member(orgId));
   for (const isolated of [{ ...session, id: "thread-two" }, { ...other.session, id: session.id },
     { ...session, auth: { ...session.auth, current: { ...principal, attributes: { ...principal.attributes, orgId: "different" } } } }]) {
-    const result = await step([200_000], "isolated", { ...ctx, session: isolated });
+    const result = await step([310_000], "isolated", { ...ctx, session: isolated });
     assert.equal(result.quote.budget, undefined);
     assert.equal(result.request, "user-approval");
   }

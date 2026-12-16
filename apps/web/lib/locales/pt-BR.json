@@ -568,7 +568,7 @@
   "remindersContextConversation": "Na conversa",
   "remindersContextTask": "Separada a cada vez",
   "remindersFieldAisaBudget": "Orçamento de dados AIsa por execução (USD, opcional)",
-  "remindersFieldAisaBudgetPlaceholder": "Padrão (US$ 0,10/chamada, US$ 0,30/execução)",
+  "remindersFieldAisaBudgetPlaceholder": "Padrão ({limit}/execução)",
   "remindersFieldAisaBudgetHint": "Consultas pagas do AIsa dentro desse limite por execução rodam automaticamente; informe 0 para bloquear chamadas pagas ou deixe em branco para usar o limite padrão.",
   "remindersErrorAisaBudgetInvalid": "Informe um valor maior ou igual a 0 em USD, ou deixe em branco para usar o limite padrão.",
   "remindersAisaBudgetMeta": "Orçamento AIsa: {amount}/execução",

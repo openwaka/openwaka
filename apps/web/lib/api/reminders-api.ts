@@ -25,6 +25,7 @@ import {
   webThreadId,
 } from "@waka/db";
 import { sql } from "drizzle-orm";
+import { aisaTurnLimitMicros } from "../aisa-limit";
 import type { OrgActor } from "./org-context";
 import {
   asScheduleInput, assertLockedReminderUpdateAllowed, asVisibility, canManageReminder, contextModeFor, destinationSelect,
@@ -343,6 +344,7 @@ export async function listRemindersForOrg(actor: OrgActor) {
     hasMore,
     targets,
     aisaEnabled: Boolean(process.env.AISA_API_KEY?.trim()),
+    aisaTurnLimitMicros: aisaTurnLimitMicros(),
     minIntervalMinutes: minIntervalMinutesForEnv(),
   };
 }

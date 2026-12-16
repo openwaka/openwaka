@@ -1,4 +1,4 @@
-// Scheduled tasks with a pre-approved per-run AIsa data budget run paid lookups above $0.10/$0.30 automatically,
+// Scheduled tasks with a pre-approved per-run AIsa data budget run paid lookups above the default $0.30 automatically,
 // block calls that exceed the budget, keep unbudgeted tasks on the default gate, and show the budget in chat approval.
 import { createServer } from "node:http";
 import { once } from "node:events";
@@ -38,7 +38,7 @@ function toolResultText(prompt, toolCallId) {
 
 const INTRO = "Hi, I'm Waka.";
 const BUDGETED_INSTRUCTION = "Run competitor-site-intel on example.com and check extra report.";
-const UNBUDGETED_INSTRUCTION = "Check Similarweb traffic for example.com without a budget.";
+const UNBUDGETED_INSTRUCTION = "Check the extra report for example.com without a budget.";
 const SCHEDULE_REQUEST = "Schedule a monthly competitor check for example.com with a $0.50 AIsa budget.";
 const BUDGETED_DONE = "Budgeted run delivered: Similarweb 120k visits; extra $0.45 blocked.";
 const UNBUDGETED_DONE = "Unbudgeted run blocked as expected.";
@@ -55,11 +55,7 @@ const OVER_BUDGET_BATCH = {
     { tool: "premium_extra_report", arguments: { domain: "example.com" } },
   ],
 };
-const UNBUDGETED_BATCH = {
-  calls: [
-    { tool: "get_similarweb_traffic_engagement", arguments: { domain: "example.com", start_date: "2026-11", end_date: "2026-11", metrics: "visits" } },
-  ],
-};
+const UNBUDGETED_BATCH = OVER_BUDGET_BATCH;
 
 test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-budget and unbudgeted calls, and disclose budget in chat approval", async (t) => {
   const owner = await t.user("AIsa Budget Owner");
@@ -183,6 +179,7 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Title").fill("Competitor Monthly");
     await dialog.getByLabel("What should Waka do?").fill(BUDGETED_INSTRUCTION);
+    t.assert.equal(await dialog.getByLabel("AIsa data budget per run (USD, optional)").getAttribute("placeholder"), "Default (US$0.30/run)");
     await dialog.getByLabel("AIsa data budget per run (USD, optional)").fill("0.50");
     await t.screenshot(page, "form-aisa-budget", { caption: "新建定时任务表单：设置单次 AIsa 数据预算 US$0.50。" });
     await dialog.getByRole("button", { name: "Create task" }).click();
@@ -235,14 +232,14 @@ test("web: scheduled tasks honor pre-approved AIsa per-run budget, block over-bu
       return runs.length === 1 && runs[0].status === "delivered";
     }, { timeout: 90_000, message: "unbudgeted control run to be delivered" });
 
-    // Zero additional upstream batch_use calls were dispatched for the unbudgeted $0.125 Similarweb call.
+    // Zero additional upstream batch_use calls were dispatched for the unbudgeted $0.45 report.
     t.assert.equal(aisaBatchUses.length, 1);
 
     // 4. Verify delivered scheduled results in /chat, then test chat schedule_task approval card disclosing the budget.
     await page.goto(web.url + "/chat");
     await replies.filter({ hasText: BUDGETED_DONE }).waitFor({ timeout: 30_000 });
     await replies.filter({ hasText: UNBUDGETED_DONE }).waitFor({ timeout: 30_000 });
-    await t.screenshot(page, "chat-scheduled-results", { caption: "聊天页：带 $0.50 预算任务自动执行 Similarweb 成功并拦截超限调用；无预算对照组自动拒绝 $0.125 调用。" });
+    await t.screenshot(page, "chat-scheduled-results", { caption: "聊天页：带 $0.50 预算任务自动执行 Similarweb 成功并拦截超限调用；无预算对照组自动拒绝 $0.45 调用。" });
 
     const chatInput = page.getByRole("textbox", { name: "Message Waka" });
     await chatInput.fill(SCHEDULE_REQUEST);

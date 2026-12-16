@@ -9,6 +9,7 @@ import { z } from "zod";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
+import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
 import { memberLocale } from "../lib/connector-sign-in";
@@ -27,8 +28,6 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
-const CALL_CAP = 100_000;
-const TURN_CAP = 300_000;
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 let abortSettleGraceMsForTests: number | null = null;
 
@@ -37,8 +36,6 @@ export function setAisaAbortSettleGraceMsForTests(ms?: number) {
   abortSettleGraceMsForTests = ms ?? null;
 }
 
-/** Default per-run automatic AIsa spend ceiling when a scheduled task has aisaBudgetMicros === null. */
-export const DEFAULT_AISA_TURN_CAP_MICROS = TURN_CAP;
 const PAGING_KEYS = new Set(["limit", "page", "page_size", "per_page", "page_token", "cursor", "next_cursor", "aisa_cursor", "offset"]);
 
 type UnknownCallRef = { tool: string; fingerprint: string; similar: string };
@@ -438,6 +435,7 @@ export function aisaTools(
     });
   }
 
+  const turnCap = aisaTurnLimitMicros(env);
   const saved = turnId ? turnSpend.get() : null;
   const hasSaved = Boolean(saved && saved.turnId === turnId);
   let priorUnknownOutputRef = false;
@@ -446,7 +444,7 @@ export function aisaTools(
     const recorded = micros(record(call.output)?.spentMicros);
     if (recorded === null) {
       priorUnknownOutputRef = true;
-      return total + TURN_CAP;
+      return total + turnCap;
     }
     return total + recorded;
   }, 0);
@@ -507,7 +505,7 @@ export function aisaTools(
   }
 
   const exceedsDefault = (entries: QuotedCall[]) =>
-    entries.some((item) => item.micros > CALL_CAP) || currentSpent(TURN_CAP) + inFlight + entries.reduce((a, b) => a + b.micros, 0) > TURN_CAP;
+    currentSpent(turnCap) + inFlight + entries.reduce((a, b) => a + b.micros, 0) > turnCap;
 
   const prompts = new Map<string, { locale: Locale; tier: number; state: ConversationSpend }>();
   const languages = new Map<string, Locale>();
@@ -559,7 +557,7 @@ export function aisaTools(
       if (!exceedsDefault(entries)) return { allowed: true };
       return {
         allowed: false,
-        reason: `This batch (${formatAisaUsd(total)}) exceeds the default automatic spending limit (US$0.10/call, US$0.30/run), and this scheduled task has no pre-approved AIsa budget. Ask the owner to set a per-run AIsa data budget on the scheduled task or run it in chat.`,
+        reason: `This batch (${formatAisaUsd(total)}) exceeds the default automatic spending limit (${formatAisaUsd(turnCap)}/run), and this scheduled task has no pre-approved AIsa budget. Ask the owner to set a per-run AIsa data budget on the scheduled task or run it in chat.`,
       };
     }
 
@@ -689,7 +687,7 @@ export function aisaTools(
       },
     }),
     aisa_run: defineTool({
-      description: "Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. In chat, over $0.10 per call or $0.30 per turn, ask for approval unless the remaining conversation budget covers the batch. Tell the user the quote first. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.",
+      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. Tell the user the quote first. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
       inputSchema: batch,
       toModelOutput: externalOutput<RunResult>({
         session, folder: "aisa",

@@ -142,7 +142,7 @@ function mockAisaFetch(
   });
 }
 
-test("unset budget on a scheduled run keeps the default $0.10/$0.30 limit and blocks a $0.11 call", async (t) => {
+test("unset budget on a scheduled run keeps the default $0.30 limit and blocks a $0.31 call", async (t) => {
   t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "" });
   const who = await createMember();
   const run = await startScheduledRun(who, { aisaBudgetMicros: null });
@@ -152,7 +152,7 @@ test("unset budget on a scheduled run keeps the default $0.10/$0.30 limit and bl
     const results = calls.map((c) => ({
       call_id: c.call_id,
       successful: true,
-      data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 110_000, max_cost_micros_usd: 110_000, may_exceed_estimate: false },
+      data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 310_000, max_cost_micros_usd: 310_000, may_exceed_estimate: false },
     }));
     return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
   });
@@ -634,7 +634,7 @@ test("schedule_task and update_scheduled_task enforce approval on budgets and es
   assert.equal(await updateApproval.request({ toolInput: { id: saved.task.id, aisaBudgetUsd: 0 }, session: who.session } as never), "not-applicable");
   await exec(tools.update_scheduled_task, { id: saved.task.id, aisaBudgetUsd: 0 }, who.toolCtx);
   assert.equal(await updateApproval.request({ toolInput: { id: saved.task.id, aisaBudgetUsd: null }, session: who.session } as never), "user-approval");
-  assert.match(String(await updateApproval.prompt!({ input: { id: saved.task.id, aisaBudgetUsd: null } } as never)), /默认自动上限/);
+  assert.match(String(await updateApproval.prompt!({ input: { id: saved.task.id, aisaBudgetUsd: null } } as never)), /默认自动上限（每次运行最多 US\$0\.30）/);
   await assert.rejects(() => exec(tools.update_scheduled_task, { id: saved.task.id, aisaBudgetUsd: null }, who.toolCtx), /requires the user's approval/);
   await exec(tools.update_scheduled_task, { id: saved.task.id, aisaBudgetUsd: null }, approved(who));
 

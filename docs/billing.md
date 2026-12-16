@@ -45,7 +45,7 @@ At the start of every member turn the agent reads the balance and cancels the tu
 
 When a team's balance is positive but at or below US$0.50 and card automatic top-up is not enabled, paid turns serialize on a single organization-scoped lease (`chat_state_locks`, prefix `credit-turn-hold`, 10-minute TTL, renewed before paid steps and released on pause or settlement). A concurrent turn is cancelled with a low-balance busy notice (`low_balance_busy`) rather than an out-of-credits error. Above US$0.50 or with card automatic top-up enabled, turns run concurrently without acquiring this lease.
 
-Each running turn can overshoot by at most one model step: one model call plus the `aisa_run` batches that response started (each batch checks its quote against the balance, and the default automatic AIsa limit is $0.30 per turn unless a [separate data budget](agent.md#tools) applies). Deductions stop at zero and excess spend creates no debt.
+Each running turn can overshoot by at most one model step: one model call plus the `aisa_run` batches that response started (each batch checks its quote against the balance, and the automatic AIsa limit is `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30) unless a [separate data budget](agent.md#tools) applies). Deductions stop at zero and excess spend creates no debt.
 
 New turns can run as soon as a grant raises the balance above zero.
 

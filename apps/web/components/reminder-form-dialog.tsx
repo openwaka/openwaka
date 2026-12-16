@@ -499,7 +499,7 @@ function ReminderFormBody({
                 inputMode="decimal"
                 min={0}
                 step="any"
-                placeholder={t("remindersFieldAisaBudgetPlaceholder")}
+                placeholder={state.aisaTurnLimitMicros === null ? undefined : t("remindersFieldAisaBudgetPlaceholder", { limit: `US$${formatBudgetInput(state.aisaTurnLimitMicros)}` })}
                 value={aisaBudget}
                 aria-invalid={errors.aisaBudget ? true : undefined}
                 onChange={(event) => {

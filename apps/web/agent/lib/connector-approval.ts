@@ -1,8 +1,20 @@
 function words(value: unknown) {
   return typeof value === "string"
-    ? value.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+    ? value.normalize("NFD").replace(/\p{M}/gu, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
     : "";
 }
+
+// An issued fiscal document, such as a Brazilian NF-e, NFS-e, NFC-e or CT-e, is legally binding and reaches the tax authority.
+const fiscalDocument = String.raw`(?:(?:nf[cs]?|ct|mdf) ?es?|notas?(?: fisca(?:l|is))?|(?:documentos?|cupo(?:m|ns)) fisca(?:l|is)|conhecimentos? de transporte|(?:fiscal|tax|electronic|e|service) (?:documents?|invoices?|receipts?))`;
+const issueVerb = String.raw`(?:issues?|emit(?:s|ir|e|a|em)?|emissao)`;
+const transmitVerb = String.raw`(?:transmit(?:s|ir|e|a|em)?|transmissao|submits?|sends?|envi(?:ar|a|e|o)|authori[sz]es?|autoriz(?:ar|a|e|acao))`;
+const fiscalIssuance = [
+  new RegExp(String.raw`^(?:\w+ (?:and|e) )?(?:${issueVerb}|${transmitVerb}) (?:(?:an?|the|um|uma|o|os|as|de|da|do|das|dos|new|nova|novo) ){0,2}${fiscalDocument}\b`),
+  new RegExp(String.raw`^${issueVerb} (?:an? |the |uma? |o |os |as |de |da )?(?:\w+ )?(?:invoices?|faturas?)\b`),
+  new RegExp(String.raw`^${fiscalDocument} (?:${issueVerb}|${transmitVerb})$`),
+  new RegExp(String.raw`^${transmitVerb} (?:\w+ ){0,6}sefaz\b`),
+  /^fatur(?:ar|a|e) (?:(?:o|os|um) )?pedidos?\b/,
+];
 
 // Match the operation, never a mention of a possible future send in a draft's description.
 const outgoing = [
@@ -15,6 +27,7 @@ const outgoing = [
   /^(?:posts? ephemeral|requests? (?:a )?payment|(?:creates?|sends?) (?:a )?payment request|(?:grants?|gives?) (?:\w+ )?access)\b/,
   /^(?:emails?|messages?|mail|drafts?|posts?|comments?|tweets?|permissions?|invitations?) (?:send|reply|forward|post|publish|share|invite)$/,
   /^(?:posts?|comments?|tweets?|invitations?|permissions?) (?:create|insert)$/,
+  ...fiscalIssuance,
 ];
 
 // Broad verb matching applies to writes. A destructive resource operation such as posts.delete is not a send.
@@ -48,9 +61,10 @@ function eventHasInvitees(input: Record<string, unknown>) {
   return false;
 }
 
-/** Destructive catalog entries always need approval. For writes, match outgoing operations in catalog
- * IDs, titles or the leading description. A calendar write only becomes an invitation when it has recipients
- * or requests notifications. Reads and ordinary internal writes (including drafts) use the normal path. */
+/** Destructive catalog entries always need approval. For writes, match outgoing operations, including issuing a
+ * fiscal document, in catalog IDs, titles or the leading description. A calendar write only becomes an invitation
+ * when it has recipients or requests notifications. Reads and ordinary internal writes (including drafts) use the
+ * normal path. */
 export function connectorNeedsApproval(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
   return action.operationType === "destructive" || outgoingConnectorAction(action, actionId, input);
 }

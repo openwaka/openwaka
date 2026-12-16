@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: b8c6d5214093
+source: 0c461ee5f64d
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Vor bestimmten Aktionen hält Waka an und bittet Sie um Freigabe. Die Aktion beg
 
 Diese Aktionen warten auf Freigabe:
 
-- Verbundene Apps fragen vor dem Senden, Weiterleiten, Posten, Rundsenden, Einladen von Personen, Teilen von Zugriff, Anfordern von Zahlungen oder vor zerstörerischen Aktionen. Auch Kalenderänderungen mit Teilnehmenden oder aktivierten Benachrichtigungen fragen nach.
+- Verbundene Apps fragen vor dem Senden, Weiterleiten, Posten, Rundsenden, Einladen von Personen, Teilen von Zugriff, Anfordern von Zahlungen, Ausstellen von Steuerbelegen wie brasilianischen NF-e- oder NFS-e-Rechnungen oder vor zerstörerischen Aktionen. Auch Kalenderänderungen mit Teilnehmenden oder aktivierten Benachrichtigungen fragen nach.
 - Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
 - Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
 - Das Erstellen einer geplanten Aufgabe. Die Ausnahme ist ein kurzes Nachfassen für diesen Chat: eine persönliche einmalige Aufgabe, die innerhalb von 7 Tagen fällig ist und kein eigenes AIsa-Datenbudget hat, solange Sie weniger als 5 aktive einmalige Aufgaben haben.

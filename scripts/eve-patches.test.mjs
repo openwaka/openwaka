@@ -135,3 +135,60 @@ test("Patch 3 (compaction): skips prompt measurement on provider-executed web_se
   assert.equal(regularToolRun.compactionWrites.length, 1);
   assert.notEqual(regularToolRun.finalCompaction, regularToolRun.initialCompaction);
 });
+
+test("Eve 1.16.0 checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
+  const { migrateSessionCheckpoint } = await import(eveModule("dist/src/backcompat/checkpoints/checkpoint-migrations.js"));
+  const { SESSION_CHECKPOINT_VERSION } = await import(eveModule("dist/src/execution/session/checkpoint.js"));
+  const { SESSION_STATE_KEYS } = await import(eveModule("dist/src/kernel/session-state.js"));
+
+  assert.equal(SESSION_CHECKPOINT_VERSION, 20);
+
+  const v19 = {
+    version: 19,
+    admittedDeliveryKeys: ["del-1"],
+    history: [
+      { role: "user", content: "Remember marker ALPHA-19" },
+      { role: "assistant", content: "Noted ALPHA-19." },
+    ],
+    serializedContext: {},
+    sessionState: {
+      snapshot: {
+        session: {
+          state: {
+            [SESSION_STATE_KEYS.turnState]: {
+              suspended: [
+                {
+                  event: "evt-1",
+                  messages: [
+                    {
+                      role: "assistant",
+                      content: [{ type: "tool-call", toolCallId: "call-1", toolName: "schedule_task", input: { title: "Check" } }],
+                    },
+                  ],
+                  requests: [
+                    {
+                      interactionId: "int-1",
+                      call: { callId: "call-1", toolName: "schedule_task", input: { title: "Check" } },
+                      request: { prompt: "Approve schedule?" },
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+
+  const migrated = migrateSessionCheckpoint(v19);
+  assert.equal(migrated.kind, "current");
+  assert.equal(migrated.checkpoint.version, 20);
+  assert.deepEqual(migrated.checkpoint.history, v19.history);
+  const migratedTurn = migrated.checkpoint.sessionState.snapshot.session.state[SESSION_STATE_KEYS.turnState];
+  assert.equal(migratedTurn.suspended, undefined);
+  assert.equal(Array.isArray(migratedTurn.batches), true);
+  assert.equal(migratedTurn.batches.length, 1);
+  assert.equal(migratedTurn.batches[0].work["call-1"].phase.kind, "awaiting_approval");
+  assert.equal(migratedTurn.batches[0].work["call-1"].phase.approval.interactionId, "int-1");
+});

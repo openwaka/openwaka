@@ -126,6 +126,8 @@ The page's data hooks are [use-skills.ts](../apps/web/lib/use-skills.ts) and [sk
 
 Repository packages under `skills/<name>/` are bundled into the Web and agent deployments. Members can browse and export the original package. Admins can copy it to a new team skill or toggle it for their organization. A valid, enabled team package with the same name takes precedence. Disabling or deleting it reveals the enabled managed version. The original remains available to browse and export.
 
+Add a package with `pnpm new:skill <slug>` ([`scripts/new-skill.mjs`](../scripts/new-skill.mjs)). The slug uses the same rule as [`name`](#format): 1 to 64 lowercase letters, digits and single hyphens, not starting or ending with a hyphen. The command writes `skills/<slug>/SKILL.md` with that name and a description. An existing `skills/<slug>/` directory is left unchanged and the command exits with an error. `--scripts` also creates an empty `skills/<slug>/scripts/` directory. Replace the generated description and steps with the real procedure.
+
 In repository packages, write tool calls in inline code with parentheses, such as `aisa_search()`. The managed-skill test checks these references throughout the Markdown files and validates the tools declared in each manifest.
 
 Waka-provided packages include `influencer-outreach`, `ad-library-spy`, `b2b-lead-finder`, `amazon-category-report`, `keyword-niche-research`, `competitor-site-intel`, `ai-visibility-check`, `social-trend-radar`, `demand-signal-finder`, `voice-of-customer-miner`, `account-tracker`, `cn-content-research`, `xlsx`, `docx`, `pptx`, and `pdf`, and start enabled for every organization. Organization-specific opt-outs are stored in `{orgId}/meta/managed-skills.json`.

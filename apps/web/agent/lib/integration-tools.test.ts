@@ -1165,9 +1165,9 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
         await release.promise;
       }
     }
-    const results = calls.map((call: { call_id: string; arguments: { price: number } }) => ({
+    const results = calls.map((call: { call_id: string; arguments: { price: number; uncapped?: boolean } }) => ({
       call_id: call.call_id, successful: true,
-      data: { currency: "USD", estimated_cost_micros_usd: call.arguments.price, may_exceed_estimate: unknown },
+      data: { currency: "USD", estimated_cost_micros_usd: call.arguments.price, may_exceed_estimate: unknown || call.arguments.uncapped === true },
       customer_cost_micros_usd: call.arguments.price === 310_000 ? 250_000 : call.arguments.price,
     }));
     return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
@@ -1198,8 +1198,10 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
     assert.equal(result.request, needed ? "user-approval" : "not-applicable");
   }
   // A deployment can move the limit; a scheduled run without its own budget follows the same one.
-  for (const [limit, price, needed] of [["1", 900_000, false], ["1", 1_010_000, true], ["0", 10_000, true], ["0", 0, false]] as const) {
-    const input = { calls: [{ tool: "lookup", arguments: { price } }] };
+  for (const [limit, price, needed, uncapped] of [["1", 900_000, false], ["1", 1_010_000, true], ["0", 10_000, true], ["0", 0, false],
+    // An uncapped US$0 estimate can still bill.
+    ["0", 0, true, true], ["1", 0, false, true]] as [string, number, boolean, boolean?][]) {
+    const input = { calls: [{ tool: "lookup", arguments: { price, ...(uncapped && { uncapped }) } }] };
     for (const scheduled of [undefined, { scheduled: true, valid: true, budgetMicros: null }] as const) {
       const tools = aisaTools({ ...env, WAKA_AISA_TURN_USD_LIMIT: limit }, [], session, undefined, scheduled)!;
       assert.equal(record(await tools.aisa_quote.execute(input, ctx))?.needsConfirmation, needed, `${limit} ${price} ${!!scheduled}`);

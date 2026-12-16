@@ -504,8 +504,13 @@ export function aisaTools(
     };
   }
 
-  const exceedsDefault = (entries: QuotedCall[]) =>
-    currentSpent(turnCap) + inFlight + entries.reduce((a, b) => a + b.micros, 0) > turnCap;
+  /** An uncapped $0 quote can still bill, so it needs room left in the turn; confirmed-free calls never do. */
+  function exceedsDefault(entries: QuotedCall[]): boolean {
+    const total = entries.reduce((a, b) => a + b.micros, 0);
+    const mayCharge = total > 0 || entries.some((item) => !item.priceIsCeiling);
+    const committed = currentSpent(turnCap) + inFlight;
+    return mayCharge && (priorUnknownOutputRef || committed >= turnCap || committed + total > turnCap);
+  }
 
   const prompts = new Map<string, { locale: Locale; tier: number; state: ConversationSpend }>();
   const languages = new Map<string, Locale>();
@@ -553,19 +558,6 @@ export function aisaTools(
       };
     }
 
-    if (scheduled.budgetMicros === null) {
-      if (!exceedsDefault(entries)) return { allowed: true };
-      return {
-        allowed: false,
-        reason: `This batch (${formatAisaUsd(total)}) exceeds the default automatic spending limit (${formatAisaUsd(turnCap)}/run), and this scheduled task has no pre-approved AIsa budget. Ask the owner to set a per-run AIsa data budget on the scheduled task or run it in chat.`,
-      };
-    }
-
-    const cap = scheduled.budgetMicros;
-    const spent = currentSpent(cap);
-    const committed = spent + inFlight;
-    const remaining = Math.max(0, cap - committed);
-
     if (mayCharge && currentUnboundedUnknown() >= 2) {
       return {
         allowed: false,
@@ -583,6 +575,19 @@ export function aisaTools(
         };
       }
     }
+
+    if (scheduled.budgetMicros === null) {
+      if (!exceedsDefault(entries)) return { allowed: true };
+      return {
+        allowed: false,
+        reason: `This batch (${formatAisaUsd(total)}) exceeds the default automatic spending limit (${formatAisaUsd(turnCap)}/run), and this scheduled task has no pre-approved AIsa budget. Ask the owner to set a per-run AIsa data budget on the scheduled task or run it in chat.`,
+      };
+    }
+
+    const cap = scheduled.budgetMicros;
+    const spent = currentSpent(cap);
+    const committed = spent + inFlight;
+    const remaining = Math.max(0, cap - committed);
 
     if (mayCharge && (remaining === 0 || total > remaining)) {
       if (cap === 0) {

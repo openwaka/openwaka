@@ -294,137 +294,141 @@ test("same-step concurrent Promise.all aisa_run calls cannot overspend the pre-a
   });
 });
 
-test("budget = $0 allows confirmed-free calls and blocks uncapped $0 estimates and paid calls", async (t) => {
-  t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "" });
-  const who = await createMember();
-  const run = await startScheduledRun(who, { aisaBudgetMicros: 0, kind: "weekly" });
+for (const [aisaBudgetMicros, limit] of [[0, ""], [null, "0"]] as const) {
+  test(`${aisaBudgetMicros === null ? "no budget with a $0 turn limit" : "budget = $0"} allows confirmed-free calls and blocks uncapped $0 estimates and paid calls`, async (t) => {
+    t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "", WAKA_AISA_TURN_USD_LIMIT: limit });
+    const who = await createMember();
+    const run = await startScheduledRun(who, { aisaBudgetMicros, kind: "weekly" });
 
-  let batchUses = 0;
-  mockAisaFetch(t, (name, calls) => {
-    if (name === "batch_use") batchUses += 1;
-    const results = calls.map((c) => {
-      if (name === "batch_use") return { call_id: c.call_id, successful: true, customer_cost_micros_usd: 0, data: { free: true } };
-      if (c.tool === "free_exact") {
-        return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 0, max_cost_micros_usd: 0, may_exceed_estimate: false } };
-      }
-      if (c.tool === "free_uncapped") {
-        return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "estimate", estimated_cost_micros_usd: 0, may_exceed_estimate: true } };
-      }
-      return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 1_000, max_cost_micros_usd: 1_000, may_exceed_estimate: false } };
-    });
-    return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
-  });
-
-  const h = makeHarness(run.session);
-  await contextStorage.run(new ContextContainer(), async () => {
-    h.startTurn();
-    const freeExact = { calls: [{ tool: "free_exact", arguments: {} }] };
-    const freeUncapped = { calls: [{ tool: "free_uncapped", arguments: {} }] };
-    const tinyPaid = { calls: [{ tool: "tiny_paid", arguments: {} }] };
-
-    for (const [id, inp] of [["q1", freeExact], ["q2", freeUncapped], ["q3", tinyPaid]] as const) {
-      const q = await (await h.step(id)).aisa_quote.execute(inp, run.toolCtx);
-      h.settle(id, "aisa_quote", inp, q);
-    }
-
-    const r = (await h.step("r")).aisa_run;
-    assert.equal(await h.approvalRequest(r, freeExact), "not-applicable");
-    assert.equal((await exec<{ ok: boolean }>(r, freeExact, run.toolCtx)).ok, true);
-
-    assert.equal((await h.approvalRequest(r, freeUncapped) as { type?: string }).type, "denied");
-    await assert.rejects(() => exec(r, freeUncapped, run.toolCtx), /US\$0\.00/);
-
-    assert.equal((await h.approvalRequest(r, tinyPaid) as { type?: string }).type, "denied");
-    await assert.rejects(() => exec(r, tinyPaid, run.toolCtx), /US\$0\.00/);
-    assert.equal(batchUses, 1);
-  });
-});
-
-test("unknown outcomes block duplicate/paging retries, handle partial missing calls, exempt capped unknowns from circuit-break, and halt after two uncapped unknown batches", async (t) => {
-  t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "" });
-  const who = await createMember();
-  const run = await startScheduledRun(who, { aisaBudgetMicros: 2_000_000, kind: "weekly" });
-
-  let mode: "timeout" | "partial_capped_missing" | "partial_uncapped_missing" | "ok" = "timeout";
-  mockAisaFetch(t, (name, calls) => {
-    if (name === "batch_quote") {
+    let batchUses = 0;
+    mockAisaFetch(t, (name, calls) => {
+      if (name === "batch_use") batchUses += 1;
       const results = calls.map((c) => {
-        const capped = c.tool === "capped_tool";
-        return {
-          call_id: c.call_id,
-          successful: true,
-          data: capped
-            ? { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 100_000, max_cost_micros_usd: 100_000, may_exceed_estimate: false }
-            : { currency: "USD", estimate_kind: "estimate", estimated_cost_micros_usd: 100_000, may_exceed_estimate: true },
-        };
+        if (name === "batch_use") return { call_id: c.call_id, successful: true, customer_cost_micros_usd: 0, data: { free: true } };
+        if (c.tool === "free_exact") {
+          return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 0, max_cost_micros_usd: 0, may_exceed_estimate: false } };
+        }
+        if (c.tool === "free_uncapped") {
+          return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "estimate", estimated_cost_micros_usd: 0, may_exceed_estimate: true } };
+        }
+        return { call_id: c.call_id, successful: true, data: { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 1_000, max_cost_micros_usd: 1_000, may_exceed_estimate: false } };
       });
       return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
-    }
-    if (mode === "timeout") throw new Error("network timeout");
-    if (mode === "partial_capped_missing" || mode === "partial_uncapped_missing") {
-      // Return only c1, omit c2 so c2 becomes partial unknown.
-      return Response.json({
-        jsonrpc: "2.0", id: 1,
-        result: { structuredContent: { results: [{ call_id: "c1", successful: true, customer_cost_micros_usd: 100_000, data: { ok: true } }] } },
-      });
-    }
-    return Response.json({
-      jsonrpc: "2.0", id: 1,
-      result: { structuredContent: { results: calls.map((c) => ({ call_id: c.call_id, successful: true, customer_cost_micros_usd: 100_000, data: { ok: true } })) } },
+    });
+
+    const h = makeHarness(run.session);
+    await contextStorage.run(new ContextContainer(), async () => {
+      h.startTurn();
+      const freeExact = { calls: [{ tool: "free_exact", arguments: {} }] };
+      const freeUncapped = { calls: [{ tool: "free_uncapped", arguments: {} }] };
+      const tinyPaid = { calls: [{ tool: "tiny_paid", arguments: {} }] };
+
+      for (const [id, inp] of [["q1", freeExact], ["q2", freeUncapped], ["q3", tinyPaid]] as const) {
+        const q = await (await h.step(id)).aisa_quote.execute(inp, run.toolCtx);
+        h.settle(id, "aisa_quote", inp, q);
+      }
+
+      const r = (await h.step("r")).aisa_run;
+      assert.equal(await h.approvalRequest(r, freeExact), "not-applicable");
+      assert.equal((await exec<{ ok: boolean }>(r, freeExact, run.toolCtx)).ok, true);
+
+      assert.equal((await h.approvalRequest(r, freeUncapped) as { type?: string }).type, "denied");
+      await assert.rejects(() => exec(r, freeUncapped, run.toolCtx), /US\$0\.00/);
+
+      assert.equal((await h.approvalRequest(r, tinyPaid) as { type?: string }).type, "denied");
+      await assert.rejects(() => exec(r, tinyPaid, run.toolCtx), /US\$0\.00/);
+      assert.equal(batchUses, 1);
     });
   });
+}
 
-  const h = makeHarness(run.session);
-  await contextStorage.run(new ContextContainer(), async () => {
-    h.startTurn();
-    // 1. Whole-batch timeout on uncapped tool_a (unbounded unknown count = 1).
-    const a1 = { calls: [{ tool: "tool_a", arguments: { query: "Alpha", page: 1 } }] };
-    const qa1 = await (await h.step("qa1")).aisa_quote.execute(a1, run.toolCtx);
-    h.settle("qa1", "aisa_quote", a1, qa1);
-    const r1 = await exec<{ error?: string }>((await h.step("r1")).aisa_run, a1, run.toolCtx);
-    assert.equal(r1.error, "unknown");
-    h.settle("r1", "aisa_run", a1, r1);
+for (const [aisaBudgetMicros, limit] of [[2_000_000, ""], [null, "2"]] as const) {
+  test(`unknown outcomes block duplicate/paging retries, handle partial missing calls, exempt capped unknowns from circuit-break, and halt after two uncapped unknown batches (${aisaBudgetMicros === null ? "no budget" : "budget"})`, async (t) => {
+    t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "", WAKA_AISA_TURN_USD_LIMIT: limit });
+    const who = await createMember();
+    const run = await startScheduledRun(who, { aisaBudgetMicros, kind: "weekly" });
 
-    // Retrying tool_a with different paging/casing is blocked.
-    const aRetry = { calls: [{ tool: "tool_a", arguments: { query: "  alpha  ", page: 2, limit: 50 } }] };
-    const qaRetry = await (await h.step("qaRetry")).aisa_quote.execute(aRetry, run.toolCtx);
-    assert.equal(record(qaRetry)?.needsConfirmation, true);
-    assert.match(String(record(qaRetry)?.blockedReason), /repeat/);
-    h.settle("qaRetry", "aisa_quote", aRetry, qaRetry);
-    await assert.rejects(() => h.step("rRetry").then((t) => exec(t.aisa_run, aRetry, run.toolCtx)), /repeat/);
+    let mode: "timeout" | "partial_capped_missing" | "partial_uncapped_missing" | "ok" = "timeout";
+    mockAisaFetch(t, (name, calls) => {
+      if (name === "batch_quote") {
+        const results = calls.map((c) => {
+          const capped = c.tool === "capped_tool";
+          return {
+            call_id: c.call_id,
+            successful: true,
+            data: capped
+              ? { currency: "USD", estimate_kind: "exact", estimated_cost_micros_usd: 100_000, max_cost_micros_usd: 100_000, may_exceed_estimate: false }
+              : { currency: "USD", estimate_kind: "estimate", estimated_cost_micros_usd: 100_000, may_exceed_estimate: true },
+          };
+        });
+        return Response.json({ jsonrpc: "2.0", id: 1, result: { structuredContent: { results } } });
+      }
+      if (mode === "timeout") throw new Error("network timeout");
+      if (mode === "partial_capped_missing" || mode === "partial_uncapped_missing") {
+        // Return only c1, omit c2 so c2 becomes partial unknown.
+        return Response.json({
+          jsonrpc: "2.0", id: 1,
+          result: { structuredContent: { results: [{ call_id: "c1", successful: true, customer_cost_micros_usd: 100_000, data: { ok: true } }] } },
+        });
+      }
+      return Response.json({
+        jsonrpc: "2.0", id: 1,
+        result: { structuredContent: { results: calls.map((c) => ({ call_id: c.call_id, successful: true, customer_cost_micros_usd: 100_000, data: { ok: true } })) } },
+      });
+    });
 
-    // 2. Unrelated call + partial missing response on a CAPPED tool does NOT trip the 2-unbounded circuit breaker.
-    mode = "partial_capped_missing";
-    const mixedCapped = { calls: [{ tool: "tool_b", arguments: { q: "b" } }, { tool: "capped_tool", arguments: { q: "c" } }] };
-    const qMixed = await (await h.step("qMixed")).aisa_quote.execute(mixedCapped, run.toolCtx);
-    assert.equal(record(qMixed)?.needsConfirmation, false);
-    h.settle("qMixed", "aisa_quote", mixedCapped, qMixed);
-    const rMixed = await exec<{ calls?: Array<{ ok: boolean }> }>((await h.step("rMixed")).aisa_run, mixedCapped, run.toolCtx);
-    assert.equal(rMixed.calls?.[1]?.ok, false);
-    h.settle("rMixed", "aisa_run", mixedCapped, rMixed);
+    const h = makeHarness(run.session);
+    await contextStorage.run(new ContextContainer(), async () => {
+      h.startTurn();
+      // 1. Whole-batch timeout on uncapped tool_a (unbounded unknown count = 1).
+      const a1 = { calls: [{ tool: "tool_a", arguments: { query: "Alpha", page: 1 } }] };
+      const qa1 = await (await h.step("qa1")).aisa_quote.execute(a1, run.toolCtx);
+      h.settle("qa1", "aisa_quote", a1, qa1);
+      const r1 = await exec<{ error?: string }>((await h.step("r1")).aisa_run, a1, run.toolCtx);
+      assert.equal(r1.error, "unknown");
+      h.settle("r1", "aisa_run", a1, r1);
 
-    // Retrying the missing capped_tool is blocked, while another unrelated tool still runs (unbounded count is still 1).
-    const retryCapped = { calls: [{ tool: "capped_tool", arguments: { q: "c" } }] };
-    h.settle("qRetryCapped", "aisa_quote", retryCapped, await (await h.step("qRetryCapped")).aisa_quote.execute(retryCapped, run.toolCtx));
-    await assert.rejects(() => h.step("rRetryCapped").then((t) => exec(t.aisa_run, retryCapped, run.toolCtx)), /repeat/);
+      // Retrying tool_a with different paging/casing is blocked.
+      const aRetry = { calls: [{ tool: "tool_a", arguments: { query: "  alpha  ", page: 2, limit: 50 } }] };
+      const qaRetry = await (await h.step("qaRetry")).aisa_quote.execute(aRetry, run.toolCtx);
+      assert.equal(record(qaRetry)?.needsConfirmation, true);
+      assert.match(String(record(qaRetry)?.blockedReason), /repeat/);
+      h.settle("qaRetry", "aisa_quote", aRetry, qaRetry);
+      await assert.rejects(() => h.step("rRetry").then((t) => exec(t.aisa_run, aRetry, run.toolCtx)), /repeat/);
 
-    // 3. Second uncapped unknown (via partial missing call on uncapped tool_d) trips the >= 2 circuit breaker.
-    mode = "partial_uncapped_missing";
-    const mixedUncapped = { calls: [{ tool: "tool_c", arguments: { q: "x" } }, { tool: "tool_d", arguments: { q: "d" } }] };
-    h.settle("qMixed2", "aisa_quote", mixedUncapped, await (await h.step("qMixed2")).aisa_quote.execute(mixedUncapped, run.toolCtx));
-    const rMixed2 = await exec((await h.step("rMixed2")).aisa_run, mixedUncapped, run.toolCtx);
-    h.settle("rMixed2", "aisa_run", mixedUncapped, rMixed2);
+      // 2. Unrelated call + partial missing response on a CAPPED tool does NOT trip the 2-unbounded circuit breaker.
+      mode = "partial_capped_missing";
+      const mixedCapped = { calls: [{ tool: "tool_b", arguments: { q: "b" } }, { tool: "capped_tool", arguments: { q: "c" } }] };
+      const qMixed = await (await h.step("qMixed")).aisa_quote.execute(mixedCapped, run.toolCtx);
+      assert.equal(record(qMixed)?.needsConfirmation, false);
+      h.settle("qMixed", "aisa_quote", mixedCapped, qMixed);
+      const rMixed = await exec<{ calls?: Array<{ ok: boolean }> }>((await h.step("rMixed")).aisa_run, mixedCapped, run.toolCtx);
+      assert.equal(rMixed.calls?.[1]?.ok, false);
+      h.settle("rMixed", "aisa_run", mixedCapped, rMixed);
 
-    // Now even a completely fresh unrelated paid tool is halted.
-    mode = "ok";
-    const fresh = { calls: [{ tool: "tool_e", arguments: { q: "fresh" } }] };
-    const qFresh = await (await h.step("qFresh")).aisa_quote.execute(fresh, run.toolCtx);
-    assert.equal(record(qFresh)?.needsConfirmation, true);
-    assert.match(String(record(qFresh)?.blockedReason), /Paused for safety/);
-    h.settle("qFresh", "aisa_quote", fresh, qFresh);
-    await assert.rejects(() => h.step("rFresh").then((t) => exec(t.aisa_run, fresh, run.toolCtx)), /Paused for safety/);
+      // Retrying the missing capped_tool is blocked, while another unrelated tool still runs (unbounded count is still 1).
+      const retryCapped = { calls: [{ tool: "capped_tool", arguments: { q: "c" } }] };
+      h.settle("qRetryCapped", "aisa_quote", retryCapped, await (await h.step("qRetryCapped")).aisa_quote.execute(retryCapped, run.toolCtx));
+      await assert.rejects(() => h.step("rRetryCapped").then((t) => exec(t.aisa_run, retryCapped, run.toolCtx)), /repeat/);
+
+      // 3. Second uncapped unknown (via partial missing call on uncapped tool_d) trips the >= 2 circuit breaker.
+      mode = "partial_uncapped_missing";
+      const mixedUncapped = { calls: [{ tool: "tool_c", arguments: { q: "x" } }, { tool: "tool_d", arguments: { q: "d" } }] };
+      h.settle("qMixed2", "aisa_quote", mixedUncapped, await (await h.step("qMixed2")).aisa_quote.execute(mixedUncapped, run.toolCtx));
+      const rMixed2 = await exec((await h.step("rMixed2")).aisa_run, mixedUncapped, run.toolCtx);
+      h.settle("rMixed2", "aisa_run", mixedUncapped, rMixed2);
+
+      // Now even a completely fresh unrelated paid tool is halted.
+      mode = "ok";
+      const fresh = { calls: [{ tool: "tool_e", arguments: { q: "fresh" } }] };
+      const qFresh = await (await h.step("qFresh")).aisa_quote.execute(fresh, run.toolCtx);
+      assert.equal(record(qFresh)?.needsConfirmation, true);
+      assert.match(String(record(qFresh)?.blockedReason), /Paused for safety/);
+      h.settle("qFresh", "aisa_quote", fresh, qFresh);
+      await assert.rejects(() => h.step("rFresh").then((t) => exec(t.aisa_run, fresh, run.toolCtx)), /Paused for safety/);
+    });
   });
-});
+}
 
 test("live DB revocation, org task support, conversation-mode isolation, billing balance check, and outputRef fail-closed", async (t) => {
   t.mock.property(process, "env", { ...process.env, AISA_API_KEY: "test-key", WAKA_BILLING: "", VERCEL: "" });

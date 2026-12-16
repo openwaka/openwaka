@@ -365,7 +365,7 @@ function CatalogFilters({
   const { t } = useLocale();
   const Chevron = open ? ChevronUp : ChevronDown;
   return (
-    <aside aria-label={t("connectorFilters")} className="flex max-w-[280px] min-w-0 flex-[1_1_240px] flex-col gap-4 max-md:max-w-none">
+    <aside aria-label={t("connectorFilters")} className="flex max-w-[280px] min-w-0 flex-[1_1_240px] flex-col gap-4 max-md:max-w-none md:sticky md:top-6">
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <button
           type="button"
@@ -419,6 +419,34 @@ function CategoryList({
   onChange: (next: string | null) => void;
 }) {
   const { t } = useLocale();
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const [hasMoreBelow, setHasMoreBelow] = React.useState(false);
+
+  const syncScrollHint = React.useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    setHasMoreBelow(el.scrollHeight - el.clientHeight - el.scrollTop > 4);
+  }, []);
+
+  React.useEffect(() => {
+    syncScrollHint();
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncScrollHint);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [categories.length, syncScrollHint]);
+
+  React.useEffect(() => {
+    const el = listRef.current;
+    if (!el || !value) return;
+    const active = el.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "nearest" });
+    }
+    syncScrollHint();
+  }, [value, categories.length, syncScrollHint]);
+
   const rows: { id: string | null; label: string; count: number | null; Icon: LucideIcon }[] = [
     { id: null, label: t("connectorSectionAll"), count: total, Icon: LayoutGrid },
     ...categories.map((item) => ({ id: item.id, label: categoryLabel(item, t), count: item.count, Icon: CATEGORY_ICONS[item.id] ?? LayoutGrid })),
@@ -426,26 +454,40 @@ function CategoryList({
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       <h2 className="border-b border-divider-subtle px-4 py-[15px] text-[15px] font-medium text-foreground">{t("connectorCategoriesTitle")}</h2>
-      <div className="flex flex-col gap-0.5 p-2">
-        {rows.map(({ id, label, count, Icon }) => {
-          const active = value === id;
-          return (
-            <button
-              key={id ?? "all"}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChange(id)}
-              className={cn(
-                "flex min-h-[42px] w-full items-center gap-3 px-2.5 text-left text-sm text-foreground outline-hidden hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
-                active && "bg-accent font-medium",
-              )}
-            >
-              <Icon className="size-[18px] shrink-0 text-muted-foreground" strokeWidth={1.7} aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{label}</span>
-              {count === null ? null : <span className="text-[13px] text-muted-foreground tabular-nums">{count}</span>}
-            </button>
-          );
-        })}
+      <div className="relative">
+        <div
+          ref={listRef}
+          data-testid="connector-category-list"
+          onScroll={syncScrollHint}
+          className="flex max-h-[min(420px,calc(100dvh-280px))] flex-col gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-2 max-md:max-h-[320px]"
+        >
+          {rows.map(({ id, label, count, Icon }) => {
+            const active = value === id;
+            return (
+              <button
+                key={id ?? "all"}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChange(id)}
+                className={cn(
+                  "flex min-h-[36px] shrink-0 w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm text-foreground outline-hidden hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-ring",
+                  active && "bg-accent font-medium",
+                )}
+              >
+                <Icon className="size-[17px] shrink-0 text-muted-foreground" strokeWidth={1.7} aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{label}</span>
+                {count === null ? null : <span className="text-[13px] text-muted-foreground tabular-nums">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-card via-card/85 to-transparent transition-opacity duration-150",
+            hasMoreBelow ? "opacity-100" : "opacity-0",
+          )}
+        />
       </div>
     </div>
   );

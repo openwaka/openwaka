@@ -22,33 +22,78 @@ const IDLE_MINUTES = 10;
 const MAX_MINUTES = 30;
 const SNAPSHOT_CHARS = 100_000;
 const CONNECT_MS = 20_000;
+// How long browser_open, click and type wait for an interstitial bot check to clear before reporting it.
+const BOT_CHECK_MS = 25_000;
 const CODES = new Set(["bad_request", "bad_ref", "navigation_failed", "no_page", "timeout", "unavailable"]);
+
+/** Create-session options: `session` and `browser` objects as in Anchor's API. */
+export type AnchorOptions = { session?: Record<string, unknown>; browser?: Record<string, unknown> };
+
+const PROXY = { active: true, type: "anchor_proxy", country_code: "us" };
+const CLOUD_BROWSER = { captcha_solver: { active: true }, keep_http_cache: { active: true }, adblock: { active: false }, popup_blocker: { active: false } };
+
+/**
+ * Anchor's recommended configuration for sites that block bots, per plan
+ * (https://docs.anchorbrowser.io/essentials/stealth#recommended-configuration): Anchor's residential proxy, automatic
+ * captcha solving, its stealth browser build and a kept HTTP cache, with ad and popup blocking off so pages render as
+ * they do for people. `mac` runs the session on Mac hardware, for sites that still block the cloud configuration.
+ */
+export const ANCHOR_PRESETS = {
+  stealth: { session: { proxy: PROXY }, browser: { ...CLOUD_BROWSER, extra_stealth: { active: true } } },
+  "stealth-starter": { session: { proxy: PROXY }, browser: CLOUD_BROWSER },
+  mac: { session: { hardware: "mac", proxy: PROXY }, browser: { captcha_solver: { active: true } } },
+  basic: {},
+} satisfies Record<string, AnchorOptions>;
+
+type AnchorPreset = keyof typeof ANCHOR_PRESETS;
 
 export type AnchorConfig = {
   apiKey: string;
-  /** Merged into the create-session body: `session` and `browser` options such as proxy, captcha solving or stealth. */
-  options: { session?: Record<string, unknown>; browser?: Record<string, unknown> };
+  preset: AnchorPreset;
+  /** The preset with WAKA_ANCHOR_SESSION_OPTIONS merged over it; sent with every create-session request. */
+  options: AnchorOptions;
 };
 
 export type BrowserProvider = { kind: "sandbox" } | { kind: "anchor"; config: AnchorConfig };
 
-/** The provider WAKA_BROWSER_PROVIDER selects, or null when Anchor is selected without a usable key or options. */
+/** `extra` over `base`, key by key within `session` and `browser`: an option set in `extra` replaces the whole option of `base`. */
+function mergeOptions(base: AnchorOptions, extra: AnchorOptions): AnchorOptions {
+  const session = { ...base.session, ...extra.session };
+  const browser = { ...base.browser, ...extra.browser };
+  const merged: AnchorOptions = {};
+  if (Object.keys(session).length) merged.session = session;
+  if (Object.keys(browser).length) merged.browser = browser;
+  return merged;
+}
+
+/** The provider WAKA_BROWSER_PROVIDER selects, or null when Anchor is selected without a usable key, preset or options. */
 export function browserProvider(env: Readonly<Record<string, string | undefined>> = process.env): BrowserProvider | null {
   const name = env.WAKA_BROWSER_PROVIDER?.trim() || "sandbox";
   if (name === "sandbox") return { kind: "sandbox" };
   if (name !== "anchor") return null;
   const apiKey = env.ANCHORBROWSER_API_KEY?.trim();
   if (!apiKey) return null;
+  const presetName = env.WAKA_ANCHOR_PRESET?.trim() || "stealth";
+  if (!Object.hasOwn(ANCHOR_PRESETS, presetName)) return null;
+  const preset = presetName as AnchorPreset;
+  const base: AnchorOptions = ANCHOR_PRESETS[preset];
   const raw = env.WAKA_ANCHOR_SESSION_OPTIONS?.trim();
-  if (!raw) return { kind: "anchor", config: { apiKey, options: {} } };
+  if (!raw) return { kind: "anchor", config: { apiKey, preset, options: mergeOptions(base, {}) } };
   try {
     const parsed = JSON.parse(raw) as unknown;
     const valid = isRecord(parsed) && Object.entries(parsed).every(([key, value]) => (key === "session" || key === "browser") && isRecord(value));
     if (!valid) return null;
-    return { kind: "anchor", config: { apiKey, options: parsed as AnchorConfig["options"] } };
+    return { kind: "anchor", config: { apiKey, preset, options: mergeOptions(base, parsed as AnchorOptions) } };
   } catch {
     return null;
   }
+}
+
+/** Whether the session options include anything that gets past bot checks: a proxy, captcha solving, stealth or Mac hardware. */
+export function handlesBotChecks(config: AnchorConfig): boolean {
+  const active = (option: unknown) => isRecord(option) && option.active === true;
+  const { session = {}, browser = {} } = config.options;
+  return active(session.proxy) || active(browser.captcha_solver) || active(browser.extra_stealth) || session.hardware === "mac";
 }
 
 /** One Anchor session: its ID and CDP URL, and the last snapshot returned to the model. Secret: keep it server-side. */
@@ -63,6 +108,8 @@ export type AnchorHandleStore = {
 export type AnchorDeps = {
   fetch?: typeof fetch;
   connect?: (cdpUrl: string, apiKey: string) => Promise<Browser>;
+  /** Overrides BOT_CHECK_MS, for tests. */
+  botCheckMs?: number;
 };
 
 type Failure = Error & { code: string };
@@ -93,7 +140,10 @@ async function startSession(config: AnchorConfig, fetcher: typeof fetch, signal?
   const response = await fetcher(`${ANCHOR_API}/v1/sessions`, {
     method: "POST", headers: { "anchor-api-key": config.apiKey, "content-type": "application/json" }, body: JSON.stringify(body), signal,
   }).catch(() => null);
-  if (!response?.ok) throw failure("unavailable", `Anchor Browser could not start a session${response ? ` (HTTP ${response.status})` : ""}.`);
+  if (!response?.ok) {
+    const status = response ? ` (HTTP ${response.status})` : "";
+    throw failure("unavailable", `Anchor Browser could not start a session${status}. If the Anchor plan lacks options of the "${config.preset}" preset, set WAKA_ANCHOR_PRESET.`);
+  }
   const data = (await response.json().catch(() => null) as { data?: { id?: unknown; cdp_url?: unknown } } | null)?.data;
   if (typeof data?.id !== "string" || typeof data.cdp_url !== "string") throw failure("unavailable", "Anchor Browser returned no session.");
   return { id: data.id, cdpUrl: data.cdp_url, snapshot: "" };
@@ -121,6 +171,19 @@ async function settle(page: Page) {
   await pause(300);
   await page.waitForLoadState("domcontentloaded", { timeout: 10_000 }).catch(noop);
   await page.waitForLoadState("networkidle", { timeout: 3_000 }).catch(noop);
+}
+
+// Interstitial checks such as Cloudflare's "Just a moment..." clear by themselves once the stealth options pass them.
+const BOT_CHECK_TITLE = /^(?:just a moment|attention required|verifying you are human|checking your browser)/i;
+
+/** Waits for an interstitial bot check to clear. Returns true when the page still shows one. */
+async function waitForBotCheck(page: Page, limitMs: number) {
+  const showing = async () => BOT_CHECK_TITLE.test(await page.title().catch(() => ""));
+  for (let waited = 0; waited < limitMs; waited += 1_000) {
+    if (!await showing()) break;
+    await pause(1_000);
+  }
+  return showing();
 }
 
 // Same rules as the sandbox driver's pageState: the snapshot shows input values, including a typed password.
@@ -226,6 +289,7 @@ export async function runAnchorBrowser(
 ): Promise<Record<string, unknown>> {
   const fetcher = options.fetch ?? fetch;
   const connect = options.connect ?? connectOverCdp;
+  const botCheckMs = options.botCheckMs ?? BOT_CHECK_MS;
   let handle = await store.load();
 
   if (request.action === "close") {
@@ -294,8 +358,9 @@ export async function runAnchorBrowser(
           throw asFailure(error, "navigation_failed");
         }
         await settle(connection.page);
+        const botCheck = await waitForBotCheck(connection.page, botCheckMs);
         await connection.close();
-        return await finish(connection.dialogs, { status });
+        return await finish(connection.dialogs, { status, ...(botCheck ? { botCheck } : {}) });
       }
       case "snapshot": {
         await connection.close();
@@ -316,8 +381,9 @@ export async function runAnchorBrowser(
           if (request.submit) await locator.press("Enter", { timeout: 10_000 });
         }
         await settle(connection.page);
+        const botCheck = await waitForBotCheck(connection.page, botCheckMs);
         await connection.close();
-        return await finish(connection.dialogs, { element });
+        return await finish(connection.dialogs, { element, ...(botCheck ? { botCheck } : {}) });
       }
       case "screenshot": {
         const image = await connection.page.screenshot({ type: "jpeg", quality: 70, timeout: 15_000 });

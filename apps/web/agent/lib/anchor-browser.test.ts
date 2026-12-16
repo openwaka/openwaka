@@ -5,13 +5,15 @@ import type { ToolContext } from "eve/tools";
 import type { Browser } from "playwright-core";
 
 import dynamicBrowser, { browserTools } from "../tools/browser";
-import { browserProvider, refLine, runAnchorBrowser, type AnchorConfig, type AnchorHandle, type AnchorHandleStore } from "./anchor-browser";
+import {
+  ANCHOR_PRESETS, browserProvider, handlesBotChecks, refLine, runAnchorBrowser, type AnchorConfig, type AnchorHandle, type AnchorHandleStore,
+} from "./anchor-browser";
 import { ANCHOR_HANDLE_PATH, sandboxHandleStore } from "./anchor-browser-store";
 import { whatsappAuth } from "./whatsapp-auth";
 
 const KEY = "fake-anchor-key";
 const CDP = "wss://connect.anchorbrowser.io?sessionId=s-1&rt=secret-rt";
-const config: AnchorConfig = { apiKey: KEY, options: {} };
+const config: AnchorConfig = { apiKey: KEY, preset: "basic", options: {} };
 const secretEnv: NodeJS.ProcessEnv = { NODE_ENV: "test", CHANNEL_SECRET_KEY: "test-channel-secret-0123456789" };
 const SNAPSHOT = '- main [ref=e1]:\n  - button "Delete account" [ref=e2]';
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -36,12 +38,13 @@ function fakeAnchor(options: { create?: number } = {}) {
 
 /** A fake CDP browser with one page. `connections` lists connects; `fail` makes the next connects throw. */
 function fakeBrowser(snapshot = SNAPSHOT) {
-  const state = { connections: [] as string[], fail: false, url: "about:blank", closed: 0 };
+  const state = { connections: [] as string[], fail: false, url: "about:blank", closed: 0, titles: [] as string[] };
   const page = {
     isClosed: () => false,
     on: () => {},
     url: () => state.url,
-    title: async () => "Admin",
+    // `titles` in turn, then the last one again; "Admin" when there are none.
+    title: async () => (state.titles.length > 1 ? state.titles.shift()! : state.titles[0]) ?? "Admin",
     goto: async (url: string) => { state.url = url; return { status: () => 200 }; },
     waitForLoadState: async () => {},
     ariaSnapshot: async () => snapshot,
@@ -74,20 +77,45 @@ function memoryStore(initial: AnchorHandle | null = null) {
   return { store, saved };
 }
 
-test("WAKA_BROWSER_PROVIDER selects the sandbox by default and Anchor only with a key and valid options", () => {
+test("WAKA_BROWSER_PROVIDER selects the sandbox by default and Anchor only with a key, a known preset and valid options", () => {
+  const anchor = { WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY };
   assert.deepEqual(browserProvider({}), { kind: "sandbox" });
   assert.deepEqual(browserProvider({ WAKA_BROWSER_PROVIDER: "sandbox" }), { kind: "sandbox" });
   assert.equal(browserProvider({ WAKA_BROWSER_PROVIDER: "anchor" }), null);
   assert.equal(browserProvider({ WAKA_BROWSER_PROVIDER: "other", ANCHORBROWSER_API_KEY: KEY }), null);
-  assert.deepEqual(browserProvider({ WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY }), { kind: "anchor", config });
-  const options = { session: { proxy: { active: true, type: "anchor_proxy", country_code: "us" } }, browser: { captcha_solver: { active: true } } };
-  assert.deepEqual(
-    browserProvider({ WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY, WAKA_ANCHOR_SESSION_OPTIONS: JSON.stringify(options) }),
-    { kind: "anchor", config: { apiKey: KEY, options } },
-  );
+  assert.equal(browserProvider({ ...anchor, WAKA_ANCHOR_PRESET: "fast" }), null);
   for (const bad of ["not json", "[]", '{"session":[]}', '{"identity":{}}']) {
-    assert.equal(browserProvider({ WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY, WAKA_ANCHOR_SESSION_OPTIONS: bad }), null, bad);
+    assert.equal(browserProvider({ ...anchor, WAKA_ANCHOR_SESSION_OPTIONS: bad }), null, bad);
   }
+});
+
+test("Anchor sessions default to the recommended stealth configuration; presets fit the plan and options merge over them", () => {
+  function anchorConfig(env: Record<string, string> = {}) {
+    return (browserProvider({ WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY, ...env }) as { config: AnchorConfig }).config;
+  }
+  const stealth = anchorConfig();
+  assert.deepEqual(stealth, { apiKey: KEY, preset: "stealth", options: ANCHOR_PRESETS.stealth });
+  assert.deepEqual(stealth.options, {
+    session: { proxy: { active: true, type: "anchor_proxy", country_code: "us" } },
+    browser: {
+      captcha_solver: { active: true }, keep_http_cache: { active: true }, adblock: { active: false }, popup_blocker: { active: false },
+      extra_stealth: { active: true },
+    },
+  });
+  const starter = anchorConfig({ WAKA_ANCHOR_PRESET: "stealth-starter" });
+  assert.equal("extra_stealth" in (starter.options.browser ?? {}), false);
+  assert.equal(anchorConfig({ WAKA_ANCHOR_PRESET: "mac" }).options.session?.hardware, "mac");
+  assert.deepEqual(anchorConfig({ WAKA_ANCHOR_PRESET: "basic" }).options, {});
+
+  const gb = { active: true, type: "anchor_proxy", country_code: "gb" };
+  const merged = anchorConfig({ WAKA_ANCHOR_SESSION_OPTIONS: JSON.stringify({ session: { proxy: gb }, browser: { captcha_solver: { active: false } } }) }).options;
+  assert.deepEqual(merged.session, { proxy: gb });
+  assert.deepEqual(merged.browser?.captcha_solver, { active: false });
+  assert.deepEqual(merged.browser?.extra_stealth, { active: true });
+
+  assert.equal(handlesBotChecks(stealth), true);
+  assert.equal(handlesBotChecks({ apiKey: KEY, preset: "basic", options: {} }), false);
+  assert.equal(handlesBotChecks({ apiKey: KEY, preset: "basic", options: { session: { proxy: { active: true } } } }), true);
 });
 
 test("the tools are not offered when Anchor is selected without a usable key", async (t) => {
@@ -121,6 +149,20 @@ test("browser_open starts one Anchor session with the idle limit and reuses it",
   await runAnchorBrowser(withOptions, store, { action: "snapshot" }, { fetch: anchor.fetcher, connect: cdp.connect });
   assert.equal(anchor.requests.length, 1, "no second session");
   assert.doesNotMatch(JSON.stringify(opened), /s-1|secret-rt|live\.anchorbrowser|fake-anchor-key/);
+});
+
+test("browser_open waits for an interstitial bot check and reports one that does not clear", async () => {
+  const cleared = fakeBrowser();
+  cleared.state.titles = ["Just a moment...", "Just a moment...", "Shop"];
+  const { store } = memoryStore();
+  const passed = await runAnchorBrowser(config, store, { action: "open", url: "https://shop.example.com/" }, { fetch: fakeAnchor().fetcher, connect: cleared.connect, botCheckMs: 10_000 });
+  assert.equal(passed.botCheck, undefined);
+  assert.equal(passed.title, "Shop");
+
+  const stuck = fakeBrowser();
+  stuck.state.titles = ["Just a moment..."];
+  const blocked = await runAnchorBrowser(config, memoryStore().store, { action: "open", url: "https://shop.example.com/" }, { fetch: fakeAnchor().fetcher, connect: stuck.connect, botCheckMs: 1_000 });
+  assert.equal(blocked.botCheck, true);
 });
 
 test("refs are checked against the snapshot the model saw", async () => {
@@ -204,6 +246,12 @@ test("with WAKA_BROWSER_PROVIDER=anchor the tools never run the sandbox driver",
     getSandbox: async () => sandbox,
   } as unknown as ToolContext;
   const tools = browserTools({ auth: ctx.session.auth }, { ...secretEnv, WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY });
+  assert.match(tools.browser_open.description ?? "", /Anchor Browser with a residential proxy, stealth and captcha solving/);
+  const basic = browserTools({ auth: ctx.session.auth }, { ...secretEnv, WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: KEY, WAKA_ANCHOR_PRESET: "basic" });
+  assert.doesNotMatch(basic.browser_open.description ?? "", /Anchor Browser/);
+  assert.doesNotMatch(browserTools({ auth: ctx.session.auth }, secretEnv).browser_open.description ?? "", /Anchor Browser/);
+  const view = await tools.browser_open.toModelOutput!({ url: "https://shop.example.com/", botCheck: true, snapshot: "" }, undefined);
+  assert.match(String((view.value as { notice?: string }).notice), /still showing a bot check/);
   await assert.rejects(async () => tools.browser_open.execute({ url: "http://169.254.169.254/" }, ctx), /Private, local and internal/);
   assert.equal(anchor.requests.length, 0);
   await assert.rejects(async () => tools.browser_snapshot.execute({}, ctx), /No page is open/);

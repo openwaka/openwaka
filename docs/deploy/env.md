@@ -55,7 +55,8 @@ The first account creates the deployment's team. Later accounts join it through 
 | `WAKA_BROWSER` | Optional | `1` turns on the [sandbox browser tools](../agent.md#sandbox-browser) for member sessions. A prototype, off by default. The browser is installed in every sandbox template either way; sessions that started before a template with it keep their old sandbox. |
 | `WAKA_BROWSER_PROVIDER` | Optional | Where the browser tools run: `sandbox` (default) or `anchor`, an [Anchor Browser](../agent.md#anchor-browser-provider) cloud session driven from the server. Any other value, or `anchor` without `ANCHORBROWSER_API_KEY` or with invalid `WAKA_ANCHOR_SESSION_OPTIONS`, hides the tools. |
 | `ANCHORBROWSER_API_KEY` | With `anchor` | Anchor Browser API key. Used only by the server; it never reaches the sandbox or the model. |
-| `WAKA_ANCHOR_SESSION_OPTIONS` | Optional | JSON with optional `session` and `browser` objects merged into each Anchor create-session request, for example `{"session":{"proxy":{"active":true,"type":"anchor_proxy","country_code":"us"}},"browser":{"captcha_solver":{"active":true}}}`. Which options work depends on the Anchor plan. The session timeouts are always set by Waka. |
+| `WAKA_ANCHOR_PRESET` | Optional | Anchor session configuration, matched to the Anchor plan ([details](../agent.md#anchor-browser-provider)): `stealth` (default: residential proxy, captcha solving, extra stealth and HTTP cache; Growth plan), `stealth-starter` (the same without extra stealth; Starter and Team), `mac` (Mac hardware with the proxy, for sites that still block the cloud browser) or `basic` (no options; Free). Any other value hides the tools. |
+| `WAKA_ANCHOR_SESSION_OPTIONS` | Optional | JSON with optional `session` and `browser` objects merged over the preset, key by key, for example `{"session":{"proxy":{"active":true,"type":"anchor_proxy","country_code":"gb"}}}` for a UK exit. The session timeouts are always set by Waka. |
 
 ## Channels
 

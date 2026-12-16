@@ -94,3 +94,20 @@ test("the Anchor provider drives a cloud session and ends it", { skip: !enabled 
     await run({ action: "close" }).catch(() => {});
   }
 });
+
+// A third-party page behind Cloudflare's bot check. The default session (WAKA_ANCHOR_PRESET=basic) stays on
+// "Just a moment..."; the default stealth preset should reach the sign-in form. Depends on Shopify's live site.
+test("the stealth preset opens a page behind a bot check", { skip: !enabled && "set WAKA_BROWSER_REAL_ANCHOR=1 and ANCHORBROWSER_API_KEY" }, async () => {
+  const provider = browserProvider({ WAKA_BROWSER_PROVIDER: "anchor", ANCHORBROWSER_API_KEY: process.env.ANCHORBROWSER_API_KEY });
+  const config = (provider as { config: AnchorConfig }).config;
+  assert.equal(config.preset, "stealth");
+  const { store } = memoryStore();
+  try {
+    const opened = await runAnchorBrowser(config, store, { action: "open", url: "https://accounts.shopify.com/store-login" });
+    assert.equal(opened.botCheck, undefined, "no bot check left");
+    assert.match(String(opened.title), /Log in/);
+    assert.match(String(opened.snapshot), /Email/);
+  } finally {
+    await runAnchorBrowser(config, store, { action: "close" }).catch(() => {});
+  }
+});

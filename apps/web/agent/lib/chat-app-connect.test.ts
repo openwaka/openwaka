@@ -657,4 +657,27 @@ test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects
     aiChatAvailable: true,
     openUrl: "https://wa.me/15550009999",
   });
+
+  // If WhatsApp was linked in another tab after the card was issued, clicking the pending link settles the turn once.
+  const outOfBandCallback = "https://waka.test/eve/connections/chat-app/callback/out-of-band/secret";
+  const outOfBandToken = sealConnectLink({
+    kind: "channel", orgId, userId: memberUserId, memberId: regularMemberId,
+    service: "whatsapp", scope: "personal", callbackUrl: outOfBandCallback, expiresAt: Date.now() + 60_000,
+  });
+  const settledOnce = await startChatConnectDirect(new Request(`${base}/api/connect/start?token=${encodeURIComponent(outOfBandToken)}`, {
+    method: "GET",
+    headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
+  }));
+  assert.equal(settledOnce.status, 303);
+  assert.equal(settledOnce.headers.get("location"), "/connect/done?state=connected&service=WhatsApp&svc=whatsapp&delivery=delivered");
+  assert.equal(delivered.length, 2);
+  assert.deepEqual(delivered[1], { url: outOfBandCallback, params: { outcome: "connected", connection: regularMemberId } });
+
+  const settledReplay = await startChatConnectDirect(new Request(`${base}/api/connect/start?token=${encodeURIComponent(outOfBandToken)}`, {
+    method: "GET",
+    headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },
+  }));
+  assert.equal(settledReplay.status, 303);
+  assert.equal(settledReplay.headers.get("location"), "/connect/done?state=expired");
+  assert.equal(delivered.length, 2);
 });

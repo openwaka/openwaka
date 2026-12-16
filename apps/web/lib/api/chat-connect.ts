@@ -243,11 +243,14 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
   if (link.kind === "channel" && link.service === "whatsapp") {
     const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
     if (!displayNumber) return redirect(donePath("unsupported"));
-    // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
     const view = await whatsappBindingView(link.memberId, displayNumber);
-    if (!view.linked) {
-      await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
+    if (view.linked) {
+      if (!await claimLink(link)) return redirect(donePath("expired"));
+      const delivery = await deliver(link, { outcome: "connected", connection: link.memberId });
+      return redirect(donePath("connected", { service: summary.serviceName, svc: link.service, delivery }));
     }
+    // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
+    await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
     await ensureActiveOrganization(request, link.userId, link.orgId);
     return redirect("/channels?connect=whatsapp");
   }

@@ -32,7 +32,7 @@ const DISPLAY_NAME: Record<ChatAppChannel, string> = {
 
 const SIGN_IN_TEXT: Record<Locale, Record<ChatAppChannel, string>> = {
   zh: {
-    whatsapp: "打开链接，前往 Chat apps 弹出 WhatsApp 绑定窗口，扫码或发送预填验证码即可完成连接。链接 1 小时内有效，只供你本人使用，请不要转发。连上后我会回到这里确认。",
+    whatsapp: "打开链接，前往「聊天应用」页面弹出 WhatsApp 绑定窗口，扫码或发送预填验证码即可完成连接。链接 1 小时内有效，只供你本人使用，请不要转发。连上后我会回到这里确认。",
     telegram: "打开链接，绑定你自己的 Telegram 账号。链接 1 小时内有效，只供你本人使用，请不要转发。在 Telegram 里点 Start 完成后，我会回到这里确认。",
     slack: "打开链接，为团队连接 Slack 工作区。需要用团队管理员身份在浏览器完成授权，链接 1 小时内有效。连上后我会在这里确认。",
   },
@@ -42,7 +42,7 @@ const SIGN_IN_TEXT: Record<Locale, Record<ChatAppChannel, string>> = {
     slack: "Open the link to connect Slack for the team. You need to approve it in the browser as a team admin. The link works for 1 hour, and I'll confirm here once connected.",
   },
   "pt-BR": {
-    whatsapp: "Abra o link para abrir a janela de vinculação do WhatsApp em Chat apps e escaneie o QR code ou envie o código preenchido no WhatsApp. O link vale por 1 hora e só para você, então não o encaminhe. Eu confirmo aqui assim que conectar.",
+    whatsapp: "Abra o link para abrir a janela de vinculação do WhatsApp em Apps de mensagens e escaneie o QR code ou envie o código preenchido no WhatsApp. O link vale por 1 hora e só para você, então não o encaminhe. Eu confirmo aqui assim que conectar.",
     telegram: "Abra o link para vincular sua conta do Telegram. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de tocar em Start no Telegram, eu confirmo aqui.",
     slack: "Abra o link para conectar o Slack para a equipe. É preciso aprovar no navegador como administrador da equipe. O link vale por 1 hora e eu confirmo aqui assim que conectar.",
   },

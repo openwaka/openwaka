@@ -53,6 +53,10 @@ The first account creates the deployment's team. Later accounts join it through 
 | `WAKA_COMPACTION_TOKENS` | Optional | Optional fixed input budget for [history compaction](../agent.md#history-compaction), a decimal integer from 1 to 1,000,000. Unset or invalid keeps Eve\'s default: compact at 90% of the model window. Rebuild after changing it. The conversion assumes a 1,000,000-token model window. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
 | `WAKA_BROWSER` | Optional | `1` turns on the [sandbox browser tools](../agent.md#sandbox-browser) for member sessions. A prototype, off by default. The browser is installed in every sandbox template either way; sessions that started before a template with it keep their old sandbox. |
+| `WAKA_BROWSER_PROVIDER` | Optional | Where the browser tools run: `sandbox` (default) or `anchor`, an [Anchor Browser](../agent.md#anchor-browser-provider) cloud session driven from the server. Any other value, or `anchor` without `ANCHORBROWSER_API_KEY` or with invalid `WAKA_ANCHOR_SESSION_OPTIONS`, hides the tools. |
+| `ANCHORBROWSER_API_KEY` | With `anchor` | Anchor Browser API key. Used only by the server; it never reaches the sandbox or the model. |
+| `WAKA_ANCHOR_PRESET` | Optional | Anchor session configuration, matched to the Anchor plan ([details](../agent.md#anchor-browser-provider)): `stealth` (default: residential proxy, captcha solving, extra stealth and HTTP cache; Growth plan), `stealth-starter` (the same without extra stealth; Starter and Team), `mac` (Mac hardware with the proxy, for sites that still block the cloud browser) or `basic` (no options; Free). Any other value hides the tools. |
+| `WAKA_ANCHOR_SESSION_OPTIONS` | Optional | JSON with optional `session` and `browser` objects merged over the preset, key by key, for example `{"session":{"proxy":{"active":true,"type":"anchor_proxy","country_code":"gb"}}}` for a UK exit. The session timeouts are always set by Waka. |
 
 ## Channels
 
@@ -205,6 +209,7 @@ None of these belong on a deployment.
 | `WAKA_REAL_GITHUB_SKILL` | `1` runs the public GitHub skill import test against a real repository and checks that installation uses the previewed commit. |
 | `WAKA_REAL_S3`, `WAKA_REAL_CONNECTOR`, `WAKA_REAL_CONNECTOR_LOCALE`, `WAKA_REAL_OAUTH_CONFIG`, `WAKA_REAL_STRIPE`, `WAKA_SANDBOX_REAL` | `1` enables the matching real-service tests, which need development credentials. See [Testing](../testing.md). |
 | `WAKA_BROWSER_REAL` | `1` runs the sandbox browser test in a local Docker container from Eve's image. Needs Docker and internet access, no credentials. |
+| `WAKA_BROWSER_REAL_ANCHOR` | `1` runs the Anchor provider test against a real Anchor Browser session. Needs `ANCHORBROWSER_API_KEY` and internet access. |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
 | `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |

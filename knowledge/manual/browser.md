@@ -23,6 +23,8 @@ The browser is off unless the installation turns it on. Check the live capabilit
 
 It reaches public websites only. Addresses on a private network, the machine itself or internal hostnames are refused, including when a page redirects or loads something from them.
 
+Some installations run the browser on Anchor Browser instead of the sandbox. Its tool description then says so, and it gets past bot checks and captchas on many sites that block other browsers. When a page still shows a check such as "Just a moment..." or "Verify you are human", wait a few seconds and take a new snapshot before telling the person the site is blocked.
+
 ## How to use it
 
 - "Open our supplier portal's price list and tell me what changed for item 4471."

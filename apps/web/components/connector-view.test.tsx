@@ -16,6 +16,7 @@ describe("ConnectorView category list scroll layout", () => {
     assert.match(source, /overflow-x-hidden overflow-y-auto overscroll-contain/);
     assert.match(source, /min-h-\[36px\] shrink-0/);
     assert.match(source, /from-card via-card\/85 to-transparent/);
-    assert.match(source, /scrollIntoView\(\{ block: "nearest" \}\)/);
+    assert.match(source, /el\.scrollTop \+= activeRect\.bottom - elRect\.bottom/);
+    assert.doesNotMatch(source, /active\.scrollIntoView/);
   });
 });

@@ -237,3 +237,85 @@ test("integrations pagination: visible results keep their scroll position", asyn
   }
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
+
+test("integrations categories: 14+ categories stay bounded with internal scroll and no viewport overflow", async (t) => {
+  const user = await t.user("Sam");
+  const team = await t.team(user, "Long categories");
+  const page = await t.page(user, { viewport: { width: 1440, height: 820 } });
+  const original = await t.api(user, `/api/orgs/${team.id}/connectors`);
+  const shop = original.services.find((service) => service.service === "e2e_shop");
+  const categories = [
+    { id: "data", displayName: "Data & Analytics", count: 683 },
+    { id: "productivity", displayName: "Productivity", count: 582 },
+    { id: "developer_tools", displayName: "Developer Tools", count: 422 },
+    { id: "marketing", displayName: "Marketing", count: 398 },
+    { id: "communication", displayName: "Communication", count: 279 },
+    { id: "ai", displayName: "AI", count: 251 },
+    { id: "finance", displayName: "Finance", count: 150 },
+    { id: "design_media", displayName: "Design & Media", count: 122 },
+    { id: "security", displayName: "Security & Identity", count: 98 },
+    { id: "location", displayName: "Maps & Location", count: 81 },
+    { id: "documents", displayName: "Documents & Content", count: 64 },
+    { id: "cross_border_ecommerce", displayName: "Cross-border E-commerce", count: 58 },
+    { id: "social", displayName: "Social", count: 51 },
+    { id: "storage", displayName: "Storage", count: 33 },
+  ];
+  const services = Array.from({ length: 14 }, (_, index) => ({
+    ...shop,
+    service: index === 0 ? "e2e_shop" : `cat_svc_${index + 1}`,
+    displayName: `Service ${index + 1}`,
+    description: "Connected workflow integration",
+    searchAliases: [],
+    accounts: { active: index < 2 ? 1 : 0, expired: 0, reconnecting: 0 },
+    categoryIds: [categories[index].id],
+    usage: 14 - index,
+  }));
+  await page.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: {
+    ...original,
+    services,
+    categories,
+  } }));
+
+  await page.goto("/connector");
+  const list = page.getByTestId("connector-category-list");
+  await list.waitFor({ timeout: 60_000 });
+  const filters = page.getByRole("complementary", { name: "Filters" });
+
+  // Desktop 1440x820: the entire filter column stays inside the laptop viewport and the category list scrolls internally.
+  const desktopMetrics = await list.evaluate((el) => ({
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+    scrollTop: el.scrollTop,
+  }));
+  const filtersBox = await filters.boundingBox();
+  t.assert.ok(desktopMetrics.scrollHeight > desktopMetrics.clientHeight, `category list overflows internally (${desktopMetrics.scrollHeight} > ${desktopMetrics.clientHeight})`);
+  t.assert.ok(desktopMetrics.clientHeight <= 421, `category list height stays capped (${desktopMetrics.clientHeight}px)`);
+  t.assert.ok(filtersBox.y + filtersBox.height <= 820, `right filter column fits inside 820px laptop viewport (bottom=${Math.round(filtersBox.y + filtersBox.height)}px)`);
+  await t.screenshot(page, "categories-bounded-1440-top", { caption: "1440×820 桌面端：14 个分类限高内部滚动，整个右侧栏不溢出首屏，底部有轻渐隐提示。" });
+
+  // Scroll to bottom of category list and pick the last category ("Storage").
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  const storageBtn = list.getByRole("button", { name: /^Storage/ });
+  await storageBtn.click();
+  await page.waitForURL((url) => url.searchParams.get("category") === "storage");
+  t.assert.equal(await storageBtn.getAttribute("aria-pressed"), "true");
+  await t.screenshot(page, "categories-bounded-1440-bottom", { caption: "1440×820 桌面端：滚到最底部选中 Storage，渐隐提示消失，列表筛选正常。" });
+
+  // Reloading with ?category=storage keeps the active category scrolled into view.
+  await page.reload();
+  await list.waitFor({ timeout: 60_000 });
+  const storageBox = await list.getByRole("button", { name: /^Storage/ }).boundingBox();
+  const listBox = await list.boundingBox();
+  t.assert.ok(storageBox.y >= listBox.y - 1 && storageBox.y + storageBox.height <= listBox.y + listBox.height + 1, "active category from URL is scrolled into view");
+
+  // Mobile 390x844: category list stays capped at 320px.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileMetrics = await list.evaluate((el) => ({
+    clientHeight: el.clientHeight,
+    scrollHeight: el.scrollHeight,
+  }));
+  t.assert.ok(mobileMetrics.clientHeight <= 321, `mobile category list stays capped at 320px (${mobileMetrics.clientHeight}px)`);
+  await list.scrollIntoViewIfNeeded();
+  await t.screenshot(page, "categories-bounded-390", { caption: "390×844 移动端：分类卡片限高 320px 内部滚动，不拉长整页。", locator: filters });
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });

@@ -441,8 +441,12 @@ function CategoryList({
     const el = listRef.current;
     if (!el || !value) return;
     const active = el.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
-    if (active && typeof active.scrollIntoView === "function") {
-      active.scrollIntoView({ block: "nearest" });
+    if (active) {
+      // Adjust only the category container's own scrollTop so mobile selections never override page scroll back to results.
+      const elRect = el.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      if (activeRect.top < elRect.top) el.scrollTop -= elRect.top - activeRect.top;
+      else if (activeRect.bottom > elRect.bottom) el.scrollTop += activeRect.bottom - elRect.bottom;
     }
     syncScrollHint();
   }, [value, categories.length, syncScrollHint]);

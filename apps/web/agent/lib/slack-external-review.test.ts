@@ -131,7 +131,8 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
     },
   };
   async function emit(type: string, data: object = {}) {
-    const event = { type, data: { turnId, ...data }, scope: { turnId } };
+    const baseData = type === "turn.started" ? { turnId, cause: { deliveryId: "d1" }, ...data } : { turnId, ...data };
+    const event = { type, data: baseData, scope: { turnId } };
     if (type === "interaction.opened") foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
     await contextStorage.run(context, () => adapter[type](event, ctx));
   }

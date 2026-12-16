@@ -464,7 +464,7 @@ test("Eve MCP resolves only enabled servers from the session's team", async (t) 
   await t.test("Eve's MCP transport goes through the global fetch guard", async () => {
     // Exercise the same transport Eve constructs for a compiled connection.
     const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/connections"));
-    const { McpConnectionClient } = requireEve("#runtime/connections/mcp-client.js");
+    const { McpConnectionClient } = requireEve("#connections/runtime/mcp-client.js");
     const requestHeaders = await readHeaders(me);
     const client = new McpConnectionClient({
       connectionName: "test", url: connection.url, headers: requestHeaders, protocolVersionDiscovery: false,
@@ -623,7 +623,7 @@ test("AIsa counts a previous large batch toward the same turn's approval limit",
   const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
   const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-  const { serializeContext, deserializeContext } = requireEve("#context/serialize.js");
+  const { serializeCoreEntries, deserializeValidatedCoreEntries } = requireEve("#context/serialize.js");
   const view = emptySessionView();
   const event = (type: string, data: object) => foldLine(view, { facts: [{ type, data }] }, view.position, { retention: "operational" });
   let turnId = "turn_0";
@@ -659,7 +659,7 @@ test("AIsa counts a previous large batch toward the same turn's approval limit",
     settle("r1", "aisa_run", first, output);
   });
 
-  const resumed = await deserializeContext(JSON.parse(JSON.stringify(serializeContext(firstStepContext))));
+  const resumed = await deserializeValidatedCoreEntries(JSON.parse(JSON.stringify(serializeCoreEntries(firstStepContext))));
   await contextStorage.run(resumed, async () => {
     const quote = step("q2").aisa_quote;
     const [prior] = calls(snapshotOf(view), { turnId, name: "aisa_run" });

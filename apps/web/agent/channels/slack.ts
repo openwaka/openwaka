@@ -60,6 +60,7 @@ import {
 } from "../lib/slack-external-review";
 import {
   finishSlackAgentSessionTurn,
+  isScheduledSlackTurn,
   parseAgentSessionStoppedEvent,
   resumeSlackAgentSession,
   setSlackAgentSessionStatusWithToken,
@@ -296,10 +297,14 @@ const slack = slackChannel({
     },
     events: {
       async "turn.started"(event, ctx, next) {
-        const state = ctx.channel.state as ReviewState;
+        const state = ctx.channel.state as ReviewState & SlackAgentSessionState;
         state.wakaExternal = false;
         state.wakaReviewId = undefined;
         await needsReview(ctx, event.data.turnId);
+        // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
+        if (isScheduledSlackTurn(ctx.session.auth.current)) {
+          state.quietStatus = true;
+        }
         // Create/mark the Slack agent session before Eve's default turn.started sends
         // assistant.threads.setStatus, which auto-creates the session and would cause
         // Slack to ignore title and initiator_user_id on a later setStatus call.
@@ -508,6 +513,9 @@ const slack = slackChannel({
         if (!externalTurn(ctx)) await next();
       },
       async "call.settled"(event, ctx, next) {
+        if (isScheduledSlackTurn(ctx.session.auth.current)) {
+          (ctx.channel.state as SlackAgentSessionState).quietStatus = true;
+        }
         if (!externalTurn(ctx)) await uploadDocPdf(event, ctx, next);
       },
       async "model.settled"(_event, ctx, next) {

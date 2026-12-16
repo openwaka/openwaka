@@ -192,7 +192,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
-  eve@1.6.1: 926003197d2c9e49e21156019f2de0dbaccde2a8aa70fc9103f0166d9ef955a1
+  eve@1.16.0: ffbcce5409c3ab7505b3756651112c10f1ac70e96a2efac36a930d2733067fbb
 
 importers:
 
@@ -211,8 +211,8 @@ importers:
   apps/web:
     dependencies:
       '@ai-sdk/react':
-        specifier: 4.0.189
-        version: 4.0.189(react@19.3.0)(zod@4.6.7)
+        specifier: 4.0.203
+        version: 4.0.203(react@19.3.0)(zod@4.6.7)
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -227,19 +227,19 @@ importers:
         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.6(zod@4.6.7))(jose@6.2.12)(kysely@0.29.6)(nanostores@1.5.5))(better-auth@1.7.29(@opentelemetry/api@1.9.1)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.5))
       '@chat-adapter/slack':
         specifier: 4.45.0
-        version: 4.45.0(ai@7.0.187(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)
+        version: 4.45.0(ai@7.1.7(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)
       '@chat-adapter/state-pg':
         specifier: 4.45.0
-        version: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+        version: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       '@chat-adapter/telegram':
         specifier: 4.45.0
-        version: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+        version: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       '@chat-adapter/web':
         specifier: 4.45.0
-        version: 4.45.0(@ai-sdk/react@4.0.189(react@19.3.0)(zod@4.6.7))(ai@7.0.187(zod@4.6.7))(react@19.3.0)(zod@4.6.7)
+        version: 4.45.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(ai@7.1.7(zod@4.6.7))(react@19.3.0)(zod@4.6.7)
       '@chat-adapter/whatsapp':
         specifier: 4.45.0
-        version: 4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+        version: 4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
@@ -328,8 +328,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/db
       ai:
-        specifier: 7.0.187
-        version: 7.0.187(zod@4.6.7)
+        specifier: 7.1.7
+        version: 7.1.7(zod@4.6.7)
       better-auth:
         specifier: 1.7.29
         version: 1.7.29(@opentelemetry/api@1.9.1)(drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)))(drizzle-orm@1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -338,7 +338,7 @@ importers:
         version: 1.5.12(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       chat:
         specifier: 4.45.0
-        version: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+        version: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -349,8 +349,8 @@ importers:
         specifier: 1.0.0-rc.6
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
       eve:
-        specifier: 1.6.1
-        version: 1.6.1(patch_hash=926003197d2c9e49e21156019f2de0dbaccde2a8aa70fc9103f0166d9ef955a1)(@opentelemetry/api@1.9.1)(ai@7.0.187(zod@4.6.7))(chat@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        specifier: 1.16.0
+        version: 1.16.0(patch_hash=ffbcce5409c3ab7505b3756651112c10f1ac70e96a2efac36a930d2733067fbb)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
@@ -555,46 +555,30 @@ importers:
 
 packages:
 
-  '@ai-sdk/gateway@4.0.157':
-    resolution: {integrity: sha512-2JL4w9I8pSoIONA9LJDdga+L57ousY2PxJrf+Qx2w4AEjYGynYjUTXNDLFvtmgYx9nfKx+8hQug8Z0YBeP+3yg==}
+  '@ai-sdk/gateway@4.0.169':
+    resolution: {integrity: sha512-kmhZXPQdMI4cAFL7S8BCJ2O2jlVmbbhzLqg4gGbdhfGXc3mT32fx/VjMZSZxqvjcXi5t+rag57mpkSKP5os7ew==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/gateway@4.0.160':
-    resolution: {integrity: sha512-CE5n2rOyNNcxX3Ao2NndCDXGnb7jhikeM581XPkzlIh1U6iOayZAibbcTDNRPdI5cWa5Ei4QNjN4ZuJWmt+IGA==}
+  '@ai-sdk/mcp@2.0.116':
+    resolution: {integrity: sha512-EBK+RR6QVcDRVnsiIOeGOQxBi3D79cnGYOMMCdmjZIPWMr/70Cfsn4XcOze+E5+9kwqlsv0NhZOxiPYCmkAEag==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/mcp@2.0.106':
-    resolution: {integrity: sha512-/3ZwWBdLPqWAhAZPAL4h82+mYlOG+ryR7BI74t7t13ndyKIySVEbjltO3/SP4lEwUhkDlZhzz1yy6TP4ZnySRw==}
+  '@ai-sdk/provider-utils@5.0.93':
+    resolution: {integrity: sha512-wPd8qMulxy9ygjbJjycHeHtg+OdhaAmWICojEt/PpHwmU8wBvSdMuULcYmh7TRyfed9YoHLrRYmWgbBGJydSWQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/provider-utils@5.0.85':
-    resolution: {integrity: sha512-kpqFmdbhtslrRKbEvX/FuazM/4ZWGweHRczGsz+NTk3lXfqfjLBRrEdyOn+kZV5Lr6RTkfZqH0C5ny/CTFwq+Q==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^3.25.76 || ^4.1.8
-
-  '@ai-sdk/provider-utils@5.0.87':
-    resolution: {integrity: sha512-sBCPLn2nKKgBw6p5Fn/w5CmNnBQaKfAcsQYe4MC2oNur87lz8/ZtwT/EM1lEqzFkqLyK4HQGxfjz+pPRkzmCzQ==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^3.25.76 || ^4.1.8
-
-  '@ai-sdk/provider@4.0.39':
-    resolution: {integrity: sha512-jRvAhvW23+TeMGVCME2WGejP/TjzyDg7TplUep3t8HcEYnC2/8zqhCy9RRrjjVs1ljcygABZ8pQ21MbCRdF01w==}
+  '@ai-sdk/provider@4.0.41':
+    resolution: {integrity: sha512-C2Wb6SWavyql/QIN08f0DQy6h+1RPTIg9ux0t4WTb6t8DI12M30Lwg1lEGJ/WpLUu2Kclnt1jbex8B39tP0BZQ==}
     engines: {node: '>=22'}
 
-  '@ai-sdk/provider@4.0.40':
-    resolution: {integrity: sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==}
-    engines: {node: '>=22'}
-
-  '@ai-sdk/react@4.0.189':
-    resolution: {integrity: sha512-B3O685Ag7ZwolELlQ/eZNUqdgkUoNCc63Nabx3Dw5UxWwlJq8wAJRkZNmDtejEzSRIvb9x51XqAlRl/qrT4wOg==}
+  '@ai-sdk/react@4.0.203':
+    resolution: {integrity: sha512-RmM0dSVFQ0GRTbHAQshG9xSpBM8mCjnvZIMH4kQQjlUNq3Jmj589QcxAdxZ+HyLXp+5tyksUwbxgEdvyM+MOQQ==}
     engines: {node: '>=22'}
     peerDependencies:
       react: ^18 || ~19.0.1 || ~19.1.2 || ^19.2.1
@@ -3333,14 +3317,8 @@ packages:
     resolution: {integrity: sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==}
     engines: {node: '>= 6.0.0'}
 
-  ai@7.0.184:
-    resolution: {integrity: sha512-IiRPrPtvbc6xhkDCsj3xsTXrCvQWYZdHs+KXKQmvAMcQ/x62qFVD2lQE9EkZkUPxhWTzf1n70B2SUPS9qHR6lA==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^3.25.76 || ^4.1.8
-
-  ai@7.0.187:
-    resolution: {integrity: sha512-/y9UgXmbqHSFdHjOMxBd5Q015rkopcGmmUYHUCZayN+N8qAd0FZBRxRw5pp6xck4KwmTLGksYlSP+lnB/TAxcw==}
+  ai@7.1.7:
+    resolution: {integrity: sha512-AuPe3UiQjhfeKQitAx4CMWchQoDftfdj6maXD6GQYLS66JYgJMDhPJ5JCak0JFL+6Yid2jdbn+0Xv2X7Rc7dtQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -4413,8 +4391,8 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
-  eve@1.6.1:
-    resolution: {integrity: sha512-vKpAP7mvS9KgOPB5wBAD2qBHgPJCPaWjiGi5nrBBcXD7/cmO9C8VKd3Z8YYyUcxytAh8pcGRPWZbBt5t3vy3Zg==}
+  eve@1.16.0:
+    resolution: {integrity: sha512-JCLEB3xspz39t5aB9pYXOVLQCYuQPXJQOEWvQrsAvr4gmaJAZt0svAJ1wKSqsZAQCdzwxe1Ywu0GrHvcuWhLiQ==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -4422,7 +4400,7 @@ packages:
       '@nuxt/kit': ^4.0.0
       '@nuxt/schema': ^4.0.0
       '@opentelemetry/api': ^1.0.0
-      ai: ^7.0.172
+      ai: ^7.1.4
       braintrust: ^3.0.0
       chat: ^4.42.0
       dd-trace: ^6.20.1
@@ -6813,58 +6791,39 @@ packages:
 
 snapshots:
 
-  '@ai-sdk/gateway@4.0.157(zod@4.6.7)':
+  '@ai-sdk/gateway@4.0.169(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.39
-      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.41
+      '@ai-sdk/provider-utils': 5.0.93(zod@4.6.7)
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.160(zod@4.6.7)':
+  '@ai-sdk/mcp@2.0.116(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.87(zod@4.6.7)
-      '@vercel/oidc': 3.2.0
-      zod: 4.6.7
-
-  '@ai-sdk/mcp@2.0.106(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.39
-      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.41
+      '@ai-sdk/provider-utils': 5.0.93(zod@4.6.7)
       cross-spawn: 7.1.2
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.85(zod@4.6.7)':
+  '@ai-sdk/provider-utils@5.0.93(zod@4.6.7)':
     dependencies:
-      '@ai-sdk/provider': 4.0.39
+      '@ai-sdk/provider': 4.0.41
       '@standard-schema/spec': 1.1.0
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.87(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      zod: 4.6.7
-
-  '@ai-sdk/provider@4.0.39':
+  '@ai-sdk/provider@4.0.41':
     dependencies:
       json-schema: 0.4.0
 
-  '@ai-sdk/provider@4.0.40':
+  '@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7)':
     dependencies:
-      json-schema: 0.4.0
-
-  '@ai-sdk/react@4.0.189(react@19.3.0)(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/mcp': 2.0.106(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.39
-      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
-      ai: 7.0.184(zod@4.6.7)
+      '@ai-sdk/mcp': 2.0.116(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.41
+      '@ai-sdk/provider-utils': 5.0.93(zod@4.6.7)
+      ai: 7.1.7(zod@4.6.7)
       react: 19.3.0
       swr: 2.5.1(react@19.3.0)
       throttleit: 2.1.0
@@ -7247,21 +7206,21 @@ snapshots:
 
   '@chat-adapter/catalog@4.45.0': {}
 
-  '@chat-adapter/shared@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/shared@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/slack@4.45.0(ai@7.0.187(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)':
+  '@chat-adapter/slack@4.45.0(ai@7.1.7(zod@4.6.7))(debug@4.4.3)(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       '@slack/socket-mode': 2.0.7(debug@4.4.3)
       '@slack/web-api': 7.19.0(debug@4.4.3)
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - bufferutil
@@ -7271,9 +7230,9 @@ snapshots:
       - workflow
       - zod
 
-  '@chat-adapter/state-pg@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/state-pg@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       pg: 8.23.1
     transitivePeerDependencies:
       - ai
@@ -7282,33 +7241,33 @@ snapshots:
       - workflow
       - zod
 
-  '@chat-adapter/telegram@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/telegram@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/web@4.45.0(@ai-sdk/react@4.0.189(react@19.3.0)(zod@4.6.7))(ai@7.0.187(zod@4.6.7))(react@19.3.0)(zod@4.6.7)':
+  '@chat-adapter/web@4.45.0(@ai-sdk/react@4.0.203(react@19.3.0)(zod@4.6.7))(ai@7.1.7(zod@4.6.7))(react@19.3.0)(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
     optionalDependencies:
-      '@ai-sdk/react': 4.0.189(react@19.3.0)(zod@4.6.7)
-      ai: 7.0.187(zod@4.6.7)
+      '@ai-sdk/react': 4.0.203(react@19.3.0)(zod@4.6.7)
+      ai: 7.1.7(zod@4.6.7)
       react: 19.3.0
     transitivePeerDependencies:
       - supports-color
       - workflow
       - zod
 
-  '@chat-adapter/whatsapp@4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.0.187(zod@4.6.7))(zod@4.6.7)':
+  '@chat-adapter/whatsapp@4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.1.7(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      '@chat-adapter/shared': 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      '@chat-adapter/shared': 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
     transitivePeerDependencies:
       - ai
       - supports-color
@@ -9398,18 +9357,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ai@7.0.184(zod@4.6.7):
+  ai@7.1.7(zod@4.6.7):
     dependencies:
-      '@ai-sdk/gateway': 4.0.157(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.39
-      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
-      zod: 4.6.7
-
-  ai@7.0.187(zod@4.6.7):
-    dependencies:
-      '@ai-sdk/gateway': 4.0.160(zod@4.6.7)
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.87(zod@4.6.7)
+      '@ai-sdk/gateway': 4.0.169(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.41
+      '@ai-sdk/provider-utils': 5.0.93(zod@4.6.7)
       zod: 4.6.7
 
   ajv-formats@3.0.1:
@@ -9704,7 +9656,7 @@ snapshots:
 
   character-reference-invalid@2.0.1: {}
 
-  chat@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7):
+  chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7):
     dependencies:
       '@chat-adapter/catalog': 4.45.0
       '@workflow/serde': 4.1.0-beta.2
@@ -9715,7 +9667,7 @@ snapshots:
       remend: 1.4.0
       unified: 11.0.5
     optionalDependencies:
-      ai: 7.0.187(zod@4.6.7)
+      ai: 7.1.7(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
@@ -10488,15 +10440,15 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.6.1(patch_hash=926003197d2c9e49e21156019f2de0dbaccde2a8aa70fc9103f0166d9ef955a1)(@opentelemetry/api@1.9.1)(ai@7.0.187(zod@4.6.7))(chat@4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.16.0(patch_hash=ffbcce5409c3ab7505b3756651112c10f1ac70e96a2efac36a930d2733067fbb)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
-      ai: 7.0.187(zod@4.6.7)
+      ai: 7.1.7(zod@4.6.7)
       nitro: 3.0.261103-rc
       rolldown: 1.3.2
       undici: 8.12.4
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
-      chat: 4.45.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7)
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
 

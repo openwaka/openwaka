@@ -3,6 +3,7 @@ import { db, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 
 import type { RouteHandlerArgs } from "eve/channels";
@@ -844,7 +845,7 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
   assert.equal(await resumeSlackAgentSession({ auth: scheduledAuth, state: scheduledState, request, channelId: "DDM1", threadTs: "1700.50" }), false);
   assert.equal(requests.length, 0);
 
-  // Fallback: Slack returning not_authorized logs warning, skips rename, and never interrupts turn lifecycle.
+  // Fallback: Slack returning not_authorized logs warning, caches unsupported, skips rename and finish.
   const failingOps: string[] = [];
   const failingState: SlackAgentSessionState = { channelId: "DDM3", threadTs: "1700.60", wakaTypedText: "Hello", wakaIsDm: true };
   const failingRequest = async (op: string) => {
@@ -852,20 +853,34 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
     return { ok: false, error: "not_authorized" };
   };
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: failingState, request: failingRequest, channelId: "DDM3", threadTs: "1700.60" }), false);
+  assert.equal(failingState.agentSessionStatus?.status, "unsupported");
   assert.equal(await finishSlackAgentSessionTurn({ state: failingState, request: failingRequest, channelId: "DDM3", threadTs: "1700.60" }), false);
-  assert.deepEqual(failingOps, ["agents.sessions.setStatus", "agents.sessions.setStatus"]);
-  assert.equal(warnings.length, 2);
+  assert.deepEqual(failingOps, ["agents.sessions.setStatus"]);
+  assert.equal(warnings.length, 1);
+
+  // Transient error does not permanently mark unsupported; finish still attempts reset to active.
+  const transientOps: string[] = [];
+  const transientState: SlackAgentSessionState = { channelId: "DDM3B", threadTs: "1700.61", wakaTypedText: "Hello", wakaIsDm: true };
+  const transientRequest = async (op: string) => {
+    transientOps.push(op);
+    return { ok: false, error: "internal_error" };
+  };
+  assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: transientState, request: transientRequest, channelId: "DDM3B", threadTs: "1700.61" }), false);
+  assert.equal(transientState.agentSessionStatus?.status, "failed");
+  assert.equal(await finishSlackAgentSessionTurn({ state: transientState, request: transientRequest, channelId: "DDM3B", threadTs: "1700.61" }), false);
+  assert.deepEqual(transientOps, ["agents.sessions.setStatus", "agents.sessions.setStatus"]);
+  assert.equal(warnings.length, 3);
 
   // Rename failure is logged best-effort without failing startSlackAgentSessionTurn; invalid_name stays quiet at debug level.
   const renameFailState: SlackAgentSessionState = { channelId: "DDM4", threadTs: "1700.70", wakaTypedText: "Plan Q1", wakaIsDm: true };
   const renameFailRequest = async (op: string) => (op === "agents.sessions.rename" ? { ok: false, error: "session_not_found" } : { ok: true });
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: renameFailState, request: renameFailRequest, channelId: "DDM4", threadTs: "1700.70" }), true);
-  assert.equal(warnings.length, 3);
+  assert.equal(warnings.length, 4);
 
   const invalidNameState: SlackAgentSessionState = { channelId: "DDM5", threadTs: "1700.80", wakaTypedText: "Title", wakaIsDm: true };
   const invalidNameRequest = async (op: string) => (op === "agents.sessions.rename" ? { ok: false, error: "invalid_name" } : { ok: true });
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: invalidNameState, request: invalidNameRequest, channelId: "DDM5", threadTs: "1700.80" }), true);
-  assert.equal(warnings.length, 3);
+  assert.equal(warnings.length, 4);
 });
 
 test("Slack budget clicks preserve direct, channel and ephemeral thread routes for native settlement", () => {
@@ -989,4 +1004,138 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender");
   assert.equal(sends.length, 3);
   assert.equal(await count(), seats);
+});
+
+test("Composed Slack adapter deduplicates Eve and Waka agent session status calls and preserves title ordering", async () => {
+  const adapter = Reflect.get(slack, "adapter") as Record<string, (...args: unknown[]) => Promise<unknown>> & { state: SlackChannelState };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+
+  const runLifecycle = async (opts: {
+    channelId: string;
+    threadTs: string;
+    auth: Record<string, unknown>;
+    extraState?: Record<string, unknown>;
+    deliverQuiet?: boolean;
+    withPauseResume?: boolean;
+    withToolCall?: boolean;
+  }) => {
+    const timeline: [string, unknown][] = [];
+    const view = emptySessionView();
+    const session = { id: randomUUID(), auth: { current: opts.auth, initiator: opts.auth }, turn: { id: "turn-1" } };
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: session.id, ...session });
+    const state = {
+      ...structuredClone(adapter.state),
+      channelId: opts.channelId,
+      threadTs: opts.threadTs,
+      installationTeamId: teamId,
+      triggeringUserId: "U1",
+      ...opts.extraState,
+    };
+    const ctx = {
+      session,
+      view,
+      state,
+      slack: {
+        channelId: opts.channelId,
+        threadTs: opts.threadTs,
+        teamId,
+        request: async (op: string, body: Record<string, unknown>) => {
+          timeline.push([op, body]);
+          return { ok: true };
+        },
+      },
+      thread: {
+        async post(input: unknown) { timeline.push(["thread.post", input]); return { id: "m1" }; },
+        async postEphemeral(user: string, input: unknown) { timeline.push(["thread.postEphemeral", { user, input }]); return { id: "e1" }; },
+        async startTyping(text?: string) { timeline.push(["thread.startTyping", text ?? ""]); },
+      },
+    };
+    const emit = async (type: string, data: object = {}) => {
+      const baseData = type === "turn.started" ? { turnId: "turn-1", cause: { deliveryId: "d1" }, ...data } : { turnId: "turn-1", ...data };
+      const event = { type, data: baseData, scope: { turnId: "turn-1" } };
+      if (type === "interaction.opened" || type === "call.requested") {
+        foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
+      }
+      await contextStorage.run(context, () => adapter[type](event, ctx));
+    };
+    if (opts.deliverQuiet) {
+      await adapter.deliver({ message: "casual reply", state: { quiet: true }, auth: opts.auth }, ctx);
+    }
+    await emit("turn.started");
+    await emit("model.started", { runId: "r1" });
+    if (opts.withToolCall) {
+      await emit("call.requested", { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "read_file" }, input: {} });
+      await emit("call.settled", { callId: "c1", outcome: "completed", label: "Read file" });
+      await emit("model.started", { runId: "r2" });
+    }
+    if (opts.withPauseResume) {
+      await emit("turn.paused");
+      await emit("interaction.settled", { interactionId: "int-1", outcome: "accepted" });
+      await emit("call.started", { callId: "c2" });
+    }
+    await emit("turn.settled", { outcome: "completed" });
+    return timeline;
+  };
+
+  // 1. Interactive DM turn: Waka's processing (with title + initiator_user_id) + rename run strictly before Eve's startTyping,
+  // and each lifecycle transition (processing -> suspended -> processing -> active) calls agents.sessions.setStatus exactly once.
+  const dmAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, slackThreadId: "DDM10:1700.10" },
+  };
+  const dmTimeline = await runLifecycle({
+    channelId: "DDM10",
+    threadTs: "1700.10",
+    auth: dmAuth,
+    extraState: { wakaTypedText: "Summarize Q4 metrics", wakaIsDm: true },
+    withPauseResume: true,
+  });
+  const dmStatusCalls = dmTimeline.filter(([op]) => op === "agents.sessions.setStatus");
+  assert.deepEqual(dmStatusCalls, [
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "processing", initiator_user_id: "U1", title: "Summarize Q4 metrics" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "suspended" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "processing" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "active" }],
+  ]);
+  const firstSetStatusIdx = dmTimeline.findIndex(([op]) => op === "agents.sessions.setStatus");
+  const firstRenameIdx = dmTimeline.findIndex(([op]) => op === "agents.sessions.rename");
+  const firstTypingIdx = dmTimeline.findIndex(([op]) => op === "thread.startTyping");
+  assert.ok(firstSetStatusIdx >= 0 && firstRenameIdx > firstSetStatusIdx && firstTypingIdx > firstRenameIdx,
+    `Expected setStatus -> rename -> startTyping ordering, got: ${JSON.stringify(dmTimeline.map(([op]) => op))}`);
+
+  // 2. Scheduled turn (even across tool calls) never calls agents.sessions.setStatus.
+  const scheduledAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, scheduledSegmentId: "seg-1", scheduledOccurrenceId: "occ-1" },
+  };
+  const scheduledTimeline = await runLifecycle({
+    channelId: "DDM10",
+    threadTs: "1700.20",
+    auth: scheduledAuth,
+    withToolCall: true,
+  });
+  assert.deepEqual(scheduledTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
+
+  // 3. Quiet follow turn (no tools) never calls agents.sessions.setStatus.
+  const quietAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, slackThreadId: "C10:1700.30", slackFollow: "true" },
+  };
+  const quietTimeline = await runLifecycle({
+    channelId: "C10",
+    threadTs: "1700.30",
+    auth: quietAuth,
+    deliverQuiet: true,
+  });
+  assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
 });

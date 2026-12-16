@@ -5,7 +5,7 @@
 你好，我是 Waka，你们团队的 AI 员工。把我加到常用的聊天应用里，接上你们的工具。<br>
 告诉我你想要什么结果，剩下的交给我。完成后，我会把成果发回这段对话。
 
-https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
+https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 如果我帮上了忙，请[**给我点个 Star ⭐**](https://github.com/openwaka/openwaka)。这对我真的很有帮助！
 

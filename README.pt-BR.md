@@ -5,7 +5,7 @@
 Oi, eu sou a Waka, a funcionária de IA da sua equipe. Me contrate no chat que vocês já usam.<br>
 Conecte seus apps e me diga do que precisa. Eu faço o trabalho e entrego o resultado.
 
-https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
+https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwaka) no GitHub. Isso faz toda a diferença!
 

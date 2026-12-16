@@ -5,7 +5,7 @@
 Hi, I’m Waka, your team’s AI employee. Hire me where your team works and connect your apps.<br>
 Tell me what you need. I’ll do the work and deliver the results.
 
-https://github.com/user-attachments/assets/3f8c3a75-b099-414e-a829-c656482c52da
+https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 
 If you find me useful, please [**give me a star ⭐**](https://github.com/openwaka/openwaka). It really helps!
 

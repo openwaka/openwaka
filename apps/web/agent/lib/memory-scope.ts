@@ -1,8 +1,11 @@
+import { createHash } from "node:crypto";
 import { db, effectiveContextMode, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { sql } from "drizzle-orm";
 
-import { chatAudience, teamAudience } from "./chat-audience";
+import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
 import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
+import { slackThreadTarget } from "./slack-auth";
 import { type SlackAudience } from "./slack-channel-meta";
 import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
@@ -120,14 +123,136 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
 }
 
 // Share checks among slots of one turn. Writes always revalidate, including each conditional-write retry.
-const reads = new WeakMap<AbortSignal, WeakMap<object, Promise<Grants>>>();
+const reads = new WeakMap<AbortSignal, Map<string, Promise<Grants>>>();
 export async function memoryGrant(slot: MemorySlot, auth: MemberAuth, signal: AbortSignal, fresh = false) {
   const principal = auth.current;
   if (!principal) return;
   if (fresh) return (await authorizedGrants(auth, signal, true))[slot];
+  const key = principalCacheKey(principal);
   let byPrincipal = reads.get(signal);
-  if (!byPrincipal) reads.set(signal, byPrincipal = new WeakMap());
-  let grants = byPrincipal.get(principal);
-  if (!grants) byPrincipal.set(principal, grants = authorizedGrants(auth, signal));
+  if (!byPrincipal) reads.set(signal, byPrincipal = new Map());
+  let grants = byPrincipal.get(key);
+  if (!grants) byPrincipal.set(key, grants = authorizedGrants(auth, signal));
   return (await grants)[slot];
+}
+
+const ORG_WRITABLE_PREFIX = "memory-org-writable";
+const ORG_WRITABLE_TTL_MS = 60 * 60_000;
+const MAX_ORG_WRITABLE_ENTRIES = 512;
+const orgWritableMemory = new Map<string, { writable: boolean; expiresAt: number }>();
+
+function orgWritableKey(sessionId: string, principal: NonNullable<MemberAuth["current"]>): string {
+  return createHash("sha256").update(JSON.stringify([sessionId, principalCacheKey(principal)])).digest("hex");
+}
+
+function writeLocalOrgWritable(key: string, writable: boolean, expiresAt: number): void {
+  orgWritableMemory.delete(key);
+  if (orgWritableMemory.size >= MAX_ORG_WRITABLE_ENTRIES) {
+    const oldest = orgWritableMemory.keys().next().value;
+    if (oldest !== undefined) orgWritableMemory.delete(oldest);
+  }
+  orgWritableMemory.set(key, { writable, expiresAt });
+}
+
+/**
+ * Persist the turn-level `organization` memory writability resolved during Eve's memoized `scope()`
+ * so subsequent steps' `provider.tools()` checks do not re-hit Slack `users.list` on every model step.
+ * Actual writes still call `memoryGrant(..., fresh = true)` fail-closed before mutating storage.
+ */
+export async function recordOrgMemoryWritable(sessionId: string, auth: MemberAuth, writable: boolean): Promise<void> {
+  const principal = auth.current;
+  if (!sessionId || !principal || principal.authenticator !== "waka-slack") return;
+  const key = orgWritableKey(sessionId, principal);
+  const expiresAtMs = Date.now() + ORG_WRITABLE_TTL_MS;
+  writeLocalOrgWritable(key, writable, expiresAtMs);
+  await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    VALUES (${ORG_WRITABLE_PREFIX}, ${key}, ${writable ? "1" : "0"}, ${new Date(expiresAtMs)})
+    ON CONFLICT (key_prefix, cache_key)
+    DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+  `).catch(() => undefined);
+}
+
+async function readOrgMemoryWritable(sessionId: string, principal: NonNullable<MemberAuth["current"]>): Promise<boolean | undefined> {
+  if (!sessionId) return undefined;
+  const key = orgWritableKey(sessionId, principal);
+  const local = orgWritableMemory.get(key);
+  if (local) {
+    if (local.expiresAt > Date.now()) {
+      orgWritableMemory.delete(key);
+      orgWritableMemory.set(key, local);
+      return local.writable;
+    }
+    orgWritableMemory.delete(key);
+  }
+  const rows = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = ${ORG_WRITABLE_PREFIX}
+      AND cache_key = ${key}
+      AND (expires_at IS NULL OR expires_at > now())
+    LIMIT 1
+  `, "objects").catch(() => []);
+  const raw = rows[0]?.value;
+  if (raw !== "1" && raw !== "0") return undefined;
+  const writable = raw === "1";
+  writeLocalOrgWritable(key, writable, Date.now() + ORG_WRITABLE_TTL_MS);
+  return writable;
+}
+
+/**
+ * Determine whether to expose `save_memory` / `remove_memory` tools for a slot whose `scope()`
+ * has already been authorized and turn-memoized by Eve. Avoids calling Slack `users.list` on
+ * every model step (which otherwise breaks prompt caching on Slack 429s); actual tool executions
+ * still perform a live fail-closed `memoryGrant(..., fresh = true)` check.
+ */
+export async function memoryToolsWritable(
+  slot: MemorySlot,
+  sessionId: string,
+  auth: MemberAuth,
+  expectedScope: unknown,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const principal = auth.current;
+  const identity = memberScope(auth);
+  if (!principal || !identity || !hasMemoryStorage()) return false;
+  const expected = JSON.stringify(expectedScope);
+  const attrs = principal.attributes;
+  const scheduled = !!attrs.scheduledOccurrenceId;
+
+  if (principal.authenticator !== "waka-slack") {
+    const grant = await memoryGrant(slot, auth, signal, false);
+    return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
+  }
+
+  // Slack turn: Eve already ran turn-memoized `scope()` (which verified membership & audience).
+  if (slot === "personal") {
+    return !scheduled && Boolean(identity.memberId) && expected === JSON.stringify([identity.orgId, identity.memberId]);
+  }
+  if (slot === "channel") {
+    const thread = scheduled ? attrs.threadId : attrs.slackThreadId;
+    if (scheduled || typeof attrs.slackTeamId !== "string" || typeof thread !== "string") return false;
+    const { channelId } = slackThreadTarget(thread);
+    return expected === JSON.stringify([identity.orgId, "slack", attrs.slackTeamId, channelId]);
+  }
+  if (slot === "task") {
+    if (!Array.isArray(expectedScope) || expectedScope.length !== 6) return false;
+    const audience = expectedScope[4];
+    if (typeof audience !== "string") return false;
+    const grant = await taskGrant(identity.orgId, attrs, audience as SlackAudience, true);
+    return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
+  }
+  // slot === "organization"
+  if (scheduled || expected !== JSON.stringify([identity.orgId])) return false;
+  if (isExternalSlackSender(auth)) return true;
+  const thread = attrs.slackThreadId;
+  if (typeof thread === "string") {
+    const { channelId } = slackThreadTarget(thread);
+    if (channelId.startsWith("D")) return Boolean(identity.memberId);
+    if (channelId.startsWith("G")) return false;
+  }
+  const recorded = await readOrgMemoryWritable(sessionId, principal);
+  if (recorded !== undefined) return recorded;
+  // Direct unit tests or uncached cold fallback: compute once via memoryGrant.
+  const grant = await memoryGrant(slot, auth, signal, false);
+  return Boolean(grant?.writable && JSON.stringify(grant.scope) === expected);
 }

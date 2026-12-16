@@ -71,7 +71,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 const TURN_CACHE_TTL_MS = 10 * 60_000;
 const MAX_TURN_CACHE_ENTRIES = 512;
 
-function principalCacheKey(principal: NonNullable<MemberAuth["current"]>): string {
+export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>): string {
   const attrs = principal.attributes ?? {};
   return JSON.stringify([
     principal.authenticator,
@@ -116,28 +116,34 @@ function writeTurnCache(key: string, promise: Promise<ChatAudience>): void {
 // Share directory reads for one principal and turn across concurrent and sequential evaluations.
 // Execution and delivery omit the cache key so live writes always perform a fresh check
 // (coalescing only simultaneous in-flight lookups for the exact same principal).
-const signalReads = new WeakMap<AbortSignal, WeakMap<object, Promise<ChatAudience>>>();
+const signalReads = new WeakMap<AbortSignal, Map<string, Promise<ChatAudience>>>();
 const turnReads = new Map<string, { promise: Promise<ChatAudience>; expiresAt: number }>();
 const inFlightReads = new Map<string, Promise<ChatAudience>>();
 
+function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => { signal.removeEventListener("abort", onAbort); resolve(value); },
+      (error) => { signal.removeEventListener("abort", onAbort); reject(error); },
+    );
+  });
+}
+
 function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
-  if (signal) {
-    return slackRoom(auth, signal).catch(() => {
-      signal.throwIfAborted();
+  let pending = inFlightReads.get(principalKey);
+  if (!pending) {
+    pending = slackRoom(auth, new AbortController().signal).catch(() => {
       console.warn("Slack audience lookup failed; falling back to restricted mode");
       return unknown;
+    }).finally(() => {
+      if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
     });
+    inFlightReads.set(principalKey, pending);
   }
-  const existing = inFlightReads.get(principalKey);
-  if (existing) return existing;
-  const pending = slackRoom(auth, new AbortController().signal).catch(() => {
-    console.warn("Slack audience lookup failed; falling back to restricted mode");
-    return unknown;
-  }).finally(() => {
-    if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
-  });
-  inFlightReads.set(principalKey, pending);
-  return pending;
+  return signal ? withAbortSignal(pending, signal) : pending;
 }
 
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
@@ -150,9 +156,9 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
   if (readScope instanceof AbortSignal) {
     readScope.throwIfAborted();
     let cache = signalReads.get(readScope);
-    if (!cache) signalReads.set(readScope, cache = new WeakMap());
-    let result = cache.get(principal);
-    if (!result) cache.set(principal, result = readSlackRoomOnce(auth, key, readScope));
+    if (!cache) signalReads.set(readScope, cache = new Map());
+    let result = cache.get(key);
+    if (!result) cache.set(key, result = readSlackRoomOnce(auth, key, readScope));
     return result;
   }
   if (readScope && typeof readScope.id === "string" && readScope.id) {

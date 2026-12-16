@@ -29,9 +29,10 @@ import { chatAudience, requireTeamAudience, turnChatAudience } from "./chat-audi
 import { verifiedSlackAudience } from "./slack-channel-meta";
 import { conversationKey } from "./aisa-budget";
 import { memoryGrant } from "./memory-scope";
+import { conversationMemory } from "./memory-slot";
 import { memberAuth } from "./whatsapp-auth";
 import { acquireOrRenewLowBalanceLease, recordTurnCharge } from "./turn-credits";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { sandboxSpace, SCRATCH_WORKSPACE, workspaceDirectory } from "./workspace";
 import { searchWorkspaceFiles } from "./workspace-search";
 
@@ -478,4 +479,141 @@ test("verifiedSlackAudience logs sanitized warnings when Slack rate-limits users
     "Slack audience verification unavailable (request_failed)",
   ]);
   assert.ok(warnings.every(w => !w.includes("xoxb-secret") && !w.includes("C1")));
+});
+
+test("Slack memory slots share one lookup per step, avoid Slack calls in provider.tools() on step 2+, and keep writes fail-closed", async t => {
+  const { makeContext, room, orgId, memberId } = await slackWorkspace(t);
+  t.after(async () => {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'memory-org-writable'`);
+  });
+
+  const counts = { "conversations.info": 0, "conversations.members": 0, "users.list": 0 };
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const op = url.pathname.split("/").at(-1) as keyof typeof counts;
+    if (url.hostname === "slack.com" && op in counts) counts[op] += 1;
+    return baseFetch(input, init);
+  });
+
+  const orgMemory = conversationMemory("organization", "Organization facts");
+  const channelMemory = conversationMemory("channel", "Channel notes");
+
+  // Step 1 on a public channel: multiple memory slots with cloned principals share one Slack lookup.
+  const pubBase = makeContext("CPUBLIC");
+  const teamId = pubBase.channel.metadata.teamId;
+  const pubSession = (signal: AbortSignal) => {
+    const cloned = structuredClone(pubBase.session.auth.current);
+    return {
+      session: { id: pubBase.session.id, auth: { current: cloned, initiator: cloned } },
+      channel: { kind: "channel:slack" as const, ...pubBase.channel },
+      abortSignal: signal,
+    };
+  };
+  const step1Signal = new AbortController().signal;
+  const [orgScope, channelScope] = await Promise.all([
+    orgMemory.scope(pubSession(step1Signal)),
+    channelMemory.scope(pubSession(step1Signal)),
+  ]);
+  assert.deepEqual(orgScope, [orgId]);
+  assert.deepEqual(channelScope, [orgId, "slack", teamId, "CPUBLIC"]);
+  assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
+
+  // Step 2+: even with brand-new AbortSignals and Slack rate-limited (room.unavailable = true),
+  // provider.tools() makes zero Slack API calls and keeps tool definitions stable.
+  room.unavailable = true;
+  const step2OrgTools = await orgMemory.provider.tools({
+    ...pubSession(new AbortController().signal),
+    memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: orgScope } },
+  });
+  const step2ChannelTools = await channelMemory.provider.tools({
+    ...pubSession(new AbortController().signal),
+    memory: { slot: "channel", scope: { key: randomUUID(), namespace: "test", value: channelScope } },
+  });
+  assert.ok(step2OrgTools?.save_memory);
+  assert.ok(step2ChannelTools?.save_memory);
+  assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
+
+  // Actual mutation still runs live fail-closed memoryGrant(..., fresh = true) and rejects when Slack is unavailable.
+  await assert.rejects(
+    () => step2OrgTools.save_memory.execute({ text: "fact" }, { abortSignal: new AbortController().signal } as ToolContext),
+    /permission.*expired/,
+  );
+  assert.ok(counts["conversations.info"] > 1);
+
+  // Private channel: organization memory stays read-only on step 2+ with zero extra Slack calls.
+  room.unavailable = false;
+  const privBase = makeContext("CPRIVATE");
+  const privSession = (signal: AbortSignal) => {
+    const cloned = structuredClone(privBase.session.auth.current);
+    return {
+      session: { id: privBase.session.id, auth: { current: cloned, initiator: cloned } },
+      channel: { kind: "channel:slack" as const, ...privBase.channel },
+      abortSignal: signal,
+    };
+  };
+  const privSignal = new AbortController().signal;
+  const [privOrgScope, privChanScope] = await Promise.all([
+    orgMemory.scope(privSession(privSignal)),
+    channelMemory.scope(privSession(privSignal)),
+  ]);
+  assert.deepEqual(privOrgScope, [orgId]);
+  assert.deepEqual(privChanScope, [orgId, "slack", teamId, "CPRIVATE"]);
+  const afterPrivScope = { ...counts };
+
+  room.unavailable = true;
+  const privOrgTools = await orgMemory.provider.tools({
+    ...privSession(new AbortController().signal),
+    memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: privOrgScope } },
+  });
+  const privChanTools = await channelMemory.provider.tools({
+    ...privSession(new AbortController().signal),
+    memory: { slot: "channel", scope: { key: randomUUID(), namespace: "test", value: privChanScope } },
+  });
+  assert.equal(privOrgTools, null);
+  assert.ok(privChanTools?.save_memory);
+  assert.deepEqual(counts, afterPrivScope);
+
+  // Channel memory writes also re-verify membership live and reject once the member leaves.
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  await assert.rejects(
+    () => step2ChannelTools.save_memory.execute({ text: "note" }, { abortSignal: new AbortController().signal } as ToolContext),
+    /permission.*expired/,
+  );
+});
+
+test("concurrent AbortSignal and turn-scoped callers coalesce into one Slack lookup and isolate caller aborts", async t => {
+  const { makeContext } = await slackWorkspace(t);
+  const ctx = makeContext("CPUBLIC");
+  let releaseInfo!: () => void;
+  const infoBlocked = new Promise<void>(resolve => { releaseInfo = resolve; });
+  let infoCalls = 0;
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "slack.com" && url.pathname.endsWith("/conversations.info")) {
+      infoCalls += 1;
+      await infoBlocked;
+    }
+    return baseFetch(input, init);
+  });
+
+  const ac1 = new AbortController();
+  const ac2 = new AbortController();
+  const clonedAuth = () => {
+    const current = structuredClone(ctx.session.auth.current);
+    return { current, initiator: current };
+  };
+  const p1 = chatAudience(clonedAuth(), ac1.signal);
+  const p2 = chatAudience(clonedAuth(), ac2.signal);
+  const p3 = chatAudience(clonedAuth(), { id: "turn-coalesce" });
+  ac1.abort();
+  await assert.rejects(p1, { name: "AbortError" });
+  releaseInfo();
+  const [res2, res3] = await Promise.all([p2, p3]);
+  assert.equal(res2.audience, "public");
+  assert.equal(res2.teamAllowed, true);
+  assert.equal(res3.audience, "public");
+  assert.equal(res3.teamAllowed, true);
+  assert.equal(infoCalls, 1);
 });

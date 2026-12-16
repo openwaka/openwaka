@@ -2,7 +2,7 @@ import { defaultNamespace, defineMemory, type MemoryNamespaceContext, type Memor
 import { fileMemory } from "eve/memory/file";
 import { toolOutput } from "eve/tools";
 
-import { memoryGrant, type MemorySlot } from "./memory-scope";
+import { memoryGrant, memoryToolsWritable, recordOrgMemoryWritable, type MemorySlot } from "./memory-scope";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { memberScope } from "./tool-support";
 import { memoryBackend } from "./memory-store";
@@ -27,18 +27,25 @@ export function conversationMemory(slot: MemorySlot, description: string, extraR
   return defineMemory({
     description,
     namespace: conversationNamespace,
-    scope: async ({ session, abortSignal }) => (await memoryGrant(slot, session.auth, abortSignal))?.scope ?? null,
+    scope: async ({ session, abortSignal }) => {
+      const grant = await memoryGrant(slot, session.auth, abortSignal);
+      if (slot === "organization") {
+        await recordOrgMemoryWritable(session.id, session.auth, Boolean(grant?.writable));
+      }
+      return grant?.scope ?? null;
+    },
     provider: {
       recall,
       async tools(ctx) {
         const expected = JSON.stringify(ctx.memory.scope.value);
-        const allowed = async (fresh: boolean) => {
-          const grant = await memoryGrant(slot, ctx.session.auth, ctx.abortSignal, fresh);
-          return grant?.writable && JSON.stringify(grant.scope) === expected;
-        };
-        if (!await allowed(false)) return null;
+        if (!await memoryToolsWritable(slot, ctx.session.id, ctx.session.auth, ctx.memory.scope.value, ctx.abortSignal)) {
+          return null;
+        }
         const authorize = async () => {
-          if (!await allowed(true)) throw new Error("Your permission to change this memory has expired.");
+          const grant = await memoryGrant(slot, ctx.session.auth, ctx.abortSignal, true);
+          if (!grant?.writable || JSON.stringify(grant.scope) !== expected) {
+            throw new Error("Your permission to change this memory has expired.");
+          }
         };
         const orgId = memberScope(ctx.session.auth)?.orgId;
         const guarded = memoryBackend(() => workspaceBlobStore(process.env, orgId).objects(), authorize, slot);

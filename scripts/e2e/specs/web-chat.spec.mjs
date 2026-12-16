@@ -557,7 +557,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     const report = recovered.filter(m => m.role === "assistant" && m.parts[0].text.startsWith(disconnectedPrefix));
     t.assert.equal(report.length, 1);
     t.assert.ok(report[0].parts[0].text.includes(disconnectedPrefix + disconnectedSuffix));
-    const file = closingPage.locator('[data-streamdown="link"]').filter({ hasText: "report.txt" });
+    const file = closingPage.locator('[data-chat-card="file"]', { hasText: "report.txt" });
     t.assert.equal(await file.count(), 1);
     const fileUrl = report[0].parts[0].text.match(/\[report\.txt\]\((https?:\/\/[^)]+)\)/)?.[1];
     t.assert.ok(fileUrl);

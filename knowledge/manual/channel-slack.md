@@ -5,7 +5,7 @@ summary: Connecting Slack (team admins, Add to Slack) and using Waka there: DMs 
 category: chat-apps
 visibility: public
 status: shipped
-coversTools: [no_reply, connect_chat_app]
+coversTools: [no_reply, connect_chat_app, read_slack_channel_history]
 coversSkills: []
 coversChannels: [slack]
 ownerDoc: docs/channels.md
@@ -13,9 +13,11 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-An admin connects the workspace with Add to Slack. Full members can DM Waka, @mention it in channels it has joined or reply in threads it follows. Waka reads the thread for context and keeps a separate session for each person.
+Full members can DM Waka, @mention it in channels it has joined or reply in threads it follows. Waka reads the thread and keeps a separate session for each person.
 
-In a new channel Waka introduces itself in the team language (default English) and follows the thread. The greeting is free.
+A new top-level @mention can include up to 20 messages from the past 24 hours. Even inside a thread, you can ask Waka to check earlier messages or threads in that same channel if Slack allows access.
+
+Waka greets new channels in the team language (English by default) for free and follows the thread.
 
 ## Availability and prerequisites
 
@@ -23,7 +25,7 @@ In a new channel Waka introduces itself in the team language (default English) a
 - Only team admins can connect or disconnect Slack, and they need permission in Slack to install apps. Members see the connection status.
 - One Slack workspace connects to one team, and one team to one workspace.
 - There is no link code. Waka checks your Slack profile: if its verified email matches an account already on the team, Waka uses that account. Otherwise, for a full member of the workspace, the first DM or @mention creates a Slack-only membership on the team.
-- The intro message needs the Slack app to be told when it joins a channel (the member_joined_channel event). Apps created from Waka's Slack app setup are; an older app can turn it on in its Slack app settings without reinstalling.
+- The greeting requires the member_joined_channel event. Waka’s setup enables it. Older apps can enable it without reinstalling.
 - Slack Agent features (the Agent badge, starter prompts in DMs, live working/waiting status, and the native Stop button during a reply) require the Slack app to have Slack's Agent messaging experience (`agent_view`) and the `agent_session_stopped` event enabled. Older Slack apps without those settings continue to work with DMs, @mentions and followed threads.
 
 ## How to use it

@@ -1,8 +1,8 @@
 {
-  "checkedAt": "2026-12-15T09:18:25.111Z",
-  "lockSha256": "08927b8858860dedbbb1f7d275f91ca84091072572e38b2a6dc05f1a80524288",
-  "production": 881,
-  "all": 1288,
+  "checkedAt": "2026-12-16T08:36:10.568Z",
+  "lockSha256": "7eac7ed274ae886ac84684db38c14c48e69c2a30f7dba5a726d18ba97b3341fe",
+  "production": 877,
+  "all": 1284,
   "findings": [
     {
       "name": "@hono/node-server",
@@ -74,6 +74,22 @@
       "severity": "moderate",
       "id": "GHSA-6pq8-jhm2-2vcw",
       "patched": ">=6.16.1",
+      "production": true
+    },
+    {
+      "name": "semver",
+      "version": "6.3.1",
+      "severity": "moderate",
+      "id": "GHSA-rfgr-cjwv-66j6",
+      "patched": ">=6.3.2",
+      "production": true
+    },
+    {
+      "name": "semver",
+      "version": "7.8.5",
+      "severity": "moderate",
+      "id": "GHSA-rfgr-cjwv-66j6",
+      "patched": ">=7.8.6",
       "production": true
     },
     {

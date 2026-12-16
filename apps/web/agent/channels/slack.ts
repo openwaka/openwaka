@@ -2,7 +2,7 @@ import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from ".
 import { db, teamDocReader } from "@waka/db";
 import {
   postCompletedSlackReply, slackChannel, slackContinuationToken,
-  type SlackChannelState, type SlackEventContext, type SlackThread, type SlackInboundMessageContext, type SlackMessage, type SlackRenderHandler,
+  type SlackChannelState, type SlackEventContext, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
 import { call } from "eve/events";
@@ -13,6 +13,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { readSlackRoom } from "../lib/slack-channel-meta";
+import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
@@ -101,10 +102,18 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
     return null;
   }
   const sender = await resolveSlackSender(userId, slackTeamId, !ctx.edit, policy?.enabled ? "external" : false);
+  const withHistory = async (result: NonNullable<SlackMentionResult>) => {
+    if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
+        (message.threadTs && message.threadTs !== message.ts)) return result;
+    const channelContext = await loadTopLevelSlackChannelContext({
+      botToken: connection.botToken, slackTeamId: connection.slackTeamId, channelId, triggerTs: message.ts,
+    });
+    return channelContext ? { ...result, context: [channelContext] } : result;
+  };
   if (sender && "external" in sender && !ctx.edit && slackTeamId === connection.slackTeamId &&
       policy?.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") {
-    return externalAuth(orgId, slackTeamId, userId, slackContinuationToken({ channelId, threadTs }));
+    return withHistory(externalAuth(orgId, slackTeamId, userId, slackContinuationToken({ channelId, threadTs })));
   }
   const member = sender && "member" in sender ? sender.member : null;
   if (!member) {
@@ -127,7 +136,9 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       store.isDirectMessage = isDirectMessage;
     }
   }
-  return { auth: memberAuth("waka-slack", member, { ...(slackTeamId && { slackTeamId }), slackUserId: userId, slackThreadId: slackContinuationToken({ channelId, threadTs }) }) };
+  return withHistory({ auth: memberAuth("waka-slack", member, {
+    ...(slackTeamId && { slackTeamId }), slackUserId: userId, slackThreadId: slackContinuationToken({ channelId, threadTs }),
+  }) });
 }
 
 // A reply in a followed thread that doesn't mention Waka. The model decides whether it is meant for Waka.

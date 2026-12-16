@@ -49,6 +49,31 @@ export async function resolveActiveOrganizationId(request: Request): Promise<str
   return activeOrgResolver(request);
 }
 
+export type ActiveOrgSwitcher = (request: Request, userId: string, organizationId: string) => Promise<void>;
+
+async function betterAuthSwitchActiveOrganization(request: Request, userId: string, organizationId: string): Promise<void> {
+  try {
+    const auth = await getAuth();
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (session?.user?.id !== userId || session.session?.activeOrganizationId === organizationId) return;
+    await auth.api.setActiveOrganization({ headers: request.headers, body: { organizationId } });
+  } catch {
+    // Ignore when no live Better Auth session cookie is present (e.g. unit tests) or switch fails.
+  }
+}
+
+let activeOrgSwitcher: ActiveOrgSwitcher = betterAuthSwitchActiveOrganization;
+
+/** Test hook: observe or override active organization switches (pass undefined to restore). */
+export function setActiveOrgSwitcherForTests(switcher?: ActiveOrgSwitcher) {
+  activeOrgSwitcher = switcher ?? betterAuthSwitchActiveOrganization;
+}
+
+/** Switch the signed-in session's active organization when it differs from the requested team. */
+export async function ensureActiveOrganization(request: Request, userId: string, organizationId: string): Promise<void> {
+  await activeOrgSwitcher(request, userId, organizationId);
+}
+
 export function isDevHeaderAuthEnabled(): boolean {
   if (process.env.NODE_ENV === "production") return false;
   const flag = process.env.WAKA_DEV_HEADER_AUTH;

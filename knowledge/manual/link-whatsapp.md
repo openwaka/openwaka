@@ -5,7 +5,7 @@ summary: Link your WhatsApp account from Chat apps to chat with Waka privately, 
 category: chat-apps
 visibility: public
 status: shipped
-coversTools: [save_attachment]
+coversTools: [save_attachment, connect_chat_app]
 coversSkills: []
 coversChannels: [whatsapp]
 ownerDoc: docs/channels.md
@@ -24,7 +24,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 
 ## How to use it
 
-- Sign in to the web console with email or a configured sign-in provider. Open Chat apps, choose Link WhatsApp, then send the prefilled code to the business number (or scan the QR code). The code works once and expires after 10 minutes. You get a confirmation in WhatsApp.
+- Link: ask Waka in web chat or a one-to-one Slack DM to connect WhatsApp (Waka sends a private connect button in chat that opens the WhatsApp link dialog in Chat apps and confirms once you finish linking), or sign in to the web console, open Chat apps, and choose Link WhatsApp. Then send the prefilled code to the business number (or scan the QR code). The code works once and expires after 10 minutes. You get a confirmation in WhatsApp. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
 - Once linked, Chat apps shows Open chat, which opens the conversation with the business number.
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.

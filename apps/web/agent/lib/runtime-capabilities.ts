@@ -1,5 +1,5 @@
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, listConnectionAccounts, listEnabledMcpServers, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, listConnectionAccounts, listEnabledMcpServers, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -63,6 +63,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     with: {
       user: { columns: { email: true } },
       telegramBinding: { columns: { boundAt: true } },
+      whatsappBinding: { columns: { waUserId: true, teamNumber: true } },
     },
   });
   if (!member) throw new Error("A current workspace member is required.");
@@ -92,6 +93,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       columns: { slackTeamName: true },
     }).then((row) => row ?? null),
   ]);
+  const whatsappDisplayNumber = readWhatsappSettings()?.displayNumber ?? null;
+  const whatsappLinked = Boolean(member.whatsappBinding?.waUserId) && (!whatsappDisplayNumber || member.whatsappBinding?.teamNumber === whatsappDisplayNumber);
   return {
     channel, audience, chatType: chat?.chatType, accountStatus: slackOnly ? "slack_only_unlinked" : "linked_member",
     memberRole, teamAdmins,
@@ -104,6 +107,10 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       telegram: {
         configured: Boolean(telegramBotToken()),
         ...(audience === "direct" && { linked: Boolean(member.telegramBinding?.boundAt) }),
+      },
+      whatsapp: {
+        configured: Boolean(whatsappDisplayNumber),
+        ...(audience === "direct" && { linked: whatsappLinked }),
       },
     },
     personalConnectorsVisibility: personal ? "visible" : slackOnly ? "requires_link" : "dm_only",

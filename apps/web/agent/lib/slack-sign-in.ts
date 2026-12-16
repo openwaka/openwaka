@@ -1,7 +1,7 @@
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import type { ChatAppChannel } from "../../lib/connect-link";
+import { isChatAppChannel, type ChatAppChannel } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
 import { instructionsLocale } from "./connector-sign-in";
@@ -69,8 +69,8 @@ export type SlackSignInState = {
 export function parseChatAppSignIn(name: string | undefined): { channel: ChatAppChannel; scope: SignInScope } | null {
   const parts = name?.split(":");
   if (parts?.length !== 3 || parts[0] !== "chat-app" || !parts[2]) return null;
-  if (parts[1] !== "telegram" && parts[1] !== "slack") return null;
-  return { channel: parts[1], scope: parts[1] === "slack" ? "team" : "personal" };
+  if (!isChatAppChannel(parts[1]!)) return null;
+  return { channel: parts[1]!, scope: parts[1] === "slack" ? "team" : "personal" };
 }
 
 export function parseSignInTarget(name: string | undefined): ParsedSignInTarget | null {

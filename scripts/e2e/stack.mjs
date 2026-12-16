@@ -354,7 +354,7 @@ export async function startStack(opts) {
         const evePort = await freePort();
         eve = startProcess(`${name}-eve`, "pnpm", [
           "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
-        ], { ...childEnv, EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
+        ], { ...childEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
         cleanups.push(() => stopProcess(eve));
         childEnv.EVE_BASE_URL = `http://127.0.0.1:${evePort}`;
         await Promise.race([
@@ -376,7 +376,7 @@ export async function startStack(opts) {
     stack.startEve = async (name, extra) => {
       const port = await freePort();
       const url = `http://127.0.0.1:${port}`;
-      const childEnv = { ...env, ...extra, PORT: String(port), EVE_DEV_STATE_DIR: join(opts.outDir, name) };
+      const childEnv = { ...env, ...extra, PORT: String(port), EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) };
       assertLocalOnly(childEnv);
       const child = startProcess(name, "pnpm", [
         "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),

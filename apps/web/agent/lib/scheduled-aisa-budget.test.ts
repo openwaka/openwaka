@@ -20,7 +20,7 @@ const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/
 const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-const { serializeContext, deserializeContext } = requireEve("#context/serialize.js");
+const { serializeCoreEntries, deserializeValidatedCoreEntries } = requireEve("#context/serialize.js");
 
 const orgId = randomUUID();
 const users: string[] = [];
@@ -236,7 +236,7 @@ test("pre-approved $0.50 budget allows Similarweb ($0.075) + $0.42 batch automat
   });
 
   // Deserialize Eve context to verify turnSpend survives checkpoint across steps.
-  const resumed = await deserializeContext(JSON.parse(JSON.stringify(serializeContext(firstStepCtx))));
+  const resumed = await deserializeValidatedCoreEntries(JSON.parse(JSON.stringify(serializeCoreEntries(firstStepCtx))));
   await contextStorage.run(resumed, async () => {
     const q2 = await (await h.step("q2")).aisa_quote.execute(secondBatch, run.toolCtx);
     assert.equal(record(q2)?.needsConfirmation, true);

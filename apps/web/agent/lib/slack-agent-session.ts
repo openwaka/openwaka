@@ -8,6 +8,12 @@ type SlackAgentSessionAuth = {
   attributes?: Record<string, unknown>;
 } | null | undefined;
 
+type EveAgentSessionStatus = {
+  atMs: number;
+  status: "processing" | "suspended" | "unsupported" | "failed";
+  failedAtMs?: number;
+};
+
 export type SlackAgentSessionState = {
   channelId?: string;
   threadTs?: string;
@@ -16,7 +22,20 @@ export type SlackAgentSessionState = {
   wakaIsDm?: boolean;
   wakaAgentSessionActive?: boolean;
   wakaAgentSessionTitled?: boolean;
+  agentSessionStatus?: EveAgentSessionStatus | null;
+  quietStatus?: boolean | null;
 };
+
+const UNSUPPORTED_SESSION_ERRORS = new Set([
+  "feature_disabled",
+  "feature_not_enabled",
+  "missing_scope",
+  "not_agent_app",
+  "not_authorized",
+  "unknown_method",
+]);
+
+type SessionStatusOutcome = "ok" | "unsupported" | "failed" | "skipped";
 
 type SlackAgentSessionStoppedEvent = {
   channelId: string;
@@ -28,7 +47,7 @@ type SlackApiRequest = (operation: string, body: Record<string, unknown>) => Pro
 
 const MAX_AGENT_SESSION_TITLE_CHARS = 80;
 
-function isScheduledSlackTurn(auth: SlackAgentSessionAuth): boolean {
+export function isScheduledSlackTurn(auth: SlackAgentSessionAuth): boolean {
   return typeof auth?.attributes?.scheduledSegmentId === "string";
 }
 
@@ -97,14 +116,16 @@ function reportStatusResponse(
   response: SlackApiResponse & { warning?: unknown },
   channelId: string,
   status: SlackAgentSessionStatus,
-): boolean {
+): "ok" | "unsupported" | "failed" {
   if (response.ok !== true) {
     console.warn("Slack agents.sessions.setStatus returned not-ok", {
       channelId,
       status,
       error: response.error,
     });
-    return false;
+    return typeof response.error === "string" && UNSUPPORTED_SESSION_ERRORS.has(response.error)
+      ? "unsupported"
+      : "failed";
   }
   if (typeof response.warning === "string" && response.warning.includes("missing_agent_session_stopped_event_subscription")) {
     console.warn("Slack agents.sessions.setStatus warning: subscribe to agent_session_stopped for native stop button", {
@@ -112,22 +133,18 @@ function reportStatusResponse(
       warning: response.warning,
     });
   }
-  return true;
+  return "ok";
 }
 
-/**
- * Best-effort update of a thread-based Slack agent session lifecycle status (`agents.sessions.setStatus`).
- * Never throws: workspaces or apps without Agent mode log a warning and continue normal messaging.
- */
-export async function setSlackAgentSessionStatus(input: {
+async function requestSlackAgentSessionStatus(input: {
   request: (operation: string, body: Record<string, unknown>) => Promise<SlackApiResponse>;
   channelId: string | null | undefined;
   threadTs: string | null | undefined;
   status: SlackAgentSessionStatus;
   initiatorUserId?: string | null;
   title?: string;
-}): Promise<boolean> {
-  if (!input.channelId || !input.threadTs) return false;
+}): Promise<SessionStatusOutcome> {
+  if (!input.channelId || !input.threadTs) return "skipped";
   const body = buildStatusBody({
     channelId: input.channelId,
     threadTs: input.threadTs,
@@ -144,8 +161,42 @@ export async function setSlackAgentSessionStatus(input: {
       status: input.status,
       error: error instanceof Error ? error.message : String(error),
     });
-    return false;
+    return "failed";
   }
+}
+
+function syncEveAgentSessionStatus(
+  state: SlackAgentSessionState,
+  target: "processing" | "suspended",
+  outcome: SessionStatusOutcome,
+): void {
+  if (outcome === "skipped") return;
+  const now = Date.now();
+  if (outcome === "ok") {
+    state.agentSessionStatus = { atMs: now, status: target };
+  } else if (outcome === "unsupported") {
+    state.agentSessionStatus = { atMs: now, status: "unsupported" };
+  } else {
+    const prev = state.agentSessionStatus;
+    state.agentSessionStatus = prev?.status === "processing" || prev?.status === "suspended"
+      ? { ...prev, failedAtMs: now }
+      : { atMs: now, failedAtMs: now, status: "failed" };
+  }
+}
+
+/**
+ * Best-effort update of a thread-based Slack agent session lifecycle status (`agents.sessions.setStatus`).
+ * Never throws: workspaces or apps without Agent mode log a warning and continue normal messaging.
+ */
+export async function setSlackAgentSessionStatus(input: {
+  request: (operation: string, body: Record<string, unknown>) => Promise<SlackApiResponse>;
+  channelId: string | null | undefined;
+  threadTs: string | null | undefined;
+  status: SlackAgentSessionStatus;
+  initiatorUserId?: string | null;
+  title?: string;
+}): Promise<boolean> {
+  return (await requestSlackAgentSessionStatus(input)) === "ok";
 }
 
 /**
@@ -228,6 +279,7 @@ export async function startSlackAgentSessionTurn(input: {
   threadTs: string | null | undefined;
 }): Promise<boolean> {
   if (!isTrackedSlackAgentTurn(input.auth)) return false;
+  if (input.state.agentSessionStatus?.status === "unsupported") return false;
   const slackUserId = typeof input.auth?.attributes?.slackUserId === "string"
     ? input.auth.attributes.slackUserId
     : input.state.triggeringUserId;
@@ -236,8 +288,7 @@ export async function startSlackAgentSessionTurn(input: {
     ? formatAgentSessionTitle(input.state.wakaTypedText)
     : undefined;
   if (title) input.state.wakaAgentSessionTitled = true;
-  input.state.wakaAgentSessionActive = true;
-  const ok = await setSlackAgentSessionStatus({
+  const outcome = await requestSlackAgentSessionStatus({
     request: input.request,
     channelId: input.channelId,
     threadTs: input.threadTs,
@@ -245,7 +296,11 @@ export async function startSlackAgentSessionTurn(input: {
     initiatorUserId: slackUserId,
     title,
   });
-  if (ok && title) {
+  syncEveAgentSessionStatus(input.state, "processing", outcome);
+  if (outcome !== "unsupported" && outcome !== "skipped") {
+    input.state.wakaAgentSessionActive = true;
+  }
+  if (outcome === "ok" && title) {
     await renameSlackAgentSession({
       request: input.request,
       channelId: input.channelId,
@@ -253,7 +308,7 @@ export async function startSlackAgentSessionTurn(input: {
       title,
     });
   }
-  return ok;
+  return outcome === "ok";
 }
 
 /** Mark a Slack agent session as `suspended` while the turn is parked waiting for user input. */
@@ -265,13 +320,20 @@ export async function suspendSlackAgentSession(input: {
   threadTs: string | null | undefined;
 }): Promise<boolean> {
   if (isScheduledSlackTurn(input.auth)) return false;
+  if (input.state.agentSessionStatus?.status === "unsupported") return false;
+  if (input.state.agentSessionStatus?.status === "suspended") {
+    input.state.wakaAgentSessionActive = true;
+    return true;
+  }
   input.state.wakaAgentSessionActive = true;
-  return setSlackAgentSessionStatus({
+  const outcome = await requestSlackAgentSessionStatus({
     request: input.request,
     channelId: input.channelId,
     threadTs: input.threadTs,
     status: "suspended",
   });
+  syncEveAgentSessionStatus(input.state, "suspended", outcome);
+  return outcome === "ok";
 }
 
 /** Transition a suspended Slack agent session back to `processing` once user input or sign-in settles. */
@@ -285,13 +347,20 @@ export async function resumeSlackAgentSession(input: {
 }): Promise<boolean> {
   if (isScheduledSlackTurn(input.auth)) return false;
   if (input.requireActive && !input.state.wakaAgentSessionActive) return false;
+  if (input.state.agentSessionStatus?.status === "unsupported") return false;
+  if (input.state.agentSessionStatus?.status === "processing") {
+    input.state.wakaAgentSessionActive = true;
+    return true;
+  }
   input.state.wakaAgentSessionActive = true;
-  return setSlackAgentSessionStatus({
+  const outcome = await requestSlackAgentSessionStatus({
     request: input.request,
     channelId: input.channelId,
     threadTs: input.threadTs,
     status: "processing",
   });
+  syncEveAgentSessionStatus(input.state, "processing", outcome);
+  return outcome === "ok";
 }
 
 /** Reset an active Slack agent session back to `active` when a turn settles or the session ends. */
@@ -303,10 +372,15 @@ export async function finishSlackAgentSessionTurn(input: {
 }): Promise<boolean> {
   if (!input.state.wakaAgentSessionActive) return false;
   input.state.wakaAgentSessionActive = false;
-  return setSlackAgentSessionStatus({
+  // Eve's default clearStatus sets agentSessionStatus = null after resetting to "active".
+  if (input.state.agentSessionStatus === null || input.state.agentSessionStatus?.status === "unsupported") {
+    return false;
+  }
+  input.state.agentSessionStatus = null;
+  return (await requestSlackAgentSessionStatus({
     request: input.request,
     channelId: input.channelId,
     threadTs: input.threadTs,
     status: "active",
-  });
+  })) === "ok";
 }

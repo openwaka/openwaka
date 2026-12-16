@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 7cf65f73f72d
+source: eb3644749a9c
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ Você também pode conectar pelo chat: no chat web, no Slack, no Telegram ou no 
 
 Você também pode desconectar uma integração de terceiros pelo chat (por exemplo, "desconecte minha conta do Linear"). A Waka sempre pede confirmação antes, mostrando o serviço, o nome da conta e se ela é pessoal ou da equipe, e só quem fez o pedido pode confirmar. Membros só podem desconectar as próprias contas pessoais; só admins podem desconectar contas da equipe. Desconectar revoga o acesso da Waka no serviço. Canais de conversa (Telegram, Slack, WhatsApp) continuam sendo desconectados na página "Apps de mensagem".
 
-Alguns serviços exigem que o app da própria equipe esteja registrado no serviço antes que alguém possa usar a autorização com um clique. Nesse caso, um admin informa o client ID e o secret do app nas configurações do serviço, usando o endereço de callback que a página mostra, e escolhe as permissões a solicitar; depois, os membros autorizam as próprias contas. Até isso ser feito, os membros veem "Entre em contato com um administrador da equipe". Copie o secret completo: um secret mascarado, como os asteriscos ou pontos que o console do serviço mostra para um secret salvo, é recusado. Depois, um admin pode escolher "Substituir aplicativo" para informar um novo client ID e secret, ou "Remover aplicativo"; sem o app da equipe, o serviço usa o app da plataforma, se houver, e caso contrário precisa dessa configuração de novo. Nos dois casos, todas as contas conectadas pelo app antigo, inclusive as contas privadas dos membros, aparecem como "Sessão expirada" até serem reconectadas.
+Alguns serviços exigem um app registrado no serviço para a autorização com um clique. Se a implantação fornece um, as configurações do serviço mostram "Usando o aplicativo OAuth fornecido por esta implantação" e qualquer pessoa pode conectar. Caso contrário, ou para usar o app da própria equipe, um admin informa o client ID e o secret desse app nas configurações do serviço, usando o endereço de callback que a página mostra, e escolhe as permissões a solicitar; depois, os membros autorizam as próprias contas. Até isso ser feito, os membros veem "Entre em contato com um administrador da equipe". Copie o secret completo: um secret mascarado, como os asteriscos ou pontos que o console do serviço mostra, é recusado. Depois, um admin pode escolher "Substituir aplicativo" ou "Remover aplicativo"; sem o app da equipe, o serviço usa o app da implantação ou da plataforma, se houver, e caso contrário precisa dessa configuração de novo. Nos dois casos, todas as contas conectadas pelo app antigo da equipe, inclusive as contas privadas dos membros, aparecem como "Sessão expirada" até serem reconectadas.
 
 Preencha os outros campos do app que o serviço solicitar. No QuickBooks Online, mantenha o ambiente em `production` para chaves de produção ou digite `sandbox` para chaves de desenvolvimento. Nas listas, insira um item por linha. Ao substituir o app, informe os segredos novamente.
 

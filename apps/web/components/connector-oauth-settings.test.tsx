@@ -20,7 +20,7 @@ test("the OAuth app form shows public defaults, masks secret fields and labels m
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale="en">
       <ConnectorOAuthSettings organizationId="team" service="fixture" onSaved={() => {}} settings={{
-        configured: false, configurable: true, unavailable: false, systemAvailable: false,
+        configured: false, configurable: true, unavailable: false, systemAvailable: false, deploymentAvailable: false,
         callbackUrl: "https://example.test/callback", registrationUrl: null, clientConfigFields, scopeOptions: [],
       }} />
     </LocaleProvider>,
@@ -35,4 +35,24 @@ test("the OAuth app form shows public defaults, masks secret fields and labels m
   assert.equal(html.match(/<textarea/g)?.length, 3);
   assert.match(html, /us\nca<\/textarea>/);
   assert.match(html, /placeholder="\{\}"/);
+});
+
+test("a team without its own app sees the deployment's app instead of the setup form", () => {
+  const render = (settings: { systemAvailable: boolean; deploymentAvailable: boolean }, locale: "en" | "zh" = "en") => renderToStaticMarkup(
+    <LocaleProvider initialLocale={locale}>
+      <ConnectorOAuthSettings organizationId="team" service="fixture" onSaved={() => {}} settings={{
+        configured: false, configurable: true, unavailable: false, ...settings,
+        callbackUrl: "https://example.test/callback", registrationUrl: null, clientConfigFields: [], scopeOptions: [],
+      }} />
+    </LocaleProvider>,
+  );
+  for (const systemAvailable of [false, true]) {
+    const html = render({ systemAvailable, deploymentAvailable: true });
+    assert.match(html, /Using the OAuth application provided by this deployment/);
+    assert.match(html, /Use your team application/);
+    assert.doesNotMatch(html, /Client Secret/);
+  }
+  assert.match(render({ systemAvailable: false, deploymentAvailable: true }, "zh"), /正在使用此部署提供的 OAuth 应用/);
+  assert.match(render({ systemAvailable: true, deploymentAvailable: false }), /Using the platform OAuth application/);
+  assert.match(render({ systemAvailable: false, deploymentAvailable: false }), /Client Secret/);
 });

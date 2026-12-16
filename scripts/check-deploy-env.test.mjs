@@ -42,7 +42,7 @@ test("Vercel mode reports the missing workspace connection when only Neon is ins
   const result = spawnSync(process.execPath, [script, "--vercel"], { encoding: "utf8", env });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /required missing: WAKA_S3_BUCKET_NAME, WAKA_AWS_REGION, WAKA_AWS_ROLE_ARN/);
-  assert.match(result.stdout, /hint: Vercel one-click deploy currently fails to auto-connect Amazon S3 when Neon already sets AWS_REGION\./);
+  assert.match(result.stdout, /hint: AWS_REGION is already set \(for example by Neon\); connect Amazon S3 with Connection Name WAKA to avoid variable name conflicts\./);
   assert.match(result.stdout, /set Connection Name to WAKA -> Redeploy/);
   assert.doesNotMatch(result.stdout, /neon-secret/);
 });

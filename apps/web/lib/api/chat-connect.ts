@@ -1,15 +1,16 @@
-import { db, startTelegramBinding } from "@waka/db";
+import { db, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { appBaseURL } from "../auth/origin";
 import { canLinkChat, isSlackPlaceholderEmail } from "../auth/placeholder-email";
-import { resolveRequestUserId } from "../auth/session-user";
+import { ensureActiveOrganization, resolveRequestUserId } from "../auth/session-user";
 import { slackConfigured } from "../chat-apps";
 import {
   deliverChatConnectCallback,
   setConnectCallbackDeliveryForTests,
   storeTelegramConnectCallback,
+  storeWhatsappConnectCallback,
 } from "../chat-connect-callback";
 import {
   CONNECT_COOKIE_PREFIX,
@@ -107,7 +108,14 @@ async function releaseLink(link: ConnectLink): Promise<void> {
   await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${LINK_PREFIX} AND cache_key = ${linkKey(link)}`);
 }
 
-type ChatConnectRead = { ok: true; link: ConnectLink; summary: ChatConnectSummary; adminRequired: boolean };
+type ChatConnectRead = {
+  ok: true;
+  link: ConnectLink;
+  summary: ChatConnectSummary;
+  adminRequired: boolean;
+  signInRequired: boolean;
+  signedInAsOther: boolean;
+};
 
 async function channelConnectSummary(link: ConnectLink, token: string): Promise<ChatConnectSummary | null> {
   if (!isChatAppChannel(link.service)) return null;
@@ -120,13 +128,18 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     },
   }).then((row) => row ?? null);
   if (!member) return null;
-  if (link.service === "telegram" && (isSlackPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
-  const configured = link.service === "telegram" ? Boolean(telegramBotToken()) : slackConfigured();
+  if ((link.service === "telegram" || link.service === "whatsapp") && (isSlackPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
+  const configured = link.service === "telegram"
+    ? Boolean(telegramBotToken())
+    : link.service === "whatsapp"
+      ? Boolean(readWhatsappSettings()?.displayNumber)
+      : slackConfigured();
+  const serviceName = link.service === "telegram" ? "Telegram" : link.service === "whatsapp" ? "WhatsApp" : "Slack";
   return {
     actor: { organizationId: link.orgId, userId: link.userId, role: member.role },
     memberName: member.user.name,
     orgName: member.organization.name,
-    serviceName: link.service === "telegram" ? "Telegram" : "Slack",
+    serviceName,
     iconUrl: `/connect/${token}/icon`,
     mode: configured ? "oauth" : "unsupported",
     account: null,
@@ -144,7 +157,10 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
   if (!summary) return { ok: false };
   // A team account is connected by an admin signed in to the web app as the person who asked.
   const adminRequired = link.scope === "team" && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
-  return { ok: true, link, summary, adminRequired };
+  // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
+  const signInRequired = link.kind === "channel" && link.service === "whatsapp" && sessionUserId !== link.userId;
+  const signedInAsOther = signInRequired && Boolean(sessionUserId);
+  return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
 }
 
 /**
@@ -153,7 +169,7 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
  * so they still get the read-only page and the link stays unused.
  */
 export function connectsDirectly(read: ChatConnectRead, sessionUserId: string | null): boolean {
-  return sessionUserId === read.link.userId && !read.adminRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
+  return sessionUserId === read.link.userId && !read.adminRequired && !read.signInRequired && read.summary.mode === "oauth" && read.summary.usable.length === 0;
 }
 
 /**
@@ -190,7 +206,7 @@ export async function startChatConnect(request: Request): Promise<Response> {
   if (typeof token !== "string") return redirect(donePath("expired"));
   const read = await readChatConnect(token, await resolveRequestUserId(request));
   if (!read.ok) return redirect(donePath("expired"));
-  return beginChatConnect(request, read, typeof use === "string" ? use : null);
+  return beginChatConnect(request, read, typeof use === "string" ? use : null, token);
 }
 
 /**
@@ -206,12 +222,15 @@ export async function startChatConnectDirect(request: Request): Promise<Response
   if (!isDirectNavigation(request.headers, request.method) || !connectsDirectly(read, sessionUserId)) {
     return redirect(`/connect/${token}?stay=1`);
   }
-  return beginChatConnect(request, read, null);
+  return beginChatConnect(request, read, null, token);
 }
 
-async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null): Promise<Response> {
+async function beginChatConnect(request: Request, read: ChatConnectRead, use: string | null, token: string): Promise<Response> {
   const { link, summary } = read;
   if (read.adminRequired) return redirect(donePath("admin_required"));
+  if (read.signInRequired) {
+    return redirect(read.signedInAsOther ? `/connect/${token}?stay=1` : `/login?next=${encodeURIComponent(`/connect/${token}`)}`);
+  }
 
   if (use) {
     const account = summary.usable.find((item) => item.id === use);
@@ -220,6 +239,22 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
     return redirect(donePath("used", { delivery }));
   }
   if (summary.mode !== "oauth") return redirect(donePath(summary.mode === "web_only" ? "unavailable" : "unsupported"));
+
+  if (link.kind === "channel" && link.service === "whatsapp") {
+    const displayNumber = readWhatsappSettings()?.displayNumber ?? null;
+    if (!displayNumber) return redirect(donePath("unsupported"));
+    const view = await whatsappBindingView(link.memberId, displayNumber);
+    if (view.linked) {
+      if (!await claimLink(link)) return redirect(donePath("expired"));
+      const delivery = await deliver(link, { outcome: "connected", connection: link.memberId });
+      return redirect(donePath("connected", { service: summary.serviceName, svc: link.service, delivery }));
+    }
+    // Keep the redirect link reusable until the binding finishes or expires, so closing the tab does not strand the card.
+    await storeWhatsappConnectCallback(link.memberId, link.callbackUrl, new Date(link.expiresAt));
+    await ensureActiveOrganization(request, link.userId, link.orgId);
+    return redirect("/channels?connect=whatsapp");
+  }
+
   if (!await claimLink(link)) return redirect(donePath("expired"));
 
   if (link.kind === "channel") {

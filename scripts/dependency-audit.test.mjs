@@ -19,7 +19,7 @@ function response(advisories, totalDependencies = keys.size) {
   return {
     status: advisories.length ? 1 : 0,
     stdout: JSON.stringify({
-      advisories: Object.fromEntries(advisories.map((a) => [a.github_advisory_id, a])),
+      advisories: Object.fromEntries(advisories.map((a, i) => [a.advisoryKey ?? String(i + 1), a])),
       metadata: { totalDependencies, vulnerabilities },
     }),
   };
@@ -34,6 +34,19 @@ test("production and all count distinct advisories, even for multiple paths and 
   assert.match(audit.details, /@team\/example@1\.0\.0 \| Production/);
   assert.match(audit.details, /@team\/example@2\.0\.0 \| Dev only/);
   assert.equal(audit.status("helper", "1.0.0")[1], "No fix listed");
+});
+
+test("accepts multiple advisory entries sharing one GHSA across distinct version ranges", () => {
+  const v1 = { ...example, advisoryKey: "1253089", patched_versions: ">=1.0.1", findings: [{ version: "1.0.0", paths: ["a"] }] };
+  const v2 = { ...example, advisoryKey: "1253088", patched_versions: ">=2.0.1", findings: [{ version: "2.0.0", paths: ["b"] }] };
+  const snapshot = scan(lock, keys, (prod) => prod ? response([v1, v2], 2) : response([v1, v2, helper]));
+  const audit = report(snapshot, lock, keys);
+  assert.match(audit.summary, /Moderate \| 1 \| 1/);
+  assert.match(audit.summary, /Low \| 0 \| 1/);
+  assert.match(audit.details, /@team\/example@1\.0\.0 \| Production \| .* \| ≥1\.0\.1 \|/);
+  assert.match(audit.details, /@team\/example@2\.0\.0 \| Production \| .* \| ≥2\.0\.1 \|/);
+  assert.equal(audit.status("@team/example", "1.0.0")[1], "≥1.0.1");
+  assert.equal(audit.status("@team/example", "2.0.0")[1], "≥2.0.1");
 });
 
 test("matches exact versions and links each advisory with its corresponding fix", () => {
@@ -60,6 +73,17 @@ test("a valid empty result differs from a failed, incomplete or mismatched regis
     () => response([{ ...example, module_name: "unexpected" }]),
     (prod) => prod ? response([helper]) : clean,
     (prod) => prod ? { status: 1, stdout: "{}" } : clean,
+    () => ({
+      status: 1,
+      stdout: JSON.stringify({
+        advisories: { "1": example, "2": { ...example, findings: [{ version: "2.0.0", paths: ["b"] }] } },
+        metadata: { totalDependencies: keys.size, vulnerabilities: { low: 0, high: 0, critical: 0, moderate: 1, info: 0 } },
+      }),
+    }),
+    () => response([
+      { ...example, advisoryKey: "1", patched_versions: ">=1.0.1" },
+      { ...example, advisoryKey: "2", patched_versions: ">=2.0.0" },
+    ]),
   ]) {
     const audit = report(scan(lock, keys, run), lock, keys);
     assert.match(audit.summary, /Unavailable/);

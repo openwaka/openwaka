@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**101 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,170 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**101 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,166 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -13,17 +13,17 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-15 09:18 UTC · Stale after 2026-12-16 09:18 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-16 08:36 UTC · Stale after 2026-12-17 08:36 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (881) | All (1,288) |
+| Severity | Production (877) | All (1,284) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
-| 🟡 Moderate | 6 | 9 |
+| 🟡 Moderate | 7 | 10 |
 | 🔵 Low | 3 | 3 |
-| **Total advisories** | **9** | **12** |
+| **Total advisories** | **10** | **13** |
 
-The full scan includes development dependencies. It matched **7 package versions**, including **5 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+The full scan includes development dependencies. It matched **9 package versions**, including **7 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
 
 | Package | Scope | Severity | Advisory | Patched range |
 | --- | --- | --- | --- | --- |
@@ -36,6 +36,8 @@ The full scan includes development dependencies. It matched **7 package versions
 | minimatch@10.2.6 | Dev only | 🟡 Moderate | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | ≥11.0.1 |
 | postcss-selector-parser@6.0.10 | Dev only | 🟡 Moderate | [GHSA-rj75-hqrm-r3gf](https://github.com/advisories/GHSA-rj75-hqrm-r3gf) | ≥6.1.5 |
 | qs@6.16.0 | Production | 🟡 Moderate | [GHSA-6pq8-jhm2-2vcw](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw) | ≥6.16.1 |
+| semver@6.3.1 | Production | 🟡 Moderate | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) | ≥6.3.2 |
+| semver@7.8.5 | Production | 🟡 Moderate | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) | ≥7.8.6 |
 | fast-uri@3.1.8 | Production | 🔵 Low | [GHSA-333x-w4r6-6crp](https://github.com/advisories/GHSA-333x-w4r6-6crp) | ≥3.1.9 |
 | fast-uri@3.1.8 | Production | 🔵 Low | [GHSA-xhq7-xmqj-769h](https://github.com/advisories/GHSA-xhq7-xmqj-769h) | ≥3.1.9 |
 | katex@0.16.47 | Production | 🔵 Low | [GHSA-238p-pmpm-9mq7](https://github.com/advisories/GHSA-238p-pmpm-9mq7) | ≥0.18.2 |
@@ -68,9 +70,9 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
-| [eve](https://www.npmjs.com/package/eve/v/1.6.1) | 1.6.1 + [patch](../patches/eve@1.6.1.patch) | Runs agent turns, tools, approvals and scheduled work | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.6.1) | — |
-| [ai](https://www.npmjs.com/package/ai/v/7.0.187) | 7.0.187 | Handles model calls, chat streams and voice transcription | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ai@7.0.187) | — |
-| [@ai-sdk/react](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.189) | 4.0.189 | Provides React hooks for AI SDK chat clients | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/react+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/react@4.0.189) | — |
+| [eve](https://www.npmjs.com/package/eve/v/1.16.0) | 1.16.0 + [patch](../patches/eve@1.16.0.patch) | Runs agent turns, tools, approvals and scheduled work | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.16.0) | — |
+| [ai](https://www.npmjs.com/package/ai/v/7.1.7) | 7.1.7 | Handles model calls, chat streams and voice transcription | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ai@7.1.7) | — |
+| [@ai-sdk/react](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.203) | 4.0.203 | Provides React hooks for AI SDK chat clients | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/react+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/react@4.0.203) | — |
 | [chat](https://www.npmjs.com/package/chat/v/4.45.0) | 4.45.0 | Coordinates chat conversations, subscriptions and thread state | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:chat+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=chat@4.45.0) | — |
 | [@chat-adapter/web](https://www.npmjs.com/package/@chat-adapter/web/v/4.45.0) | 4.45.0 | Connects browser chat to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/web+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/web@4.45.0) | — |
 | [@chat-adapter/whatsapp](https://www.npmjs.com/package/@chat-adapter/whatsapp/v/4.45.0) | 4.45.0 + [patch](../patches/@chat-adapter__whatsapp@4.45.0.patch) | Connects WhatsApp events and replies to the Chat SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@chat-adapter/whatsapp+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@chat-adapter/whatsapp@4.45.0) | — |
@@ -317,13 +319,10 @@ Each package and version appears once, even when different peer combinations use
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
-| [@ai-sdk/gateway](https://www.npmjs.com/package/@ai-sdk/gateway/v/4.0.157) | 4.0.157 | AI Gateway client for the Vercel AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/gateway+sort:updated-desc) | — |
-| [@ai-sdk/gateway](https://www.npmjs.com/package/@ai-sdk/gateway/v/4.0.160) | 4.0.160 | AI Gateway client for the Vercel AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/gateway+sort:updated-desc) | — |
-| [@ai-sdk/mcp](https://www.npmjs.com/package/@ai-sdk/mcp/v/2.0.106) | 2.0.106 | Connects AI SDK clients to MCP tools | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/mcp+sort:updated-desc) | — |
-| [@ai-sdk/provider-utils](https://www.npmjs.com/package/@ai-sdk/provider-utils/v/5.0.85) | 5.0.85 | Shared helpers for AI SDK providers | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider-utils+sort:updated-desc) | — |
-| [@ai-sdk/provider-utils](https://www.npmjs.com/package/@ai-sdk/provider-utils/v/5.0.87) | 5.0.87 | Shared helpers for AI SDK providers | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider-utils+sort:updated-desc) | — |
-| [@ai-sdk/provider](https://www.npmjs.com/package/@ai-sdk/provider/v/4.0.39) | 4.0.39 | Common model provider interfaces for the AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider+sort:updated-desc) | — |
-| [@ai-sdk/provider](https://www.npmjs.com/package/@ai-sdk/provider/v/4.0.40) | 4.0.40 | Common model provider interfaces for the AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider+sort:updated-desc) | — |
+| [@ai-sdk/gateway](https://www.npmjs.com/package/@ai-sdk/gateway/v/4.0.169) | 4.0.169 | AI Gateway client for the Vercel AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/gateway+sort:updated-desc) | — |
+| [@ai-sdk/mcp](https://www.npmjs.com/package/@ai-sdk/mcp/v/2.0.116) | 2.0.116 | Connects AI SDK clients to MCP tools | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/mcp+sort:updated-desc) | — |
+| [@ai-sdk/provider-utils](https://www.npmjs.com/package/@ai-sdk/provider-utils/v/5.0.93) | 5.0.93 | Shared helpers for AI SDK providers | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider-utils+sort:updated-desc) | — |
+| [@ai-sdk/provider](https://www.npmjs.com/package/@ai-sdk/provider/v/4.0.41) | 4.0.41 | Common model provider interfaces for the AI SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/provider+sort:updated-desc) | — |
 | [@alloc/quick-lru](https://www.npmjs.com/package/@alloc/quick-lru/v/5.3.0) | 5.3.0 | Simple “Least Recently Used” (LRU) cache | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@alloc/quick-lru+sort:updated-desc) | — |
 | [@antfu/install-pkg](https://www.npmjs.com/package/@antfu/install-pkg/v/2.1.0) | 2.1.0 | Install package programmatically | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@antfu/install-pkg+sort:updated-desc) | — |
 | [@aws-sdk/checksums](https://www.npmjs.com/package/@aws-sdk/checksums/v/3.1002.5) | 3.1002.5 | Checksum algorithms and flexible checksums middleware for the AWS SDK | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@aws-sdk/checksums+sort:updated-desc) | — |
@@ -916,7 +915,6 @@ Each package and version appears once, even when different peer combinations use
 | [acorn-jsx](https://www.npmjs.com/package/acorn-jsx/v/5.3.2) | 5.3.2 | Parses JSX syntax with Acorn | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:acorn-jsx+sort:updated-desc) | — |
 | [acorn](https://www.npmjs.com/package/acorn/v/8.19.0) | 8.19.0 | ECMAScript parser | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:acorn+sort:updated-desc) | — |
 | [agent-base](https://www.npmjs.com/package/agent-base/v/6.0.2) | 6.0.2 | Turn a function into an http.Agent instance | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:agent-base+sort:updated-desc) | — |
-| [ai](https://www.npmjs.com/package/ai/v/7.0.184) | 7.0.184 | Vercel AI SDK for model calls and streamed responses | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) | — |
 | [ajv-formats](https://www.npmjs.com/package/ajv-formats/v/3.0.1) | 3.0.1 | Format validation for Ajv v7+ | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ajv-formats+sort:updated-desc) | — |
 | [ajv](https://www.npmjs.com/package/ajv/v/6.15.0) | 6.15.0 | Another JSON Schema Validator | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ajv+sort:updated-desc) | — |
 | [ajv](https://www.npmjs.com/package/ajv/v/8.20.0) | 8.20.0 | Another JSON Schema Validator | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ajv+sort:updated-desc) | — |
@@ -1624,8 +1622,8 @@ Each package and version appears once, even when different peer combinations use
 | [safer-buffer](https://www.npmjs.com/package/safer-buffer/v/2.1.2) | 2.1.2 | Supplies a compatible Node.js Buffer API | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:safer-buffer+sort:updated-desc) | — |
 | [scheduler](https://www.npmjs.com/package/scheduler/v/0.28.0) | 0.28.0 | Cooperative scheduler for the browser environment | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:scheduler+sort:updated-desc) | — |
 | [scroll-into-view-if-needed](https://www.npmjs.com/package/scroll-into-view-if-needed/v/3.2.1) | 3.2.1 | Ponyfill for upcoming Element.scrollIntoView() APIs like scrollMode | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:scroll-into-view-if-needed+sort:updated-desc) | — |
-| [semver](https://www.npmjs.com/package/semver/v/6.3.1) | 6.3.1 | The semantic version parser used by npm | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:semver+sort:updated-desc) | — |
-| [semver](https://www.npmjs.com/package/semver/v/7.8.5) | 7.8.5 | The semantic version parser used by npm | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:semver+sort:updated-desc) | — |
+| [semver](https://www.npmjs.com/package/semver/v/6.3.1) | 6.3.1 | The semantic version parser used by npm | [🟡 Moderate](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:semver+sort:updated-desc) | ≥6.3.2 |
+| [semver](https://www.npmjs.com/package/semver/v/7.8.5) | 7.8.5 | The semantic version parser used by npm | [🟡 Moderate](https://github.com/advisories/GHSA-rfgr-cjwv-66j6)<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:semver+sort:updated-desc) | ≥7.8.6 |
 | [send](https://www.npmjs.com/package/send/v/1.2.1) | 1.2.1 | Better streaming static file server with Range and conditional-GET support | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:send+sort:updated-desc) | — |
 | [serve-static](https://www.npmjs.com/package/serve-static/v/2.2.1) | 2.2.1 | Serve static files | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:serve-static+sort:updated-desc) | — |
 | [set-blocking](https://www.npmjs.com/package/set-blocking/v/2.0.0) | 2.0.0 | set blocking stdio and stderr ensuring that terminal output does not truncate | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:set-blocking+sort:updated-desc) | — |

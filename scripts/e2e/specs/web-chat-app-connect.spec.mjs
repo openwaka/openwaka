@@ -1,4 +1,4 @@
-// Admin/member role visibility (with teamAdmins name + email) and in-chat Telegram / Slack connect cards in Web chat.
+// Admin/member role visibility (with teamAdmins name + email) and in-chat WhatsApp / Telegram / Slack connect cards in Web chat.
 import { createHmac } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -9,6 +9,10 @@ import { test } from "../harness.mjs";
 const modelId = "anthropic/claude-sonnet-5.5";
 const tgToken = "123456:e2e-chat-connect-tg";
 const tgSender = 889900112;
+const waPhoneId = "777512";
+const waDisplayNumber = "15550005120";
+const waSecret = "e2e-chat-connect-wa-secret";
+const waSender = "5511999995120";
 
 const sse = (part) => `data: ${JSON.stringify(part)}\n\n`;
 const finish = (toolCalls) => ({
@@ -42,7 +46,7 @@ function hasToolResult(prompt, toolCallId) {
 
 const INTRO = "Hi, I'm Waka.";
 
-test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, and connects Slack from chat for admins only", async (t) => {
+test("web: Waka knows admin role and teamAdmins, connects WhatsApp and Telegram from chat, and connects Slack from chat for admins only", async (t) => {
   const admin = await t.user("Tom Admin");
   const team = await t.team(admin, "Chat Connect Team");
   const member = await t.member(admin, team, "Mia Member");
@@ -73,6 +77,10 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, result }));
       return;
     }
+    if (req.method === "POST" && req.url?.endsWith(`/${waPhoneId}/messages`)) {
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ messages: [{ id: "wamid.connect1" }] }));
+      return;
+    }
     if (req.method !== "POST" || !req.url?.endsWith("/language-model")) return void res.writeHead(404).end();
 
     const said = lastUserText(input.prompt);
@@ -98,6 +106,14 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
           ? `You are a Member (not an admin). To connect Slack for the team, contact an admin: ${admin.name} (${admin.email}).`
           : "Missing admin info.";
       return void res.end(reply("role-reply", text));
+    }
+
+    if (said.includes("Connect my WhatsApp")) {
+      if (!hasToolResult(input.prompt, "connect-wa")) {
+        return void res.end(toolCall("connect-wa", "connect_chat_app", { channel: "whatsapp", language: "en" }));
+      }
+      const ok = toolResultText(input.prompt, "connect-wa").includes('"status":"connected"');
+      return void res.end(reply("wa-done", ok ? "WhatsApp is now linked to your account." : "WhatsApp link failed."));
     }
 
     if (said.includes("Connect my Telegram")) {
@@ -129,6 +145,12 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
       ...slack.env,
       TELEGRAM_BOT_TOKEN: tgToken,
       WAKA_E2E_TELEGRAM_ORIGIN: fakeOrigin,
+      WHATSAPP_PHONE_NUMBER_ID: waPhoneId,
+      WHATSAPP_DISPLAY_NUMBER: waDisplayNumber,
+      WHATSAPP_ACCESS_TOKEN: "test-whatsapp-token",
+      WHATSAPP_APP_SECRET: waSecret,
+      WHATSAPP_VERIFY_TOKEN: "test-whatsapp-verify-token",
+      WHATSAPP_API_URL: fakeOrigin,
       WAKA_E2E_GATEWAY_ORIGIN: fakeOrigin,
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
@@ -139,7 +161,7 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
 
     const tgSecret = createHmac("sha256", stackEnv.BETTER_AUTH_SECRET).update("waka:telegram-webhook:").update(tgToken).digest("hex");
 
-    // 1. Non-admin member: role check returns Member + admin name/email, and connect_chat_app only exposes ["telegram"].
+    // 1. Non-admin member: role check returns Member + admin name/email, and connect_chat_app exposes ["whatsapp", "telegram"].
     const memberPage = await t.page(member);
     await memberPage.goto(web.url + "/chat");
     const memberReplies = memberPage.locator(".is-assistant");
@@ -148,12 +170,85 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
     await memberInput.fill("Am I an admin? (member check)");
     await memberInput.press("Enter");
     await memberReplies.filter({ hasText: admin.email }).waitFor({ timeout: 60_000 });
-    t.assert.deepEqual(observedMemberChatAppTools[0], ["telegram"]);
+    t.assert.deepEqual(observedMemberChatAppTools[0], ["whatsapp", "telegram"]);
+
+    // 1b. Member connects WhatsApp from Web chat -> card button -> /channels?connect=whatsapp dialog -> webhook -> chat resumes!
+    await memberInput.fill("Connect my WhatsApp");
+    await memberInput.press("Enter");
+    const waCard = memberPage.locator('[data-slot="chat-sign-in-card"]').first();
+    await waCard.waitFor({ timeout: 60_000 });
+    await waCard.locator("img").waitFor({ timeout: 30_000 });
+    await memberPage.waitForFunction(
+      () => {
+        const img = document.querySelector('[data-slot="chat-sign-in-card"] img');
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+      },
+      null,
+      { timeout: 30_000 },
+    );
+    await t.screenshot(memberPage, "web-whatsapp-card", { caption: "Web chat shows the WhatsApp connect card with WhatsApp icon for a member." });
+
+    const waPopupPromise = memberPage.context().waitForEvent("page");
+    await waCard.getByRole("link").click();
+    const waPopup = await waPopupPromise;
+    const waDialog = waPopup.getByRole("dialog", { name: "WhatsApp" });
+    await waDialog.waitFor({ timeout: 30_000 });
+    const waOpenBtn = waDialog.getByRole("link", { name: "Open WhatsApp and send" });
+    await waOpenBtn.waitFor({ timeout: 30_000 });
+    const waHref = await waOpenBtn.getAttribute("href");
+    t.assert.ok(waHref && waHref.startsWith(`https://wa.me/${waDisplayNumber}?text=`), `unexpected WhatsApp bind link: ${waHref}`);
+    const waCode = new URL(waHref).searchParams.get("text");
+    t.assert.ok(waCode, `expected WhatsApp bind code in ${waHref}`);
+    const qrSrc = await waDialog.locator("img").getAttribute("src");
+    t.assert.ok(qrSrc?.startsWith("data:image/png;base64,"), "expected QR image inside WhatsApp link dialog");
+    await waDialog.getByText("Waiting for your message in WhatsApp").waitFor({ timeout: 10_000 });
+    await waPopup.waitForURL((url) => url.pathname === "/channels" && !url.searchParams.has("connect"), { timeout: 15_000 });
+    await t.screenshot(waPopup, "web-whatsapp-dialog", { caption: "Clicking the in-chat WhatsApp button lands directly on the Chat apps WhatsApp link dialog with QR code." });
+
+    // Deliver signed WhatsApp inbound webhook with the bind code extracted from the dialog.
+    const waPayload = JSON.stringify({
+      object: "whatsapp_business_account",
+      entry: [{
+        id: "WABA_1",
+        changes: [{
+          field: "messages",
+          value: {
+            messaging_product: "whatsapp",
+            metadata: { display_phone_number: waDisplayNumber, phone_number_id: waPhoneId },
+            contacts: [{ profile: { name: "Mia" }, wa_id: waSender }],
+            messages: [{
+              from: waSender,
+              id: "wamid.INBOUND_BIND_1",
+              timestamp: String(Math.floor(Date.now() / 1000)),
+              text: { body: waCode },
+              type: "text",
+            }],
+          },
+        }],
+      }],
+    });
+    const waSig = createHmac("sha256", waSecret).update(waPayload).digest("hex");
+    const waWebhookRes = await fetch(web.url + "/eve/v1/whatsapp", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-hub-signature-256": `sha256=${waSig}` },
+      body: waPayload,
+    });
+    t.assert.equal(waWebhookRes.status, 200, await waWebhookRes.text());
+
+    // Original web chat automatically resumes, confirms WhatsApp is linked, and flips the card to connected!
+    await memberReplies.filter({ hasText: "WhatsApp is now linked to your account." }).waitFor({ timeout: 60_000 });
+    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').first().waitFor({ timeout: 30_000 });
+    t.assert.equal(await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"] a').count(), 0);
+    await memberPage.reload();
+    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').first().waitFor({ timeout: 30_000 });
+    t.assert.equal(await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"] a').count(), 0);
+    await t.screenshot(memberPage, "web-whatsapp-resumed", { caption: "After WhatsApp binding completes, the original web chat resumes and updates the card to connected." });
+    await waPopup.close();
 
     // 2. Member connects Telegram from Web chat -> card button -> /connect/<token> -> /start <code> -> chat resumes!
     await memberInput.fill("Connect my Telegram");
     await memberInput.press("Enter");
-    const tgCard = memberPage.locator('[data-slot="chat-sign-in-card"]').first();
+    const tgCard = memberPage.locator('[data-slot="chat-sign-in-card"][data-state="open"]').first();
     await tgCard.waitFor({ timeout: 60_000 });
     await t.screenshot(memberPage, "web-telegram-card", { caption: "Web chat shows the Telegram connect card with brand icon for a non-admin member." });
 
@@ -202,15 +297,15 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
 
     // Original web chat automatically resumes, confirms Telegram is linked, and updates the connect card to settled state!
     await memberReplies.filter({ hasText: "Telegram is now linked to your account." }).waitFor({ timeout: 60_000 });
-    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').first().waitFor({ timeout: 30_000 });
+    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').nth(1).waitFor({ timeout: 30_000 });
     t.assert.equal(await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"] a').count(), 0);
     await memberPage.reload();
-    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').first().waitFor({ timeout: 30_000 });
+    await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"]').nth(1).waitFor({ timeout: 30_000 });
     t.assert.equal(await memberPage.locator('[data-slot="chat-sign-in-card"][data-state="connected"] a').count(), 0);
     await t.screenshot(memberPage, "web-telegram-resumed", { caption: "After Telegram /start binding completes, the original web chat resumes and updates the connect card to connected." });
     await tgPopup.close();
 
-    // 3. Admin: role check returns Admin, connect_chat_app exposes ["telegram", "slack"], and Web Slack connect completes OAuth + resumes!
+    // 3. Admin: role check returns Admin, connect_chat_app exposes ["whatsapp", "telegram", "slack"], and Web Slack connect completes OAuth + resumes!
     const adminPage = await t.page(admin);
     await adminPage.goto(web.url + "/chat");
     const adminReplies = adminPage.locator(".is-assistant");
@@ -219,7 +314,7 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
     await adminInput.fill("Am I an admin? (admin check)");
     await adminInput.press("Enter");
     await adminReplies.filter({ hasText: "You are a team Admin." }).waitFor({ timeout: 60_000 });
-    t.assert.deepEqual(observedAdminChatAppTools[0], ["telegram", "slack"]);
+    t.assert.deepEqual(observedAdminChatAppTools[0], ["whatsapp", "telegram", "slack"]);
 
     await adminInput.fill("Connect Slack for our team");
     await adminInput.press("Enter");
@@ -254,4 +349,4 @@ test("web: Waka knows admin role and teamAdmins, connects Telegram from chat, an
     fake.closeAllConnections();
     await new Promise((resolve) => fake.close(resolve));
   }
-}, { timeout: 300_000 });
+}, { timeout: 360_000 });

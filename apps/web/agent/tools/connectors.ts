@@ -18,6 +18,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { approveBatchTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode } from "../../lib/connector-connect-mode";
+import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
@@ -251,17 +252,17 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       return { displayName: id, mode: "oauth" };
     }
     const displayName = detail.displayName || id;
-    let hasOrgOAuth = false;
-    if (detail.authTypes.includes("oauth2") && !connectModes(detail).includes("oauth") && project) {
+    let hasOAuthApp = deploymentOAuthApp(detail, env) !== null;
+    if (!hasOAuthApp && detail.authTypes.includes("oauth2") && !connectModes(detail).includes("oauth") && project) {
       try {
         const configs = await project.listProviderConfigs({ signal });
-        hasOrgOAuth = Boolean(findOrganizationOAuthConfig(configs, orgId, id));
+        hasOAuthApp = Boolean(findOrganizationOAuthConfig(configs, orgId, id));
       } catch (error) {
         logOomolFailure(error, orgId, signal);
         // Without provider configs, fall through to catalog-only eligibility.
       }
     }
-    return { displayName, mode: resolveChatConnectMode(detail, hasOrgOAuth) };
+    return { displayName, mode: resolveChatConnectMode(detail, hasOAuthApp) };
   }
 
   /**

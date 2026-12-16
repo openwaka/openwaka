@@ -51,10 +51,12 @@ import {
   oauthClientReady,
   readClientConfigFields,
   resolveChatConnectMode,
+  SERVICE_ID_RE,
   type CatalogClientConfigField,
   type CatalogConnectMode,
   type ChatConnectMode,
 } from "../connector-connect-mode";
+import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
 import type { Locale } from "../locale";
@@ -62,7 +64,8 @@ import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptio
 
 export { connectModes, readClientConfigFields };
 
-const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_]{0,63}$/;
+/** Slugs of the shared provider configs created from WAKA_CONNECTOR_OAUTH_APPS (see deploymentOAuthClient). */
+const DEPLOYMENT_OAUTH_SLUG_RE = /^waka-deployment-[0-9a-f]{40}$/;
 const CATALOG_REVALIDATE_SECONDS = 60 * 60;
 export const CATALOG_DETAIL_CACHE_TTL_MS = 5 * 60 * 1000;
 export const CATALOG_DETAIL_CACHE_LIMIT = 200;
@@ -164,6 +167,8 @@ export type OAuthApplicationSettings = {
   unavailable: boolean;
   configured: boolean;
   systemAvailable: boolean;
+  /** The deployment provides an app for this service (WAKA_CONNECTOR_OAUTH_APPS), used while the team has none. */
+  deploymentAvailable: boolean;
   configurable: boolean;
   callbackUrl: string;
   registrationUrl: string | null;
@@ -407,6 +412,7 @@ function oauthApplicationSettings(detail: ServiceDetail, configured: boolean, un
     configured,
     unavailable: unavailable || !callback.ok,
     systemAvailable: oauthClientReady(detail.oauthClientConfig),
+    deploymentAvailable: deploymentOAuthApp(detail) !== null,
     configurable: fields !== null,
     clientConfigFields: fields ?? [],
     callbackUrl: callback.ok ? callback.uri : "",
@@ -460,7 +466,7 @@ export async function saveOAuthApplication(actor: OrgActor, service: string, raw
   }
 }
 
-/** Without its team app a service falls back to the hosted client when OOMOL has one, and otherwise needs setup again. */
+/** Without its team app a service falls back to the deployment's app, then to OOMOL's hosted client, and otherwise needs setup again. */
 export async function deleteOAuthApplication(actor: OrgActor, service: string): Promise<{ ok: true } | Failure> {
   if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
@@ -495,6 +501,43 @@ async function retireOAuthApplication(organizationId: string, service: string, p
     ? [project.disconnect({ userId: row.remoteUserId, providerConfigId, connectedAccountId: row.connectedAccountId })]
     : []));
   await project.deleteProviderConfig(providerConfigId);
+}
+
+/**
+ * Every team without its own app shares one provider config per deployment app, as with the hosted client. The slug
+ * covers every client value, so a changed WAKA_CONNECTOR_OAUTH_APPS entry gets a new config; the old one stays for the
+ * accounts authorized through it until they reconnect.
+ */
+function deploymentOAuthClient(detail: ServiceDetail):
+  | { ok: true; slug: string; client: CustomOAuthClient }
+  | { ok: false; error: "canonical_origin_missing" | "canonical_origin_invalid" }
+  | null {
+  const app = deploymentOAuthApp(detail);
+  if (!app) return null;
+  const callback = canonicalConnectorReturnUri("/api/connector-oauth/callback");
+  if (!callback.ok) return callback;
+  const client = { ...app, redirectUri: callback.uri };
+  const digest = createHash("sha256").update(JSON.stringify([detail.service, client])).digest("hex").slice(0, 40);
+  return { ok: true, slug: `waka-deployment-${digest}`, client };
+}
+
+/** OOMOL enforces unique project slugs, so instances that race to create the config all end up using the one that was created. */
+async function ensureDeploymentOAuthConfig(
+  project: CatalogProjectClient,
+  configs: ProviderConfigRow[],
+  service: string,
+  { slug, client }: { slug: string; client: CustomOAuthClient },
+): Promise<string> {
+  const find = (rows: ProviderConfigRow[]) => rows.find((row) => row.slug === slug && row.service === service && row.authType === "oauth2")?.id;
+  const existing = find(configs);
+  if (existing) return existing;
+  try {
+    return (await project.createCustomOAuthConfig({ service, slug, client })).id;
+  } catch (error) {
+    const created = error instanceof OomolConnectorError && error.status === 409 ? find(await project.listProviderConfigs()) : undefined;
+    if (created) return created;
+    throw error;
+  }
 }
 
 /** Read failures must not hide accounts or other authentication methods. Writes and authorization remain strict. */
@@ -594,9 +637,9 @@ async function toCard(
     logOomolFailure(error, organizationId);
     detail = null;
   }
-  const custom = findOrganizationOAuthConfig(configs, organizationId, summary.service);
+  const app = findOrganizationOAuthConfig(configs, organizationId, summary.service) ?? (detail && deploymentOAuthApp(detail));
   const modes: CatalogConnectMode[] = detail ? connectModes(detail) : ["unavailable"];
-  if (custom && modes.includes("setup_required")) modes[modes.indexOf("setup_required")] = "oauth";
+  if (app && modes.includes("setup_required")) modes[modes.indexOf("setup_required")] = "oauth";
   if (unavailable && modes.includes("oauth")) modes[modes.indexOf("oauth")] = "setup_required";
   const clientConfigFields = readClientConfigFields(detail?.oauthClientConfig);
   return {
@@ -807,7 +850,14 @@ export async function startCatalogOAuth(
     const configs = await project.listProviderConfigs();
     const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
     if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return { ok: false, status: 409, error: "oauth_application_missing" };
-    configId = (original?.authType === "oauth2" ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
+    const deployment = detail.authTypes.includes("oauth2") ? deploymentOAuthClient(detail) : null;
+    // A reconnect keeps its app, unless it is a deployment app that the setting no longer provides.
+    const kept = original?.authType === "oauth2" && (!DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug));
+    configId = (kept ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
+    if (!configId && deployment) {
+      if (!deployment.ok) return { ok: false, status: 503, error: deployment.error };
+      configId = await ensureDeploymentOAuthConfig(project, configs, service, deployment);
+    }
     if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return { ok: false, status: 409, error: "setup_required" };
   } catch (error) {
     return failure(error, actor.organizationId);
@@ -1369,11 +1419,11 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
       const detail = await cachedDetail(catalog, request.service);
       serviceName = detail.displayName || request.service;
       iconUrl = detail.iconUrl ?? null;
-      const configs = detail.authTypes.includes("oauth2") && !connectModes(detail).includes("oauth")
+      const deployment = deploymentOAuthApp(detail) !== null;
+      const configs = detail.authTypes.includes("oauth2") && !deployment && !connectModes(detail).includes("oauth")
         ? await project.listProviderConfigs()
         : [];
-      const hasOrgOAuth = Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service));
-      mode = resolveChatConnectMode(detail, hasOrgOAuth);
+      mode = resolveChatConnectMode(detail, deployment || Boolean(findOrganizationOAuthConfig(configs, request.orgId, request.service)));
     } catch (error) {
       logOomolFailure(error, request.orgId);
       // Shown as unsupported; the person can still use an account that already works.

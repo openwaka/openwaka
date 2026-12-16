@@ -23,6 +23,7 @@ Connectors are optional and switched on by environment variables (full list in [
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Project credentials. Connect and disconnect accounts, and execute actions. Execution needs both of these and the team key. |
 | `OOMOL_ORGANIZATION_NAME` | Optional. The deployer's OOMOL team name. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional. Defaults to `https://connector.oomol.com`. |
+| `WAKA_CONNECTOR_OAUTH_APPS` | Optional. OAuth apps the deployment provides for services without a hosted client; see [Apps provided by the deployment](#apps-provided-by-the-deployment). |
 
 The OAuth return address is built from the app's public URL (`BETTER_AUTH_URL`). In production a deployment without it cannot start an OAuth sign-in.
 
@@ -69,7 +70,7 @@ Services that need an API key or entered credentials are connected on the servic
 
 `/api/connector-oauth/callback` is the redirect URI given to a service's OAuth app. It redirects (302) to OOMOL's own callback with the query string unchanged ([proxy.ts](../apps/web/proxy.ts)).
 
-Some services have no OAuth client hosted by OOMOL, or need one per team. For those an admin registers the team's own OAuth app on the service page: client ID, client secret and the requested permissions, using the callback URL the page shows. Each team can register one app per service; members then authorize their own accounts against it. The app lives only in OOMOL, as a provider config whose slug is derived from the team and service; OpenWaka keeps no copy of the secret.
+Some services have no OAuth client hosted by OOMOL, or need one per team. For those an admin registers the team's own OAuth app on the service page: client ID, client secret and the requested permissions, using the callback URL the page shows. Each team can register one app per service; members then authorize their own accounts against it. The app lives only in OOMOL, as a provider config whose slug is derived from the team and service; OpenWaka keeps no copy of the secret. The deployment can also [provide an app](#apps-provided-by-the-deployment) for such a service, so teams can connect without registering their own; a team's own app takes precedence over it.
 
 `/api/orgs/:orgId/connectors/:service/oauth-application` manages the app, admins only ([route](../apps/web/app/api/orgs/%5BorgId%5D/connectors/%5Bservice%5D/oauth-application/route.ts), `saveOAuthApplication` and `deleteOAuthApplication` in [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts)):
 
@@ -77,7 +78,7 @@ Some services have no OAuth client hosted by OOMOL, or need one per team. For th
 | --- | --- | --- |
 | `POST` | `{ clientId, clientSecret, scopes, extra?, secretExtra? }` | Creates the app. `409 oauth_application_exists` if the team already has one. |
 | `PUT` | Same as `POST` | Replaces the app. `404 not_found` if the team has none. |
-| `DELETE` | None | Removes the app. `404 not_found` if the team has none. The service then uses OOMOL's hosted client if it has one, and otherwise needs setup again. |
+| `DELETE` | None | Removes the app. `404 not_found` if the team has none. The service then uses the deployment's app if it provides one, otherwise OOMOL's hosted client if it has one, and otherwise needs setup again. |
 
 The form uses the provider's non-`connectOnly` `clientConfigFields` and pre-fills public defaults. For example, QuickBooks Online defaults to `extra.environment = "production"`. A `connectOnly` field belongs to an individual sign-in: optional `connectOnly` fields are omitted from app setup (using provider defaults at sign-in), while a required `connectOnly` field or an unsupported field declaration blocks app setup with `409 oauth_fields_unsupported`. Hosted clients still use provider defaults for optional fields.
 
@@ -85,9 +86,36 @@ The form uses the provider's non-`connectOnly` `clientConfigFields` and pre-fill
 
 The form and server reject masked values for the client secret, password inputs and all `secretExtra` fields with `400 oauth_client_secret_masked`. [`maskedOAuthSecret`](../apps/web/lib/connector-oauth-scopes.ts) detects values made only of mask characters or containing a run of four or more (such as `*`, `•` or `·`). Saving does not otherwise verify the secret.
 
-OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one.
+OOMOL provider configs cannot be edited, so `PUT` deletes the old config and creates a new one with the same slug. Before either `PUT` or `DELETE` touches OOMOL, every account authorized through the old app, Private ones included, becomes **expired** with its OOMOL identifiers cleared: the trigger queues their revocation, and a reconnect uses the team's current app (or the deployment's app, or the hosted client) instead of failing with `oauth_application_missing`. Unnamed sign-in attempts on the old app are deleted. OpenWaka then asks OOMOL to disconnect those accounts (best effort) and delete the config. If that delete fails, the app stays and the expired accounts reconnect against it; if creating the replacement fails, the team has no app until an admin saves one. Accounts authorized through the deployment's app are not touched by either.
 
 Where OOMOL declares selectable permissions, the page lists them as options. Each option has a label, a risk level (standard, sensitive or destructive), and may be required, selected by default, or depend on another option. Dependencies are added automatically, required options cannot be cleared, and at most 256 scopes of up to 256 characters are accepted ([connector-oauth-scopes.ts](../apps/web/lib/connector-oauth-scopes.ts)).
+
+### Apps provided by the deployment
+
+A deployment can provide an OAuth app for a service, typically one without a hosted client, so any team can connect it without registering its own app. The operator registers the app at the service with the redirect URI `<BETTER_AUTH_URL>/api/connector-oauth/callback`, then sets `WAKA_CONNECTOR_OAUTH_APPS` to a JSON object keyed by service ID (the last part of the service page URL, `/connector/<service>`), read by [connector-oauth-apps.ts](../apps/web/lib/connector-oauth-apps.ts):
+
+```json
+{
+  "bling": { "clientId": "<client id>", "clientSecret": "<client secret>" },
+  "example_erp": {
+    "clientId": "<client id>",
+    "clientSecret": "<client secret>",
+    "scopes": ["orders:read"],
+    "extra": { "environment": "production" },
+    "secretExtra": { "partnerKey": "<partner key>" }
+  }
+}
+```
+
+`clientId` and `clientSecret` are required. `scopes`, `extra` and `secretExtra` follow the same rules as a team's app above; without `scopes` the app asks for the permissions the service selects by default.
+
+A new sign-in uses, in order, the team's own app, the deployment's app, OOMOL's hosted client; with none of them the service needs setup. A reconnect keeps the app the account was authorized with, unless that was an earlier version of the deployment's app (see below). This applies on the console and to chat sign-in links alike.
+
+On the service page an admin sees "Using the OAuth application provided by this deployment" instead of the setup form, and can still register the team's own app; removing it returns the team to the deployment's app. The client ID and secret never leave the server: the console and the API only learn that the deployment provides an app (`deploymentAvailable` in the account list's `oauthSettings`).
+
+All teams share one OOMOL provider config per deployment app, created on the first sign-in with a slug derived from the service and the app's values (`waka-deployment-<hash>`). Each team still authorizes its own accounts, as itself. Saving, replacing or removing a team's own app does not touch accounts on the deployment's app. Because the slug changes with any value, editing an entry (for example rotating the secret) creates a new config on the next sign-in: accounts on the old one keep working, and a reconnect moves them to the new one. Removing an entry stops new sign-ins through it; connected accounts keep working, and a reconnect then needs the team's own app. OpenWaka does not delete configs it no longer uses.
+
+The setting is checked when the web server starts and during the Vercel build, like the billing settings. Invalid JSON, a key that is not a service ID, an unknown field, a missing, blank or overlong value, a masked secret, or malformed `scopes`, `extra` or `secretExtra` stops the start with an error naming the entry and field but never a value. Rules that come from the catalog are checked when the service is used: if the service has no OAuth sign-in, needs a value per sign-in, or the entry misses a required field, sets an undeclared one or asks for permissions the service does not offer, the entry is ignored and the service behaves as if the deployment provided no app. Without the setting nothing changes.
 
 ### What is stored
 

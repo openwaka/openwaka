@@ -1,9 +1,9 @@
-import { db } from "@waka/db";
+import { db, readWhatsappSettings, whatsappBindingView } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { canLinkChat, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
@@ -28,8 +28,8 @@ function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null)
 
 export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = process.env) {
   const channelSchema = canConnectSlack
-    ? z.enum(["telegram", "slack"])
-    : z.enum(["telegram"]);
+    ? z.enum(["whatsapp", "telegram", "slack"])
+    : z.enum(["whatsapp", "telegram"]);
   const inputSchema = z.object({
     channel: channelSchema,
     language,
@@ -52,7 +52,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       where: { id: memberId, organizationId: orgId, userId },
       columns: { id: true, role: true },
       with: {
-        user: { columns: { email: true } },
+        user: { columns: { email: true, emailVerified: true } },
         telegramBinding: { columns: { boundAt: true } },
       },
     }).then((row) => row ?? null);
@@ -60,6 +60,54 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
 
     const locale = chatLocale ?? await memberLocale(userId);
     const getToken = ctx.getToken.bind(ctx);
+
+    if (channel === "whatsapp") {
+      const displayNumber = readWhatsappSettings(env)?.displayNumber ?? null;
+      if (!displayNumber) {
+        return { ok: false as const, status: "not_configured" as const, channel: "whatsapp" as const };
+      }
+      if (isSlackPlaceholderEmail(member.user.email)) {
+        return {
+          ok: false as const,
+          status: "requires_web_account" as const,
+          channel: "whatsapp" as const,
+          message: "Ask the user to sign in to the Waka web console with the verified email matching their Slack profile and join this team before linking WhatsApp.",
+        };
+      }
+      if (!canLinkChat(member.user)) {
+        return {
+          ok: false as const,
+          status: "email_verification_required" as const,
+          channel: "whatsapp" as const,
+          message: "Ask the user to verify their Waka email before linking WhatsApp.",
+        };
+      }
+      const openUrlFor = (aiChatAvailable: boolean | null) => (aiChatAvailable !== false ? `https://wa.me/${displayNumber}` : null);
+      const currentBinding = await whatsappBindingView(memberId, displayNumber);
+      if (currentBinding.linked) {
+        const finished = await finishedChatAppSignIn(getToken, { channel: "whatsapp", callId: ctx.callId });
+        return {
+          ok: true as const,
+          status: finished ? "connected" as const : "already_connected" as const,
+          channel: "whatsapp" as const,
+          aiChatAvailable: currentBinding.aiChatAvailable,
+          openUrl: openUrlFor(currentBinding.aiChatAvailable),
+        };
+      }
+      const target = { orgId, userId, memberId, channel: "whatsapp" as const, locale, callId: ctx.callId };
+      await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("whatsapp") });
+      const refreshed = await whatsappBindingView(memberId, displayNumber);
+      if (!refreshed.linked) {
+        throw new Error("The WhatsApp link finished, but no linked account was found. Ask the user to try again.");
+      }
+      return {
+        ok: true as const,
+        status: "connected" as const,
+        channel: "whatsapp" as const,
+        aiChatAvailable: refreshed.aiChatAvailable,
+        openUrl: openUrlFor(refreshed.aiChatAvailable),
+      };
+    }
 
     if (channel === "telegram") {
       if (!telegramBotToken(env)) {
@@ -148,8 +196,8 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
   return {
     connect_chat_app: defineTool({
       description: canConnectSlack
-        ? "Show a connect button in this chat to link the user's Telegram account or connect Slack for the team, and wait for it to finish. Pass language (the language the person is writing in)."
-        : "Show a connect button in this chat to link the user's Telegram account, and wait for it to finish. Pass language (the language the person is writing in).",
+        ? "Show a connect button in this chat to link the user's WhatsApp or Telegram account, or connect Slack for the team, and wait for it to finish. Pass language (the language the person is writing in)."
+        : "Show a connect button in this chat to link the user's WhatsApp or Telegram account, and wait for it to finish. Pass language (the language the person is writing in).",
       inputSchema,
       async execute(input, ctx) {
         return runConnect(input.channel, input.language, ctx);

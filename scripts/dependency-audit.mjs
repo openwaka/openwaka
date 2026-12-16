@@ -42,7 +42,8 @@ function parseAudit(result, packages) {
     throw new Error("Incomplete registry audit");
   }
   const items = new Map();
-  for (const entry of Object.values(advisories)) {
+  const entries = Object.values(advisories);
+  for (const entry of entries) {
     if (!entry.findings?.length) throw new Error("Missing affected versions");
     for (const { version } of entry.findings) {
       const item = {
@@ -50,12 +51,17 @@ function parseAudit(result, packages) {
         patched: entry.patched_versions ?? "",
       };
       validate(item, packages);
-      items.set(identity(item), item);
+      const id = identity(item);
+      const existing = items.get(id);
+      if (existing && (existing.severity !== item.severity || existing.patched !== item.patched)) {
+        throw new Error("Conflicting advisory entries for the same package version");
+      }
+      items.set(id, item);
     }
   }
   for (const severity of Object.keys(levels)) {
-    const matches = new Set([...items.values()].filter((a) => a.severity === severity).map((a) => a.id));
-    if (metadata.vulnerabilities[severity] !== matches.size) throw new Error("Advisory counts differ from the pnpm summary");
+    const matches = entries.filter((entry) => entry.severity === severity).length;
+    if (metadata.vulnerabilities[severity] !== matches) throw new Error("Advisory counts differ from the pnpm summary");
   }
   if (result.status !== Number(items.size > 0)) throw new Error("Unexpected pnpm audit exit status");
   return { count, items };

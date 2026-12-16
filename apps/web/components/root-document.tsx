@@ -1,4 +1,4 @@
-import { HtmlDocument } from "@/components/html-document";
+import { HtmlDocument, type MetaPixelMode } from "@/components/html-document";
 import "@/app/globals.css";
 
 /**
@@ -8,6 +8,16 @@ import "@/app/globals.css";
  * and Docs (`app/(docs)`), plus `app/global-not-found.tsx` for addresses no route matches. Moving between them is a full
  * page load. `lang` is the first paint's language; the workbench changes it on the client when someone switches language.
  */
-export function RootDocument({ lang, publicDocs, children }: Readonly<{ lang?: string; publicDocs?: boolean; children: React.ReactNode }>) {
-  return <HtmlDocument lang={lang} publicDocs={publicDocs}>{children}</HtmlDocument>;
+export function RootDocument({
+  lang,
+  publicDocs,
+  metaPixel,
+  children,
+}: Readonly<{
+  lang?: string;
+  publicDocs?: boolean;
+  metaPixel?: MetaPixelMode;
+  children: React.ReactNode;
+}>) {
+  return <HtmlDocument lang={lang} publicDocs={publicDocs} metaPixel={metaPixel}>{children}</HtmlDocument>;
 }

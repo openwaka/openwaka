@@ -90,6 +90,10 @@ describe("Slack sign-in cards and response_url settlement", () => {
       scope: "personal",
       connectionId: "conn-1",
     });
+    assert.deepEqual(parseChatAppSignIn("chat-app:whatsapp:0123456789abcdef"), {
+      channel: "whatsapp",
+      scope: "personal",
+    });
     assert.deepEqual(parseChatAppSignIn("chat-app:telegram:0123456789abcdef"), {
       channel: "telegram",
       scope: "personal",

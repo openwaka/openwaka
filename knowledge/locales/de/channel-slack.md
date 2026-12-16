@@ -2,12 +2,14 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: b5eab810b453
+source: 6f7fe0bf1897
 ---
 
 ## Überblick
 
 Ein Admin verbindet den Workspace mit Zu Slack hinzufügen. Vollwertige Mitglieder können Waka eine Direktnachricht senden, ihn in Kanälen, denen er beigetreten ist, mit @ erwähnen oder in Threads antworten, denen er folgt. Waka liest den Thread als Kontext und führt für jede Person eine eigene Sitzung.
+
+Wenn Sie Waka außerhalb eines Threads mit @ erwähnen, kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden berücksichtigen. Auch in einem Thread können Sie Waka bitten, frühere Nachrichten oder andere Threads im selben Kanal zu lesen, sofern Slack dies zulässt.
 
 In einem neuen Kanal stellt sich Waka in der Teamsprache vor (standardmäßig Englisch) und folgt dem Thread. Die Begrüßung ist kostenlos.
 

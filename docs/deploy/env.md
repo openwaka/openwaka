@@ -119,6 +119,7 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Optional | OOMOL project credentials. Connect, disconnect and execute need both, plus `OOMOL_PERSONAL_API_KEY`. |
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
+| `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
 | `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
@@ -162,6 +163,7 @@ See [Observability](../observability.md).
 | `OTEL_RESOURCE_ATTRIBUTES` | Optional | Extra resource attributes for traces, read by the OpenTelemetry SDK. |
 | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional | Server-side PostHog project key and ingestion host. Both are required; either missing disables server events. |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Optional | Browser PostHog key and host. Both are required. Inlined at build time: redeploy after changing them. |
+| `NEXT_PUBLIC_META_PIXEL_ID` | Optional | Numeric Meta Pixel ID for ad attribution (`PageView`). Omitted on Docs (`/p/*`), 404 pages, and token-bearing routes. Inlined at build time: redeploy after changing it. |
 | `GOOGLE_SITE_VERIFICATION` | Optional | Google Search Console HTML-tag verification token, rendered as `<meta name="google-site-verification">`. |
 | `WAKA_SPEED_INSIGHTS` | Optional | Exactly `1` mounts Vercel Speed Insights on every page. Static pages read it at build time: redeploy after changing it. Billing follows your Vercel plan. |
 

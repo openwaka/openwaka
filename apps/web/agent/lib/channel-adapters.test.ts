@@ -12,11 +12,20 @@ test("Telegram delivers an Eve callback only for the message that opened the pro
     state: { hitlCallbacks: { "eve:0": answer }, hitlPrompts: { approval: { messageId: "20" } } },
     session: { auth: { current: null } },
   };
-  const callback = (messageId: string) => ({
-    answers: [{ interactionId: "telegram_callback:eve:0" }], state: { callbackMessageId: messageId },
+  const callback = (messageId: string, embeddedMessageId = messageId) => ({
+    answers: [{ interactionId: `telegram_callback:${embeddedMessageId}:eve:0` }],
+    state: { callbackMessageId: messageId },
   });
   assert.equal(await adapter.deliver(callback("19"), context), undefined);
+  // Mismatched webhook messageId vs Eve-embedded messageId is rejected.
+  assert.equal(await adapter.deliver(callback("19", "20"), context), undefined);
+  assert.equal(await adapter.deliver(callback("20", "19"), context), undefined);
   assert.deepEqual((await adapter.deliver(callback("20"), context)).answers, [answer]);
+  // Also resolves when Eve embeds messageId without a separate webhook callbackMessageId.
+  assert.deepEqual(
+    (await adapter.deliver({ answers: [{ interactionId: "telegram_callback:20:eve:0" }] }, context)).answers,
+    [answer],
+  );
 });
 
 test("Telegram updates the original batch keyboard, ignores stale callbacks and submits only its displayed selection", async () => {
@@ -42,7 +51,7 @@ test("Telegram updates the original batch keyboard, ignores stale callbacks and 
   // A toggle never answers the approval. Eve may resume the next click with the original channel snapshot.
   const opened = structuredClone(context.state);
   const click = (data: string, messageId = "20") => adapter.deliver({
-    answers: [{ interactionId: "telegram_callback:" + data }], state: { callbackMessageId: messageId },
+    answers: [{ interactionId: `telegram_callback:${messageId}:${data}` }], state: { callbackMessageId: messageId },
   }, { ...context, state: structuredClone(opened) });
   const toggle = keyboard.inline_keyboard[1]![0]!.callback_data;
   const oldSend = keyboard.inline_keyboard[3]![0]!.callback_data;
@@ -204,7 +213,7 @@ test("Telegram only accepts the offered budget on its own message and removes al
     options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] } } }, context);
   const data = keyboard.inline_keyboard.flat()[1].callback_data;
   const click = (value: string, messageId = "20") => adapter.deliver({
-    answers: [{ interactionId: "telegram_callback:" + value }], state: { callbackMessageId: messageId },
+    answers: [{ interactionId: `telegram_callback:${messageId}:${value}` }], state: { callbackMessageId: messageId },
   }, context);
   assert.equal(await click(data, "19"), undefined);
   assert.equal(await click(data + "0"), undefined);
@@ -226,4 +235,25 @@ test("WhatsApp numbered budget replies require the displayed offer and keep deni
   assert.equal(await answer("2", "2000000"), undefined);
   assert.deepEqual((await answer("2", "1000000")).answers, [{ interactionId: "card", optionId: "approve" }]);
   assert.deepEqual((await answer("3")).answers, [{ interactionId: "card", optionId: "deny" }]);
+});
+
+test("Telegram deliver resolves Eve's real telegramCallbackAnswer format including pre-upgrade 1.6.1 approval state", async () => {
+  const adapter = Reflect.get(telegram, "adapter");
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/telegram"));
+  const { telegramCallbackAnswer } = requireEve("#channels/telegram/hitl.js");
+
+  // State persisted by eve@1.6.1 before upgrade (no settledHitlMessageIds, plain hitlCallbacks + hitlPrompts).
+  const preUpgradeState = {
+    hitlCallbacks: { "eve:0": { interactionId: "pre-upgrade-approval", optionId: "approve" } },
+    hitlPrompts: { "pre-upgrade-approval": { messageId: "55", text: "Approve?", options: [{ id: "approve", label: "Approve" }] } },
+  };
+  const encoded = telegramCallbackAnswer("eve:0", "55");
+  const ctx = { state: preUpgradeState, session: { auth: { current: null } } };
+  assert.deepEqual(
+    (await adapter.deliver({ answers: [encoded], state: { callbackMessageId: "55" } }, ctx)).answers,
+    [{ interactionId: "pre-upgrade-approval", optionId: "approve" }],
+  );
+  // Stale button from another message is rejected even when encoded by Eve.
+  const staleEncoded = telegramCallbackAnswer("eve:0", "54");
+  assert.equal(await adapter.deliver({ answers: [staleEncoded], state: { callbackMessageId: "54" } }, ctx), undefined);
 });

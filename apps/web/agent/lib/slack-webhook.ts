@@ -135,13 +135,16 @@ function cachedRepliesResponse(
   messages: Parameters<typeof sliceCachedThreadReplies>[0],
   fields: Record<string, string>,
 ) {
+  const limit = Number(fields.limit);
   const sliced = sliceCachedThreadReplies(messages, {
     latest: fields.latest,
     oldest: fields.oldest,
     inclusive: fields.inclusive === "true" || fields.inclusive === "1",
-    limit: fields.limit ? Number(fields.limit) : undefined,
+    // Check one extra reply within the requested time window for limited history reads.
+    limit: limit > 0 ? limit + 1 : undefined,
   });
-  return slackJsonResponse({ ok: true, messages: sliced, has_more: false });
+  const hasMore = limit > 0 && sliced.length > limit;
+  return slackJsonResponse({ ok: true, messages: hasMore ? sliced.slice(-limit) : sliced, has_more: hasMore });
 }
 
 /**

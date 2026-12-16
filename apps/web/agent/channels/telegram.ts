@@ -238,16 +238,24 @@ const originalDeliver = adapter.deliver;
 adapter.deliver = async (payload, ctx) => {
   const answer = payload.answers?.[0]?.interactionId;
   const prefix = "telegram_callback:";
-  // Eve delivers the synthetic callback first and its resolved interaction answer again.
+  // Eve delivers the synthetic callback first (`telegram_callback:<messageId>:<callbackData>`)
+  // and its resolved interaction answer again.
   if (answer?.startsWith(prefix)) {
-    const messageId = payload.state?.callbackMessageId;
-    const budget = telegramBudgetSelection(answer.slice(prefix.length));
+    const rest = answer.slice(prefix.length);
+    const sep = rest.indexOf(":");
+    if (sep <= 0) return;
+    const embeddedMessageId = rest.slice(0, sep);
+    const callbackData = rest.slice(sep + 1);
+    const webhookMessageId = payload.state?.callbackMessageId;
+    if (webhookMessageId && webhookMessageId !== embeddedMessageId) return;
+    const messageId = webhookMessageId ?? embeddedMessageId;
+    const budget = telegramBudgetSelection(callbackData);
     if (budget) {
       const pending = ctx.state.wakaPendingApprovals?.[budget.budgetInteraction];
       if (!messageId || pending?.messageId !== messageId || offeredBudget(pending.prompt)?.micros !== Number(budget.budgetMicros)) return;
       return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
     }
-    const click = telegramBatchClick(answer.slice(prefix.length));
+    const click = telegramBatchClick(callbackData);
     if (click) {
       const pending = ctx.state.wakaPendingApprovals?.[click.interactionId];
       const card = pending && batchRows(pending.prompt);
@@ -276,7 +284,7 @@ adapter.deliver = async (payload, ctx) => {
       });
       return;
     }
-    const interactionId = ctx.state.hitlCallbacks?.[answer.slice(prefix.length)]?.interactionId;
+    const interactionId = ctx.state.hitlCallbacks?.[callbackData]?.interactionId;
     if (!messageId || !interactionId || ctx.state.hitlPrompts?.[interactionId]?.messageId !== messageId) return;
   }
   if (!payload.answers?.length && payload.message !== undefined) {

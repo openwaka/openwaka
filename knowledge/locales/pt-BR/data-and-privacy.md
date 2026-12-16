@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 9cbecbfe7bae
+source: ea7d05c31656
 ---
 
 ## O que faz
@@ -47,7 +47,7 @@ O serviço hospedado em openwaka.com segue a Política de Privacidade, com link 
 - Após remoção, saída ou exclusão da conta, a equipe guarda o e-mail em minúsculas para impedir o retorno automático pelo Slack. A readmissão ou exclusão da equipe apaga o registro.
 - Se a sua conta recebeu créditos iniciais, após a exclusão da conta a Waka mantém apenas resumos criptográficos com chave (calculados a partir do seu e-mail verificado ou login de terceiros) para detectar resgates repetidos, sem guardar o e-mail nem o ID da conta em texto claro.
 - Os admins da equipe gerenciam a equipe, não o seu espaço privado. Na Waka, eles não podem abrir seus arquivos privados, usar suas contas privadas, ler sua memória pessoal nem ler suas conversas.
-- O que você compartilha num canal ou thread do Slack fica visível para quem está no canal, como qualquer mensagem do Slack, e a Waka lê as mensagens anteriores de uma thread para ter contexto. Faça pedidos privados por DM ou no seu chat individual.
+- Todos no canal do Slack podem ver o que você publica ali. A Waka pode consultar mensagens anteriores e threads do mesmo canal para entender o contexto. O histórico não vale como aprovação. Faça pedidos privados por DM.
 - Canais do Slack nunca usam memória pessoal. [Canais do Slack Connect](channel-slack.md) habilitados podem usar recursos da equipe, inclusive para ler e atualizar a memória da equipe.
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.

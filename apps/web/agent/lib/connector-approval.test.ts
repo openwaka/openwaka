@@ -35,6 +35,50 @@ test("drafts, templates and internal writes can run directly", () => {
   }
 });
 
+test("issuing or transmitting a fiscal document requires approval by catalog ID, title or description", () => {
+  const nfe = {
+    actionId: "omie.issue_nfe", service: "omie", operationType: "write", name: "Issue NF-e for a sales order",
+    description: "Issues the NF-e (nota fiscal eletrônica) for an open sales order, transmits it to SEFAZ and emails the DANFE and XML to the customer.",
+  };
+  assert.equal(connectorNeedsApproval(nfe, nfe.actionId), true);
+  assert.equal(connectorNeedsApproval({ ...nfe, actionId: "omie.operation_7", name: undefined }, "omie.operation_7"), true);
+  assert.equal(connectorNeedsApproval({ ...nfe, actionId: "omie.operation_7", description: undefined }, "omie.operation_7"), true);
+  for (const id of [
+    "omie.issue_nfe", "bling.emitir_nfe", "bling.nfe_send", "bling.nfe.enviar", "contaazul.issue_service_invoice",
+    "tiny.emitir_nota_fiscal", "erp.issueNFSe", "erp.emitir_nfce", "erp.emitir_cte", "erp.transmit_nfe", "erp.invoices.issue_invoice",
+    "omie.faturar_pedido_venda",
+  ]) {
+    const service = id.split(".")[0];
+    assert.equal(outgoingConnectorAction({ ...write, service }, id), true, id);
+    assert.equal(outgoingConnectorAction({ ...read, service }, id), false, id);
+  }
+  for (const label of [
+    { name: "Emissão de NF-e" }, { displayName: "Emissão de Nota Fiscal Eletrônica" }, { name: "Emitir NFS-e" },
+    { description: "Emite a nota fiscal do pedido de venda." }, { description: "Gera e transmite a NFC-e." },
+    { description: "Transmite o XML assinado para a SEFAZ." }, { name: "Issue invoice" }, { name: "Emit CT-e" },
+  ]) {
+    assert.equal(connectorNeedsApproval({ ...write, ...label }, "erp.operation_7"), true, JSON.stringify(label));
+  }
+});
+
+test("reading fiscal documents and saving invoice drafts can run directly", () => {
+  for (const id of [
+    "omie.list_nfe", "omie.get_nfe", "bling.nfe_get", "contaazul.get_invoice", "omie.download_danfe", "bling.nfe.download_xml",
+    "contaazul.create_draft_invoice", "bling.create_nfe_draft", "omie.update_nfe", "github.issues.create", "linear.issue_update",
+  ]) {
+    assert.equal(connectorNeedsApproval({ ...write, service: id.split(".")[0] }, id), false, id);
+  }
+  for (const label of [
+    { name: "List NF-e", description: "Lists the NF-e issued in a period." },
+    { name: "Get invoice", description: "Returns an issued invoice with its SEFAZ status." },
+    { name: "Download DANFE", description: "Downloads the DANFE PDF of an issued NF-e." },
+    { name: "Create draft invoice", description: "Creates a draft invoice that you can issue later." },
+    { name: "Salvar rascunho de NF-e", description: "Cria a NF-e como rascunho, sem emitir a nota nem enviar à SEFAZ." },
+  ]) {
+    assert.equal(connectorNeedsApproval({ ...write, ...label }, "erp.operation_7"), false, JSON.stringify(label));
+  }
+});
+
 test("deleting a post requires individual approval and is ineligible for an outgoing batch", () => {
   const action = { service: "feed", operationType: "destructive" };
   assert.equal(connectorNeedsApproval(action, "feed.posts.delete"), true);

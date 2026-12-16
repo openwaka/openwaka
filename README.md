@@ -173,7 +173,7 @@ Vercel is the only supported production host for the open source version. You ca
 [![Deploy with Vercel](https://vercel.com/button)](https://openwaka.com/deploy?utm_source=github&utm_medium=readme&utm_campaign=launch)
 
 1. **Create the project.** Choose your Vercel team and Git account. Vercel copies the repository. Keep **Root Directory** set to `apps/web` and enable **Include files outside the root directory in the Build Step**.
-2. **Connect storage.** Add Neon Postgres and Amazon S3 from the Vercel Marketplace when prompted. They supply the environment variables for the build. If `WAKA_S3_*` variables are missing, [reconnect the S3 bucket](#how-do-i-fix-a-missing-s3-connection).
+2. **Connect storage.** Add Neon Postgres and Amazon S3 from the Vercel Marketplace when prompted. They supply the environment variables for the build.
 3. **Create the admin account.** The build applies database migrations. When it finishes, open the production URL and sign up with a password. The first account becomes the team admin.
 4. **Enable AI replies.** Make sure your Vercel team has AI Gateway credits. On a new account, add a payment card in **AI Gateway**. The project authenticates via OIDC, so you can leave `AI_GATEWAY_API_KEY` unset.
 5. **Send your first message** at `/chat`. You can also connect Slack, Telegram or [WhatsApp](#whatsapp-ai-policy) and [set up email](docs/deploy/self-host-on-vercel.md#set-up-email) for sign-in codes and invitations.

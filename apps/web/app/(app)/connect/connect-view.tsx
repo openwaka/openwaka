@@ -25,6 +25,8 @@ export type ConnectRequest = {
   usable: { id: string; label: string }[];
   mode: ChatConnectMode;
   adminRequired: boolean;
+  signInRequired?: boolean;
+  signedInAsOther?: boolean;
 };
 
 /** Side padding of the panel's sections. On a phone the panel runs edge to edge. */
@@ -146,6 +148,17 @@ export function ConnectRequestView({ request }: { request: ConnectRequest | null
                 {t("connectSignInAsAdmin")}
               </Link>
             </>
+          ) : request.signInRequired ? (
+            request.signedInAsOther ? (
+              <Notice>{t("connectWrongAccount", { name: request.memberName })}</Notice>
+            ) : (
+              <>
+                <Notice>{t("connectSignInRequired", { service })}</Notice>
+                <Link href={`/login?next=${encodeURIComponent(`/connect/${request.token}`)}`} className={cn(buttonVariants(), authButtonClass)}>
+                  {t("connectSignInToContinue")}
+                </Link>
+              </>
+            )
           ) : (
             <>
               {request.mode === "oauth" ? <Steps items={steps} /> : null}

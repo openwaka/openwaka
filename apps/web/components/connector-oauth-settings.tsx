@@ -98,9 +98,10 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
     </div>
   );
   if (!settings.configurable) return <p className="text-sm text-muted-foreground">{t("connectorOAuthUnsupported")}</p>;
-  if (settings.systemAvailable && !custom && !replacing) return (
+  const fallback = settings.deploymentAvailable || settings.systemAvailable;
+  if (fallback && !custom && !replacing) return (
     <div className="space-y-4 border border-border p-5">
-      <p className="text-sm">{t("connectorOAuthSystem")}</p>
+      <p className="text-sm">{t(settings.deploymentAvailable ? "connectorOAuthDeployment" : "connectorOAuthSystem")}</p>
       <Button variant="outline" onClick={() => setCustom(true)}>{t("connectorOAuthUseCustom")}</Button>
     </div>
   );
@@ -204,7 +205,7 @@ export function ConnectorOAuthSettings({ organizationId, service, settings, onSa
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={saving}>{t(saving ? "connectorOAuthSaving" : "connectorOAuthSaveConnect")}</Button>
         <Button type="button" variant="outline" disabled={saving} onClick={() => { void save(false); }}>{t("connectorOAuthSaveOnly")}</Button>
-        {configured || settings.systemAvailable ? <Button type="button" variant="ghost" disabled={saving} onClick={resetForm}>{t("cancel")}</Button> : null}
+        {configured || fallback ? <Button type="button" variant="ghost" disabled={saving} onClick={resetForm}>{t("cancel")}</Button> : null}
       </div>
     </form>
   );

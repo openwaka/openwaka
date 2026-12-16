@@ -106,7 +106,7 @@ try {
   // Next's default dev proxy may share Eve with another server in this checkout.
   const eveOrigin = `http://127.0.0.1:${evePort}`;
   const eve = startServer("eve", ["dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort)],
-    { ...serverEnv, EVE_DEV_STATE_DIR: join(work, "eve") });
+    { ...serverEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(work, "eve") });
   cleanups.push(() => eve.stop());
   await waitFor(async () => {
     if (eve.exited()) throw new Error("eve dev exited during startup");

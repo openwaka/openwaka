@@ -20,7 +20,7 @@ const config = { bucket: "test-bucket", region: "us-east-1" };
 test("installed Eve Vercel bindings start Bash without login or startup files", () => {
   const eve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   for (const name of ["vercel", "vercel-base-runtime"]) {
-    const source = readFileSync(eve.resolve(`#execution/sandbox/bindings/${name}.js`), "utf8");
+    const source = readFileSync(eve.resolve(`#sandbox/runtime/bindings/${name}.js`), "utf8");
     assert.doesNotMatch(source, /["'`](?:-l|-lc|--login)["'`]/);
     assert.match(source, /--noprofile["'`],\s*["'`]--norc["'`],\s*["'`]-c/);
   }

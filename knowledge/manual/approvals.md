@@ -17,7 +17,7 @@ Before certain actions, Waka pauses and asks you to approve. The action does not
 
 These actions wait for approval:
 
-- Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment or running destructive actions. Calendar changes with participants or notifications enabled also ask.
+- Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment, issuing fiscal documents such as Brazilian NF-e or NFS-e invoices, or running destructive actions. Calendar changes with participants or notifications enabled also ask.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.

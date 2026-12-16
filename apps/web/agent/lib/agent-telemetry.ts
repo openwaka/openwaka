@@ -7,7 +7,7 @@ type Started = { startedAt: number; tool?: string; kind?: string };
 // Eve can copy model-supplied text into a capability name (e.g. a skill's name argument).
 const publicNames = new Set([
   "manual", "bash", "read_file", "write_file", "edit_file", "web_fetch", "send_file", "save_attachment", "no_reply", "report_problem",
-  "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task",
+  "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task", "read_slack_channel_history",
   "publish_doc", "list_docs", "read_doc", "export_doc_pdf", "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "aisa_set_budget",
   "connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch",
   "eve__tool", "eve__search", "eve__skill", "eve:load-skill", "eve__task_wait", "eve__task_cancel",

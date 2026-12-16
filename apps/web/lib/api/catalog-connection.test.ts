@@ -475,6 +475,166 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("connects every team without its own app through one shared deployment app and never returns its credentials", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService(blingDetail());
+    const self = { organizationId: orgA, userId: member, role: "member" };
+    const callback = new URL("/api/connector-oauth/callback", process.env.BETTER_AUTH_URL).href;
+    setSessionResolverForTests(async () => admin);
+    try {
+      const unset = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in unset));
+      assert.deepEqual(unset.service.modes, ["setup_required"], "without the setting a team must register its own app");
+      assert.equal(unset.oauthSettings?.deploymentAvailable, false);
+      assert.deepEqual(await startCatalogOAuth(actor(), "bling", { scope: "team" }), { ok: false, status: 409, error: "setup_required" });
+
+      setDeploymentApps({ bling: DEPLOYMENT_APP });
+      const settings = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in settings));
+      assert.deepEqual(settings.service.modes, ["oauth"]);
+      assert.deepEqual([settings.oauthSettings?.configured, settings.oauthSettings?.deploymentAvailable, settings.oauthSettings?.systemAvailable], [false, true, false]);
+      const memberView = await listServiceAccounts(self, "bling");
+      assert.ok(!("ok" in memberView));
+      assert.deepEqual(memberView.service.modes, ["oauth"], "members connect without asking an admin");
+      assert.equal(fixture.recorded.some((call) => call.method === "POST"), false, "reading the page creates nothing");
+
+      const teamA = await startCatalogOAuth(actor(), "bling", { scope: "team" });
+      assert.ok(teamA.ok);
+      const [shared, ...others] = await fixture.projectClient().listProviderConfigs();
+      assert.deepEqual(others, []);
+      assert.match(shared?.slug ?? "", /^waka-deployment-[0-9a-f]{40}$/);
+      assert.equal(shared?.oauthSource, "custom");
+      const created = fixture.recorded.find((call) => call.method === "POST" && call.path.endsWith("/provider-configs"));
+      assert.deepEqual(created?.body?.oauth, { clientConfigSource: "custom", ...DEPLOYMENT_APP, redirectUri: callback });
+
+      // Another instance that has not seen the config yet races to create it and ends up on the same one.
+      const stale = fixture.projectClient();
+      const list = stale.listProviderConfigs.bind(stale);
+      let first = true;
+      stale.listProviderConfigs = async (options) => {
+        if (!first) return list(options);
+        first = false;
+        return [];
+      };
+      setOomolProjectClientForTests(stale);
+      const teamB = await startCatalogOAuth({ ...actor(), organizationId: orgB }, "bling", { scope: "team" });
+      assert.ok(teamB.ok);
+      setOomolProjectClientForTests(fixture.projectClient());
+      assert.equal(fixture.recorded.filter((call) => call.method === "POST" && call.path.endsWith("/provider-configs")).length, 2, "the race reached the connector service");
+      assert.equal((await fixture.projectClient().listProviderConfigs()).length, 1, "teams share one provider config");
+      const links = fixture.recorded.filter((call) => call.path.endsWith("/link"));
+      assert.deepEqual(links.map((call) => call.body?.providerConfigId), [shared?.id, shared?.id]);
+      assert.notEqual(links[0]?.body?.userId, links[1]?.body?.userId, "each team authorizes as itself");
+
+      fixture.markConnected(teamA.connectionRequestId, `bling-team-${randomUUID()}`);
+      const connected = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in connected));
+      assert.equal(connected.accounts[0]?.status, "active");
+      assert.equal((await startCatalogOAuth(self, "bling", { scope: "personal" })).ok, true);
+
+      const responses = [
+        await accountsRoute(new Request("http://localhost/accounts"), { params: Promise.resolve({ orgId: orgA, service: "bling" }) }),
+        await listRoute(new Request("http://localhost/connectors"), { params: Promise.resolve({ orgId: orgA }) }),
+        await startRoute(new Request("http://localhost/oauth", { method: "POST", body: JSON.stringify({ scope: "team" }) }), { params: Promise.resolve({ orgId: orgA, service: "bling" }) }),
+      ];
+      for (const response of responses) {
+        assert.equal(response.status, 200);
+        const text = await response.text();
+        assert.equal(text.includes(DEPLOYMENT_APP.clientSecret) || text.includes(DEPLOYMENT_APP.clientId), false, text);
+      }
+    } finally { setDeploymentApps(null); await fixture.close(); setSessionResolverForTests(undefined); await resetOrg(orgA); await resetOrg(orgB); }
+  });
+
+  it("prefers a team's own app, leaves accounts on the deployment app alone, and falls back to it after removal", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService(blingDetail());
+    setDeploymentApps({ bling: DEPLOYMENT_APP });
+    const self = { organizationId: orgA, userId: member, role: "member" };
+    const lastLink = () => fixture.recorded.filter((call) => call.path.endsWith("/link")).at(-1)?.body?.providerConfigId;
+    const row = (id: string) => db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    try {
+      const viaDeployment = await startCatalogOAuth(actor(), "bling", { scope: "team" });
+      assert.ok(viaDeployment.ok);
+      const [deployment] = await fixture.projectClient().listProviderConfigs();
+      assert.ok(deployment);
+      fixture.markConnected(viaDeployment.connectionRequestId, `bling-team-${randomUUID()}`);
+      await listServiceAccounts(actor(), "bling");
+
+      assert.deepEqual(await saveOAuthApplication(actor(), "bling", { clientId: "bling-team-client", clientSecret: "bling-team-fixture", scopes: [] }), { ok: true });
+      const own = (await fixture.projectClient().listProviderConfigs()).find((config) => config.id !== deployment.id);
+      assert.ok(own);
+      const ownView = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in ownView));
+      assert.deepEqual([ownView.oauthSettings?.configured, ownView.oauthSettings?.deploymentAvailable], [true, true]);
+      assert.equal(ownView.accounts[0]?.status, "active", "registering the team's app does not expire accounts on the deployment app");
+
+      const viaTeam = await startCatalogOAuth(self, "bling", { scope: "personal" });
+      assert.ok(viaTeam.ok);
+      assert.equal(lastLink(), own.id, "new accounts use the team's own app");
+      fixture.markConnected(viaTeam.connectionRequestId, `bling-member-${randomUUID()}`);
+      await listServiceAccounts(self, "bling");
+      const reconnect = await startCatalogOAuth(actor(), "bling", { connectionId: viaDeployment.connectionId });
+      assert.ok(reconnect.ok);
+      assert.equal(lastLink(), deployment.id, "a reconnect keeps the app the account was authorized with");
+      fixture.markConnected(reconnect.connectionRequestId, `bling-team-${randomUUID()}`);
+      await listServiceAccounts(actor(), "bling");
+
+      assert.deepEqual(await saveOAuthApplication(actor(), "bling", { clientId: "bling-team-client-2", clientSecret: "bling-team-fixture-2", scopes: [] }, "replace"), { ok: true });
+      assert.deepEqual([(await row(viaTeam.connectionId)).status, (await row(viaTeam.connectionId)).providerConfigId], ["expired", null]);
+      assert.deepEqual([(await row(viaDeployment.connectionId)).status, (await row(viaDeployment.connectionId)).providerConfigId], ["active", deployment.id],
+        "replacing the team's app leaves accounts on the deployment app connected");
+
+      assert.deepEqual(await deleteOAuthApplication(actor(), "bling"), { ok: true });
+      assert.deepEqual((await fixture.projectClient().listProviderConfigs()).map((config) => config.id), [deployment.id]);
+      const removed = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in removed));
+      assert.deepEqual([removed.oauthSettings?.configured, removed.oauthSettings?.deploymentAvailable], [false, true]);
+      assert.deepEqual(removed.service.modes, ["oauth"], "without the team's app the service still connects");
+      assert.ok((await startCatalogOAuth(self, "bling", { connectionId: viaTeam.connectionId })).ok);
+      assert.equal(lastLink(), deployment.id, "an account expired by the removal reconnects through the deployment app");
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
+  });
+
+  it("gives a changed deployment app its own config and moves accounts to it when they reconnect", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    bindService(blingDetail());
+    const self = { organizationId: orgA, userId: member, role: "member" };
+    const lastLink = () => fixture.recorded.filter((call) => call.path.endsWith("/link")).at(-1)?.body?.providerConfigId;
+    try {
+      setDeploymentApps({ bling: DEPLOYMENT_APP });
+      const started = await startCatalogOAuth(actor(), "bling", { scope: "team" });
+      assert.ok(started.ok);
+      const [before] = await fixture.projectClient().listProviderConfigs();
+      assert.ok(before);
+      fixture.markConnected(started.connectionRequestId, `bling-team-${randomUUID()}`);
+      await listServiceAccounts(actor(), "bling");
+
+      setDeploymentApps({ bling: { ...DEPLOYMENT_APP, clientSecret: "bling-deployment-fixture-rotated" } });
+      assert.ok((await startCatalogOAuth(self, "bling", { scope: "personal" })).ok);
+      const after = (await fixture.projectClient().listProviderConfigs()).find((config) => config.id !== before.id);
+      assert.match(after?.slug ?? "", /^waka-deployment-[0-9a-f]{40}$/);
+      assert.equal(lastLink(), after?.id);
+      const kept = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in kept));
+      assert.equal(kept.accounts[0]?.status, "active", "accounts on the earlier app keep working");
+      const moved = await startCatalogOAuth(actor(), "bling", { connectionId: started.connectionId });
+      assert.ok(moved.ok);
+      assert.equal(lastLink(), after?.id, "a reconnect moves to the current deployment app");
+      fixture.markConnected(moved.connectionRequestId, `bling-team-${randomUUID()}`);
+      await listServiceAccounts(actor(), "bling");
+
+      setDeploymentApps(null);
+      const withdrawn = await listServiceAccounts(actor(), "bling");
+      assert.ok(!("ok" in withdrawn));
+      assert.deepEqual(withdrawn.service.modes, ["setup_required"]);
+      assert.deepEqual(await startCatalogOAuth(actor(), "bling", { connectionId: started.connectionId }), { ok: false, status: 409, error: "setup_required" },
+        "a reconnect does not stay on an app the deployment no longer provides");
+    } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
+  });
+
   it("requires a scope before creation and lets members manage only their own personal accounts", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -2043,6 +2203,25 @@ function policyDetail(policy: "default_only" | "user_required", configured: bool
       nextConnectSource: configured ? (policy === "default_only" ? "default" : "user") : "unconfigured",
     },
   };
+}
+
+const DEPLOYMENT_APP = { clientId: "bling-deployment-client", clientSecret: "bling-deployment-fixture" };
+
+function setDeploymentApps(apps: Record<string, unknown> | null) {
+  if (apps) process.env.WAKA_CONNECTOR_OAUTH_APPS = JSON.stringify(apps);
+  else delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
+}
+
+/** A service with no hosted client, so a team needs an app before it can connect. */
+function blingDetail(): ServiceDetail {
+  return { ...policyDetail("user_required", false, "bling"), displayName: "Bling" };
+}
+
+function bindService(detail: ServiceDetail) {
+  setOomolTeamClientForTests({
+    async listServices() { return { services: [detail], totalCount: 1 }; },
+    async getService() { return detail; },
+  });
 }
 
 function cloudflareDetail(): ServiceDetail {

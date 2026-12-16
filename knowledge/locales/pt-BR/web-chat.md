@@ -1,8 +1,8 @@
 ---
 id: web-chat
 title: Chat na web
-summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar Telegram/Slack.
-source: bc7b6dd1bdb0
+summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
+source: 9731cc2eca09
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 ## Como usar
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
-- Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com uma palavra curta de confirmação ou cancelamento no seu idioma para a aprovação ativa (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
+- Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com uma palavra curta de confirmação ou cancelamento no seu idioma para a aprovação ativa (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
 - Para mandar imagens ou arquivos para a Waka, clique no botão de clipe, arraste-os para a caixa de mensagem ou cole uma captura de tela. Cada arquivo é enviado na hora; mande a mensagem quando estiverem prontos, com ou sem texto. Suas imagens e vídeos aparecem na sua mensagem, e os outros arquivos viram links que só você consegue abrir.
 - Interrompa uma resposta em andamento com "Parar".
 - Se a resposta for interrompida, por exemplo por queda de conexão, a página mostra "Ainda trabalhando…" e continua buscando a resposta por até 30 minutos. Enquanto isso, você pode mandar outra mensagem.

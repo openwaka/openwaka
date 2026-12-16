@@ -464,7 +464,7 @@ test("Eve MCP resolves only enabled servers from the session's team", async (t) 
   await t.test("Eve's MCP transport goes through the global fetch guard", async () => {
     // Exercise the same transport Eve constructs for a compiled connection.
     const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/connections"));
-    const { McpConnectionClient } = requireEve("#runtime/connections/mcp-client.js");
+    const { McpConnectionClient } = requireEve("#connections/runtime/mcp-client.js");
     const requestHeaders = await readHeaders(me);
     const client = new McpConnectionClient({
       connectionName: "test", url: connection.url, headers: requestHeaders, protocolVersionDiscovery: false,
@@ -623,7 +623,7 @@ test("AIsa counts a previous large batch toward the same turn's approval limit",
   const { snapshotOf } = requireEve("#protocol/session-projection/session-view.js");
   const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
-  const { serializeContext, deserializeContext } = requireEve("#context/serialize.js");
+  const { serializeCoreEntries, deserializeValidatedCoreEntries } = requireEve("#context/serialize.js");
   const view = emptySessionView();
   const event = (type: string, data: object) => foldLine(view, { facts: [{ type, data }] }, view.position, { retention: "operational" });
   let turnId = "turn_0";
@@ -659,7 +659,7 @@ test("AIsa counts a previous large batch toward the same turn's approval limit",
     settle("r1", "aisa_run", first, output);
   });
 
-  const resumed = await deserializeContext(JSON.parse(JSON.stringify(serializeContext(firstStepContext))));
+  const resumed = await deserializeValidatedCoreEntries(JSON.parse(JSON.stringify(serializeCoreEntries(firstStepContext))));
   await contextStorage.run(resumed, async () => {
     const quote = step("q2").aisa_quote;
     const [prior] = calls(snapshotOf(view), { turnId, name: "aisa_run" });
@@ -954,13 +954,14 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
     throw new Error(`Unexpected fetch URL: ${url}`);
   });
 
-  const tools = connectorTools({
+  const env: NodeJS.ProcessEnv = {
     NODE_ENV: "test",
     OOMOL_PERSONAL_API_KEY: "team-key",
     OOMOL_PROJECT_API_KEY: "project-key",
     OOMOL_PROJECT_ID: "project",
     OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test",
-  }, context(user).session)!;
+  };
+  const tools = connectorTools(env, context(user).session)!;
 
   let getTokenCalls = 0;
   const trackedCtx = {
@@ -994,7 +995,17 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 0);
 
-  // 3. Once the team configures its own OAuth app for Attio, chat OAuth becomes available.
+  // 3. An app the deployment provides for Attio makes chat OAuth available before the team configures its own.
+  const deploymentApp = { attio: { clientId: "attio-deployment-client", clientSecret: "attio-deployment-fixture" } };
+  const withDeploymentApp = connectorTools({ ...env, WAKA_CONNECTOR_OAUTH_APPS: JSON.stringify(deploymentApp) }, context(user).session)!;
+  await assert.rejects(
+    async () => withDeploymentApp.connector_connect.execute({ service: "attio" }, trackedCtx),
+    (error) => isConnectionAuthorizationRequiredError(error),
+  );
+  assert.equal(getTokenCalls, 1);
+  getTokenCalls = 0;
+
+  // 4. Once the team configures its own OAuth app for Attio, chat OAuth becomes available.
   providerConfigs = [{
     id: "pc_attio",
     service: "attio",
@@ -1008,7 +1019,7 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
   );
   assert.equal(getTokenCalls, 1);
 
-  // 4. Per-connection fields or unknown service: refuse without a link or Integrations detour.
+  // 5. Per-connection fields or unknown service: refuse without a link or Integrations detour.
   getTokenCalls = 0;
   await assert.rejects(
     async () => tools.connector_connect.execute({ service: "unsupported_oauth" }, trackedCtx),

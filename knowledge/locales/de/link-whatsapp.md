@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: 4e0deaf7ebb9
+source: c8a0cfcdc690
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 
 ## Verwendung
 
-- Melden Sie sich mit E-Mail oder einem eingerichteten Anmeldeanbieter in der Web-Konsole an. Öffnen Sie Chat-Apps, wählen Sie WhatsApp verknüpfen und senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Sie erhalten eine Bestätigung in WhatsApp.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer privaten Eins-zu-eins-Direktnachricht in Slack, WhatsApp zu verbinden (Waka sendet eine private Schaltfläche im Chat, die das WhatsApp-Verknüpfungsfenster unter Chat-Apps öffnet und bestätigt, sobald die Verknüpfung abgeschlossen ist), oder melden Sie sich in der Web-Konsole an, öffnen Sie Chat-Apps und wählen Sie WhatsApp verknüpfen. Senden Sie dann den vorausgefüllten Code an die Business-Nummer (oder scannen Sie den QR-Code). Der Code funktioniert einmal und läuft nach 10 Minuten ab. Sie erhalten eine Bestätigung in WhatsApp. Mitglieder, die nur Slack ohne verknüpftes Web-Konto nutzen, müssen sich zuerst mit der bestätigten E-Mail-Adresse ihres Slack-Profils in der Web-Konsole anmelden und dem Team beitreten.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was die Unterhaltung mit der Business-Nummer öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos, Dokumente und Sprachnachrichten. Waka kann eine Kopie in Ihren privaten Dateien ablegen und transkribiert Sprachnachrichten. Gelingt das nicht, bittet er Sie zu tippen.

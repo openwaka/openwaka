@@ -3,6 +3,7 @@ import { db, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
 import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 
 import type { RouteHandlerArgs } from "eve/channels";
@@ -22,6 +23,7 @@ import {
 } from "./slack-agent-session";
 import { slackBudgetSelection } from "./batch-channel-controls";
 import { checkSlackScheduledMember } from "./slack-auth";
+import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver } from "./slack-member";
 import { followsSlackThread, SLACK_FOLLOW_MS, SLACK_GREETING, SLACK_REFUSAL } from "./slack-follow";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
@@ -844,7 +846,7 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
   assert.equal(await resumeSlackAgentSession({ auth: scheduledAuth, state: scheduledState, request, channelId: "DDM1", threadTs: "1700.50" }), false);
   assert.equal(requests.length, 0);
 
-  // Fallback: Slack returning not_authorized logs warning, skips rename, and never interrupts turn lifecycle.
+  // Fallback: Slack returning not_authorized logs warning, caches unsupported, skips rename and finish.
   const failingOps: string[] = [];
   const failingState: SlackAgentSessionState = { channelId: "DDM3", threadTs: "1700.60", wakaTypedText: "Hello", wakaIsDm: true };
   const failingRequest = async (op: string) => {
@@ -852,20 +854,34 @@ test("Slack agent session lifecycle transitions processing -> suspended -> proce
     return { ok: false, error: "not_authorized" };
   };
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: failingState, request: failingRequest, channelId: "DDM3", threadTs: "1700.60" }), false);
+  assert.equal(failingState.agentSessionStatus?.status, "unsupported");
   assert.equal(await finishSlackAgentSessionTurn({ state: failingState, request: failingRequest, channelId: "DDM3", threadTs: "1700.60" }), false);
-  assert.deepEqual(failingOps, ["agents.sessions.setStatus", "agents.sessions.setStatus"]);
-  assert.equal(warnings.length, 2);
+  assert.deepEqual(failingOps, ["agents.sessions.setStatus"]);
+  assert.equal(warnings.length, 1);
+
+  // Transient error does not permanently mark unsupported; finish still attempts reset to active.
+  const transientOps: string[] = [];
+  const transientState: SlackAgentSessionState = { channelId: "DDM3B", threadTs: "1700.61", wakaTypedText: "Hello", wakaIsDm: true };
+  const transientRequest = async (op: string) => {
+    transientOps.push(op);
+    return { ok: false, error: "internal_error" };
+  };
+  assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: transientState, request: transientRequest, channelId: "DDM3B", threadTs: "1700.61" }), false);
+  assert.equal(transientState.agentSessionStatus?.status, "failed");
+  assert.equal(await finishSlackAgentSessionTurn({ state: transientState, request: transientRequest, channelId: "DDM3B", threadTs: "1700.61" }), false);
+  assert.deepEqual(transientOps, ["agents.sessions.setStatus", "agents.sessions.setStatus"]);
+  assert.equal(warnings.length, 3);
 
   // Rename failure is logged best-effort without failing startSlackAgentSessionTurn; invalid_name stays quiet at debug level.
   const renameFailState: SlackAgentSessionState = { channelId: "DDM4", threadTs: "1700.70", wakaTypedText: "Plan Q1", wakaIsDm: true };
   const renameFailRequest = async (op: string) => (op === "agents.sessions.rename" ? { ok: false, error: "session_not_found" } : { ok: true });
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: renameFailState, request: renameFailRequest, channelId: "DDM4", threadTs: "1700.70" }), true);
-  assert.equal(warnings.length, 3);
+  assert.equal(warnings.length, 4);
 
   const invalidNameState: SlackAgentSessionState = { channelId: "DDM5", threadTs: "1700.80", wakaTypedText: "Title", wakaIsDm: true };
   const invalidNameRequest = async (op: string) => (op === "agents.sessions.rename" ? { ok: false, error: "invalid_name" } : { ok: true });
   assert.equal(await startSlackAgentSessionTurn({ auth: baseAuth, state: invalidNameState, request: invalidNameRequest, channelId: "DDM5", threadTs: "1700.80" }), true);
-  assert.equal(warnings.length, 3);
+  assert.equal(warnings.length, 4);
 });
 
 test("Slack budget clicks preserve direct, channel and ephemeral thread routes for native settlement", () => {
@@ -878,6 +894,75 @@ test("Slack budget clicks preserve direct, channel and ephemeral thread routes f
     assert.equal(slackBudgetSelection({ ...action, value: "deny" }), null);
     assert.equal(slackBudgetSelection({ ...action, action_id: actionId }), null);
   }
+});
+
+test("signed Slack mentions add channel context only for new roots and still deliver when history fails", async t => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  const channel = "CHISTORY";
+  const user = "UASK";
+  const root = slackTs(Date.now() - 5_000);
+  const reads: Record<string, string>[] = [];
+  t.mock.method(globalThis, "fetch", async (input: Request | string | URL, init?: RequestInit) => {
+    const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
+    if (operation === "users.info") return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: false, profile: {} } });
+    if (operation === "conversations.history") {
+      reads.push(fields);
+      return Response.json(reads.length === 1
+        ? { ok: true, messages: [{ ts: slackTs(Date.now() - 10_000), text: "Earlier discussion" }] }
+        : { ok: false, error: "missing_scope" });
+    }
+    return Response.json({ ok: true, messages: [], channel, ts: root });
+  });
+  const pending: Promise<unknown>[] = [];
+  const sends: { context?: string[]; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const routes = {
+    resolveSession: async () => ({ async *stream() {} }),
+    from: () => ({
+      send: async (_message: unknown, options: typeof sends[number]) => {
+        sends.push(options);
+        return { result: async () => ({ outcome: "completed" }) };
+      },
+      respond: never, cancel: never,
+    }),
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const deliver = async (event: object) => {
+    const body = eventBody(event, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
+    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
+    await Promise.all(pending.splice(0));
+  };
+  const mention = { type: "app_mention", user, channel, channel_type: "channel", text: "<@UBOT> What did we decide?", ts: root };
+  await deliver(mention);
+  assert.match(sends[0].context?.join("") ?? "", /<slack_channel_context>[\s\S]*Earlier discussion/);
+  assert.equal(reads[0].channel, channel);
+  assert.equal(reads[0].latest, root);
+  await deliver({ ...mention, ts: slackTs(Date.now(), 2), thread_ts: root });
+  await deliver({ type: "message", channel_type: "im", channel: "DDIRECT", user, text: "Hello", ts: slackTs(Date.now(), 3) });
+  assert.equal(sends.length, 3, "thread reply and DM");
+  const edited = slackTs(Date.now(), 4);
+  await deliver({ type: "message", subtype: "message_changed", channel, channel_type: "channel", hidden: true, ts: edited, event_ts: edited,
+    message: { type: "message", user, text: "<@UBOT> Updated question", ts: root, edited: { user, ts: edited } },
+    previous_message: { type: "message", user, text: mention.text, ts: root },
+  });
+  assert.equal(sends.length, 4, "edit");
+  await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), 5));
+  await deliver({ type: "message", channel_type: "channel", user, channel, text: "And then?", ts: slackTs(Date.now(), 6), thread_ts: root });
+  assert.equal(sends.length, 5);
+  assert.equal(sends[4].auth.attributes.slackFollow, "true");
+  assert.equal(reads.length, 1);
+  const page = await readCurrentSlackChannelHistory(sends[4].auth, { threadTs: root, limit: 1 });
+  assert.equal(page.count, 1);
+  assert.equal(page.hasMore, true, "a limited read of the cached thread still reports earlier messages");
+  const next = slackTs(Date.now(), 7);
+  await deliver({ ...mention, ts: next, thread_ts: next });
+  assert.equal(reads.length, 2);
+  assert.equal(sends.length, 6);
+  for (const send of sends.slice(1)) assert.doesNotMatch(send.context?.join("") ?? "", /slack_channel_context/);
 });
 
 test("signed Slack Connect mentions use isolated seatless sessions, respect pauses and requester identity, and refuse non-human senders", async t => {
@@ -897,6 +982,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   const seats = await count();
   let shared = false;
   let profileReads = 0;
+  let historyReads = 0;
   const notices: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const operation = String(input).split("/").at(-1);
@@ -908,16 +994,22 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
       is_bot: id === "UROBOT", deleted: id === "UGONE", is_stranger: id === "USTRANGER",
     } });
     if (operation === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_ext_shared: shared } });
+    if (operation === "conversations.history") {
+      historyReads++;
+      return Response.json({ ok: true, messages: [{ ts: slackTs(Date.now() - 60_000), text: "Shared discussion" }] });
+    }
     if (operation === "chat.postEphemeral") notices.push(fields.text);
     return Response.json({ ok: true, messages: [], channel, ts: slackTs(Date.now(), 1), message_ts: slackTs(Date.now(), 2) });
   });
   const pending: Promise<unknown>[] = [];
   const sends: { address: string; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const contexts: string[] = [];
   const answers: typeof sends = [];
   const routes = {
     resolveSession: async () => undefined,
     from: (address: string) => ({
-      send: async (_message: unknown, { auth }: { auth: NonNullable<MemberAuth["current"]> }) => {
+      send: async (_message: unknown, { auth, context }: { auth: NonNullable<MemberAuth["current"]>; context?: string[] }) => {
+        contexts.push(...context ?? []);
         sends.push({ address, auth });
         return { result: async () => ({ outcome: "completed" }) };
       },
@@ -931,9 +1023,9 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   } as unknown as RouteHandlerArgs<SlackChannelState>;
   const root = slackTs(Date.now() - 1_000);
   let seq = 0;
-  const deliver = async (user: string, mention = true) => {
+  const deliver = async (user: string, mention = true, topLevel = false) => {
     const event = { type: mention ? "app_mention" : "message", user, team: "TPARTNER", channel, channel_type: "channel",
-      ts: slackTs(Date.now(), ++seq), thread_ts: root, text: mention ? "<@UBOT> hello" : "side chat" };
+      ts: slackTs(Date.now(), ++seq), thread_ts: topLevel ? undefined : root, text: mention ? "<@UBOT> hello" : "side chat" };
     const body = eventBody(event, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
     assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
     await Promise.all(pending.splice(0));
@@ -944,7 +1036,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   const pause = (allowExternalChannels: boolean) => db.update(tables.slackConnection).set({ allowExternalChannels })
     .where(eq(tables.slackConnection.id, connection.id));
   await pause(false);
-  await deliver("UVISITOR");
+  await deliver("UVISITOR", true, true);
   assert.equal(notices.at(-1), SLACK_EXTERNAL_NOTICE.paused.en);
   await pause(true);
   await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), 1));
@@ -958,6 +1050,13 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   assert.deepEqual(sends[0].auth, { authenticator: "waka-slack", principalType: "service", principalId: orgId,
     attributes: { orgId, slackTeamId: teamId, slackUserId: "UVISITOR", slackThreadId: channel + ":" + root, slackExternalSender: "true" } });
   assert.equal(sends[0].address, sends[2].address);
+  assert.equal(historyReads, 0);
+  await deliver("UVISITOR", true, true);
+  assert.equal(sends[3].auth.attributes.slackExternalSender, "true");
+  assert.match(contexts.at(-1) ?? "", /<slack_channel_context>[\s\S]*Shared discussion/);
+  assert.equal(historyReads, 1);
+  assert.equal((await readCurrentSlackChannelHistory(sends[3].auth, {})).count, 1);
+  assert.equal(historyReads, 2);
   const beforeClick = profileReads;
   const answer = async (user: string) => {
     const click = new URLSearchParams({ payload: JSON.stringify({
@@ -986,7 +1085,143 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     .where(eq(tables.slackChannelPolicy.organizationId, orgId));
   await answer("UVISITOR");
   assert.equal(answers.length, 2);
+  assert.ok((await readCurrentSlackChannelHistory(sends[3].auth, {})).error);
+  assert.equal(historyReads, 2, "an external session loses history access when the policy is disabled");
   assert.ok(profileReads > beforeClick, "approval clicks must recheck the sender");
-  assert.equal(sends.length, 3);
+  assert.equal(sends.length, 4);
   assert.equal(await count(), seats);
+});
+
+test("Composed Slack adapter deduplicates Eve and Waka agent session status calls and preserves title ordering", async () => {
+  const adapter = Reflect.get(slack, "adapter") as Record<string, (...args: unknown[]) => Promise<unknown>> & { state: SlackChannelState };
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView, foldLine } = requireEve("#protocol/session-projection/fold.js");
+
+  const runLifecycle = async (opts: {
+    channelId: string;
+    threadTs: string;
+    auth: Record<string, unknown>;
+    extraState?: Record<string, unknown>;
+    deliverQuiet?: boolean;
+    withPauseResume?: boolean;
+    withToolCall?: boolean;
+  }) => {
+    const timeline: [string, unknown][] = [];
+    const view = emptySessionView();
+    const session = { id: randomUUID(), auth: { current: opts.auth, initiator: opts.auth }, turn: { id: "turn-1" } };
+    const context = new ContextContainer();
+    context.set(SessionKey, { sessionId: session.id, ...session });
+    const state = {
+      ...structuredClone(adapter.state),
+      channelId: opts.channelId,
+      threadTs: opts.threadTs,
+      installationTeamId: teamId,
+      triggeringUserId: "U1",
+      ...opts.extraState,
+    };
+    const ctx = {
+      session,
+      view,
+      state,
+      slack: {
+        channelId: opts.channelId,
+        threadTs: opts.threadTs,
+        teamId,
+        request: async (op: string, body: Record<string, unknown>) => {
+          timeline.push([op, body]);
+          return { ok: true };
+        },
+      },
+      thread: {
+        async post(input: unknown) { timeline.push(["thread.post", input]); return { id: "m1" }; },
+        async postEphemeral(user: string, input: unknown) { timeline.push(["thread.postEphemeral", { user, input }]); return { id: "e1" }; },
+        async startTyping(text?: string) { timeline.push(["thread.startTyping", text ?? ""]); },
+      },
+    };
+    const emit = async (type: string, data: object = {}) => {
+      const baseData = type === "turn.started" ? { turnId: "turn-1", cause: { deliveryId: "d1" }, ...data } : { turnId: "turn-1", ...data };
+      const event = { type, data: baseData, scope: { turnId: "turn-1" } };
+      if (type === "interaction.opened" || type === "call.requested") {
+        foldLine(view, { facts: [event] }, view.position, { retention: "operational" });
+      }
+      await contextStorage.run(context, () => adapter[type](event, ctx));
+    };
+    if (opts.deliverQuiet) {
+      await adapter.deliver({ message: "casual reply", state: { quiet: true }, auth: opts.auth }, ctx);
+    }
+    await emit("turn.started");
+    await emit("model.started", { runId: "r1" });
+    if (opts.withToolCall) {
+      await emit("call.requested", { callId: "c1", owner: { runId: "r1" }, capability: { kind: "tool", name: "read_file" }, input: {} });
+      await emit("call.settled", { callId: "c1", outcome: "completed", label: "Read file" });
+      await emit("model.started", { runId: "r2" });
+    }
+    if (opts.withPauseResume) {
+      await emit("turn.paused");
+      await emit("interaction.settled", { interactionId: "int-1", outcome: "accepted" });
+      await emit("call.started", { callId: "c2" });
+    }
+    await emit("turn.settled", { outcome: "completed" });
+    return timeline;
+  };
+
+  // 1. Interactive DM turn: Waka's processing (with title + initiator_user_id) + rename run strictly before Eve's startTyping,
+  // and each lifecycle transition (processing -> suspended -> processing -> active) calls agents.sessions.setStatus exactly once.
+  const dmAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, slackThreadId: "DDM10:1700.10" },
+  };
+  const dmTimeline = await runLifecycle({
+    channelId: "DDM10",
+    threadTs: "1700.10",
+    auth: dmAuth,
+    extraState: { wakaTypedText: "Summarize Q4 metrics", wakaIsDm: true },
+    withPauseResume: true,
+  });
+  const dmStatusCalls = dmTimeline.filter(([op]) => op === "agents.sessions.setStatus");
+  assert.deepEqual(dmStatusCalls, [
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "processing", initiator_user_id: "U1", title: "Summarize Q4 metrics" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "suspended" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "processing" }],
+    ["agents.sessions.setStatus", { channel_id: "DDM10", thread_ts: "1700.10", status: "active" }],
+  ]);
+  const firstSetStatusIdx = dmTimeline.findIndex(([op]) => op === "agents.sessions.setStatus");
+  const firstRenameIdx = dmTimeline.findIndex(([op]) => op === "agents.sessions.rename");
+  const firstTypingIdx = dmTimeline.findIndex(([op]) => op === "thread.startTyping");
+  assert.ok(firstSetStatusIdx >= 0 && firstRenameIdx > firstSetStatusIdx && firstTypingIdx > firstRenameIdx,
+    `Expected setStatus -> rename -> startTyping ordering, got: ${JSON.stringify(dmTimeline.map(([op]) => op))}`);
+
+  // 2. Scheduled turn (even across tool calls) never calls agents.sessions.setStatus.
+  const scheduledAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, scheduledSegmentId: "seg-1", scheduledOccurrenceId: "occ-1" },
+  };
+  const scheduledTimeline = await runLifecycle({
+    channelId: "DDM10",
+    threadTs: "1700.20",
+    auth: scheduledAuth,
+    withToolCall: true,
+  });
+  assert.deepEqual(scheduledTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
+
+  // 3. Quiet follow turn (no tools) never calls agents.sessions.setStatus.
+  const quietAuth = {
+    authenticator: "waka-slack",
+    principalType: "user",
+    principalId: userId,
+    attributes: { orgId, userId, memberId: "m1", slackUserId: "U1", slackTeamId: teamId, slackThreadId: "C10:1700.30", slackFollow: "true" },
+  };
+  const quietTimeline = await runLifecycle({
+    channelId: "C10",
+    threadTs: "1700.30",
+    auth: quietAuth,
+    deliverQuiet: true,
+  });
+  assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
 });

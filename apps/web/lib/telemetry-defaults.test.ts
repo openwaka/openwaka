@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { agentTraceConfig } from "../agent/lib/agent-trace";
 import { analyticsConfig } from "./analytics/config";
+import { metaPixelId } from "./analytics/meta-pixel";
 import { eventLogsEnabled } from "./event-log";
 import { eventMetricsEnabled } from "./event-metrics";
 import { speedInsightsEnabled, webTelemetryEnabled } from "./telemetry";
@@ -29,6 +30,7 @@ function telemetrySwitches(env: Env) {
     "OpenTelemetry agent traces": agentTraceConfig(env) !== null,
     "PostHog server events": analyticsConfig(env.POSTHOG_KEY, env.POSTHOG_HOST) !== null,
     "PostHog browser events": analyticsConfig(env.NEXT_PUBLIC_POSTHOG_KEY, env.NEXT_PUBLIC_POSTHOG_HOST) !== null,
+    "Meta Pixel": metaPixelId(env.NEXT_PUBLIC_META_PIXEL_ID) !== null,
     "Vercel Speed Insights": speedInsightsEnabled(env.WAKA_SPEED_INSIGHTS),
   };
 }
@@ -59,6 +61,7 @@ test("blank values and one half of a key pair keep telemetry off", () => {
     WAKA_AGENT_TRACES_HEADERS: "Authorization=Bearer%20phc_test",
     POSTHOG_KEY: "phc_test",
     NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com",
+    NEXT_PUBLIC_META_PIXEL_ID: " ",
     WAKA_SPEED_INSIGHTS: "true",
   };
   assert.deepEqual(telemetrySwitches(env), allOff(env));
@@ -72,6 +75,7 @@ test("each switch turns on only with its own variables", () => {
     "OpenTelemetry agent traces": { WAKA_AGENT_TRACES_ENDPOINT: "http://collector.test/v1/traces" },
     "PostHog server events": { POSTHOG_KEY: "phc_test", POSTHOG_HOST: "http://posthog.test" },
     "PostHog browser events": { NEXT_PUBLIC_POSTHOG_KEY: "phc_test", NEXT_PUBLIC_POSTHOG_HOST: "http://posthog.test" },
+    "Meta Pixel": { NEXT_PUBLIC_META_PIXEL_ID: "123456789012345" },
     "Vercel Speed Insights": { WAKA_SPEED_INSIGHTS: "1" },
   };
   for (const [name, env] of Object.entries(on)) {
@@ -134,7 +138,7 @@ test("docs/privacy.md names every switch variable", () => {
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "VERCEL_OTEL_ENDPOINTS", "OTEL_SDK_DISABLED",
     "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS", "WAKA_TRACE_CONTENT",
     "POSTHOG_KEY", "POSTHOG_HOST", "NEXT_PUBLIC_POSTHOG_KEY", "NEXT_PUBLIC_POSTHOG_HOST",
-    "WAKA_SPEED_INSIGHTS", "WAKA_AGENT_TELEMETRY", "NEXT_TELEMETRY_DISABLED", "EVE_TELEMETRY_DISABLED",
+    "NEXT_PUBLIC_META_PIXEL_ID", "WAKA_SPEED_INSIGHTS", "WAKA_AGENT_TELEMETRY", "NEXT_TELEMETRY_DISABLED", "EVE_TELEMETRY_DISABLED",
   ];
   assert.deepEqual(variables.filter((name) => !doc.includes(`\`${name}`)), []);
 });

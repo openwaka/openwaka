@@ -54,6 +54,14 @@ describe("ChatApprovalChoices", () => {
     for (const row of rows) assert.ok(html.includes(row));
   });
 
+  it("styles the first bullet row like the others", () => {
+    const render = (details: string[]) => renderToStaticMarkup(
+      <ChatApprovalCard heading="Run 2 data lookups?" details={details} options={APPROVAL_OPTIONS} disabled={false} onSelect={() => {}} />,
+    );
+    assert.doesNotMatch(render(["• SEO history — example.com", "• SEO history — example.org"]), /tabular-nums/);
+    assert.match(render(["Account: Sales", "Quote"]), /tabular-nums/);
+  });
+
   it("locks all buttons when disabled, marks the chosen option, and ignores clicks", () => {
     const selected: string[] = [];
     const element = ChatApprovalChoices({

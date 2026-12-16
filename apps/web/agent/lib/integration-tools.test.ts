@@ -575,6 +575,20 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
     "• Product trends — desk lamps · Brazil · US$0.0065",
   ].join("\n"));
 
+  const nested = await prompt([
+    { tool: "task_seo.get_history", arguments: { body: { input: { domain: "example.com", country: "US", months: 2 } }, "X-AISA-Max-Price-USD": "0.15" } },
+    { tool: "task_seo.get_history", arguments: { body: { input: { domain: "example.org", country: "US", months: 2 } }, "X-AISA-Max-Price-USD": "0.15" } },
+    { tool: "task_seo.get_ai_answer", arguments: { body: { input: { assistant: "chatgpt", prompt: "Best desk lamp?", country: "US" } } } },
+    { tool: "task_company.search", arguments: { body: { input: { keywords: ["outdoor gear", "tents"], countries: ["DE"] } } } },
+  ], [104_100, 104_100, 20_000, 10_000]);
+  assert.equal(nested, [
+    "Run 4 data lookups for an estimated US$0.2382?",
+    "• SEO history — example.com · US · US$0.1041",
+    "• SEO history — example.org · US · US$0.1041",
+    "• SEO AI answer — chatgpt · Best desk lamp? · US · US$0.02",
+    "• Company search — 2 keywords (outdoor gear, tents) · US$0.01",
+  ].join("\n"));
+
   const fallback = await prompt([{
     tool: "get_aisa_v2_live",
     arguments: { url: "https://example.org/prices?token=fixture-secret", query: '{"key":"fixture-secret"}', body: [{}] },

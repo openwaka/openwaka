@@ -11,9 +11,9 @@ function shorten(text: string, limit: number) {
 }
 
 function lookupLabel(tool: string) {
-  const words = tool.toLowerCase().replace(/^(get|post|put|delete|patch)[_.:-]+/, "")
-    .split(/[_.:-]+/).filter(word => word && !providers.has(word) && !/^(?:labs|apis?|live|legacy|v\d+|fetch|handler|[a-f0-9]{6})$/.test(word));
-  const label = words.join(" ").replace(/^domain organic keywords$/, "organic keywords").replace(/^web markdown$/, "web page");
+  const words = tool.toLowerCase().replace(/^(?:get|post|put|delete|patch|task)[_.:-]+/, "")
+    .split(/[_.:-]+/).filter(word => word && !providers.has(word) && !/^(?:labs|apis?|live|legacy|v\d+|fetch|get|handler|[a-f0-9]{6})$/.test(word));
+  const label = words.join(" ").replace(/^domain organic keywords$/, "organic keywords").replace(/^web markdown$/, "web page").replace(/\b(?:ai|seo)\b/g, word => word.toUpperCase());
   return label ? shorten(label[0].toUpperCase() + label.slice(1), 42) : "Data lookup";
 }
 
@@ -38,14 +38,18 @@ function listPreview(values: unknown, noun: string) {
 export function aisaLookupSummary(call: { tool: string; arguments: Record<string, unknown> }) {
   const args = call.arguments;
   const body = Array.isArray(args.body) ? record(args.body[0]) : record(args.body);
-  const field = (...keys: string[]) => keys.map(key => displayValue(args[key] ?? body?.[key])).find(Boolean);
-  const target = listPreview(args.targets ?? body?.targets, "target")
+  // The task_* tools wrap their arguments in body.input.
+  const input = record(body?.input);
+  const value = (key: string) => args[key] ?? body?.[key] ?? input?.[key];
+  const field = (...keys: string[]) => keys.map(key => displayValue(value(key))).find(Boolean);
+  const source = field("assistant", "platform");
+  const target = listPreview(value("targets"), "target")
     || field("domain", "target", "url", "site", "company", "ticker", "symbol", "asin", "username", "handle", "channel");
-  const query = listPreview(args.keywords ?? body?.keywords, "keyword")
-    || field("keyword", "q", "query", "search_query", "topic");
+  const query = listPreview(value("keywords"), "keyword")
+    || field("keyword", "q", "query", "search_query", "topic", "prompt");
   const region = field("location_name", "database", "country", "gl", "region", "location_code");
   const language = field("language_code", "hl");
-  const details = [target, query, region, language].filter(Boolean).join(" · ");
+  const details = [source, target, query, region, language].filter(Boolean).join(" · ");
   // Leave room for five prices, the heading and the remaining count in WhatsApp's 1,024-character button body.
   return shorten([lookupLabel(call.tool), details].filter(Boolean).join(" — "), 150);
 }

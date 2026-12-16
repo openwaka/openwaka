@@ -349,16 +349,22 @@ function capReplyInput(input: unknown): unknown {
   const record = asRecord(input);
   const text = replyTextOf(input);
   if (!record || text === null) return capValue(input);
-  return { ...record, message: Array.from(text).slice(0, REPLY_TEXT_MAX_CHARS).join("") };
+  const capped = Array.from(text).slice(0, REPLY_TEXT_MAX_CHARS).join("");
+  if (record.message === undefined && typeof record.text === "string") {
+    return { ...record, text: capped };
+  }
+  return { ...record, message: capped };
 }
 
-/** post_message body from a string, { markdown } or { raw } input. */
+/** post_message body from a string, { markdown }, { raw }, or web/telegram { text } input. */
 export function replyTextOf(input: unknown): string | null {
-  const message = asRecord(input)?.message;
+  const record = asRecord(input);
+  const message = record?.message;
   if (typeof message === "string") return message;
-  const record = asRecord(message);
-  if (typeof record?.markdown === "string") return record.markdown;
-  if (typeof record?.raw === "string") return record.raw;
+  const nested = asRecord(message);
+  if (typeof nested?.markdown === "string") return nested.markdown;
+  if (typeof nested?.raw === "string") return nested.raw;
+  if (typeof record?.text === "string") return record.text;
   return null;
 }
 

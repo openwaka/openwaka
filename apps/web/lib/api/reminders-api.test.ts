@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { boundRow } from "@waka/db";
 import { runOf, summarizeTurn, type TurnRow } from "@waka/db/turn-outcome";
 
 import { orderReminderRunsByRecency, turnSentContent } from "./reminders-api";
@@ -52,6 +53,13 @@ describe("reminder run recency", () => {
     assert.deepEqual(run({ role: "assistant", status: "done", error: null, parts: [sent] }), { status: "delivered", reason: null });
     const replied: TurnRow = { role: "assistant", status: "done", error: null, parts: [sent] };
     assert.deepEqual(turnSentContent([user, replied]), { messages: ["hi"], files: [] });
+    const webSent = { type: "tool-post_message", toolCallId: "w", state: "output-available", input: { text: "库存盘点完成" }, output: { ok: true } } as const;
+    assert.deepEqual(turnSentContent([user, { role: "assistant", parts: [webSent] }]), { messages: ["库存盘点完成"], files: [] });
+    const bounded = boundRow([{ type: "tool-post_message", toolCallId: "w2", state: "output-available", input: { text: "x".repeat(5000) }, output: { ok: true } }]);
+    const boundedInput = (bounded[0] as { input?: Record<string, unknown> }).input;
+    assert.equal(typeof boundedInput?.text, "string");
+    assert.equal((boundedInput?.text as string).length, 4000);
+    assert.equal("message" in (boundedInput ?? {}), false);
     assert.equal(run({ role: "assistant", status: "done", error: null, parts: [refused] }).reason, "whatsapp_send_failed");
     assert.equal(run({ role: "assistant", status: "failed", error: "model_failed", parts: [] }).reason, "model_failed");
     // Count messages sent before the interruption as delivered.

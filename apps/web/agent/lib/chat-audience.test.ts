@@ -574,6 +574,34 @@ test("Slack memory slots share one lookup per step, avoid Slack calls in provide
   assert.ok(privChanTools?.save_memory);
   assert.deepEqual(counts, afterPrivScope);
 
+  // External-shared G... channel with Slack Connect policy keeps organization writable on step 2+ with zero Slack calls.
+  room.unavailable = false;
+  room.external = true;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: teamId, slackChannelId: "GGROUP", allowExternalPrompt: true, threadReplyMode: "auto",
+  });
+  const extGroupBase = makeContext("GGROUP");
+  const extGroupSession = (signal: AbortSignal) => {
+    const cloned = structuredClone(extGroupBase.session.auth.current);
+    return {
+      session: { id: extGroupBase.session.id, auth: { current: cloned, initiator: cloned } },
+      channel: { kind: "channel:slack" as const, ...extGroupBase.channel },
+      abortSignal: signal,
+    };
+  };
+  const extGroupOrgScope = await orgMemory.scope(extGroupSession(new AbortController().signal));
+  assert.deepEqual(extGroupOrgScope, [orgId]);
+  const afterExtGroupScope = { ...counts };
+  room.unavailable = true;
+  const extGroupOrgTools = await orgMemory.provider.tools({
+    ...extGroupSession(new AbortController().signal),
+    memory: { slot: "organization", scope: { key: randomUUID(), namespace: "test", value: extGroupOrgScope } },
+  });
+  assert.ok(extGroupOrgTools?.save_memory);
+  assert.deepEqual(counts, afterExtGroupScope);
+  room.external = false;
+
   // Channel memory writes also re-verify membership live and reject once the member leaves.
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
   await assert.rejects(

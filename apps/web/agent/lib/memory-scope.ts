@@ -248,7 +248,6 @@ export async function memoryToolsWritable(
   if (typeof thread === "string") {
     const { channelId } = slackThreadTarget(thread);
     if (channelId.startsWith("D")) return Boolean(identity.memberId);
-    if (channelId.startsWith("G")) return false;
   }
   const recorded = await readOrgMemoryWritable(sessionId, principal);
   if (recorded !== undefined) return recorded;

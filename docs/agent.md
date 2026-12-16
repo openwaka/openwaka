@@ -133,6 +133,14 @@ Chrome sends every request, including redirects, subresources and WebSockets, th
 
 Eve rebuilds a template only when `sandbox.ts` changes, so `BROWSER_DRIVER_SHA256` there pins the driver and [`browser.test.ts`](../apps/web/agent/lib/browser.test.ts) fails until it matches. Sessions keep the sandbox they started with, so a deployment that turns the browser on reaches only sessions started from a template that has it.
 
+#### Anchor Browser provider
+
+With `WAKA_BROWSER_PROVIDER=anchor` and `ANCHORBROWSER_API_KEY`, the same six tools run on an [Anchor Browser](https://anchorbrowser.io) cloud session instead of the sandbox. [`anchor-browser.ts`](../apps/web/agent/lib/anchor-browser.ts) answers the driver's JSON requests from the server, so the approval classification, credential refusal, untrusted output and audience checks above are unchanged. The first `browser_open` of a chat creates a session with a 10-minute idle timeout and a 30-minute maximum; `browser_close` ends it. `WAKA_ANCHOR_SESSION_OPTIONS` adds create-session options such as a proxy or captcha solving.
+
+A session's CDP URL controls that browser, so the server keeps it and the session ID: they are sealed with the channel secret (AES-256-GCM) together with the Eve session ID in `/tmp/waka-browser/anchor-session` in the sandbox ([`anchor-browser-store.ts`](../apps/web/agent/lib/anchor-browser-store.ts)). A file that does not open for the current session is ignored. No sandbox command runs for the browser, and tool results carry only page state.
+
+Each request connects over CDP and disconnects, so the provider works in serverless functions; Anchor's idle timer runs between calls. Playwright's snapshot refs do not survive a reconnect, so every snapshot returned to the model is the first of its connection, and an action first takes a fresh snapshot, restoring the same refs on an unchanged page, and refuses a ref whose role or name differs from the snapshot the model saw. Native dialogs can be dismissed by Anchor before Waka sees them; each reported dialog says whether it was accepted. The sandbox proxy does not apply: the browser runs outside the deployment's network, and URLs the model asks for are still checked before opening.
+
 ## Credits
 
 [`hooks/credits.ts`](../apps/web/agent/hooks/credits.ts) runs on every turn for a member or scheduled team identity:

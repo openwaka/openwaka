@@ -203,7 +203,7 @@ function TelegramLinkDialog({ orgId, onStatus, onClose }: { orgId: string; onSta
             <p className="text-sm text-muted-foreground">{t("telegramLinkedHint")}</p>
           </div>
         ) : issued && !expired ? (
-          <div className="space-y-4">
+          <div className="min-w-0 space-y-4">
             <p className="text-sm text-muted-foreground">{t("telegramLinkHint")}</p>
             <a className={buttonVariants({ size: "lg", className: "w-full" })} href={issued.link} target="_blank" rel="noopener noreferrer">
               {t("telegramOpen")}

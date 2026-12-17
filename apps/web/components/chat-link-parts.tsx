@@ -54,7 +54,8 @@ export function CopyField({ value, hint, copyLabel, copiedLabel, failedLabel }: 
     <div className="space-y-1.5">
       <p className="text-[13px] text-muted-foreground">{hint}</p>
       <div className="flex items-stretch gap-2">
-        <code className="flex min-w-0 flex-1 items-center border border-border bg-muted/40 px-3 font-mono text-sm tracking-wide text-foreground select-all">
+        {/* w-0 keeps a long value from widening the dialog: the box takes the free width and the value is cut. */}
+        <code className="flex w-0 min-w-0 flex-1 items-center border border-border bg-muted/40 px-3 font-mono text-sm tracking-wide text-foreground select-all">
           <span className="truncate">{value}</span>
         </code>
         <Button type="button" variant="outline" size="icon" aria-label={copyLabel} onClick={() => void copy()}>

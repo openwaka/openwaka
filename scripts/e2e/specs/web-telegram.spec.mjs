@@ -321,9 +321,10 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await webhook(text(sender, "After unlink"))).status, 200);
     const relink = await findReply(sender, "link your Telegram account from Chat apps first");
     t.assert.ok(relink.input.text.includes("/login?next=%2Fchannels%3Fconnect%3Dtelegram"));
-    // That sign-in link lands on Chat apps with the Telegram dialog open and a fresh link.
+    // That sign-in link lands on Chat apps with the Telegram dialog open and a fresh link (in Chinese: the member's
+    // account language changed for the credit notice above).
     await page.goto(web.url + "/channels?connect=telegram");
-    await dialog.getByRole("link", { name: "Open Telegram" }).waitFor();
+    await dialog.getByRole("link", { name: "打开 Telegram" }).waitFor();
     await page.waitForURL((url) => url.pathname === "/channels" && url.search === "");
     await t.screenshot(page, "connect-telegram", { caption: "A link to Chat apps with connect=telegram opens the Telegram dialog directly." });
     t.assert.deepEqual(page.errors, []);

@@ -2,7 +2,7 @@
 
 A scheduled task tells Waka to do something later or on a repeating schedule: a one-off reminder, a morning report, a periodic check that only speaks up when something needs attention. When the task is due, Waka runs a full agent turn with the task's saved instruction and sends the result to the chat the task belongs to.
 
-Tasks are stored in two tables ([`schema.ts`](../packages/db/src/schema.ts)):
+[`reminder.ts`](../packages/db/src/schema/reminder.ts) defines the two tables that store scheduled tasks.
 
 | Table | One row per | Key fields |
 | --- | --- | --- |

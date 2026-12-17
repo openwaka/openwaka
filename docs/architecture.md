@@ -83,7 +83,9 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 
 ## Data model
 
-[`schema.ts`](../packages/db/src/schema.ts) is the source of truth. Existing databases with the four completed entries in `_prisma_migrations` register the baseline under `drizzle.__drizzle_migrations`. A different legacy history stops the migration before any changes. Fresh databases execute the baseline. Better Auth owns the first group; keep those structures unchanged and add fields only through Better Auth's `additionalFields`.
+The [schema modules](../packages/db/src/schema/) group table definitions by domain. [`schema.ts`](../packages/db/src/schema.ts) exports all tables for the application, [query relations](../packages/db/src/relations.ts) and [Drizzle Kit](../packages/db/drizzle.config.ts).
+
+Existing databases with the four completed entries in `_prisma_migrations` register the baseline under `drizzle.__drizzle_migrations`. A different legacy history stops the migration before any changes. Fresh databases execute the baseline. Better Auth owns the first group; keep those structures unchanged and add fields only through Better Auth's `additionalFields`.
 
 | Model | Purpose |
 | --- | --- |

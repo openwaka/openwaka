@@ -115,7 +115,7 @@ Preserve essential labels, accessibility, input constraints, error messages, and
 
 ## Database design
 
-Schema choices shape later technical and business decisions and are difficult to reverse. Do not add tables or fields casually. [`schema.ts`](packages/db/src/schema.ts) is the source of truth. Model CHECK constraints and partial indexes in the TypeScript schema. Keep trigger functions and triggers in the migration SQL. Review generated SQL against the deployed schema before committing it.
+Schema choices shape later technical and business decisions and are difficult to reverse. Do not add tables or fields casually. The [domain modules](packages/db/src/schema/) define the tables. [`schema.ts`](packages/db/src/schema.ts) exports them for the application and Drizzle Kit. Model CHECK constraints and partial indexes in the TypeScript schema. Keep trigger functions and triggers in the migration SQL. Review generated SQL against the deployed schema before committing it.
 
 - **Add entities only when necessary.** Before adding a table or field, identify the code that reads it, the constraints or indexes that require it, and why existing tables cannot hold the data. If you cannot explain this, do not add it. Avoid abstractions introduced only for uniformity, such as a common parent table for all messaging platforms.
 - **Store each fact once.** Do not persist values that can be derived. Event-time snapshots, such as the initiator or version at the time, are not duplicates. Explain intentional redundancy (tenant `organizationId`, scheduling caches, payload fields extracted for indexes, or idempotency keys) and its consistency guarantees in schema comments.
@@ -128,7 +128,7 @@ Schema choices shape later technical and business decisions and are difficult to
 
 ### Explicit disclosure and review of schema changes
 
-A schema change is any change to `schema.ts` or any new migration: adding, altering, or dropping a table, column, index, or constraint. Reviewers must never discover one by reading the diff.
+A schema change is any edit to `packages/db/src/schema.ts` or `packages/db/src/schema/`, or any new migration. This includes adding, altering, or dropping a table, column, index, or constraint. Reviewers must never discover one by reading the diff.
 
 - **Before editing:** Tell the user explicitly, in a separate progress note, which tables you intend to add, alter, or drop. For each new table or column, explain its purpose, the code that reads/writes it, why an existing table or column cannot be reused, and when its data is cleaned up. If the need emerges during implementation, disclose it before proceeding. Code comments or a later PR description alone are insufficient.
 - **Wait for approval:** Do not write a migration that adds a table or column until the owner agrees to the disclosure. Dropping unused tables or columns needs no approval. Put this constraint in every delegated task that might touch the schema.

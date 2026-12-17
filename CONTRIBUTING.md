@@ -77,7 +77,7 @@ Good places to start are the [good first issues](https://github.com/openwaka/ope
 
 ## Database schema changes
 
-A schema change is any edit to [`schema.ts`](packages/db/src/schema.ts) or a new migration. These are hard to reverse, so disclose them before writing them:
+A schema change is any edit to [`schema.ts`](packages/db/src/schema.ts) or a [schema module](packages/db/src/schema/), or a new migration. These are hard to reverse, so disclose them before writing them:
 
 1. Open an issue naming each table, column, index or constraint you want to add, change or drop. For each new table or column, say what reads and writes it, why an existing one cannot hold the data, and when its data is cleaned up.
 2. Wait for a maintainer to agree before adding a table or column. Dropping unused ones needs no prior approval.

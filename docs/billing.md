@@ -165,4 +165,4 @@ Names only; values and defaults are in [deploy/env.md](deploy/env.md).
 | `STRIPE_API_URL` | Local loopback Stripe stand-in for tests; non-local hosts are rejected. |
 | `RESEND_API_KEY`, `RESEND_EMAIL_DOMAIN` | Email for billing notices. |
 
-Data model: `CreditGrant`, `StarterCreditClaim` and `Subscription` in [schema.ts](../packages/db/src/schema.ts); the organization row also stores the Stripe customer id and the auto top-up settings.
+[`billing.ts`](../packages/db/src/schema/billing.ts) defines `CreditGrant`, `StarterCreditClaim` and `Subscription`. The [organization row](../packages/db/src/schema/organization.ts) stores the Stripe customer ID and the auto top-up settings.

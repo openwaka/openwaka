@@ -258,8 +258,8 @@ function buildAuth(passwordSignIn: boolean) {
     secret,
     database: authDatabase(!passwordSignIn && Boolean(appBaseURL())),
     // The browser reports timeZone on sign-up or first workbench visit. Users can edit it on the account page.
-    // The agent and scheduled tasks read it (User.timeZone in schema.ts). Initialize locale from the page at sign-up or first workbench visit.
-    // Keep it in sync when the user switches languages. Invitation emails use it (User.locale in schema.ts).
+    // The agent and scheduled tasks read it (User.timeZone in schema/auth.ts). Initialize locale from the page at sign-up or first workbench visit.
+    // Keep it in sync when the user switches languages. Invitation emails use it (User.locale in schema/auth.ts).
     user: {
       additionalFields: {
         timeZone: { type: "string", required: false, input: true, validator: { input: timeZoneInput } },
@@ -398,7 +398,7 @@ function buildAuth(passwordSignIn: boolean) {
           MEMBERSHIP_LIMIT + await db.$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
         // Without email delivery, the opaque invitation link and matching account email authorize acceptance.
         requireEmailVerificationOnInvitation: !passwordSignIn,
-        // See schema.ts for the organization and member extension fields below.
+        // See schema/organization.ts for the organization and member extension fields below.
         // Only /api/orgs/{orgId}/invite-link reads or writes inviteToken. Better Auth does not expose it.
         schema: {
           organization: {

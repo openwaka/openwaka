@@ -1,5 +1,5 @@
 <!-- Follow the semantic-change guidance in AGENTS.md ("Documentation and reviews"). -->
-<!-- When changing the database schema (schema.ts or a new migration), follow AGENTS.md: prefix the title with [Schema change], begin with a bold database-change summary, and add an IMPORTANT alert listing every table added, altered, or dropped, the migration name, and the review questions. -->
+<!-- When changing the database schema (`packages/db/src/schema.ts`, `packages/db/src/schema/` or a new migration), follow AGENTS.md: prefix the title with [Schema change], begin with a bold database-change summary, and add an IMPORTANT alert listing every table added, altered, or dropped, the migration name, and the review questions. -->
 
 ## Semantic changes
 

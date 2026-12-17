@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 
-import { db, requireRow, transaction } from "./client.ts";
+import { db, hasDatabaseError, requireRow, transaction } from "./client.ts";
 import { sql } from "drizzle-orm";
 import { createReminder, ensureOccurrence } from "./reminder.ts";
 import { scheduledTriggerParts, startScheduledTurn, pollDueReminders } from "./reminder-run.ts";
@@ -72,6 +72,43 @@ it("rolls back an expired callback and prevents writes when that callback resume
   await finished;
   assert.ok(resumedError);
   assert.equal(await db.query.organization.findFirst({ where: { id: { in: [id, id + "-late"] } } }), undefined);
+});
+
+it("normalizes Postgres idle-in-transaction timeout when it fires before the JS timer", async () => {
+  const id = randomUUID();
+  let resume!: () => void;
+  const paused = new Promise<void>(resolve => { resume = resolve; });
+  let finish!: () => void;
+  const finished = new Promise<void>(resolve => { finish = resolve; });
+  let resumedError: unknown;
+  try {
+    await assert.rejects(
+      transaction(async tx => {
+        await tx.execute(sql`SET LOCAL idle_in_transaction_session_timeout = '50ms'`);
+        await tx.execute(sql`INSERT INTO organization (id, name, slug) VALUES (${id}, 'pg-before', ${id})`);
+        await paused;
+        try {
+          await tx.execute(sql`INSERT INTO organization (id, name, slug) VALUES (${id + "-late"}, 'pg-after', ${id + "-late"})`);
+        } catch (error) {
+          resumedError = error;
+        } finally {
+          finish();
+        }
+      }, { timeout: 5_000 }),
+      (error: unknown) => {
+        assert.match(String(error), /Transaction timed out/);
+        assert.equal(hasDatabaseError(error, "25P03"), true);
+        return true;
+      },
+    );
+  } finally {
+    resume();
+  }
+  await finished;
+  assert.ok(resumedError);
+  assert.equal(await db.query.organization.findFirst({ where: { id: { in: [id, id + "-late"] } } }), undefined);
+  // Confirm the terminated connection was discarded rather than returned to the pool.
+  await transaction(async tx => { await tx.execute(sql`SELECT 1`); });
 });
 
 it("returns a late pool checkout without starting the expired transaction", async () => {

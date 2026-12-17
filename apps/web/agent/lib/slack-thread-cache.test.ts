@@ -1,4 +1,4 @@
-import { db, requireRow, sealChannelSecret, tables } from "@waka/db";
+import { db, requireRow, sealChannelSecret, tables, transaction } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -343,14 +343,26 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
   assert.equal(await readSlackThreadCache(connection.id, channel, oldRoot), null);
   assert.equal(await readWakaSlackPost(connection.id, channel, oldRoot), null);
 
-  // 6. Expired entries are reclaimed by pruneExpiredSlackThreadCache.
-  await hydrateSlackThreadCache(otherConnection.id, "C_EXP", "1796000005.000100", [{ ts: "1796000005.000100", text: "old" }], true);
-  await db.execute(sql`
-    UPDATE chat_state_cache SET expires_at = now() - interval '1 minute'
-    WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = ${otherConnection.id + ":C_EXP:1796000005.000100"}
-  `);
-  assert.ok((await pruneExpiredSlackThreadCache()) >= 1);
-  assert.equal(await readSlackThreadCache(otherConnection.id, "C_EXP", "1796000005.000100"), null);
+  // 6. Expired entries are reclaimed by pruneExpiredSlackThreadCache without touching live entries.
+  // Run the expiration update and prune in one transaction so concurrent test files running daily pruning
+  // cannot see or reclaim the uncommitted expired row before pruneExpiredSlackThreadCache(tx) runs.
+  const expiredRoot = "1796000005.000100";
+  const expiredKey = `${otherConnection.id}:C_EXP:${expiredRoot}`;
+  await hydrateSlackThreadCache(otherConnection.id, "C_EXP", expiredRoot, [{ ts: expiredRoot, text: "old" }], true);
+  await transaction(async (tx) => {
+    await tx.execute(sql`
+      UPDATE chat_state_cache SET expires_at = now() - interval '1 minute'
+      WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = ${expiredKey}
+    `);
+    assert.ok((await pruneExpiredSlackThreadCache(tx)) >= 1);
+    const [remaining] = await tx.execute<{ cache_key: string }>(sql`
+      SELECT cache_key FROM chat_state_cache
+      WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = ${expiredKey}
+    `, "objects");
+    assert.equal(remaining, undefined);
+  });
+  assert.equal(await readSlackThreadCache(otherConnection.id, "C_EXP", expiredRoot), null);
+  assert.equal((await readSlackThreadCache(otherConnection.id, "C_OTHER", "1796000004.000100"))?.messages[0]?.text, "Keep me");
 });
 
 test("compactSlackMessage preserves external-file markers and sliceCachedThreadReplies filters bounds", () => {

@@ -437,8 +437,8 @@ export async function clearSlackThreadCache(connectionId: string, database: Pick
   `);
 }
 
-export async function pruneExpiredSlackThreadCache(): Promise<number> {
-  const rows = await db.execute<{ cache_key: string }>(sql`
+export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
+  const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
     WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
       AND expires_at <= now()

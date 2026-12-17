@@ -65,7 +65,12 @@ describe("approval-copy", () => {
     assert.equal(inferApprovalLocale("Desconectar a conta pessoal do Gmail?", "en"), "pt-BR");
     assert.equal(inferApprovalLocale("Disconnect Gmail account?", "en"), "en");
     assert.equal(inferApprovalLocale("Run delete_record?", "zh"), "zh");
-    assert.equal(inferApprovalLocale("Run this data lookup for an estimated US$0.06?\n• Web search — 手机", "pt-BR"), "pt-BR");
+    assert.equal(inferApprovalLocale("Run this paid request for an estimated US$0.06?\n• Web search — 手机", "pt-BR"), "pt-BR");
+    assert.equal(inferApprovalLocale("Run this data lookup for an estimated US$0.06?\n• Web search — 手机", "de"), "de");
+    assert.equal(inferApprovalLocale("Executar esta chamada paga por cerca de US$0.06?\n• Web search — Berlin", "en"), "pt-BR");
+    assert.equal(inferApprovalLocale("Executar 2 chamadas pagas por cerca de US$0.06?", "en"), "pt-BR");
+    assert.equal(inferApprovalLocale("Diesen kostenpflichtigen Aufruf für voraussichtlich US$0.06 ausführen?\n• Web search — São Paulo", "en"), "de");
+    assert.equal(inferApprovalLocale("2 kostenpflichtige Aufrufe für voraussichtlich US$0.06 ausführen?", "en"), "de");
   });
 
   it("recognizes localized confirmation button pairs", () => {
@@ -236,7 +241,7 @@ describe("connector approval text", () => {
 
 describe("approval-ux channel card rendering", () => {
   it("renders an English AIsa summary and keeps binary approval controls on all four channels", () => {
-    const heading = "Run 2 data lookups for an estimated US$0.2165?";
+    const heading = "Run 2 paid requests for an estimated US$0.2165?";
     const details = ["• Domain overview — example.com · US$0.10", "• Backlinks summary — example.org · US$0.1165"];
     const prompt = [heading, ...details].join("\n");
     const request = { kind: "approval", prompt, options: STD_OPTIONS };

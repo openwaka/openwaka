@@ -56,7 +56,7 @@ describe("ChatApprovalChoices", () => {
 
   it("styles the first bullet row like the others", () => {
     const render = (details: string[]) => renderToStaticMarkup(
-      <ChatApprovalCard heading="Run 2 data lookups?" details={details} options={APPROVAL_OPTIONS} disabled={false} groupLabel="Response options" onSelect={() => {}} />,
+      <ChatApprovalCard heading="Run 2 paid requests?" details={details} options={APPROVAL_OPTIONS} disabled={false} groupLabel="Response options" onSelect={() => {}} />,
     );
     assert.doesNotMatch(render(["• SEO history — example.com", "• SEO history — example.org"]), /tabular-nums/);
     assert.match(render(["Account: Sales", "Quote"]), /tabular-nums/);

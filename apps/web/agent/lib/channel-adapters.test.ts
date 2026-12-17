@@ -208,7 +208,7 @@ test("Telegram only accepts the offered budget on its own message and removes al
       },
     },
   };
-  const prompt = "Run this data lookup for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
+  const prompt = "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
   await adapter["interaction.opened"]({ data: { interactionId: "card", request: { kind: "approval", prompt,
     options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }] } } }, context);
   const data = keyboard.inline_keyboard.flat()[1].callback_data;
@@ -226,7 +226,7 @@ test("Telegram only accepts the offered budget on its own message and removes al
 test("WhatsApp numbered budget replies require the displayed offer and keep denial in third position", async t => {
   const { active } = await whatsappForTest(t, "103");
   const adapter = Reflect.get(active.channel, "adapter");
-  const prompt = "Run this data lookup for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
+  const prompt = "Run this paid request for an estimated US$0.11?\nOptional conversation budget (7 days) · US$1";
   const state = { shownPromptId: "card", wakaPendingApprovals: { card: { interactionId: "card", prompt } } };
   const answer = (message: string, budgetMicros?: string) => adapter.deliver({
     message, auth: { attributes: { budgetInteraction: "card", budgetMicros } },

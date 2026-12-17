@@ -2,16 +2,21 @@ import { db, requireRow, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { it } from "node:test";
+import { after, it } from "node:test";
 import Stripe from "stripe";
 
-import { packsFromPrices, pixInvoiceSettings, plansFromPrices, stripeCheckoutParams } from "./stripe";
+import { getOrgBilling, type BillingReport } from "../api/billing";
+import { setSessionResolverForTests } from "../auth/session-user";
+import { redeemPromotionCode } from "./promo-codes";
+import { packsFromPrices, pixInvoiceSettings, plansFromPrices, resetStripeForTests, stripeCheckoutParams } from "./stripe";
 import { grantPaidSubscriptionInvoice } from "./stripe-invoices";
 import { chargeTopUp, createPurchaseInvoice, grantPaidTopUpInvoice } from "./top-ups";
 
 const enabled = process.env.WAKA_REAL_STRIPE === "1";
 const key = process.env.STRIPE_SECRET_KEY?.trim();
 if (enabled && key && !key.startsWith("sk_test_")) throw new Error("The real Stripe test requires a test-mode secret key");
+
+after(() => db.$client.end());
 
 it("grants Stripe test-mode subscription and top-up credits and opens an invoice for authentication", { skip: !enabled || !key }, async () => {
   const stripe = new Stripe(key!);
@@ -73,7 +78,6 @@ it("grants Stripe test-mode subscription and top-up credits and opens an invoice
         await stripe.customers.del(customer.id);
       } finally {
         await db.delete(tables.organization).where(eq(tables.organization.id, id));
-        await db.$client.end();
       }
     }
   }
@@ -95,6 +99,7 @@ it("creates a USD Checkout subscription session with Waka's settings in Stripe t
     });
     checkoutId = checkout.id;
     assert.equal(checkout.currency, "usd");
+    assert.equal(checkout.allow_promotion_codes, true);
     assert.deepEqual(checkout.payment_method_types, ["card"]);
     assert.match(checkout.url ?? "", /^https:\/\//);
   } finally {
@@ -130,6 +135,7 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
     checkoutId = checkout.id;
     assert.equal(checkout.mode, "subscription");
     assert.equal(checkout.currency, "brl");
+    assert.equal(checkout.allow_promotion_codes, true);
     assert.ok(checkout.payment_method_types.includes("pix"));
     assert.match(checkout.url ?? "", /^https:\/\//);
 
@@ -151,6 +157,75 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
       if (checkoutId) await stripe.checkout.sessions.expire(checkoutId);
     } finally {
       await stripe.customers.del(customer.id);
+    }
+  }
+});
+
+it("applies a test-mode promotion code to a subscription once and shows the discount on Billing", { skip: !enabled || !key }, async () => {
+  process.env.WAKA_BILLING = "1";
+  process.env.STRIPE_WEBHOOK_SECRET ||= "whsec_real_stripe_test";
+  resetStripeForTests();
+  const stripe = new Stripe(key!);
+  const prices = await stripe.prices.list({ active: true, expand: ["data.currency_options"], type: "recurring", limit: 100 }).autoPagingToArray({ limit: 1000 });
+  const [plan] = plansFromPrices(prices, "usd");
+  assert.ok(plan, "Create a test-mode monthly USD price with a waka_plan_* lookup key");
+  const id = randomUUID();
+  const userId = randomUUID();
+  const code = "WAKA-" + id.slice(0, 8).toUpperCase();
+  const coupon = await stripe.coupons.create({ percent_off: 10, duration: "repeating", duration_in_months: 2, name: "Waka promo code integration test" });
+  const promos = await Promise.all([
+    stripe.promotionCodes.create({ promotion: { type: "coupon", coupon: coupon.id }, code, max_redemptions: 1 }),
+    stripe.promotionCodes.create({ promotion: { type: "coupon", coupon: coupon.id }, code: code + "-NEW", restrictions: { first_time_transaction: true } }),
+  ]);
+  const customer = await stripe.customers.create({ name: "Waka promo code integration test", metadata: { wakaTest: id } });
+  let subscriptionId: string | undefined;
+  try {
+    const method = await stripe.paymentMethods.attach("pm_card_visa", { customer: customer.id });
+    await db.insert(tables.organization).values({ id, slug: id, name: "Stripe promo code team", stripeCustomerId: customer.id });
+    await db.insert(tables.user).values({ id: userId, name: "Stripe promo code admin", email: userId + "@example.test" });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: id, userId, role: "admin" });
+    setSessionResolverForTests(async () => userId);
+    const subscription = await stripe.subscriptions.create({
+      customer: customer.id,
+      items: [{ price: plan.priceId }],
+      currency: "usd",
+      default_payment_method: method.id,
+      payment_behavior: "error_if_incomplete",
+    });
+    subscriptionId = subscription.id;
+    await db.insert(tables.subscription).values({
+      id: randomUUID(), stripeCustomerId: customer.id, stripeSubscriptionId: subscription.id, referenceId: id, plan: plan.name,
+      status: "active", periodStart: new Date(subscription.items.data[0].current_period_start * 1_000),
+    });
+
+    assert.deepEqual(await redeemPromotionCode(stripe, id, code + "-new"), { error: "promo_code_not_eligible" });
+    assert.deepEqual(await redeemPromotionCode(stripe, id, code.toLowerCase()), { status: "applied" });
+    // The code has reached its one redemption; repeating it on the plan that has it still succeeds.
+    assert.deepEqual(await redeemPromotionCode(stripe, id, code), { status: "applied" });
+    const preview = await stripe.invoices.createPreview({ subscription: subscription.id });
+    assert.equal(preview.subtotal, plan.priceCents);
+    assert.ok(preview.total < preview.subtotal);
+
+    const response = await getOrgBilling(new Request(`http://localhost/api/orgs/${id}/billing`), id);
+    assert.equal(response.status, 200);
+    const discount = ((await response.json()) as BillingReport).stripe?.discount;
+    assert.equal(discount?.code, code);
+    assert.equal(discount?.percentOff, 10);
+    assert.equal(discount?.once, false);
+    assert.ok(discount?.end);
+  } finally {
+    setSessionResolverForTests();
+    try {
+      if (subscriptionId) await stripe.subscriptions.cancel(subscriptionId);
+    } finally {
+      try {
+        await Promise.all(promos.map((promo) => stripe.promotionCodes.update(promo.id, { active: false })));
+        await stripe.coupons.del(coupon.id);
+        await stripe.customers.del(customer.id);
+      } finally {
+        await db.delete(tables.organization).where(eq(tables.organization.id, id));
+        await db.delete(tables.user).where(eq(tables.user.id, userId));
+      }
     }
   }
 });

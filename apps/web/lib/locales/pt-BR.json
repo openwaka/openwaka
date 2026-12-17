@@ -349,6 +349,8 @@
   "setupInvite": "Convidar",
   "setupDone": "Concluído",
   "setupFinish": "Concluir configuração",
+  "setupCardTitle": "Configure a Waka",
+  "setupCardDismiss": "Ocultar guia de configuração",
   "onboardingClosedTitle": "Peça um convite",
   "onboardingClosedBody": "Esta implantação hospeda uma só equipe. Peça um link de convite a um administrador dela.",
   "connectTitle": "Conectar um app de mensagens",

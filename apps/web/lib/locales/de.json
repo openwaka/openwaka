@@ -349,6 +349,8 @@
   "setupInvite": "Einladen",
   "setupDone": "Erledigt",
   "setupFinish": "Einrichtung abschließen",
+  "setupCardTitle": "Waka einrichten",
+  "setupCardDismiss": "Einrichtungshilfe ausblenden",
   "onboardingClosedTitle": "Einladung anfordern",
   "onboardingClosedBody": "Diese Bereitstellung hostet nur ein einzelnes Team. Bitten Sie dessen Admin um einen Einladungslink.",
   "connectTitle": "Chat-App verbinden",

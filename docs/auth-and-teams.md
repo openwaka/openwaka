@@ -109,7 +109,7 @@ After sign-in, a valid in-app `next` path takes priority. Without one, a user wi
 | Make it a routine | A link to Scheduled tasks | The member created an active repeating task; a one-off task does not count |
 | Invite your teammates | A link to Members | The team has another member |
 
-Finish setup opens `/chat`. Nothing links to `/setup` afterwards, but it stays available.
+Finish setup opens `/chat`. Afterwards, a member who has not linked a chat app sees a **Set up Waka** card at the bottom of the main sidebar, with the number of setup steps done, that opens `/setup` (any team, including teams created before the setup page). It shows while the deployment offers a chat app and none is linked by the member's definition above (Slack counts once the team has connected it); it is hidden on `/setup`, on settings and Skills pages, and once dismissed, which is remembered per team in that browser. The card reads `GET /api/orgs/{orgId}/setup` when the console opens and again on each page change while it shows, so it goes away once a chat app is linked. [setup-card.tsx](../apps/web/components/setup-card.tsx), `setupCard` in [setup-progress.ts](../apps/web/lib/setup-progress.ts)
 
 Creating the first team reserves the account’s one-time starter credits for that team. Deleting the team or deleting and recreating the account does not renew the offer. [Starter credits](billing.md#balance-and-zero-balance)
 

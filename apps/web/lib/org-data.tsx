@@ -7,6 +7,7 @@ import {
   fetchOrgBilling,
   fetchOrgBillingBalance,
   fetchOrgReminder,
+  fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
@@ -59,6 +60,8 @@ export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
+  /** The member's setup progress, for the sidebar's setup card. */
+  setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
   reminder: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}`, () => fetchOrgReminder(orgId, reminderId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),

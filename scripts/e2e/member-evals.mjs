@@ -39,7 +39,11 @@ export async function startMemberEvals() {
 
   return {
     close,
-    /** Seed a distinct team, private member and accounts for every eval, including repeated cases. */
+    /**
+     * Seed a distinct team, private member and accounts for every eval, including repeated cases.
+     * @param {Record<string, string | null>} [services] Service to seed, mapped to its fault or null.
+     * @param {{ name?: string, locale?: string | null }} [profile] The member's display name and stored language.
+     */
     async member(services = {}, { name = "Eval Member", locale = null } = {}) {
       const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
       const client = await pool.connect();

@@ -419,7 +419,7 @@ async function introduction(member: WebMember) {
 /**
  * The text of one delivery as it streams: reply and narration text, then the open question or approval as numbered
  * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
- * a narration or cut-off part is closed by another once Eve completes it, so the page drops it as history does.
+ * a later narration or cut-off part is closed by another once Eve completes it, so the page drops it as history does.
  */
 async function* replyText(
   delivery: Delivery,
@@ -429,6 +429,7 @@ async function* replyText(
   const shown = new Map<string, string>();
   const open = new Map<string, InteractionRequest>();
   let current: string | undefined;
+  let firstText: string | undefined;
   let notice: string | null = null;
 
   function* write(partId: string, delta: string) {
@@ -446,15 +447,21 @@ async function* replyText(
   const fileCalls = new Set<string>();
   for await (const event of deliveryTurnEvents(delivery)) {
     if (event.type === "content.delta") {
-      if (event.data.kind === "text") textParts.add(event.data.partId);
+      if (event.data.kind === "text") {
+        textParts.add(event.data.partId);
+        firstText ??= event.data.partId;
+      }
       if (textParts.has(event.data.partId)) yield* write(event.data.partId, event.data.delta);
     } else if (event.type === "content.completed") {
       const { kind, partId, value } = event.data;
       const seen = shown.get(partId) ?? "";
       // Deltas are progress and may be merged or missed; the completed value is the whole part.
-      // History keeps the reply only: not narration (what Waka writes before it calls a tool; Eve reads an unknown
-      // phase as narration) and not a part a cancel or retry cut off. The page drops what was shown of either.
-      const keep = event.data.phase === "reply" && !event.data.interrupted;
+      // Drop narration (what Waka writes before it calls a tool; Eve reads an unknown phase as narration) and any part
+      // a cancel or retry cut off, as history does. The turn's first text stays even as narration: it is the one-line
+      // acknowledgment the instructions ask for before slow work. History keeps the reply only, so it is gone after
+      // a reload.
+      if (kind === "text") firstText ??= partId;
+      const keep = (event.data.phase === "reply" || partId === firstText) && !event.data.interrupted;
       if (kind === "text" && keep && typeof value === "string" && value.startsWith(seen)) {
         textParts.add(partId);
         yield* write(partId, value.slice(seen.length));

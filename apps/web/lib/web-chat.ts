@@ -23,7 +23,7 @@ export function narrationEnd(partId: string) {
 }
 
 const NARRATION_END = /<!--waka-narration:([^>]*?)-->/g;
-const TEXT_START = /<!--waka-text:[^>]*?-->/g;
+const TEXT_START = /<!--waka-text:[^>]*?-->(?:\n\n)?/g;
 
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(text: string): string {
@@ -31,8 +31,11 @@ export function withoutNarration(text: string): string {
   let out = text;
   for (const [end, id] of text.matchAll(NARRATION_END)) {
     const at = out.indexOf(end);
-    const start = out.lastIndexOf(`<!--waka-text:${id}-->`, at);
-    out = out.slice(0, start === -1 ? at : start) + out.slice(at + end.length);
+    let start = out.lastIndexOf(`<!--waka-text:${id}-->`, at);
+    if (start === -1) start = at;
+    // Take the blank line that separated the part from the one before, so the reply keeps single blank lines.
+    if (out.slice(start - 2, start) === "\n\n") start -= 2;
+    out = out.slice(0, start) + out.slice(at + end.length);
   }
   return out.replace(TEXT_START, "").trim();
 }

@@ -1,5 +1,5 @@
-// Web chat shows a reply without the narration Waka writes before it calls a tool, the same while it streams as after
-// a reload (history keeps the reply only).
+// Web chat keeps the turn's first line (the acknowledgment Waka writes before slow work) and drops the later narration
+// it writes before each tool call. History keeps the reply only, so after a reload the acknowledgment is gone too.
 import { createServer } from "node:http";
 import { once } from "node:events";
 
@@ -31,11 +31,11 @@ function answered(prompt, id) {
 }
 
 const INTRO = "Hi, I'm Waka.";
-const NARRATION_1 = "Found the manual tool, which I should have used first.";
-const NARRATION_2 = "Checking which chat apps this team can use.";
+const ACK = "我先查一下手册。";
+const NARRATION = "Found the manual tool, which I should have used first. Checking which chat apps this team can use.";
 const REPLY = "你们团队可以在网页、Slack、WhatsApp 和 Telegram 里和我聊天。";
 
-test("web chat drops the narration before tool calls from a reply, while it streams and after a reload", async (t) => {
+test("web chat keeps the acknowledgment and drops later narration before tool calls", async (t) => {
   const owner = await t.user("Narration Reader");
   await t.team(owner, "Narration Team");
 
@@ -55,12 +55,12 @@ test("web chat drops the narration before tool calls from a reply, while it stre
     res.setHeader("content-type", "text/event-stream");
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
     if (!said.includes("#e2e narration")) return void res.end(reply("other", "OK."));
-    // Two tool steps, each with a line of narration before the call, then the reply.
+    // Two tool steps: the acknowledgment before the first call, narration before the second, then the reply.
     if (!answered(input.prompt, "narration-list")) {
-      return void res.end(narrateAndCall("n1", NARRATION_1, "narration-list", "manual", { action: "list" }));
+      return void res.end(narrateAndCall("n1", ACK, "narration-list", "manual", { action: "list" }));
     }
     if (!answered(input.prompt, "narration-get")) {
-      return void res.end(narrateAndCall("n2", NARRATION_2, "narration-get", "manual", { action: "get", topics: ["web-chat"] }));
+      return void res.end(narrateAndCall("n2", NARRATION, "narration-get", "manual", { action: "get", topics: ["web-chat"] }));
     }
     res.end(reply("final", REPLY));
   });
@@ -100,24 +100,27 @@ test("web chat drops the narration before tool calls from a reply, while it stre
     await waitFor(async () => (await page.getByRole("button", { name: "Send" }).count()) === 1, { timeout: 30_000, message: "the reply to finish" });
 
     const live = await answer.innerText();
-    t.assert.ok(!live.includes(NARRATION_1) && !live.includes(NARRATION_2), `the finished reply has no narration: ${live}`);
+    t.assert.ok(live.includes(ACK), `the acknowledgment stays: ${live}`);
+    t.assert.ok(!live.includes(NARRATION), `the later narration is dropped: ${live}`);
+    t.assert.ok(live.indexOf(ACK) < live.indexOf(REPLY), "the acknowledgment comes first");
     t.assert.ok(!live.includes("waka-text") && !live.includes("waka-narration"), "no marker shows");
     const seen = await page.evaluate(() => window.__assistantTexts);
-    t.assert.ok(!seen.some((value) => value.includes(NARRATION_1) && value.includes(REPLY)),
-      "narration never shows next to the reply");
-    await t.screenshot(page, "narration-live", { caption: "回复结束后只剩最终回复，没有调用工具前的过程说明。" });
+    t.assert.ok(!seen.some((value) => value.includes(NARRATION) && value.includes(REPLY)),
+      "the later narration never shows next to the reply");
+    await t.screenshot(page, "narration-live", { caption: "回复结束后保留第一句开场白和最终回复，中途调用工具前的过程说明已收掉。" });
 
     // Copy takes the reply only.
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: web.url });
     await answer.getByRole("button", { name: "Copy", exact: true }).click();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
-    t.assert.equal(copied.trim(), REPLY);
+    t.assert.equal(copied.trim(), `${ACK}\n\n${REPLY}`);
 
     await page.reload();
     const reloaded = replies.filter({ hasText: REPLY });
     await reloaded.waitFor({ timeout: 30_000 });
-    t.assert.equal((await reloaded.innerText()).trim(), live.trim(), "the reply reads the same after a reload");
-    await t.screenshot(page, "narration-reloaded", { caption: "刷新后读取历史，回复和刷新前一致。" });
+    const after = await reloaded.innerText();
+    t.assert.ok(!after.includes(ACK) && !after.includes(NARRATION), `history keeps the reply only: ${after}`);
+    await t.screenshot(page, "narration-reloaded", { caption: "刷新后读取历史，只剩最终回复（开场白不进历史）。" });
   } finally {
     await web?.stop();
     gateway.closeAllConnections();

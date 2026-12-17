@@ -555,6 +555,12 @@ describe("withoutNarration", () => {
     );
   });
 
+  it("keeps an acknowledgment left open and joins it to the reply with one blank line", () => {
+    const streamed = [part("t1.0", "我先查一下手册。"), part("t1.1", "Checking the chat apps.", true), part("t1.2", "可以在网页和 Slack 里聊。")]
+      .join("\n\n");
+    assert.equal(withoutNarration(streamed), "我先查一下手册。\n\n可以在网页和 Slack 里聊。");
+  });
+
   it("shows a part while it streams, before Eve says whether it is narration", () => {
     assert.equal(withoutNarration(part("t1.0", "Checking the man")), "Checking the man");
     assert.equal(withoutNarration(part("t1.0", "Checking the manual.", true)), "");

@@ -25,7 +25,7 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 ## How to use it
 
 - Link: on Chat apps, choose Link iMessage. You get a code like IMSG-7K2M-Q9XD-4T6W-8HPN. It works once and expires after 10 minutes. Send it to the Waka number: choose Open Messages, scan the QR code with your phone, or type the code into a new message to the number shown. If Chat apps shows only the code, text it from iMessage to the number your admin gave you.
-- Waka names the team and asks you to confirm. Reply YES to link the number, or NO to cancel. Nothing is linked until you reply YES.
+- Waka names the team and asks you to confirm. Reply YES to link the number, or NO to cancel. Nothing is linked until you reply YES. Then Waka welcomes you with your team's name and a few things to try, in your team's reply language or, if none is set, your account language.
 - Once linked, Chat apps shows the linked number or email and Open chat, which opens Messages with the Waka number. Open chat is missing when your admin gave you the number.
 - Messages run in the team of the member that requested the link code.
 - Approvals and questions arrive as numbered options, because iMessage has no buttons. Reply with the number or a short confirmation or cancellation word. For a list of items, reply with numbers such as 1,3, or ALL or NONE.

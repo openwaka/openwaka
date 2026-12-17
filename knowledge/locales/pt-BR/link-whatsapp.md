@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: c8a0cfcdc690
+source: ce29258cefb9
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Vincular WhatsApp". Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. Você recebe uma confirmação no WhatsApp. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado do perfil do Slack e entrar na equipe.
+- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Vincular WhatsApp". Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe e alguns exemplos para experimentar, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado do perfil do Slack e entrar na equipe.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre a conversa com o número comercial.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.

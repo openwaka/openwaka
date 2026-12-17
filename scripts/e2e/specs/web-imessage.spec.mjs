@@ -178,7 +178,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await findReply(`Link this number to Waka for ${team.name}? Reply YES to link it, or NO to cancel.`);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), [{ handle: null }]);
     t.assert.equal((await webhook(text("YES"))).status, 200);
-    await findReply(`Linked to Waka for ${team.name}. You can chat here now.`);
+    await findReply(`Linked to Waka for ${team.name}. I'm your team's AI assistant.`);
     t.assert.deepEqual(sent.filter((message) => message.chatId === groupChat), []);
     t.assert.deepEqual(await t.query('SELECT handle, "threadId" FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle: sender, threadId: `linq:${chatId}` }]);
@@ -383,7 +383,7 @@ test("iMessage through Photon shows only a code on a shared line, links the memb
     await findReply(`Link this number to Waka for ${team.name}? Reply YES to link it, or NO to cancel.`);
     t.assert.deepEqual(await t.query('SELECT handle FROM imessage_binding WHERE "memberId" = $1', [memberId]), [{ handle: null }]);
     t.assert.equal((await webhook("YES")).status, 200);
-    await findReply(`Linked to Waka for ${team.name}. You can chat here now.`);
+    await findReply(`Linked to Waka for ${team.name}. I'm your team's AI assistant.`);
     t.assert.deepEqual(await t.query('SELECT handle, "threadId", line FROM imessage_binding WHERE "memberId" = $1', [memberId]),
       [{ handle, threadId: `photon:${space}:${agent}:direct`, line: project }]);
     await dialog.getByText("Text Waka from Messages to start chatting.").waitFor();

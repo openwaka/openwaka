@@ -38,11 +38,11 @@ export const linkedWelcome: Record<Locale, (team: string) => string> = {
     "在 Waka 里连上团队的工具后，我还能直接查你们自己的数据。",
   ].join("\n"),
   "pt-BR": (team) => [
-    `Sua conta Waka está vinculada à equipe ${teamName(team)}. Sou o assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
+    `Sua conta Waka está vinculada à equipe ${teamName(team)}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
     "1. O que os concorrentes anunciaram esta semana?",
     "2. Resuma este contrato (me envie o arquivo)",
     "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",
-    "Conecte as ferramentas da equipe no Waka e eu também trabalho com os dados de vocês.",
+    "Conecte as ferramentas da equipe na Waka e eu também trabalho com os dados de vocês.",
   ].join("\n"),
   de: (team) => [
     `Mit Waka im Team ${teamName(team)} verknüpft. Ich bin der KI-Assistent Ihres Teams. Sagen Sie mir einfach, was Sie brauchen, zum Beispiel:`,

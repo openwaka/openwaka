@@ -32,12 +32,12 @@ const copy = {
     alreadyLinked: "你的 Waka 账号已关联，现在可以在这里对话了。",
   },
   "pt-BR": {
-    linkFirst: "Para conversar com o Waka, vincule primeiro sua conta do Telegram em Apps de mensagens.",
+    linkFirst: "Para conversar com a Waka, vincule primeiro sua conta do Telegram em Apps de mensagens.",
     move: (from: string, to: string, email: string) => `Este Telegram está vinculado à equipe ${from}. Mudar para ${to} (${email})? Envie /confirm_move em até 5 minutos ou /cancel_move para cancelar.`,
     movePending: "Já há uma mudança pendente. Envie /cancel_move antes de iniciar outra.",
     cancelled: "Mudança cancelada.",
-    verifyEmail: "Verifique seu e-mail no Waka antes de vincular o Telegram.",
-    invalid: "Este código expirou ou é inválido. Gere outro no Waka.",
+    verifyEmail: "Verifique seu e-mail na Waka antes de vincular o Telegram.",
+    invalid: "Este código expirou ou é inválido. Gere outro na Waka.",
     alreadyLinked: "Sua conta Waka está vinculada. Pode conversar por aqui!",
   },
   de: {

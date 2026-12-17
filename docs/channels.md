@@ -18,6 +18,7 @@ People talk to Waka in five places: the console's web chat and, once an admin se
 Behavior shared by every channel:
 
 - **Nothing runs for an unidentified sender.** Identity is resolved on every message before any model call. Unlinked senders and signed-out browsers get a fixed reply (or a 401) and no turn starts.
+- **Link welcome.** When WhatsApp, Telegram or iMessage links an account, Waka replies with a fixed welcome: the team's name, three example requests that need no connected tool, and a line on connecting the team's tools. It is written in the team's reply language, else the member's account language, else the language the sender's app or phone number suggests. It runs no model and uses no credits ([`chat-link-copy.ts`](../apps/web/agent/lib/chat-link-copy.ts)).
 - **Member turns.** The session carries the member's team, user and member ids under the authenticator `waka-web`, `waka-whatsapp`, `waka-telegram`, `waka-imessage` or `waka-slack` ([`whatsapp-auth.ts`](../apps/web/agent/lib/whatsapp-auth.ts)). Tools, skills, files, connectors and credits all read that identity. See [agent.md](agent.md) and [auth-and-teams.md](auth-and-teams.md).
 - **Sessions are scoped to the person.** A WhatsApp thread, Telegram chat, iMessage chat or Slack thread keeps a separate Eve session per member, so each member keeps their own tool history and pending approvals.
 - **Failed turns get a notice.** A model failure posts "I hit an error while handling your request" with an error id. If the AI Gateway needs a payment method or rejects the configured model, the notice tells the person to ask the deployment admin, and the [Chat apps](#chat-apps-page) page shows the same problem ([`turn-failure.ts`](../apps/web/agent/lib/turn-failure.ts), [`ai-readiness.ts`](../apps/web/lib/ai-readiness.ts)).
@@ -85,7 +86,7 @@ WhatsApp uses the **WhatsApp Business Platform (Cloud API)**. A deployment has o
 
 1. The member signs in to the web console using email or a configured OAuth provider. In **Chat apps**, they select **Link WhatsApp**. The console issues a one-time code like `WAKA-7K2M-Q9XD-301A-4XAT` (valid 10 minutes, stored only as a hash) and shows a `wa.me` link and QR code that open a chat with the business number with the code prefilled.
 2. The member sends the code. A message of at most 120 characters that contains a code is treated as a link attempt, not a normal message.
-3. [`consumeWhatsappBindCode`](../packages/db/src/whatsapp-binding.ts) links the sender's WhatsApp account to the member that requested the code, in one transaction; the code works once. The sender gets a fixed confirmation (Portuguese for Brazilian numbers). A wrong or expired code gets a fixed reply with a sign-in link.
+3. [`consumeWhatsappBindCode`](../packages/db/src/whatsapp-binding.ts) links the sender's WhatsApp account to the member that requested the code, in one transaction; the code works once. The sender gets the link welcome described at the top of this page. A wrong or expired code gets a fixed reply with a sign-in link.
 
 Members using a real email address must verify it before requesting or redeeming a WhatsApp or Telegram code. WhatsApp accepts the previous eight-character codes until they expire. A rolling 15-minute window allows five failed bind attempts per sender and 100 across the deployment.
 
@@ -142,14 +143,14 @@ A Telegram bot, created with BotFather. Private chats only.
 ### Linking a member
 
 1. In **Chat apps**, the member selects **Link Telegram**, then **Open Telegram**. The link is `https://t.me/<bot>?start=<code>`; the code is random, valid 10 minutes, and stored only as a hash.
-2. Tapping **Start** sends `/start <code>`. [`consumeTelegramCode`](../packages/db/src/telegram-binding.ts) links that Telegram account to the member and clears the code, so it works once. The bot replies "Linked to Waka for <team>. You can chat here now."
+2. Tapping **Start** sends `/start <code>`. [`consumeTelegramCode`](../packages/db/src/telegram-binding.ts) links that Telegram account to the member and clears the code, so it works once. The bot replies with the link welcome described at the top of this page. `/start` from an account that is already linked says so in the member's language.
 3. A wrong or expired code gets "This link code is wrong or expired. Get a new one in Waka."
 
 One Telegram account belongs to one member at a time. A code for another member prompts with both team names and the requesting email. Send `/confirm_move` in that private chat within five minutes to move the link, or `/cancel_move` to keep it. A connect request from web chat resumes only once the link is complete. Unlinking removes the binding and ends any session started under it.
 
 ### Which team a message runs in
 
-The team of the member the Telegram account is linked to. Only private chats are admitted: group messages, bot senders and updates whose chat is not the sender's own are ignored. A message with no text, caption or attachment is ignored too. An unlinked sender gets "To chat with Waka, link your Telegram account from Chat apps first." with a sign-in link. Each chat's session is tied to the member and the link, so an old session cannot continue after unlinking or relinking ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts), [`telegram-auth.ts`](../apps/web/agent/lib/telegram-auth.ts)).
+The team of the member the Telegram account is linked to. Only private chats are admitted: group messages, bot senders and updates whose chat is not the sender's own are ignored. A message with no text, caption or attachment is ignored too. An unlinked sender is asked, in their Telegram app language, to link the account first, with a sign-in link that opens the Telegram dialog in **Chat apps** (`/channels?connect=telegram`). Each chat's session is tied to the member and the link, so an old session cannot continue after unlinking or relinking ([`telegram-intake.ts`](../apps/web/agent/lib/telegram-intake.ts), [`telegram-auth.ts`](../apps/web/agent/lib/telegram-auth.ts)).
 
 ### Replies, files and approvals
 
@@ -201,7 +202,7 @@ Each adapter is loaded only when its provider is configured. Chat SDK keeps a fa
 
 1. In **Chat apps**, the member selects **Link iMessage**. The console issues a one-time code like `IMSG-7K2M-Q9XD-4T6W-8HPN` (80 random bits, valid 10 minutes, stored only as a hash). With a number (Linq or a Photon dedicated line) the dialog shows an `sms:` link and a QR code that open Messages with the code prefilled, plus the code and line number to type by hand. On Photon shared lines it shows the code only, to be texted to the number the admin gave out.
 2. The member sends the code. A message of at most 120 characters that contains a code is a link attempt, not a normal message. Nothing is linked yet: Waka asks "Link this number to Waka for <team>? Reply YES to link it, or NO to cancel." If the number is linked to another team, Waka asks whether to move it instead.
-3. The member replies YES before the code expires. [`consumeImessageBindCode`](../packages/db/src/imessage-binding.ts) links the sender's handle to the member that requested the code, in one transaction, and Waka confirms with the team name. NO cancels. A wrong or expired code gets a fixed reply.
+3. The member replies YES before the code expires. [`consumeImessageBindCode`](../packages/db/src/imessage-binding.ts) links the sender's handle to the member that requested the code, in one transaction, and Waka replies with the link welcome described at the top of this page. NO cancels. A wrong or expired code gets a fixed reply.
 
 Members using a real email address must verify it before requesting or redeeming an iMessage code, as for WhatsApp and Telegram; until then the console refuses a code and Waka answers a code with a request to verify. First-time email verification removes the member's iMessage link and pending code ([auth-and-teams.md](auth-and-teams.md)).
 

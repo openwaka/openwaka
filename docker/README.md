@@ -7,7 +7,7 @@
 - Docker with Compose 2.24 or newer, on a host that allows privileged containers (the sandbox daemon is one). The stack is checked on Linux x86-64.
 - Network access on the first start, to build the image, pull the service images and install the sandbox's packages.
 - About 10 GB of free disk for the images, the build and the sandbox template. The app image alone is about 3 GB.
-- A [Vercel AI Gateway API key](https://vercel.com/docs/ai-gateway) for model replies. Without it the app starts and chat turns fail.
+- A [Vercel AI Gateway API key](https://vercel.com/docs/ai-gateway) for model replies. Without Gateway credentials, `web` logs a setup hint and the console still starts. To enable replies, set `AI_GATEWAY_API_KEY` in `docker/.env` and run `docker compose up -d` again from `docker/`.
 
 ## Start
 

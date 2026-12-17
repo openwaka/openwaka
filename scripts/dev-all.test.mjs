@@ -1,8 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { localBlobDir, localDatabase, localEnvFromExample, webPort } from "./dev-all.mjs";
+import { localGatewayHint } from "./local-gateway.mjs";
 
 describe("dev-all", () => {
+  it("explains how to enable local AI replies only when both Gateway credentials are missing", () => {
+    const hint = localGatewayHint({ AI_GATEWAY_API_KEY: "  ", VERCEL_OIDC_TOKEN: "" }, "dev");
+    assert.match(hint, /AI_GATEWAY_API_KEY in the repository-root \.env/);
+    assert.match(hint, /restart pnpm dev:all/);
+    assert.equal(localGatewayHint({ AI_GATEWAY_API_KEY: "test-key" }, "dev"), undefined);
+    assert.equal(localGatewayHint({ AI_GATEWAY_API_KEY: "", VERCEL_OIDC_TOKEN: "test-token" }, "dev"), undefined);
+  });
+
   it("fills only the empty auth secret", () => {
     const example = "BETTER_AUTH_SECRET=\nCHANNEL_SECRET_KEY=\n";
     let n = 0;

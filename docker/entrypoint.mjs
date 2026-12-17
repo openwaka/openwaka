@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { localGatewayHint } from "../scripts/local-gateway.mjs";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const web = join(root, "apps/web");
@@ -145,6 +146,8 @@ function startWeb() {
     for (const problem of problems) console.error(`\nNot supported with Docker Compose: ${problem}`);
     process.exit(78);
   }
+  const hint = localGatewayHint(process.env, "compose");
+  if (hint) console.warn(hint);
   run("apply database migrations", process.execPath, ["scripts/migrate.mjs"], join(root, "packages/db"));
   // Eve records the sandbox template of this build on the daemon it will run on, so the agent is built here, not in
   // the image. The first start pulls the sandbox base image and installs the workspace packages, which takes minutes.

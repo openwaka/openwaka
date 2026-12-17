@@ -14,6 +14,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
+import { localGatewayHint } from "./local-gateway.mjs";
 import { envPath, loadRootEnv, root } from "./root-env.mjs";
 import { readS3IntegrationEnv } from "../packages/db/src/s3-env.ts";
 
@@ -118,6 +119,8 @@ function startService(name, args) {
 async function main() {
   ensureEnvFile();
   loadRootEnv();
+  const hint = localGatewayHint(process.env, "dev");
+  if (hint) console.warn(hint);
   const blobDir = localBlobDir(process.env);
   if (blobDir) {
     process.env.WAKA_LOCAL_BLOB_DIR = blobDir;

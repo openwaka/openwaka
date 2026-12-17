@@ -47,7 +47,7 @@ The first account creates the deployment's team. Later accounts join it through 
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the project's OIDC identity is used instead. Read by the AI SDK, not by repository code. |
+| `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the AI SDK uses the project's OIDC identity. When both the key and `VERCEL_OIDC_TOKEN` are absent, `pnpm dev:all` and the Compose `web` service print setup instructions and continue starting. The startup check only looks for a credential, without validating it. |
 | `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`. Also named in the readiness guidance shown in **Chat apps**. |
 | `WAKA_MODEL_CONTEXT_TOKENS` | Optional | Context window of `WAKA_MODEL` in tokens, a positive decimal integer read at run time ([model-selection.ts](../../apps/web/agent/lib/model-selection.ts)). Eve reads the window from the AI Gateway model catalog recorded by `eve build` and fails every turn for a model that catalog does not list. Set this for a model published after the build, or when the build could not reach `ai-gateway.vercel.sh`. Unset or malformed keeps the catalog lookup. The build also reads it to convert `WAKA_COMPACTION_TOKENS`. |
 | `WAKA_SESSION_USD_LIMIT` | Optional | Model spend per agent session, in US dollars, at which the session first pauses for a continuation prompt. Default `5`. Each approval doubles the next threshold ($5, $10, $20, ...). A non-numeric or zero value falls back to `5`. |

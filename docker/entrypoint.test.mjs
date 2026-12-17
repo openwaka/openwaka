@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { readS3IntegrationEnv } from "../packages/db/src/s3-env.ts";
+import { localGatewayHint } from "../scripts/local-gateway.mjs";
 import { STACK_SECRETS, ensureSecrets, stackEnv, unsupportedSettings } from "./entrypoint.mjs";
 
 const dirs = [];
@@ -15,6 +16,14 @@ function tempDir() {
 after(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 describe("docker entrypoint", () => {
+  it("points to the Compose env file without requiring a model key to start", () => {
+    assert.deepEqual(unsupportedSettings({}), []);
+    const hint = localGatewayHint({}, "compose");
+    assert.match(hint, /AI_GATEWAY_API_KEY in docker\/\.env/);
+    assert.match(hint, /docker compose up -d/);
+    assert.equal(localGatewayHint({ AI_GATEWAY_API_KEY: "test-key" }, "compose"), undefined);
+  });
+
   it("creates every secret once and keeps it on later starts", () => {
     const dir = join(tempDir(), "secrets");
     assert.deepEqual(ensureSecrets(dir), Object.keys(STACK_SECRETS));

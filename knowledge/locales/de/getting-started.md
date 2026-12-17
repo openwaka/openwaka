@@ -2,7 +2,7 @@
 id: getting-started
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: 7febf6a5a6c5
+source: 8e101591811c
 ---
 
 ## Überblick
@@ -16,6 +16,8 @@ Waka ist ein KI-Kollege, den Sie in der Web-Konsole und, sobald eingerichtet, in
 - Alles, was Sie tun, geschieht innerhalb eines Teams. Ihre Chats, Team-Dateien, Verbindungen und Ihr Guthaben gehören zu dem Team, in dem Sie arbeiten.
 
 ## Verwendung
+
+Wenn Sie auf `/de/slack` starten, klicken Sie auf „Zu Slack hinzufügen“ und melden Sie sich an. Wählen Sie ein Team, das Sie verwalten, oder benennen Sie ein neues Team. Klicken Sie unter „Chat-Apps“ auf „Zu Slack hinzufügen“ und prüfen Sie die Berechtigungen in Slack. Senden Sie Waka nach der Freigabe eine Direktnachricht.
 
 1. Melden Sie sich an. Geben Sie auf der Anmeldeseite entweder Ihre E-Mail-Adresse und ein Passwort ein (wählen Sie beim ersten Mal Konto erstellen; Passwörter haben mindestens 12 Zeichen), oder geben Sie, wo die Anmeldung per E-Mail verfügbar ist, Ihre E-Mail-Adresse ein und tippen Sie den 6-stelligen Code ein, den Sie per E-Mail erhalten. Möglicherweise sehen Sie auch Mit Google fortfahren oder Mit AIsa fortfahren.
 2. Team erstellen oder beitreten. Wenn Ihnen jemand eine Einladung oder einen Einladungslink für ein Team geschickt hat, öffnen Sie ihn zuerst: Sie melden sich auf dieser Seite an und landen direkt in diesem Team. Andernfalls geben Sie Ihrem Team einen Namen und wählen, wo es mit Waka spricht: Slack, Ihr eigenes WhatsApp, Telegram oder iMessage, oder vorerst nur im Web. Aufgeführt sind nur die Apps, die Ihre Installation eingerichtet hat. Sie werden Admin des Teams. Wenn Sie sich über einen Link angemeldet haben, den Waka Ihnen geschickt hat, etwa den Link in einem noch nicht verknüpften Telegram-Chat, erstellt Waka stattdessen ein Team namens Default und öffnet diesen Link. Wo Ihre Installation mehrere Teams erlaubt (openwaka.com tut das), können Sie später im Team-Menü oben in der Seitenleiste mit Team erstellen weitere anlegen. Eine Installation, die Ihre Organisation betreibt, hat standardmäßig ein Team: Das erste Konto erstellt es, alle anderen treten ihm mit einer Einladung oder einem Einladungslink bei.

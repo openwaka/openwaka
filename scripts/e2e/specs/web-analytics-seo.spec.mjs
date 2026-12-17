@@ -55,9 +55,10 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
   // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, pricing, partners, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
+  // library, pricing, partners, Slack, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
   // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + publishedDocs));
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
+  for (const prefix of ["", "/zh", "/pt-br", "/de"]) t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
@@ -126,11 +127,11 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   t.assert.equal(await english.getByRole("link", { name: /^(Ver em português|切换到简体中文)$/ }).count(), 0, "no bar in the visitor's own language");
 
   // The old per-language addresses and the spare forms of the new ones redirect permanently, keeping campaign parameters.
-  // The chat-app pages folded into the homepage demo: their addresses go to that language's homepage.
+  // Slack has a dedicated page. Other chat apps lead to the localized homepage demo.
   for (const [from, to] of [
     ["/landing/en", "/"], ["/landing/zh", "/zh"], ["/landing/pt-BR?utm_source=e2e", "/pt-br?utm_source=e2e"],
     ["/landing/zh/integrations/whatsapp", "/zh"], ["/en", "/"], ["/en/integrations/whatsapp", "/integrations/whatsapp"], ["/pt-BR", "/pt-br"],
-    ["/integrations/whatsapp", "/"], ["/zh/integrations/slack", "/zh"], ["/pt-br/integrations/telegram?utm_source=e2e", "/pt-br?utm_source=e2e"],
+    ["/integrations/whatsapp", "/"], ["/zh/integrations/slack", "/zh/slack"], ["/pt-br/integrations/telegram?utm_source=e2e", "/pt-br?utm_source=e2e"],
   ]) {
     const moved = await page.request.get(`${t.base}${from}`, { maxRedirects: 0 });
     t.assert.equal(moved.status(), 308, from);

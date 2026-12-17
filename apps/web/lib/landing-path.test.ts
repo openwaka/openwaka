@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { PHASE_TEST } from "next/constants";
+import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 
 describe("legacyLandingPath", () => {
   it("sends each old language address to its public address", () => {
@@ -9,10 +10,23 @@ describe("legacyLandingPath", () => {
     assert.equal(legacyLandingPath("/landing/pt-BR"), "/pt-br");
   });
 
-  it("sends the old chat-app page addresses straight to that language's homepage, where the demo shows each app", () => {
+  it("sends the old WhatsApp and Telegram addresses to the localized homepage", () => {
     assert.equal(legacyLandingPath("/landing/en/integrations/whatsapp"), "/");
-    assert.equal(legacyLandingPath("/landing/pt-BR/integrations/slack"), "/pt-br");
+    assert.equal(legacyLandingPath("/landing/pt-BR/integrations/telegram"), "/pt-br");
     assert.equal(legacyLandingPath("/landing/zh/integrations/whatsapp/"), "/zh");
+  });
+
+  it("permanently redirects old Slack links to each language's install page", async () => {
+    const { default: nextConfig } = await import("../next.config");
+    const config = await nextConfig(PHASE_TEST, { defaultConfig: {} });
+    const redirects = await config.redirects?.() ?? [];
+    assert.equal(SLACK_PATH, "/slack");
+    for (const [locale, prefix] of [["en", ""], ["zh", "/zh"], ["pt-BR", "/pt-br"], ["de", "/de"]]) {
+      const redirect = redirects.find((rule) => rule.source === prefix + "/integrations/slack");
+      assert.equal(redirect?.destination, prefix + SLACK_PATH);
+      assert.equal(redirect?.permanent, true);
+      assert.equal(legacyLandingPath(`/landing/${locale}/integrations/slack`), prefix + SLACK_PATH);
+    }
   });
 
   it("leaves other paths alone", () => {

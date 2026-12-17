@@ -4,7 +4,7 @@ import { dirname, resolve } from "node:path";
 import { openBrowser } from "../e2e/browser.mjs";
 import headlines from "../../apps/web/i18n/share-cards.json" with { type: "json" };
 
-const scenes = { playbooks: "library", terms: "legal", privacy: "approval" };
+const scenes = { playbooks: "library", terms: "legal", privacy: "approval", slack: "team" };
 function illustration(id) {
   if (["home", "docs", "integrations"].includes(id)) return `./${id}.webp`;
   const [section, slug] = id.split("/");

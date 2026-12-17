@@ -1399,6 +1399,10 @@
         "description": "See how Waka separates private and shared data, limits access to connected accounts and requests approval for sensitive actions."
       }
     },
+    "slack": {
+      "title": "Waka for Slack · Your AI teammate",
+      "description": "Add Waka to Slack to answer questions in channels and DMs, search team files, connect tools and send scheduled reports back to the thread."
+    },
     "experts": {
       "title": "Waka partner program · OpenWaka",
       "description": "Explore the Waka partner program. Estimate commissions on Team plans and top-ups, see how to refer a client by email and check payout rules."
@@ -1408,6 +1412,30 @@
     "text": "This page is also available in English.",
     "action": "View in English",
     "dismiss": "Close"
+  },
+  "Slack": {
+    "headline": "Your AI teammate",
+    "accent": "in Slack",
+    "intro": "Ask Waka a question in a channel or a direct message. Waka can find and read team files and docs, connect to your tools and run scheduled tasks like posting a weekly sales report.",
+    "add": "Add to Slack",
+    "help": "Slack Help",
+    "how": "How to add Waka to Slack",
+    "steps": [
+      {
+        "title": "Sign in to Waka",
+        "body": "Select Add to Slack and sign in. Choose a Waka team you administer or create a new one."
+      },
+      {
+        "title": "Choose your workspace",
+        "body": "In Chat apps, select Add to Slack. Check that Slack shows the workspace you want to connect."
+      },
+      {
+        "title": "Review permissions",
+        "body": "Select Allow in Slack. If your workspace requires approval, ask a Slack admin to approve the app."
+      }
+    ],
+    "accuracy": "AI answers can be inaccurate. Check important details before acting on them.",
+    "plan": "Depending on your workspace tier and Slack’s policies, full AI assistant and workspace features may require a paid Slack plan."
   },
   "Experts": {
     "intro": "Refer a new team and earn 20% on eligible Team subscriptions and credit top-ups for 12 months from the first payment.",

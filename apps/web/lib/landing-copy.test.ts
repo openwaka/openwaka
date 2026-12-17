@@ -51,6 +51,18 @@ function assertWhatsappFacts(text: string, where: string) {
 }
 
 describe("public page messages", () => {
+  it("offers three Slack installation steps and both Marketplace disclosures in every language", () => {
+    for (const locale of LOCALES) {
+      const copy = MESSAGES[locale].Slack;
+      assert.deepEqual(shape(copy), shape(MESSAGES.en.Slack));
+      assert.equal(copy.steps.length, 3);
+      for (const [path, value] of strings(copy)) assert.ok(value.trim(), `${locale}.Slack.${path}`);
+      assert.match(copy.add, /Slack/);
+      assert.match(copy.accuracy, /inaccurate|有误|erros|Fehler/);
+      assert.match(copy.plan, /paid Slack plan|Slack 付费套餐|plano pago do Slack|kostenpflichtiger Slack-Tarif/);
+    }
+  });
+
   it("have the English keys, and the English values for structural fields, in every language", () => {
     const leaves = (value: unknown, path = ""): [string, unknown][] => {
       if (Array.isArray(value)) return value.flatMap((item, index) => leaves(item, `${path}[${index}]`));

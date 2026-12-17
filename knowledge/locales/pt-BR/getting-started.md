@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 7febf6a5a6c5
+source: 8e101591811c
 ---
 
 ## O que faz
@@ -16,6 +16,8 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 - Tudo o que você faz acontece dentro de uma equipe. Seus chats, os arquivos da equipe, as conexões e os créditos pertencem à equipe em que você está trabalhando.
 
 ## Como usar
+
+Se começar em `/pt-br/slack`, clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou dê um nome à nova equipe. Em Apps de mensagens, clique em Adicionar ao Slack e confira as permissões no Slack. Depois de aprovar, envie uma mensagem direta à Waka.
 
 1. Entre. Na página de login, digite seu e-mail e uma senha (escolha "Criar conta" na primeira vez; a senha precisa ter pelo menos 12 caracteres) ou, onde o login por e-mail estiver disponível, digite seu e-mail e o código de 6 dígitos que chega nele. Você também pode ver "Continuar com Google" ou "Continuar com AIsa".
 2. Tenha uma equipe. Se alguém mandou um convite ou um link de entrada na equipe, abra-o primeiro: você entra nessa página e cai direto na equipe da pessoa. Caso contrário, dê um nome à sua equipe e escolha onde ela vai conversar com a Waka: Slack, seu próprio WhatsApp, Telegram ou iMessage, ou só a web por enquanto. A lista mostra apenas os apps que a sua instalação configurou. Você vira admin da equipe. Se você entrou por um link que a Waka mandou, como o link numa conversa do Telegram ainda não vinculada, a Waka cria uma equipe chamada Default e abre esse link. Onde a instalação permite várias equipes (openwaka.com permite), você pode criar outras depois no menu de equipes, no topo da barra lateral, com "Criar equipe". Uma instalação que a sua organização roda tem uma só equipe por padrão: a primeira conta cria a equipe, e as demais pessoas entram nela com um convite ou link de entrada.

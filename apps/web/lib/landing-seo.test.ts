@@ -6,7 +6,7 @@ import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
 import { validateDocImageBytes } from "@/lib/docs-renderer/image-meta";
 import { applicationUrl, dubApplication, showPartnerProgram } from "@/lib/partner-program";
-import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { EXPERTS_PATH, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { getInfoDocument, SUPPORT_EMAIL } from "@/components/landing/legal-content";
 import { SLACK_BOT_SCOPES } from "@/lib/slack-app-manifest";
 import { LOCALES, type Locale } from "@/lib/locale";
@@ -23,6 +23,7 @@ const PATHS = [
   PRODUCT_OVERVIEW,
   PRICING_PATH,
   EXPERTS_PATH,
+  SLACK_PATH,
   "/integrations",
   ...SOLUTION_PAGES.map(solutionHref),
   PLAYBOOKS_PATH,
@@ -142,6 +143,7 @@ describe("sitemap", () => {
     assert.ok(urls.includes(`${SITE_ORIGIN}/pricing`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/zh/pricing`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/pricing`));
+    for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath(SLACK_PATH, locale)));
     assert.ok(urls.includes(`${SITE_ORIGIN}/privacy`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/terms`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/support`));
@@ -189,6 +191,7 @@ describe("search snippets", () => {
         ...Object.entries(meta.solutions).map(([page, entry]) => [`solutions/${page}`, entry] as const),
         ["playbooks", meta.playbooks],
         ["pricing", meta.pricing],
+        ["slack", meta.slack],
         ["experts", meta.experts],
         ...SKILL_SOLUTIONS.map(
           (solution) =>

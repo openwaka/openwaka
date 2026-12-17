@@ -41,12 +41,10 @@ const nextConfig: NextConfig = {
       { source: `/docs/${docId}`, destination: "/p/:docId", permanent: true },
       { source: `/docs/${docId}/raw`, destination: "/p/:docId/raw", permanent: true },
       { ...appOnly, source: `/docs/${docId}/manage`, destination: "/p/:docId/manage", permanent: true },
-      // The chat-app pages (never launched) were folded into the homepage demo, which shows each app; any saved link goes to that
-      // language's homepage (prefixes as in i18n/routing.ts).
-      { ...appOnly, source: "/integrations/:channel(whatsapp|slack|telegram)", destination: "/", permanent: true },
-      { ...appOnly, source: "/zh/integrations/:channel(whatsapp|slack|telegram)", destination: "/zh", permanent: true },
-      { ...appOnly, source: "/pt-br/integrations/:channel(whatsapp|slack|telegram)", destination: "/pt-br", permanent: true },
-      { ...appOnly, source: "/de/integrations/:channel(whatsapp|slack|telegram)", destination: "/de", permanent: true },
+      ...["", "/zh", "/pt-br", "/de"].flatMap((prefix) => [
+        { ...appOnly, source: `${prefix}/integrations/slack`, destination: `${prefix}/slack`, permanent: true },
+        { ...appOnly, source: `${prefix}/integrations/:channel(whatsapp|telegram)`, destination: prefix || "/", permanent: true },
+      ]),
       ...Object.entries(movedProductPages).flatMap(([page, destination]) =>
         ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
       ),

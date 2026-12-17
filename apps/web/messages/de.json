@@ -1399,6 +1399,10 @@
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
       }
     },
+    "slack": {
+      "title": "Waka für Slack · Ihr KI-Kollege",
+      "description": "Fügen Sie Waka zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
+    },
     "experts": {
       "title": "Waka-Partnerprogramm · OpenWaka",
       "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
@@ -1408,6 +1412,30 @@
     "text": "Diese Seite ist auch auf Deutsch verfügbar.",
     "action": "Auf Deutsch ansehen",
     "dismiss": "Schließen"
+  },
+  "Slack": {
+    "headline": "Ihr KI-Kollege",
+    "accent": "in Slack",
+    "intro": "Fragen Sie Waka in einem Channel oder per Direktnachricht. Waka findet und liest Teamdateien und Dokumente, verbindet Ihre Tools und erledigt geplante Aufgaben wie den wöchentlichen Verkaufsbericht.",
+    "add": "Zu Slack hinzufügen",
+    "help": "Slack-Hilfe",
+    "how": "So fügen Sie Waka zu Slack hinzu",
+    "steps": [
+      {
+        "title": "Bei Waka anmelden",
+        "body": "Wählen Sie „Zu Slack hinzufügen“ und melden Sie sich an. Wählen Sie ein Waka-Team, das Sie verwalten, oder erstellen Sie ein neues."
+      },
+      {
+        "title": "Workspace auswählen",
+        "body": "Klicken Sie unter „Chat-Apps“ auf „Zu Slack hinzufügen“. Prüfen Sie, ob Slack den richtigen Workspace anzeigt."
+      },
+      {
+        "title": "Berechtigungen prüfen",
+        "body": "Klicken Sie in Slack auf „Zulassen“. Falls eine Genehmigung nötig ist, bitten Sie einen Slack-Admin, die App freizugeben."
+      }
+    ],
+    "accuracy": "KI-Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben, bevor Sie danach handeln.",
+    "plan": "Je nach Workspace-Tarif und den Richtlinien von Slack kann für alle Funktionen des KI-Assistenten und des Workspace ein kostenpflichtiger Slack-Tarif erforderlich sein."
   },
   "Experts": {
     "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",

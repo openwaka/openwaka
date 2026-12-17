@@ -3,7 +3,7 @@ import { hreflang, localePath, type PublicPath } from "@/i18n/metadata";
 import { routing } from "@/i18n/routing";
 import type { Locale } from "@/lib/locale";
 import { applicationUrl } from "@/lib/partner-program";
-import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, docHref, INFO_PATHS, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 import { publishedIds } from "@/lib/product-docs";
 import { SITE_ORIGIN } from "@/lib/site";
 import { SKILL_SOLUTION_SLUGS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -20,6 +20,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/",
     PRODUCT_OVERVIEW,
     PRICING_PATH,
+    SLACK_PATH,
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
     "/integrations",

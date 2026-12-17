@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
-import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, loginHref, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -37,6 +37,7 @@ const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegra
 export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
   const { t } = useLocale();
   const router = useRouter();
+  const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
   const userId = user?.id;
@@ -50,9 +51,8 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
 
   useEffect(() => {
     if (isPending || userId) return;
-    // Omit next so sign-in creates a team for users who have none.
-    router.replace("/login");
-  }, [isPending, router, userId]);
+    router.replace(installSlack ? loginHref(SLACK_INSTALL_PATH) : "/login");
+  }, [installSlack, isPending, router, userId]);
 
   useEffect(() => {
     if (!userId) return;
@@ -61,13 +61,13 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
       if (cancelled) return;
       // If the context cannot be read, show the form: the server still refuses a team it does not accept.
       if (me.status !== 200 || me.body.canCreateTeam !== false) setCanCreateTeam(true);
-      else if ((me.body.organizations ?? []).length > 0) router.replace(CONSOLE_HOME);
+      else if ((me.body.organizations ?? []).length > 0) router.replace(installSlack ? loginHref(SLACK_INSTALL_PATH) : CONSOLE_HOME);
       else setCanCreateTeam(false);
     });
     return () => {
       cancelled = true;
     };
-  }, [router, userId]);
+  }, [installSlack, router, userId]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,7 +97,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
       return;
     }
     markFirstVisit({ kind: "created" });
-    router.push(`/setup?app=${app}`);
+    router.push(installSlack ? SLACK_INSTALL_PATH : `/setup?app=${app}`);
     router.refresh();
   }
 
@@ -144,7 +144,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
               />
             </span>
           </AuthField>
-          {apps.length > 0 ? (
+          {!installSlack && apps.length > 0 ? (
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-[13px] font-medium">{t("onboardingWhere")}</legend>
               {choices.map((choice) => (

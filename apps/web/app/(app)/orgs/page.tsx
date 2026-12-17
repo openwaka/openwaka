@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -11,7 +11,7 @@ import { AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
 import { OrgAvatar } from "@/components/org-avatar";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
-import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { fetchMeContext } from "@/lib/api/real-client";
 import { organizationPickerResult } from "@/lib/auth/org-picker";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -26,6 +26,9 @@ function roleKey(role: string): TranslationKey {
 export default function OrganizationPickerPage() {
   const { t } = useLocale();
   const router = useRouter();
+  const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;
+  const login = installSlack ? loginHref(SLACK_INSTALL_PATH) : "/login";
+  const onboarding = installSlack ? SLACK_CREATE_TEAM_PATH : "/onboarding/org";
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user;
   const userId = user?.id;
@@ -38,8 +41,7 @@ export default function OrganizationPickerPage() {
   useEffect(() => {
     if (isPending) return;
     if (!userId) {
-      // Omit next so the team count determines the destination and users with one team skip the picker.
-      router.replace("/login");
+      router.replace(login);
       return;
     }
     let cancelled = false;
@@ -49,7 +51,7 @@ export default function OrganizationPickerPage() {
         if (cancelled) return;
         const outcome = organizationPickerResult(me.status, me.body.organizations);
         if (outcome.kind === "login") {
-          router.replace("/login");
+          router.replace(login);
           return;
         }
         if (outcome.kind === "error") {
@@ -57,7 +59,7 @@ export default function OrganizationPickerPage() {
           return;
         }
         if (outcome.kind === "onboarding") {
-          router.replace("/onboarding/org");
+          router.replace(onboarding);
           return;
         }
         setCanCreateTeam(me.body.canCreateTeam === true);
@@ -69,7 +71,7 @@ export default function OrganizationPickerPage() {
     return () => {
       cancelled = true;
     };
-  }, [attempt, isPending, router, userId]);
+  }, [attempt, isPending, login, onboarding, router, userId]);
 
   async function onPick(organizationId: string) {
     if (busyId) return;
@@ -80,7 +82,7 @@ export default function OrganizationPickerPage() {
       toast.error(t("accountErrorSwitch"), { description: t(errorCopyKey(active.error)) });
       return;
     }
-    router.push(CONSOLE_HOME);
+    router.push(installSlack ? SLACK_INSTALL_PATH : CONSOLE_HOME);
     router.refresh();
   }
 
@@ -138,7 +140,7 @@ export default function OrganizationPickerPage() {
           ))}
           {canCreateTeam ? (
             <li>
-              <Link href="/onboarding/org" className={`${rowClass} text-muted-foreground hover:text-foreground`}>
+              <Link href={onboarding} className={`${rowClass} text-muted-foreground hover:text-foreground`}>
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-dashed border-input">
                   <Plus className="size-4" strokeWidth={1.7} />
                 </span>

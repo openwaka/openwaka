@@ -40,6 +40,24 @@ describe("resolvePostAuthDestination", () => {
   const one = [{ id: "org-1" }];
   const two = [{ id: "org-1" }, { id: "org-2" }];
 
+  it("keeps the Slack install target through sign-in, team creation and team selection", () => {
+    const next = "/channels?install=slack";
+    assert.equal(sanitizeNextPath(next), next);
+    assert.equal(loginHref(next), "/login?next=%2Fchannels%3Finstall%3Dslack");
+    assert.equal(sanitizeNextPath(next + "&next=https%253A%252F%252Fevil.example"), null);
+    for (const allowCreateTeam of [true, false]) {
+      assert.deepEqual(resolvePostAuthDestination({ next, organizations: [], allowCreateTeam }), {
+        path: "/onboarding/org?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
+      });
+    }
+    assert.deepEqual(resolvePostAuthDestination({ next, organizations: one }), {
+      path: next, activateOrganizationId: "org-1", createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next, organizations: two }), {
+      path: "/orgs?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
+    });
+  });
+
   it("lets a safe next win over the organization count", () => {
     assert.deepEqual(resolvePostAuthDestination({ next: "/channels", organizations: two }), {
       path: "/channels",

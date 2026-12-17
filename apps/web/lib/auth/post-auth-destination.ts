@@ -46,6 +46,9 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
 /** Console landing route. The public product page is at /. */
 export const CONSOLE_HOME = "/chat";
 
+export const SLACK_INSTALL_PATH = "/channels?install=slack";
+export const SLACK_CREATE_TEAM_PATH = `/onboarding/org?next=${encodeURIComponent(SLACK_INSTALL_PATH)}`;
+
 export type PostAuthDestination = {
   path: string;
   activateOrganizationId: string | null;
@@ -64,8 +67,8 @@ function joinsOrCreatesTeam(path: string): boolean {
 
 /**
  * If no team exists, a plain sign-in opens the team creation page, which asks for the team's name and where the team
- * talks to Waka. A deep link (next) instead gets a Default team so it opens at once, unless it is an invite, join link
- * or the team creation page. Then prefer a valid next. Otherwise activate the sole team (including a newly created one) and open the
+ * talks to Waka. Other deep links get a Default team so they open at once, except for invitations, join links,
+ * team creation and Slack installation. Prefer a valid next. Otherwise activate the sole team and open the
  * workbench, or show the picker for multiple teams.
  */
 export function resolvePostAuthDestination(input: {
@@ -74,6 +77,15 @@ export function resolvePostAuthDestination(input: {
   allowCreateTeam?: boolean;
 }): PostAuthDestination {
   const next = sanitizeNextPath(input.next);
+  // Installing affects the whole team. Ask which team to use before showing the admin's install link.
+  if (next === SLACK_INSTALL_PATH) {
+    const count = input.organizations.length;
+    return {
+      path: count === 0 ? SLACK_CREATE_TEAM_PATH : count === 1 ? next : `/orgs?next=${encodeURIComponent(next)}`,
+      activateOrganizationId: count === 1 ? input.organizations[0].id : null,
+      createTeam: false,
+    };
+  }
   if (input.organizations.length === 0) {
     if (next && joinsOrCreatesTeam(next)) return { path: next, activateOrganizationId: null, createTeam: false };
     if (input.allowCreateTeam === false) {

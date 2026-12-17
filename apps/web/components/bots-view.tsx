@@ -63,6 +63,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const router = useRouter();
   const searchParams = useSearchParams();
   const connect = searchParams.get("connect");
+  const installSlack = searchParams.get("install") === "slack";
   // "?slack=<result>" is where Slack's "Add to Slack" flow comes back to: shown once, then dropped from the address.
   const slackResult = searchParams.get("slack");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
@@ -90,6 +91,16 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   }, [connect, router]);
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
+  const unconfiguredSlack = slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null;
+  const teamApps = (
+    <ChatAppGroup title={t("chatAppsTeam")} hint={t("chatAppsTeamHint")}>
+      {!organizationId || (!slack.connection && !slack.loadError) ? (
+        <ChannelCardSkeleton />
+      ) : slackNotSetUp ? (installSlack ? unconfiguredSlack : null) : (
+        <SlackCard key={organizationId} orgId={organizationId} locale={locale} install={installSlack} {...slack} />
+      )}
+    </ChatAppGroup>
+  );
 
   return (
     <div className="mx-auto w-full max-w-[896px] space-y-9">
@@ -102,6 +113,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         </div>
       ) : null}
       {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
+      {installSlack ? teamApps : null}
       {whatsappConfigured && !channelsReady && syncError ? (
         <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
       ) : null}
@@ -121,18 +133,12 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelCardSkeleton />
         ) : null}
       </ChatAppGroup>
-      <ChatAppGroup title={t("chatAppsTeam")} hint={t("chatAppsTeamHint")}>
-        {!organizationId || (!slack.connection && !slack.loadError) ? (
-          <ChannelCardSkeleton />
-        ) : slackNotSetUp ? null : (
-          <SlackCard key={organizationId} orgId={organizationId} locale={locale} {...slack} />
-        )}
-      </ChatAppGroup>
+      {installSlack ? null : teamApps}
       <ChatAppGroup title={t("chatAppsNotSetUp")}>
         {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
         {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
         {!imessageConfigured ? <UnconfiguredChannelCard id="imessage" admin={canManageOrg} setupHint={t("imessageSetupAdmin")} /> : null}
-        {slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null}
+        {installSlack ? null : unconfiguredSlack}
       </ChatAppGroup>
 
       {dialogOpen && organizationId ? (
@@ -230,16 +236,30 @@ function useSlackConnection(orgId: string | null) {
   };
 }
 
-/** The result of coming back from Slack: one line, green for connected and red for anything else, until dismissed. */
-function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; onDismiss: () => void }) {
+/** Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. */
+export function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; onDismiss: () => void }) {
   const { t } = useLocale();
   return (
     <div
       role={notice.ok ? "status" : "alert"}
-      className="flex items-center gap-3 rounded-xl border border-border bg-card py-1.5 pr-1.5 pl-4 text-sm"
+      className="flex items-start gap-3 rounded-xl border border-border bg-card py-1.5 pr-1.5 pl-4 text-sm"
     >
-      <ChannelLogo id="slack" className="size-4 shrink-0" />
-      <p className={cn("min-w-0 flex-1 py-1.5", notice.ok ? "font-medium text-success" : "text-destructive")}>{t(notice.key)}</p>
+      <ChannelLogo id="slack" className="mt-2 size-4 shrink-0" />
+      <div className="min-w-0 flex-1 py-1.5">
+        {notice.ok ? (
+          <>
+            <h2 className="font-medium"><span className="text-success">{t(notice.key)}</span> {t("slackNextSteps")}</h2>
+            <ol className="mt-2 list-decimal space-y-1 pl-4 text-muted-foreground">
+              <li>{t("slackNextDm")}</li>
+              <li>{t("slackNextChannel")}</li>
+              <li><Link href="/connector" className="text-foreground underline underline-offset-2">{t("slackNextTools")}</Link></li>
+              <li>{t("slackNextHelp")}</li>
+            </ol>
+          </>
+        ) : (
+          <p className="text-destructive">{t(notice.key)}</p>
+        )}
+      </div>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={onDismiss}>
         <X aria-hidden />
       </Button>
@@ -255,6 +275,7 @@ function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; onDismi
 function SlackCard({
   orgId,
   locale,
+  install,
   connection: slack,
   loadError,
   retry,
@@ -262,6 +283,7 @@ function SlackCard({
 }: {
   orgId: string;
   locale: Locale;
+  install: boolean;
   connection?: SlackConnection;
   loadError?: TranslationKey;
   retry: () => void;
@@ -310,7 +332,7 @@ function SlackCard({
                 label={slack.workspaceName ? t("slackConnectedTo", { workspace: slack.workspaceName }) : t("slackConnected")}
                 detail={since || undefined}
               />
-              <p>{t("slackHowToChat")}</p>
+              <p>{t(install ? (slack.canManage ? "slackAddHint" : "slackAskAdmin") : "slackHowToChat")}</p>
               <div className="flex items-center gap-2 pt-1">
                 {slack.canManage ? (
                   <Switch
@@ -338,7 +360,7 @@ function SlackCard({
         action={
           !slack ? (
             <Button type="button" variant="outline" size="sm" onClick={retry}>{t("retry")}</Button>
-          ) : slack.connected ? (
+          ) : slack.connected && !install ? (
             slack.openUrl || slack.canManage ? (
               <>
                 {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} /> : null}
@@ -354,11 +376,11 @@ function SlackCard({
                 ) : null}
               </>
             ) : null
-          ) : slack.installUrl ? (
+          ) : slack.canManage && slack.installUrl ? (
             // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
-            <a href={slack.installUrl} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+            <a href={slack.installUrl} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
               <ChannelLogo id="slack" className="size-4" />
-              {t("slackAddToSlack")}
+              {t(slack.connected ? "slackReconnect" : "slackAddToSlack")}
             </a>
           ) : null
         }

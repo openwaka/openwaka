@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ServiceDetail } from "@waka/connector-client";
 import { shopifyDetail } from "./api/shopify-oauth-fixture";
-import { appClientConfigFields, canConfigureOAuth, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
+import { TWITTER_REQUESTED_SCOPES, twitterDetail } from "./api/twitter-oauth-fixture";
+import { appClientConfigFields, canConfigureOAuth, connectOnlyDefaults, normalizeOAuthFields, oauthClientReady, resolveChatConnectMode } from "./connector-connect-mode";
 
 const environment = { key: "environment", location: "extra", inputType: "text", defaultValue: "production" };
 
@@ -30,6 +31,31 @@ test("OAuth apps without required per-connection inputs can be configured, indep
   const requiredConnectOnly = detail([environment, { key: "shop", location: "extra", connectOnly: true, required: true }]);
   assert.equal(canConfigureOAuth(requiredConnectOnly), false);
   assert.equal(oauthClientReady(requiredConnectOnly.oauthClientConfig), false);
+});
+
+test("a required per-sign-in field with a default takes an app and sends that default, while one without a default still blocks", () => {
+  const twitter = twitterDetail();
+  assert.equal(canConfigureOAuth(twitter), true);
+  assert.deepEqual(appClientConfigFields(twitter)?.map((field) => field.key), ["appBearerToken"]);
+  assert.equal(resolveChatConnectMode(twitter, false), "web_only");
+  assert.equal(resolveChatConnectMode(twitter, true), "oauth");
+  assert.deepEqual(connectOnlyDefaults(twitter), { requestedScopes: [...TWITTER_REQUESTED_SCOPES] });
+  assert.equal(normalizeOAuthFields(appClientConfigFields(twitter)!, { extra: { requestedScopes: ["tweet.read"] } }).ok, false, "the app cannot set a per-sign-in value");
+
+  assert.equal(canConfigureOAuth(shopifyDetail(false)), false, "a shop domain has no default");
+  assert.equal(resolveChatConnectMode({ ...shopifyDetail(false), authTypes: ["oauth2"] }, false), "unsupported");
+
+  const region = { key: "region", location: "extra", connectOnly: true, required: true };
+  assert.deepEqual(connectOnlyDefaults(detail([{ ...region, defaultValue: " eu " }, { key: "shop", location: "extra", connectOnly: true, defaultValue: "demo" }])),
+    { region: "eu" }, "optional per-sign-in fields keep the provider's default");
+  for (const field of [
+    { ...region, defaultValue: "  " }, { ...region, inputType: "string_array", defaultValue: [" ", ""] },
+    { ...region, inputType: "string_array", defaultValue: "eu" }, { ...region, defaultValue: ["eu"] },
+    { ...region, inputType: "password", defaultValue: "secret-default" }, { ...region, location: "secretExtra", defaultValue: "secret-default" },
+  ]) {
+    assert.equal(canConfigureOAuth(detail([field])), false, JSON.stringify(field));
+    assert.deepEqual(connectOnlyDefaults(detail([field])), {}, JSON.stringify(field));
+  }
 });
 
 test("malformed provider declarations cannot silently enable OAuth", () => {

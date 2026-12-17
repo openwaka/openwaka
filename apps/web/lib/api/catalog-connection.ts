@@ -61,6 +61,7 @@ import {
   appClientConfigFields,
   canConfigureOAuth,
   connectModes,
+  connectOnlyDefaults,
   normalizeOAuthFields,
   oauthClientReady,
   readClientConfigFields,
@@ -242,7 +243,7 @@ type CatalogProjectClient = {
   createCustomOAuthConfig(input: { service: string; slug: string; client: CustomOAuthClient }): Promise<{ id: string }>;
   deleteProviderConfig(id: string): Promise<void>;
   ensureProviderConfig(input: { service: string; authType: "oauth2" | "api_key" | "custom_credential" }): Promise<{ id: string }>;
-  link(input: { providerConfigId: string; userId: string; returnUri: string }): Promise<SaasConnectionRequest>;
+  link(input: { providerConfigId: string; userId: string; returnUri: string; extra?: Record<string, string | string[]> }): Promise<SaasConnectionRequest>;
   getConnectionRequest(id: string, expected: ConnectionExpect): Promise<SaasConnectionRequest>;
   connectApiKey(input: {
     providerConfigId: string;
@@ -629,7 +630,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     // Refresh visibility immediately if the catalog's service IDs or auth types change.
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
     const [connectableIds, rows] = await Promise.all([
-      cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      cachedCatalogValue("oomol-catalog-connectable-v3", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor), with: { memberAccess: { columns: { memberId: true }, limit: 1 } } }),
     ]);
     const connectable = new Set(connectableIds);
@@ -1090,10 +1091,12 @@ export async function startCatalogOAuth(
   if (!row) return { ok: false, status: 409, error: "connection_changed" };
   try {
     const ensured = configId ? { id: configId } : await project.ensureProviderConfig({ service, authType: "oauth2" });
+    const extra = connectOnlyDefaults(detail);
     const started = await project.link({
       providerConfigId: ensured.id,
       userId: row.remoteUserId,
       returnUri: origin.uri,
+      ...(Object.keys(extra).length ? { extra } : {}),
     });
     const stored = await recordOauthRequest(row.id, attemptId, {
       connectionRequestId: started.id,

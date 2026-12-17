@@ -20,11 +20,6 @@ const DefaultLink = defaultComponents.a;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
 const DocsPublicOrigin = createContext<string | null>(null);
 
-/** The public Docs origin, or null when Docs share the console's origin. */
-export function useDocsPublicOrigin(): string | null {
-  return useContext(DocsPublicOrigin);
-}
-
 /** The server page passes the origin in, because WAKA_DOCS_PUBLIC_ORIGIN can be set at runtime only. */
 export function DocsPublicOriginProvider({ origin, children }: { origin: string | null; children: ReactNode }) {
   return <DocsPublicOrigin.Provider value={origin}>{children}</DocsPublicOrigin.Provider>;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { chatFileRef, chatFileRefs, conversationFileRefs } from "./chat-file-links";
+import { chatFileRef, chatFileRefs } from "./chat-file-links";
 
 const ORIGIN = "https://waka.example";
 const FILES = `${ORIGIN}/api/orgs/org_1/files/${"a".repeat(64)}`;
@@ -49,19 +49,5 @@ describe("chatFileRefs", () => {
   it("treats Doc versions as different Docs and returns nothing for plain text", () => {
     assert.equal(chatFileRefs("[v1](/p/doc_1?version=1) and [v2](/p/doc_1?version=2)", null, ORIGIN).length, 2);
     assert.deepEqual(chatFileRefs("Nothing to see here.", null, ORIGIN), []);
-  });
-});
-
-describe("conversationFileRefs", () => {
-  it("lists the newest reply's files first, each once", () => {
-    const replies = [
-      `Pricing: [pricing.pdf](${FILES}/pricing.pdf) and [leads.csv](${FILES}/leads.csv)`,
-      `New report: [Weekly report](/p/doc_1), data again in [leads.csv](${FILES}/leads.csv)`,
-    ];
-    assert.deepEqual(conversationFileRefs(replies, null, ORIGIN).map((ref) => (ref.kind === "doc" ? ref.title : ref.filename)), [
-      "Weekly report",
-      "leads.csv",
-      "pricing.pdf",
-    ]);
   });
 });

@@ -79,11 +79,11 @@ const PT_BR_PATTERN = /[ãõç]|(?:\b(?:desconectar|agendar|executar|cancelar|ap
  */
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
-    if (/^Executar \d+ consulta|^Definir um orçamento de dados AIsa/.test(prompt)) return "pt-BR";
-    if (/^(?:Diese Datenabfrage|\d+ Datenabfragen) für voraussichtlich|^Ein AIsa-Datenbudget von/.test(prompt)) return "de";
+    if (/^Executar (?:\d+ consulta|esta chamada paga|\d+ chamadas pagas)|^Definir um orçamento de dados AIsa/.test(prompt)) return "pt-BR";
+    if (/^(?:Diese Datenabfrage|\d+ Datenabfragen|Diesen kostenpflichtigen Aufruf|\d+ kostenpflichtige Aufrufe) für voraussichtlich|^Ein AIsa-Datenbudget von/.test(prompt)) return "de";
     if (/^Set a US\$.* AIsa data budget|^Run .* for an estimated US\$.*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
     // Lookup keywords can be in a different language from the member's approval controls.
-    if (/^Run (?:this data lookup|\d+ data lookups) for an estimated US\$/.test(prompt)) return fallback;
+    if (/^Run (?:this data lookup|\d+ data lookups|this paid request|\d+ paid requests) for an estimated US\$/.test(prompt)) return fallback;
     // Connector headings start with a localized verb. Quoted text and recipient names can be in any language.
     if (/^(?:Send|Forward|Publish|Post|Share|Request|Delete|Cancel|Make|Proceed)\b/.test(prompt)) return "en";
     if (/^(?:Enviar|Encaminhar|Publicar|Compartilhar|Solicitar|Excluir|Cancelar|Fazer|Realizar)\b/.test(prompt)) return "pt-BR";

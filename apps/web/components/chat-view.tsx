@@ -9,12 +9,11 @@ import { ArrowUp, ArrowUpRight, CalendarClock, Paperclip, Square, X } from "luci
 import "streamdown/styles.css";
 
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { MessageResponse, useDocsPublicOrigin } from "@/components/ai-elements/message";
-import { conversationFileRefs } from "@/lib/chat-file-links";
+import { MessageResponse } from "@/components/ai-elements/message";
 import { ChannelLogo } from "@/components/brand-icons";
 import { webBatchCard } from "@/lib/batch-selection";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { ChatCopyReply, ChatFilesMenu } from "@/components/chat-reply-parts";
+import { ChatCopyReply } from "@/components/chat-reply-parts";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { COMPOSER_FIELD_CLASSES, ComposerSkillMirror, UserMessageText } from "@/components/chat-skill-highlight";
 import { PageLoadError } from "@/components/page-header";
@@ -227,14 +226,6 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     () => visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message) })),
     [visible],
   );
-  const docsOrigin = useDocsPublicOrigin();
-  const fileRefs = React.useMemo(
-    () => conversationFileRefs(
-      visible.filter((message) => message.role === "assistant" && !(streaming && message.id === last?.id)).map(textOf),
-      docsOrigin,
-    ),
-    [visible, streaming, last?.id, docsOrigin],
-  );
   const hasUserTurn = visible.some((message) => message.role === "user");
   const skillsData = skillsState.status === "ready" ? skillsState.data : null;
   const starters = hasUserTurn || !skillsData
@@ -411,7 +402,6 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       ) : null}
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
       <ChatAppsHint chatApps={chatApps} />
-      <ChatFilesMenu refs={fileRefs} />
       <form
         className={cn(
           "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",

@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: ce62ca35bfe0
+source: df77f3a119ca
 ---
 
 ## O que faz
@@ -24,7 +24,6 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 - Os arquivos que a Waka envia chegam como um link de download que só você consegue abrir. Imagens (PNG, JPEG, GIF, WebP) e vídeos (MP4, WebM, MOV) também aparecem na resposta: clique na imagem, ou no botão de ampliar do vídeo, para ver em tamanho maior. Outros arquivos, incluindo SVG, mostram um ícone do tipo antes do link e ganham um card com o nome e o tipo do arquivo no fim da resposta; clique em qualquer um dos dois para baixar.
 - Um link para um [Doc online](online-docs.md) que a Waka envia mostra o ícone de Doc antes do link e ganha um card no fim da resposta; clique em qualquer um dos dois para abrir o Doc em uma nova aba.
 - Cada arquivo ou Doc ganha um único card, na ordem em que a resposta o cita pela primeira vez, não importa quantas vezes apareça. Os cards aparecem quando a resposta termina.
-- Acima da caixa de mensagem, o botão "N arquivos" conta todos os arquivos e Docs que a Waka enviou na conversa, do mais recente ao mais antigo. Clique para abrir a lista e clique em um item para abrir ou baixar. O botão só aparece quando há pelo menos um.
 - Endereços de e-mail na resposta são copiados quando você clica neles, com um aviso rápido de "Copiado". Eles não abrem o seu app de e-mail.
 - Abaixo de cada resposta concluída, "Copiar" copia a resposta inteira em Markdown. Respostas que pedem uma aprovação ou um login não têm esse botão.
 - Acima da caixa de mensagem, um aviso pode indicar apps de mensagem que a sua equipe oferece e que você ainda não vinculou. Você pode fechar o aviso.

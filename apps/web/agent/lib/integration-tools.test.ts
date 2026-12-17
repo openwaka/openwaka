@@ -557,7 +557,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
     arguments: { body: [{ keywords, location_name: "Brazil", language_code: "pt" }] },
   };
   assert.equal(await prompt([overview], [216_500]), [
-    "Run this data lookup for an estimated US$0.2165?",
+    "Run this paid request for an estimated US$0.2165?",
     "• Keyword overview — 50 keywords (tenda, tenda atacado, …) · Brazil · pt",
   ].join("\n"));
 
@@ -568,7 +568,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
     { tool: "put_apify_v3_product_trends_legacy", arguments: { search_query: "desk\nlamps", country: "Brazil" } },
   ], [60_000, 70_000, 80_000, 6_500]);
   assert.equal(batch, [
-    "Run 4 data lookups for an estimated US$0.2165?",
+    "Run 4 paid requests for an estimated US$0.2165?",
     "• Domain overview — example.com · us · US$0.06",
     "• Backlinks summary — example.org · US$0.07",
     "• Organic keywords — example.net · US$0.08",
@@ -582,7 +582,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
     { tool: "task_company.search", arguments: { body: { input: { keywords: ["outdoor gear", "tents"], countries: ["DE"] } } } },
   ], [104_100, 104_100, 20_000, 10_000]);
   assert.equal(nested, [
-    "Run 4 data lookups for an estimated US$0.2382?",
+    "Run 4 paid requests for an estimated US$0.2382?",
     "• SEO history — example.com · US · US$0.1041",
     "• SEO history — example.org · US · US$0.1041",
     "• SEO AI answer — chatgpt · Best desk lamp? · US · US$0.02",
@@ -606,7 +606,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
     arguments: { query: "🔎".repeat(300), topic: '{"key":"fixture-secret"}', secret: "fixture-secret", page: i },
   })), Array(20).fill(20_000));
   assert.ok(large.length <= 1024 && large.isWellFormed());
-  assert.match(large, /^Run 20 data lookups for an estimated US\$0\.40\?/);
+  assert.match(large, /^Run 20 paid requests for an estimated US\$0\.40\?/);
   assert.equal(large.match(/• Web search .*… · US\$0\.02/g)?.length, 5);
   assert.ok(large.endsWith("\n+15 more"));
 });

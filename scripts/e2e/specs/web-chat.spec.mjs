@@ -1028,7 +1028,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const owner = await t.user("AIsa Approver");
   await t.team(owner, "AIsa Approvals");
   const task = "#e2e quote and run the paid lookup";
-  const approval = "Run this data lookup for an estimated US$0.11?";
+  const approval = "Run this paid request for an estimated US$0.11?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
   const budget = "This session has hit its usage limit";

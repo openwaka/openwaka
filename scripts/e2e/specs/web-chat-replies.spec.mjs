@@ -62,7 +62,7 @@ async function openChat(t, user, text, viewport, orgId) {
   return { page, answer };
 }
 
-test("web chat replies mark file and Doc links, end with one card each, list the chat's files, copy emails and whole replies", async (t) => {
+test("web chat replies mark file and Doc links, end with one card each, copy emails and whole replies", async (t) => {
   const owner = await t.user("Reply Reader");
   const team = await t.team(owner, "Reply Styles");
   const docUrl = `${t.stack.webUrl}/p/doc_e2e_weekly`;
@@ -101,24 +101,8 @@ test("web chat replies mark file and Doc links, end with one card each, list the
   const [download] = await Promise.all([page.waitForEvent("download"), csv.click()]);
   t.assert.equal(download.suggestedFilename(), "weekly-sales.csv");
 
-  // Above the message box, a button lists every file and Doc in this chat, newest first.
-  const filesButton = page.locator('[data-slot="chat-files-trigger"]');
-  t.assert.equal((await filesButton.innerText()).trim(), "4 个文件");
-  await filesButton.click();
-  const menu = page.getByRole("menu");
-  await menu.getByText("这个对话里的文件").waitFor();
-  t.assert.deepEqual(
-    (await menu.getByRole("menuitem").allInnerTexts()).map((s) => s.trim()),
-    ["weekly-sales.csv", "周报：上周店铺销售", "weekly-sales.xlsx", "march-plan.pdf"],
-  );
-  t.assert.equal(await menu.getByRole("menuitem", { name: "周报：上周店铺销售" }).getAttribute("target"), "_blank");
-  // Menu icons keep their card colors instead of the menu's muted icon color.
-  const iconColor = (loc) => loc.locator("svg").first().evaluate((el) => getComputedStyle(el).color);
-  t.assert.equal(await iconColor(menu.getByRole("menuitem", { name: "周报：上周店铺销售" })), await iconColor(doc));
-  t.assert.equal(await iconColor(menu.getByRole("menuitem", { name: "weekly-sales.csv" })), await iconColor(csv));
-  await t.screenshot(page, "files-menu", { fullPage: false, caption: "输入框上方“4 个文件”：本对话的文件和在线文档，新的在前" });
-  const [pdf] = await Promise.all([page.waitForEvent("download"), menu.getByRole("menuitem", { name: "march-plan.pdf" }).click()]);
-  t.assert.equal(pdf.suggestedFilename(), "march-plan.pdf");
+  // No files button sits above the message box; the cards at the end of each reply are the only list.
+  t.assert.equal(await page.locator('[data-slot="chat-files-trigger"]').count(), 0);
 
   // An email address copies on click instead of opening a mail app.
   const email = answer.getByRole("button", { name: "复制邮箱 vendas@atlastextiles.example" });
@@ -143,13 +127,7 @@ test("web chat replies mark file and Doc links, end with one card each, list the
   await phone.answer.locator('[data-chat-card="doc"]').scrollIntoViewIfNeeded();
   t.assert.ok(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "nothing widens the phone page");
   await t.screenshot(phone.page, "phone", { fullPage: false, caption: "手机 390px：卡片和代码块不撑宽页面" });
-  await phone.page.locator('[data-slot="chat-files-trigger"]').click();
-  await phone.page.getByRole("menu").getByText("march-plan.pdf").waitFor();
-  t.assert.ok(await phone.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "the files menu fits the phone");
-  await t.screenshot(phone.page, "phone-files-menu", { fullPage: false, caption: "手机 390px：文件列表" });
 
   // The Docs entry in the sidebar uses the outline Doc icon like the other entries.
-  await page.keyboard.press("Escape");
-  await page.getByRole("menu").waitFor({ state: "hidden" });
   await t.screenshot(page, "sidebar-docs-icon", { fullPage: false, caption: "侧栏 Docs 换成线条版文档图标" });
 });

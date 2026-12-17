@@ -692,7 +692,7 @@ export function aisaTools(
       },
     }),
     aisa_run: defineTool({
-      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. Tell the user the quote first. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
+      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. That approval card shows the quoted price and is the one confirmation: when aisa_quote returns needsConfirmation, call aisa_run in the same turn instead of asking in chat whether to proceed, because a quote does not carry over to the next turn. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
       inputSchema: batch,
       toModelOutput: externalOutput<RunResult>({
         session, folder: "aisa",
@@ -738,18 +738,18 @@ export function aisaTools(
           const entries = quotedEntries(input);
           const total = formatAisaUsd(entries.reduce((sum, entry) => sum + entry.micros, 0));
           const count = input.calls.length;
-          const subject = count === 1 ? "this data lookup" : `${count} data lookups`;
+          const subject = count === 1 ? "this paid request" : `${count} paid requests`;
           const lines = input.calls.slice(0, 5).map((call, i) => {
             const price = count === 1 ? "" : ` · ${formatAisaUsd(entries[i].micros)}`;
             return `• ${aisaLookupSummary(call)}${price}`;
           });
           const more = count - lines.length;
-          if (more) lines.push({ en: `+${more} more`, zh: `另有 ${more} 项`, "pt-BR": `+${more} consultas`, de: `+${more} weitere` }[locale]);
+          if (more) lines.push({ en: `+${more} more`, zh: `另有 ${more} 项`, "pt-BR": `+${more} chamadas`, de: `+${more} weitere` }[locale]);
           const heading = {
             en: `Run ${subject} for an estimated ${total}?`,
-            zh: `执行 ${count} 项数据查询，预计花费 ${total}？`,
-            "pt-BR": `Executar ${count} consulta${count === 1 ? "" : "s"} de dados por cerca de ${total}?`,
-            de: `${count === 1 ? "Diese Datenabfrage" : `${count} Datenabfragen`} für voraussichtlich ${total} ausführen?`,
+            zh: `执行 ${count} 项付费调用，预计花费 ${total}？`,
+            "pt-BR": `Executar ${count === 1 ? "esta chamada paga" : `${count} chamadas pagas`} por cerca de ${total}?`,
+            de: `${count === 1 ? "Diesen kostenpflichtigen Aufruf" : `${count} kostenpflichtige Aufrufe`} für voraussichtlich ${total} ausführen?`,
           }[locale];
           if (offer) {
             const { state, tier } = offer;

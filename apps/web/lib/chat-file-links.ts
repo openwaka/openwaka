@@ -58,18 +58,3 @@ export function chatFileRefs(markdown: string, docsOrigin: string | null, curren
   visit(parser.parse(markdown) as MdNode);
   return refs;
 }
-
-/** Every Doc and file Waka linked in a conversation, newest reply first, each once. */
-export function conversationFileRefs(replies: string[], docsOrigin: string | null, currentOrigin?: string): ChatFileRef[] {
-  const refs: ChatFileRef[] = [];
-  const seen = new Set<string>();
-  for (const reply of [...replies].reverse()) {
-    for (const ref of chatFileRefs(reply, docsOrigin, currentOrigin)) {
-      const key = refKey(ref, currentOrigin);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      refs.push(ref);
-    }
-  }
-  return refs;
-}

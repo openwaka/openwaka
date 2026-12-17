@@ -73,7 +73,7 @@
     "cn": "^0.4.0",
     "drizzle-orm": "1.0.0-rc.6",
     "dub": "0.75.0",
-    "eve": "1.16.0",
+    "eve": "1.18.0",
     "fumadocs-core": "16.19.11",
     "fumadocs-ui": "16.19.11",
     "lucide-react": "^1.55.0",

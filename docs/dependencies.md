@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-17 07:25 UTC · Stale after 2026-12-18 07:25 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-17 08:24 UTC · Stale after 2026-12-18 08:24 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 | Severity | Production (893) | All (1,300) |
 | --- | ---: | ---: |
@@ -70,7 +70,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
-| [eve](https://www.npmjs.com/package/eve/v/1.16.0) | 1.16.0 + [patch](../patches/eve@1.16.0.patch) | Runs agent turns, tools, approvals and scheduled work | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.16.0) | — |
+| [eve](https://www.npmjs.com/package/eve/v/1.18.0) | 1.18.0 + [patch](../patches/eve@1.18.0.patch) | Runs agent turns, tools, approvals and scheduled work | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.18.0) | — |
 | [ai](https://www.npmjs.com/package/ai/v/7.1.7) | 7.1.7 | Handles model calls, chat streams and voice transcription | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ai@7.1.7) | — |
 | [@ai-sdk/react](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.203) | 4.0.203 | Provides React hooks for AI SDK chat clients | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/react+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/react@4.0.203) | — |
 | [chat](https://www.npmjs.com/package/chat/v/4.45.0) | 4.45.0 | Coordinates chat conversations, subscriptions and thread state | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:chat+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=chat@4.45.0) | — |

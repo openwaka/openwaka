@@ -37,10 +37,10 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/provider@4.0.41'
   - '@ai-sdk/react@4.0.203'
   - ai@7.1.7
-  - eve@1.16.0
+  - eve@1.18.0
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': patches/@chat-adapter__whatsapp@4.45.0.patch
-  eve@1.16.0: patches/eve@1.16.0.patch
+  eve@1.18.0: patches/eve@1.18.0.patch
 
 pnpmfile: pnpmfile.cjs

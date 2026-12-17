@@ -65,6 +65,10 @@ export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }
 
+export async function fetchOrgSetup(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/setup`);
+}
+
 export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }

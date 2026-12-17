@@ -21,24 +21,14 @@ import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { isChatApp, parseSetupProgress, type SetupProgress } from "@/lib/setup-progress";
 import { parseSlackConnection } from "@/lib/slack-connection-view";
 import { cn } from "@/lib/utils";
 import { useDemo, type ReminderTarget } from "@/lib/state";
 
-type Progress = { apps: ChatAppId[]; linked: ChatAppId[]; tools: boolean; routine: boolean; teammates: boolean };
+type Progress = SetupProgress;
 
 const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
-
-function isChatApp(value: string | null): value is ChatAppId {
-  return value === "slack" || value === "telegram" || value === "whatsapp" || value === "imessage";
-}
-
-function parseProgress(body: Record<string, unknown>): Progress | null {
-  const apps = Array.isArray(body.apps) ? body.apps.filter((app): app is ChatAppId => typeof app === "string" && isChatApp(app)) : null;
-  const linked = Array.isArray(body.linked) ? body.linked.filter((app): app is ChatAppId => typeof app === "string" && isChatApp(app)) : null;
-  if (!apps || !linked) return null;
-  return { apps, linked, tools: body.tools === true, routine: body.routine === true, teammates: body.teammates === true };
-}
 
 /**
  * The setup page a new team lands on (`/setup?app=<chat app or web>`): link the chat app chosen at team creation,
@@ -57,7 +47,7 @@ export function SetupView() {
     try {
       const response = await fetch(`/api/orgs/${organizationId}/setup`, { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
-      const next = response.ok ? parseProgress(body) : null;
+      const next = response.ok ? parseSetupProgress(body) : null;
       if (next) {
         setProgress(next);
         setError(null);

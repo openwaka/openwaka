@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
 import { ArrowLeft, Building2, CalendarDays, GraduationCap, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
+import { SetupCard } from "@/components/setup-card";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
 import { SkillsWorkspaceProvider, useSkillsWorkspace } from "@/components/skills-workspace";
 import { UserMenu } from "@/components/user-menu";
@@ -295,6 +296,8 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
             </SidebarGroup>
           </SidebarContent>
         )}
+
+        {skillsNav || settings ? null : <SetupCard pathname={pathname} />}
 
         <SidebarFooter className="border-t border-sidebar-border px-2.5 pt-2.5 pb-3">
           <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />

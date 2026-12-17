@@ -31,7 +31,7 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup (`/setup`), a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Setup is not in the sidebar; Finish setup opens Chat. See [Getting started](getting-started.md).
+A new team starts on Setup (`/setup`), a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md).
 
 ## Availability and prerequisites
 

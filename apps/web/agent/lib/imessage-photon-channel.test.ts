@@ -9,6 +9,7 @@ import { after, before, describe, it } from "node:test";
 import { setImmediate as nextTick } from "node:timers/promises";
 
 import { captureEvents } from "../../lib/event-log-fixture";
+import { linkedWelcome } from "./chat-link-copy";
 
 const PROJECT = "pho_prj_0000000000000000000000c0de";
 const KEY = "pho_sk_photon-channel-test";
@@ -255,7 +256,7 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     // Both replies went to the sender's Space, from the Agent User that received the messages.
     assert.deepEqual(textsSince(start), [
       { spaceId: spaceOf(handle), senderId: AGENT, text: "Link this number to Waka for Corner Shop? Reply YES to link it, or NO to cancel." },
-      { spaceId: spaceOf(handle), senderId: AGENT, text: "Linked to Waka for Corner Shop. You can chat here now." },
+      { spaceId: spaceOf(handle), senderId: AGENT, text: linkedWelcome.en("Corner Shop") },
     ]);
     assert.equal(turns.length, 0);
   });

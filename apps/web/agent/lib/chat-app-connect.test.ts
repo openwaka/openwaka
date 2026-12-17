@@ -364,7 +364,8 @@ test("Telegram chat-connect link serves SVG icon, mints one-time /start code, an
   } as unknown as TelegramMessage);
   const intake1 = await telegramIntake(tgMessage(`/start ${code}`), env);
   assert.ok(intake1 && "reply" in intake1);
-  assert.match(intake1.reply, /Linked to Waka for Chat App Org/);
+  // The welcome names the team, in the language Waka speaks with the member.
+  assert.match(intake1.reply, /Chat App Org/);
   assert.equal(delivered.length, 1);
   assert.deepEqual(delivered[0], { url: CALLBACK, params: { outcome: "connected", connection: regularMemberId } });
 

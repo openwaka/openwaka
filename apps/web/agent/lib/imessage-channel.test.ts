@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { registerHooks } from "node:module";
 import { after, before, describe, it } from "node:test";
+import { linkedWelcome } from "./chat-link-copy";
 
 // A stand-in for Linq: it verifies nothing, records what Waka sends and serves the files members send.
 const sent: { path: string; body: { message?: { parts?: { value?: string }[]; idempotency_key?: string } } }[] = [];
@@ -160,7 +161,7 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.match(sent.at(-1)!.body.message?.parts?.[0]?.value ?? "", /^Link this number to Waka for Corner Shop\? Reply YES/);
     assert.equal(await imessageMemberOf(handle), null);
     await deliver(signed(received(chatId, handle, "YES")));
-    assert.equal(sent.at(-1)!.body.message?.parts?.[0]?.value, "Linked to Waka for Corner Shop. You can chat here now.");
+    assert.equal(sent.at(-1)!.body.message?.parts?.[0]?.value, linkedWelcome.en("Corner Shop"));
     assert.equal(turns.length, 0);
 
     const event = received(chatId, handle, "What is on today?");

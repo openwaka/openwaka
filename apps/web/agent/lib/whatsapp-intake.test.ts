@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { resolveWhatsappInputAuth } from "./whatsapp-auth";
 import { whatsappIntake } from "./whatsapp-intake";
+import { linkedWelcome } from "./chat-link-copy";
 
 const tag = randomUUID().slice(0, 8);
 const orgId = randomUUID();
@@ -57,7 +58,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: BR, text: `  ${code.toLowerCase()} `, env: ENV }), {
       kind: "reply",
       reason: "linked",
-      text: "Sua conta Waka está vinculada à equipe Padaria Boa. Pode conversar por aqui!",
+      text: linkedWelcome["pt-BR"]("Padaria Boa"),
     });
     assert.deepEqual(await whatsappMemberOf(BR), { memberId, organizationId: orgId, userId });
     assert.equal((await db.query.whatsappBinding.findFirst({ where: { memberId } }).then(requireRow)).teamNumber, "15550001111");
@@ -139,7 +140,8 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
       await restricted();
       const { code } = await startWhatsappBinding(memberId);
       assert.deepEqual(await whatsappIntake({ waUserId, text: code }), {
-        kind: "reply", reason: "linked", text: "Linked to Waka for Padaria Boa. You can chat here now.",
+        // Before the member picks a language, the welcome follows the number: Chinese for +86, English otherwise.
+        kind: "reply", reason: "linked", text: linkedWelcome[waUserId.startsWith("86") ? "zh" : "en"]("Padaria Boa"),
       });
       assert.deepEqual(await hello(), { kind: "turn", member: { memberId, organizationId: orgId, userId } });
       assert.deepEqual((await auth())?.attributes, { waUserId, orgId, userId, memberId });

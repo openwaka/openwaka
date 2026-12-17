@@ -12,6 +12,7 @@ import type { Lock } from "chat";
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
+import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
 
 /**
  * Short-lived values kept beside the chat state: a pending link, failed attempts, the last notice to a stranger; and
@@ -31,7 +32,8 @@ export type ImessageIntakeStore = {
  * What the iMessage channel does with an inbound message, decided before any model call:
  * - a group chat, or a sender that is not a phone number or an email, gets nothing;
  * - a short message carrying a link code gets a question naming the team, and links nothing yet;
- * - YES after that question links the sender (moving the handle away from another team when it had one);
+ * - YES after that question links the sender (moving the handle away from another team when it had one) and gets the
+ *   fixed welcome in the language Waka speaks with that member;
  * - a sender with no linked member gets the sign-in link once a day (nothing when the app's public origin is unknown);
  * - a linked member's message starts or continues an Eve turn as that member.
  */
@@ -53,7 +55,6 @@ const copy = {
   en: {
     confirm: (team: string) => `Link this number to Waka for ${team}? Reply YES to link it, or NO to cancel.`,
     move: (from: string, team: string) => `This number is linked to Waka for ${from}. Reply YES to move it to ${team}, or NO to keep it.`,
-    linked: (team: string) => `Linked to Waka for ${team}. You can chat here now.`,
     invalid: "This link code is wrong or expired. Get a new one in Waka.",
     cancelled: "Okay, nothing was linked.",
     limited: "Too many wrong link codes. Try again in an hour.",
@@ -63,7 +64,6 @@ const copy = {
   zh: {
     confirm: (team: string) => `要把这个号码关联到 ${team} 的 Waka 吗？回复“是”确认，回复“否”取消。`,
     move: (from: string, team: string) => `这个号码已关联到 ${from} 的 Waka。回复“是”改为关联 ${team}，回复“否”保持不变。`,
-    linked: (team: string) => `已关联 ${team} 的 Waka。现在可以在这里对话了。`,
     invalid: "关联码无效或已过期。请在 Waka 中获取新的关联码。",
     cancelled: "好的，没有关联任何内容。",
     limited: "错误的关联码次数过多。请一小时后再试。",
@@ -73,7 +73,6 @@ const copy = {
   "pt-BR": {
     confirm: (team: string) => `Vincular este número ao Waka da equipe ${team}? Responda SIM para vincular ou NÃO para cancelar.`,
     move: (from: string, team: string) => `Este número está vinculado ao Waka da equipe ${from}. Responda SIM para mudar para ${team} ou NÃO para manter.`,
-    linked: (team: string) => `Sua conta Waka está vinculada à equipe ${team}. Pode conversar por aqui!`,
     invalid: "Este código expirou ou é inválido. Gere outro no Waka.",
     cancelled: "Certo, nada foi vinculado.",
     limited: "Muitos códigos errados. Tente de novo em uma hora.",
@@ -83,7 +82,6 @@ const copy = {
   de: {
     confirm: (team: string) => `Diese Nummer mit Waka im Team ${team} verknüpfen? Antworten Sie JA, um sie zu verknüpfen, oder NEIN, um abzubrechen.`,
     move: (from: string, team: string) => `Diese Nummer ist mit Waka im Team ${from} verknüpft. Antworten Sie JA, um sie in das Team ${team} zu verschieben, oder NEIN, um nichts zu ändern.`,
-    linked: (team: string) => `Mit Waka im Team ${team} verknüpft. Sie können jetzt hier chatten.`,
     invalid: "Dieser Verknüpfungscode ist falsch oder abgelaufen. Fordern Sie in Waka einen neuen an.",
     cancelled: "In Ordnung, es wurde nichts verknüpft.",
     limited: "Zu viele falsche Verknüpfungscodes. Versuchen Sie es in einer Stunde erneut.",
@@ -100,7 +98,6 @@ function localeOf(handle: string): Locale {
   return "en";
 }
 
-const teamName = (name: string) => name.trim().replace(/\s+/g, " ");
 
 export async function imessageIntake(input: {
   /** The sender's handle as the provider reports it. */
@@ -124,7 +121,7 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent" });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
-      return { kind: "reply", reason: "linked", text: text.linked(teamName(outcome.organizationName)) };
+      return { kind: "reply", reason: "linked", text: linkedWelcome[await memberLocale(outcome) ?? localeOf(handle)](outcome.organizationName) };
     }
     if (outcome.status === "needs_confirmation") {
       await store.set(confirmKey, codeHash, CONFIRM_TTL_MS);

@@ -7,6 +7,7 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { requireMember } from "./tool-support";
 import { imessageAuth } from "./imessage-auth";
 import { IMESSAGE_LINK_ATTEMPTS, imessageIntake, type ImessageIntakeStore } from "./imessage-intake";
+import { linkedWelcome } from "./chat-link-copy";
 
 const tag = randomUUID().slice(0, 8);
 const ENV: NodeJS.ProcessEnv = { NODE_ENV: "test", BETTER_AUTH_URL: "https://waka.example" };
@@ -119,7 +120,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await events.none();
 
     assert.equal((await sender.say(code)).kind, "reply");
-    assert.deepEqual(await sender.say(" Yes! "), { kind: "reply", reason: "linked", text: "Linked to Waka for First Shop. You can chat here now." });
+    assert.deepEqual(await sender.say(" Yes! "), { kind: "reply", reason: "linked", text: linkedWelcome.en("First Shop") });
     assert.equal((await imessageMemberOf(handle))?.memberId, first.memberId);
     assert.deepEqual(await sender.say("what's on today?"), {
       kind: "turn", handle, member: { memberId: first.memberId, organizationId: first.orgId, userId: first.userId },
@@ -142,7 +143,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.deepEqual(await sender.say("Nein."), { kind: "reply", reason: "link_cancelled", text: "In Ordnung, es wurde nichts verknüpft." });
     assert.equal(await imessageMemberOf(handle), null);
     await sender.say(code);
-    assert.deepEqual(await sender.say("Ja!"), { kind: "reply", reason: "linked", text: "Mit Waka im Team First Shop verknüpft. Sie können jetzt hier chatten." });
+    assert.deepEqual(await sender.say("Ja!"), { kind: "reply", reason: "linked", text: linkedWelcome.de("First Shop") });
     assert.equal((await imessageMemberOf(handle))?.memberId, first.memberId);
 
     const austria = phone("431");

@@ -112,6 +112,10 @@ test("web chat replies mark file and Doc links, end with one card each, list the
     ["weekly-sales.csv", "周报：上周店铺销售", "weekly-sales.xlsx", "march-plan.pdf"],
   );
   t.assert.equal(await menu.getByRole("menuitem", { name: "周报：上周店铺销售" }).getAttribute("target"), "_blank");
+  // Menu icons keep their card colors instead of the menu's muted icon color.
+  const iconColor = (loc) => loc.locator("svg").first().evaluate((el) => getComputedStyle(el).color);
+  t.assert.equal(await iconColor(menu.getByRole("menuitem", { name: "周报：上周店铺销售" })), await iconColor(doc));
+  t.assert.equal(await iconColor(menu.getByRole("menuitem", { name: "weekly-sales.csv" })), await iconColor(csv));
   await t.screenshot(page, "files-menu", { fullPage: false, caption: "输入框上方“4 个文件”：本对话的文件和在线文档，新的在前" });
   const [pdf] = await Promise.all([page.waitForEvent("download"), menu.getByRole("menuitem", { name: "march-plan.pdf" }).click()]);
   t.assert.equal(pdf.suggestedFilename(), "march-plan.pdf");

@@ -215,7 +215,7 @@ export function ChatFilesMenu({ refs }: { refs: ChatFileRef[] }) {
                 }
               >
                 <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tone)}>
-                  {Icon ? <Icon className="size-4" strokeWidth={1.7} /> : <WakaDocIcon className="size-4" />}
+                  {Icon ? <Icon className="size-4 text-current" strokeWidth={1.7} /> : <WakaDocIcon className="size-4 text-current" />}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{ref.kind === "doc" ? ref.title : ref.filename}</span>
               </DropdownMenuItem>

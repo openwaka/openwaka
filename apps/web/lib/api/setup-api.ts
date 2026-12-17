@@ -46,5 +46,3 @@ export async function readSetupProgress(actor: OrgActor) {
     teammates: Boolean(others),
   };
 }
-
-export type SetupProgress = Awaited<ReturnType<typeof readSetupProgress>>;

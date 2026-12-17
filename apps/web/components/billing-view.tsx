@@ -131,7 +131,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
             <PlanDialog
               key={`plan-${restored}`} open={dialog === "plan"} onOpenChange={(open) => setDialog(open ? "plan" : null)}
               orgId={orgId} format={format} data={stripe} pix={pix} target={target} onTarget={setTarget}
-              freeMicros={trialPlan ? undefined : report.breakdown.freeMicros} openedAt={planOpenedAt}
+              freeMicros={report.breakdown.freeMicros} openedAt={planOpenedAt}
             />
           ) : null}
         </>

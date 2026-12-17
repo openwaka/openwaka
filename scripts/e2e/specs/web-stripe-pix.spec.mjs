@@ -392,6 +392,12 @@ test("billing: a Team trial shows its remaining credits and expiry without start
   await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
   await t.screenshot(page, "Team trial", { caption: "A team can see the shared trial balance and deadline, with a separate choice to subscribe." });
 
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Your 1,000 free credits stay\./).waitFor();
+  await t.screenshot(page, "Trial upgrade", { caption: "The upgrade keeps the team's 1,000 free credits separate from its 5,000 remaining trial credits." });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
   await t.query(`UPDATE credit_grant SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [id]);
   await page.reload();
   await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();

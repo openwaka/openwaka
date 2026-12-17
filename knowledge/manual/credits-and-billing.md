@@ -45,6 +45,7 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 
 - Plans: a team starts on Free. An admin can upgrade to Team, which adds credits every month; the Billing page lists the plan sizes with their prices and monthly credits. Prices are in US dollars, or in Brazilian reais for teams in Brazil.
 - On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
+- When starting a Team subscription, an admin can enter a promotion code at Stripe Checkout. Codes do not apply to top-ups or plan changes.
 - A Team trial shares the smallest Team allowance without a card or automatic renewal. Billing shows the balance and end date. Unused trial credits expire on that date even if you upgrade earlier.
 - Rollover: unused Team plan credits roll over for one month, then expire.
 - Credits expiring soonest are used first, followed by top-ups and then free credits.

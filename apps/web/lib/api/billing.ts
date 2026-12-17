@@ -63,7 +63,7 @@ export type BillingReport = {
   freeExpiresAt: string | null;
   runway: Awaited<ReturnType<typeof readRunway>>;
   /**
-   * The team's one-time starter offer, null when the team is not eligible: its total (received plus still locked)
+   * The team's one-time starter offer, null when the team is not eligible or every stage is set to `0`: its total (received plus still locked)
    * and the stages still locked, each with the credits it adds.
    */
   starter: { totalMicros: string; locked: { stage: Exclude<StarterStage, "signup">; amountMicros: string }[] } | null;
@@ -212,7 +212,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     breakdown,
     freeExpiresAt: freeExpiresAt?.toISOString() ?? null,
     runway,
-    starter: offer && starterReport(offer),
+    starter: offer ? starterReport(offer) : null,
     subscription: subscription && {
       plan: subscription.plan,
       status: subscription.status,
@@ -233,11 +233,12 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   return json(report);
 }
 
-function starterReport(offer: NonNullable<Awaited<ReturnType<typeof readStarterOffer>>>): NonNullable<BillingReport["starter"]> {
+/** The starter credits granted plus those still to unlock, or null when there are none (every stage set to `0`). */
+function starterReport(offer: NonNullable<Awaited<ReturnType<typeof readStarterOffer>>>): BillingReport["starter"] {
   const locked = offer.stages.flatMap(({ stage, amountMicros, unlocked }) =>
     stage === "signup" || unlocked || amountMicros <= BigInt(0) ? [] : [{ stage, amountMicros: amountMicros.toString() }]);
   const total = locked.reduce((sum, { amountMicros }) => sum + BigInt(amountMicros), offer.grantedMicros);
-  return { totalMicros: total.toString(), locked };
+  return total > BigInt(0) ? { totalMicros: total.toString(), locked } : null;
 }
 
 function stripeBestEffortConnection() {

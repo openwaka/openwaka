@@ -1,4 +1,4 @@
-import { createReminder, db, requireRow, tables, whereSql } from "@waka/db";
+import { createReminder, db, readStarterOffer, requireRow, tables, whereSql } from "@waka/db";
 
 import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -104,6 +104,24 @@ describe("org API tenancy", () => {
     } finally {
       if (prior === undefined) delete process.env.WAKA_BILLING;
       else process.env.WAKA_BILLING = prior;
+      setSessionResolverForTests();
+    }
+  });
+
+  it("shows no starter offer when every starter stage is set to 0", async () => {
+    const prior = { ...process.env };
+    const params = { params: Promise.resolve({ orgId: orgB }) };
+    const off = { WAKA_STARTER_USD: "0", WAKA_STARTER_SLACK_USD: "0", WAKA_STARTER_CHAT_APP_USD: "0", WAKA_STARTER_TEAM_USD: "0" };
+    try {
+      Object.assign(process.env, { WAKA_BILLING: "1", ...off });
+      assert.ok(await readStarterOffer(orgB), "the team is eligible; only the amounts are off");
+      setSessionResolverForTests(async () => userB);
+      const response = await getBilling(new Request(`http://localhost/api/orgs/${orgB}/billing`), params);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).starter, null);
+      assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, orgB)), 0);
+    } finally {
+      process.env = prior;
       setSessionResolverForTests();
     }
   });

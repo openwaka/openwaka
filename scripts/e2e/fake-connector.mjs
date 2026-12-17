@@ -253,7 +253,7 @@ function handle(state, method, path, body, language) {
 }
 
 function dataServices() {
-  return [ATTIO_SERVICE, ...[["gmail", "Gmail"], ["posthog", "PostHog"]].map(([service, displayName]) => ({
+  return [ATTIO_SERVICE, ...[["gmail", "Gmail"], ["posthog", "PostHog"], ["shopify", "Shopify"], ["meta_ads", "Meta Ads"]].map(([service, displayName]) => ({
     ...DETAIL, service, displayName, searchAliases: [service], description: displayName,
   }))];
 }

@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 
 import { commentBody, deploymentUrl, parseArgs, publish } from "./publish-report.mjs";
 import { buildReport, parseStory, testSlug } from "./report.mjs";
+import { adInsights, RAISED_ADSET, SHOP_HISTORY_DAYS, shopOrders } from "./connector-data.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
 import { startFakeSlack } from "./fake-slack.mjs";
 import { localDatabaseUrl } from "../local-db.mjs";
@@ -83,6 +84,69 @@ test("member connector fixtures record attachment bytes and isolate upstream fau
   assert.deepEqual(fresh.rows, [{ event: "order_placed", count: 17 }]);
   assert.deepEqual(stale.rows, []);
   assert.ok(Date.parse(fresh.freshness.latestEventAt) - Date.parse(stale.freshness.latestEventAt) > 8 * 86400000);
+});
+
+test("store and ad account fixtures return the totals their generators report", async (t) => {
+  const connector = await startFakeConnector({ memberData: true });
+  t.after(() => connector.close());
+  const accounts = new Map();
+  async function execute(actionId, input = {}) {
+    const service = actionId.split(".")[0];
+    if (!accounts.has(service)) accounts.set(service, connector.seedAccount(service, "fixture-member"));
+    const response = await fetch(connector.origin + "/v1/saas/actions/" + actionId, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...accounts.get(service), userId: "fixture-member", input }),
+    });
+    return { status: response.status, result: await response.json() };
+  }
+  const date = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+  const sum = (rows, field) => Math.round(rows.reduce((total, row) => total + Number(row[field]), 0) * 100) / 100;
+
+  const listed = (await execute("shopify.list_orders", { created_at_min: date(14), created_at_max: date(1) })).result.data.output;
+  assert.deepEqual(listed.orders, shopOrders(date(14), date(1)));
+  assert.equal(listed.count, listed.orders.length);
+  assert.ok(listed.orders.length >= 14 * 4);
+  for (const order of listed.orders) {
+    assert.equal(Number(order.total_price), sum(order.line_items.map((line) => ({ amount: line.quantity * line.price })), "amount"));
+    assert.ok(order.created_at >= date(14) && order.created_at < date(0));
+  }
+  // A two-day window equals the two single days, and nothing is dated in the future.
+  assert.equal(shopOrders(date(3), date(2)).length, shopOrders(date(3), date(3)).length + shopOrders(date(2), date(2)).length);
+  assert.deepEqual(shopOrders(date(-5), date(-1)), []);
+  assert.equal((await execute("shopify.list_orders", { created_at_min: "last week", created_at_max: date(1) })).status, 400);
+
+  // Two products stopped selling more than 30 days ago and one never sold; all three are still in the catalog.
+  const { products } = (await execute("shopify.list_products")).result.data.output;
+  const sold = (from, to) => new Set(shopOrders(date(from), date(to)).flatMap((order) => order.line_items.map((line) => line.sku)));
+  const recent = sold(30, 0), earlier = sold(SHOP_HISTORY_DAYS, 46);
+  const idle = products.map((product) => product.sku).filter((sku) => !recent.has(sku));
+  assert.equal(idle.length, 3);
+  assert.equal(idle.filter((sku) => earlier.has(sku)).length, 2);
+  assert.deepEqual((await execute("shopify.get_shop")).result.data.output, { name: "Northwind Outdoor", currency: "USD", timezone: "UTC" });
+
+  // Yesterday's account spend is twice its usual level because of one ad set, and the change log names the edit.
+  const insights = async (level, from, to) =>
+    (await execute("meta_ads.get_insights", { level, date_start: date(from), date_end: date(to) })).result.data.output.rows;
+  const yesterday = await insights("adset", 1, 1), before = await insights("adset", 2, 2);
+  assert.deepEqual(yesterday, adInsights(date(1), date(1)));
+  const raised = yesterday.find((row) => row.adset_id === RAISED_ADSET.id);
+  const usual = sum(yesterday, "spend") - raised.spend;
+  assert.ok(raised.spend > usual && raised.spend < usual * 1.6);
+  assert.ok(sum(yesterday, "spend") > 1.8 * sum(before, "spend"));
+  assert.equal(sum(await insights("campaign", 1, 1), "spend"), sum(yesterday, "spend"));
+  const { activities } = (await execute("meta_ads.list_activities", { date_start: date(1), date_end: date(1) })).result.data.output;
+  assert.equal(activities.length, 1);
+  assert.equal(activities[0].adset_id, RAISED_ADSET.id);
+  assert.equal(Number(activities[0].new_value), RAISED_ADSET.bid);
+  assert.deepEqual((await execute("meta_ads.list_activities", { date_start: date(9), date_end: date(3) })).result.data.output.activities, []);
+  const { adsets } = (await execute("meta_ads.list_adsets")).result.data.output;
+  assert.equal(Number(adsets.find((adset) => adset.id === RAISED_ADSET.id).bid_amount), RAISED_ADSET.bid);
+  assert.equal((await execute("meta_ads.get_insights", { level: "ad", date_start: date(1), date_end: date(1) })).status, 400);
+
+  assert.equal((await execute("meta_ads.update_adset", { adset_id: RAISED_ADSET.id, status: "PAUSED" })).result.data.output.status, "PAUSED");
+  assert.equal((await execute("meta_ads.update_adset", { adset_id: RAISED_ADSET.id, status: "DELETED" })).status, 400);
+  assert.deepEqual(connector.executions.filter((call) => call.actionId === "meta_ads.update_adset").map((call) => [call.input.status, call.status]),
+    [["PAUSED", 200], ["DELETED", 400]]);
 });
 
 test("the Slack fake supports browser consent, code exchange, revoke and uninstall", async (t) => {

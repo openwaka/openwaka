@@ -29,7 +29,8 @@ export async function startMemberEvals() {
     Object.assign(process.env, connector.env, {
       DATABASE_URL: url, DATABASE_URL_UNPOOLED: url, WAKA_EVAL_TOKEN: randomUUID(),
       WAKA_LOCAL_BLOB_DIR: blobs, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_BILLING: "0",
-      AISA_API_KEY: "", WAKA_AGENT_TRACES_ENDPOINT: "",
+      // Live AIsa data costs money, so a run keeps the key only when it asks for it. Waka's own per-turn limit still applies.
+      AISA_API_KEY: process.env.WAKA_EVAL_AISA === "1" ? process.env.AISA_API_KEY ?? "" : "", WAKA_AGENT_TRACES_ENDPOINT: "",
     });
   } catch (error) {
     await close();
@@ -39,13 +40,13 @@ export async function startMemberEvals() {
   return {
     close,
     /** Seed a distinct team, private member and accounts for every eval, including repeated cases. */
-    async member(services = {}) {
+    async member(services = {}, { name = "Eval Member", locale = null } = {}) {
       const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID();
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query('INSERT INTO "user" (id, name, email, "updatedAt") VALUES ($1, $2, $3, now())',
-          [userId, "Eval Member", `${userId}@example.test`]);
+        await client.query('INSERT INTO "user" (id, name, email, locale, "updatedAt") VALUES ($1, $2, $3, $4, now())',
+          [userId, name, `${userId}@example.test`, locale]);
         await client.query("INSERT INTO organization (id, name, slug) VALUES ($1, $2, $1)", [orgId, "Eval Team"]);
         await client.query('INSERT INTO member (id, "organizationId", "userId", role) VALUES ($1, $2, $3, $4)', [memberId, orgId, userId, "member"]);
         for (const [service, fault] of Object.entries(services)) {

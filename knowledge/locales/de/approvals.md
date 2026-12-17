@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0c8f430797b2
+source: 2aba250fa1e6
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Freigaben funktionieren in jeder Chat-App. Nur die Person, die die Anfrage geste
 - Web-Chat: Die Anfrage erscheint am Ende der Antwort von Waka mit lokalisierten Schaltflächen, zum Beispiel Freigeben und Ablehnen. Sie können auch die Nummer oder Beschriftung der Option oder ein kurzes Bestätigungs- oder Abbruchwort tippen. Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Wenn die Verbindung abbricht, erscheinen die Schaltflächen wieder, sobald der Chat das nächste Mal nach der ausstehenden Anfrage sucht.
 - WhatsApp: Die Anfrage kommt mit lokalisierten Antwortschaltflächen oder einer nummerierten Liste an. Tippen Sie auf eine Schaltfläche, antworten Sie mit der Nummer oder mit einem kurzen Bestätigungs- oder Abbruchwort.
 - Telegram: Die Anfrage hat lokalisierte Schaltflächen unter der Nachricht. Nur Ihr verknüpftes Konto in Ihrem privaten Chat mit Waka kann sie drücken oder mit einem kurzen Bestätigungs- oder Abbruchwort antworten, und eine Schaltfläche an einer alten Anfrage kann keine neue beantworten.
-- In Slack kann nur die anfragende Person ihre Aktionen freigeben, bei aktivierter Funktion auch externe Teilnehmer. Nur das Workspace-Mitglied, das eine Vorschau per Direktnachricht erhält, kann sie veröffentlichen oder ablehnen. In [Slack Connect](channel-slack.md) gehen Antworten und geplante Beiträge standardmäßig zur Prüfung in die Direktnachricht, sofern sie nicht auf automatisch gestellt sind. Wird eine Vorschau freigegeben, gehen Entwurf und Dateien an den ursprünglichen Thread, und neue Docs werden für alle mit dem Link öffentlich. **Ablehnen** verwirft den Entwurf und die neuen Docs. Die Schaltflächen laufen nach 24 Stunden ab.
+- In Slack kann nur die anfragende Person ihre Aktionen freigeben, bei aktivierter Funktion auch externe Teilnehmer. Wenn Antworten geprüft werden müssen, setzen Sie den ursprünglichen Thread über die Schaltflächen in der Direktnachricht fort. Nur das Mitglied, das die Vorschau erhält, kann sie veröffentlichen oder ablehnen. In [Slack Connect](channel-slack.md) gehen Antworten und geplante Beiträge standardmäßig zur Prüfung in die Direktnachricht, sofern sie nicht auf automatisch gestellt sind. Wird eine Vorschau freigegeben, gehen Entwurf und Dateien an den ursprünglichen Thread, und neue Docs werden für alle mit dem Link öffentlich. **Ablehnen** verwirft den Entwurf und die neuen Docs. Die Schaltflächen laufen nach 24 Stunden ab.
 
 ## Verwendung
 

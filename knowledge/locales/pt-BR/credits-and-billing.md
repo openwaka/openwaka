@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 53a7944997ea
+source: 0ed8d75d7af0
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos g
 
 - US$ 2,50 ao começar.
 - Mais US$ 10 quando a equipe conecta o Slack.
-- Mais US$ 2,50 quando um membro vincula o WhatsApp ou o Telegram.
+- Mais US$ 2,50 quando um membro vincula um app de mensagem (WhatsApp, Telegram ou iMessage).
 - Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
 
 As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.

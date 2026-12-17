@@ -83,6 +83,25 @@ it("unlocks the Slack, chat app and team stages once each, in any order, up to t
   });
 });
 
+it("unlocks the chat app stage for a linked iMessage handle, not for a pending link code", async () => {
+  const org = await makeTestOrg();
+  const owner = await makeTestUser();
+  organizations.push(org);
+  users.push(owner);
+  await makeTestMember(org, owner);
+  const memberId = `m-${org}-${owner}`;
+  await db.insert(tables.imessageBinding).values({ memberId, codeHash: `code-${org}`, codeExpiresAt: new Date(Date.now() + 600_000) });
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 2_500_000n);
+
+  await db.update(tables.imessageBinding)
+    .set({ codeHash: null, codeExpiresAt: null, handle: `+1555${org.slice(-7)}`, threadId: `chat-${org}`, line: "+15550000000", boundAt: new Date() })
+    .where(eq(tables.imessageBinding.memberId, memberId));
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 5_000_000n);
+  assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, org), eq(tables.creditGrant.source, "starter_chat_app"))), 1);
+});
+
 it("gives no further stages to a team whose earlier starter grant already covers the total", async () => {
   const org = await makeTestOrg();
   const owner = await makeTestUser();

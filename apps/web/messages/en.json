@@ -1192,7 +1192,7 @@
         "steps": {
           "signup": "{credits} credits to start",
           "slack": "{credits} more when you add Waka to Slack",
-          "chat_app": "{credits} more when you link Telegram or WhatsApp",
+          "chat_app": "{credits} more when you link a chat app",
           "team": "{credits} more when you invite a teammate or start Team"
         }
       },

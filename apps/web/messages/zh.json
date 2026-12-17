@@ -1192,7 +1192,7 @@
         "steps": {
           "signup": "注册即得 {credits} 积分",
           "slack": "接入 Slack 再得 {credits} 积分",
-          "chat_app": "绑定 Telegram 或 WhatsApp 再得 {credits} 积分",
+          "chat_app": "绑定聊天应用再得 {credits} 积分",
           "team": "邀请成员或开通 Team 再得 {credits} 积分"
         }
       },

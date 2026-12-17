@@ -25,7 +25,7 @@ A request costs more when it involves more work, such as long conversations, big
 
 - US$2.50 when you start.
 - US$10 more once the team connects Slack.
-- US$2.50 more once a member links WhatsApp or Telegram.
+- US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
 - US$10 more once a second member joins the team, or the team upgrades to a paid plan.
 
 The steps can unlock in any order, and an unlocked step is kept even if you later disconnect Slack or the chat app, or the member leaves. The Billing page lists the steps still to unlock. Your installation can change the amounts or turn them off. Later teams start with zero, even if you delete the first team or delete and recreate your account.

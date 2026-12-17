@@ -294,7 +294,7 @@ describe("Pricing page copy", () => {
     assert.equal(en.plans.free.cadence, "Up to 20,000 free credits worth $25");
     assert.equal(
       en.plans.free.features[0],
-      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link Telegram or WhatsApp, and 8,000 more when you invite a teammate or start Team. They never expire.",
+      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link a chat app, and 8,000 more when you invite a teammate or start Team. They never expire.",
     );
     assert.match(en.hero.body, /up to 20,000 free credits/);
     assert.match(en.cta.body, /up to 20,000 credits/);

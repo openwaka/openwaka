@@ -19,7 +19,7 @@ const SPEND_ORDER = sql`
 
 /**
  * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack
- * workspace, a member's linked WhatsApp or Telegram account, and a second member or a paid plan (an active or
+ * workspace, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
  * past-due Stripe subscription).
  */
 const STARTER_CONDITIONS: Record<StarterStage, SQL> = {
@@ -28,7 +28,9 @@ const STARTER_CONDITIONS: Record<StarterStage, SQL> = {
   chat_app: sql`EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
       WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
     OR EXISTS (SELECT 1 FROM member m JOIN telegram_binding t ON t."memberId" = m.id
-      WHERE m."organizationId" = o.id AND t."telegramUserId" IS NOT NULL)`,
+      WHERE m."organizationId" = o.id AND t."telegramUserId" IS NOT NULL)
+    OR EXISTS (SELECT 1 FROM member m JOIN imessage_binding i ON i."memberId" = m.id
+      WHERE m."organizationId" = o.id AND i.handle IS NOT NULL)`,
   team: sql`(SELECT count(*) FROM member m WHERE m."organizationId" = o.id) > 1
     OR EXISTS (SELECT 1 FROM subscription s WHERE s."referenceId" = o.id
       AND s."stripeSubscriptionId" IS NOT NULL AND s.status IN ('active', 'past_due'))`,

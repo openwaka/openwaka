@@ -26,7 +26,7 @@ These actions wait for approval:
 - Updating a publicly shared online Doc (shows the Doc and version; the public link updates immediately).
 - Paid data over US$0.30 per request by default, or above an approved chat or task budget. Approve one batch, set a seven-day conversation budget, or deny. Budget changes in chat always require approval.
 
-A request also asks before continuing past US$1 of AI model cost or 15 minutes of work since your last message. A conversation asks at US$5 total, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
+A request also asks before passing US$1 of AI model cost or 15 minutes since your last message. A conversation asks at US$5, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
 
 When Waka needs you to pick between concrete options in chat (for example, personal vs. team account), it can show a choice prompt with clickable options or a numbered list and wait for your pick.
 

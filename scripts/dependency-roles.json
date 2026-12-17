@@ -18,6 +18,7 @@
     "Agent and chat": {
       "eve": "Runs agent turns, tools, approvals and scheduled work",
       "ai": "Handles model calls, chat streams and voice transcription",
+      "@ai-sdk/openai-compatible": "Calls an optional OpenAI-compatible model endpoint",
       "@ai-sdk/react": "Provides React hooks for AI SDK chat clients",
       "chat": "Coordinates chat conversations, subscriptions and thread state",
       "@chat-adapter/web": "Connects browser chat to the Chat SDK",

@@ -36,6 +36,8 @@ Deduction spends the grants in this order: grants that expire, earliest expiry f
 
 A scheduled run cannot be asked, so it fails at a cap (`SESSION_USAGE_LIMIT_REACHED`), or is cancelled as needing input when it runs in a chat's session. See [agent.md](agent.md#entry-point).
 
+With `WAKA_MODEL_BASE_URL` no cost is reported, so the two USD caps never pause a turn; `WAKA_TURN_MINUTES_LIMIT` still does ([env.md](deploy/env.md)).
+
 ## Balance and zero balance
 
 The balance is the sum of `remainingMicros` on grants that have not expired ([credit-grants.ts](../packages/db/src/credit-grants.ts)). Spent and expired grants stay as history.

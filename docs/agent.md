@@ -8,7 +8,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 | Setting | Value |
 | --- | --- |
-| Model | An AI Gateway model id read at run time: `WAKA_MODEL`, default `anthropic/claude-sonnet-5.5`. Locally it authenticates with `AI_GATEWAY_API_KEY`; on Vercel with OIDC. Eve takes the model's context window from the catalog its build recorded; `WAKA_MODEL_CONTEXT_TOKENS` states it for a model that catalog does not list ([`model-selection.ts`](../apps/web/agent/lib/model-selection.ts)). |
+| Model | An AI Gateway model id read at run time: `WAKA_MODEL`, default `anthropic/claude-sonnet-5.5`. Locally it authenticates with `AI_GATEWAY_API_KEY`; on Vercel with OIDC. With `WAKA_MODEL_BASE_URL` set, the model is served by that OpenAI-compatible endpoint instead (`WAKA_MODEL_API_KEY` is its optional key, `WAKA_MODEL_CONTEXT_TOKENS` its required window). Its limits are listed with `WAKA_MODEL_BASE_URL` in the [environment variables](deploy/env.md). Eve takes the model's context window from the catalog its build recorded; `WAKA_MODEL_CONTEXT_TOKENS` states it for a model that catalog does not list ([`model-selection.ts`](../apps/web/agent/lib/model-selection.ts)). |
 | Session spend limit | A session pauses for a continuation prompt once its cost reaches `WAKA_SESSION_USD_LIMIT` US dollars (default `5`); each approval doubles the next threshold ($5, $10, $20, ...). |
 | Turn limits | A turn also pauses for that prompt once it has spent `WAKA_TURN_USD_LIMIT` US dollars (default `1`) since it started or was last approved, or has worked `WAKA_TURN_MINUTES_LIMIT` minutes (default `15`) since it started or a member last answered it. The [turn-limits hook](../apps/web/agent/hooks/turn-limits.ts) records each turn's starting cost and time in session state; [turn-limits.ts](../apps/web/agent/lib/turn-limits.ts) decides. Because Eve checks before each model call from the last checkpoint, the time limit also stops a step that keeps being replayed after a crash or timeout. |
 | [History compaction](#history-compaction) | Eve summarizes older messages when estimated input reaches 90% of the model window (Eve's default), or `WAKA_COMPACTION_TOKENS` when set. It carries the summary and recent messages into the next call. |
@@ -141,6 +141,7 @@ When a turn fails, [`turn-failure.ts`](../apps/web/agent/lib/turn-failure.ts) re
 | --- | --- |
 | The AI Gateway needs a payment method | "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway." |
 | The model is not available to the Gateway plan | "Waka’s current AI model is unavailable on this plan. Ask your deployment admin to choose an available model." |
+| The model is not available at your own `WAKA_MODEL_BASE_URL` endpoint | "Waka’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model." A payment error of such an endpoint is a generic failure, because it is not the AI Gateway's. |
 | Any other failed turn | "I hit an error while handling your request. Please try again." plus an error id when Eve gives one. |
 | The session cannot recover | "This session could not recover from an error. Send a new message to continue." |
 

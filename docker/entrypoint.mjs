@@ -12,6 +12,8 @@ import { randomBytes } from "node:crypto";
 import { chownSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+// Node strips the types of this file, so the rule that refuses the settings is the one the app enforces.
+import { validateModelEndpoint } from "../apps/web/lib/model-endpoint.ts";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const web = join(root, "apps/web");
@@ -90,7 +92,8 @@ export function stackEnv(env, dir, read = (file) => readFileSync(file, "utf8").t
 /**
  * Settings that start but leave the stack unusable, each with what to do instead. Email sign-in codes replace
  * password sign-in when RESEND_API_KEY is set, and their bot check (Vercel BotID) answers 500 outside Vercel.
- * DATABASE_URL_UNPOOLED alone would migrate that database and leave the app without one.
+ * DATABASE_URL_UNPOOLED alone would migrate that database and leave the app without one. An incomplete model
+ * endpoint, or one with billing, makes the app answer HTTP 500 to every request.
  */
 export function unsupportedSettings(env) {
   const problems = [];
@@ -99,6 +102,11 @@ export function unsupportedSettings(env) {
   }
   if (isSet(env.DATABASE_URL_UNPOOLED) && !isSet(env.DATABASE_URL)) {
     problems.push("DATABASE_URL_UNPOOLED is set without DATABASE_URL. Set both to use an external database, or remove it from docker/.env to use the bundled one.");
+  }
+  try {
+    validateModelEndpoint(env);
+  } catch (error) {
+    problems.push(`${error.message} Fix it in docker/.env.`);
   }
   return problems;
 }

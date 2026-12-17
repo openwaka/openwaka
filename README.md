@@ -115,7 +115,7 @@ Admins can [create skills from chat](docs/skills.md#creating-and-changing-skills
 - **[Approvals](docs/security.md#actions-that-need-a-members-approval)** — Outgoing and destructive connector actions, MCP tools that are not read-only, paid lookups over the budget, most new scheduled tasks and session spending wait for a member. A scheduled run cannot approve anything, so those actions are refused there.
 - **[Built-in skills](docs/skills.md#waka-provided-skills)** — Word, Excel, PowerPoint and PDF, plus research on ad libraries, Amazon categories, B2B leads, influencer outreach, competitor sites, keywords, social trends, demand signals, customer reviews, account tracking, Chinese social content and AI search visibility.
 - **[Memory](docs/agent.md#conversation-memory)** — Team, personal and channel memory, so what one member teaches Waka helps the team without exposing private facts.
-- **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.5.
+- **[Models](docs/deploy/env.md)** — Any model on Vercel AI Gateway, set with `WAKA_MODEL`. The default is Claude Sonnet 5.5. Optionally your own OpenAI-compatible endpoint, set with `WAKA_MODEL_BASE_URL`.
 - **[Teams](docs/auth-and-teams.md)** — Admins can invite members, assign roles and connect internal tools via [custom MCP servers](docs/integrations.md#custom-mcp-servers). Choose [sign-in methods](docs/auth-and-teams.md#sign-in-methods) at deployment.
 - **[Credits](docs/billing.md)** — When billing is enabled, check the shared prepaid balance and usage in **Billing**. Admins can manage top-ups when Stripe is configured.
 - **[Localized console](knowledge/manual/console-overview.md)** — Choose English, Simplified Chinese, Brazilian Portuguese or German in **Profile**. Waka replies in the language of your latest message.
@@ -226,7 +226,7 @@ Docker works for [local development](CONTRIBUTING.md#set-up), and [Docker Compos
 | Service | Production on Vercel | Local development |
 | --- | --- | --- |
 | Sandbox | Vercel Sandbox runs `bash` and file tools with team and member files mounted from S3. | Docker provides only `/workspace`, without those mounts. |
-| AI Gateway | The project uses OIDC. `WAKA_MODEL` selects a gateway model. | Set `AI_GATEWAY_API_KEY`. Direct provider access is unsupported. |
+| AI Gateway | The project uses OIDC. `WAKA_MODEL` selects a gateway model. | Set `AI_GATEWAY_API_KEY`, or point `WAKA_MODEL_BASE_URL` at an OpenAI-compatible endpoint ([limits](docs/deploy/env.md)). Other direct provider access is unsupported. |
 | OIDC | Grants AI Gateway access, assumes the AWS role for S3 and identifies the plan for scheduling. | Unavailable. |
 | Storage | Amazon S3 stores team and member files, skills and published Docs. | Use a local directory or a development S3 bucket with AWS credentials. |
 | Scheduled tasks | Vercel Schedules checks for tasks even when your computer is off. | Tasks run while the dev server is up. |

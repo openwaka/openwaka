@@ -34,7 +34,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 
 | Service | Used for | Configured by |
 | --- | --- | --- |
-| Model provider (Vercel AI Gateway by default) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity |
+| Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
 | Postgres (Neon on Vercel) | All app data | `DATABASE_URL` |
 | Object storage (S3 or a local folder) | Team and personal files, skills, conversation memory | [Storage](deploy/env.md#storage) |
 | WhatsApp, Telegram, Slack | Receiving and sending chat messages | [Channels](deploy/env.md#channels) |

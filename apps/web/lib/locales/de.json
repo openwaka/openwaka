@@ -290,6 +290,7 @@
   "aiNotReady": "KI nicht bereit",
   "aiAddPaymentMethod": "Hinterlegen Sie im Vercel AI Gateway eine Zahlungsmethode und senden Sie dann eine neue Nachricht.",
   "aiPickModel": "{model} ist im AI Gateway nicht verfügbar. Wählen Sie in den Einstellungen Ihrer Bereitstellung ein anderes Modell.",
+  "aiPickModelEndpoint": "{model} ist an Ihrem Modell-Endpunkt nicht verfügbar. Wählen Sie in den Einstellungen Ihrer Bereitstellung ein anderes Modell.",
   "loginPasswordLabel": "Passwort",
   "loginPasswordSignIn": "Anmelden",
   "loginCreateAccount": "Konto erstellen",

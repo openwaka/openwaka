@@ -135,4 +135,4 @@ if (!values["base-sandbox"]) {
   pass("the template has the workspace packages");
 }
 
-console.log("\nThe stack works. A chat turn also needs AI_GATEWAY_API_KEY in docker/.env.");
+console.log("\nThe stack works. A chat turn also needs AI_GATEWAY_API_KEY or WAKA_MODEL_BASE_URL in docker/.env.");

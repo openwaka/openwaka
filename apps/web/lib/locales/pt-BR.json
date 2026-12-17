@@ -290,6 +290,7 @@
   "aiNotReady": "IA indisponível",
   "aiAddPaymentMethod": "Adicione uma forma de pagamento no Vercel AI Gateway e envie outra mensagem.",
   "aiPickModel": "O modelo {model} não está disponível no AI Gateway. Escolha outro nas configurações da implantação.",
+  "aiPickModelEndpoint": "O modelo {model} não está disponível no seu endpoint de modelo. Escolha outro nas configurações da implantação.",
   "loginPasswordLabel": "Senha",
   "loginPasswordSignIn": "Entrar",
   "loginCreateAccount": "Criar conta",

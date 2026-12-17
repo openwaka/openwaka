@@ -55,7 +55,8 @@ Everything in `docker/.env` reaches the app, so any variable in [Environment var
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | (unset) | Vercel AI Gateway key for model calls. |
-| `WAKA_MODEL` | `anthropic/claude-sonnet-5.5` | AI Gateway model ID. |
+| `WAKA_MODEL` | `anthropic/claude-sonnet-5.5` | AI Gateway model ID, or the model ID of `WAKA_MODEL_BASE_URL`. |
+| `WAKA_MODEL_BASE_URL` | (unset) | A custom OpenAI-compatible endpoint instead of the AI Gateway. Also set `WAKA_MODEL`, `WAKA_MODEL_CONTEXT_TOKENS` and, if needed, `WAKA_MODEL_API_KEY`. [Limits](../docs/deploy/env.md). |
 | `WAKA_BIND` | `127.0.0.1` | Host address the app listens on. `0.0.0.0` exposes it to the network over plain HTTP. |
 | `WAKA_PORT` | `3000` | Host port. |
 | `BETTER_AUTH_URL` | `http://localhost:${WAKA_PORT}` | Public origin of the app. Set it when the app is opened at another address. The image build reads the same value for prerendered pages: after changing it or `WAKA_PORT`, start with `docker compose up -d --build`. |
@@ -69,7 +70,7 @@ The stack sets these itself. A value in `.env` replaces the bundled service for 
 | `BETTER_AUTH_SECRET` | The generated auth secret. |
 | `S3_BUCKET_NAME`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `WAKA_S3_ENDPOINT`, `WAKA_S3_FORCE_PATH_STYLE` | The `storage` service and its bucket `waka`, with the generated keys. Set as a unit, and only when `.env` sets none of `S3_BUCKET_NAME`, `WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN` and `WAKA_LOCAL_BLOB_DIR`, which select the app's storage ([`s3-env.ts`](../packages/db/src/s3-env.ts)). |
 
-Two settings are refused: `RESEND_API_KEY` (see [Limits](#limits)), and `DATABASE_URL_UNPOOLED` without `DATABASE_URL`, which would migrate one database and run the app on another. `web` prints what to change and exits with code 78, and Compose keeps restarting it until `docker/.env` is fixed.
+Three settings are refused: `RESEND_API_KEY` (see [Limits](#limits)), `DATABASE_URL_UNPOOLED` without `DATABASE_URL`, which would migrate one database and run the app on another, and an incomplete `WAKA_MODEL_BASE_URL` or one combined with `WAKA_BILLING=1`, which would answer every request with HTTP 500. `web` prints what to change, never a value, and exits with code 78, and Compose keeps restarting it until `docker/.env` is fixed.
 
 ### Secrets
 

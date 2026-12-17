@@ -146,7 +146,9 @@ export async function startFakeConnector({ memberData = false } = {}) {
     /** Create a private synthetic account for one eval member. Each case controls its own fault. */
     seedAccount(service, userId, fault = null) {
       if (!memberData || !dataActions.some((action) => action.service === service)) throw new Error("Unknown fixture service");
-      if (fault !== null && !["provider_error", "timeout", "expired"].includes(fault) &&
+      const oneAction = typeof fault === "string" && fault.startsWith("timeout:")
+        && dataActions.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
+      if (fault !== null && !oneAction && !["provider_error", "timeout", "expired"].includes(fault) &&
           !(service === "posthog" && fault === "empty_stale")) throw new Error("Unknown fixture fault");
       const providerConfigId = `pc_${service}`;
       const connectedAccountId = `acct_${++state.seq}`;

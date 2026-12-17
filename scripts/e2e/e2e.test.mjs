@@ -76,6 +76,14 @@ test("member connector fixtures record attachment bytes and isolate upstream fau
     assert.equal(actual.status, status);
     assert.equal(actual.result.errorCode, code);
   }
+  // A one-action timeout fails only that action on the account; the service's other actions still answer.
+  const partial = connector.seedAccount("shopify", "fixture-member", "timeout:shopify.list_products");
+  const run = async (actionId, input = {}) => (await fetch(connector.origin + "/v1/saas/actions/" + actionId, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...partial, userId: "fixture-member", input }),
+  })).status;
+  assert.equal(await run("shopify.list_products"), 504);
+  assert.equal(await run("shopify.get_shop"), 200);
+  assert.throws(() => connector.seedAccount("shopify", "fixture-member", "timeout:meta_ads.list_adsets"), /Unknown fixture fault/);
   const { records } = (await execute("attio.search_records", { query: "客户 X" })).result.data.output;
   assert.deepEqual((await execute("attio.get_record", { id: records[0].id })).result.data.output, records[0]);
   assert.ok((await execute("attio.list_notes", { record_id: records[0].id })).result.data.output.notes.length);

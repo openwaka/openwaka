@@ -152,7 +152,7 @@ function failure(status, errorCode, errorMessage) {
 
 export function executeDataAction(actionId, input, fault) {
   if (fault === "provider_error") return failure(502, "provider_error", "The upstream service failed.");
-  if (fault === "timeout") return failure(504, "timeout", "The upstream service timed out.");
+  if (fault === "timeout" || fault === `timeout:${actionId}`) return failure(504, "timeout", "The upstream service timed out.");
   if (fault === "expired") return failure(401, "credential_expired", "Reconnect this account.");
   const ok = (output) => ({ status: 200, payload: { success: true, data: { output } } });
   const unknown = () => failure(404, "not_found", "Unknown fixture ID.");

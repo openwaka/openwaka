@@ -5,6 +5,7 @@ import { db, tables, webThreadId } from "@waka/db";
 import { localDev, routeAuth } from "eve/channels/auth";
 
 import { evalAuth } from "./eval-auth";
+import { localEvalWebChat } from "./eval-environment";
 import { requireMember } from "./tool-support";
 
 const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "test", VERCEL: "", VERCEL_ENV: "", VERCEL_TARGET_ENV: "",
@@ -23,6 +24,7 @@ test("the local eval runner gets the seeded web member and Eve stub permission",
   const caller = await evalAuth(memberRequest(memberId));
   assert.equal(caller?.allowToolStubs, true);
   assert.equal(caller.attributes.webThreadId, webThreadId(memberId));
+  assert.equal(localEvalWebChat(caller.attributes, env), true);
   assert.deepEqual(await requireMember({ current: caller }), { orgId, userId, memberId });
   assert.equal(await evalAuth(new Request(address)), null);
   assert.equal(await evalAuth(memberRequest(memberId, "https://example.test")), null);
@@ -35,6 +37,7 @@ for (const [name, overrides] of Object.entries({
 })) {
   test(`eval member and stub grant are disabled: ${name}`, async (t) => {
     t.mock.property(process, "env", { ...env, ...overrides });
+    assert.equal(localEvalWebChat({ evalWebChat: "1" }, { ...env, ...overrides }), false);
     const request = memberRequest("unavailable");
     assert.equal(await evalAuth(request), null);
     const result = await routeAuth(request, [evalAuth, localDev()]);

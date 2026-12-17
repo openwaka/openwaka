@@ -18,7 +18,8 @@ export const evalAuth: EveAuthFn = async (request) => {
   if (!memberId) return { ...caller, allowToolStubs: true };
   const member = await webMemberById(memberId);
   return member && {
-    ...memberAuth("waka-web", member, { webThreadId: webThreadId(memberId) }),
+    // The HTTP channel carries no web thread, so send_file trusts this marker in place of the thread match.
+    ...memberAuth("waka-web", member, { webThreadId: webThreadId(memberId), evalWebChat: "1" }),
     allowToolStubs: true,
   };
 };

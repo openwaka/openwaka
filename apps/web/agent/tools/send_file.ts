@@ -5,6 +5,7 @@ import { shareChatFile } from "../../lib/api/chat-file";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
+import { localEvalWebChat } from "../lib/eval-environment";
 import { requireMember } from "../lib/tool-support";
 import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
@@ -26,9 +27,10 @@ export default defineTool({
     const attrs = auth?.attributes;
     switch (auth?.authenticator) {
       case "waka-web": {
-        if (!metadata?.threadId || metadata.threadId !== attrs?.webThreadId) throw new Error("Web chat is unavailable.");
+        const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
+        if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");
         // Team tasks run as a service but deliver to the verified member's own web thread.
-        const userId = identity.userId ?? attrs.webRecipientUserId;
+        const userId = identity.userId ?? attrs?.webRecipientUserId;
         if (typeof userId !== "string" || !userId) throw new Error("Web chat has no file recipient.");
         return { sent: upload.filename, ...await shareChatFile(identity.orgId, userId, upload) };
       }

@@ -43,6 +43,8 @@ test("web: partner estimates use real Team tiers and distinguish the payout thre
   t.assert.match(await faq.locator("details[open]").innerText(), /confirmation.*60 days/);
   await faq.locator("summary").nth(3).click();
   t.assert.match(await faq.locator("details[open]").innerText(), /full 12 months.*20%.*after June 30/);
+  await faq.locator("details[open]").scrollIntoViewIfNeeded();
+  await t.screenshot(page, "partner-pilot", { caption: "The pilot is open now through June 30, 2027. Each eligible client keeps the full 12-month window.", fullPage: false });
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
@@ -115,13 +117,14 @@ test("web: all application links lead to the OpenWaka channel in all four langua
 
 test("web: email referrals use a local blank template and confirmed pilot terms in all four languages", async (t) => {
   const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
-  for (const [prefix, company, email, contact, continuation] of [
-    ["/zh", "[公司名称]", "[注册邮箱]", "[联系人姓名]", /完整计佣 12 个月/],
-    ["/pt-br", "[Nome da empresa]", "[Endereço de e-mail]", "[Nome da pessoa]", /12 meses completos/],
-    ["/de", "[Firmenname]", "[E-Mail-Adresse]", "[Name]", /vollen 12 Monate/],
-    ["", "[Company name]", "[Email address]", "[Contact name]", /full 12 months/],
+  for (const [prefix, company, email, contact, pilot, continuation] of [
+    ["/zh", "[公司名称]", "[注册邮箱]", "[联系人姓名]", /即日起至 2027 年 6 月 30 日/, /完整计佣 12 个月/],
+    ["/pt-br", "[Nome da empresa]", "[Endereço de e-mail]", "[Nome da pessoa]", /de hoje até 30 de junho de 2027/i, /12 meses completos/],
+    ["/de", "[Firmenname]", "[E-Mail-Adresse]", "[Name]", /ab sofort bis zum 30\. Juni 2027/i, /vollen 12 Monate/],
+    ["", "[Company name]", "[Email address]", "[Contact name]", /now through June 30, 2027/i, /full 12 months/],
   ]) {
     await page.goto(prefix + "/experts");
+    t.assert.match(await page.locator('section[aria-labelledby="partner-title"]').innerText(), pilot);
     const template = page.locator("#referral-template");
     await template.locator("summary").press("Enter", { timeout: 60_000 });
     await template.locator("a[download]").waitFor();
@@ -140,6 +143,7 @@ test("web: email referrals use a local blank template and confirmed pilot terms 
     for (const field of [company, email, contact]) t.assert.ok(contents.includes(field), prefix + field);
     const faq = JSON.parse(await page.locator("main script[type='application/ld+json']").textContent());
     const answer = faq.mainEntity[3].acceptedAnswer.text;
+    t.assert.match(answer, pilot);
     t.assert.match(answer, continuation);
     t.assert.equal(await page.locator("#faq details").nth(3).locator("p").textContent(), answer);
 

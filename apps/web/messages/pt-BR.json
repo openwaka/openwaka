@@ -1411,7 +1411,7 @@
   },
   "Experts": {
     "intro": "Indique a Waka a uma nova equipe e ganhe 20% sobre assinaturas do plano Team e recargas de créditos elegíveis por 12 meses a partir do primeiro pagamento.",
-    "pilot": "Piloto · 1º de jan. a 30 de jun. de 2027",
+    "pilot": "Piloto · De hoje até 30 de junho de 2027",
     "headline": "Traga seus clientes",
     "accent": "para a Waka.",
     "apply": "Quero me inscrever",
@@ -1482,7 +1482,7 @@
         },
         {
           "q": "Continuo recebendo comissão depois do piloto?",
-          "a": "Sim. O piloto vai de 1º de janeiro a 30 de junho de 2027. Para cada cliente atribuído a você durante o piloto, os 12 meses completos contam a partir do primeiro pagamento. Mesmo que o cliente comece a pagar em junho, você continua recebendo 20% sobre os pagamentos elegíveis após 30 de junho até o fim desse prazo."
+          "a": "Sim. O piloto vai de hoje até 30 de junho de 2027. Para cada cliente atribuído a você durante o piloto, os 12 meses completos contam a partir do primeiro pagamento. Mesmo que o cliente comece a pagar em junho, você continua recebendo 20% sobre os pagamentos elegíveis após 30 de junho até o fim desse prazo."
         },
         {
           "q": "Quando recebo a comissão?",

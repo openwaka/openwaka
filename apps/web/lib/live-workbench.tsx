@@ -110,7 +110,7 @@ export function LiveWorkbenchProvider({
       ? (reminders.body.items as Parameters<typeof mapApiReminderToDemo>[0][]).map(mapApiReminderToDemo)
       : [];
     const targets = Array.isArray(reminders.body.targets) ? (reminders.body.targets as Array<{ platform?: unknown }>) : [];
-    const reminderTargets = (["web", "whatsapp"] as const).filter((platform) =>
+    const reminderTargets = (["web", "whatsapp", "telegram", "imessage"] as const).filter((platform) =>
       platform === "web" || targets.some((target) => target.platform === platform),
     );
     const rawMinInterval = reminders.body.minIntervalMinutes;

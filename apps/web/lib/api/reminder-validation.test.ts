@@ -177,6 +177,52 @@ describe("scheduled task schedules", () => {
     assert.ok(!(await list()).some((item) => item.id === reminder.id));
   });
 
+  it("offers the caller's linked Telegram and iMessage while each is set up, and resolves creation to that private chat", async () => {
+    as(bob);
+    const saved = process.env;
+    const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId: bob } }).then(requireRow);
+    const telegramUserId = String(Math.floor(Math.random() * 1e12));
+    const line = "+15550001234";
+    const imessageThread = `linq:${randomUUID()}`;
+    await db.insert(tables.telegramBinding).values({ memberId: member.id, telegramUserId, boundAt: new Date() });
+    await db.insert(tables.imessageBinding).values({ memberId: member.id, handle: "+15557654321", threadId: imessageThread, line, boundAt: new Date() });
+    const targets = async () => ((await (await listReminders(req("GET"), { params: Promise.resolve({ orgId }) })).json()) as { targets: unknown }).targets;
+    const input = (platform: string) => ({ ...task({ kind: "interval", everyMinutes: 60 }, `${platform} check`), platform });
+    try {
+      process.env = { ...saved, TELEGRAM_BOT_TOKEN: "", LINQ_API_KEY: "", PHOTON_API_KEY: "" };
+      assert.deepEqual(await targets(), [{ platform: "web" }]);
+      assert.equal((await create(input("telegram"))).body.error, "channel_not_connected");
+      assert.equal((await create(input("imessage"))).body.error, "channel_not_connected");
+
+      process.env = {
+        ...saved, TELEGRAM_BOT_TOKEN: "123:test", PHOTON_API_KEY: "",
+        LINQ_API_KEY: "test", LINQ_WEBHOOK_SECRET: `whsec_${Buffer.from("test").toString("base64")}`, LINQ_PHONE_NUMBER: line,
+      };
+      assert.deepEqual(await targets(), [{ platform: "web" }, { platform: "telegram" }, { platform: "imessage" }]);
+      for (const [platform, channelId] of [["telegram", `telegram:${telegramUserId}`], ["imessage", imessageThread]]) {
+        const created = await create(input(platform));
+        assert.equal(created.status, 201, platform);
+        assert.equal(created.body.reminder?.channel, platform);
+        assert.equal(created.body.reminder?.visibility, "personal");
+        const chat = await db.query.chat.findFirst({ where: { id: created.body.reminder!.chatId! } }).then(requireRow);
+        assert.deepEqual(
+          { platform: chat.platform, organizationId: chat.organizationId, threadRootId: chat.threadRootId, channelId: chat.channelId, chatType: chat.chatType },
+          { platform, organizationId: orgId, threadRootId: member.id, channelId, chatType: "p2p" },
+        );
+      }
+
+      // A link made through an earlier iMessage line no longer counts.
+      process.env.LINQ_PHONE_NUMBER = "+15550009999";
+      assert.deepEqual(await targets(), [{ platform: "web" }, { platform: "telegram" }]);
+      assert.equal((await create(input("imessage"))).body.error, "channel_not_connected");
+      assert.equal((await create(input("signal"))).body.error, "target_invalid");
+    } finally {
+      process.env = saved;
+      await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, member.id));
+      await db.delete(tables.imessageBinding).where(eq(tables.imessageBinding.memberId, member.id));
+    }
+  });
+
   it("uses the team's time zone for a member without one, then UTC, and keeps the snapshot when the team changes", async () => {
     as(bob);
     const weekly = { kind: "weekly", time: "09:00", weekdays: [1] };

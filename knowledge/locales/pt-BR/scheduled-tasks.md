@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: 14357ed83a6c
+source: 6fddede7c13c
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), me
 
 Uma tarefa pessoal (o padrão em chats diretos) fica visível só para você e roda em seu nome, com seus arquivos e conexões privados. Uma tarefa da equipe (o padrão em salas compartilhadas do Slack) fica visível para todos os membros e roda em nome da equipe, sem os arquivos ou conexões privados de ninguém.
 
-Uma tarefa pessoal roda neste chat, continuando a conversa, ou separadamente a cada vez. Uma execução separada começa do zero e só vê a instrução, a memória da própria tarefa e os três últimos resultados. As tarefas da equipe sempre rodam separadamente. As tarefas criadas na página "Tarefas agendadas" do app web são sempre pessoais e rodam separadamente a cada vez, enviando os resultados para o seu chat na web (ou para o seu chat vinculado do WhatsApp, se você escolher essa opção quando ele estiver conectado; o iMessage não pode ser escolhido ali).
+Uma tarefa pessoal roda neste chat, continuando a conversa, ou separadamente a cada vez. Uma execução separada começa do zero e só vê a instrução, a memória da própria tarefa e os três últimos resultados. As tarefas da equipe sempre rodam separadamente. As tarefas criadas na página "Tarefas agendadas" do app web são sempre pessoais e rodam separadamente a cada vez, enviando os resultados para o seu chat na web ou, se você escolher ali, para o seu chat vinculado do WhatsApp, do Telegram ou do iMessage.
 
 Quando seu pedido depende de algo que ainda não está pronto, como um build ou uma resposta, a Waka agenda o próprio follow-up e avisa quando vai ser.
 
@@ -40,7 +40,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma tarefa pode ter um orçamento pré-aprovado de dados AIsa por execução, definido com sua aprovação no chat ou na página "Tarefas agendadas". Consultas pagas da AIsa dentro desse orçamento rodam automaticamente em cada execução agendada; aumentar ou habilitar o orçamento, ou alterar a instrução, o agendamento, a visibilidade ou retomar a tarefa no chat pede sua aprovação. Voltar uma tarefa da equipe para pessoal também exige informar a instrução completa para você revisar o que rodará em seu nome.
 - Uma execução não pode criar tarefas nem fazer outras ações que precisam de aprovação. Ela pode cancelar a própria tarefa pessoal ou adiar uma tarefa única (até 3 vezes dentro de 7 dias após a criação, quando a tarefa não tem orçamento positivo explícito de dados AIsa).
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
-- Numa tarefa criada no WhatsApp, no Telegram, no iMessage ou no Slack, somente quem a criou pode alterar a instrução (no chat ou na página "Tarefas agendadas"). Você não pode mudar onde ela entrega nem rodá-la agora pelo app web; para mover para outro chat, cancele e crie uma nova. Você ainda pode renomear, mudar o agendamento ou o orçamento de dados AIsa e pausar ou retomar.
+- Numa tarefa criada no WhatsApp, no Telegram, no iMessage ou no Slack, somente quem a criou pode alterar a instrução (no chat ou na página "Tarefas agendadas"). Você não pode mudar onde ela entrega nem rodá-la agora pelo app web; para mover para outro chat, cancele e crie uma nova. Você ainda pode renomear, mudar o agendamento ou o orçamento de dados AIsa e pausar ou retomar. O mesmo vale para uma tarefa que você envia ao Telegram ou ao iMessage pela página "Tarefas agendadas".
 
 ## Equívocos comuns
 

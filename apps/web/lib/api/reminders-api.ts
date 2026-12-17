@@ -7,10 +7,12 @@ import {
   editReminder,
   effectiveContextMode,
   ensureChat,
+  isCurrentImessageLink,
   isToolPart,
   memberTimeZone,
   minIntervalMinutesForEnv,
   parseScheduleInput,
+  readImessageSettings,
   readParts,
   replyTextOf,
   requireRow,
@@ -19,6 +21,7 @@ import {
   scheduleToInput,
   summarizeTurn,
   tables,
+  telegramThreadId,
   toolNameOf,
   type MessagePart,
   type RunStatus,
@@ -26,6 +29,7 @@ import {
 } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { aisaTurnLimitMicros } from "../aisa-limit";
+import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
 import {
   asScheduleInput, assertLockedReminderUpdateAllowed, asVisibility, canManageReminder, contextModeFor, destinationSelect,
@@ -335,9 +339,13 @@ export async function listRemindersForOrg(actor: OrgActor) {
   const rows = [...open, ...finished.slice(0, REMINDER_LIST_FINISHED)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const { runs, totals } = await loadReminderRuns(rows);
   const items = rows.map((row) => toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0));
-  const targets: Array<{ platform: "web" | "whatsapp" }> = [{ platform: "web" }];
-  const whatsappError = await reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null });
+  const targets: Array<{ platform: "web" | "whatsapp" | ChatAppTarget }> = [{ platform: "web" }];
+  const [whatsappError, chatApps] = await Promise.all([
+    reminderChannelError({ organizationId: actor.organizationId, creatorUserId: actor.userId, chatId: null }),
+    ownChatAppChats(actor),
+  ]);
   if (!whatsappError) targets.push({ platform: "whatsapp" });
+  for (const platform of ["telegram", "imessage"] as const) if (chatApps[platform]) targets.push({ platform });
   return {
     items,
     empty: items.length === 0,
@@ -360,13 +368,35 @@ export async function getReminderDetailForOrg(actor: OrgActor, reminderId: strin
   return toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0);
 }
 
+type ChatAppTarget = "telegram" | "imessage";
+
+/**
+ * The creator's own private Telegram and iMessage chats, as the reminder tool records them when the task is made in that
+ * chat, while the app is set up and the account is linked. Delivery checks the link again on every run.
+ */
+async function ownChatAppChats(actor: OrgActor) {
+  const member = await db.query.member.findFirst({
+    where: { organizationId: actor.organizationId, userId: actor.userId },
+    columns: { id: true },
+    with: { telegramBinding: { columns: { telegramUserId: true, boundAt: true } }, imessageBinding: { columns: { handle: true, line: true, threadId: true } } },
+  });
+  const telegramUserId = member?.telegramBinding?.boundAt ? member.telegramBinding.telegramUserId : null;
+  const imessage = member?.imessageBinding;
+  const imessageThreadId = imessage?.threadId && isCurrentImessageLink(imessage, readImessageSettings()?.line ?? null) ? imessage.threadId : null;
+  return {
+    memberId: member?.id ?? null,
+    telegram: telegramUserId && telegramBotToken() ? telegramThreadId(telegramUserId) : null,
+    imessage: imessageThreadId,
+  };
+}
+
 /** Default to org for a target chat or personal for delivery to the creator's own private chat. */
 export function defaultVisibility(chatId: string | null): "org" | "personal" {
   return chatId ? "org" : "personal";
 }
 
 /**
- * Console creation targets the creator's own web chat or linked WhatsApp conversation.
+ * Console creation targets the creator's own web chat or linked WhatsApp, Telegram or iMessage conversation.
  * The creator's time zone (theirs, else the team's, else UTC) is captured on the task.
  */
 export async function createReminderForOrg(
@@ -384,7 +414,8 @@ export async function createReminderForOrg(
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };
   const target = resolveTargetChat(body.chatId);
-  if (!target.ok || (body.platform !== undefined && body.platform !== "web" && body.platform !== "whatsapp")) {
+  const platforms: unknown[] = ["web", "whatsapp", "telegram", "imessage"];
+  if (!target.ok || (body.platform !== undefined && !platforms.includes(body.platform))) {
     return { ok: false as const, error: "target_invalid" as const };
   }
   const visibility = body.visibility === undefined ? defaultVisibility(target.chatId) : asVisibility(body.visibility);
@@ -399,6 +430,14 @@ export async function createReminderForOrg(
     if (!member) return { ok: false as const, error: "channel_not_connected" as const };
     const chat = await ensureChat({
       organizationId: actor.organizationId, platform: "web", channelId: webThreadId(member.id), threadRootId: member.id, chatType: "p2p",
+    });
+    chatId = chat.id;
+  } else if (body.platform === "telegram" || body.platform === "imessage") {
+    const own = await ownChatAppChats(actor);
+    const channelId = own[body.platform];
+    if (!own.memberId || !channelId) return { ok: false as const, error: "channel_not_connected" as const };
+    const chat = await ensureChat({
+      organizationId: actor.organizationId, platform: body.platform, channelId, threadRootId: own.memberId, chatType: "p2p",
     });
     chatId = chat.id;
   } else {

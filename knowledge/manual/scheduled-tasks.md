@@ -19,7 +19,7 @@ Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31;
 
 A personal task (the default in direct chats) is visible only to you and runs as you, with your private files and connections. A team task (the default in shared Slack rooms) is visible to every member and runs as the team, without anyone's private files or connections.
 
-A personal task runs either in this chat, continuing the conversation, or separately each time. A separate run starts fresh and sees only its instruction, its own task memory and its last three outcomes. Team tasks always run separately. Tasks created on the Scheduled tasks page of the web app are always personal and run separately each time, delivering to your web chat (or your linked WhatsApp chat if you choose it when connected; iMessage cannot be chosen there).
+A personal task runs either in this chat, continuing the conversation, or separately each time. A separate run starts fresh and sees only its instruction, its own task memory and its last three outcomes. Team tasks always run separately. Tasks created on the Scheduled tasks page of the web app are always personal and run separately each time, delivering to your web chat, or to your linked WhatsApp, Telegram or iMessage chat if you choose it there.
 
 When your request depends on something not ready yet, such as a build or a reply, Waka schedules its own follow-up and tells you when.
 
@@ -46,7 +46,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - A task can carry a pre-approved per-run AIsa data budget, set with your approval in chat or on the Scheduled tasks page. Paid AIsa lookups within that budget run automatically on each scheduled run; raising or enabling the budget, or changing a task's instruction, schedule, visibility, or resuming it in chat, requires your approval. Switching a team task back to personal also requires supplying the full instruction so you can review what will run as you.
 - A run cannot create tasks or take other actions that need approval. It can cancel its own personal task, or move a one-off later (up to 3 times within 7 days after creation, when the task does not carry an explicit positive AIsa data budget).
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
-- For a task created in WhatsApp, Telegram, iMessage or Slack, only the creator can change its instruction (in chat or on the Scheduled tasks page). You cannot change where it delivers or run it now from the web app; to move it to another chat, cancel it and create a new one. You can still rename it, change its schedule or AIsa data budget, and pause or resume it.
+- For a task created in WhatsApp, Telegram, iMessage or Slack, only the creator can change its instruction (in chat or on the Scheduled tasks page). You cannot change where it delivers or run it now from the web app; to move it to another chat, cancel it and create a new one. You can still rename it, change its schedule or AIsa data budget, and pause or resume it. The same applies to a task you send to Telegram or iMessage from the Scheduled tasks page.
 
 ## Common misconceptions
 

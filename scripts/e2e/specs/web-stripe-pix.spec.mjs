@@ -178,14 +178,14 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.equal((await request(admin, "/api/auth/subscription/restore", { customerType: "organization", referenceId: team.id })).status, 200);
     t.assert.equal((await billing()).stripe.scheduledPlan, null);
 
-    // The renewal adds this month's credits, then Pix Automático fails: seven days to pay.
+    // A $50 renewal grants $5 of temporary credit. Spend $1.30 before Pix Automático fails.
     const failureTime = Math.floor(Date.now() / 1000) - 2 * 86400;
     const renewal = await stripe.finalizeRenewal(checkout.subscription, { periodStart: failureTime });
     const finalized = await billing();
-    t.assert.equal(finalized.periodMicros, "50000000");
-    t.assert.equal(finalized.unpaid, undefined);
-    t.assert.equal(BigInt(finalized.balanceMicros) - BigInt(upgraded.balanceMicros), 50_000_000n);
-    await t.query('UPDATE credit_grant SET "remainingMicros" = 37000000 WHERE "stripeInvoiceId" = $1', [renewal.id]);
+    t.assert.equal(finalized.periodMicros, "5000000");
+    t.assert.equal(finalized.unpaid?.invoiceUrl, renewal.hosted_invoice_url);
+    t.assert.equal(BigInt(finalized.balanceMicros) - BigInt(upgraded.balanceMicros), 5_000_000n);
+    await t.query('UPDATE credit_grant SET "remainingMicros" = 3700000 WHERE "stripeInvoiceId" = $1', [renewal.id]);
     await stripe.failRenewal(renewal, failureTime);
     const deadline = new Date((failureTime + 7 * 86400) * 1000).toISOString();
     const failed = await billing();
@@ -193,12 +193,12 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     const memberReport = await billing(member);
     t.assert.deepEqual(memberReport.unpaid, { deadline, amountMinor: 19900, currency: "brl" });
     t.assert.equal(memberReport.stripe, undefined);
-    t.assert.equal(BigInt(failed.balanceMicros) - BigInt(upgraded.balanceMicros), 37_000_000n);
+    t.assert.equal(BigInt(failed.balanceMicros) - BigInt(upgraded.balanceMicros), 3_700_000n);
     await page.goto(web.url + "/billing");
     const unpaid = page.getByRole("alert").filter({ hasText: "This month's plan is not paid" });
     await unpaid.getByText(/^Pix Automático could not charge R\$199 on .+\. Pay by .+ to keep this month's plan credits\. After that, Waka removes the plan credits you have not used\.$/).waitFor();
     t.assert.equal(await unpaid.getByRole("link", { name: "Pay R$199 with Pix" }).getAttribute("href"), renewal.hosted_invoice_url);
-    await page.getByRole("listitem").filter({ hasText: "Team plan · 20,000 credits" }).getByText("Unpaid").waitFor();
+    await page.getByRole("listitem").filter({ hasText: "Team plan · 2,000 credits" }).getByText("Unpaid").waitFor();
     await t.screenshot(page, "Unpaid renewal by Pix", { caption: "Pix Automático 续费扣款失败：红色横幅说明哪天没扣到、7 天内付款保留本月套餐积分，按钮直接打开 Stripe 发票上的 Pix 码。" });
     const memberPage = await t.page(member, { headers, viewport: { width: 1440, height: 900 } });
     await memberPage.goto(web.url + "/billing");
@@ -212,8 +212,10 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await t.screenshot(mobile, "Phone-width unpaid renewal by Pix in Chinese", { caption: "手机宽度的中文 Pix 续费失败横幅。" });
     await setLocale(admin, "en");
     await stripe.payRenewal(renewal);
-    t.assert.equal((await billing()).unpaid, undefined);
-    t.assert.equal(BigInt((await billing()).balanceMicros) - BigInt(upgraded.balanceMicros), 37_000_000n);
+    const settled = await billing();
+    t.assert.equal(settled.unpaid, undefined);
+    t.assert.equal(settled.periodMicros, "50000000");
+    t.assert.equal(BigInt(settled.balanceMicros) - BigInt(upgraded.balanceMicros), 48_700_000n);
 
     // A one-time top-up pays with a Pix code on Stripe's hosted invoice.
     await page.reload();

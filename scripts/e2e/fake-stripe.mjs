@@ -237,6 +237,7 @@ export async function startFakeStripe({ webUrl }) {
             }
           }
           assert.equal(form.get("adaptive_pricing[enabled]"), "false");
+          assert.equal(form.get("allow_promotion_codes"), "true");
           const currency = form.get("currency");
           const price = prices.find((price) => price.id === form.get("line_items[0][price]"));
           assert.ok(priceAmount(price, currency) > 0);

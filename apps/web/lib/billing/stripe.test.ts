@@ -132,6 +132,7 @@ for (const currency of ["brl", "usd"] as const) {
     const [params] = checkout.mock.calls[0].arguments;
     assert.ok(params);
     assert.equal(params.mode, "subscription");
+    assert.equal(params.allow_promotion_codes, true);
     assert.equal(params.currency, currency);
     assert.deepEqual(params.managed_payments, { enabled: false });
     assert.deepEqual(params.adaptive_pricing, { enabled: false });
@@ -247,10 +248,11 @@ describe("subscription invoice credits", () => {
     ["prorated upgrade", "subscription_update", "usd", [{ price: basic, amount: -1_000 }, { price: bonus, amount: 15_000 }], BigInt(146_250_000)],
     ["BRL invoice", "subscription_cycle", "brl", [{ price: brazil, amount: 9_900 }], BigInt(25_000_000)],
     ["USD invoice on a BRL-primary price", "subscription_cycle", "usd", [{ price: brazil, amount: 2_500 }], BigInt(25_000_000)],
+    ["discounted first invoice", "subscription_create", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000)],
     ["fully discounted renewal", "subscription_cycle", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000)],
   ] as const) {
     it(`grants the value of subscription lines for a ${label} through the next calendar month`, async () => {
-      const data = invoice({ billing_reason: reason, currency, ...(label === "fully discounted renewal" ? { total: 0 } : {}) }, [...entries]);
+      const data = invoice({ billing_reason: reason, currency, ...(label === "fully discounted renewal" ? { total: 0 } : label === "discounted first invoice" ? { total: 1_600, amount_paid: 1_600 } : {}) }, [...entries]);
       await handleSubscriptionInvoice(stripe, data, "invoice.paid", monthEnd);
       const grant = await readGrant(data.id);
       assert.equal(grant?.organizationId, teamId);

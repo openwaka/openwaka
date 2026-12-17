@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: ce62ca35bfe0
+source: df77f3a119ca
 ---
 
 ## Überblick
@@ -24,7 +24,6 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 - Dateien, die Waka sendet, kommen als Download-Link an, den nur Sie öffnen können. Bilder (PNG, JPEG, GIF, WebP) und Videos (MP4, WebM, MOV) erscheinen auch in der Antwort: Klicken Sie auf ein Bild oder auf die Schaltfläche zum Vergrößern bei einem Video, um es größer anzuzeigen. Andere Dateien, auch SVG, zeigen vor dem Link ein Symbol für ihren Typ und erhalten am Ende der Antwort eine Karte mit Dateiname und Dateityp; ein Klick auf eines von beiden lädt sie herunter.
 - Ein Link auf ein [Online-Doc](online-docs.md), den Waka sendet, zeigt vor dem Link das Doc-Symbol und erhält am Ende der Antwort eine Karte; ein Klick auf eines von beiden öffnet das Doc in einem neuen Tab.
 - Jede Datei und jedes Doc erhält genau eine Karte, in der Reihenfolge der ersten Erwähnung in der Antwort, egal wie oft sie verlinkt sind. Die Karten erscheinen, sobald die Antwort fertig ist.
-- Über dem Eingabefeld zählt die Schaltfläche „N Dateien" alle Dateien und Docs, die Waka in der Unterhaltung verlinkt hat, die neuesten zuerst. Ein Klick öffnet die Liste, ein Klick auf einen Eintrag öffnet oder lädt ihn herunter. Die Schaltfläche erscheint erst, wenn es mindestens einen Eintrag gibt.
 - E-Mail-Adressen in einer Antwort werden beim Anklicken kopiert, mit einem kurzen Hinweis „Kopiert“. Sie öffnen keine Mail-App.
 - Unter jeder fertigen Antwort kopiert „Kopieren“ die ganze Antwort als Markdown. Antworten, die um eine Freigabe oder eine Anmeldung bitten, haben diese Schaltfläche nicht.
 - Über dem Nachrichtenfeld kann ein Hinweis auf Chat-Apps zeigen, die Ihr Team anbietet und die Sie noch nicht verknüpft haben. Sie können ihn ausblenden.

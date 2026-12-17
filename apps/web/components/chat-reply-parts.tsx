@@ -1,12 +1,10 @@
 "use client";
 
-import { ArrowUpRight, Check, Copy, Download, File, Files, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { WakaDocIcon } from "@/components/waka-doc-icon";
-import type { ChatFileRef } from "@/lib/chat-file-links";
 import { DICTIONARY, useOptionalLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -178,51 +176,6 @@ export function ChatCopyReply({ text }: { text: string }) {
         {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
       </button>
       <span aria-live="polite" className="sr-only">{copied ? label : ""}</span>
-    </div>
-  );
-}
-
-/**
- * Every Doc and file Waka linked in the conversation, behind a small pill above the composer. A row opens or
- * downloads like the card in its reply. Nothing shows while there are none.
- */
-export function ChatFilesMenu({ refs }: { refs: ChatFileRef[] }) {
-  const t = useReplyCopy();
-  if (refs.length === 0) return null;
-  const count = t(refs.length === 1 ? "chatFilesOne" : "chatFilesMany", { count: String(refs.length) });
-  return (
-    <div className="mb-2.5 flex justify-center">
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          className="flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-accent data-popup-open:text-foreground"
-          data-slot="chat-files-trigger"
-        >
-          <Files aria-hidden className="size-3.5" strokeWidth={1.8} />
-          {count}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" aria-label={t("chatFilesTitle")} className="w-[min(24rem,calc(100vw-2rem))] p-1.5" side="top" sideOffset={6}>
-          <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{t("chatFilesTitle")}</p>
-          {refs.map((ref) => {
-            const { tone, Icon } = ref.kind === "file" ? chatFileKind(ref.ext) : { tone: "bg-primary/10 text-primary", Icon: null };
-            return (
-              <DropdownMenuItem
-                className="min-h-10 gap-2.5 rounded-md px-2"
-                key={ref.href}
-                render={
-                  ref.kind === "doc"
-                    ? <a data-chat-file-item="doc" href={ref.href} rel="noopener" target="_blank" />
-                    : <a data-chat-file-item="file" download={ref.filename} href={ref.href} />
-                }
-              >
-                <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tone)}>
-                  {Icon ? <Icon className="size-4 text-current" strokeWidth={1.7} /> : <WakaDocIcon className="size-4 text-current" />}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{ref.kind === "doc" ? ref.title : ref.filename}</span>
-              </DropdownMenuItem>
-            );
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu>
     </div>
   );
 }

@@ -5,7 +5,6 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
-import { ChatFilesMenu } from "@/components/chat-reply-parts";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { LocaleProvider } from "@/lib/i18n";
 import type { ChatPromptOption } from "@/lib/web-chat";
@@ -299,19 +298,6 @@ describe("MessageResponse", () => {
         Object.defineProperty(globalThis, "window", { value: previousWindow, configurable: true });
       }
     }
-  });
-});
-
-describe("ChatFilesMenu", () => {
-  it("shows nothing without files and a localized count pill otherwise", () => {
-    assert.equal(renderToStaticMarkup(<ChatFilesMenu refs={[]} />), "");
-    const refs = [
-      { kind: "doc" as const, href: "/p/doc_1", title: "Weekly report" },
-      { kind: "file" as const, href: "/api/orgs/o/files/x/leads.csv", filename: "leads.csv", ext: "csv" },
-    ];
-    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="en"><ChatFilesMenu refs={refs} /></LocaleProvider>), /data-slot="chat-files-trigger"[^>]*>.*2 files<\/button>/);
-    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="en"><ChatFilesMenu refs={refs.slice(1)} /></LocaleProvider>), />1 file<\/button>/);
-    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="zh"><ChatFilesMenu refs={refs} /></LocaleProvider>), />2 个文件<\/button>/);
   });
 });
 

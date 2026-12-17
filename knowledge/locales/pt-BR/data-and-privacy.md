@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: da2b9a63275b
+source: 4592131dd8c2
 ---
 
 ## O que faz
@@ -30,6 +30,8 @@ Compartilhado com a equipe toda:
 Essas regras valem no chat na web, no WhatsApp, no Telegram, no iMessage e no Slack. Guardar arquivos e memória entre sessões exige armazenamento configurado na sua instalação.
 
 O serviço hospedado em openwaka.com segue a Política de Privacidade, com link no site. Se a sua organização roda a própria instalação, as exportações externas de análise e telemetria vêm desativadas por padrão até que o administrador da instalação as configure, e esse administrador é responsável pelos seus dados, conforme o aviso de privacidade dele.
+
+Se você se cadastrar por um link de parceiro e criar uma equipe elegível, a Waka registra o ID da sua conta na equipe para atribuir a indicação. O vínculo continua mesmo se você sair da equipe ou outro admin pagar. Excluir a conta ou a equipe remove esse vínculo da Waka, sem alterar os registros no Dub e na Stripe.
 
 ## Como usar
 

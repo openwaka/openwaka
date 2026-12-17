@@ -42,7 +42,7 @@ before(async () => {
   ]);
   await db.insert(tables.user).values([adminId, memberId].map((id) => ({ id, email: id + "@example.test", name: id })));
   await db.insert(tables.member).values([
-    // The admin created the team: Checkout names the earliest member as Dub's customer.
+    // Legacy team with no referral. The oldest admin must never become a Dub customer by inference.
     { id: randomUUID(), organizationId: teamId, userId: adminId, role: "admin", createdAt: new Date(Date.now() - 60_000) },
     { id: randomUUID(), organizationId: teamId, userId: memberId, role: "member" },
   ]);
@@ -141,7 +141,7 @@ for (const currency of ["brl", "usd"] as const) {
     } : undefined);
     const subscription = await db.query.subscription.findFirst({ where: { referenceId: teamId } }).then(requireRow);
     const metadata = { subscriptionId: subscription.id, userId: adminId, referenceId: teamId, origin: "billing_test" };
-    assert.deepEqual(params.metadata, currency === "brl" ? { ...metadata, dubCustomerExternalId: adminId } : metadata);
+    assert.deepEqual(params.metadata, metadata);
     assert.deepEqual(params.subscription_data?.metadata, metadata);
     assert.deepEqual(params.subscription_data?.billing_mode, currency === "brl" ? { type: "classic" } : undefined);
   });

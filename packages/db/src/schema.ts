@@ -355,6 +355,8 @@ export const organization = pgTable("organization", {
   inviteToken: text(),
   // Fixed at creation, so billing can issue the grant after the creator leaves.
   starterCreditsEligible: boolean().default(true).notNull(),
+  // The referred creator of this first eligible team. Membership changes must never move a Dub customer.
+  dubCustomerExternalId: text(),
   replyLanguage: text(),
   wakaName: text(),
   stripeCustomerId: text(),
@@ -365,6 +367,12 @@ export const organization = pgTable("organization", {
   autoTopUpMonthlyLimitMicros: bigint({ mode: "bigint" }),
   timeZone: text(),
 }, (table) => [
+  foreignKey({
+    columns: [table.dubCustomerExternalId],
+    foreignColumns: [user.id],
+    name: "organization_dubCustomerExternalId_fkey"
+  }).onUpdate("cascade").onDelete("set null"),
+  uniqueIndex("organization_dubCustomerExternalId_key").on(table.dubCustomerExternalId).where(sql`"dubCustomerExternalId" IS NOT NULL`),
   uniqueIndex("organization_inviteToken_key").on(table.inviteToken),
   uniqueIndex("organization_slug_key").on(table.slug),
   uniqueIndex("organization_stripeCustomerId_key").on(table.stripeCustomerId),

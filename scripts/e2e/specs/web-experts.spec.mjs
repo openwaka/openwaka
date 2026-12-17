@@ -174,7 +174,7 @@ test("web: disabling hosted intake hides the partner page and its links", async 
   }
 }, { timeout: 120_000 });
 
-test("web: Dub referral survives navigation and signup, then qualifies on the first team", async (t) => {
+test("web: Dub referral follows the creator from signup to Checkout after an admin handover", async (t) => {
   const page = await t.page(null, { locale: "en" });
   // Replace only the external browser script. The React wrapper, auth plugin and Node SDK run as shipped.
   await page.route("https://www.dubcdn.com/analytics/script.js", (route) => route.fulfill({
@@ -192,7 +192,7 @@ test("web: Dub referral survives navigation and signup, then qualifies on the fi
   t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 1);
   t.assert.ok(!(await page.content()).includes("dub_test_local"));
   const email = await t.signInInBrowser(page);
-  const [creator] = await t.query('SELECT u.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
+  const [creator] = await t.query('SELECT u.id, m."organizationId" FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
   // Sign-up stores the click on a deferred Dub customer; the first team turns it into the lead.
   await t.waitFor(() => t.dub.leads.filter((lead) => lead.customerExternalId === creator.id).length === 2);
   const leads = t.dub.leads.filter((lead) => lead.customerExternalId === creator.id);
@@ -202,4 +202,21 @@ test("web: Dub referral survives navigation and signup, then qualifies on the fi
   ]);
   t.assert.ok(!JSON.stringify(leads).includes(email));
   t.assert.ok(!(await page.context().cookies()).some((cookie) => ["dub_id", "waka_dub_signup"].includes(cookie.name)));
-}, { timeout: 120_000 });
+
+  // The paying admin is distinct from the referred customer and cannot override that identity.
+  const owner = await t.signIn(email);
+  const organizationId = creator.organizationId;
+  const payer = await t.member(owner, { id: organizationId }, "New admin", { role: "admin" });
+  await t.api(owner, "/api/auth/organization/leave", { method: "POST", body: { organizationId } });
+  const { url } = await t.api(payer, "/api/auth/subscription/upgrade", {
+    method: "POST",
+    body: {
+      customerType: "organization", referenceId: organizationId, plan: "basic", disableRedirect: true,
+      metadata: { dubCustomerExternalId: "forged" },
+    },
+  });
+  const { checkout, subscription } = t.stack.stripe.completeCheckout(url);
+  t.assert.equal(checkout.metadata.userId, payer.userId);
+  t.assert.equal(checkout.metadata.dubCustomerExternalId, creator.id);
+  t.assert.equal(subscription.metadata.dubCustomerExternalId, undefined);
+}, { billing: true, stripe: true, timeout: 120_000 });

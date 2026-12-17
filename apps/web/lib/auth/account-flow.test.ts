@@ -4,14 +4,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { after, describe, it, mock } from "node:test";
+import { after, describe, it, mock, type TestContext } from "node:test";
 import { POST as joinLink } from "@/app/api/join/[token]/route";
 import { GET as billing } from "@/app/api/orgs/[orgId]/billing/route";
 import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
 
-import { createDubClient } from "../analytics/dub";
+import { createDubClient, teamDubCustomerId } from "../analytics/dub";
 import { validDubClick } from "../analytics/dub-click";
 import { continueAfterSignIn } from "./after-sign-in";
 import { emailSenderFromEnv } from "../email";
@@ -334,7 +334,7 @@ describe("email code sign-in", () => {
       assert.deepEqual(deferred.at(-1), { clickId: `click-${provider}`, customerExternalId: user.id, mode: "deferred" });
       const cookies = finished.headers.getSetCookie();
       assert.ok(cookies.some((line) => /^dub_id=;/.test(line) && /Path=\//.test(line)), provider);
-      assert.ok(cookies.some((line) => line.startsWith("waka_dub_signup=1;")), provider);
+      assert.ok(cookies.some((line) => /^waka_dub_signup=[^;]+;.*HttpOnly/i.test(line)), provider);
     }
   });
 
@@ -829,10 +829,10 @@ describe("Dub partner referrals", () => {
   type Lead = { clickId: string; customerExternalId: string; eventName: string; mode?: string };
   const lead = (clickId: string, customerExternalId: string, mode?: string): Lead =>
     ({ clickId, customerExternalId, eventName: "Sign Up", ...(mode && { mode }) });
-  const flagSet = (response: Response) => response.headers.getSetCookie().some((line) => /^waka_dub_signup=1;.*HttpOnly/i.test(line));
+  const flagSet = (response: Response) => response.headers.getSetCookie().some((line) => /^waka_dub_signup=[^;]+;.*HttpOnly/i.test(line));
   const flagCleared = (response: Response) => response.headers.getSetCookie().some((line) => /^waka_dub_signup=;.*Max-Age=0/i.test(line));
 
-  it("defers the lead at a public sign-up and qualifies it on the creator's first eligible team", async (t) => {
+  function mockDub(t: TestContext) {
     const previous = process.env.DUB_API_KEY;
     process.env.DUB_API_KEY = "dub_test_fixture";
     resetAuthForTests();
@@ -841,7 +841,7 @@ describe("Dub partner referrals", () => {
       else process.env.DUB_API_KEY = previous;
       resetAuthForTests();
     });
-    let fail = false;
+    const service = { fail: false };
     const leads: Lead[] = [];
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(input, init);
@@ -851,7 +851,7 @@ describe("Dub partner referrals", () => {
       // No name, email or avatar leaves Waka.
       assert.equal(body.customerName ?? body.customerEmail ?? body.customerAvatar ?? null, null);
       leads.push(lead(body.clickId, body.customerExternalId, body.mode === "deferred" ? body.mode : undefined));
-      if (fail) return Response.json({ error: "test outage" }, { status: 503 });
+      if (service.fail) return Response.json({ error: "test outage" }, { status: 503 });
       return Response.json({
         click: { id: body.clickId }, link: null,
         customer: { externalId: body.customerExternalId, name: null, email: null, avatar: null },
@@ -872,12 +872,21 @@ describe("Dub partner referrals", () => {
       return { response, userId: user.id };
     }
     async function createTeam(cookie: string) {
-      const response = await post("/organization/create", { name: "Referred", slug: randomUUID() }, { cookie });
+      const response = await post("/organization/create", {
+        name: "Referred", slug: randomUUID(), dubCustomerExternalId: "forged",
+      }, { cookie });
       assert.equal(response.status, 200, await response.clone().text());
-      organizationIds.push((await response.clone().json()).id);
+      const organization = await response.clone().json();
+      assert.ok(!("dubCustomerExternalId" in organization));
+      organizationIds.push(organization.id);
       return response;
     }
 
+    return { service, leads, leadCount, register, createTeam };
+  }
+
+  it("defers the lead at a public sign-up and qualifies it on the creator's first eligible team", async (t) => {
+    const { service, leads, leadCount, register, createTeam } = mockDub(t);
     const email = newEmail("partner");
     const signup = await register(email, "firstClick");
     assert.ok(signup.response.headers.getSetCookie().some((line) => /^dub_id=;/.test(line) && /Path=\//.test(line) && /Max-Age=0/i.test(line)),
@@ -888,11 +897,14 @@ describe("Dub partner referrals", () => {
     await register(email, "differentClick");
     assert.equal(leads.length, 1);
     const browser = cookieHeader(signup.response);
-    assert.ok(flagCleared(await createTeam(browser)), "the first team decides the lead");
+    const created = await createTeam(browser);
+    assert.ok(flagCleared(created), "the first team decides the lead");
+    assert.equal(await teamDubCustomerId(db, (await created.json()).id), signup.userId);
     await leadCount(2);
     assert.deepEqual(leads[1], lead("", signup.userId));
     // A later team of the same user qualifies nothing, even if the browser still sends the flag.
-    await createTeam(browser);
+    const second = await createTeam(browser);
+    assert.equal(await teamDubCustomerId(db, (await second.json()).id), undefined);
     await leadCount(2);
 
     // Private invitation sign-ups and invalid clicks never reach Dub.
@@ -906,18 +918,20 @@ describe("Dub partner referrals", () => {
     await leadCount(3);
     // A first team created without the flag, e.g. from another browser, qualifies nothing.
     const otherBrowser = cookieHeader(fromLanding.response).split("; ").filter((cookie) => !cookie.startsWith("waka_dub_signup=")).join("; ");
-    await createTeam(otherBrowser);
+    const unmarked = await createTeam(otherBrowser);
+    assert.equal(await teamDubCustomerId(db, (await unmarked.json()).id), undefined);
     await leadCount(3);
     assert.equal((await post("/dub/link", { callbackURL: BASE }, { cookie: browser })).status, 404);
 
-    fail = true;
+    service.fail = true;
     const outage = await register(newEmail("dub-outage"), "outageClick");
     assert.ok(!flagSet(outage.response), "a failed deferred lead leaves no flag");
     await leadCount(4);
-    fail = false;
+    service.fail = false;
     const later = await register(newEmail("dub-later"), "laterClick");
-    fail = true;
-    await createTeam(cookieHeader(later.response));
+    service.fail = true;
+    const duringOutage = await createTeam(cookieHeader(later.response));
+    assert.equal(await teamDubCustomerId(db, (await duringOutage.json()).id), later.userId);
     await leadCount(6);
     assert.deepEqual(leads[5], lead("", later.userId), "a Dub outage does not fail team creation and is not replayed");
 
@@ -926,6 +940,85 @@ describe("Dub partner referrals", () => {
     const disabled = await register(newEmail("dub-off"), "disabledClick");
     await createTeam(cookieHeader(disabled.response));
     await leadCount(6);
+  });
+
+  it("reserves a shared browser's referral cookie for the original account", async (t) => {
+    const { register, createTeam, leadCount } = mockDub(t);
+    const original = await register(newEmail("original"), "originalClick");
+    const other = await register(newEmail("other"), "invalid!");
+    const flag = cookieHeader(original.response).split("; ").find(value => value.startsWith("waka_dub_signup="));
+    assert.ok(flag);
+    const created = await createTeam(cookieHeader(other.response) + "; " + flag);
+    assert.ok(!flagCleared(created));
+    assert.equal(await teamDubCustomerId(db, (await created.json()).id), undefined);
+    await leadCount(1);
+    const originalTeam = await createTeam(cookieHeader(original.response));
+    assert.ok(flagCleared(originalTeam));
+    assert.equal(await teamDubCustomerId(db, (await originalTeam.json()).id), original.userId);
+    await leadCount(2);
+  });
+
+  it("ignores an old unsigned signup flag even for an eligible first team", async (t) => {
+    const { register, createTeam, leadCount } = mockDub(t);
+    const signup = await register(newEmail("unsigned"), "invalid!");
+    const created = await createTeam(cookieHeader(signup.response) + "; waka_dub_signup=1");
+    assert.ok(flagCleared(created));
+    assert.equal(await teamDubCustomerId(db, (await created.json()).id), undefined);
+    await leadCount(0);
+  });
+
+  for (const existingTeam of [false, true]) {
+    it(`keeps the referral after the creator leaves and rejoins when the new admin ${existingTeam ? "has another team" : "is new"}`, async (t) => {
+      const { register, createTeam, leadCount } = mockDub(t);
+      const signup = await register(newEmail("creator"), "referred");
+      const cookie = cookieHeader(signup.response);
+      const { id: organizationId } = await (await createTeam(cookie)).json();
+      const auth = await getAuth();
+      const replacement = existingTeam ? (await createInvitingTeam()).inviterId : randomUUID();
+      if (!existingTeam) await db.insert(tables.user).values({ id: replacement, name: "Replacement", email: newEmail("replacement") });
+      await auth.api.addMember({ body: { organizationId, userId: replacement, role: "admin" } });
+      await auth.api.leaveOrganization({ body: { organizationId }, headers: new Headers({ cookie }) });
+      assert.equal(await teamDubCustomerId(db, organizationId), signup.userId, "leaving does not transfer the referral");
+      await auth.api.addMember({ body: { organizationId, userId: signup.userId, role: "member" } });
+      assert.equal(await teamDubCustomerId(db, organizationId), signup.userId);
+      await leadCount(2);
+    });
+  }
+
+  it("does not retroactively qualify a creator who leaves an earlier team", async (t) => {
+    const { register, createTeam, leadCount } = mockDub(t);
+    const signup = await register(newEmail("earlier-team"), "priorMembership");
+    const cookie = cookieHeader(signup.response);
+    const { id: earlier } = await createInvitingTeam();
+    const auth = await getAuth();
+    await auth.api.addMember({ body: { organizationId: earlier, userId: signup.userId, role: "member" } });
+    const { id } = await (await createTeam(cookie)).json();
+    assert.equal(await teamDubCustomerId(db, id), undefined);
+    await auth.api.leaveOrganization({ body: { organizationId: earlier }, headers: new Headers({ cookie }) });
+    assert.equal(await teamDubCustomerId(db, id), undefined);
+    await leadCount(1);
+  });
+
+  it("protects the binding from team edits and clears it on account deletion", async (t) => {
+    const { register, createTeam, leadCount } = mockDub(t);
+    const email = newEmail("departed-creator");
+    const signup = await register(email, "referred");
+    const cookie = cookieHeader(signup.response);
+    const { id: organizationId } = await (await createTeam(cookie)).json();
+    const { inviterId } = await createInvitingTeam();
+    const updated = await post("/organization/update", {
+      organizationId, data: { name: "Renamed", dubCustomerExternalId: inviterId },
+    }, { cookie });
+    assert.equal(updated.status, 200);
+    assert.ok(!("dubCustomerExternalId" in await updated.json()));
+    assert.equal(await teamDubCustomerId(db, organizationId), signup.userId);
+    const auth = await getAuth();
+    await auth.api.addMember({ body: { organizationId, userId: inviterId, role: "admin" } });
+    await auth.api.leaveOrganization({ body: { organizationId }, headers: new Headers({ cookie }) });
+    await deleteUserDatabaseRecords({ userId: signup.userId, email, keptMemberships: [], waUserIds: [] });
+    const team = await db.query.organization.findFirst({ where: { id: organizationId } }).then(requireRow);
+    assert.equal(team.dubCustomerExternalId, null);
+    await leadCount(2);
   });
 
   it("records and qualifies a real lead in Dub staging", { skip: process.env.WAKA_REAL_DUB !== "1" }, async () => {
@@ -942,7 +1035,9 @@ describe("Dub partner referrals", () => {
     assert.equal(customer.externalId, userId);
     const team = await post("/organization/create", { name: "Staging", slug: randomUUID() }, { cookie: cookieHeader(signup) });
     assert.equal(team.status, 200);
-    organizationIds.push((await team.json()).id);
+    const { id } = await team.json();
+    organizationIds.push(id);
+    assert.equal(await teamDubCustomerId(db, id), userId);
   });
 });
 

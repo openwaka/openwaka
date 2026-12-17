@@ -21,7 +21,13 @@ Credits are used by:
 - Paid web data lookups, by what each lookup actually cost.
 - Scheduled task runs, personal and team, the same way as a request in chat.
 
-A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. The default grant is US$25 and never expires. Your installation can change the amount or turn it off. Later teams start with zero, even if you delete the first team or delete and recreate your account.
+A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in three steps, by default up to US$25 in total:
+
+- US$2.50 when you start.
+- US$5 more once the team connects Slack, or a member links WhatsApp or Telegram.
+- US$17.50 more once a second member joins the team, or the team upgrades to a paid plan.
+
+The steps can unlock in any order, and an unlocked step is kept even if you later disconnect the chat app or the member leaves. The Billing page lists the steps still to unlock. Your installation can change the amounts or turn them off. Later teams start with zero, even if you delete the first team or delete and recreate your account.
 
 ## Availability and prerequisites
 
@@ -54,7 +60,7 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
 - Asking an admin for credits needs email to be set up on the installation and at least one admin with a verified email.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).
-- Separately from credits, a single conversation that has used a lot pauses with a usage-limit question. Approve to keep going.
+- Separately from credits, Waka pauses with a usage-limit question when one request has used US$1 of AI model cost or worked for 15 minutes, and when a conversation has used a lot in total. Approve to keep going, or stop. Your installation can change these limits. See [Approvals](approvals.md).
 
 ## Common misconceptions
 

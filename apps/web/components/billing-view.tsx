@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -106,7 +107,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
             {stripe ? (
               <PlanCard
                 key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
-                starterMicros={report.grants?.find(grant => grant.source === "starter")?.amountMicros}
+                starterMicros={report.starter?.totalMicros}
                 target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
               />
             ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
@@ -279,8 +280,34 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
         ))}
         {segments.length === 0 ? <span className="text-[13px] text-muted-foreground">{copy.noCredits}</span> : null}
       </div>
+      {report.starter?.locked.length ? <StarterUnlocks format={format} locked={report.starter.locked} /> : null}
       <RunwayLine runway={runway} format={format} threshold={auto?.settings?.thresholdMicros} />
     </section>
+  );
+}
+
+const UNLOCK_LINKS = { chat_app: { href: "/channels", label: "unlockChatApp" }, team: { href: "/members", label: "unlockTeam" } } as const;
+
+/** The starter credits a team can still unlock, each linking to the page where it does so. */
+function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: NonNullable<BillingReport["starter"]>["locked"] }) {
+  const { copy, fill } = format;
+  return (
+    <div className="flex flex-col gap-1 border-t border-border pt-3.5">
+      <h3 className="text-[13px] font-medium text-foreground">{copy.unlockTitle}</h3>
+      <ul className="flex flex-col">
+        {locked.map(({ stage, amountMicros }) => (
+          <li key={stage}>
+            <Link
+              href={UNLOCK_LINKS[stage].href}
+              className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 text-[13px] text-foreground underline-offset-4 hover:underline"
+            >
+              <span className="truncate">{copy[UNLOCK_LINKS[stage].label]}</span>
+              <span className="text-muted-foreground tabular-nums">{fill(copy.unlockAmount, { credits: format.credits(amountMicros) })}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -804,7 +804,7 @@
         },
         {
           "q": "What does it cost?",
-          "a": "The first team you create is eligible for a one-time grant of free credits that never expire. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
+          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects a chat app and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
         }
       ]
     },
@@ -1171,7 +1171,7 @@
   "Pricing": {
     "hero": {
       "title": "One credit balance for the whole team.",
-      "body": "Your first team gets 20,000 free credits that never expire. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
+      "body": "Your first team gets up to 20,000 free credits that never expire, unlocked as you set Waka up. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
     },
     "plans": {
       "sectionLabel": "Plans",
@@ -1179,11 +1179,11 @@
         "name": "Free",
         "subtitle": "Try Waka with your team.",
         "price": "$0",
-        "cadence": "20,000 free credits worth $25",
+        "cadence": "Up to 20,000 free credits worth $25",
         "ctaStart": "Start free",
         "ctaSignedIn": "Open console",
         "features": [
-          "A one-time grant for the first team you create. These credits never expire.",
+          "For the first team you create: 2,000 credits to start, 4,000 more when you connect a chat app, and 14,000 more when you invite a teammate or start Team. They never expire.",
           "No credit card required",
           "Unlimited team members",
           "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
@@ -1333,7 +1333,7 @@
     },
     "cta": {
       "title": "Start with free credits.",
-      "body": "Your first team gets 20,000 credits. When you need more, an admin can choose a monthly amount and review the price in Billing before subscribing.",
+      "body": "Your first team gets up to 20,000 credits. When you need more, an admin can choose a monthly amount and review the price in Billing before subscribing.",
       "start": "Go to Billing",
       "openConsole": "Open Billing"
     }
@@ -1369,7 +1369,7 @@
     },
     "pricing": {
       "title": "Pricing · Waka",
-      "description": "Your first team gets 20,000 free credits that never expire. Compare monthly Team plans from $25 a month, top-ups and self-hosting options."
+      "description": "Your first team gets up to 20,000 free credits that never expire. Compare monthly Team plans from $25 a month, top-ups and self-hosting options."
     },
     "info": {
       "privacy": {

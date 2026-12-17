@@ -112,7 +112,7 @@ function runwayReport(balance: string, runOutAt: string | null): BillingReport {
   return {
     balanceMicros: balance, periodMicros: "100000000", freeExpiresAt: null, subscription: null,
     breakdown: { rolledOverMicros: "0", planMicros: balance, topUpMicros: "0", freeMicros: "0" },
-    runway: { dailyMicros: "5885000", runOutAt },
+    runway: { dailyMicros: "5885000", runOutAt }, starter: null,
   };
 }
 const renewal = "2026-11-28T00:00:00.000Z";

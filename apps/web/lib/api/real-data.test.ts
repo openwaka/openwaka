@@ -55,7 +55,7 @@ describe("org API tenancy", () => {
     await seed();
   });
 
-  it("serves Billing to team members while enabled and creates one lazy starter grant", async () => {
+  it("serves Billing to team members while enabled and grants each unlocked starter stage once", async () => {
     const prior = process.env.WAKA_BILLING;
     const params = { params: Promise.resolve({ orgId: orgA }) };
     const request = new Request(`http://localhost/api/orgs/${orgA}/billing`);
@@ -72,10 +72,12 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), {
-          balanceMicros: "25000000", periodMicros: "25000000",
-          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "25000000" },
+          // Two members unlock the team stage with signup; connecting a chat app is still to do.
+          balanceMicros: "20000000", periodMicros: "20000000",
+          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "20000000" },
           freeExpiresAt: null,
           runway: { dailyMicros: "0", runOutAt: null },
+          starter: { totalMicros: "25000000", locked: [{ stage: "chat_app", amountMicros: "5000000" }] },
           subscription: null,
         });
       }
@@ -87,13 +89,15 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         const body = await response.json();
-        assert.equal(body.balanceMicros, "9007199279740993");
-        assert.equal(body.periodMicros, "25000000");
-        assert.deepEqual(body.grants.map(({ source }: { source: string }) => source), ["manual", "starter"]);
+        assert.equal(body.balanceMicros, "9007199274740993");
+        assert.equal(body.periodMicros, "20000000");
+        assert.deepEqual(body.grants.map(({ source }: { source: string }) => source), ["manual", "starter", "starter_team"]);
         assert.equal(body.grants[0].amountMicros, String(large.amountMicros));
         assert.equal(body.grants[0].expiresAt, null);
       }
-      assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, orgA), eq(tables.creditGrant.source, "starter"))), 1);
+      for (const source of ["starter", "starter_team"] as const) {
+        assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, orgA), eq(tables.creditGrant.source, source))), 1);
+      }
     } finally {
       if (prior === undefined) delete process.env.WAKA_BILLING;
       else process.env.WAKA_BILLING = prior;

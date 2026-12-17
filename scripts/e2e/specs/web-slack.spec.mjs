@@ -291,7 +291,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.equal(reply.thread_ts, rootTs);
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === String(25_000_000 - 100);
+      return grant?.remainingMicros === String(2_500_000 - 100);
     }, { message: "the first Slack reply to deduct the member team's credit" });
     const [chat] = await t.query('SELECT platform, "channelId" FROM chat WHERE "organizationId" = $1 AND platform = $2', [team.id, "slack"]);
     t.assert.deepEqual(chat, { platform: "slack", channelId: `${channel}:${rootTs}` });
@@ -317,7 +317,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     t.assert.equal(autoMember.emailVerified, false);
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === String(25_000_000 - 200);
+      return grant?.remainingMicros === String(2_500_000 - 200);
     }, { message: "the auto-member's reply to deduct the connected team's credit" });
 
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", user.userId]);
@@ -640,7 +640,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     const credits = async () => {
       // The starter grant is created with the team's first turn.
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant ? Number(grant.remainingMicros) : 25_000_000;
+      return grant ? Number(grant.remainingMicros) : 2_500_000;
     };
 
     // Joining a channel posts one greeting in the team's language. A redelivery or another member joining posts nothing.

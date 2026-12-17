@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: So funktioniert das vorausbezahlte Team-Guthaben von Waka: was es verbraucht, wo Sie das Guthaben sehen, die Tarife Kostenlos und Team, wer die Abrechnung nutzen kann und was bei null passiert.
-source: ca3f55d2147e
+source: 044082d3ef8a
 ---
 
 ## Überblick
@@ -15,7 +15,13 @@ Verbraucht wird das Guthaben durch:
 - Kostenpflichtige Web-Datenabfragen, nach den tatsächlichen Kosten jeder Abfrage.
 - Läufe geplanter Aufgaben, persönlich und im Team, genauso wie eine Anfrage im Chat.
 
-Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Die Standardgutschrift beträgt 25 US-Dollar und läuft nie ab. Ihre Installation kann den Betrag ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
+Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in drei Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
+
+- 2,50 US-Dollar zum Start.
+- Weitere 5 US-Dollar, sobald das Team Slack verbindet oder ein Mitglied WhatsApp oder Telegram verknüpft.
+- Weitere 17,50 US-Dollar, sobald ein zweites Mitglied dem Team beitritt oder das Team einen kostenpflichtigen Tarif bucht.
+
+Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie die Chat-App später trennen oder das Mitglied das Team verlässt. Die Seite Abrechnung zeigt die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -48,7 +54,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 - Solange eine Verlängerungsrechnung des Team-Tarifs unbezahlt ist, gewährt Waka nur eine begrenzte vorübergehende Kulanz (10 % des monatlichen Guthabens des Tarifs, höchstens 25 US-Dollar) für bis zu 7 Tage und zeigt auf der Seite Abrechnung ein Banner mit der Frist. Mit der Zahlung der Rechnung wird das übrige Tarif-Guthaben hinzugefügt und der volle Gültigkeitszeitraum wiederhergestellt. Bleibt sie unbezahlt, verfällt die nicht genutzte Kulanz. Bei einer teilweisen Erstattung oder einer Zahlungsanfechtung ist das verbleibende Guthaben aus dieser Rechnung auf seinen nicht erstatteten, nicht strittigen Anteil begrenzt. Bei einer vollständigen Erstattung, einer vollständigen Zahlungsanfechtung oder einer stornierten oder uneinbringlichen Rechnung entfällt das verbleibende Guthaben.
 - Für die Bitte an einen Admin um Guthaben muss auf der Installation E-Mail eingerichtet sein und mindestens ein Admin eine bestätigte E-Mail-Adresse haben.
 - Ein Team mit einem ausstehenden oder aktiven Stripe-Abonnement oder einer unbezahlten Pix-Upgrade-Rechnung kann nicht gelöscht werden (auch nicht über die Kontolöschung als einziger Admin), bis das Abonnement auf der Seite Abrechnung gekündigt ist. Siehe [Daten und Datenschutz](data-and-privacy.md).
-- Unabhängig vom Guthaben pausiert eine einzelne Unterhaltung, die sehr viel verbraucht hat, mit einer Frage zum Nutzungslimit. Geben Sie frei, um fortzufahren.
+- Unabhängig vom Guthaben hält Waka mit einer Frage zum Nutzungslimit an, wenn eine einzelne Anfrage 1 US-Dollar an KI-Modellkosten verbraucht oder 15 Minuten gearbeitet hat, und wenn eine Unterhaltung insgesamt sehr viel verbraucht hat. Geben Sie frei, um fortzufahren, oder stoppen Sie. Ihre Installation kann diese Grenzen ändern. Siehe [Freigaben](approvals.md).
 
 ## Häufige Irrtümer
 

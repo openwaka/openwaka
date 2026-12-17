@@ -163,11 +163,13 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
+  // The later starter stages (STARTER_SOURCES in credits.ts) are each granted at most once per team.
+  uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (ARRAY['starter_chat_app'::text, 'starter_team'::text]))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (ARRAY['starter'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))`),
+  check("credit_grant_source_check", sql`(source = ANY (ARRAY['starter'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);

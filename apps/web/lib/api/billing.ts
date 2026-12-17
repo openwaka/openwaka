@@ -6,12 +6,13 @@ import {
   listActiveCreditGrants,
   readCreditBalance,
   readCreditPeriod,
+  readStarterOffer,
   type Database,
   type TopUpSource,
 } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource } from "@waka/db/credits";
 
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
@@ -62,6 +63,11 @@ export type BillingReport = {
   freeExpiresAt: string | null;
   runway: Awaited<ReturnType<typeof readRunway>>;
   /**
+   * The team's one-time starter offer, null when the team is not eligible: its total (received plus still locked)
+   * and the stages still locked, each with the credits it adds.
+   */
+  starter: { totalMicros: string; locked: { stage: "chat_app" | "team"; amountMicros: string }[] } | null;
+  /**
    * The team's plan from the database, for every member. Members also get `price` from the plan catalog when it is
    * available; admins read prices from `stripe.plans`.
    */
@@ -73,7 +79,7 @@ export type BillingReport = {
     price?: { priceCents: number; valueMicros: string; currency: BillingCurrency };
   } | null;
   grants?: {
-    source: "starter" | "manual" | "subscription" | TopUpSource;
+    source: StarterSource | "manual" | "subscription" | TopUpSource;
     amountMicros: string;
     remainingMicros: string;
     expiresAt: string | null;
@@ -165,8 +171,8 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     return undefined;
   })) : undefined;
   // One snapshot for the grants and the credit period, so a grant committed between two reads is not misfiled.
-  const [[active, period], subscription] = await Promise.all([
-    transaction((db) => Promise.all([listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db)]),
+  const [[active, period, offer], subscription] = await Promise.all([
+    transaction((db) => Promise.all([listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db), readStarterOffer(organizationId, undefined, db)]),
       { isolationLevel: "repeatable read" }),
     subscriptionPromise,
   ]);
@@ -206,6 +212,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     breakdown,
     freeExpiresAt: freeExpiresAt?.toISOString() ?? null,
     runway,
+    starter: offer && starterReport(offer),
     subscription: subscription && {
       plan: subscription.plan,
       status: subscription.status,
@@ -224,6 +231,13 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     stripe: stripeReport && { ...stripeReport, periodPlanChanged: period.subscriptionGrantIds.size > 1 },
   };
   return json(report);
+}
+
+function starterReport(offer: NonNullable<Awaited<ReturnType<typeof readStarterOffer>>>): NonNullable<BillingReport["starter"]> {
+  const locked = offer.stages.flatMap(({ stage, amountMicros, unlocked }) =>
+    stage === "signup" || unlocked || amountMicros <= BigInt(0) ? [] : [{ stage, amountMicros: amountMicros.toString() }]);
+  const total = locked.reduce((sum, { amountMicros }) => sum + BigInt(amountMicros), offer.grantedMicros);
+  return { totalMicros: total.toString(), locked };
 }
 
 function stripeBestEffortConnection() {

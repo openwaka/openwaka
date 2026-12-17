@@ -191,7 +191,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.ok(botCalls.some(({ method, input }) => method === "sendChatAction" && input.action === "typing"));
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === "24999900";
+      return grant?.remainingMicros === "2499900";
     }, { message: "a 100-microcredit deduction" });
     const chats = await t.query('SELECT platform, "threadRootId" FROM chat WHERE "organizationId" = $1', [team.id]);
     const [expectedMember] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, member.userId]);

@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 298d31fe02f0
+source: e95668702889
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Diese Aktionen warten auf Freigabe:
 - Das Ändern eines öffentlich geteilten Online-Docs (zeigt das Doc und die Version; der öffentliche Link wird sofort aktualisiert).
 - Kostenpflichtige Daten über 0,30 US-Dollar pro Anfrage (Standard) oder über einem freigegebenen Chat- oder Aufgabenbudget. Geben Sie einen Stapel frei, legen Sie ein Unterhaltungsbudget für sieben Tage fest oder lehnen Sie ab. Budgetänderungen im Chat erfordern immer eine Freigabe.
 
-Eine lange Unterhaltung kann auch anhalten und fragen, ob sie fortfahren soll, sobald ihre Nutzung eine Grenze erreicht, die Ihre Installation festlegt (5 US-Dollar, sofern nicht geändert). Jedes Mal, wenn Sie fortfahren, kommt die nächste Pause beim doppelten Betrag.
+Eine Anfrage fragt außerdem nach, bevor sie mehr als 1 US-Dollar an KI-Modellkosten verbraucht oder länger als 15 Minuten seit Ihrer letzten Nachricht arbeitet. Eine Unterhaltung fragt bei insgesamt 5 US-Dollar nach, danach jeweils beim doppelten Betrag. Installationen können diese Grenzen ändern. Geplante Ausführungen können nicht fragen und stoppen daher.
 
 Wenn Waka im Chat möchte, dass Sie zwischen konkreten Optionen wählen (zum Beispiel persönliches oder Teamkonto), kann er eine Auswahlkarte mit anklickbaren Optionen oder einer nummerierten Liste zeigen und auf Ihre Wahl warten.
 

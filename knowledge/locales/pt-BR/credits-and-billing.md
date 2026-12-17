@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: ca3f55d2147e
+source: 044082d3ef8a
 ---
 
 ## O que faz
@@ -15,7 +15,13 @@ Consomem créditos:
 - Consultas pagas de dados da web, pelo custo real de cada consulta.
 - As execuções de tarefas agendadas, pessoais e da equipe, do mesmo jeito que um pedido no chat.
 
-Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. O valor padrão é US$ 25 e os créditos nunca expiram. Quem administra a instalação pode alterar o valor ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
+Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em três etapas, por padrão até US$ 25 no total:
+
+- US$ 2,50 ao começar.
+- Mais US$ 5 quando a equipe conecta o Slack ou um membro vincula o WhatsApp ou o Telegram.
+- Mais US$ 17,50 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
+
+As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o app de chat ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
 
 ## Disponibilidade e pré-requisitos
 
@@ -48,7 +54,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Enquanto uma fatura de renovação do Team não é paga, a Waka libera apenas uma carência temporária limitada (10% dos créditos mensais do plano, com teto de US$ 25) por até 7 dias e mostra um aviso com o prazo em "Cobrança". O pagamento adiciona o restante dos créditos do plano e restaura o prazo normal; sem pagamento, a carência não usada expira. Um reembolso parcial ou contestação de pagamento limita o saldo restante da fatura à parcela não reembolsada e não contestada. Um reembolso total, contestação total, fatura anulada ou marcada como incobrável retira os créditos restantes dessa fatura.
 - Pedir créditos a um admin exige e-mail configurado na instalação e pelo menos um admin com e-mail verificado.
 - Uma equipe com assinatura Stripe pendente ou ativa ou fatura Pix de upgrade pendente não pode ser excluída (inclusive por exclusão de conta de admin único) até cancelar a assinatura em "Cobrança"; veja [Dados e privacidade](data-and-privacy.md).
-- Independentemente dos créditos, uma única conversa que já consumiu muito pausa com uma pergunta sobre o limite de uso. Aprove para continuar.
+- Independentemente dos créditos, a Waka pausa com uma pergunta sobre o limite de uso quando um único pedido já usou US$ 1 de custo do modelo de IA ou trabalhou por 15 minutos, e quando uma conversa já consumiu muito no total. Aprove para continuar ou pare. Quem administra a instalação pode alterar esses limites. Veja [Aprovações](approvals.md).
 
 ## Equívocos comuns
 

@@ -98,7 +98,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `WhatsappBinding` | Links a member to one WhatsApp account: hash of a pending one-time code, the linked WhatsApp user id, and when it was linked. |
 | `TelegramBinding` | The same for a member's private Telegram chat. |
 | `ImessageBinding` | Links a member to one phone number or Apple ID email on the deployment's iMessage line: hash of a pending code, the linked handle, the provider's chat, the line (the Photon project ID on shared lines) and when it was linked. |
-| `CreditGrant` | One block of team credits (starter, manual, subscription, top-up). Turns draw down `remainingMicros`. See [billing.md](billing.md). |
+| `CreditGrant` | One block of team credits (a starter stage, manual, subscription, top-up). Turns draw down `remainingMicros`. See [billing.md](billing.md). |
 | `Subscription` | Stripe subscription state per team, maintained by the Better Auth Stripe plugin. |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
@@ -141,7 +141,7 @@ Sign-in uses Better Auth: email and password without a Resend key, email codes w
 
 ## Billing and credits
 
-When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter grant, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
+When `WAKA_BILLING=1`, each team has a credit balance. An account’s first team is eligible for a starter offer unlocked in stages, and Stripe covers subscriptions and top-ups. Model and AIsa spend is deducted as the turn runs. A zero balance stops the turn at startup or after a charge. With billing off, the Billing page returns 404 and turns are not gated. See [billing.md](billing.md).
 
 ## Scheduled tasks
 

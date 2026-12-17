@@ -205,7 +205,7 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     t.assert.equal(modelRequests.length, 7);
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      t.assert.equal(grant?.remainingMicros, String(25_000_000 - 7 * 100));
+      t.assert.equal(grant?.remainingMicros, String(2_500_000 - 7 * 100));
       return true;
     }, { message: "Eve model costs to be deducted with markup" });
     t.assert.ok(prompts.some((prompt) => prompt.includes("stock-search") && prompt.includes("lookup_order")));

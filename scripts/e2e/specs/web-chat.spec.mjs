@@ -399,7 +399,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
 
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      t.assert.equal(grant?.remainingMicros, String(25_000_000 - modelRequests.length * 100));
+      t.assert.equal(grant?.remainingMicros, String(2_500_000 - modelRequests.length * 100));
       return true;
     }, { message: "the web turn's model cost to be deducted with markup" });
     const { messages: connectedHistory } = await (await page.request.get(web.url + "/eve/v1/web")).json();

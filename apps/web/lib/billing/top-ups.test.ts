@@ -36,6 +36,10 @@ before(() => {
   delete process.env.WAKA_ONE_TIME_TOP_UPS;
   process.env.RESEND_API_KEY = "re_test_fixture";
   process.env.RESEND_EMAIL_DOMAIN = "example.test";
+  // These tests are about plans and top-ups: the whole starter offer arrives at signup.
+  process.env.WAKA_STARTER_USD = "25";
+  process.env.WAKA_STARTER_CHAT_APP_USD = "0";
+  process.env.WAKA_STARTER_TEAM_USD = "0";
   resetStripeForTests();
   resetAuthForTests();
 });
@@ -245,6 +249,7 @@ it("reports balances, runway and period spending with role-scoped fields", async
     breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "25000000" },
     freeExpiresAt: null,
     runway: { dailyMicros: "0", runOutAt: null },
+    starter: { totalMicros: "25000000", locked: [] },
     subscription: {
       plan: "basic", status: "active", periodEnd: null, cancelAt: null,
       price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },
@@ -970,7 +975,7 @@ it("gives members the plan card's summary and no admin field", async (t) => {
     return response.json();
   };
   const report = await read(member);
-  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "freeExpiresAt", "periodMicros", "runway", "subscription"]);
+  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "freeExpiresAt", "periodMicros", "runway", "starter", "subscription"]);
   assert.deepEqual(report.subscription, {
     plan: "basic", status: "active", periodEnd: periodEnd.toISOString(), cancelAt: cancelAt.toISOString(),
     price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },

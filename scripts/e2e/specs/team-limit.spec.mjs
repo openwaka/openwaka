@@ -91,18 +91,31 @@ test("one team: the first account creates the team, a later sign-up asks for an 
   }
 }, { timeout: 480_000 });
 
-test("hosted teams: billing shows the starter grant on the first team and zero on the second", async (t) => {
+test("hosted teams: billing unlocks the starter offer in stages on the first team and shows zero on the second", async (t) => {
   const user = await t.user("Team creator");
-  await t.team(user, "First team");
+  const first = await t.team(user, "First team");
   const page = await t.page(user);
   await page.goto("/billing");
   const plan = page.getByRole("region", { name: "Plan", exact: true });
-  await plan.getByText(/Free gives 10,000 credits/).waitFor({ timeout: 60_000 });
-  await t.screenshot(page, "first-team-credits", { caption: "The first team has a one-time grant of 10,000 credits at the default price." });
+  const credits = page.getByRole("region", { name: "Credits", exact: true });
+  await plan.getByText(/Free gives up to 10,000 credits/).waitFor({ timeout: 60_000 });
+  // At the default price: US$2.50 now, US$5 with a chat app and US$17.50 with a teammate or a plan.
+  await credits.getByText("1,000", { exact: true }).first().waitFor();
+  const unlocks = credits.getByRole("list");
+  t.assert.deepEqual(await unlocks.getByRole("link").allInnerTexts(), ["Connect a chat app\n+2,000", "Invite a teammate or start Team\n+7,000"]);
+  t.assert.equal(await unlocks.getByRole("link", { name: /Connect a chat app/ }).getAttribute("href"), "/channels");
+  await t.screenshot(page, "first-team-starter", { caption: "A new first team starts with 1,000 free credits and sees what unlocks the rest of the 10,000." });
+
+  await t.member(user, first, "First teammate");
+  await page.reload();
+  await credits.getByText("8,000", { exact: true }).first().waitFor();
+  t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Connect a chat app\n+2,000"]);
+  const grants = await t.query('SELECT source, "amountMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY source', [first.id]);
+  t.assert.deepEqual(grants.map((grant) => [grant.source, grant.amountMicros]), [["starter", "2500000"], ["starter_team", "17500000"]]);
+  await t.screenshot(page, "first-team-teammate", { caption: "A second member unlocks 7,000 more credits; connecting a chat app is the step left." });
 
   await t.team(user, "Second team");
   await page.reload();
-  const credits = page.getByRole("region", { name: "Credits", exact: true });
   await credits.getByText("0", { exact: true }).waitFor();
   await plan.getByText("Free", { exact: true }).waitFor();
   t.assert.equal(await plan.getByText(/Free gives/).count(), 0);

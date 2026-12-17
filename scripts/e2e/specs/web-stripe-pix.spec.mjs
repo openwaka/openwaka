@@ -48,14 +48,14 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.equal(await credits.getByRole("button", { name: /Upgrade to Team/ }).count(), 0);
     await plan.getByRole("button", { name: "Upgrade to Team · R$99/mo" }).waitFor();
     await page.getByText("Top-up reminders come with Team. On Free, Waka pauses when the free credits run out.").waitFor();
-    await plan.getByText("Free gives 10,000 credits one time. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
+    await plan.getByText("Free gives up to 10,000 credits one time, unlocked as your team sets up Waka. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
     await sizeGroup.getByRole("radio", { name: /40,000 credits/ }).click();
     await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).waitFor();
     await t.screenshot(page, "Free plan in BRL", { caption: "巴西的免费团队：右侧套餐卡以方正网格展示按雷亚尔定价的 Team 档位（R$99/月起）及通栏升级按钮，左侧专注余额与明细。" });
     await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).click();
     await dialog.getByRole("heading", { name: "Start Team with 40,000 credits a month?" }).waitFor();
     // The mandate Waka creates covers the most expensive plan, so a later upgrade needs no new approval.
-    await dialog.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 10,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
+    await dialog.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 8,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
     await dialog.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
     await t.screenshot(page, "Start Team with Pix", { caption: "开通 Team（Pix）：弹窗内置档位网格可随时切档；确认框写明现在支付 R$399.00，银行还会请你授权每月最多 R$799（最贵套餐的价格）的 Pix Automático。" });
     // Switching tiers directly inside the dialog updates the title, breakdown and CTA live.

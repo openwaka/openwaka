@@ -16,7 +16,7 @@ export function isSlackHelp(text: string | undefined, botUserId: string) {
   return (mention?.[1] === botUserId ? command.slice(mention[0].length).trimStart() : command).toLowerCase() === "help";
 }
 
-export const SLACK_HELP: Record<Locale, string> = {
+const SLACK_HELP: Record<Locale, string> = {
   en: "I can answer questions, research a topic, draft documents and schedule tasks. DM me or mention @Waka in a channel. Connect accounts at /connector.\nTo stop a running reply, press Stop in the thread.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
   zh: "我可以回答问题、查资料、起草文档和安排定时任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n要中止正在生成的回复，点击对话串里的「停止」按钮。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
   "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e agendar tarefas. Envie uma mensagem direta ou mencione @Waka em um canal. Conecte contas em /connector.\nPara interromper uma resposta, clique em Parar na conversa.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",

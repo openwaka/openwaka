@@ -473,7 +473,7 @@ function followKey(connectionId: string, channelId: string, threadTs: string) {
   return `${connectionId}:${channelId}:${threadTs}`;
 }
 
-export function slackTsMs(ts: string): number {
+function slackTsMs(ts: string): number {
   if (!SLACK_TS.test(ts)) return 0;
   return Math.round(Number(ts) * 1_000);
 }

@@ -134,8 +134,9 @@ export class OomolProjectClient {
     }
   }
 
+  /** `extra` carries values for the provider's connect-only fields for this sign-in only. */
   async link(
-    input: { providerConfigId: string; userId: string; returnUri: string },
+    input: { providerConfigId: string; userId: string; returnUri: string; extra?: Record<string, string | string[]> },
     options?: ProjectCallOptions,
   ): Promise<SaasConnectionRequest> {
     const payload = await this.send(
@@ -146,6 +147,7 @@ export class OomolProjectClient {
           providerConfigId: input.providerConfigId,
           userId: input.userId,
           returnUri: input.returnUri,
+          ...(input.extra && Object.keys(input.extra).length ? { extra: input.extra } : {}),
         },
         key: this.projectApiKey,
       },

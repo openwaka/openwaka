@@ -95,12 +95,28 @@ export function oauthClientReady(oauth: ServiceDetail["oauthClientConfig"] | nul
   return parseClientConfigFields(oauth)?.every((field) => !field.required) ?? false;
 }
 
+/** Secret fields never carry a default, so a required sign-in value without a non-empty default must come from the person. */
+function connectDefault(field: CatalogClientConfigField): string | string[] | null {
+  if (!field.connectOnly || !field.required) return null;
+  return Array.isArray(field.defaultValue) ? field.defaultValue : field.defaultValue?.trim() || null;
+}
+
 /** null means app setup is unsupported. An empty array means only standard credentials are needed. */
 export function appClientConfigFields(detail: ServiceDetail): CatalogClientConfigField[] | null {
   if (!detail.authTypes.includes("oauth2")) return null;
   const fields = parseClientConfigFields(detail.oauthClientConfig);
-  if (!fields || fields.some((field) => field.connectOnly && field.required)) return null;
+  if (!fields || fields.some((field) => field.connectOnly && field.required && connectDefault(field) === null)) return null;
   return fields.filter((field) => !field.connectOnly);
+}
+
+/** The `extra` values a sign-in sends: the defaults of required connect-only fields. Optional ones keep the provider's defaults. */
+export function connectOnlyDefaults(detail: ServiceDetail): Record<string, string | string[]> {
+  const values: Record<string, string | string[]> = {};
+  for (const field of readClientConfigFields(detail.oauthClientConfig)) {
+    const value = connectDefault(field);
+    if (value !== null) values[field.key] = value;
+  }
+  return values;
 }
 
 export function canConfigureOAuth(detail: ServiceDetail): boolean {

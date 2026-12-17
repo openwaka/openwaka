@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ServiceDetail } from "@waka/connector-client";
 
+import { shopifyDetail } from "./api/shopify-oauth-fixture";
+import { twitterDetail } from "./api/twitter-oauth-fixture";
 import { deploymentOAuthApp, readConnectorOAuthApps, validateConnectorOAuthApps } from "./connector-oauth-apps";
 
 const env = (apps: unknown) => ({ WAKA_CONNECTOR_OAUTH_APPS: typeof apps === "string" ? apps : JSON.stringify(apps) });
@@ -110,4 +112,15 @@ test("an app is offered for a service only when it passes the catalog's field an
   });
   const perSignIn = detail("shopify_like", { clientConfigFields: [{ key: "shop", location: "extra", connectOnly: true, required: true }] });
   assert.equal(deploymentOAuthApp(perSignIn, env({ shopify_like: app })), null, "the service cannot take an app at all");
+  assert.equal(deploymentOAuthApp(shopifyDetail(false), env({ shopify: app })), null, "a shop domain is still needed per sign-in");
+});
+
+test("an app is offered for a service whose only required per-sign-in field has a default", () => {
+  const twitter = twitterDetail();
+  const app = { clientId: "twitter-client", clientSecret: "twitter-fixture-value" };
+  assert.deepEqual(deploymentOAuthApp(twitter, env({ twitter: app })), app);
+  assert.deepEqual(deploymentOAuthApp(twitter, env({ twitter: { ...app, secretExtra: { appBearerToken: "bearer-fixture" } } })),
+    { ...app, secretExtra: { appBearerToken: "bearer-fixture" } });
+  assert.equal(deploymentOAuthApp(twitter, env({ twitter: { ...app, extra: { requestedScopes: ["tweet.read"] } } })), null, "the entry cannot set a per-sign-in value");
+  assert.equal(deploymentOAuthApp(twitter, env({ twitter: { ...app, scopes: ["tweet.read"] } })), null, "undeclared permissions");
 });

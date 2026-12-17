@@ -419,7 +419,7 @@ async function introduction(member: WebMember) {
 /**
  * The text of one delivery as it streams: reply and narration text, then the open question or approval as numbered
  * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
- * a narration part is closed by another once Eve reports its phase, so the page drops it as history does.
+ * a narration or cut-off part is closed by another once Eve completes it, so the page drops it as history does.
  */
 async function* replyText(
   delivery: Delivery,
@@ -452,12 +452,14 @@ async function* replyText(
       const { kind, partId, value } = event.data;
       const seen = shown.get(partId) ?? "";
       // Deltas are progress and may be merged or missed; the completed value is the whole part.
-      if (kind === "text" && typeof value === "string" && value.startsWith(seen)) {
+      // History keeps the reply only: not narration (what Waka writes before it calls a tool; Eve reads an unknown
+      // phase as narration) and not a part a cancel or retry cut off. The page drops what was shown of either.
+      const keep = event.data.phase === "reply" && !event.data.interrupted;
+      if (kind === "text" && keep && typeof value === "string" && value.startsWith(seen)) {
         textParts.add(partId);
         yield* write(partId, value.slice(seen.length));
       }
-      // Narration (what Waka writes before it calls a tool; Eve reads an unknown phase as narration) is not part of the reply, which is all history keeps.
-      if (kind === "text" && event.data.phase !== "reply" && shown.has(partId)) yield `\n\n${narrationEnd(partId)}`;
+      if (kind === "text" && !keep && shown.has(partId)) yield `\n\n${narrationEnd(partId)}`;
     } else if (event.type === "call.requested" && ["export_doc_pdf", "send_file"].includes(event.data.capability.name)) {
       fileCalls.add(event.data.callId);
     } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {

@@ -15,6 +15,7 @@ import { logOomolFailure } from "../../lib/upstream-events";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
+import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
@@ -309,6 +310,59 @@ test("connector calls see team and own accounts and only send server-selected se
         assert.equal(selectors.length, before + 6);
       } finally { rejectRecipient = undefined; }
     });
+  });
+  await t.test("Slack actions recheck account access and block money movement before approvals and execution", async t => {
+    const saved = { ...action };
+    t.after(() => Object.assign(action, saved));
+    const { organizationId: orgId, userId } = me;
+    await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, userId));
+    const { attrs } = await slackRoomFixture(t, orgId, { USENDER: userId + "@example.test" });
+    const slack = (thread: string) => ({
+      ...context(me), session: { auth: { current: memberAuth("waka-slack", { ...me, orgId }, attrs(thread)) } },
+    } as unknown as ToolContext);
+    const channel = slack("CTEST:123.456");
+    const dm = slack("DTEST:124.456");
+    const list = async (ctx: ToolContext) => {
+      const result = await tools.connector_search_actions.execute({ q: "search" }, ctx);
+      assert.ok("actions" in result);
+      return result.actions[0].accounts.map(account => account.name).sort();
+    };
+    assert.deepEqual(await list(channel), ["Team"]);
+    assert.deepEqual(await list(dm), ["Mine", "Team"]);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
+      .where(eq(tables.slackConnection.organizationId, orgId));
+    assert.deepEqual(await list(channel), ["Mine"]);
+    assert.deepEqual(await list(dm), ["Mine", "Team"]);
+    assert.deepEqual(await list(context(me)), ["Mine", "Team"]);
+    await assert.rejects(async () => execute.execute({ ...input, scope: "team" }, channel), /disabled/);
+    await assert.rejects(async () => execute.execute({ actionId: input.actionId, account: "Team" }, channel), /Select a connected/);
+    await assert.rejects(async () => tools.connector_connect.execute({ service: "github", scope: "team" }, channel), /disabled/);
+    assert.ok("result" in await execute.execute({ actionId: input.actionId }, channel));
+    assert.equal(record(selectors.at(-1))?.connectedAccountId, "ca_Mine");
+    const before = selectors.length;
+    Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
+    const policy = execute.approval!;
+    assert.ok("request" in policy && typeof policy.request === "function");
+    const request = policy.request;
+    const payment = { ...input, actionId: action.actionId };
+    for (const [language, pattern] of [["en", /Waka web chat/], ["zh", /网页聊天/], ["pt-BR", /na web/], ["de", /Waka-Webchat/]] as const) {
+      const toolInput = { ...payment, language };
+      const decision = await request({ ...channel, toolInput } as never);
+      assert.ok(typeof decision === "object" && decision.type === "denied");
+      assert.match(decision.reason ?? "", pattern);
+      await assert.rejects(async () => execute.execute(toolInput, dm), pattern);
+    }
+    const batch = tools.connector_execute_batch.approval!;
+    assert.ok("request" in batch && typeof batch.request === "function");
+    const toolInput = { service: "github", scope: "personal", account: "Mine", language: "en",
+      items: [1, 2].map(amount => ({ actionId: payment.actionId, input: { amount } })) };
+    const denied = await batch.request({ ...channel, toolInput } as never);
+    assert.ok(typeof denied === "object" && denied.type === "denied" && /Waka web chat/.test(denied.reason ?? ""));
+    assert.equal(selectors.length, before);
+    for (const authenticator of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"] as const) {
+      const current = memberAuth(authenticator, { ...me, orgId });
+      assert.equal(await request({ ...context(me), session: { auth: { current } }, toolInput: payment } as never), "user-approval");
+    }
   });
   await t.test("the connector projects small results inline and offloads the complete large action result", async (t) => {
     t.mock.property(process, "env", { ...process.env, VERCEL: "" });

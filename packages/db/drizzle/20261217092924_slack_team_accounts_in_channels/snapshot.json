@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2744589b-ef31-421b-a0c6-3421a574560d",
+  "prevIds": [
+    "566628a4-abc5-4e17-a8a8-76124a500bbf"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "slack_connection",
+        "allow_team_accounts_in_channels"
+      ],
+      "writes": [
+        "s|col|public.slack_connection.allow_team_accounts_in_channels",
+        "n|col|public.slack_connection.allow_team_accounts_in_channels",
+        "e|col|public.slack_connection.allow_team_accounts_in_channels"
+      ],
+      "reads": [
+        "n|tbl|public.slack_connection",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "slack_connection",
+        "name": "allow_team_accounts_in_channels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -70,12 +70,14 @@ export async function removeRevokedSlackConnection(connection: Connection) {
         eq(tables.slackConnection.id, connection.id),
         eq(tables.slackConnection.botTokenSealed, connection.botTokenSealed),
       ));
-    if (result.rowCount) await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, connection.organizationId));
+    if (result.rowCount) {
+      await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, connection.organizationId));
+      await clearSlackThreadCache(connection.id, tx);
+    }
     return result.rowCount;
   });
   if (count) {
     invalidateSlackConnections();
-    await clearSlackThreadCache(connection.id).catch(() => {});
     if (connection.createdById) {
       captureConversion("waka_channel_disconnected", connection.createdById, undefined, { org_id: connection.organizationId, channel: "slack", source: "slack" });
     }

@@ -2,54 +2,53 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: abb171d80877
+source: 020f2a9ba9f3
 ---
 
 ## Überblick
 
-Vollwertige Mitglieder können Waka eine Direktnachricht senden, ihn in Kanälen, denen er beigetreten ist, mit @ erwähnen oder in Threads antworten, denen er folgt. Waka liest den Thread als Kontext und führt für jede Person eine eigene Sitzung.
+Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen oder in einem Thread antworten, dem er folgt. Waka liest den Thread und führt für jede Person eine eigene Sitzung.
 
-Wenn Sie Waka außerhalb eines Threads mit @ erwähnen, kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden berücksichtigen. Auch in einem Thread können Sie Waka bitten, frühere Nachrichten oder andere Threads im selben Kanal zu lesen, sofern Slack dies zulässt.
+Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach älteren Beiträgen oder Threads im selben Kanal fragen. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
 
-In einem neuen Kanal stellt sich Waka in der Teamsprache vor (standardmäßig Englisch) und folgt dem Thread. Die Begrüßung ist kostenlos.
+Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Englisch). Schreiben Sie `help` per Direktnachricht oder `@Waka help` im Kanal. In verfolgten Threads können auch zugelassene externe Personen `help` senden. Die Hilfe enthält Anleitungen und Links. Sie und die Begrüßung kosten nichts und funktionieren auch ohne Guthaben.
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Slack muss für Ihre Installation eingerichtet sein (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
-- Nur Team-Admins können Slack verbinden oder trennen, und sie brauchen in Slack die Berechtigung, Apps zu installieren. Mitglieder sehen den Verbindungsstatus.
-- Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
-- Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
-- Die Vorstellungsnachricht setzt voraus, dass die Slack-App benachrichtigt wird, wenn sie einem Kanal beitritt (das Ereignis member_joined_channel). Apps, die über die Slack-App-Einrichtung von Waka erstellt wurden, tun das. Eine ältere App kann es in ihren Slack-App-Einstellungen aktivieren, ohne sie neu zu installieren.
-- Die Slack-Agent-Funktionen (das Agent-Badge, Startvorschläge in Direktnachrichten, der Live-Status Arbeitet/Wartet und die native Stopp-Schaltfläche während einer Antwort) setzen voraus, dass in der Slack-App das Agent-Nachrichtenerlebnis von Slack (`agent_view`) und das Ereignis `agent_session_stopped` aktiviert sind. Ältere Slack-Apps ohne diese Einstellungen funktionieren weiterhin mit Direktnachrichten, @-Erwähnungen und verfolgten Threads.
+- Slack muss eingerichtet sein, wie auf openwaka.com. Andernfalls zeigt „Chat-Apps“ den fehlenden Zugang an.
+- Ein Team-Admin mit Installationsrecht in Slack verbindet den Workspace. Ein Workspace gehört zu genau einem Team und umgekehrt. Alle Mitglieder sehen den Status.
+- Wenn die verifizierte Slack-E-Mail zu einem Teamkonto passt, verwendet Waka dieses Konto. Sonst erhalten reguläre Workspace-Mitglieder bei der ersten Direktnachricht oder @Erwähnung ein Slack-Konto im Team. Gäste brauchen ein passendes verifiziertes Konto.
+- Für die Begrüßung muss Slack `member_joined_channel` melden. Bei älteren Apps lässt sich das ohne Neuinstallation aktivieren.
+- Agent-Symbol, Vorschläge in Direktnachrichten, Live-Status und Stopp erfordern `agent_view` und `agent_session_stopped`. Nachrichten funktionieren auch ohne diese Einstellungen.
 
 ## Verwendung
 
-1. Verbinden (Admins): Bitten Sie Waka im Web-Chat, Slack zu verbinden (Waka zeigt direkt im Chat eine Verbinden-Schaltfläche), oder öffnen Sie Chat-Apps in der Web-Konsole, wählen Sie unter Team-Chat-Apps Zu Slack hinzufügen und geben Sie Waka in Slack innerhalb von 10 Minuten im selben Browser frei. Die Slack-Karte zeigt dann den verbundenen Workspace. Wer kein Admin ist, kann Waka fragen, wer die Team-Admins sind.
-2. Laden Sie Waka in jeden Kanal ein, in dem Personen ihn mit @ erwähnen sollen, zum Beispiel mit /invite @Waka. Direktnachrichten funktionieren auch ohne das.
-3. Senden Sie Waka eine Direktnachricht oder erwähnen Sie ihn mit @ in einem Kanal oder Thread. Chat öffnen auf der Slack-Karte springt zu Waka im Workspace. Ist in der Slack-App der Agent-Modus aktiviert, können Sie auch bei den Startvorschlägen in Direktnachrichten beginnen und mit der Stopp-Schaltfläche von Slack Ihre aktive Antwort in einem Thread abbrechen.
-4. Waka folgt einem Thread 7 Tage nach seiner letzten Antwort, Datei, Begrüßung oder seinem letzten geplanten Ergebnis. Sie können dort ohne @-Erwähnung antworten. Waka antwortet auf Nachrichten, die für ihn gedacht sind, und bleibt still, wenn Personen miteinander sprechen.
-5. In Kanälen mit Antwortprüfung finden Sie die Schaltflächen für Freigabe und Anmeldung in Ihren Direktnachrichten. Geplante Aufgaben, die Sie in Slack erstellen, werden im selben Thread oder in derselben Direktnachricht zugestellt.
+1. Bitten Sie als Admin Waka im Webchat, Slack zu verbinden, oder wählen Sie unter „Chat-Apps“ die Option „Zu Slack hinzufügen“. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
+2. Laden Sie Waka mit `/invite @Waka` in die gewünschten Kanäle ein. Direktnachrichten brauchen keine Einladung.
+3. Schreiben Sie Waka direkt oder erwähnen Sie ihn. „Chat öffnen“ führt zu Slack. Jedes verifizierte interne Teammitglied im Thread kann die laufende Antwort mit **Stopp** abbrechen. Waka nennt die Person. Geplante Aufgaben laufen weiter.
+4. Nach jeder Antwort, Datei, Begrüßung oder geplanten Nachricht folgt Waka dem Thread 7 Tage lang. Sie können ohne erneute @Erwähnung antworten. Waka reagiert auf Fragen an ihn und hält sich aus Gesprächen zwischen anderen heraus.
+5. Bei aktivierter Prüfung finden Sie Freigaben und Anmeldelinks in Ihren Direktnachrichten. Geplante Ergebnisse gehen in den ursprünglichen Thread oder Direktchat.
 
-Zum Trennen wählt ein Admin auf der Slack-Karte Trennen. Waka verlässt den Workspace und antwortet nicht mehr. Dasselbe passiert, wenn die App innerhalb von Slack entfernt wird. Fügen Sie sie demselben Workspace erneut hinzu, wird die Verbindung aktualisiert.
+Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Eine Neuinstallation aktualisiert den Zugang.
 
 ## Grenzen
 
-- In einer verifizierten Direktnachricht kann Waka Ihre persönlichen Ressourcen und die Ressourcen des Teams nutzen. Verifizierte interne Kanäle und Gruppen-Direktnachrichten können Team-Dateien, Verbindungen, Aufgaben, Docs, MCP-Server und Team-Skills nutzen.
-- Standardmäßig nutzen Slack-Connect-Räume sowie Räume mit Gästen oder nicht verifizierten Teilnehmenden temporäre Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden in Ihrer Direktnachricht. Das Veröffentlichen macht neue Docs für alle mit dem Link öffentlich. **Ablehnen** verwirft den Entwurf und die neuen Docs.
-- Ein Workspace, der bereits mit einem anderen Waka-Team verbunden ist, muss dort zuerst getrennt werden. Brechen Sie in Slack ab oder verstreichen die 10 Minuten, wird nichts verbunden. Wählen Sie dann erneut Zu Slack hinzufügen.
-- Antworten ohne @-Erwähnung erreichen Waka nur von vollwertigen Mitgliedern des Workspaces, die bereits im Team sind (ein passendes Konto oder eine frühere Direktnachricht oder @-Erwähnung). Bots, neue Absender und Nachrichten auf oberster Ebene ohne Erwähnung werden ohne Hinweis ignoriert.
-- Läuft in diesem Thread bereits eine Antwort oder ist eine Freigabe oder Frage offen, wird eine Antwort ohne Erwähnung ignoriert, damit sie diese Anfrage nicht abbricht. Eine @-Erwähnung erreicht Waka weiterhin.
-- Nur-Slack-Mitglieder können sich nicht in der Web-Konsole anmelden und haben keine Admin-Rolle. Sie haben kein persönliches Gedächtnis, können aber das Team- und Kanal-Gedächtnis nutzen. Sobald ein verifiziertes Web-Konto mit derselben E-Mail-Adresse im Team ist, nutzt Waka dieses Konto, einschließlich seines persönlichen Gedächtnisses.
-- Gäste brauchen eine verifizierte Slack-E-Mail-Adresse, die zu einem Teamkonto passt. Andere Gäste werden nicht Mitglied.
-- Wo Slack-Connect-Berechtigungen verfügbar sind, können Admins externe Kanäle pausieren oder ihnen Team-Ressourcen freigeben. Antworten in Threads und geplante Beiträge gehen standardmäßig zur Prüfung in die Direktnachricht und können auf automatisch gestellt werden.
-- Mit **+ Extern** werden Antworten direkt im Thread gesendet. Externe Teilnehmer können Team-Tools, Integrationen und Guthaben nutzen, ihre eigenen Aktionen freigeben, Docs veröffentlichen, das Team- und Kanal-Gedächtnis aktualisieren und Team-Aufgaben verwalten. Persönliche Integrationen, Dateien und das Gedächtnis bleiben in Direktnachrichten. Sie erhalten keinen Team-Platz und keinen Konsolen-Login.
-- Waka erklärt Zugriffsbeschränkungen standardmäßig privat. Sind öffentliche Hinweise aktiviert, erhält die erste abgelehnte @-Erwähnung eine öffentliche Antwort im Thread. In den nächsten 10 Minuten sieht nur der Absender jeden weiteren Hinweis in diesem Thread. Hinweise starten oder verlängern nie die Thread-Verfolgung.
-- Die Vorstellungsnachricht wird einmal gepostet, und zwar nur, wenn Waka selbst hinzugefügt wird. Andere Personen, die beitreten, Direktnachrichten und Gruppen-Direktnachrichten lösen nichts aus, und ein fehlgeschlagener Beitrag wird nicht erneut versucht.
+- Verifizierte Direktchats haben Zugriff auf persönliche und gemeinsame Ressourcen. Verifizierte interne Kanäle und Gruppenchats können Teamdateien, Aufgaben, Docs, MCP-Server und Skills verwenden.
+- Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte Kanäle verwenden dann nur [persönliche Konten](connected-accounts.md) der fragenden Person. Andere können die Antwort sehen.
+- Kontostände und Transaktionen können Sie in Slack abfragen. Für Zahlungen, Überweisungen, Erstattungen, Abbuchungen, Auszahlungen, Kartenausstellung und Kryptotausch nutzen Sie den Waka-Webchat.
+- Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. **Ablehnen** löscht Entwurf und neue Docs.
+- Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf starten Sie die Verbindung erneut.
+- Nur reguläre Workspace-Mitglieder, die schon im Team sind, können ohne Erwähnung einen Dialog im verfolgten Thread starten. Bots und neue Kanalbeiträge ohne Erwähnung werden ignoriert. Eine laufende Antwort oder offene Freigabe bleibt bei Nachrichten ohne Erwähnung unberührt.
+- Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Sobald ein verifiziertes Webkonto mit gleicher Adresse im Team ist, nutzt Waka dieses.
+- Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen. Für Antworten und geplante Beiträge können sie die standardmäßige private Prüfung getrennt durch automatisches Posten ersetzen.
+- Mit **+ Extern** antwortet Waka direkt. Externe können erlaubte Teamtools und Guthaben nutzen, eigene Aktionen bestätigen, Docs veröffentlichen, Team- und Kanalgedächtnis aktualisieren und Teamaufgaben verwalten. Sie erhalten weder Sitz noch Konsolenzugang oder persönliche Konten.
+- Zugriffshinweise sind standardmäßig privat. Bei öffentlichen Hinweisen ist nur die erste Ablehnung im Thread öffentlich, weitere sind 10 Minuten lang privat. Hinweise verlängern die Frist zum Folgen nicht.
+- Waka begrüßt nur beim eigenen Kanalbeitritt, ohne Wiederholung bei Fehlern.
 
 ## Häufige Irrtümer
 
-- „Jedes Mitglied muss Waka zu Slack hinzufügen.“ Nein. Ein Admin verbindet den Workspace für das ganze Team, und es gibt keinen Verknüpfungscode.
-- „Waka reagiert auf jede Nachricht im Kanal.“ Nein. Er sieht nur Kanäle, in denen er ist, und antwortet nur auf Direktnachrichten, @-Erwähnungen und Antworten in Threads, denen er folgt.
-- „Alle im Thread teilen meine Sitzung.“ Nein. Verlauf und ausstehende Freigaben bleiben bei jeder Person.
-- „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder entfernt.“ Nein. Sie bleiben im Team.
-- „Keine Vorstellungsnachricht heißt, Waka ist kaputt.“ Nicht unbedingt. Möglicherweise ist die Slack-App nicht so eingerichtet, dass sie beim Kanalbeitritt benachrichtigt wird. Direktnachrichten und @-Erwähnungen funktionieren trotzdem.
+- Ein Admin verbindet Slack für alle. Es gibt keinen Verknüpfungscode.
+- Waka antwortet nur auf Direktnachrichten, Erwähnungen und Antworten in verfolgten Threads.
+- Sitzungen und Freigaben bleiben persönlich.
+- Nach dem Trennen bleiben reine Slack-Mitglieder im Team.
+- Ohne Beitrittsmeldung kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.

@@ -21,6 +21,7 @@ describe("parseSlackConnection", () => {
       openUrl: open,
       externalPermissionsEnabled: false,
       allowExternalChannels: true,
+      allowTeamAccountsInChannels: true,
     });
   });
 
@@ -28,6 +29,7 @@ describe("parseSlackConnection", () => {
     const base = {
       configured: true, connected: true, workspaceName: "Acme", connectedAt: "2026-12-01T10:00:00.000Z", canManage: true, installUrl: null, openUrl: open,
     };
+    assert.equal(parseSlackConnection({ ...base, allowTeamAccountsInChannels: false })?.allowTeamAccountsInChannels, false);
     const enabled = parseSlackConnection({ ...base, externalPermissionsEnabled: true, allowExternalChannels: false });
     assert.equal(enabled?.externalPermissionsEnabled, true);
     assert.equal(enabled?.allowExternalChannels, false);

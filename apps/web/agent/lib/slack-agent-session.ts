@@ -1,5 +1,9 @@
+import { db } from "@waka/db";
+import { sql } from "drizzle-orm";
 import { callSlackApi, type SlackApiResponse, type SlackFetch } from "eve/channels/slack";
 
+import type { Locale } from "../../lib/locale";
+import { SLACK_ACTIVE_PREFIX } from "./slack-thread-cache";
 import { fetchSlack } from "./slack-webhook";
 
 type SlackAgentSessionStatus = "active" | "processing" | "suspended" | "closed";
@@ -21,6 +25,7 @@ export type SlackAgentSessionState = {
   wakaTypedText?: string;
   wakaIsDm?: boolean;
   wakaAgentSessionActive?: boolean;
+  wakaActiveTurnKey?: string;
   wakaAgentSessionTitled?: boolean;
   agentSessionStatus?: EveAgentSessionStatus | null;
   quietStatus?: boolean | null;
@@ -49,6 +54,39 @@ const MAX_AGENT_SESSION_TITLE_CHARS = 80;
 
 export function isScheduledSlackTurn(auth: SlackAgentSessionAuth): boolean {
   return typeof auth?.attributes?.scheduledSegmentId === "string";
+}
+
+// Eve scopes thread sessions to each requester. Slack Stop names only the thread.
+// Keep exact live session/turn pairs so a late Stop can never cancel a later scheduled turn.
+export async function trackSlackReply(auth: SlackAgentSessionAuth, thread: string, sessionId: string, turnId: string) {
+  const attrs = auth?.attributes;
+  if (!attrs || isScheduledSlackTurn(auth) || attrs.scheduledOccurrenceId || attrs.slackThreadId !== thread ||
+      typeof attrs.slackTeamId !== "string" || typeof attrs.orgId !== "string" || typeof attrs.slackUserId !== "string") return;
+  const [row] = await db.execute<{ cache_key: string }>(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${SLACK_ACTIVE_PREFIX}, id || ':' || ${thread} || ':' || ${sessionId} || ':' || ${turnId},
+      ${JSON.stringify({ sessionId, turnId, userId: attrs.slackUserId })}, now() + interval '24 hours'
+    FROM slack_connection WHERE "organizationId" = ${attrs.orgId} AND "slackTeamId" = ${attrs.slackTeamId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    RETURNING cache_key
+  `, "objects");
+  return row?.cache_key;
+}
+
+export async function currentSlackReply(connectionId: string, thread: string) {
+  const [row] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache WHERE key_prefix = ${SLACK_ACTIVE_PREFIX}
+      AND starts_with(cache_key, ${`${connectionId}:${thread}:`}) AND expires_at > now()
+    ORDER BY updated_at DESC LIMIT 1
+  `, "objects");
+  return row ? JSON.parse(row.value) as { sessionId: string; turnId: string; userId: string } : null;
+}
+
+export async function postSlackStoppedNote(botToken: string, event: SlackAgentSessionStoppedEvent, locale: Locale) {
+  const who = `<@${event.userId}>`;
+  const text = { en: `Stopped by ${who}`, zh: `${who} 已停止回复`, "pt-BR": `Interrompido por ${who}`, de: `Gestoppt von ${who}` };
+  await callSlackApi({ botToken, api: { fetch: fetchSlack }, operation: "chat.postMessage",
+    body: { channel: event.channelId, thread_ts: event.threadTs, text: text[locale] } });
 }
 
 function isTrackedSlackAgentTurn(auth: SlackAgentSessionAuth): boolean {
@@ -370,6 +408,12 @@ export async function finishSlackAgentSessionTurn(input: {
   channelId: string | null | undefined;
   threadTs: string | null | undefined;
 }): Promise<boolean> {
+  if (input.state.wakaActiveTurnKey) {
+    await db.execute(sql`DELETE FROM chat_state_cache
+      WHERE key_prefix = ${SLACK_ACTIVE_PREFIX} AND cache_key = ${input.state.wakaActiveTurnKey}`)
+      .catch(() => console.warn("Could not clear the Slack Stop target"));
+    input.state.wakaActiveTurnKey = undefined;
+  }
   if (!input.state.wakaAgentSessionActive) return false;
   input.state.wakaAgentSessionActive = false;
   // Eve's default clearStatus sets agentSessionStatus = null after resetting to "active".

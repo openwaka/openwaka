@@ -1,6 +1,7 @@
 import {
-  listConnectionAccounts, type ConnectionAccount, listSkillFolders, ObjectFileSystem, SKILLS_DIR, SKILL_FILE, validateSkillFile, type BlobStore,
+  type ConnectionAccount, listSkillFolders, ObjectFileSystem, SKILLS_DIR, SKILL_FILE, validateSkillFile, type BlobStore,
 } from "@waka/db";
+import { chatConnectionAccounts } from "./connector-accounts";
 
 export function requiredToolGuidance(tools: string[]): string {
   return tools.length ? "\n\nThis skill requires: " + tools.join(", ") + ". If a required tool is unavailable, explain the gap." : "";
@@ -25,7 +26,7 @@ type SkillIndex = Array<{
   files: Array<{ path: string; etag?: string }>;
 }>;
 
-async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: string | null): Promise<SkillIndex> {
+async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: string | null, personalOnly: boolean): Promise<SkillIndex> {
   let accounts: ConnectionAccount[] | undefined;
   const skills: SkillIndex = [];
   for (const folder of await listSkillFolders(fs, { includeEtags: true })) {
@@ -36,7 +37,7 @@ async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: strin
       if (!bytes) continue;
       const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), folder.name);
       if (!skill.ok) continue;
-      if (skill.connectors.length) accounts ??= await listConnectionAccounts(orgId, undefined, userId);
+      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly);
       skills.push({
         name: skill.name,
         description: skill.description,
@@ -52,16 +53,16 @@ async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: strin
 
 type MemoizeIndex = (load: () => Promise<SkillIndex | null>) => Promise<SkillIndex | null>;
 
-export async function teamSkillPackages(blobs: BlobStore, orgId: string, userId: string | null = null, memoize?: MemoizeIndex) {
+export async function teamSkillPackages(blobs: BlobStore, orgId: string, userId: string | null = null, memoize?: MemoizeIndex, personalOnly = false) {
   const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
   let fresh: SkillIndex | undefined;
   const index = memoize && await memoize(async () => {
-    fresh = await readSkillIndex(fs, orgId, userId);
+    fresh = await readSkillIndex(fs, orgId, userId, personalOnly);
     // Very large indexes stay outside Eve's 1 MB serialized memo, just like file bytes.
     return Buffer.byteLength(JSON.stringify(fresh)) < 256 * 1024 ? fresh : null;
   });
   const skills = [];
-  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId)) {
+  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId, personalOnly)) {
     try {
       const assets = await Promise.all(files.map(async ({ path, etag }) => {
         const bytes = await fs.readListedFile(`${SKILLS_DIR}/${skill.name}/${path}`, etag);

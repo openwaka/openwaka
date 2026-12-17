@@ -34,7 +34,8 @@ import {
   phaseLabelKey,
   type ChannelView,
 } from "@/lib/channel-view";
-import { readSlackConnection, unbindOrgChannel } from "@/lib/api/real-client";
+import { Switch } from "@/components/ui/switch";
+import { readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { useDemo } from "@/lib/state";
@@ -271,6 +272,17 @@ function SlackCard({
   const [confirming, setConfirming] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
+  async function saveTeamAccounts(enabled: boolean) {
+    if (busy || !slack?.canManage) return;
+    setBusy(true);
+    setActionError(undefined);
+    const result = await updateSlackTeamAccounts(orgId, enabled);
+    setBusy(false);
+    const next = result.status === 200 ? parseSlackConnection(result.body) : null;
+    if (next) update(next);
+    else setActionError(errorCopyKey(result.body.error ?? { status: result.status }));
+  }
+
   async function disconnect() {
     if (busy) return;
     setBusy(true);
@@ -299,6 +311,19 @@ function SlackCard({
                 detail={since || undefined}
               />
               <p>{t("slackHowToChat")}</p>
+              <div className="flex items-center gap-2 pt-1">
+                {slack.canManage ? (
+                  <Switch
+                    aria-label={t("slackTeamAccounts")}
+                    checked={slack.allowTeamAccountsInChannels}
+                    disabled={busy}
+                    onCheckedChange={saveTeamAccounts}
+                  />
+                ) : null}
+                <span>
+                  {t("slackTeamAccounts")} · {t(slack.allowTeamAccountsInChannels ? "slackTeamAccountsOn" : "slackPersonalAccounts")}
+                </span>
+              </div>
               {actionError ? <p role="alert" className="text-destructive">{t(actionError)}</p> : null}
             </>
           ) : slack.installUrl ? (

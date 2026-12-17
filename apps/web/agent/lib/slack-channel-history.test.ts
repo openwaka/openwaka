@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { slackContinuationToken, type callSlackApi } from "eve/channels/slack";
 
+import { slackHistoryLimits } from "../../lib/slack-config";
 import historyTool from "../tools/slack_channel_history";
 import { loadTopLevelSlackChannelContext, readCurrentSlackChannelHistory, slackHistoryInput } from "./slack-channel-history";
 import { slackWebhookContext } from "./slack-webhook";
@@ -21,6 +22,16 @@ const ctx = { session: { auth: { current } }, channel: { metadata: { triggeringM
 const connection = { botToken, slackTeamId, organizationId: "org" } as NonNullable<ReturnType<typeof slackWebhookContext.getStore>>["connection"];
 const read = (input: Parameters<typeof readCurrentSlackChannelHistory>[1], request: typeof callSlackApi) =>
   slackWebhookContext.run({ connection }, () => readCurrentSlackChannelHistory(current, input, triggerTs, request));
+
+test("only unlisted multi-team deployments use Slack's 15 message ceiling", () => {
+  for (const [multi, approval, expected] of [
+    [undefined, undefined, 50], ["0", undefined, 50], ["1", undefined, 15], ["1", "false", 15],
+    ["1", "0", 15], ["1", "1", 50], ["1", "true", 50],
+  ] as const) {
+    const env = { NODE_ENV: "test", WAKA_MULTI_TEAM: multi, SLACK_MARKETPLACE_APPROVED: approval } as const;
+    assert.deepEqual(slackHistoryLimits(env), { maxLimit: expected, defaultLimit: Math.min(expected, 20), unlisted: expected === 15 });
+  }
+});
 
 test("Slack channel context uses a 24h window before the mention and labels messages oldest first", async () => {
   const calls: unknown[] = [];
@@ -96,14 +107,17 @@ test("denied, malformed, timed out and rate limited reads fail open without disc
   const logs: string[] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => logs.push(JSON.stringify(args)));
   for (const error of ["missing_scope", "not_in_channel", "channel_not_found", "ratelimited", "private_message"]) {
-    assert.equal(await loadTopLevelSlackChannelContext({ ...source, request: async () => ({ ok: false, error, messages: [botToken] }) }), null);
+    const note = await loadTopLevelSlackChannelContext({ ...source, request: async () => ({ ok: false, error, messages: [botToken] }) });
+    const reason = error === "ratelimited" ? "rate_limited" : error === "missing_scope" ? error : "read_failed";
+    assert.ok(note && note.startsWith(`<channel-context-unavailable reason="${reason}">`));
+    assert.doesNotMatch(note, /private_message|test-bot-token/);
   }
   for (const error of [new Error(botToken), new DOMException("private_message", "TimeoutError")]) {
-    assert.equal(await loadTopLevelSlackChannelContext({ ...source, request: async () => { throw error; } }), null);
+    assert.match((await loadTopLevelSlackChannelContext({ ...source, request: async () => { throw error; } }))!, /reason="read_failed"/);
   }
-  assert.equal(await loadTopLevelSlackChannelContext({ ...source, request: async () => ({ ok: true, messages: botToken }) }), null);
+  assert.match((await loadTopLevelSlackChannelContext({ ...source, request: async () => ({ ok: true, messages: botToken }) }))!, /reason="read_failed"/);
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response("private_message", { status: 429, headers: { "retry-after": "1" } }));
-  assert.equal(await loadTopLevelSlackChannelContext(source), null);
+  assert.match((await loadTopLevelSlackChannelContext(source))!, /reason="rate_limited"/);
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(logs.length, 9);
   assert.match(logs.join(" "), /missing_scope.*not_in_channel.*channel_not_found.*ratelimited.*request_failed.*timeout/);

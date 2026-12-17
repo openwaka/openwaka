@@ -102,6 +102,10 @@ export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 
+export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
+}
+
 export function readSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`);
 }

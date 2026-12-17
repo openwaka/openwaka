@@ -40,7 +40,7 @@ test("Slack gives installation links only to admins on a configured deployment",
   const team = await t.team(admin, "Slack setup");
   const member = await t.member(admin, team, "Slack member");
   const path = `/api/orgs/${team.id}/channels/slack`;
-  const disconnected = { connected: false, workspaceName: null, connectedAt: null, openUrl: null };
+  const disconnected = { allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true, connected: false, workspaceName: null, connectedAt: null, openUrl: null };
   t.assert.deepEqual(await t.api(admin, path), { ...disconnected, configured: false, canManage: true, installUrl: null });
   t.assert.deepEqual(await t.api(member, path), { ...disconnected, configured: false, canManage: false, installUrl: null });
 
@@ -80,6 +80,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
   const modelRequests = [];
   const senderLookups = [];
   const repliesCalls = [];
+  const historyLimits = [];
   const unexpected = [];
   const threadHistory = [];
   const followTurns = [];
@@ -194,6 +195,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
       if (historyError) return json({ ok: false, error: historyError });
       return json({ ok: true, messages: fields.ts === rootTs ? threadHistory : [], has_more: false });
     }
+    if (operation === "conversations.history") historyLimits.push(Number(fields.limit));
     if (operation === "conversations.history" || operation === "conversations.replies") {
       return json({ ok: true, messages: [{ type: "message", ts: fields.ts ?? fields.latest ?? rootTs, text: "Slack test" }], has_more: false });
     }
@@ -249,10 +251,23 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
 
     const connected = await status(admin);
     t.assert.deepEqual(connected, {
+      allowTeamAccountsInChannels: true, externalPermissionsEnabled: false, allowExternalChannels: true,
       configured: true, connected: true, workspaceName: "E2E Slack",
       connectedAt: connected.connectedAt, canManage: true, installUrl: path + "/install", openUrl: expectedOpenUrl,
     });
     t.assert.ok(Date.parse(connected.connectedAt));
+    const scope = slackCard.getByRole("switch", { name: "Team accounts in Slack channels" });
+    for (const enabled of [false, true]) {
+      const saved = bots.waitForResponse(response => response.url().endsWith(path) && response.request().method() === "PATCH");
+      await scope.click();
+      t.assert.equal((await saved).status(), 200);
+      const state = enabled ? "On" : "Off (personal accounts only)";
+      await slackCard.getByText(`Team accounts in Slack channels · ${state}`, { exact: true }).waitFor();
+      t.assert.equal((await status(user)).allowTeamAccountsInChannels, enabled);
+      if (!enabled) await t.screenshot(bots, "slack-personal-only", {
+        caption: "With team accounts disabled in channels, only the requesting member’s personal accounts are available there.",
+      });
+    }
     t.assert.deepEqual(await status(user), { ...connected, canManage: false, installUrl: null });
     t.assert.deepEqual(fake.operations, ["/api/oauth.v2.access"]);
     const signedPost = async (body, contentType = "application/json") => {
@@ -328,6 +343,8 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const failed = await waitForReply(notice);
     t.assert.equal(failed.thread_ts, failedThread);
     t.assert.equal(replyAttempts, 4);
+    t.assert.deepEqual(historyLimits, [15], "two unlisted mentions in one minute share a single channel history read");
+    t.assert.ok(modelRequests.at(-1).includes("channel-context-unavailable"));
     t.assert.deepEqual(outbound.filter((message) => message.thread_ts === failedThread).map((message) => message.text), [notice]);
     rejectReplies = false;
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", user.userId]);
@@ -444,13 +461,17 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const credits = await waitForReply("Your team is out of credits.");
     t.assert.equal(credits.channel, channel);
     t.assert.equal(credits.thread_ts, rootTs);
+    await mention(memberId, "HELP", `${slackBase + 30}.000200`, rootTs);
+    const help = await waitForReply("/docs/channel-slack");
+    t.assert.equal(help.thread_ts, rootTs);
+    t.assert.match(help.text, /\/connector/);
     t.assert.equal(modelRequests.length, beforeBlocked);
     // A dev worker reload clears the per-process profile cache. Both senders must resolve.
     t.assert.deepEqual(new Set(senderLookups), new Set([memberId, outsiderId, visitorId]));
 
     // While the team's app is connected, its web chat points members to Slack too. Credits are back, so the first
     // visit's introduction completes instead of ending on the out-of-credits notice.
-    await t.query('UPDATE credit_grant SET "remainingMicros" = 25000000 WHERE "organizationId" = $1', [team.id]);
+    await t.query('UPDATE credit_grant SET "remainingMicros" = "amountMicros" WHERE "organizationId" = $1', [team.id]);
     const chatPage = await t.page(user);
     await chatPage.goto(web.url + "/chat");
     await chatPage.locator(".is-assistant", { hasText: "Hello from OpenWaka." }).waitFor({ timeout: 60_000 });
@@ -785,6 +806,16 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await say("USECOND", "#e2e follow reply about that digest", slackClock(), scheduledRoot);
     await waitFor(() => posts((message) => message.thread_ts === scheduledRoot && (message.text === ANSWER || message.markdown_text === ANSWER))[0],
       { timeout: 50_000, message: "the unmentioned answer after a scheduled result" });
+
+    // A different member of this channel can stop the requester's paused turn.
+    const stopRoot = slackClock();
+    await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e schedule", ts: slackClock(), thread_ts: stopRoot });
+    await waitFor(() => outbound.find((message) => message.thread_ts === stopRoot && JSON.stringify(message).includes("eve_input:")),
+      { timeout: 50_000, message: "the requester's pending approval" });
+    await receive({ type: "agent_session_stopped", channel, user: "USECOND", thread_ts: stopRoot });
+    await waitFor(() => posts((message) => message.thread_ts === stopRoot && message.text === "Stopped by <@USECOND>")[0],
+      { timeout: 20_000, message: "the other member's signed Stop confirmation" });
+    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
     await web?.stop();
     await eve?.stop();
@@ -852,7 +883,7 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
     const origin = fake.env.WAKA_E2E_SLACK_ORIGIN;
     web = await t.stack.startWeb("slack-configured", { ...base, ...fake.env, SLACK_API_URL: origin + "/api/",
       WAKA_E2E_GATEWAY_ORIGIN: origin, WAKA_E2E_BASE_SANDBOX: "1", WAKA_MODEL: modelId, WAKA_MODEL_CONTEXT_TOKENS: "200000",
-      WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id, AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
+      SLACK_MARKETPLACE_APPROVED: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id, AI_GATEWAY_API_KEY: "test-gateway-key" }, { cleanEnv: true });
     const install = await fetch(web.url + `/api/orgs/${team.id}/channels/slack/install`, {
       headers: { cookie: admin.cookie }, redirect: "manual",
     });

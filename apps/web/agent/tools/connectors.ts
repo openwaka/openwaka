@@ -1,4 +1,4 @@
-import { requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -9,7 +9,7 @@ import {
   oomolTeamConfigFromEnv,
   publicErrorCode,
 } from "@waka/connector-client";
-import { db, listConnectionAccounts, markConnectionExpired, type ConnectionAccount } from "@waka/db";
+import { db, markConnectionExpired, type ConnectionAccount } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
@@ -24,7 +24,8 @@ import { batchFingerprint, connectorActionId as actionId, connectorBatch, type C
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
+import { chatConnectionAccounts } from "../lib/connector-accounts";
+import { connectorNeedsApproval, isMoneyMovingConnectorAction, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import type { Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
@@ -106,9 +107,15 @@ function accountViews(accounts: ConnectionAccount[]) {
 }
 
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
-  const audience = await requireTeamAudience(auth);
-  if (scope === "personal" && audience !== "direct") throw new Error("Personal connections require a direct chat.");
-  return audience;
+  const { audience, teamAllowed, personalAccountsOnly } = await chatAudience(auth);
+  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
+  if (audience === "direct") return "direct";
+  if (personalAccountsOnly) {
+    if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
+    return "personal";
+  }
+  if (scope === "personal") throw new Error("Personal connections require a direct chat.");
+  return "team";
 }
 
 function connectorFailure(error: unknown): never {
@@ -155,6 +162,23 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { action, provider: action.service };
   }
 
+  async function slackMoneyError(auth: MemberAuth, id: string, action: Record<string, unknown>, language?: Locale) {
+    if (auth.current?.authenticator !== "waka-slack") return;
+    const blocked = [id, action.actionId, action.name, action.displayName].some(label =>
+      typeof label === "string" && isMoneyMovingConnectorAction({
+        service: String(action.service), action: label,
+        description: typeof action.description === "string" ? action.description : undefined,
+      }));
+    if (!blocked) return;
+    const messages: Record<Locale, string> = {
+      en: "Slack cannot run actions that move money. Use Waka web chat instead.",
+      zh: "Slack 中无法执行资金操作。请在 Waka 网页聊天中操作。",
+      "pt-BR": "O Slack não permite movimentar dinheiro. Use o chat da Waka na web.",
+      de: "Geldbewegungen sind in Slack gesperrt. Verwenden Sie den Waka-Webchat.",
+    };
+    return messages[await approvalLocale(language, auth)];
+  }
+
   function actionsFrom(payload: Record<string, unknown>) {
     if (!Array.isArray(payload.actions)) throw new Error(`Connector catalog response was invalid. ${CALL_FAILED}`);
     return payload.actions.flatMap((item) => {
@@ -166,7 +190,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function accounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
     const { orgId, userId } = await requireMember(auth);
     const audience = await connectorAudience(auth, scope);
-    return listConnectionAccounts(orgId, provider, audience === "direct" ? userId : null);
+    return chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
   }
 
   async function isTeamAdmin(auth: MemberAuth): Promise<boolean> {
@@ -381,6 +405,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       if (!action) {
         const found = await getAction(item.actionId, ctx.abortSignal);
         if (found.provider !== input.service) throw new Error("Every batch item must use the selected service.");
+        const blocked = await slackMoneyError(ctx.session.auth, item.actionId, found.action, input.language);
+        if (blocked) throw new Error(blocked);
         action = found.action;
         actions.set(item.actionId, action);
       }
@@ -441,6 +467,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const input = parseToolInput(execution, toolInput);
           await connectorAudience(session.auth, input.scope);
           const { action } = await getAction(input.actionId, abortSignal);
+          const blocked = await slackMoneyError(session.auth, input.actionId, action, input.language);
+          if (blocked) return { type: "denied", reason: blocked };
           if (!connectorNeedsApproval(action, input.actionId, input.input)) return "not-applicable";
           const decision = needsUserApproval(session.auth);
           if (decision !== "user-approval") return decision;
@@ -457,6 +485,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       async execute(input, ctx): Promise<ActionResult | FailedResult> {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
+        const blocked = await slackMoneyError(ctx.session.auth, input.actionId, action, input.language);
+        if (blocked) throw new Error(blocked);
         const operationType = action.operationType;
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");
@@ -482,7 +512,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             };
           }
           // No account yet: connect one in this chat, personal unless the user asked for the team's.
-          account = await connectFromChat(ctx, { service: provider, scope: input.scope ?? (audience === "direct" ? "personal" : "team") }, input.language);
+          account = await connectFromChat(ctx, { service: provider, scope: input.scope ?? (audience === "team" ? "team" : "personal") }, input.language);
           signedIn = true;
         } else {
           if (matches.length !== 1) {
@@ -626,7 +656,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               message: `The requester is a team admin and did not specify whether to connect ${input.service} for their personal account or for the team. Call ask_question in the user's language with two neutral options (personal vs team; do not mark either option as recommended, and describe only who uses it—only yourself vs shared with the team—without mentioning admin permission) before calling connector_connect again with scope: "personal" or scope: "team".`,
             };
           }
-          const scope = input.scope ?? (audience === "direct" ? "personal" : "team");
+          const scope = input.scope ?? (audience === "team" ? "team" : "personal");
           const connected = visible.filter((item) => item.scope === scope && item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.

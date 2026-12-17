@@ -512,6 +512,8 @@ export const slackConnection = pgTable("slack_connection", {
   organizationId: text().notNull(),
   slackTeamId: text().notNull(),
   slackTeamName: text().notNull(),
+  // Channel connector scope is independent of who may ask questions in Slack Connect.
+  allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
   appId: text().notNull(),
   botUserId: text().notNull(),

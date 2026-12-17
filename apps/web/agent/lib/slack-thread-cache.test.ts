@@ -6,12 +6,15 @@ import { after, before, test } from "node:test";
 
 import { invalidateSlackConnections, removeRevokedSlackConnection, slackConnectionForTeam } from "../../lib/slack-connection";
 import {
+  claimSlackHistoryRead,
   clearSlackThreadCache,
   compactSlackMessage,
   hydrateSlackThreadCache,
   pruneExpiredSlackThreadCache,
   readSlackThreadCache,
+  readWakaSlackPost,
   recordSlackInboundEvent,
+  recordWakaSlackPost,
   sliceCachedThreadReplies,
 } from "./slack-thread-cache";
 import { fetchSlack } from "./slack-webhook";
@@ -53,6 +56,13 @@ after(async () => {
   await db.$client.end();
 });
 
+test("unlisted reads share a workspace minute across concurrent callers", async () => {
+  assert.equal((await Promise.all([claimSlackHistoryRead(teamId), claimSlackHistoryRead(teamId)])).filter(Boolean).length, 1);
+  assert.equal(await claimSlackHistoryRead(otherTeamId), true);
+  await db.execute(sql`UPDATE chat_state_cache SET expires_at = now() WHERE key_prefix = 'openwaka:slack-history' AND cache_key = ${teamId}`);
+  assert.equal(await claimSlackHistoryRead(teamId), true);
+});
+
 test("serves complete thread history from Postgres event cache with zero conversations.replies calls and respects edit/delete tombstones", async (t) => {
   const connection = await connect(orgId, teamId, botToken);
   t.after(async () => {
@@ -64,13 +74,27 @@ test("serves complete thread history from Postgres event cache with zero convers
   const channel = "C_FAST";
   const rootTs = "1796000001.000100";
 
+  const inbound = (event: object) => recordSlackInboundEvent(connection, {
+    type: "event_callback", event: { type: "message", channel, ts: rootTs, user: "UOTHER", text: "private", ...event },
+  });
+  await inbound({});
+  await inbound({ text: "<@UOTHER> hello" });
+  await inbound({ ts: "1796000001.000101", thread_ts: rootTs });
+  await inbound({ subtype: "message_deleted", deleted_ts: rootTs });
+  assert.equal(await readSlackThreadCache(connection.id, channel, rootTs), null);
+  await inbound({ channel: "DTEST" });
+  assert.equal((await readSlackThreadCache(connection.id, "DTEST", rootTs))?.messages.length, 1);
+  await inbound({ channel: "CROOT", text: `<@${botUserId}> help` });
+  await inbound({ channel: "CROOT", ts: "1796000001.000101", thread_ts: rootTs });
+  assert.equal((await readSlackThreadCache(connection.id, "CROOT", rootTs))?.messages.length, 2);
+
   // Duplicate app_mention + message.channels for the same root ts (with files on message.channels).
   await Promise.all([
-    recordSlackInboundEvent(connection.id, {
+    recordSlackInboundEvent(connection, {
       type: "event_callback",
       event: { type: "app_mention", channel, ts: rootTs, user: "U_ALICE", text: `<@${botUserId}> Check Q4 numbers` },
     }),
-    recordSlackInboundEvent(connection.id, {
+    recordSlackInboundEvent(connection, {
       type: "event_callback",
       event: {
         type: "message",
@@ -79,7 +103,7 @@ test("serves complete thread history from Postgres event cache with zero convers
         ts: rootTs,
         user: "U_ALICE",
         text: `<@${botUserId}> Check Q4 numbers`,
-        files: [{ id: "F1", name: "q4.csv", mimetype: "text/csv", url_private: "https://files.slack.com/q4.csv" }],
+        files: [{ id: "F1", name: "q4.csv", mimetype: "text/csv", filetype: "csv", url_private_download: "private", url_private: "https://files.slack.com/q4.csv" }],
       },
     }),
   ]);
@@ -122,11 +146,11 @@ test("serves complete thread history from Postgres event cache with zero convers
   assert.equal(upstream.mock.callCount(), 2);
 
   // Unmentioned teammate message -> newer edit replaces blocks/text -> retried earlier edits and stale creates cannot overwrite it.
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel, ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Old budget note", blocks: [{ type: "section" }] },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: {
       type: "message",
@@ -136,7 +160,7 @@ test("serves complete thread history from Postgres event cache with zero convers
       message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Updated budget note", edited: { user: "U_BOB", ts: "1796000001.000320" } },
     },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: {
       type: "message",
@@ -146,7 +170,7 @@ test("serves complete thread history from Postgres event cache with zero convers
       message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Retried older edit", edited: { user: "U_BOB", ts: "1796000001.000310" } },
     },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: {
       type: "message",
@@ -156,17 +180,17 @@ test("serves complete thread history from Postgres event cache with zero convers
       message: { ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Retried edit with event_ts only" },
     },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel, ts: "1796000001.000300", thread_ts: rootTs, user: "U_BOB", text: "Old budget note" },
   });
 
   // Deleted message cannot be resurrected by a late duplicate event or hydration.
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel, ts: "1796000001.000350", thread_ts: rootTs, user: "U_BOB", text: "Mistake" },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: {
       type: "message",
@@ -176,7 +200,7 @@ test("serves complete thread history from Postgres event cache with zero convers
       previous_message: { ts: "1796000001.000350", thread_ts: rootTs },
     },
   });
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
     event: { type: "message", channel, ts: "1796000001.000350", thread_ts: rootTs, user: "U_BOB", text: "Mistake" },
   });
@@ -196,7 +220,7 @@ test("serves complete thread history from Postgres event cache with zero convers
       ["1796000001.000200", "Q4 revenue is $420k."],
       ["1796000001.000300", "Updated budget note"],
     ]);
-    assert.equal(body.messages[0]?.files?.length, 1);
+    assert.deepEqual(body.messages[0]?.files, [{ id: "F1", name: "q4.csv", mimetype: "text/csv", url_private: "https://files.slack.com/q4.csv" }]);
     assert.equal(body.messages[2]?.blocks, undefined, "message_changed clears old blocks");
   }
   assert.equal(upstream.mock.callCount(), 2, "conversations.replies never hit Slack API");
@@ -283,9 +307,9 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
   assert.equal((await readSlackThreadCache(connection.id, channel, truncatedRoot))?.hydrated, false);
 
   // 3. Partial unhydrated thread falls back to cached reply on 429 instead of dropping context.
-  await recordSlackInboundEvent(connection.id, {
+  await recordSlackInboundEvent(connection, {
     type: "event_callback",
-    event: { type: "message", channel, ts: "1796000003.000200", thread_ts: rateLimitedRoot, user: "U_BOB", text: "Fallback note" },
+    event: { type: "app_mention", channel, ts: "1796000003.000200", thread_ts: rateLimitedRoot, user: "U_BOB", text: "Fallback note" },
   });
   const fallback = await fetchSlack("https://slack.com/api/conversations.replies", {
     method: "POST",
@@ -304,23 +328,29 @@ test("hydrates complete threads once, keeps truncated has_more threads unhydrate
   assert.equal(empty429.status, 429);
 
   // 5. Revoking connection clears only that connection's cache and preserves otherConnection.
-  await recordSlackInboundEvent(otherConnection.id, {
+  await recordSlackInboundEvent(otherConnection, {
     type: "event_callback",
-    event: { type: "message", channel: "C_OTHER", ts: "1796000004.000100", user: "U_OTHER", text: "Keep me" },
+    event: { type: "app_mention", channel: "C_OTHER", ts: "1796000004.000100", user: "U_OTHER", text: "Keep me" },
   });
   await removeRevokedSlackConnection({ ...connection, botToken });
   assert.equal(await readSlackThreadCache(connection.id, channel, oldRoot), null);
   assert.equal(await readSlackThreadCache(connection.id, channel, rateLimitedRoot), null);
   assert.equal((await readSlackThreadCache(otherConnection.id, "C_OTHER", "1796000004.000100"))?.messages[0]?.text, "Keep me");
 
+  // A history read or delivery already in flight when the app was removed cannot restore the old cache.
+  await hydrateSlackThreadCache(connection.id, channel, oldRoot, [{ ts: oldRoot, text: "late" }], true);
+  await recordWakaSlackPost(connection.id, channel, oldRoot, (Date.now() / 1000).toFixed(6));
+  assert.equal(await readSlackThreadCache(connection.id, channel, oldRoot), null);
+  assert.equal(await readWakaSlackPost(connection.id, channel, oldRoot), null);
+
   // 6. Expired entries are reclaimed by pruneExpiredSlackThreadCache.
-  await hydrateSlackThreadCache("expired-conn", "C_EXP", "1796000005.000100", [{ ts: "1796000005.000100", text: "old" }], true);
+  await hydrateSlackThreadCache(otherConnection.id, "C_EXP", "1796000005.000100", [{ ts: "1796000005.000100", text: "old" }], true);
   await db.execute(sql`
     UPDATE chat_state_cache SET expires_at = now() - interval '1 minute'
-    WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = 'expired-conn:C_EXP:1796000005.000100'
+    WHERE key_prefix = 'openwaka:slack-thread' AND cache_key = ${otherConnection.id + ":C_EXP:1796000005.000100"}
   `);
   assert.ok((await pruneExpiredSlackThreadCache()) >= 1);
-  assert.equal(await readSlackThreadCache("expired-conn", "C_EXP", "1796000005.000100"), null);
+  assert.equal(await readSlackThreadCache(otherConnection.id, "C_EXP", "1796000005.000100"), null);
 });
 
 test("compactSlackMessage preserves external-file markers and sliceCachedThreadReplies filters bounds", () => {

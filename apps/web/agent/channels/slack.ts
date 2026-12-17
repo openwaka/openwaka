@@ -60,7 +60,10 @@ import {
   SLACK_EXT_REVIEW_POST_ACTION_ID, SLACK_EXT_REVIEW_REJECT_ACTION_ID,
 } from "../lib/slack-external-review";
 import {
+  currentSlackReply,
   finishSlackAgentSessionTurn,
+  postSlackStoppedNote,
+  trackSlackReply,
   isScheduledSlackTurn,
   parseAgentSessionStoppedEvent,
   resumeSlackAgentSession,
@@ -69,7 +72,7 @@ import {
   suspendSlackAgentSession,
   type SlackAgentSessionState,
 } from "../lib/slack-agent-session";
-import { followsSlackThread, greetJoinedChannel, isWakaChannelJoin, SLACK_REFUSAL, slackTeamLocale } from "../lib/slack-follow";
+import { followsSlackThread, greetJoinedChannel, isSlackHelp, isWakaChannelJoin, slackHelp, SLACK_REFUSAL, slackTeamLocale } from "../lib/slack-follow";
 import { linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
@@ -103,6 +106,10 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   }
   const sender = await resolveSlackSender(userId, slackTeamId, !ctx.edit, policy?.enabled ? "external" : false);
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
+    if (!ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
+      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
+      return null;
+    }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;
     const channelContext = await loadTopLevelSlackChannelContext({
@@ -186,11 +193,24 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   if (!ctx.edit && (!message.threadTs || message.threadTs === message.ts)) return null;
   if (!threadTs || !await followsSlackThread(connection, channelId, threadTs)) return null;
   const slackTeamId = message.installationTeamId ?? message.teamId;
+  if (slackTeamId !== connection.slackTeamId) return null;
+  const help = !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId);
+  const policy = await resolveSlackChannelPolicy(connection.organizationId, slackTeamId, channelId);
+  if (help && policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt) {
+    const sender = await resolveSlackSender(userId, slackTeamId, false, "external");
+    if (sender && "external" in sender && (await readSlackRoom(connection.botToken, channelId)).audience === "external") {
+      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(connection.organizationId)) });
+      return null;
+    }
+  }
   const member = await resolveSlackMember(userId, slackTeamId, false, true);
   if (!member) return null;
-  const policy = await resolveSlackChannelPolicy(member.orgId, connection.slackTeamId, channelId);
   if (policy.enabled && !policy.workspaceAllowExternal &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
+  if (help) {
+    await ctx.thread.post({ text: slackHelp(await slackTeamLocale(member.orgId)) });
+    return null;
+  }
   // The sender's session in this thread (resolveSession is bound to the sender's member). A message from the person a
   // running or paused turn serves steers that turn and withdraws its open approvals and questions, so chatter without a
   // mention must not reach a session that is busy for them; a mention still does.
@@ -312,6 +332,9 @@ const slack = slackChannel({
         state.wakaExternal = false;
         state.wakaReviewId = undefined;
         await needsReview(ctx, event.data.turnId);
+        state.wakaActiveTurnKey = await trackSlackReply(
+          ctx.session.auth.current, slackContinuationToken(ctx.channel.slack), ctx.session.id, event.data.turnId,
+        ).catch(() => { console.warn("Could not register the Slack Stop target"); return undefined; });
         // Scheduled runs must stay quiet and must not call agents.sessions.setStatus or typing indicators.
         if (isScheduledSlackTurn(ctx.session.auth.current)) {
           state.quietStatus = true;
@@ -866,7 +889,7 @@ const routes = slack.routes.map((route) => {
         const connection = slackWebhookContext.getStore()?.connection;
         if (!connection) return new Response("ok");
         if (!form && payload) {
-          await recordSlackInboundEvent(connection.id, payload)
+          await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));
           await recordWakaSlackEcho(connection, payload)
             .catch((err) => console.warn("Could not record Waka's Slack post", err));
@@ -887,26 +910,28 @@ const routes = slack.routes.map((route) => {
         if (stopped) {
           if (!request.headers.get("x-slack-retry-num")) {
             const stopTask = (async () => {
-              const member = await resolveSlackMember(stopped.userId, teamId, false);
-              if (!member) return;
+              const member = await resolveSlackMember(stopped.userId, teamId, false, true);
+              if (member?.orgId !== connection.organizationId) return;
               const token = slackContinuationToken({ channelId: stopped.channelId, threadTs: stopped.threadTs });
+              const target = await currentSlackReply(connection.id, token);
+              const dm = stopped.channelId.startsWith("D");
+              if (dm && target && target.userId !== stopped.userId) return;
               let cancelled = false;
-              try {
-                const delivery = await args.from(memberAddress(token, member.memberId)).cancel();
-                const settled = delivery && typeof delivery.result === "function"
-                  ? await delivery.result({ signal: AbortSignal.timeout(5_000) }).catch(() => undefined)
-                  : undefined;
-                cancelled = settled !== undefined && settled.outcome !== "ignored";
-              } catch {
-                cancelled = false;
+              if (target) {
+                const delivery = await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
+                const settled = await delivery.result({ signal: AbortSignal.timeout(5_000) });
+                cancelled = settled.outcome === "applied" || settled.outcome === "handled";
               }
-              if (cancelled || stopped.channelId.startsWith("D")) {
+              if (cancelled || dm) {
                 await setSlackAgentSessionStatusWithToken({
                   botToken: connection.botToken,
                   channelId: stopped.channelId,
                   threadTs: stopped.threadTs,
                   status: "active",
                 });
+              }
+              if (cancelled) {
+                await postSlackStoppedNote(connection.botToken, stopped, await slackTeamLocale(member.orgId));
               }
             })().catch((err) => console.warn("Could not handle Slack agent_session_stopped", err));
             args.waitUntil(stopTask);

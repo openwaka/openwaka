@@ -63,6 +63,11 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
   if (transient(delivery.failure)) {
     await setTimeout(await retryDelay(result.response, delivery.channel));
     result = await attempt();
+    // Eve's Slack transport retries HTTP 429 itself. Stop after our one retry, keeping the failure for the notice.
+    if (delivery.channel === "slack" && result.response?.status === 429) {
+      await result.response.body?.cancel();
+      throw new Error("Slack rate limited the final reply.");
+    }
   }
   if (result.response) return result.response;
   throw result.error;

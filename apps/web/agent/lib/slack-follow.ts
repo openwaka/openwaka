@@ -1,53 +1,56 @@
 import { db } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
 
+import { appBaseURL } from "../../lib/auth/origin";
 import { isLocale, type Locale } from "../../lib/locale";
-import { isSlackRefusal } from "./slack-refusal";
-import { readSlackThreadCache, readWakaSlackPost, SLACK_FOLLOW_MS, slackTsMs, type CachedSlackMessage } from "./slack-thread-cache";
 import { fetchSlack } from "./slack-webhook";
 
-export { SLACK_FOLLOW_MS };
+export { followsSlackThread, SLACK_FOLLOW_MS } from "./slack-thread-cache";
 export { SLACK_REFUSAL } from "./slack-refusal";
 
 type SlackApp = { id: string; organizationId: string; botUserId: string; appId: string; botToken: string };
 
-function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserId" | "appId">): boolean {
-  return (message.user === app.botUserId || message.app_id === app.appId) && !isSlackRefusal(message.text);
+export function isSlackHelp(text: string | undefined, botUserId: string) {
+  const command = text?.trim() ?? "";
+  const mention = command.match(/^<@([^>|]+)(?:\|[^>]+)?>/);
+  return (mention?.[1] === botUserId ? command.slice(mention[0].length).trimStart() : command).toLowerCase() === "help";
 }
 
-/**
- * Waka follows a thread while it posted there within the last 7 days: a reply, its channel greeting, a scheduled result
- * or a file. The latest post's time is recorded on delivery and from Slack's echo (recordWakaSlackPost), apart from the
- * thread's 50 cached messages, so busy threads keep it. Threads whose only record is a Waka post in the thread cache,
- * from before that record existed, still count.
- */
-export async function followsSlackThread(
-  app: Pick<SlackApp, "id" | "botUserId" | "appId">, channelId: string, threadTs: string, now = Date.now(),
-): Promise<boolean> {
-  if (await readWakaSlackPost(app.id, channelId, threadTs, now)) return true;
-  const thread = await readSlackThreadCache(app.id, channelId, threadTs);
-  return !!thread?.messages.some((message) => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS);
+export const SLACK_HELP: Record<Locale, string> = {
+  en: "I can answer questions, research a topic, draft documents and schedule tasks. DM me or mention @Waka in a channel. Connect accounts at /connector.\nTo stop a running reply, press Stop in the thread.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
+  zh: "我可以回答问题、查资料、起草文档和安排定时任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n要中止正在生成的回复，点击对话串里的「停止」按钮。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",
+  "pt-BR": "Posso responder perguntas, pesquisar, redigir documentos e agendar tarefas. Envie uma mensagem direta ou mencione @Waka em um canal. Conecte contas em /connector.\nPara interromper uma resposta, clique em Parar na conversa.\nAjuda do Slack /docs/channel-slack · Privacidade /privacy · Suporte /support",
+  de: "Ich kann Fragen beantworten, recherchieren, Dokumente entwerfen und Aufgaben planen. Schreiben Sie mir direkt oder erwähnen Sie @Waka im Kanal. Konten verbinden Sie unter /connector.\nUm eine laufende Antwort abzubrechen, klicken Sie im Thread auf Stopp.\nSlack-Hilfe /docs/channel-slack · Datenschutz /privacy · Support /support",
+};
+
+export function slackHelp(locale: Locale, base = appBaseURL()) {
+  return base ? SLACK_HELP[locale].replace(/\/(?:connector|docs\/channel-slack|privacy|support)\b/g, path => new URL(path, base).href)
+    : SLACK_HELP[locale];
 }
 
 export const SLACK_GREETING: Record<Locale, string> = {
   en: [
     "Hi, I'm Waka, your team's AI assistant. I can answer questions, look things up, draft documents and set up scheduled tasks.",
     "• Mention @Waka in any thread, or send me a direct message.",
+    "• I follow threads for 7 days after I reply and may answer there without another @mention.",
     "• Slack guests can't use Waka yet.",
   ].join("\n"),
   zh: [
     "大家好，我是 Waka，团队的 AI 助手。我可以回答问题、查资料、起草文档，也能设置定时任务。",
     "• 在任意 thread 里 @Waka，或者直接私信我。",
+    "• 每次回复后，我会关注该对话串 7 天，期间即使没有 @ 我，也可能回复。",
     "• Slack 访客暂时不能使用 Waka。",
   ].join("\n"),
   "pt-BR": [
     "Olá, eu sou a Waka, a assistente de IA da equipe. Posso responder perguntas, pesquisar, redigir documentos e criar tarefas agendadas.",
     "• Mencione @Waka em qualquer thread ou me envie uma mensagem direta.",
+    "• Acompanho a conversa por 7 dias após responder e posso responder sem outra @menção.",
     "• Convidados do Slack ainda não podem usar a Waka.",
   ].join("\n"),
   de: [
     "Hallo, ich bin Waka, der KI-Assistent Ihres Teams. Ich beantworte Fragen, recherchiere, entwerfe Dokumente und richte geplante Aufgaben ein.",
     "• Erwähnen Sie @Waka in einem beliebigen Thread oder schreiben Sie mir eine Direktnachricht.",
+    "• Ich folge Threads nach meiner Antwort 7 Tage lang und kann auch ohne erneute @Erwähnung antworten.",
     "• Slack-Gäste können Waka noch nicht nutzen.",
   ].join("\n"),
 };

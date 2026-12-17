@@ -12,6 +12,7 @@ type ChatAudience = {
   audience: SlackAudience;
   room?: [string, string];
   teamAllowed: boolean;
+  personalAccountsOnly?: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
   recipient?: SlackReviewRecipient;
 };
@@ -42,7 +43,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (recipient === undefined && attrs.scheduledVisibility === "org" && room.audience === "external") {
       const policy = await resolveSlackChannelPolicy(identity.orgId, team, channelId);
-      return { audience: "external", room: [team, channelId], policy,
+      return { audience: "external", room: [team, channelId], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels,
         teamAllowed: policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt };
     }
     if (typeof recipient !== "string" || (room.audience === "direct" && !room.peer)) return unknown;
@@ -65,7 +66,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
   const policy = audience === "external" ? await resolveSlackChannelPolicy(identity.orgId, team, channelId) : undefined;
   const teamAllowed = teamAudience(audience) || !!(policy?.enabled && policy.workspaceAllowExternal);
-  return { audience, room: [team, channelId], teamAllowed, policy, recipient: reviewRecipient };
+  return { audience, room: [team, channelId], teamAllowed, policy, recipient: reviewRecipient,
+    personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
 
 const TURN_CACHE_TTL_MS = 10 * 60_000;

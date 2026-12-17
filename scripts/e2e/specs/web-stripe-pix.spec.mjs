@@ -378,3 +378,23 @@ test("billing: the pricing selection follows a free team into its own catalog wi
   t.assert.deepEqual(purchases, []);
   t.assert.deepEqual(page.errors, []);
 }, { billing: true, stripe: true, timeout: 120_000 });
+
+test("billing: a Team trial shows its remaining credits and expiry without starting a subscription", async (t) => {
+  const admin = await t.user("Trial admin");
+  const team = await t.team(admin, "Trial team");
+  const id = "trial-v1-" + team.id;
+  await t.query(`INSERT INTO credit_grant
+    (id, "organizationId", source, "amountMicros", "remainingMicros", "expiresAt")
+    VALUES ($1, $2, 'manual', 25000000, 12500000, now() + interval '30 days')`, [id, team.id]);
+  const page = await t.page(admin, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/billing");
+  await page.getByText(/5,000 of 10,000 trial credits left\. Ends .+ at .+\. No automatic renewal\./).waitFor();
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
+  await t.screenshot(page, "Team trial", { caption: "A team can see the shared trial balance and deadline, with a separate choice to subscribe." });
+
+  await t.query(`UPDATE credit_grant SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [id]);
+  await page.reload();
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
+  t.assert.equal(await page.getByText(/trial credits left/).count(), 0);
+  t.assert.deepEqual(page.errors, []);
+}, { billing: true, stripe: true, timeout: 90_000 });

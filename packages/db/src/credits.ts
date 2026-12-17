@@ -46,24 +46,25 @@ export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string }
  * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
  * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp or
  * Telegram, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
- * grant, issued once.
+ * grant with its own source, issued once; its amount comes from its environment variable, and `0` turns it off.
+ *
+ * This table is the one list of stages, in order. A new stage also needs its unlock condition in
+ * `STARTER_CONDITIONS` (credit-grants.ts), a Billing link and label (apps/web billing-view.tsx and billing-copy.ts)
+ * and a pricing-page step (`Pricing.plans.free.steps` in apps/web/messages), and `pnpm db:generate` for the grant
+ * source check and index that schema.ts builds from this table.
  */
-export type StarterStage = "signup" | "slack" | "chat_app" | "team";
-export const STARTER_STAGES = ["signup", "slack", "chat_app", "team"] as const satisfies readonly StarterStage[];
-export const STARTER_SOURCES = {
-  signup: "starter",
-  slack: "starter_slack",
-  chat_app: "starter_chat_app",
-  team: "starter_team",
-} as const satisfies Record<StarterStage, string>;
-export type StarterSource = (typeof STARTER_SOURCES)[StarterStage];
-
-const STARTER_ENV = {
-  signup: ["WAKA_STARTER_USD", "2.5"],
-  slack: ["WAKA_STARTER_SLACK_USD", "10"],
-  chat_app: ["WAKA_STARTER_CHAT_APP_USD", "2.5"],
-  team: ["WAKA_STARTER_TEAM_USD", "10"],
-} as const satisfies Record<StarterStage, readonly [string, string]>;
+export const STARTER_STAGE_CONFIG = {
+  signup: { source: "starter", env: "WAKA_STARTER_USD", defaultUsd: "2.5" },
+  slack: { source: "starter_slack", env: "WAKA_STARTER_SLACK_USD", defaultUsd: "10" },
+  chat_app: { source: "starter_chat_app", env: "WAKA_STARTER_CHAT_APP_USD", defaultUsd: "2.5" },
+  team: { source: "starter_team", env: "WAKA_STARTER_TEAM_USD", defaultUsd: "10" },
+} as const satisfies Record<string, { source: string; env: string; defaultUsd: string }>;
+export type StarterStage = keyof typeof STARTER_STAGE_CONFIG;
+export type StarterSource = (typeof STARTER_STAGE_CONFIG)[StarterStage]["source"];
+export const STARTER_STAGES = Object.keys(STARTER_STAGE_CONFIG) as StarterStage[];
+export const STARTER_SOURCES = Object.fromEntries(
+  STARTER_STAGES.map((stage) => [stage, STARTER_STAGE_CONFIG[stage].source]),
+) as { [S in StarterStage]: (typeof STARTER_STAGE_CONFIG)[S]["source"] };
 
 /** A non-negative US dollar amount with at most six fractional digits, in micro-USD. */
 function usdMicros(value: string, name: string): bigint {
@@ -77,6 +78,8 @@ function usdMicros(value: string, name: string): bigint {
 
 /** Each starter stage's amount in micro-USD; `0` turns a stage off. */
 export function readStarterStages(env: Record<string, string | undefined> = process.env): Record<StarterStage, bigint> {
-  const stage = (key: StarterStage) => usdMicros(env[STARTER_ENV[key][0]] ?? STARTER_ENV[key][1], STARTER_ENV[key][0]);
-  return { signup: stage("signup"), slack: stage("slack"), chat_app: stage("chat_app"), team: stage("team") };
+  return Object.fromEntries(STARTER_STAGES.map((stage) => {
+    const { env: name, defaultUsd } = STARTER_STAGE_CONFIG[stage];
+    return [stage, usdMicros(env[name] ?? defaultUsd, name)];
+  })) as Record<StarterStage, bigint>;
 }

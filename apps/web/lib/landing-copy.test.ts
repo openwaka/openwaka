@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, type LandingCopy } from "@/components/landing/copy";
 import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
+import { fillStarterOffer } from "@/components/landing/starter-offer-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
 import { navMenus } from "@/components/landing/product-nav";
 import { APPROVAL_COPY } from "@/lib/approval-copy";
@@ -283,6 +284,44 @@ describe("Pricing page copy", () => {
       for (const [path, text] of strings(copy)) {
         assert.notEqual(text.trim(), "", `${locale}.Pricing.${path} is empty`);
         assertWhatsappFacts(text, `${locale}.Pricing.${path}`);
+      }
+    }
+  });
+
+  it("states the starter offer from the deployment's settings, in every language", () => {
+    const hosted = { WAKA_CREDIT_USD: "0.00125" };
+    const en = fillStarterOffer(PRICING_COPY.en, "en", hosted);
+    assert.equal(en.plans.free.cadence, "Up to 20,000 free credits worth $25");
+    assert.equal(
+      en.plans.free.features[0],
+      "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link Telegram or WhatsApp, and 8,000 more when you invite a teammate or start Team. They never expire.",
+    );
+    assert.match(en.hero.body, /up to 20,000 free credits/);
+    assert.match(en.cta.body, /up to 20,000 credits/);
+    // Placeholders the page fills itself stay in place.
+    assert.equal(en.plans.team.creditsPerMonth, PRICING_COPY.en.plans.team.creditsPerMonth);
+
+    // A changed amount or a stage turned off changes the page; the stage that is off is not listed.
+    const changed = fillStarterOffer(PRICING_COPY.en, "en", { ...hosted, WAKA_STARTER_SLACK_USD: "20", WAKA_STARTER_CHAT_APP_USD: "0" });
+    assert.equal(changed.plans.free.cadence, "Up to 26,000 free credits worth $32.50");
+    assert.equal(
+      changed.plans.free.features[0],
+      "For the first team you create: 2,000 credits to start, 16,000 more when you add Waka to Slack, and 8,000 more when you invite a teammate or start Team. They never expire.",
+    );
+
+    const filled = {
+      zh: ["最多 20,000 积分，价值 25 美元", "注册即得 2,000 积分、接入 Slack 再得 8,000 积分"],
+      "pt-BR": ["Até 20.000 créditos grátis, equivalentes a US$ 25", "2.000 créditos para começar, mais 8.000 ao adicionar o Waka ao Slack"],
+      de: ["Bis zu 20.000 kostenlose Credits im Wert von 25 $", "2.000 Credits zum Start, 8.000 weitere, wenn Sie Waka zu Slack hinzufügen"],
+    } as const;
+    for (const [locale, [cadence, steps]] of Object.entries(filled) as [Locale, readonly [string, string]][]) {
+      const copy = fillStarterOffer(PRICING_COPY[locale], locale, hosted);
+      assert.equal(copy.plans.free.cadence, cadence, `${locale} cadence`);
+      assert.ok(copy.plans.free.features[0].includes(steps), `${locale} steps: ${copy.plans.free.features[0]}`);
+    }
+    for (const locale of LOCALES) {
+      for (const [path, text] of strings(fillStarterOffer(PRICING_COPY[locale], locale, hosted))) {
+        assert.doesNotMatch(text, /\{free\w*\}/, `${locale}.Pricing.${path} keeps a starter placeholder`);
       }
     }
   });

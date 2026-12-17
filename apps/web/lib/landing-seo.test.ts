@@ -183,7 +183,9 @@ describe("search snippets", () => {
       ] as const;
       for (const [name, { title, description }] of pages) {
         assert.ok(width(title) <= 60, `${locale}/${name} title is ${width(title)} wide`);
-        assert.ok(width(description) >= 70 && width(description) <= 165, `${locale}/${name} description is ${width(description)} wide`);
+        // The pricing description names the hosted starter total (starter-offer-copy.ts fills it per deployment).
+        const shown = description.replace("{freeCredits}", locale === "pt-BR" || locale === "de" ? "20.000" : "20,000");
+        assert.ok(width(shown) >= 70 && width(shown) <= 165, `${locale}/${name} description is ${width(shown)} wide`);
         assert.match(title, /Waka/, `${locale}/${name} title names Waka`);
       }
     }

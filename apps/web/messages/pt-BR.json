@@ -1171,7 +1171,7 @@
   "Pricing": {
     "hero": {
       "title": "Um só saldo de créditos para a equipe toda.",
-      "body": "A primeira equipe que você criar ganha até 20.000 créditos que nunca expiram, liberados conforme você configura a Waka. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
+      "body": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram, liberados conforme você configura a Waka. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
     },
     "plans": {
       "sectionLabel": "Planos",
@@ -1179,16 +1179,22 @@
         "name": "Grátis",
         "subtitle": "Experimente a Waka com sua equipe.",
         "price": "US$ 0",
-        "cadence": "Até 20.000 créditos grátis, equivalentes a US$ 25",
+        "cadence": "Até {freeCredits} créditos grátis, equivalentes a {freeUsd}",
         "ctaStart": "Começar grátis",
         "ctaSignedIn": "Abrir o console",
         "features": [
-          "Para a primeira equipe que você criar: 2.000 créditos para começar, mais 8.000 ao adicionar o Waka ao Slack, mais 2.000 ao vincular o Telegram ou o WhatsApp e mais 8.000 ao convidar alguém ou assinar o Team. Os créditos não expiram.",
+          "Para a primeira equipe que você criar: {freeSteps}. Os créditos não expiram.",
           "Sem cartão de crédito",
           "Convide quantas pessoas quiser",
           "Converse pelo navegador, Slack, Telegram e WhatsApp. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE.",
           "Habilidades prontas, catálogo de integrações, servidores MCP personalizados, tarefas agendadas e documentos compartilhados"
-        ]
+        ],
+        "steps": {
+          "signup": "{credits} créditos para começar",
+          "slack": "mais {credits} ao adicionar o Waka ao Slack",
+          "chat_app": "mais {credits} ao vincular o Telegram ou o WhatsApp",
+          "team": "mais {credits} ao convidar alguém ou assinar o Team"
+        }
       },
       "team": {
         "name": "Team",
@@ -1333,7 +1339,7 @@
     },
     "cta": {
       "title": "Comece com os créditos grátis.",
-      "body": "A primeira equipe que você criar ganha até 20.000 créditos. Se precisar de mais, um administrador pode escolher a quantidade mensal e conferir o preço em Cobrança antes de assinar.",
+      "body": "A primeira equipe que você criar ganha até {freeCredits} créditos. Se precisar de mais, um administrador pode escolher a quantidade mensal e conferir o preço em Cobrança antes de assinar.",
       "start": "Ir para Cobrança",
       "openConsole": "Abrir Cobrança"
     }
@@ -1369,7 +1375,7 @@
     },
     "pricing": {
       "title": "Preços · Waka",
-      "description": "A primeira equipe que você criar ganha até 20.000 créditos que nunca expiram. Compare o Team a partir de US$ 25 por mês, as recargas e a hospedagem própria."
+      "description": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram. Compare o Team a partir de US$ 25 por mês, as recargas e a hospedagem própria."
     },
     "info": {
       "privacy": {

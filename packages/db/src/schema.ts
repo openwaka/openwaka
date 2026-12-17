@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import cuid from "cuid";
 import { pgTable, text, timestamp, integer, bigserial, boolean, bigint, jsonb, uniqueIndex, index, foreignKey, primaryKey, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import { STARTER_SOURCES, STARTER_STAGES } from "./credits";
 
 export const account = pgTable("account", {
   id: text().primaryKey(),
@@ -145,6 +146,13 @@ export const connectorRevocation = pgTable("connector_revocation", {
   index("connector_revocation_remoteProjectId_nextAttemptAt_idx").on(table.remoteProjectId, table.nextAttemptAt),
 ]);
 
+// `ARRAY['a'::text, …]` over fixed names (code constants, never input), for checks and partial indexes.
+const textArray = (values: readonly string[]) => sql.raw(`ARRAY[${values.map((value) => `'${value}'::text`).join(", ")}]`);
+// Grant sources of the starter stages, from STARTER_STAGE_CONFIG in credits.ts. Adding a stage there changes the
+// check and index below, so `pnpm db:generate` writes the migration.
+const STARTER_GRANT_SOURCES = STARTER_STAGES.map((stage) => STARTER_SOURCES[stage]);
+const STARTER_LATER_SOURCES = STARTER_GRANT_SOURCES.filter((source) => source !== STARTER_SOURCES.signup);
+
 export const creditGrant = pgTable("credit_grant", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -163,13 +171,13 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
-  // The later starter stages (STARTER_SOURCES in credits.ts) are each granted at most once per team.
-  uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (ARRAY['starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text]))`),
+  // The later starter stages are each granted at most once per team.
+  uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (${textArray(STARTER_LATER_SOURCES)}))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (ARRAY['starter'::text, 'starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))`),
+  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "manual", "subscription", "top_up", "auto_top_up"])}))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getLandingMessages } from "@/components/landing/messages";
 import { PricingView } from "@/components/landing/pricing-view";
+import { starterOfferValues } from "@/components/landing/starter-offer-copy";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
 import { PRICING_PATH } from "@/lib/landing-path";
 import { htmlLanguage, type Locale } from "@/lib/locale";
@@ -11,7 +12,9 @@ import { SITE_ORIGIN } from "@/lib/site";
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = (await params).locale as Locale;
   const t = await getTranslations("Meta.pricing");
-  return publicPageMetadata({ path: PRICING_PATH, locale, title: t("title"), description: t("description") });
+  const { pricing } = await getLandingMessages();
+  const { freeCredits } = starterOfferValues(pricing.plans.free.steps, locale);
+  return publicPageMetadata({ path: PRICING_PATH, locale, title: t("title"), description: t("description", { freeCredits }) });
 }
 
 export default async function PricingPage({ params }: { params: Promise<{ locale: string }> }) {

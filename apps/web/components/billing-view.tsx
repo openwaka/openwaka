@@ -9,6 +9,7 @@ import { PageHeader, PageLoadError } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import type { StarterStage } from "@waka/db/credits";
 import type { BillingReport } from "@/lib/api/billing";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { requestOrgCredits } from "@/lib/api/real-client";
@@ -286,11 +287,12 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
   );
 }
 
+/** Where each later starter stage (STARTER_STAGE_CONFIG in @waka/db/credits) is unlocked. */
 const UNLOCK_LINKS = {
   slack: { href: "/channels", label: "unlockSlack" },
   chat_app: { href: "/channels", label: "unlockChatApp" },
   team: { href: "/members", label: "unlockTeam" },
-} as const;
+} as const satisfies Record<Exclude<StarterStage, "signup">, { href: string; label: string }>;
 
 /** The starter credits a team can still unlock, each linking to the page where it does so. */
 function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: NonNullable<BillingReport["starter"]>["locked"] }) {

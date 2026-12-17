@@ -1171,7 +1171,7 @@
   "Pricing": {
     "hero": {
       "title": "Ein Credit-Guthaben für das ganze Team.",
-      "body": "Ihr erstes Team erhält bis zu 20.000 kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
+      "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
     },
     "plans": {
       "sectionLabel": "Tarife",
@@ -1179,16 +1179,22 @@
         "name": "Kostenlos",
         "subtitle": "Testen Sie Waka mit Ihrem Team.",
         "price": "0 $",
-        "cadence": "Bis zu 20.000 kostenlose Credits im Wert von 25 $",
+        "cadence": "Bis zu {freeCredits} kostenlose Credits im Wert von {freeUsd}",
         "ctaStart": "Kostenlos starten",
         "ctaSignedIn": "Konsole öffnen",
         "features": [
-          "Für das erste Team, das Sie erstellen: 2.000 Credits zum Start, 8.000 weitere, wenn Sie Waka zu Slack hinzufügen, 2.000 weitere beim Verknüpfen von Telegram oder WhatsApp und 8.000 weitere, wenn Sie jemanden einladen oder Team starten. Sie verfallen nie.",
+          "Für das erste Team, das Sie erstellen: {freeSteps}. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
           "Unbegrenzt viele Teammitglieder",
           "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
           "Integrierte Skills, Integrationskatalog, eigene MCP-Server, geplante Aufgaben und gemeinsame Docs"
-        ]
+        ],
+        "steps": {
+          "signup": "{credits} Credits zum Start",
+          "slack": "{credits} weitere, wenn Sie Waka zu Slack hinzufügen",
+          "chat_app": "{credits} weitere beim Verknüpfen von Telegram oder WhatsApp",
+          "team": "{credits} weitere, wenn Sie jemanden einladen oder Team starten"
+        }
       },
       "team": {
         "name": "Team",
@@ -1333,7 +1339,7 @@
     },
     "cta": {
       "title": "Starten Sie mit kostenlosen Credits.",
-      "body": "Ihr erstes Team erhält bis zu 20.000 Credits. Wenn Sie mehr benötigen, kann ein Admin in der Abrechnung ein monatliches Kontingent wählen und den Preis vor Abschluss prüfen.",
+      "body": "Ihr erstes Team erhält bis zu {freeCredits} Credits. Wenn Sie mehr benötigen, kann ein Admin in der Abrechnung ein monatliches Kontingent wählen und den Preis vor Abschluss prüfen.",
       "start": "Zur Abrechnung",
       "openConsole": "Abrechnung öffnen"
     }
@@ -1369,7 +1375,7 @@
     },
     "pricing": {
       "title": "Preise · Waka",
-      "description": "Ihr erstes Team erhält bis zu 20.000 kostenlose Credits, die nie verfallen. Vergleichen Sie Team-Tarife ab 25 $/Monat, Aufladungen und Selbsthosting."
+      "description": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen. Vergleichen Sie Team-Tarife ab 25 $/Monat, Aufladungen und Selbsthosting."
     },
     "info": {
       "privacy": {

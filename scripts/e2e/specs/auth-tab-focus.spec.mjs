@@ -72,7 +72,8 @@ for (const entry of ["login", "invite", "join"]) {
     t.assert.equal(await code.inputValue(), otp.slice(0, 3));
     t.assert.equal(t.mail.messages.slice(after).filter((mail) => mail.to === email).length, 1);
     await code.fill(otp);
-    await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+    // A new account from /login names its team first; invite and join links bring it into theirs.
+    await page.waitForURL((url) => url.pathname === (entry === "login" ? "/onboarding/org" : "/chat"), { timeout: 60_000 });
     if (team) {
       const rows = await t.query(`select m."organizationId" from member m join "user" u on u.id = m."userId" where u.email = $1`, [email]);
       t.assert.deepEqual(rows, [{ organizationId: team.id }]);

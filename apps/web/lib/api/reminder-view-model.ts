@@ -236,6 +236,11 @@ function localDateTimeIn(date: Date, timeZone: string): string {
   return `${read("year")}-${read("month")}-${read("day")}T${hour}:${read("minute")}`;
 }
 
+/** A one-off task that should run right away: the next whole minute that is still ahead once the request lands. */
+export function soonOnceAt(timeZone: string, from = new Date()): string {
+  return localDateTimeIn(new Date(from.getTime() + 2 * 60 * 1000), timeZone);
+}
+
 /** Default a new one-off task to one hour from now in the task's time zone. */
 export function defaultOnceAt(timeZone: string, from = new Date()): string {
   return localDateTimeIn(new Date(from.getTime() + 60 * 60 * 1000), timeZone);

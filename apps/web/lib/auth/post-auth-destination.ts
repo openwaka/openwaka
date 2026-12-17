@@ -49,7 +49,7 @@ export const CONSOLE_HOME = "/chat";
 export type PostAuthDestination = {
   path: string;
   activateOrganizationId: string | null;
-  /** When the user has no teams, create Default and activate it before opening path. */
+  /** When the user has no teams and is headed for a deep link, create Default and activate it before opening path. */
   createTeam: boolean;
 };
 
@@ -63,8 +63,9 @@ function joinsOrCreatesTeam(path: string): boolean {
 }
 
 /**
- * If no team exists, create and activate one unless next is an invite, join link or team creation page.
- * Then prefer a valid next. Otherwise activate the sole team (including a newly created one) and open the
+ * If no team exists, a plain sign-in opens the team creation page, which asks for the team's name and where the team
+ * talks to Waka. A deep link (next) instead gets a Default team so it opens at once, unless it is an invite, join link
+ * or the team creation page. Then prefer a valid next. Otherwise activate the sole team (including a newly created one) and open the
  * workbench, or show the picker for multiple teams.
  */
 export function resolvePostAuthDestination(input: {
@@ -78,7 +79,8 @@ export function resolvePostAuthDestination(input: {
     if (input.allowCreateTeam === false) {
       return { path: "/onboarding/org", activateOrganizationId: null, createTeam: false };
     }
-    return { path: next ?? CONSOLE_HOME, activateOrganizationId: null, createTeam: true };
+    if (!next || next === CONSOLE_HOME) return { path: "/onboarding/org", activateOrganizationId: null, createTeam: false };
+    return { path: next, activateOrganizationId: null, createTeam: true };
   }
   if (next) return { path: next, activateOrganizationId: null, createTeam: false };
   if (input.organizations.length === 1) {

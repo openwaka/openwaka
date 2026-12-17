@@ -82,19 +82,34 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
-| First account | Becomes the admin of a new team named `Default` | Same |
-| Later self-registered account | Gets no team. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Becomes the admin of its own `Default` team |
+| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead | Same |
+| Later self-registered account | Gets no team. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
 With several teams enabled, an account can create a team while it administers fewer than three teams. Joining as a regular member uses no slot. Leaving an admin role or deleting a team frees its slot. Concurrent creations by the same account serialize on its user row until the team and its admin membership commit.
 
-Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating `Default` and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. Two sign-ups at the same moment on an empty deployment can both create a team.
+Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating a team (named on `/onboarding/org`, or `Default` for a deep link) and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. Two sign-ups at the same moment on an empty deployment can both create a team.
 
 ### Sign-up and post-sign-in flow
 
-After sign-in, OpenWaka creates the `Default` team when the deployment accepts a new team and makes it active. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google and AIsa sign-ups.
+After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google and AIsa sign-ups.
 
-After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team gets a `Default` team if the deployment accepts a new team, unless the destination is an invitation, a join link or `/onboarding/org`, where the user can name the team. If the deployment accepts no new team, the user goes to `/onboarding/org`. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts)
+After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team goes to `/onboarding/org`. A deep link (any other `next`, such as `/channels?connect=telegram` from an unlinked chat app's reply) instead gets a `Default` team, made active at once, so the link opens directly; an invitation or join link creates no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
+
+### Creating a team and the setup page
+
+`/onboarding/org` asks for the team name and, when the deployment sets up at least one chat app, where the team will talk to Waka: Slack (marked Recommended) when the Slack app is set up, each personal chat app that is set up (WhatsApp, Telegram, iMessage), or web chat for now. The first offered app is preselected. The choice is not stored; it only picks the app the setup page starts with. After creating the team the console opens `/setup?app={choice}`. [create-team-form.tsx](../apps/web/app/(app)/onboarding/org/create-team-form.tsx)
+
+`/setup` lists four steps. Each shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. [setup-view.tsx](../apps/web/components/setup-view.tsx)
+
+| Step | What the page offers | Done when |
+| --- | --- | --- |
+| Link the chosen app | Telegram and iMessage: their link card from Chat apps, in place. WhatsApp: a link to its dialog on Chat apps. Slack: Add to Slack for an admin, else Chat apps. Web or an app the deployment no longer offers: Chat apps | The team has connected Slack, or the member has linked their own WhatsApp, Telegram or iMessage. Without a chosen app, any of these counts |
+| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member can use a connected account, or the team has an enabled custom MCP server |
+| Make it a routine | A link to Scheduled tasks | The member created an active repeating task; a one-off task does not count |
+| Invite your teammates | A link to Members | The team has another member |
+
+Finish setup opens `/chat`. Nothing links to `/setup` afterwards, but it stays available.
 
 Creating the first team reserves the account’s one-time starter credits for that team. Deleting the team or deleting and recreating the account does not renew the offer. [Starter credits](billing.md#balance-and-zero-balance)
 

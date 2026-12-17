@@ -1,0 +1,109 @@
+import { createMcpServer, db, requireRow, tables, whereSql } from "@waka/db";
+
+import { eq, inArray } from "drizzle-orm";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { setSessionResolverForTests } from "../auth/session-user";
+import { soonOnceAt } from "./reminder-view-model";
+import { GET as readSetup } from "../../app/api/orgs/[orgId]/setup/route";
+import { POST as postReminder } from "../../app/api/orgs/[orgId]/reminders/route";
+
+const orgId = randomUUID();
+const alice = randomUUID();
+const bob = randomUUID();
+const outsider = randomUUID();
+
+function as(userId: string) {
+  setSessionResolverForTests(async () => userId);
+}
+
+function req(method: string, body?: unknown) {
+  return new Request("http://localhost/api/orgs/x", {
+    method,
+    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  });
+}
+
+async function progress() {
+  const res = await readSetup(req("GET"), { params: Promise.resolve({ orgId }) });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+async function createTask(schedule: unknown) {
+  const res = await postReminder(
+    req("POST", { title: "Competitor news", instruction: "What did our competitors announce?", schedule, platform: "web" }),
+    { params: Promise.resolve({ orgId }) },
+  );
+  return res.status;
+}
+
+before(async () => {
+  for (const id of [alice, bob, outsider]) {
+    await db.insert(tables.user).values({ id, name: id.slice(0, 8), email: `${id}@example.com` });
+  }
+  await db.insert(tables.organization).values({ id: orgId, name: "Setup Org", slug: `setup-${orgId.slice(0, 8)}`, timeZone: "Asia/Tokyo" });
+  await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId: alice, role: "admin" });
+});
+
+after(async () => {
+  setSessionResolverForTests();
+  await db.delete(tables.reminderOccurrence).where(whereSql("reminderOccurrence", { reminder: { organizationId: orgId } }));
+  await db.delete(tables.reminder).where(eq(tables.reminder.organizationId, orgId));
+  await db.delete(tables.message).where(eq(tables.message.organizationId, orgId));
+  await db.delete(tables.chat).where(eq(tables.chat.organizationId, orgId));
+  await db.delete(tables.mcpServer).where(eq(tables.mcpServer.organizationId, orgId));
+  await db.delete(tables.member).where(eq(tables.member.organizationId, orgId));
+  await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+  await db.delete(tables.user).where(inArray(tables.user.id, [alice, bob, outsider]));
+  await db.$client.end();
+});
+
+describe("setup progress", () => {
+  it("is for team members only", async () => {
+    as(outsider);
+    assert.equal((await progress()).status, 404);
+  });
+
+  it("marks each step done from the team's and the member's own state", async () => {
+    const saved = process.env;
+    try {
+      // Only Telegram is set up on this deployment.
+      process.env = {
+        ...saved,
+        TELEGRAM_BOT_TOKEN: "123:test",
+        SLACK_CLIENT_ID: "", SLACK_CLIENT_SECRET: "", SLACK_SIGNING_SECRET: "",
+        WHATSAPP_ACCESS_TOKEN: "", WHATSAPP_PHONE_NUMBER_ID: "", WHATSAPP_APP_SECRET: "",
+        LINQ_API_KEY: "", PHOTON_API_KEY: "",
+      };
+      as(alice);
+      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: false, routine: false, teammates: false });
+
+      const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId: alice }, columns: { id: true } }).then(requireRow);
+      // A code issued but not yet sent from Telegram does not count.
+      await db.insert(tables.telegramBinding).values({ memberId: member.id, telegramUserId: null, boundAt: null, codeHash: "pending", codeExpiresAt: new Date(Date.now() + 600_000) });
+      assert.deepEqual((await progress()).body.linked, []);
+      await db.update(tables.telegramBinding).set({ telegramUserId: String(Date.now()), boundAt: new Date(), codeHash: null, codeExpiresAt: null }).where(eq(tables.telegramBinding.memberId, member.id));
+      assert.deepEqual((await progress()).body.linked, ["telegram"]);
+
+      // The first task from the setup page runs once, soon: it is accepted, and is not yet a routine.
+      assert.equal(await createTask({ kind: "once", at: soonOnceAt("Asia/Tokyo") }), 201);
+      assert.equal((await progress()).body.routine, false);
+      assert.equal(await createTask({ kind: "weekly", time: "09:00", weekdays: [1] }), 201);
+      assert.equal((await progress()).body.routine, true);
+
+      const server = await createMcpServer({ organizationId: orgId, createdByUserId: alice, name: "Shop", url: "https://mcp.example.test", headersCiphertext: null });
+      assert.ok(server.ok);
+      assert.equal((await progress()).body.tools, true);
+
+      await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId: bob, role: "member" });
+      assert.equal((await progress()).body.teammates, true);
+
+      // Another member's progress is their own: Alice's Telegram and routine are not Bob's.
+      as(bob);
+      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: true, routine: false, teammates: true });
+    } finally {
+      process.env = saved;
+    }
+  });
+});

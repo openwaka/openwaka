@@ -25,12 +25,12 @@ test("one team: the first account creates the team, a later sign-up asks for an 
       await page.waitForURL((next) => !next.pathname.startsWith("/login"), { timeout: 90_000 });
     }
 
-    // The first account on an empty deployment gets the Default team, as before.
+    // The first account on an empty deployment names and creates the team.
     const admin = await t.page(null);
     await signIn(admin, `${t.uid("e2e-")}@example.test`);
-    await admin.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
+    await t.createTeamInBrowser(admin, "Only Team");
     const [team, ...others] = await teams();
-    t.assert.equal(team?.name, "Default");
+    t.assert.equal(team?.name, "Only Team");
     t.assert.deepEqual(others, []);
 
     // The team menu no longer offers Create team.
@@ -73,7 +73,7 @@ test("one team: the first account creates the team, a later sign-up asks for an 
     await visitor.goto(`${web.url}/join/${token}`);
     await visitor.getByRole("button", { name: "Join team" }).click({ timeout: 60_000 });
     await visitor.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
-    await visitor.getByText("You joined Default.").waitFor({ timeout: 30_000 });
+    await visitor.getByText("You joined Only Team.").waitFor({ timeout: 30_000 });
     await admin.goto(`${web.url}/members`);
     await admin.getByRole("row").filter({ hasText: visitorEmail }).waitFor({ timeout: 60_000 });
     await t.screenshot(admin, "成员页-新账号用加入链接进了这个唯一的团队");

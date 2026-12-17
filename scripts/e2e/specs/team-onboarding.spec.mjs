@@ -188,7 +188,7 @@ test("join link: a signed-out visitor sees the team, signs in on the page and jo
   await bad.getByText("This invite link no longer works. Ask an admin for a new one.").waitFor({ timeout: 60_000 });
   await t.screenshot(bad, "加入链接-令牌不对，提示链接失效");
 
-  // A previously registered user can sign in after the invite is reset and continue to their own team.
+  // A previously registered user can sign in after the invite is reset and continue to create their own team.
   const { email: lateEmail } = await t.user("Late visitor");
   const late = await t.page(null);
   await late.goto(`/join/${token}`);
@@ -201,11 +201,11 @@ test("join link: a signed-out visitor sees the team, signs in on the page and jo
   await late.getByText("This invite link no longer works. Ask an admin for a new one.").waitFor({ timeout: 60_000 });
   await t.screenshot(late, "加入链接-登录途中管理员重置了链接：提示失效，「Continue」继续");
   await late.getByRole("button", { name: "Continue" }).click();
-  await late.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await t.createTeamInBrowser(late, "Late Team");
   const lateTeams = await t.query(
     `select o.name, m.role from member m join organization o on o.id = m."organizationId" join "user" u on u.id = m."userId" where u.email = $1`,
     [lateEmail],
   );
-  t.assert.deepEqual(lateTeams, [{ name: "Default", role: "admin" }]);
+  t.assert.deepEqual(lateTeams, [{ name: "Late Team", role: "admin" }]);
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 180_000 });

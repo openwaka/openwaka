@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 5aeaf5644e12
+source: 3845d29ec748
 ---
 
 ## Überblick
@@ -24,6 +24,8 @@ Einstellungsseiten:
 - Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp, Telegram oder iMessage verknüpft haben.
 - Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
 - Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
+
+Ein neues Team beginnt auf der Einrichtungsseite (`/setup`) mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Die Seite steht nicht in der Seitenleiste; Einrichtung abschließen öffnet den Chat. Siehe [Erste Schritte](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 

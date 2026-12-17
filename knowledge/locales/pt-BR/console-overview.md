@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 5aeaf5644e12
+source: 3845d29ec748
 ---
 
 ## O que faz
@@ -24,6 +24,8 @@ Páginas de "Configurações":
 - "Membros": todos da equipe, com a função, a data de entrada e se vincularam o WhatsApp, o Telegram ou o iMessage.
 - "Cobrança": os créditos e o plano da equipe. Só aparece quando a cobrança está ativada na sua instalação.
 - "Perfil": seu nome, e-mail, idioma e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
+
+Uma equipe nova começa na página de configuração (`/setup`), com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. Ela não fica na barra lateral; "Concluir configuração" abre o Chat. Veja [Primeiros passos](getting-started.md).
 
 ## Disponibilidade e pré-requisitos
 

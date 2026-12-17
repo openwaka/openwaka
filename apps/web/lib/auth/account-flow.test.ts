@@ -155,7 +155,7 @@ describe("email code sign-in", () => {
     assert.equal(updated.emailVerified, true);
   });
 
-  it("creates separate active Default teams for the first and second self-registered users", async () => {
+  it("asks self-registered users to name a team, and gives each a separate Default team on a deep link", async () => {
     const passwordEmail = newEmail("self-password");
     const codeEmail = newEmail("self-otp");
     const teamIds: string[] = [];
@@ -167,7 +167,12 @@ describe("email code sign-in", () => {
       assert.equal(registered.status, 200, await registered.clone().text());
 
       const cookie = cookieHeader(registered);
-      assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/chat" });
+      // A plain sign-in opens team creation, which asks for the team's name, and creates nothing yet.
+      assert.deepEqual(await finishSignIn(cookie, null), { ok: true, path: "/onboarding/org" });
+      const before = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));
+      assert.deepEqual((await before.json()).organizations, []);
+      // A deep link still opens at once, in a Default team.
+      assert.deepEqual(await finishSignIn(cookie, "/channels"), { ok: true, path: "/channels" });
       const context = await meContext(new Request(`${BASE}/api/me/context`, { headers: { cookie } }));
       assert.equal(context.status, 200);
       const { orgId, organizations } = await context.json();

@@ -10,7 +10,7 @@ export function slackConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /** Personal chat apps the deployment's environment sets up. Server only. */
-function configuredChatApps(env: NodeJS.ProcessEnv = process.env): ChatAppId[] {
+export function configuredChatApps(env: NodeJS.ProcessEnv = process.env): ChatAppId[] {
   const apps: ChatAppId[] = [];
   if (readWhatsappSettings(env)) apps.push("whatsapp");
   if (telegramBotToken(env)) apps.push("telegram");

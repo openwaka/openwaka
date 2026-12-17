@@ -80,7 +80,7 @@ test("team: the time zone comes from the creator's browser and an admin can chan
   await page.getByLabel("Team name").fill("Tia Team");
   await t.screenshot(page, "tz-01 建团队", { caption: "浏览器在圣保罗时区，新建团队（页面上不用填时区）" });
   await page.getByRole("button", { name: "Create and continue" }).click();
-  await page.waitForURL(/\/chat/, { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
   const [team] = await t.query(`select o.id, o."timeZone" from organization o join member m on m."organizationId" = o.id join "user" u on u.id = m."userId" where u.id = $1`, [admin.userId]);
   t.assert.equal(team.timeZone, "America/Sao_Paulo");
 

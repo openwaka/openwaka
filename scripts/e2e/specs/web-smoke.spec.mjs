@@ -1,4 +1,4 @@
-// Browser smoke: a new visitor signs in with an emailed code and lands in Waka without page errors.
+// Browser smoke: a new visitor signs in with an emailed code, names a team and lands in Waka without page errors.
 import { test } from "../harness.mjs";
 
 test("web: a new visitor signs in with an emailed code and lands in Waka", async (t) => {
@@ -9,6 +9,8 @@ test("web: a new visitor signs in with an emailed code and lands in Waka", async
   t.assert.ok(!new URL(page.url()).pathname.startsWith("/login"), `left /login for ${page.url()}`);
   const [user] = await t.query(`select id from "user" where email = $1`, [email]);
   t.assert.ok(user, "account created on first sign-in");
+  await t.createTeamInBrowser(page, "Smoke Team");
+  await page.getByRole("heading", { level: 1, name: "Get Waka working for your team" }).waitFor({ timeout: 60_000 });
   await t.screenshot(page, "after-sign-in");
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context/.test(e)), []);
 }, { timeout: 150_000 });

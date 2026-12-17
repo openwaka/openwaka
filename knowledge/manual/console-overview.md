@@ -31,6 +31,8 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
+A new team starts on Setup (`/setup`), a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Setup is not in the sidebar; Finish setup opens Chat. See [Getting started](getting-started.md).
+
 ## Availability and prerequisites
 
 Everyone on a team can open every page; the difference is what they can change. Slack-only members cannot sign in to the console. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.

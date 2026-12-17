@@ -146,7 +146,9 @@ export function LiveWorkbenchProvider({
   }, [applyChannelPayload, orgId]);
 
   // Only these pages read the tasks and channels: they are first read when one of them opens, and polled while it is open.
-  const usesWorkbenchData = pathname === "/chat" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
+  // Setup reads them for the targets of its first task.
+  const usesWorkbenchData =
+    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
   const loadedRef = useRef(false);
   useEffect(() => {
     loadedRef.current = loaded;

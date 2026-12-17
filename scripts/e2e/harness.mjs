@@ -282,6 +282,18 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /**
+     * After a new account signs in with no team, wait for /onboarding/org, name the team, keep the first chat app
+     * offered (web chat when none is set up), create it and wait for the setup page. Return the name.
+     */
+    async createTeamInBrowser(page, name = "E2E Team") {
+      await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 90_000 });
+      await page.getByLabel("Team name").fill(name);
+      await page.getByRole("button", { name: "Create and continue" }).click();
+      await page.waitForURL((url) => url.pathname === "/setup", { timeout: 90_000 });
+      return name;
+    },
+
+    /**
      * Save a full-page screenshot in the test directory, or capture only locator for a local change.
      * In --report, caption appears below the image and defaults to name. Number and display screenshots in capture
      * order.

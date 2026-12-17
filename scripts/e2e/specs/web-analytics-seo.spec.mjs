@@ -159,6 +159,7 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   t.assert.equal(entries[0].properties.destination, "/login");
   await t.screenshot(page, "analytics-login", { caption: "官网入口 → 登录页：已收到匿名访问与入口点击，查询参数中的授权码没有进入统计。" });
   const email = await t.signInInBrowser(page);
+  await t.createTeamInBrowser(page, "Analytics Team");
   const user = (await t.query('SELECT id FROM "user" WHERE email = $1', [email]))[0];
   for (const eventName of ["waka_signed_up", "waka_signed_in", "waka_team_created"]) {
     await t.waitFor(() => events.some((event) => event.event === eventName && (event.distinct_id ?? event.properties.distinct_id) === user.id), { timeout: 20_000, message: eventName });
@@ -167,7 +168,7 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   await page.getByRole("link", { name: "Skills", exact: true }).first().click();
   await page.waitForURL("**/skills");
   await t.waitFor(() => events.some((event) => event.event === "$pageview" && event.properties.$pathname === "/skills"), { timeout: 20_000, message: "client navigation pageview" });
-  await t.screenshot(page, "analytics-signed-in", { caption: "登录并自动创建团队后进入工作台：记录注册、登录、建团队和页面切换，匿名访问合并到内部用户 ID。" });
+  await t.screenshot(page, "analytics-signed-in", { caption: "登录并给团队起名后进入工作台：记录注册、登录、建团队和页面切换，匿名访问合并到内部用户 ID。" });
   const captured = JSON.stringify(t.posthog.requests);
   t.assert.ok(!captured.includes("private-oauth-code"));
   t.assert.ok(!captured.includes("secret-fragment"));

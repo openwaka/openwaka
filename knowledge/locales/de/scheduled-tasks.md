@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: 6fddede7c13c
+source: 8738584874ed
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Eine persönliche Aufgabe (der Standard in Direktchats) ist nur für Sie sichtba
 
 Eine persönliche Aufgabe läuft entweder in diesem Chat und setzt die Unterhaltung fort oder jedes Mal getrennt. Ein getrennter Lauf beginnt ohne bisherigen Verlauf und sieht nur seine Anweisung, sein eigenes Aufgaben-Gedächtnis und seine letzten drei Ergebnisse. Team-Aufgaben laufen immer getrennt. Aufgaben, die auf der Seite Geplante Aufgaben der Web-App erstellt werden, sind immer persönlich und laufen jedes Mal getrennt. Sie werden an Ihren Web-Chat zugestellt oder, wenn Sie es dort auswählen, an Ihren verknüpften WhatsApp-, Telegram- oder iMessage-Chat.
 
-Hängt Ihre Anfrage von etwas ab, das noch nicht fertig ist, etwa einem Build oder einer Antwort, plant Waka selbst ein Nachfassen und sagt Ihnen, wann.
+Hängt Ihre Anfrage von etwas ab, das noch nicht fertig ist, etwa einem Bericht, der noch erstellt wird, oder der Antwort einer anderen Person, plant Waka selbst ein Nachfassen und sagt Ihnen, wann.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -34,7 +34,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 
 - Persönliche Slack-Aufgaben erfordern eine verifizierte Direktnachricht. Mitglieder können Team-Aufgaben in verifizierten internen Kanälen, Gruppen-Direktnachrichten und aktivierten [Slack-Connect-Kanälen](channel-slack.md) planen. Beiträge gehen standardmäßig zur Prüfung an das Mitglied, das die Aufgabe angelegt hat, in die Direktnachricht. Sind externe Anfragen und automatische Beiträge aktiviert, können externe Teilnehmer Team-Aufgaben in der Zeitzone des Workspaces planen und in diesem Kanal verwalten. Die Umstellung auf Vorschau blockiert diese Beiträge, bis ein Mitglied eine Aufgabe anlegt oder das automatische Posten wieder aufgenommen wird. Pausierte oder nicht verifizierte externe Ziele blockieren die Zustellung.
 - Beim Erstellen aus dem Chat sind bis zu 30 aktive oder pausierte Aufgaben pro Mitglied in einem Team möglich.
-- Wiederholung alle N Minuten: mindestens 10 Minuten (30 Minuten bei Vercel-Hobby-Bereitstellungen, die alle 15 Minuten abfragen), höchstens 31 Tage.
+- Wiederholung alle N Minuten: mindestens 10 Minuten (30 Minuten bei manchen selbst gehosteten Installationen), höchstens 31 Tage.
 - Titel bis zu 60 Zeichen, Anweisungen bis zu 2.000.
 - Ein Nachfassen wird nur dann ohne Freigabe gespeichert, wenn es persönlich und einmalig ist, für diesen Chat gilt, innerhalb von 7 Tagen fällig ist, kein eigenes AIsa-Datenbudget hat und Sie weniger als 5 aktive einmalige persönliche Aufgaben haben.
 - Eine Aufgabe kann ein vorab freigegebenes AIsa-Datenbudget pro Lauf haben, das mit Ihrer Freigabe im Chat oder auf der Seite Geplante Aufgaben festgelegt wird. Kostenpflichtige AIsa-Abfragen innerhalb dieses Budgets laufen bei jedem geplanten Lauf automatisch. Das Erhöhen oder Aktivieren des Budgets, das Ändern der Anweisung, des Zeitplans oder der Sichtbarkeit einer Aufgabe oder das Fortsetzen im Chat erfordert Ihre Freigabe. Wird eine Team-Aufgabe wieder auf persönlich gestellt, müssen Sie außerdem die vollständige Anweisung angeben, damit Sie prüfen können, was in Ihrem Namen läuft.

@@ -43,7 +43,6 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - After five wrong link codes in an hour, Waka stops accepting codes from that number for an hour.
 - Attachments you send are not saved to your private files, and voice notes are not transcribed.
 - You cannot connect an account, such as email or a CRM, from the iMessage chat. Connect it on the Integrations page, then ask again.
-- A task created on the Scheduled tasks page cannot deliver to iMessage. Ask Waka in the iMessage chat instead.
 - You cannot sign in to the web console with iMessage.
 - Waka can't open HEIC photos yet, the format an iPhone camera usually saves. Send a screenshot or a JPEG instead.
 - Files Waka sends are limited to 25 MB each.

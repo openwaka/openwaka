@@ -23,6 +23,8 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 ## How to use it
 
 - Open Chat and type your request. In a new, empty conversation, Waka starts with a short self-introduction in your language: a few things it can do with the skills and connections your team actually has, and which chat apps are available. That first reply counts as a normal request.
+- Until you send your first message, a few ready-to-run playbook cards sit above the message box. Click one to put its request in the box, edit it if you like, and send. Browse all skills opens the Skills page.
+- Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with that skill's sample request filled in for you to send.
 - Approvals and questions appear as buttons under Waka's reply. Click one, type its number or label, or reply with a short confirmation or cancellation word in your language for the active approval (see [Approvals](approvals.md)). Buttons lock once you choose or once the conversation moves on. Requests to sign in to a connected service or connect WhatsApp, Telegram or Slack (for admins) appear as a link or button card in chat.
 - To send Waka images or files, click the paperclip button, drag them onto the message box, or paste a screenshot. Each file uploads right away; send once they are ready, with or without text. Your images and videos show in your message, and other files appear as links only you can open.
 - Stop a reply with Stop while it is running.
@@ -36,7 +38,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## Limits and boundaries
 
-- A message can carry up to 10 files of at most 25 MB each. Voice recordings you attach are not transcribed in web chat; to send Waka a voice note, use WhatsApp, Telegram or Slack.
+- A message can carry up to 10 files of at most 25 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
 - Files Waka sends are limited to 25 MB each.
 - Stop asks Waka to cancel; a reply that is almost done may still finish.
 - Replies render Markdown, including tables.

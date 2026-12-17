@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: d4f5212793cc
+source: a267face8a88
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ In der Web-Konsole chatten Sie im Browser mit Waka und richten alles drumherum e
 Hauptseiten:
 
 - Chat: Ihre private Web-Unterhaltung mit Waka für das aktuelle Team.
-- Chat-Apps (`/channels`): Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
+- Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
 - Geplante Aufgaben: Ihre Aufgaben und die Aufgaben des Teams, als Liste oder Kalender. Erstellen Sie eine Aufgabe mit Neue Aufgabe, oder Sie können eine bestehende Aufgabe bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen.
 - Integrationen: Verbinden Sie externe Dienste als private oder Teamkonten und sehen Sie die eigenen MCP-Server des Teams.
 - Docs: die Online-Docs, die Ihr Team mit Waka veröffentlicht hat. Suchen, filtern, öffnen, herunterladen oder teilen Sie sie.
@@ -23,9 +23,9 @@ Einstellungsseiten:
 - Team: der Name und das Avatar-Bild des Teams, der Name, den Waka in Chats verwendet, seine Antwortsprache und die Zeitzone des Teams.
 - Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp, Telegram oder iMessage verknüpft haben.
 - Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
-- Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
+- Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache (Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch oder Deutsch) und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
 
-Ein neues Team beginnt auf der Einrichtungsseite (`/setup`) mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Einrichtung abschließen öffnet den Chat. Bis Sie eine Chat-App verknüpfen, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind, und öffnet die Einrichtung erneut; das × blendet sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md).
+Ein neues Team beginnt auf der Einrichtungsseite mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Einrichtung abschließen öffnet den Chat. Bis Sie eine Chat-App verknüpfen, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind, und öffnet die Einrichtung erneut; das × blendet sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 

@@ -1,17 +1,17 @@
 ---
 id: aisa-web-data
-title: Consultas na web e de dados em tempo real (AIsa)
-summary: A Waka busca informações externas atuais, como busca na web, empresas, preços, redes sociais e finanças, por chamadas de dados pagas da AIsa, e informa o preço antes.
-source: 85525967267b
+title: Dados da web em tempo real e chamadas pagas da AIsa
+summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
+source: c19552df25f2
 ---
 
 ## O que faz
 
-Quando a resposta depende de informações externas atuais, a Waka pode consultá-las pela AIsa, um catálogo integrado de serviços de web e de dados em tempo real. Ele cobre busca na web e leitura de páginas públicas, notícias, clima, produtos, preços e marketplaces, empresas e pessoas, SEO, finanças e ações, e redes sociais. A Waka cita as fontes com exatidão e diz o que não conseguiu verificar.
+A Waka pode buscar na web pública e ler páginas públicas por conta própria. Para informações mais aprofundadas ou estruturadas, ela usa a AIsa, um catálogo integrado de serviços pagos de dados em tempo real: notícias, clima, produtos, preços e marketplaces, empresas e pessoas, SEO, finanças e ações, e redes sociais. A AIsa também oferece serviços pagos de geração, como imagens e vídeos curtos. A Waka cita as fontes com exatidão e diz o que não conseguiu verificar.
 
 ## Disponibilidade e pré-requisitos
 
-A AIsa já vem integrada: ninguém precisa conectar uma conta. Ela só funciona se a instalação tiver uma chave da AIsa configurada. Sem ela, a Waka não consegue buscar na web nem puxar dados em tempo real, mas ainda consegue ler um link público que você mandar.
+A AIsa já vem integrada: ninguém precisa conectar uma conta. Ela só funciona se a instalação tiver uma chave da AIsa configurada. Sem ela, a Waka ainda consegue buscar na web e ler um link público que você mandar, mas não consegue usar os serviços de dados e de geração da AIsa.
 
 Encontrar um serviço de dados, ver do que ele precisa e pedir um orçamento é grátis. Rodar uma consulta é pago por chamada. Onde a cobrança está ativada, o custo sai do saldo de créditos compartilhado da equipe.
 
@@ -37,7 +37,7 @@ O orçamento vale só para você nesta conversa ou thread do Slack por sete dias
 
 ## Equívocos comuns
 
-- "Toda consulta na web custa créditos." Ler um link público que você manda não usa a AIsa; buscas e dados em tempo real usam.
+- "Toda consulta na web é uma chamada paga da AIsa." Buscas comuns na web e a leitura de um link público não usam a AIsa; as chamadas de dados e de geração da AIsa usam.
 - "A Waka pode pular a aprovação se eu pedir." Acima dos limites, a aprovação é sempre exigida de quem fez o pedido.
 - "Um orçamento é um preço fixo." É uma estimativa.
 - "A AIsa precisa de uma conta conectada." Ela precisa só da chave da instalação, não de uma conexão por membro.

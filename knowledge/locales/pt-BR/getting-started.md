@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 8e101591811c
+source: dee60bcaeb80
 ---
 
 ## O que faz
@@ -12,12 +12,12 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 ## Disponibilidade e pré-requisitos
 
 - Você precisa de um endereço de e-mail. No serviço hospedado, cadastre-se em openwaka.com. Se a sua organização roda a própria instalação da Waka, use o endereço que o admin dela passar.
-- Em openwaka.com, o Telegram, o Slack, os serviços conectados, os dados da web em tempo real e a cobrança já estão configurados. Numa instalação própria, o admin decide quais desses recursos ficam disponíveis, e o que não estiver configurado aparece como não configurado no console.
+- Em openwaka.com, o Slack, os serviços conectados, os dados da web em tempo real e a cobrança já estão configurados; a página "Apps de mensagens" mostra quais outros apps de mensagens você pode vincular. Numa instalação própria, o admin decide quais desses recursos ficam disponíveis, e o que não estiver configurado aparece como não configurado no console.
 - Tudo o que você faz acontece dentro de uma equipe. Seus chats, os arquivos da equipe, as conexões e os créditos pertencem à equipe em que você está trabalhando.
 
 ## Como usar
 
-Se começar em `/pt-br/slack`, clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou dê um nome à nova equipe. Em Apps de mensagens, clique em Adicionar ao Slack e confira as permissões no Slack. Depois de aprovar, envie uma mensagem direta à Waka.
+Se começar na página do Slack, clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou dê um nome à nova equipe. Em Apps de mensagens, clique em Adicionar ao Slack e confira as permissões no Slack. Depois de aprovar, envie uma mensagem direta à Waka.
 
 1. Entre. Na página de login, digite seu e-mail e uma senha (escolha "Criar conta" na primeira vez; a senha precisa ter pelo menos 12 caracteres) ou, onde o login por e-mail estiver disponível, digite seu e-mail e o código de 6 dígitos que chega nele. Você também pode ver "Continuar com Google" ou "Continuar com AIsa".
 2. Tenha uma equipe. Se alguém mandou um convite ou um link de entrada na equipe, abra-o primeiro: você entra nessa página e cai direto na equipe da pessoa. Caso contrário, dê um nome à sua equipe e escolha onde ela vai conversar com a Waka: Slack, seu próprio WhatsApp, Telegram ou iMessage, ou só a web por enquanto. A lista mostra apenas os apps que a sua instalação configurou. Você vira admin da equipe. Se você entrou por um link que a Waka mandou, como o link numa conversa do Telegram ainda não vinculada, a Waka cria uma equipe chamada Default e abre esse link. Onde a instalação permite várias equipes (openwaka.com permite), você pode criar outras depois no menu de equipes, no topo da barra lateral, com "Criar equipe". Uma instalação que a sua organização roda tem uma só equipe por padrão: a primeira conta cria a equipe, e as demais pessoas entram nela com um convite ou link de entrada.

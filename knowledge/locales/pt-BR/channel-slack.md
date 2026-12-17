@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 020f2a9ba9f3
+source: 4d21d17e7969
 ---
 
 ## O que faz
@@ -15,11 +15,11 @@ Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padr
 
 ## Disponibilidade e pré-requisitos
 
-- O Slack precisa estar configurado na instalação, como em openwaka.com. Caso contrário, Apps de mensagens indica que falta configurar.
-- Só admins da equipe conectam ou desconectam o workspace, com permissão para instalar apps no Slack. Cada workspace se conecta a uma equipe e vice-versa. Todos veem o status.
-- Se o e-mail verificado do Slack corresponder a uma conta da equipe, a Waka usa essa conta. Caso contrário, membros plenos do workspace ganham uma conta só do Slack na equipe na primeira DM ou @menção. Convidados precisam de uma conta com e-mail verificado correspondente.
-- A apresentação requer o evento `member_joined_channel`. Apps antigos podem ativá-lo sem reinstalar.
-- O selo de agente, sugestões em DMs, status ao vivo e o botão Parar exigem `agent_view` e `agent_session_stopped`. As mensagens funcionam mesmo sem esses recursos.
+- O Slack precisa estar configurado na sua instalação (no openwaka.com está); se não estiver, a página "Apps de mensagens" mostra o Slack como não configurado.
+- Só admins da equipe podem conectar ou desconectar o Slack, e eles precisam de permissão no Slack para instalar apps. Os membros veem o status da conexão.
+- Um workspace do Slack se conecta a uma equipe, e uma equipe a um workspace.
+- Não há código de vinculação. A Waka confere o seu perfil do Slack: se o e-mail verificado corresponde a uma conta que já está na equipe, a Waka usa essa conta. Caso contrário, para um membro pleno do workspace, a primeira DM ou @menção cria uma participação só pelo Slack na equipe.
+- Apps do Slack configurados antes de alguns recursos mais novos podem não tê-los até que um admin atualize as configurações do app no Slack: a mensagem de apresentação quando a Waka é adicionada a um canal e os recursos de agente do Slack (o selo Agent, os prompts iniciais nas DMs, o status em tempo real de execução e o botão Parar durante uma resposta). DMs, @menções e threads acompanhadas funcionam de qualquer forma.
 
 ## Como usar
 

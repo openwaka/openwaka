@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: So funktioniert das vorausbezahlte Team-Guthaben von Waka: was es verbraucht, wo Sie das Guthaben sehen, die Tarife Kostenlos und Team, wer die Abrechnung nutzen kann und was bei null passiert.
-source: 0ed8d75d7af0
+source: 162be17e8101
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ Ist die Abrechnung aktiviert, zahlt jedes Team aus einem gemeinsamen, vorausbeza
 Verbraucht wird das Guthaben durch:
 
 - Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, einschließlich der Schritte, die Waka dabei mit seinen Tools ausführt.
-- Kostenpflichtige Web-Datenabfragen, nach den tatsächlichen Kosten jeder Abfrage.
+- Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
 - Läufe geplanter Aufgaben, persönlich und im Team, genauso wie eine Anfrage im Chat.
 
 Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in vier Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
@@ -60,6 +60,6 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 ## Häufige Irrtümer
 
 - „Jedes Mitglied hat eigenes Guthaben.“ Nein. Das Guthaben gehört dem Team, und die Anfragen aller Mitglieder werden daraus bezahlt.
-- „Nur Chat-Nachrichten kosten Guthaben.“ Läufe geplanter Aufgaben und kostenpflichtige Datenabfragen verbrauchen ebenfalls Guthaben.
+- „Nur Chat-Nachrichten kosten Guthaben.“ Läufe geplanter Aufgaben und kostenpflichtige AIsa-Aufrufe verbrauchen ebenfalls Guthaben.
 - „Mitglieder können Guthaben aufladen.“ Nur Admins ändern den Tarif oder laden Guthaben auf. Mitglieder können auf der Seite Abrechnung einen Admin fragen.
 - „Waka kann für mich Guthaben aufladen.“ Nein. Guthaben lädt ein Admin auf der Seite Abrechnung auf.

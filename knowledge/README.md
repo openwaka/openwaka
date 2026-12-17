@@ -21,7 +21,16 @@ Each `manual/<id>.md` starts with this frontmatter, one `key: value` per line (l
 | `coversChannels` | Any of `web`, `whatsapp`, `telegram`, `imessage`, `slack`. |
 | `ownerDoc` | The developer page under `docs/` with the implementation details, or `null`. |
 
-The body has no H1 and exactly these H2 sections, in order: `What it does`, `Availability and prerequisites`, `How to use it`, `Limits and boundaries`, `Common misconceptions`. Describe implemented behavior only, in plain English for end users, without tool names or source paths. Keep the body within 6,000 characters (the build enforces it) so the manual tool returns the whole article; split a longer one.
+The body has no H1 and exactly these H2 sections, in order: `What it does`, `Availability and prerequisites`, `How to use it`, `Limits and boundaries`, `Common misconceptions`. Describe implemented behavior only, in plain English for end users, following [Writing for users](#writing-for-users). Keep the body within 6,000 characters (the build enforces it) so the manual tool returns the whole article; split a longer one.
+
+## Writing for users
+
+The main reader is Waka: its manual tool reads these English articles to answer users' questions about what it can do and how, so a wrong or outdated sentence becomes a wrong answer. Waka relays the wording to business users without a technical background, and public articles also appear on the Docs site. Write what the user sees and can do, using the names shown in the interface.
+
+- Do not name the hosting platform or plan (Vercel, Hobby), internal events, settings keys or API fields (such as Slack event names), cryptography or storage details, URL routes, folder names, tool names or source paths.
+- Give limits in plain units and only when users can act on them.
+- Choose examples from business work (a follow-up email, a weekly report, a spreadsheet), not software development.
+- When a change lifts or adds a limit, search every article and translation for the old statement and update them together; `ownerDoc:` alone does not find them all.
 
 ## Unreleased features
 
@@ -40,7 +49,7 @@ When a change adds, removes or changes what users can do, update the matching ar
 
 ## Translations
 
-The website's Docs also appear in Simplified Chinese (`/zh/docs`) and Brazilian Portuguese (`/pt-br/docs`). [`locales/zh/`](locales/zh/) and [`locales/pt-BR/`](locales/pt-BR/) hold one translation per published article, under the same file name, with this frontmatter:
+The website's Docs also appear in Simplified Chinese (`/zh/docs`), Brazilian Portuguese (`/pt-br/docs`) and German (`/de/docs`). [`locales/zh/`](locales/zh/), [`locales/pt-BR/`](locales/pt-BR/) and [`locales/de/`](locales/de/) hold one translation per published article, under the same file name, with this frontmatter:
 
 | Field | Meaning |
 | --- | --- |
@@ -48,6 +57,6 @@ The website's Docs also appear in Simplified Chinese (`/zh/docs`) and Brazilian 
 | `title`, `summary` | Translated. |
 | `source` | The fingerprint of the English article the translation was made from. |
 
-The body keeps the five H2 sections, translated as `功能说明` / `适用范围和前提条件` / `使用方法` / `限制和边界` / `常见误解` and `O que faz` / `Disponibilidade e pré-requisitos` / `Como usar` / `Limites` / `Equívocos comuns`; on the site each keeps its English anchor (`#how-to-use-it`). Links to other articles stay `[text](<id>.md)`.
+The body keeps the five H2 sections, translated as `功能说明` / `适用范围和前提条件` / `使用方法` / `限制和边界` / `常见误解`, `O que faz` / `Disponibilidade e pré-requisitos` / `Como usar` / `Limites` / `Equívocos comuns` and `Überblick` / `Verfügbarkeit und Voraussetzungen` / `Verwendung` / `Grenzen` / `Häufige Irrtümer`; on the site each keeps its English anchor (`#how-to-use-it`). Links to other articles stay `[text](<id>.md)`.
 
-[`build-docs-locales.mjs`](../apps/web/scripts/build-docs-locales.mjs) compiles them to `apps/web/lib/generated/docs-locales.json` (not committed). When an English article changes, `pnpm test` ([`locales.test.ts`](../apps/web/lib/knowledge/locales.test.ts)) fails and names each translation to update and the `source` to set once it is updated; a new article needs both translations. Only the website reads the translations: the Markdown, `llms.txt` and Waka's own manual lookups stay in English.
+[`build-docs-locales.mjs`](../apps/web/scripts/build-docs-locales.mjs) compiles them to `apps/web/lib/generated/docs-locales.json` (not committed). When an English article changes, `pnpm test` ([`locales.test.ts`](../apps/web/lib/knowledge/locales.test.ts)) fails and names each translation to update and the `source` to set once it is updated; a new article needs all three translations. Only the website reads the translations: the Markdown, `llms.txt` and Waka's own manual lookups stay in English.

@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 020f2a9ba9f3
+source: 4d21d17e7969
 ---
 
 ## Überblick
@@ -15,11 +15,11 @@ Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Engli
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Slack muss eingerichtet sein, wie auf openwaka.com. Andernfalls zeigt „Chat-Apps“ den fehlenden Zugang an.
-- Ein Team-Admin mit Installationsrecht in Slack verbindet den Workspace. Ein Workspace gehört zu genau einem Team und umgekehrt. Alle Mitglieder sehen den Status.
-- Wenn die verifizierte Slack-E-Mail zu einem Teamkonto passt, verwendet Waka dieses Konto. Sonst erhalten reguläre Workspace-Mitglieder bei der ersten Direktnachricht oder @Erwähnung ein Slack-Konto im Team. Gäste brauchen ein passendes verifiziertes Konto.
-- Für die Begrüßung muss Slack `member_joined_channel` melden. Bei älteren Apps lässt sich das ohne Neuinstallation aktivieren.
-- Agent-Symbol, Vorschläge in Direktnachrichten, Live-Status und Stopp erfordern `agent_view` und `agent_session_stopped`. Nachrichten funktionieren auch ohne diese Einstellungen.
+- Slack muss für Ihre Installation eingerichtet sein (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
+- Nur Team-Admins können Slack verbinden oder trennen, und sie brauchen in Slack die Berechtigung, Apps zu installieren. Mitglieder sehen den Verbindungsstatus.
+- Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
+- Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
+- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert: die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
 
 ## Verwendung
 

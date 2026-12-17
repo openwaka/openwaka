@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da sua equipe. Cada membro fala com ela no privado pelo chat na web, WhatsApp, Telegram, iMessage ou Slack, e ela usa as habilidades, arquivos e apps da equipe.
-source: a02a91762b6a
+source: 8cae21a0e71c
 ---
 
 ## O que faz
@@ -25,14 +25,14 @@ As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe)
 
 ## Como usar
 
-Escreva para a Waka como você escreveria para um colega. Ela responde no idioma da sua última mensagem. Se uma fonte não trouxer a informação, a Waka consulta outras a que tem acesso. Se ainda faltar algo, ela conta o que encontrou e onde procurou. Depois de uma revisão, pode propor uma ação concreta, como abrir um pull request com as correções. Você decide se quer fazer essas mudanças.
+Escreva para a Waka como você escreveria para um colega. Ela responde no idioma da sua última mensagem. Se uma fonte não trouxer a informação, a Waka consulta outras a que tem acesso. Se ainda faltar algo, ela conta o que encontrou e onde procurou. Depois de uma revisão, pode propor uma ação concreta, como redigir o e-mail de follow-up ou atualizar a planilha de acompanhamento. Você decide se quer fazer essas mudanças.
 
 A Waka mantém dois tipos de espaço separados:
 
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Espaço pessoal: seus arquivos privados, suas conexões pessoais e sua memória pessoal, que só as suas conversas alcançam.
 
-Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, consultas de dados ao vivo na web, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 

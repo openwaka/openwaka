@@ -18,7 +18,7 @@ When billing is on, each team spends from one shared balance of prepaid credits.
 Credits are used by:
 
 - The AI model's work on each request: every reply, including the steps Waka takes with its tools along the way.
-- Paid web data lookups, by what each lookup actually cost.
+- Paid AIsa calls (data, images, video), at actual cost.
 - Scheduled task runs, personal and team, the same way as a request in chat.
 
 A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in four steps, by default up to US$25 in total:
@@ -66,6 +66,6 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 ## Common misconceptions
 
 - "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
-- "Only chat messages cost credits." Scheduled task runs and paid data lookups use credits too.
+- "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
 - "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
 - "Waka can add credits for me." No. Credits are added on the Billing page by an admin.

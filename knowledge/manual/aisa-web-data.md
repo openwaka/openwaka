@@ -1,7 +1,7 @@
 ---
 id: aisa-web-data
-title: Live web and data lookups (AIsa)
-summary: Waka looks up current outside information, such as web search, companies, prices, social media and finance, through paid AIsa data calls, quoting the price first.
+title: Live web data and paid AIsa calls
+summary: Waka searches the web on its own and uses paid AIsa calls for live data such as companies, prices, social media and finance, and for image or video generation, quoting the price first.
 category: capabilities
 visibility: public
 status: shipped
@@ -13,11 +13,11 @@ ownerDoc: docs/agent.md
 
 ## What it does
 
-When an answer depends on current outside information, Waka can look it up through AIsa, a built-in catalog of live web and data services. It covers web search and reading public web pages, news, weather, products, prices and marketplaces, companies and people, SEO, finance and stocks, and social media. Waka quotes sources exactly and says what it could not check.
+Waka can search the public web and read public pages on its own. For deeper or structured information, it uses AIsa, a built-in catalog of paid live data services: news, weather, products, prices and marketplaces, companies and people, SEO, finance and stocks, and social media. AIsa also offers paid generation services, such as images and short videos. Waka quotes sources exactly and says what it could not check.
 
 ## Availability and prerequisites
 
-AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka cannot search the web or pull live data, though it can still read a public link you send.
+AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services.
 
 Finding a data service, reading what it needs and getting a price quote are free. Running a lookup is paid per call. Where billing is turned on, the cost is taken from the team's shared credit balance.
 
@@ -43,7 +43,7 @@ The budget applies only to you in this conversation or Slack thread for seven da
 
 ## Common misconceptions
 
-- "Every web lookup costs credits." Reading a public link you send does not use AIsa; searching and live data do.
+- "Every web lookup is a paid AIsa call." Ordinary web searches and reading a public link do not use AIsa; AIsa data and generation calls do.
 - "Waka can skip the approval if I tell it to." Approvals above the limits are always required for the person who asked.
 - "A quote is a fixed price." It is an estimate.
 - "AIsa needs a connected account." It needs only the installation's key, not a per-member connection.

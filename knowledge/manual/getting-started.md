@@ -18,12 +18,12 @@ Waka is an AI teammate you reach in the web console and, once set up, in WhatsAp
 ## Availability and prerequisites
 
 - You need an email address. On the hosted service, sign up at openwaka.com; if your organization runs its own Waka installation, use the address its admin gives you.
-- On openwaka.com, Telegram, Slack, connected services, live web data and billing are set up. On your own installation, its admin decides which of these are available, and anything not set up shows as not set up in the console.
+- On openwaka.com, Slack, connected services, live web data and billing are set up; the Chat apps page shows which other chat apps you can link. On your own installation, its admin decides which of these are available, and anything not set up shows as not set up in the console.
 - Everything you do happens inside a team. Your chats, team files, connections and credits belong to the team you are working in.
 
 ## How to use it
 
-If you start at `/slack`, choose Add to Slack and sign in. Pick a team you administer or name a new one. Chat apps opens directly. Select Add to Slack there and review the permissions in Slack. After approval, try sending Waka a direct message.
+If you start on the Slack page, choose Add to Slack and sign in. Pick a team you administer or name a new one. Chat apps opens directly. Select Add to Slack there and review the permissions in Slack. After approval, try sending Waka a direct message.
 
 1. Sign in. On the sign-in page, either enter your email and a password (choose Create account the first time; passwords have at least 12 characters), or, where email sign-in is available, enter your email and type the 6-digit code it sends you. You may also see Continue with Google or Continue with AIsa.
 2. Get a team. If someone sent you an invitation or a team join link, open it first: you sign in on that page and land directly in their team. Otherwise, name your team and choose where it will talk to Waka: Slack, your own WhatsApp, Telegram or iMessage, or web chat for now. Only the apps your installation has set up are listed. You become the team's admin. If you signed in from a link Waka sent you, such as the link in an unlinked Telegram chat, Waka creates a team named Default instead and opens that link. Where your installation allows several teams (openwaka.com does), you can create more later from the team menu at the top of the sidebar, with Create team. An installation your organization runs has one team by default: the first account creates it, and everyone else joins it with an invitation or join link.

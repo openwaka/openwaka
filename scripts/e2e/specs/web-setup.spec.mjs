@@ -15,6 +15,12 @@ function step(page, name) {
   return steps(page).getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
 }
 
+/** Cancel the team's tasks so the one-off due in a minute or two does not run in later specs' scheduler ticks. */
+async function cancelTasks(t, user, orgId) {
+  const { items } = await t.api(user, `/api/orgs/${orgId}/reminders`);
+  for (const { id } of items) await t.api(user, `/api/orgs/${orgId}/reminders/${id}`, { method: "DELETE" });
+}
+
 /** The setup page reads progress again when the window regains focus. */
 async function refocus(page) {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -76,6 +82,7 @@ test("setup: a new team picks WhatsApp, has Waka do one thing in web chat and se
   await page.getByRole("link", { name: "Finish setup" }).click();
   await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
   t.assert.deepEqual(page.errors, []);
+  await cancelTasks(t, admin, team.id);
 }, { timeout: 180_000 });
 
 test("setup: a new team picks Telegram, links it on the setup page and has Waka reply there", async (t) => {
@@ -157,6 +164,7 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
     const [chat] = await t.query(`select c.platform, c."channelId" from reminder r join chat c on c.id = r."chatId" where r.id = $1`, [items[0].id]);
     t.assert.deepEqual(chat, { platform: "telegram", channelId: `telegram:${sender}` });
     t.assert.deepEqual(page.errors, []);
+    await cancelTasks(t, admin, team.id);
   } finally {
     await web?.stop();
     fake.close();

@@ -270,7 +270,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await post(appSecret)).status, 200);
     await waitFor(() => sent.length > 0, { message: "WhatsApp reply sent through mock Graph API" });
     t.assert.equal(sent[0].to, sender);
-    t.assert.match(sent[0].text.body, /vinculada/);
+    // The welcome follows the owner's account language (English here), not the phone number's country.
+    t.assert.match(sent[0].text.body, /^Linked to Waka for Owner Team\. I'm your team's AI assistant\./);
 
     t.assert.equal((await post(appSecret, "Hello Waka")).status, 200);
     await waitFor(() => sent.find((message) => /needs a payment method/.test(message.text?.body)), { message: "payment setup WhatsApp reply", timeout: 45_000 });

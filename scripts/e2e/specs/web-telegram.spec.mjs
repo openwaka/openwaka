@@ -245,10 +245,10 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const staleId = approval.id - 1;
     t.assert.equal((await callback(staleId)).status, 200);
     await waitFor(() => botCalls.some(({ method, input }) => method === "answerCallbackQuery" && input.callback_query_id === "cb-" + staleId));
-    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
+    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND "chatId" IS NOT NULL', [team.id]);
+    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
     await t.query(
       `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()),

@@ -53,7 +53,7 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.waitForURL("**/onboarding/org", { timeout: 60_000 });
   await page.getByLabel("Nome da equipe", { exact: true }).fill("Padaria Boa");
   await page.getByRole("button", { name: "Criar e continuar", exact: true }).click();
-  await page.waitForURL("**/setup", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
   await page.getByRole("heading", { name: "Coloque a Waka para trabalhar" }).waitFor({ timeout: 60_000 });
   t.assert.equal((await t.query('SELECT locale FROM "user" WHERE email=$1', [email]))[0].locale, "pt-BR");
   await page.goto("/does-not-exist");

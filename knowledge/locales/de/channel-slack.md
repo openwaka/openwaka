@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 2a298bafbb26
+source: 878c2a22a4fc
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen ode
 
 Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach älteren Beiträgen oder Threads im selben Kanal fragen. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
 
-Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Englisch). Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung kostet nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
+Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Englisch). Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -19,7 +19,7 @@ Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Engli
 - Nur Team-Admins können Slack verbinden oder trennen, und sie brauchen in Slack die Berechtigung, Apps zu installieren. Mitglieder sehen den Verbindungsstatus.
 - Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
 - Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
-- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert: die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
+- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert (und Slack bei später ergänzten Berechtigungen einmal neu verbindet): die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, die Wink-Reaktion beim Beitritt neuer Mitglieder und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
 
 ## Verwendung
 
@@ -43,7 +43,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen. Für Antworten und geplante Beiträge können sie die standardmäßige private Prüfung getrennt durch automatisches Posten ersetzen.
 - Mit **+ Extern** antwortet Waka direkt. Externe können erlaubte Teamtools und Guthaben nutzen, eigene Aktionen bestätigen, Docs veröffentlichen, Team- und Kanalgedächtnis aktualisieren und Teamaufgaben verwalten. Sie erhalten weder Sitz noch Konsolenzugang oder persönliche Konten.
 - Zugriffshinweise sind standardmäßig privat. Bei öffentlichen Hinweisen ist nur die erste Ablehnung im Thread öffentlich, weitere sind 10 Minuten lang privat. Hinweise verlängern die Frist zum Folgen nicht.
-- Waka begrüßt nur beim eigenen Kanalbeitritt, ohne Wiederholung bei Fehlern.
+- Waka sendet seine Vorstellung nur, wenn er selbst einem Kanal beitritt. Tritt eine andere Person einem Kanal bei, in dem Waka ist, reagiert Waka stattdessen mit einem Winken auf die Beitrittsmeldung (Bots, Direktnachrichten, Gruppenchats und pausierte externe Kanäle werden übersprungen). Fehlgeschlagene Begrüßungen oder Reaktionen werden nicht wiederholt.
 
 ## Häufige Irrtümer
 

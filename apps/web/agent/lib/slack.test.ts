@@ -27,7 +27,17 @@ import { slackBudgetSelection } from "./batch-channel-controls";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
 import { createSlackMemberResolver, createSlackSenderResolver } from "./slack-member";
-import { followsSlackThread, isSlackHelp, slackHelp, SLACK_FOLLOW_MS, SLACK_GREETING, SLACK_REFUSAL } from "./slack-follow";
+import {
+  followsSlackThread,
+  isSlackHelp,
+  parseSlackChannelJoinMessage,
+  reactToChannelJoin,
+  SLACK_CHANNEL_JOIN_REACTION,
+  slackHelp,
+  SLACK_FOLLOW_MS,
+  SLACK_GREETING,
+  SLACK_REFUSAL,
+} from "./slack-follow";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
 import { claimPublicSlackRefusal, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -527,6 +537,111 @@ test("Slack greets a channel Waka joins once, in the team's reply language, and 
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.equal((await post(joined("UBOT", "GPRIVATE", "G"), { signedWith: secret })).status, 200);
   assert.deepEqual(posts.slice(1).map((fields) => [fields.channel, fields.text]), [["GPRIVATE", SLACK_GREETING.en]]);
+});
+
+test("Slack reacts with :wave: when another member joins a public or private channel, skipping bots, retries, DMs and paused external rooms", async (t) => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, orgId));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id)).returning().then(([row]) => requireRow(row));
+  });
+
+  const reactions: Record<string, string>[] = [];
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...items: unknown[]) => { warnings.push(items); });
+  let reactionOutcome: { ok: boolean; error?: string } = { ok: true };
+  let externalChannel = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
+    if (url.pathname === "/api/conversations.info") {
+      return Response.json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: externalChannel, is_ext_shared: externalChannel } });
+    }
+    if (url.pathname === "/api/reactions.add") {
+      reactions.push(fields);
+      return Response.json(reactionOutcome);
+    }
+    assert.fail(`Unexpected Slack API call: ${url.pathname}`);
+  });
+
+  const pending: Promise<unknown>[] = [];
+  const reactArgs = {
+    ...args,
+    waitUntil: (promise: Promise<unknown>) => { pending.push(promise); },
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  const sendJoin = async (event: object, options: { signedWith?: string; retry?: number } = { signedWith: secret }) => {
+    const response = await slackPostRoute.handler(
+      slackRequest(eventBody({ type: "message", ...event }, { event_id: randomUUID() }), options),
+      reactArgs,
+    );
+    await Promise.all(pending.splice(0));
+    return response;
+  };
+
+  // Unit checks for payload parsing.
+  assert.deepEqual(
+    parseSlackChannelJoinMessage({ botUserId: "UBOT" }, { type: "event_callback", event: { type: "message", subtype: "channel_join", channel: "CPUB", ts: "1700.1", user: "U1" } }),
+    { channel: "CPUB", ts: "1700.1" },
+  );
+  assert.equal(
+    parseSlackChannelJoinMessage({ botUserId: "UBOT" }, { type: "event_callback", event: { type: "message", subtype: "channel_join", channel: "DDM", ts: "1700.1", user: "U1" } }),
+    null,
+  );
+
+  // Public channel_join and private group_join both add :wave:, without starting thread follow or caching the system message.
+  const pubTs = slackTs(Date.now(), 1);
+  const privTs = slackTs(Date.now(), 2);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UJOIN1", ts: pubTs })).status, 200);
+  assert.equal((await sendJoin({ subtype: "group_join", channel: "GPRIV", channel_type: "group", user: "UJOIN2", ts: privTs })).status, 200);
+  assert.deepEqual(reactions, [
+    { channel: "CPUB", timestamp: pubTs, name: SLACK_CHANNEL_JOIN_REACTION },
+    { channel: "GPRIV", timestamp: privTs, name: SLACK_CHANNEL_JOIN_REACTION },
+  ]);
+  assert.equal(await followsSlackThread(connection, "CPUB", pubTs), false);
+  assert.equal(await readSlackThreadCache(connection.id, "CPUB", pubTs), null);
+
+  // Skipped cases: Waka itself, Slackbot, bots/apps, DMs, MPIMs, retries, and forged signatures.
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UBOT", ts: slackTs(Date.now(), 3) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "USLACKBOT", ts: slackTs(Date.now(), 4) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UOTHERBOT", bot_id: "B99", ts: slackTs(Date.now(), 5) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UAPPBOT", app_id: "A99", ts: slackTs(Date.now(), 6) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "DDM1", channel_type: "im", user: "UJOIN1", ts: slackTs(Date.now(), 7) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "group_join", channel: "GMPIM", channel_type: "mpim", user: "UJOIN1", ts: slackTs(Date.now(), 8) })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UJOIN1", ts: pubTs }, { signedWith: secret, retry: 1 })).status, 200);
+  assert.equal((await sendJoin({ subtype: "channel_join", channel: "CPUB", channel_type: "channel", user: "UJOIN1", ts: slackTs(Date.now(), 9) }, { signedWith: "forged" })).status, 401);
+  assert.equal(reactions.length, 2);
+
+  // Paused external Slack Connect channels skip reactions; unpaused external and internal channels still react.
+  const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  try {
+    await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+    externalChannel = true;
+    assert.equal((await sendJoin({ subtype: "channel_join", channel: "CEXTPAUSED", channel_type: "channel", user: "UEXT", ts: slackTs(Date.now(), 10) })).status, 200);
+    assert.equal(reactions.length, 2);
+
+    externalChannel = false;
+    const internalTs = slackTs(Date.now(), 11);
+    assert.equal((await sendJoin({ subtype: "channel_join", channel: "CINTACTIVE", channel_type: "channel", user: "UJOIN3", ts: internalTs })).status, 200);
+    assert.equal(reactions.length, 3);
+    assert.deepEqual(reactions[2], { channel: "CINTACTIVE", timestamp: internalTs, name: "wave" });
+  } finally {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+    await db.update(tables.slackConnection).set({ allowExternalChannels: true }).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  }
+
+  // already_reacted is treated as success with no warning; missing_scope warns and keeps the Slack connection intact.
+  reactionOutcome = { ok: false, error: "already_reacted" };
+  assert.equal(await reactToChannelJoin({ botToken }, "CPUB", pubTs), true);
+  assert.equal(warnings.length, 0);
+
+  reactionOutcome = { ok: false, error: "missing_scope" };
+  assert.equal(await reactToChannelJoin({ botToken }, "CPUB", pubTs), false);
+  assert.equal(warnings.length, 1);
+  assert.equal(await resolveSlackBotToken({ teamId }), botToken);
 });
 
 test("Slack keeps following after 50 member replies push Waka's post out of the thread cache", async (t) => {

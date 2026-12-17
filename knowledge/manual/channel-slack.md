@@ -17,7 +17,7 @@ Full members can DM Waka, @mention it in channels it has joined or reply in thre
 
 A new top-level @mention can include up to 20 messages from the past 24 hours (15 on unlisted multi-team apps, once per minute). Ask about earlier messages or threads in the same channel. Waka can tell you if Slack limits or denies access.
 
-Waka greets new channels in the team language (default English). Send `help` in a direct message for instructions and links without using credits, even at zero balance; greetings are free too. In channels, `help` goes to Waka like any other message so it can use the conversation context.
+Waka greets new channels in the team language (default English). When another person joins a channel Waka is already in, Waka reacts to their join notice with a wave. Send `help` in a direct message for instructions and links without using credits, even at zero balance; greetings and join reactions are free too. In channels, `help` goes to Waka like any other message so it can use the conversation context.
 
 ## Availability and prerequisites
 
@@ -25,7 +25,7 @@ Waka greets new channels in the team language (default English). Send `help` in 
 - Only team admins can connect or disconnect Slack, and they need permission in Slack to install apps. Members see the connection status.
 - One Slack workspace connects to one team, and one team to one workspace.
 - There is no link code. Waka checks your Slack profile: if its verified email matches an account already on the team, Waka uses that account. Otherwise, for a full member of the workspace, the first DM or @mention creates a Slack-only membership on the team.
-- Slack apps set up before some newer features may lack them until an admin updates the app's Slack settings: the greeting when Waka is added to a channel, and Slack's agent features (the Agent badge, starter prompts in DMs, the live working status and the Stop button during a reply). DMs, @mentions and followed threads work either way.
+- Slack apps set up before some newer features may lack them until an admin updates the app's Slack settings (and reconnects Slack for permissions added later): the greeting when Waka is added to a channel, the wave reaction when someone joins a channel, and Slack's agent features (the Agent badge, starter prompts in DMs, the live working status and the Stop button during a reply). DMs, @mentions and followed threads work either way.
 
 ## How to use it
 
@@ -50,7 +50,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 - Where Slack Connect permissions are available, admins can pause external channels or let them use team resources. Thread replies and scheduled posts each default to DM review and can be automatic.
 - **+ External** allows automatic replies. External participants can use permitted team tools and credits, approve their own actions, publish Docs, update team and channel memory and manage team tasks. They get no seat, console login or personal accounts.
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes. Notices never extend following.
-- Waka greets a channel only when it joins. DMs and other people joining trigger nothing. Failed greetings are not retried.
+- Waka posts its intro message only when Waka itself joins a channel. When another person joins a channel Waka is in, Waka adds a wave reaction to their join notice instead (bots, DMs, group DMs and paused external channels are skipped). Failed greetings or reactions are not retried.
 
 ## Common misconceptions
 

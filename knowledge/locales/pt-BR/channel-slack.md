@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 2a298bafbb26
+source: 878c2a22a4fc
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Membros podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela es
 
 Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas. Apps de várias equipes sem aprovação no Marketplace podem ler até 15 mensagens uma vez por minuto. Você também pode perguntar sobre mensagens ou threads anteriores do mesmo canal. A Waka sabe quando o Slack limita ou nega a leitura.
 
-Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padrão). Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação também é gratuita. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
+Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padrão). Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -19,7 +19,7 @@ Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padr
 - Só admins da equipe podem conectar ou desconectar o Slack, e eles precisam de permissão no Slack para instalar apps. Os membros veem o status da conexão.
 - Um workspace do Slack se conecta a uma equipe, e uma equipe a um workspace.
 - Não há código de vinculação. A Waka confere o seu perfil do Slack: se o e-mail verificado corresponde a uma conta que já está na equipe, a Waka usa essa conta. Caso contrário, para um membro pleno do workspace, a primeira DM ou @menção cria uma participação só pelo Slack na equipe.
-- Apps do Slack configurados antes de alguns recursos mais novos podem não tê-los até que um admin atualize as configurações do app no Slack: a mensagem de apresentação quando a Waka é adicionada a um canal e os recursos de agente do Slack (o selo Agent, os prompts iniciais nas DMs, o status em tempo real de execução e o botão Parar durante uma resposta). DMs, @menções e threads acompanhadas funcionam de qualquer forma.
+- Apps do Slack configurados antes de alguns recursos mais novos podem não tê-los até que um admin atualize as configurações do app no Slack (e reconecte o Slack para permissões adicionadas depois): a mensagem de apresentação quando a Waka é adicionada a um canal, a reação de aceno quando alguém entra em um canal e os recursos de agente do Slack (o selo Agent, os prompts iniciais nas DMs, o status em tempo real de execução e o botão Parar durante uma resposta). DMs, @menções e threads acompanhadas funcionam de qualquer forma.
 
 ## Como usar
 
@@ -43,7 +43,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe. Respostas e publicações agendadas vão para revisão por DM por padrão. Cada opção pode ser automática.
 - Com **+ Externo**, a Waka responde na thread. Participantes externos podem usar ferramentas permitidas e créditos da equipe, aprovar as próprias ações, publicar Docs, atualizar a memória da equipe e do canal e gerenciar tarefas da equipe. Não ganham vaga, acesso ao console ou contas pessoais.
 - Avisos de acesso são privados por padrão. Com avisos públicos, a primeira recusa na thread é pública e as demais são privadas por 10 minutos. Avisos não prolongam o acompanhamento.
-- A Waka se apresenta só quando ela mesma entra no canal, sem repetir a tentativa em caso de falha.
+- A Waka envia sua mensagem de apresentação apenas quando ela mesma entra no canal. Quando outra pessoa entra em um canal em que a Waka está, ela adiciona uma reação de aceno ao aviso de entrada (bots, DMs, DMs em grupo e canais externos pausados são ignorados). Apresentações ou reações que falharem não são repetidas.
 
 ## Equívocos comuns
 

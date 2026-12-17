@@ -62,6 +62,18 @@ export async function slackTeamLocale(organizationId: string): Promise<Locale> {
 }
 
 type JoinEvent = { type?: unknown; user?: unknown; channel?: unknown; channel_type?: unknown };
+type JoinMessageEvent = {
+  type?: unknown;
+  subtype?: unknown;
+  user?: unknown;
+  bot_id?: unknown;
+  app_id?: unknown;
+  channel?: unknown;
+  channel_type?: unknown;
+  ts?: unknown;
+};
+
+export const SLACK_CHANNEL_JOIN_REACTION = "wave";
 
 /** Whether a signed event is Waka joining a public or private channel. */
 export function isWakaChannelJoin(app: Pick<SlackApp, "botUserId">, payload: unknown): payload is { event: { channel: string } } {
@@ -69,6 +81,35 @@ export function isWakaChannelJoin(app: Pick<SlackApp, "botUserId">, payload: unk
   const event = envelope?.event;
   return envelope?.type === "event_callback" && event?.type === "member_joined_channel" && event.user === app.botUserId &&
     typeof event.channel === "string" && !!event.channel && (event.channel_type === "C" || event.channel_type === "G");
+}
+
+/** Whether a signed event is a Slack channel/group join system message (`channel_join` or `group_join`). */
+export function isSlackChannelJoinMessage(payload: unknown): boolean {
+  const envelope = payload as { type?: unknown; event?: JoinMessageEvent } | null;
+  const event = envelope?.event;
+  return envelope?.type === "event_callback" && event?.type === "message" &&
+    (event.subtype === "channel_join" || event.subtype === "group_join");
+}
+
+/**
+ * Extract the target message when another human member joins a public or private Slack channel
+ * (`message.channels` / `message.groups` with subtype `channel_join` or `group_join`).
+ * Skips Waka's own join (which gets a greeting from `member_joined_channel`), bots, and DMs/MPIMs.
+ */
+export function parseSlackChannelJoinMessage(
+  app: Pick<SlackApp, "botUserId">,
+  payload: unknown,
+): { channel: string; ts: string } | null {
+  if (!isSlackChannelJoinMessage(payload)) return null;
+  const event = (payload as { event: JoinMessageEvent }).event;
+  if (typeof event.channel !== "string" || !event.channel || typeof event.ts !== "string" || !event.ts) return null;
+  const isChannel = event.channel_type === "channel" || event.channel_type === "group" ||
+    (event.channel_type === undefined && (event.channel.startsWith("C") || event.channel.startsWith("G")));
+  if (!isChannel) return null;
+  if (typeof event.bot_id === "string" && event.bot_id.length > 0) return null;
+  if (typeof event.app_id === "string" && event.app_id.length > 0) return null;
+  if (event.user === app.botUserId || event.user === "USLACKBOT") return null;
+  return { channel: event.channel, ts: event.ts };
 }
 
 /**
@@ -86,4 +127,25 @@ export async function greetJoinedChannel(app: SlackApp, channel: string): Promis
   });
   if (!response.ok) console.warn("Could not post the Slack channel greeting", { error: response.error });
   return response.ok === true;
+}
+
+/**
+ * Add a :wave: reaction to another member's channel join system message (`channel_join` / `group_join`).
+ * Calls no model, charges no credits, does not start thread following, and degrades silently if an older
+ * installation has not re-authorized with `reactions:write`.
+ */
+export async function reactToChannelJoin(
+  app: Pick<SlackApp, "botToken">,
+  channel: string,
+  timestamp: string,
+): Promise<boolean> {
+  const response = await callSlackApi({
+    api: { fetch: fetchSlack },
+    botToken: app.botToken,
+    operation: "reactions.add",
+    body: { channel, timestamp, name: SLACK_CHANNEL_JOIN_REACTION },
+  });
+  if (response.ok === true || response.error === "already_reacted") return true;
+  console.warn("Could not react to the Slack channel join", { error: response.error });
+  return false;
 }

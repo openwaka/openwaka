@@ -72,7 +72,18 @@ import {
   suspendSlackAgentSession,
   type SlackAgentSessionState,
 } from "../lib/slack-agent-session";
-import { followsSlackThread, greetJoinedChannel, isSlackHelp, isWakaChannelJoin, slackHelp, SLACK_REFUSAL, slackTeamLocale } from "../lib/slack-follow";
+import {
+  followsSlackThread,
+  greetJoinedChannel,
+  isSlackChannelJoinMessage,
+  isSlackHelp,
+  isWakaChannelJoin,
+  parseSlackChannelJoinMessage,
+  reactToChannelJoin,
+  slackHelp,
+  SLACK_REFUSAL,
+  slackTeamLocale,
+} from "../lib/slack-follow";
 import { linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
@@ -891,6 +902,19 @@ const routes = slack.routes.map((route) => {
                 (await readSlackRoom(connection.botToken, channel)).audience === "external") return new Response("ok");
             await greetJoinedChannel(connection, channel)
               .catch((err) => console.warn("Could not greet the Slack channel", err));
+          }
+          return new Response("ok");
+        }
+        if (!form && isSlackChannelJoinMessage(payload)) {
+          const joined = parseSlackChannelJoinMessage(connection, payload);
+          if (joined && !request.headers.get("x-slack-retry-num")) {
+            const reactTask = (async () => {
+              const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, joined.channel);
+              if (policy.enabled && !policy.workspaceAllowExternal &&
+                  (await readSlackRoom(connection.botToken, joined.channel)).audience === "external") return;
+              await reactToChannelJoin(connection, joined.channel, joined.ts);
+            })().catch((err) => console.warn("Could not react to the Slack channel join", err));
+            args.waitUntil(reactTask);
           }
           return new Response("ok");
         }

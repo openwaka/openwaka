@@ -615,6 +615,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       statuses.push(fields);
       return json({ ok: true });
     }
+    if (operation === "reactions.add") {
+      outbound.push({ operation, ...fields });
+      return json({ ok: true });
+    }
     if (["chat.postMessage", "chat.postEphemeral", "chat.update", "chat.startStream", "chat.appendStream", "chat.stopStream"].includes(operation)) {
       const ts = fields.ts ?? slackClock();
       outbound.push({ operation, ...fields, ts });
@@ -679,6 +683,27 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     t.assert.equal(posts((message) => message.channel === channel).length, 1);
     t.assert.equal(modelRequests.length, 0, "the greeting calls no model");
     await t.query('UPDATE organization SET "replyLanguage" = NULL WHERE id = $1', [team.id]);
+
+    // Another member joining a public or private channel receives a :wave: reaction without calling the model.
+    const reactions = (filter) => outbound.filter((message) => message.operation === "reactions.add" && filter(message));
+    const publicJoinTs = slackClock();
+    const privateJoinTs = slackClock();
+    await receive({ type: "message", subtype: "channel_join", channel, channel_type: "channel", user: "UFIRST", text: "<@UFIRST> has joined the channel", ts: publicJoinTs });
+    await receive({ type: "message", subtype: "group_join", channel: "GPRIVATE", channel_type: "group", user: "USECOND", text: "<@USECOND> has joined the group", ts: privateJoinTs });
+    await signedPost(
+      envelope({ type: "message", subtype: "channel_join", channel, channel_type: "channel", user: "UFIRST", ts: publicJoinTs }),
+      { "x-slack-retry-num": "1" },
+    );
+    await receive({ type: "message", subtype: "channel_join", channel, channel_type: "channel", user: "UBOT", ts: slackClock() });
+    await waitFor(() => reactions((entry) => entry.channel === "GPRIVATE" && entry.timestamp === privateJoinTs)[0], { message: "the private channel join wave reaction" });
+    t.assert.deepEqual(
+      reactions(() => true).map(({ channel: ch, timestamp, name }) => ({ channel: ch, timestamp, name })),
+      [
+        { channel, timestamp: publicJoinTs, name: "wave" },
+        { channel: "GPRIVATE", timestamp: privateJoinTs, name: "wave" },
+      ],
+    );
+    t.assert.equal(modelRequests.length, 0, "channel join reactions call no model");
 
     // An unmentioned question under the greeting reaches Waka as the sender and is answered in that thread.
     const before = await credits();

@@ -39,6 +39,7 @@ oauth_config:
       - im:read
       - mpim:history
       - mpim:read
+      - reactions:write
       - users:read
       - users:read.email
 settings:

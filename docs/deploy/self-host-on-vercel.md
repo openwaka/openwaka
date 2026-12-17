@@ -143,7 +143,7 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 3. In **Manage Distribution**, activate **Public Distribution** to let other workspaces install the app.
 4. Team admins open **Chat apps**, choose **Add to Slack**, and approve the install for their workspace.
 
-An app created from an older manifest also needs the `member_joined_channel` bot event under **Event Subscriptions** for the channel greeting. To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). All of these use the existing scopes (`channels:read`, `groups:read`, `assistant:write`, and `chat:write`).
+An app created from an older manifest also needs the `member_joined_channel` bot event under **Event Subscriptions** for the channel greeting, and the `reactions:write` bot scope under **OAuth & Permissions** so Waka can add a `:wave:` reaction when another member joins a channel (existing workspaces need an admin to reconnect Slack once to grant the new scope). To enable Slack's Agent messaging experience (`AGENT` badge, starter prompts, and native stop button), add `features.agent_view`, set `features.app_home.agent_tasks_enabled: false`, and subscribe to `agent_session_stopped` from the [Waka manifest](slack-app-manifest.yaml). The greeting and Agent features use the existing scopes (`channels:read`, `groups:read`, `assistant:write`, and `chat:write`).
 
 See [Slack](../channels.md#slack) for identity and delivery behavior.
 

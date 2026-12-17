@@ -66,7 +66,7 @@
   "slackNextDm": "Envie uma mensagem direta à Waka no Slack para testar em particular.",
   "slackNextChannel": "Convide @Waka para um canal e mencione @Waka em uma thread.",
   "slackNextTools": "Conecte as ferramentas da equipe em Integrações.",
-  "slackNextHelp": "Digite help no Slack a qualquer momento para ver as instruções.",
+  "slackNextHelp": "Envie help por DM para a Waka quando quiser ver as instruções.",
   "slackAddHint": "Você aprova a Waka no Slack e volta para cá.",
   "slackSetupAdmin": "Depois de ativado, sua equipe pode adicionar a Waka ao Slack.",
   "slackResultConnected": "O Slack está conectado.",

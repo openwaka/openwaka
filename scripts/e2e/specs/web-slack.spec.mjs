@@ -461,9 +461,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const credits = await waitForReply("Your team is out of credits.");
     t.assert.equal(credits.channel, channel);
     t.assert.equal(credits.thread_ts, rootTs);
-    await mention(memberId, "HELP", `${slackBase + 30}.000200`, rootTs);
+    await receive({ type: "message", channel: dm, channel_type: "im", user: memberId, text: "HELP", ts: `${slackBase + 30}.000200` });
     const help = await waitForReply("/docs/channel-slack");
-    t.assert.equal(help.thread_ts, rootTs);
+    t.assert.equal(help.channel, dm);
     t.assert.match(help.text, /\/connector/);
     t.assert.equal(modelRequests.length, beforeBlocked);
     // A dev worker reload clears the per-process profile cache. Both senders must resolve.

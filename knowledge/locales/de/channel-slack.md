@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 4d21d17e7969
+source: 2a298bafbb26
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen ode
 
 Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach älteren Beiträgen oder Threads im selben Kanal fragen. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
 
-Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Englisch). Schreiben Sie `help` per Direktnachricht oder `@Waka help` im Kanal. In verfolgten Threads können auch zugelassene externe Personen `help` senden. Die Hilfe enthält Anleitungen und Links. Sie und die Begrüßung kosten nichts und funktionieren auch ohne Guthaben.
+Beim Beitritt begrüßt Waka den Kanal in der Teamsprache (standardmäßig Englisch). Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung kostet nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 
 ## Verfügbarkeit und Voraussetzungen
 

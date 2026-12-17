@@ -1049,13 +1049,17 @@ test("signed Slack mentions add channel context only for new roots and still del
   assert.equal(sends.length, 6);
   assert.match(sends[5].context?.join("") ?? "", /channel-context-unavailable reason="missing_scope"/);
   const help = { ...mention, text: "<@UBOT> HELP", ts: slackTs(Date.now(), 8) };
-  await deliver(help);
   await deliver({ ...help, type: "message", channel_type: "im", channel: "DDIRECT", text: "help", ts: slackTs(Date.now(), 9) });
-  await deliver({ ...help, type: "message", thread_ts: root, text: " Help ", ts: slackTs(Date.now(), 10) });
-  assert.equal(helpPosts.length, 3);
-  assert.ok(helpPosts.every(text => text.includes("/docs/channel-slack")));
-  assert.equal(sends.length, 6, "help bypasses Eve turns, credits and pending interactions");
+  assert.equal(helpPosts.length, 1);
+  assert.ok(helpPosts[0].includes("/docs/channel-slack"));
+  assert.equal(sends.length, 6, "DM help bypasses Eve turns, credits and pending interactions");
   assert.equal(reads.length, 2);
+  // Channel @mentions and followed threads pass "help" to the model so conversation context is preserved.
+  await deliver(help);
+  await deliver({ ...help, type: "message", thread_ts: root, text: " Help ", ts: slackTs(Date.now(), 10) });
+  assert.equal(helpPosts.length, 1);
+  assert.equal(sends.length, 8);
+  assert.equal(reads.length, 3);
   for (const send of sends.slice(1)) assert.doesNotMatch(send.context?.join("") ?? "", /slack_channel_context/);
 });
 
@@ -1140,9 +1144,9 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   await deliver("UGUEST", true, true, true);
   await deliver("UFOREIGNGUEST", false, false, true);
   assert.equal(helpPosts.length, 0);
-  await deliver("UVISITOR", true, true, true);
+  // External channel "help" is not intercepted with the fixed DM reply: mentions run normally, unmentioned replies stay ignored.
   await deliver("UVISITOR", false, false, true);
-  assert.equal(helpPosts.length, 2);
+  assert.equal(helpPosts.length, 0);
   assert.equal(sends.length, 0);
   await deliver("UVISITOR");
   await deliver("UOTHER");

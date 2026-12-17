@@ -106,7 +106,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   }
   const sender = await resolveSlackSender(userId, slackTeamId, !ctx.edit, policy?.enabled ? "external" : false);
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
-    if (!ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
+    if (isDirectMessage && !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
       await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
       return null;
     }
@@ -194,23 +194,11 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   if (!threadTs || !await followsSlackThread(connection, channelId, threadTs)) return null;
   const slackTeamId = message.installationTeamId ?? message.teamId;
   if (slackTeamId !== connection.slackTeamId) return null;
-  const help = !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId);
-  const policy = await resolveSlackChannelPolicy(connection.organizationId, slackTeamId, channelId);
-  if (help && policy.enabled && policy.workspaceAllowExternal && policy.allowExternalPrompt) {
-    const sender = await resolveSlackSender(userId, slackTeamId, false, "external");
-    if (sender && "external" in sender && (await readSlackRoom(connection.botToken, channelId)).audience === "external") {
-      await ctx.thread.post({ text: slackHelp(await slackTeamLocale(connection.organizationId)) });
-      return null;
-    }
-  }
   const member = await resolveSlackMember(userId, slackTeamId, false, true);
   if (!member) return null;
+  const policy = await resolveSlackChannelPolicy(member.orgId, connection.slackTeamId, channelId);
   if (policy.enabled && !policy.workspaceAllowExternal &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
-  if (help) {
-    await ctx.thread.post({ text: slackHelp(await slackTeamLocale(member.orgId)) });
-    return null;
-  }
   // The sender's session in this thread (resolveSession is bound to the sender's member). A message from the person a
   // running or paused turn serves steers that turn and withdraws its open approvals and questions, so chatter without a
   // mention must not reach a session that is busy for them; a mention still does.

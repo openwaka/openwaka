@@ -107,8 +107,8 @@ export async function readStarterOffer(organizationId: string, amounts = readSta
   };
 }
 
-export async function grantManualCredits(organizationId: string, amountMicros: bigint, expiresAt: Date | null = null, id?: string) {
-  return database
+export async function grantManualCredits(organizationId: string, amountMicros: bigint, expiresAt: Date | null = null, id?: string, db: Database = database) {
+  return db
     .insert(tables.creditGrant)
     .values({ id, organizationId, source: "manual", amountMicros, remainingMicros: amountMicros, expiresAt })
     .returning()

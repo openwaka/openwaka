@@ -108,9 +108,17 @@ Clients can pin a date with `Waka-Version: 2026-12-10`. Omitting the header or s
 | `GET /api/platform/credit-grants/{grantId}` | Read a manual grant (status `active`, `spent` or `expired`). |
 | `POST /api/platform/credit-grants/{grantId}/revoke` with `{}` | Revoke the unspent remainder of a manual grant, one-time top-up, or automatic top-up. Repeating the request returns zero newly revoked credits. Other sources return 409. |
 
+### Team trials
+
+The grant ID prefix `trial-v1-` is reserved for Team trials. Add `?trial=1` to the organization detail request for the current trial and eligible allowance. Only an installation with billing enabled and a readable entry-level USD Team plan can offer a new trial. The allowance is the plan's included value in whole credits, independent of discounts.
+
+Use the existing grant PUT with a unique prefixed ID, the exact allowance, and an expiry up to 30 days away. Under the team billing lock, the writer rejects active subscriptions, overlapping trials (even when spent), and changed offers. Regular grants are unaffected. The trial is one expiring manual grant, shared across the organization. It has no Stripe invoice, subscription, renewal, or rollover. Billing shows the remaining amount and deadline until expiry or revocation. Upgrading takes display priority and preserves unspent trial credits until their deadline. The existing revoke operation removes the remainder.
+
 ## Stripe
 
 Stripe is only for team subscriptions and top-ups. It runs inside Better Auth's Stripe plugin ([auth/stripe.ts](../apps/web/lib/auth/stripe.ts)) plus the handlers in [billing/](../apps/web/lib/billing). Subscriptions belong to teams only, and only a team admin can start, change or cancel one.
+
+New subscription Checkout sessions enable `allow_promotion_codes`. Stripe checks eligibility and applies the discount. The included credit allowance still comes from the plan. Invoice-based top-ups and changes to an existing subscription use separate flows.
 
 ### Plans and prices
 

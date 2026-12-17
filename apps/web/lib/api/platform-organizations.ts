@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, readCreditBalance, readCreditUsd, tables, type Where } from "@waka/db";
 
+import { trialSummary } from "../billing/team-trial";
 import { findCurrentSubscription } from "../billing/stripe";
 import { parseStrictQuery } from "../contracts/http";
 import {
@@ -75,7 +76,7 @@ export async function listPlatformOrganizations(request: Request): Promise<Respo
   return platformJson<ListPlatformOrganizationsResponse>({ organizations, nextCursor });
 }
 
-export async function getPlatformOrganization(organizationId: string): Promise<Response> {
+export async function getPlatformOrganization(organizationId: string, includeTrial = false): Promise<Response> {
   const org = await db.query.organization
     .findFirst({
       where: { id: organizationId },
@@ -96,6 +97,7 @@ export async function getPlatformOrganization(organizationId: string): Promise<R
   const now = Date.now();
   return platformJson<GetPlatformOrganizationResponse>({
     organization,
+    ...(includeTrial && { teamTrial: await trialSummary(organizationId, creditUsd, organization.subscriptionStatus !== null) }),
     members: serializeMembers(org.members),
     recentGrants: org.creditGrants.map((grant) => serializeGrant(grant, creditUsd, now)),
   });

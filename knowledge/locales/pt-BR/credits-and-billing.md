@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 162be17e8101
+source: ea7e2f9db4cb
 ---
 
 ## O que faz
@@ -39,8 +39,9 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
+- No teste do Team, a equipe compartilha os créditos do menor plano Team, sem cartão nem renovação automática. A página de cobrança mostra o saldo e o fim do teste. Mesmo após um upgrade, os créditos do teste vencem na data original.
 - Acúmulo: os créditos não usados do plano Team ficam acumulados por um mês e depois expiram.
-- Ordem de gasto: a Waka gasta primeiro os créditos acumulados, depois os do plano deste mês, depois os de recarga e, por último, os grátis.
+- A Waka usa primeiro os créditos que vencem mais cedo, depois os de recarga e por último os grátis.
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
 - Membros com pouco saldo escolhem "Pedir mais a um administrador". A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.

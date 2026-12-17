@@ -4,7 +4,7 @@ import { API_VERSIONS } from "../api/versioning";
 export const PlatformErrorSchema = z.union([
   z.object({
     error: z.enum(["unauthorized", "not_found", "internal_error", "organization_not_found", "grant_not_found",
-      "invalid_grant_id", "grant_conflict", "grant_not_revocable"]),
+      "invalid_grant_id", "grant_conflict", "grant_not_revocable", "trial_paid", "trial_active", "trial_offer_changed"]),
   }).strict(),
   z.object({ error: z.literal("invalid_request"), message: z.string().optional() }).strict(),
   z.object({
@@ -95,6 +95,10 @@ export const GetPlatformOrganizationResponseSchema = z.object({
     userId: z.string(), email: z.string(), name: z.string(), role: z.string(), joinedAt: timestamp,
   }).strict()),
   recentGrants: z.array(PlatformCreditGrantSchema),
+  teamTrial: z.object({
+    offerCredits: z.int().positive().nullable(),
+    current: z.object({ id: z.string(), credits: wholeCredits, remainingCredits: wholeCredits, expiresAt: timestamp }).strict().nullable(),
+  }).strict().optional(),
 }).strict();
 export type GetPlatformOrganizationResponse = z.infer<typeof GetPlatformOrganizationResponseSchema>;
 

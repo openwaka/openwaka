@@ -994,6 +994,40 @@ it("gives members the plan card's summary and no admin field", async (t) => {
   assert.equal(adminReport.stripe, undefined);
 });
 
+it("shows the team trial to both roles, including a spent grant, without treating it as a subscription", async (t) => {
+  const { organizationId, subscriptionId } = await team();
+  const admin = await memberOf(organizationId, "admin");
+  const member = await memberOf(organizationId, "member");
+  t.after(() => setSessionResolverForTests());
+  const read = async (id: string): Promise<BillingReport> => {
+    setSessionResolverForTests(async () => id);
+    const response = await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const expiresAt = new Date(Date.now() + 86_400_000);
+  const grant = await grantManualCredits(organizationId, BigInt(1_000_000), expiresAt, "trial-v1-" + randomUUID());
+  const upgraded = await read(admin);
+  assert.ok(upgraded.subscription);
+  assert.equal(upgraded.breakdown.trialMicros, "1000000");
+  assert.equal(upgraded.teamTrial?.expiresAt, expiresAt.toISOString());
+  await db.update(tables.subscription).set({ status: "canceled" }).where(eq(tables.subscription.id, subscriptionId));
+  const trial = { amountMicros: "1000000", remainingMicros: "1000000", expiresAt: expiresAt.toISOString() };
+  const report = await read(admin);
+  assert.deepEqual(report.teamTrial, trial);
+  assert.equal(report.subscription, null);
+  assert.equal(report.breakdown.freeMicros, "25000000");
+  assert.equal(report.breakdown.trialMicros, "1000000");
+  assert.equal(report.freeExpiresAt, null);
+  assert.equal(report.stripe?.autoTopUp, undefined);
+  assert.ok(report.stripe?.plans.length);
+  assert.deepEqual((await read(member)).teamTrial, trial);
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.id, grant.id));
+  assert.deepEqual((await read(member)).teamTrial, { ...trial, remainingMicros: "0" });
+  await db.update(tables.creditGrant).set({ expiresAt: new Date(0) }).where(eq(tables.creditGrant.id, grant.id));
+  assert.equal((await read(member)).teamTrial, undefined);
+});
+
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {
   const { organizationId } = await team();
   const admin = await memberOf(organizationId, "admin");

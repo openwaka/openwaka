@@ -3,12 +3,14 @@ import { db, requireRow, tables, whereSql } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, it } from "node:test";
+import { after, before, it, type TestContext } from "node:test";
+import type Stripe from "stripe";
 import { GET as getGrant, PUT as putGrant } from "../../app/api/platform/credit-grants/[grantId]/route";
 import { POST as revokeGrant } from "../../app/api/platform/credit-grants/[grantId]/revoke/route";
 import { GET as getOrganization } from "../../app/api/platform/organizations/[organizationId]/route";
 import { GET as listOrganizations } from "../../app/api/platform/organizations/route";
 
+import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import {
   GetPlatformGrantResponseSchema, GetPlatformOrganizationResponseSchema, ListPlatformOrganizationsResponseSchema,
   PlatformCreditGrantSchema, PlatformErrorSchema, PlatformMemberOrganizationSummarySchema, PlatformOrganizationSummarySchema,
@@ -30,6 +32,11 @@ const origin = "http://localhost/api/platform";
 before(async () => {
   process.env.WAKA_PLATFORM_API_TOKEN = token;
   process.env.WAKA_CREDIT_USD = "0.01";
+  process.env.WAKA_BILLING = "1";
+  process.env.STRIPE_SECRET_KEY = "sk_test_fixture";
+  process.env.STRIPE_WEBHOOK_SECRET = "whsec_fixture";
+  process.env.STRIPE_API_URL = "http://127.0.0.1:1";
+  resetStripeForTests();
   await db.insert(tables.organization).values([
     { id: alpha, name: "North Star " + prefix, slug: "north-" + prefix, createdAt: oldest },
     { id: beta, name: "South Star " + prefix, slug: "south-team-" + prefix, createdAt: newest },
@@ -74,8 +81,8 @@ function request(path: string, auth: string | null = token, body?: unknown, meth
   return new Request(origin + path, { method, headers, body: JSON.stringify(body) });
 }
 
-function organizationRoute(id: string, auth?: string | null) {
-  return getOrganization(request("/organizations/" + id, auth), { params: Promise.resolve({ organizationId: id }) });
+function organizationRoute(id: string, auth?: string | null, trial = false) {
+  return getOrganization(request("/organizations/" + id + (trial ? "?trial=1" : ""), auth), { params: Promise.resolve({ organizationId: id }) });
 }
 
 function grantRoute(id: string, body?: unknown, auth?: string | null) {
@@ -416,3 +423,122 @@ it("revokes one-time and automatic top-ups once while preserving legacy version 
     }
   }
 });
+
+const trialDuration = 30 * 86_400_000;
+const trialId = () => "trial-v1-" + randomUUID();
+
+async function trialFixture(t: TestContext, catalog: "available" | "missing" | "offline" = "available") {
+  resetStripeForTests();
+  const prices = t.mock.method(getStripeConnection()!.stripe.prices, "list", async function* ({ type }: Stripe.PriceListParams) {
+    assert.equal(type, "recurring");
+    if (catalog === "offline") throw new Error("Stripe unavailable");
+    const monthly = { active: true, type, recurring: { interval: "month", interval_count: 1, usage_type: "licensed" } };
+    yield {
+      ...monthly, id: "price_local", lookup_key: "waka_plan_local", currency: "brl",
+      unit_amount: 1000, metadata: { waka_value_usd: "10" },
+    };
+    if (catalog === "missing") return;
+    yield {
+      ...monthly, id: "price_large", lookup_key: "waka_plan_large", currency: "usd",
+      unit_amount: 8000, metadata: { waka_value_usd: "100" },
+    };
+    yield {
+      ...monthly, id: "price_basic", lookup_key: "waka_plan_basic", currency: "usd",
+      unit_amount: 2000, metadata: { waka_value_usd: "25" },
+    };
+  });
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Trial team", slug: organizationId });
+  t.after(async () => {
+    resetStripeForTests();
+    await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
+  });
+  const body = { organizationId, credits: 2500, expiresAt: new Date(Date.now() + trialDuration).toISOString() };
+  return { organizationId, body, prices };
+}
+
+async function trialStatus(id: string) {
+  const response = await organizationRoute(id, token, true);
+  assert.equal(response.status, 200);
+  const { organization, teamTrial } = GetPlatformOrganizationResponseSchema.parse(await response.json());
+  assert.equal(organization.id, id);
+  assert.ok(teamTrial);
+  return teamTrial;
+}
+
+it("quotes the lowest USD plan's included credits only on authorized trial requests and validates the quote and expiry", async (t) => {
+  const { organizationId, body, prices } = await trialFixture(t);
+  const regular = await organizationRoute(organizationId);
+  assert.equal(regular.status, 200);
+  assert.equal("teamTrial" in await regular.json(), false);
+  await expectError(await organizationRoute(organizationId, null, true), 401, "unauthorized");
+  await expectError(await grantRoute(trialId(), body, null), 401, "unauthorized");
+  assert.equal(prices.mock.callCount(), 0);
+  assert.deepEqual(await trialStatus(organizationId), { offerCredits: 2500, current: null });
+  assert.deepEqual(await trialStatus(beta), { offerCredits: null, current: null });
+  await expectError(await grantRoute(trialId(), { ...body, organizationId: beta }), 409, "trial_paid");
+  await expectError(await grantRoute(trialId(), { ...body, credits: 2000 }), 409, "trial_offer_changed");
+  for (const expiresAt of [null, "invalid", pastExpiry.toISOString(), new Date(Date.now() + trialDuration + 120_000).toISOString()]) {
+    await expectError(await grantRoute(trialId(), { ...body, expiresAt }), 400, "invalid_request");
+  }
+  assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, organizationId)), 0);
+});
+
+it("issues a manual Team trial once, replays its terms, and revokes only the unspent credits", async (t) => {
+  const { organizationId, body } = await trialFixture(t);
+  const id = trialId();
+  const first = await grantRoute(id, body);
+  assert.equal(first.status, 201);
+  const { grant, created } = PutPlatformGrantResponseSchema.parse(await first.json());
+  assert.equal(created, true);
+  assert.equal(grant.id, id);
+  assert.equal(grant.source, "manual");
+  assert.equal(grant.amountMicros, "25000000");
+  const retry = await grantRoute(id, body);
+  assert.equal(retry.status, 200);
+  assert.deepEqual(PutPlatformGrantResponseSchema.parse(await retry.json()), { created: false, grant });
+  await expectError(await grantRoute(id, { ...body, credits: 2000 }), 409, "grant_conflict");
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(1_250_000) }).where(eq(tables.creditGrant.id, id));
+  assert.deepEqual(await trialStatus(organizationId), {
+    offerCredits: null, current: { id, credits: 2500, remainingCredits: 125, expiresAt: body.expiresAt },
+  });
+  const response = await revokeRoute(id);
+  assert.equal(response.status, 200);
+  const revoked = RevokePlatformGrantResponseSchema.parse(await response.json());
+  assert.equal(revoked.revoked, true);
+  assert.equal(revoked.revokedCredits, 125);
+  assert.deepEqual(await trialStatus(organizationId), { offerCredits: 2500, current: null });
+});
+
+it("serializes competing trial IDs and keeps a spent trial active until its deadline", async (t) => {
+  const { organizationId, body } = await trialFixture(t);
+  const results = await Promise.all([grantRoute(trialId(), body), grantRoute(trialId(), body)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  await expectError(results.find((r) => r.status === 409)!, 409, "trial_active");
+  const { grant } = PutPlatformGrantResponseSchema.parse(await results.find((r) => r.status === 201)!.json());
+  assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, organizationId)), 1);
+  const winner = eq(tables.creditGrant.id, grant.id);
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(winner);
+  assert.deepEqual(await trialStatus(organizationId), {
+    offerCredits: null, current: { id: grant.id, credits: 2500, remainingCredits: 0, expiresAt: body.expiresAt },
+  });
+  await expectError(await grantRoute(trialId(), body), 409, "trial_active");
+  await db.update(tables.creditGrant).set({ expiresAt: pastExpiry }).where(winner);
+  assert.deepEqual(await trialStatus(organizationId), { offerCredits: 2500, current: null });
+  assert.equal((await grantRoute(trialId(), body)).status, 201);
+  await db.insert(tables.subscription).values({
+    id: randomUUID(), referenceId: organizationId, plan: "team_50", status: "active", stripeSubscriptionId: "sub_" + randomUUID(),
+  });
+  await expectError(await grantRoute(trialId(), body), 409, "trial_paid");
+});
+
+for (const catalog of ["missing", "offline"] as const) {
+  it(`blocks new trials when the USD catalog is ${catalog} but still accepts ordinary grants`, async (t) => {
+    const { organizationId, body } = await trialFixture(t, catalog);
+    assert.deepEqual(await trialStatus(organizationId), { offerCredits: null, current: null });
+    const id = trialId();
+    await expectError(await grantRoute(id, body), 409, "trial_offer_changed");
+    await expectError(await grantRoute(id), 404, "grant_not_found");
+    assert.equal((await grantRoute(randomUUID(), { ...grantBody, organizationId })).status, 201);
+  });
+}

@@ -38,6 +38,7 @@ before(() => {
   process.env.RESEND_EMAIL_DOMAIN = "example.test";
   // These tests are about plans and top-ups: the whole starter offer arrives at signup.
   process.env.WAKA_STARTER_USD = "25";
+  process.env.WAKA_STARTER_SLACK_USD = "0";
   process.env.WAKA_STARTER_CHAT_APP_USD = "0";
   process.env.WAKA_STARTER_TEAM_USD = "0";
   resetStripeForTests();

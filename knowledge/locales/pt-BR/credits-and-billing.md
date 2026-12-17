@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 044082d3ef8a
+source: 53a7944997ea
 ---
 
 ## O que faz
@@ -15,13 +15,14 @@ Consomem créditos:
 - Consultas pagas de dados da web, pelo custo real de cada consulta.
 - As execuções de tarefas agendadas, pessoais e da equipe, do mesmo jeito que um pedido no chat.
 
-Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em três etapas, por padrão até US$ 25 no total:
+Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
 
 - US$ 2,50 ao começar.
-- Mais US$ 5 quando a equipe conecta o Slack ou um membro vincula o WhatsApp ou o Telegram.
-- Mais US$ 17,50 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
+- Mais US$ 10 quando a equipe conecta o Slack.
+- Mais US$ 2,50 quando um membro vincula o WhatsApp ou o Telegram.
+- Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
 
-As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o app de chat ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
+As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
 
 ## Disponibilidade e pré-requisitos
 

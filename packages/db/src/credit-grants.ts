@@ -12,7 +12,7 @@ const ACTIVE = activeAt(sql`now()`);
 const ACTIVE_AT_WRITE = activeAt(sql`clock_timestamp()`);
 const SPEND_ORDER = sql`
   "expiresAt" ASC NULLS LAST,
-  CASE WHEN "expiresAt" IS NULL THEN CASE WHEN source = 'manual' THEN 10 WHEN source IN ('starter', 'starter_chat_app', 'starter_team') THEN 20 ELSE 0 END END,
+  CASE WHEN "expiresAt" IS NULL THEN CASE WHEN source = 'manual' THEN 10 WHEN source IN ('starter', 'starter_slack', 'starter_chat_app', 'starter_team') THEN 20 ELSE 0 END END,
   "createdAt", id
 `;
 
@@ -25,20 +25,20 @@ type StarterOffer = {
   stages: { stage: StarterStage; amountMicros: bigint; unlocked: boolean }[];
 };
 
-type StarterState = { eligible: boolean; granted: StarterSource[]; grantedMicros: bigint; chatApp: boolean; team: boolean };
+type StarterState = { eligible: boolean; granted: StarterSource[]; grantedMicros: bigint; slack: boolean; chatApp: boolean; team: boolean };
 
 /**
- * Read what a team has been granted of its starter offer and which unlock conditions hold now. A chat app is a
- * connected Slack workspace or a member's linked WhatsApp or Telegram account. The team condition is a second
- * member, or a paid plan (an active or past-due Stripe subscription).
+ * Read what a team has been granted of its starter offer and which unlock conditions hold now: a connected Slack
+ * workspace, a member's linked WhatsApp or Telegram account, and a second member or a paid plan (an active or
+ * past-due Stripe subscription).
  */
 async function readStarterState(organizationId: string, db: Database): Promise<StarterState | undefined> {
   const [row] = await db.execute<StarterState>(sql`
     SELECT o."starterCreditsEligible" AS eligible,
       COALESCE(g.granted, '{}') AS granted, COALESCE(g.total, 0)::bigint AS "grantedMicros",
-      EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)
-        OR EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
-          WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
+      EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id) AS slack,
+      EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
+        WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
         OR EXISTS (SELECT 1 FROM member m JOIN telegram_binding t ON t."memberId" = m.id
           WHERE m."organizationId" = o.id AND t."telegramUserId" IS NOT NULL) AS "chatApp",
       (SELECT count(*) FROM member m WHERE m."organizationId" = o.id) > 1
@@ -64,7 +64,8 @@ function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>
     const unlocked = state.granted.includes(STARTER_SOURCES[stage]);
     const amountMicros = unlocked ? BigInt(0) : amounts[stage] < left ? amounts[stage] : left > BigInt(0) ? left : BigInt(0);
     if (!unlocked) left -= amountMicros;
-    return { stage, amountMicros, unlocked, due: stage === "signup" || state[stage === "chat_app" ? "chatApp" : "team"] };
+    const due = { signup: true, slack: state.slack, chat_app: state.chatApp, team: state.team }[stage];
+    return { stage, amountMicros, unlocked, due };
   });
 }
 

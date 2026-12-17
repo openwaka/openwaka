@@ -286,7 +286,11 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
   );
 }
 
-const UNLOCK_LINKS = { chat_app: { href: "/channels", label: "unlockChatApp" }, team: { href: "/members", label: "unlockTeam" } } as const;
+const UNLOCK_LINKS = {
+  slack: { href: "/channels/slack", label: "unlockSlack" },
+  chat_app: { href: "/channels", label: "unlockChatApp" },
+  team: { href: "/members", label: "unlockTeam" },
+} as const;
 
 /** The starter credits a team can still unlock, each linking to the page where it does so. */
 function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: NonNullable<BillingReport["starter"]>["locked"] }) {

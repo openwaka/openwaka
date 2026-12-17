@@ -12,7 +12,7 @@ import {
 } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
 
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
@@ -66,7 +66,7 @@ export type BillingReport = {
    * The team's one-time starter offer, null when the team is not eligible: its total (received plus still locked)
    * and the stages still locked, each with the credits it adds.
    */
-  starter: { totalMicros: string; locked: { stage: "chat_app" | "team"; amountMicros: string }[] } | null;
+  starter: { totalMicros: string; locked: { stage: Exclude<StarterStage, "signup">; amountMicros: string }[] } | null;
   /**
    * The team's plan from the database, for every member. Members also get `price` from the plan catalog when it is
    * available; admins read prices from `stripe.plans`.

@@ -40,7 +40,7 @@ Waka is an AI teammate you reach in the web console and, once set up, in WhatsAp
 - A team join link always makes you a member; only an invitation can make you an admin. An invitation works only for the email address it was sent to.
 - An installation your organization runs has one team unless its operator turns on several teams. There, signing up without an invitation or join link shows Ask for an invitation instead of creating a team.
 - A team can have up to 100 members, not counting people who use Waka only through Slack.
-- Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$5 more after connecting a chat app and US$17.50 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
+- Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$10 more after connecting Slack, US$2.50 more after linking WhatsApp or Telegram, and US$10 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
 
 ## Common misconceptions
 

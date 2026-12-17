@@ -44,19 +44,25 @@ export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string }
 
 /**
  * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
- * or Billing request, `chat_app` once the team connects a chat app (a Slack workspace, or a member's linked WhatsApp
- * or Telegram account), and `team` once a second member joins or the team starts a paid plan. Each stage is its own
- * credit grant, issued once.
+ * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp or
+ * Telegram, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
+ * grant, issued once.
  */
-export type StarterStage = "signup" | "chat_app" | "team";
-export const STARTER_STAGES = ["signup", "chat_app", "team"] as const satisfies readonly StarterStage[];
-export const STARTER_SOURCES = { signup: "starter", chat_app: "starter_chat_app", team: "starter_team" } as const;
+export type StarterStage = "signup" | "slack" | "chat_app" | "team";
+export const STARTER_STAGES = ["signup", "slack", "chat_app", "team"] as const satisfies readonly StarterStage[];
+export const STARTER_SOURCES = {
+  signup: "starter",
+  slack: "starter_slack",
+  chat_app: "starter_chat_app",
+  team: "starter_team",
+} as const satisfies Record<StarterStage, string>;
 export type StarterSource = (typeof STARTER_SOURCES)[StarterStage];
 
 const STARTER_ENV = {
   signup: ["WAKA_STARTER_USD", "2.5"],
-  chat_app: ["WAKA_STARTER_CHAT_APP_USD", "5"],
-  team: ["WAKA_STARTER_TEAM_USD", "17.5"],
+  slack: ["WAKA_STARTER_SLACK_USD", "10"],
+  chat_app: ["WAKA_STARTER_CHAT_APP_USD", "2.5"],
+  team: ["WAKA_STARTER_TEAM_USD", "10"],
 } as const satisfies Record<StarterStage, readonly [string, string]>;
 
 /** A non-negative US dollar amount with at most six fractional digits, in micro-USD. */
@@ -72,5 +78,5 @@ function usdMicros(value: string, name: string): bigint {
 /** Each starter stage's amount in micro-USD; `0` turns a stage off. */
 export function readStarterStages(env: Record<string, string | undefined> = process.env): Record<StarterStage, bigint> {
   const stage = (key: StarterStage) => usdMicros(env[STARTER_ENV[key][0]] ?? STARTER_ENV[key][1], STARTER_ENV[key][0]);
-  return { signup: stage("signup"), chat_app: stage("chat_app"), team: stage("team") };
+  return { signup: stage("signup"), slack: stage("slack"), chat_app: stage("chat_app"), team: stage("team") };
 }

@@ -21,13 +21,14 @@ Credits are used by:
 - Paid web data lookups, by what each lookup actually cost.
 - Scheduled task runs, personal and team, the same way as a request in chat.
 
-A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in three steps, by default up to US$25 in total:
+A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in four steps, by default up to US$25 in total:
 
 - US$2.50 when you start.
-- US$5 more once the team connects Slack, or a member links WhatsApp or Telegram.
-- US$17.50 more once a second member joins the team, or the team upgrades to a paid plan.
+- US$10 more once the team connects Slack.
+- US$2.50 more once a member links WhatsApp or Telegram.
+- US$10 more once a second member joins the team, or the team upgrades to a paid plan.
 
-The steps can unlock in any order, and an unlocked step is kept even if you later disconnect the chat app or the member leaves. The Billing page lists the steps still to unlock. Your installation can change the amounts or turn them off. Later teams start with zero, even if you delete the first team or delete and recreate your account.
+The steps can unlock in any order, and an unlocked step is kept even if you later disconnect Slack or the chat app, or the member leaves. The Billing page lists the steps still to unlock. Your installation can change the amounts or turn them off. Later teams start with zero, even if you delete the first team or delete and recreate your account.
 
 ## Availability and prerequisites
 

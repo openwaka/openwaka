@@ -804,7 +804,7 @@
         },
         {
           "q": "Was kostet Waka?",
-          "a": "Das erste Team, das Sie erstellen, erhält kostenlose Credits, die nie verfallen. Sie werden schrittweise freigeschaltet, wenn das Team eine Chat-App verbindet und jemanden einlädt. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
+          "a": "Das erste Team, das Sie erstellen, erhält kostenlose Credits, die nie verfallen. Sie werden schrittweise freigeschaltet, wenn das Team Slack verbindet und jemanden einlädt. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
         }
       ]
     },
@@ -1183,7 +1183,7 @@
         "ctaStart": "Kostenlos starten",
         "ctaSignedIn": "Konsole öffnen",
         "features": [
-          "Für das erste Team, das Sie erstellen: 2.000 Credits zum Start, 4.000 weitere beim Verbinden einer Chat-App und 14.000 weitere, wenn Sie jemanden einladen oder Team starten. Sie verfallen nie.",
+          "Für das erste Team, das Sie erstellen: 2.000 Credits zum Start, 8.000 weitere, wenn Sie Waka zu Slack hinzufügen, 2.000 weitere beim Verknüpfen von Telegram oder WhatsApp und 8.000 weitere, wenn Sie jemanden einladen oder Team starten. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
           "Unbegrenzt viele Teammitglieder",
           "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",

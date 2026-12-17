@@ -40,15 +40,16 @@ A scheduled run cannot be asked, so it fails at a cap (`SESSION_USAGE_LIMIT_REAC
 
 The balance is the sum of `remainingMicros` on grants that have not expired ([credit-grants.ts](../packages/db/src/credit-grants.ts)). Spent and expired grants stay as history.
 
-The first team an account creates is eligible for a non-expiring **starter offer** of up to US$25 (10,000 credits at the default price), unlocked in three stages ([credit-grants.ts](../packages/db/src/credit-grants.ts)). Each stage is its own grant, issued at most once per team on its next member turn or Billing request after its condition holds; losing the condition later does not take the grant back:
+The first team an account creates is eligible for a non-expiring **starter offer** of up to US$25 (10,000 credits at the default price), unlocked in four stages ([credit-grants.ts](../packages/db/src/credit-grants.ts)). Each stage is its own grant, issued at most once per team on its next member turn or Billing request after its condition holds; losing the condition later does not take the grant back:
 
 | Stage | Grant source | Default | Unlocked when |
 | --- | --- | --- | --- |
 | Sign-up | `starter` | US$2.50 (`WAKA_STARTER_USD`) | Always |
-| Chat app | `starter_chat_app` | US$5 (`WAKA_STARTER_CHAT_APP_USD`) | The team connects a Slack workspace, or a member links WhatsApp or Telegram |
-| Team | `starter_team` | US$17.50 (`WAKA_STARTER_TEAM_USD`) | A second member joins, or the team has an active or past-due paid plan |
+| Slack | `starter_slack` | US$10 (`WAKA_STARTER_SLACK_USD`) | The team connects a Slack workspace |
+| Chat app | `starter_chat_app` | US$2.50 (`WAKA_STARTER_CHAT_APP_USD`) | A member links WhatsApp or Telegram |
+| Team | `starter_team` | US$10 (`WAKA_STARTER_TEAM_USD`) | A second member joins, or the team has an active or past-due paid plan |
 
-The stages are independent: a team that adds a teammate before a chat app gets the team stage first. A stage set to `0` is never granted. All three are capped by the configured total: a team that already holds starter grants (for example a US$25 grant from before the stages) gets only what is left of the total. The Billing page lists the stages a team has not unlocked yet, with links to Chat apps and Members. Later teams start with zero credits, including after deletion of the first team or deletion and re-creation of the account. Joining someone else’s team as a member preserves eligibility. To detect repeat claims across account deletion without storing plaintext identifiers, OpenWaka records keyed HMAC-SHA256 digests of the creator's verified email and OAuth provider identities in `starter_credit_claim` (placeholder and unverified accounts are excluded; historical users who already received starter credits are backfilled on account deletion).
+The stages are independent: a team that adds a teammate before connecting Slack gets the team stage first. A stage set to `0` is never granted. All four are capped by the configured total: a team that already holds starter grants (for example a US$25 grant from before the stages) gets only what is left of the total. The Billing page lists the stages a team has not unlocked yet, with links to the Slack page, Chat apps and Members. Later teams start with zero credits, including after deletion of the first team or deletion and re-creation of the account. Joining someone else’s team as a member preserves eligibility. To detect repeat claims across account deletion without storing plaintext identifiers, OpenWaka records keyed HMAC-SHA256 digests of the creator's verified email and OAuth provider identities in `starter_credit_claim` (placeholder and unverified accounts are excluded; historical users who already received starter credits are backfilled on account deletion).
 
 Teams that predate the migration keep their eligibility and existing grants. For accounts that currently administer a team with a recorded starter grant, the earliest such grant counts as their one-time offer.
 
@@ -85,7 +86,7 @@ The account menu shows the balance, read from the database only. APIs: `GET /api
 
 | Way | Who | Notes |
 | --- | --- | --- |
-| Starter offer | automatic | Once per account, on its first created team, in three stages. See [Balance and zero balance](#balance-and-zero-balance). |
+| Starter offer | automatic | Once per account, on its first created team, in four stages. See [Balance and zero balance](#balance-and-zero-balance). |
 | CLI | operator with database access | `pnpm credits:grant --org <organizationId> --usd <amount> [--expires <ISO date or timestamp with time zone>]` ([grant-credits.ts](../packages/db/scripts/grant-credits.ts)). `DATABASE_URL` must be set. The amount is a positive decimal with at most six fractional digits. Prints the new balance in USD. |
 | Platform API | an operator's service, with `WAKA_PLATFORM_API_TOKEN` | See below. Grants are source `manual`, same as the CLI. |
 | Stripe subscription plan | admin, paid | One grant per paid subscription invoice. |
@@ -170,7 +171,7 @@ Names only; values and defaults are in [deploy/env.md](deploy/env.md).
 | `WAKA_CREDIT_USD` | USD per displayed credit. |
 | `WAKA_CREDIT_MARKUP` | Multiplier (at least 1) applied to deducted cost. |
 | `WAKA_SESSION_USD_LIMIT`, `WAKA_TURN_USD_LIMIT`, `WAKA_TURN_MINUTES_LIMIT` | Eve session and turn caps that pause for a continuation prompt. |
-| `WAKA_STARTER_USD`, `WAKA_STARTER_CHAT_APP_USD`, `WAKA_STARTER_TEAM_USD` | Starter offer stages in USD. |
+| `WAKA_STARTER_USD`, `WAKA_STARTER_SLACK_USD`, `WAKA_STARTER_CHAT_APP_USD`, `WAKA_STARTER_TEAM_USD` | Starter offer stages in USD. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe connection; both required. |
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Billing Portal configuration for Pix teams. |
 | `WAKA_ONE_TIME_TOP_UPS` | Enables one-time top-ups (`1`). |

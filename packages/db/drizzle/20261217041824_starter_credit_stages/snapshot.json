@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "7139ca37-e752-47df-b525-7a2fa1d1b6eb",
+  "id": "00934d94-7837-4d84-9974-b7fdc3fbbd65",
   "prevIds": [
     "09850053-f823-497b-bd57-3b48fe326cc1"
   ],
@@ -44,7 +44,7 @@
         "n|col|public.credit_grant.source",
         "e|col|public.credit_grant.source"
       ],
-      "sqlHash": "3106387323c18214"
+      "sqlHash": "3c69eb1b1be980ba"
     }
   ],
   "deltas": [
@@ -72,7 +72,7 @@
           }
         ],
         "isUnique": true,
-        "where": "(source = ANY (ARRAY['starter_chat_app'::text, 'starter_team'::text]))",
+        "where": "(source = ANY (ARRAY['starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text]))",
         "with": "",
         "method": "btree",
         "entityType": "indexes"
@@ -82,7 +82,7 @@
       "op": "alter",
       "key": "checks\u0000[\"public\",\"credit_grant\",\"credit_grant_source_check\"]",
       "set": {
-        "value": "(source = ANY (ARRAY['starter'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))"
+        "value": "(source = ANY (ARRAY['starter'::text, 'starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))"
       }
     }
   ]

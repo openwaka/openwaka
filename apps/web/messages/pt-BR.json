@@ -804,7 +804,7 @@
         },
         {
           "q": "Quanto custa?",
-          "a": "A primeira equipe que você criar recebe créditos grátis que nunca expiram, liberados em etapas quando a equipe conecta um app de chat e convida alguém. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
+          "a": "A primeira equipe que você criar recebe créditos grátis que nunca expiram, liberados em etapas quando a equipe conecta o Slack e convida alguém. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
         }
       ]
     },
@@ -1183,7 +1183,7 @@
         "ctaStart": "Começar grátis",
         "ctaSignedIn": "Abrir o console",
         "features": [
-          "Para a primeira equipe que você criar: 2.000 créditos para começar, mais 4.000 ao conectar um app de chat e mais 14.000 ao convidar alguém ou assinar o Team. Os créditos não expiram.",
+          "Para a primeira equipe que você criar: 2.000 créditos para começar, mais 8.000 ao adicionar o Waka ao Slack, mais 2.000 ao vincular o Telegram ou o WhatsApp e mais 8.000 ao convidar alguém ou assinar o Team. Os créditos não expiram.",
           "Sem cartão de crédito",
           "Convide quantas pessoas quiser",
           "Converse pelo navegador, Slack, Telegram e WhatsApp. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE.",

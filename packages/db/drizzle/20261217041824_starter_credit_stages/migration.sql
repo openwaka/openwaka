@@ -1,0 +1,2 @@
+CREATE UNIQUE INDEX "credit_grant_one_starter_stage_per_org" ON "credit_grant" ("organizationId","source") WHERE (source = ANY (ARRAY['starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text]));--> statement-breakpoint
+ALTER TABLE "credit_grant" DROP CONSTRAINT "credit_grant_source_check", ADD CONSTRAINT "credit_grant_source_check" CHECK ((source = ANY (ARRAY['starter'::text, 'starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text])));

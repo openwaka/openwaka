@@ -72,12 +72,15 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), {
-          // Two members unlock the team stage with signup; connecting a chat app is still to do.
-          balanceMicros: "20000000", periodMicros: "20000000",
-          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "20000000" },
+          // Two members unlock the team stage with signup; Slack and the other chat apps are still to do.
+          balanceMicros: "12500000", periodMicros: "12500000",
+          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "12500000" },
           freeExpiresAt: null,
           runway: { dailyMicros: "0", runOutAt: null },
-          starter: { totalMicros: "25000000", locked: [{ stage: "chat_app", amountMicros: "5000000" }] },
+          starter: {
+            totalMicros: "25000000",
+            locked: [{ stage: "slack", amountMicros: "10000000" }, { stage: "chat_app", amountMicros: "2500000" }],
+          },
           subscription: null,
         });
       }
@@ -89,8 +92,8 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         const body = await response.json();
-        assert.equal(body.balanceMicros, "9007199274740993");
-        assert.equal(body.periodMicros, "20000000");
+        assert.equal(body.balanceMicros, "9007199267240993");
+        assert.equal(body.periodMicros, "12500000");
         assert.deepEqual(body.grants.map(({ source }: { source: string }) => source), ["manual", "starter", "starter_team"]);
         assert.equal(body.grants[0].amountMicros, String(large.amountMicros));
         assert.equal(body.grants[0].expiresAt, null);

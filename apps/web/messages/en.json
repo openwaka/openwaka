@@ -804,7 +804,7 @@
         },
         {
           "q": "What does it cost?",
-          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects a chat app and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
+          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects Slack and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
         }
       ]
     },
@@ -1183,7 +1183,7 @@
         "ctaStart": "Start free",
         "ctaSignedIn": "Open console",
         "features": [
-          "For the first team you create: 2,000 credits to start, 4,000 more when you connect a chat app, and 14,000 more when you invite a teammate or start Team. They never expire.",
+          "For the first team you create: 2,000 credits to start, 8,000 more when you add Waka to Slack, 2,000 more when you link Telegram or WhatsApp, and 8,000 more when you invite a teammate or start Team. They never expire.",
           "No credit card required",
           "Unlimited team members",
           "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",

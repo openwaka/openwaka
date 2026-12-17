@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
 
 import { ChannelLogo } from "@/components/brand-icons";
 import { ChannelCard, ChannelConnected, ChannelOpenLink } from "@/components/channel-card";
+import { CopyField, LinkWaiting } from "@/components/chat-link-parts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -28,13 +29,14 @@ const POLL_MS = 2_500;
 
 /**
  * The iMessage card on Chat apps, for a deployment with iMessage set up: the member links, opens or unlinks their own
- * chat. It reads its own status; the dialog issues the code and polls until Waka confirms the link.
+ * chat. It reads its own status; the dialog issues the code and polls until Waka confirms the link. `openOnLoad` opens
+ * the dialog at once (Chat apps with `?connect=imessage`).
  */
-export function ImessageLinkRow({ orgId }: { orgId: string }) {
+export function ImessageLinkRow({ orgId, openOnLoad = false }: { orgId: string; openOnLoad?: boolean }) {
   const { t } = useLocale();
   const [status, setStatus] = React.useState<ImessageLinkStatus>();
   const [loadError, setLoadError] = React.useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const [dialogOpen, setDialogOpen] = React.useState(openOnLoad);
   const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
@@ -301,58 +303,13 @@ function ImessageLinkDialog({ orgId, onStatus, onClose }: { orgId: string; onSta
 /** "Waiting for your text", with how long the code has left. */
 function WaitingForText({ countdown }: { countdown: string | null }) {
   const { t } = useLocale();
-  return (
-    <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-      <span className="inline-flex items-center gap-1.5">
-        <span aria-hidden className="size-1.5 rounded-full bg-success-dot" />
-        {t("imessageWaiting")}
-      </span>
-      {countdown ? (
-        <>
-          <span aria-hidden>·</span>
-          <span className="tabular-nums">{t("botsQrCountdown", { time: countdown })}</span>
-        </>
-      ) : null}
-    </p>
-  );
+  return <LinkWaiting label={t("imessageWaiting")} countdown={countdown} />;
 }
 
 /** The code in a box with a copy button, under where to text it, for people who type it by hand. */
 function ManualCode({ code, hint }: { code: string; hint: string }) {
   const { t } = useLocale();
-  const [copied, setCopied] = React.useState<"done" | "failed" | null>(null);
-
-  React.useEffect(() => {
-    if (copied !== "done") return;
-    const timer = setTimeout(() => setCopied(null), 2_000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied("done");
-    } catch {
-      setCopied("failed");
-    }
-  }
-
-  return (
-    <div className="space-y-1.5">
-      <p className="text-[13px] text-muted-foreground">{hint}</p>
-      <div className="flex items-stretch gap-2">
-        <code className="flex min-w-0 flex-1 items-center border border-border bg-muted/40 px-3 font-mono text-sm tracking-wide text-foreground select-all">
-          {code}
-        </code>
-        <Button type="button" variant="outline" size="icon" aria-label={t("imessageCopyCode")} onClick={() => void copy()}>
-          {copied === "done" ? <Check className="size-4 text-success" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-        </Button>
-      </div>
-      <p aria-live="polite" className="min-h-4 text-xs text-muted-foreground">
-        {copied === "done" ? t("imessageCodeCopied") : copied === "failed" ? t("imessageCopyFailed") : null}
-      </p>
-    </div>
-  );
+  return <CopyField value={code} hint={hint} copyLabel={t("imessageCopyCode")} copiedLabel={t("imessageCodeCopied")} failedLabel={t("imessageCopyFailed")} />;
 }
 
 /** Unlink behind a confirmation that says the chat's history with Waka goes too. */

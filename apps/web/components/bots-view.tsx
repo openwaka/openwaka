@@ -82,6 +82,11 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   React.useEffect(() => {
     if (connectRequested) router.replace("/channels", { scroll: false });
   }, [connectRequested, router]);
+  // "?connect=telegram" and "?connect=imessage" open that app's link dialog once its card loads.
+  const [connectApp] = React.useState(() => (connect === "telegram" || connect === "imessage" ? connect : null));
+  React.useEffect(() => {
+    if (connect === "telegram" || connect === "imessage") router.replace("/channels", { scroll: false });
+  }, [connect, router]);
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
 
@@ -109,10 +114,10 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           )
         ) : null}
         {telegramConfigured ? (
-          organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} /> : <ChannelCardSkeleton />
+          organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelCardSkeleton />
         ) : null}
         {imessageConfigured ? (
-          organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} /> : <ChannelCardSkeleton />
+          organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelCardSkeleton />
         ) : null}
       </ChatAppGroup>
       <ChatAppGroup title={t("chatAppsTeam")} hint={t("chatAppsTeamHint")}>

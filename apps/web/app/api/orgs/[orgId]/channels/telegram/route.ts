@@ -1,4 +1,5 @@
 import { db, startTelegramBinding, tables } from "@waka/db";
+import QRCode from "qrcode";
 import { captureConversion } from "@/lib/analytics/server";
 import { canLinkChat } from "@/lib/auth/placeholder-email";
 import { eq } from "drizzle-orm";
@@ -17,7 +18,7 @@ async function ownBinding(request: Request, { params }: Params) {
     .findFirst({
       where: { organizationId, userId },
       columns: { id: true },
-      with: { user: { columns: { email: true, emailVerified: true } }, telegramBinding: { columns: { boundAt: true } } },
+      with: { user: { columns: { email: true, emailVerified: true } }, telegramBinding: { columns: { boundAt: true, codeExpiresAt: true } } },
     })
     .then((row) => row ?? null);
   return member ? { member, organizationId, userId, admin: isOrgAdminRole(role) } : json({ error: "not_found" }, 404);
@@ -38,7 +39,9 @@ export async function GET(request: Request, params: Params) {
   } else if (available && linked) {
     username = await telegramBotUsername().catch(() => null);
   }
-  return json({ available, linked, openUrl: linked && username ? `https://t.me/${username}` : null });
+  // When the open link code expires. Another tab issuing a new link changes it, which ends this tab's link.
+  const pendingUntil = binding.member.telegramBinding?.codeExpiresAt?.toISOString() ?? null;
+  return json({ available, linked, openUrl: linked && username ? `https://t.me/${username}` : null, pendingUntil });
 }
 
 export async function POST(request: Request, params: Params) {
@@ -52,8 +55,10 @@ export async function POST(request: Request, params: Params) {
   } catch {
     return json({ error: "telegram_setup_failed" }, 503);
   }
-  const { code } = await startTelegramBinding(binding.member.id);
-  return json({ link: `https://t.me/${username}?start=${code}` });
+  const { code, expiresAt } = await startTelegramBinding(binding.member.id);
+  // The start code cannot be typed, so the link is also given as a QR code for a phone with Telegram.
+  const link = `https://t.me/${username}?start=${code}`;
+  return json({ link, qrImage: await QRCode.toDataURL(link, { width: 240 }), expiresAt: expiresAt.toISOString() });
 }
 
 export async function DELETE(request: Request, params: Params) {

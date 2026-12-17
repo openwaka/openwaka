@@ -705,7 +705,7 @@ describe("hosted team creation", () => {
     const second = await created(await create());
     // Read the second team's billing first. Only creation order determines eligibility.
     await checkBilling(cookie, second, "0");
-    await checkBilling(cookie, first, "25000000");
+    await checkBilling(cookie, first, "2500000");
 
     const attempts = await Promise.all([create(), create()]);
     assert.deepEqual(attempts.map(r => r.status).sort(), [200, 403]);
@@ -756,7 +756,7 @@ describe("hosted team creation", () => {
     process.env.WAKA_STARTER_CLAIM_SECRET = "starter-claim-key-v1-for-test-only";
     delete process.env.WAKA_STARTER_CLAIM_PREVIOUS_SECRET;
 
-    // 1. Verified email user claims $25 on first team, deletes account, re-registers with same email -> $0.
+    // 1. Verified email user claims the signup stage on first team, deletes account, re-registers with same email -> $0.
     const verifiedEmail = newEmail("reclaim-email");
     const firstSignIn = await post("/sign-in/email-otp", { email: verifiedEmail, otp: await mintSignInCode(verifiedEmail) });
     assert.equal(firstSignIn.status, 200);
@@ -766,7 +766,7 @@ describe("hosted team creation", () => {
     await db.insert(tables.account).values({ id: randomUUID(), userId: user1.id, providerId: "google", accountId: oauthSub });
 
     const team1 = await created(await post("/organization/create", { name: "First Claim", slug: randomUUID() }, { cookie: cookie1 }));
-    await checkBilling(cookie1, team1, "25000000");
+    await checkBilling(cookie1, team1, "2500000");
     claimHashesToClean.push(...starterClaimHashes({
       email: verifiedEmail,
       emailVerified: true,

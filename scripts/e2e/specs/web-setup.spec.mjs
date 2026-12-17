@@ -90,7 +90,7 @@ test("setup card: a member who has not linked a chat app finds setup at the bott
   const admin = await t.user("Lia");
   const team = await t.team(admin, "Lia Shop");
   const page = await t.page(admin);
-  await page.goto("/chat");
+  await page.goto("/reminders");
   const card = page.getByRole("link", { name: /^Set up Waka/ });
   await card.waitFor({ timeout: 60_000 });
   t.assert.equal(await card.innerText(), "Set up Waka\n0/4");
@@ -99,7 +99,7 @@ test("setup card: a member who has not linked a chat app finds setup at the bott
   await card.click();
   await page.getByRole("heading", { name: title, exact: true }).waitFor({ timeout: 60_000 });
   t.assert.equal(await card.count(), 0, "not on the setup page itself");
-  await page.getByRole("link", { name: "Chat", exact: true }).click();
+  await page.getByRole("link", { name: "Scheduled tasks", exact: true }).click();
   await card.waitFor({ timeout: 30_000 });
 
   // Hiding it holds for this team in this browser.
@@ -112,13 +112,13 @@ test("setup card: a member who has not linked a chat app finds setup at the bott
   // A teammate sees one step done, and the card goes once their WhatsApp is linked.
   const ben = await t.member(admin, team, "Ben");
   const benPage = await t.page(ben);
-  await benPage.goto("/chat");
+  await benPage.goto("/reminders");
   const benCard = benPage.getByRole("link", { name: /^Set up Waka/ });
   await benCard.waitFor({ timeout: 60_000 });
   t.assert.equal(await benCard.innerText(), "Set up Waka\n1/4");
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
   await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt") values ($1, $2, now())`, [member.id, t.uid("wa-")]);
-  await benPage.getByRole("link", { name: "Scheduled tasks", exact: true }).click();
+  await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
   await waitFor(async () => (await benCard.count()) === 0, { timeout: 30_000, message: "the card goes once a chat app is linked" });
   t.assert.deepEqual(page.errors, []);
   t.assert.deepEqual(benPage.errors, []);

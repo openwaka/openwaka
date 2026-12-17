@@ -5,6 +5,7 @@ import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
+import { ChatFilesMenu } from "@/components/chat-reply-parts";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { LocaleProvider } from "@/lib/i18n";
 import type { ChatPromptOption } from "@/lib/web-chat";
@@ -245,7 +246,7 @@ describe("MessageResponse", () => {
       assert.doesNotMatch(table, /max-height/, "tables grow with their rows");
 
       const file = `https://openwaka.com/api/orgs/org_1/files/${"a".repeat(64)}`;
-      const cards = renderToStaticMarkup(<MessageResponse mode="static">{[
+      const reply = [
         `Here is the list, also as [leads.csv](${file}/leads.csv) inline.`,
         "",
         `[leads.csv](${file}/leads.csv)`,
@@ -253,24 +254,39 @@ describe("MessageResponse", () => {
         "",
         "[Launch notes](https://openwaka.com/p/doc_1)",
         "",
-        "Read [Launch notes](/p/doc_1) first.",
-      ].join("\n")}</MessageResponse>);
-      const fileCards = [...cards.matchAll(/<a[^>]*data-chat-card="file"[^>]*>/g)].map(match => match[0]);
-      assert.equal(fileCards.length, 2, "a paragraph of file links becomes one card per file");
+        "Read [Launch notes](/p/doc_1) first, then see [the chart](" + file + "/chart.png).",
+        "",
+        "`[code.csv](" + file + "/code.csv)`",
+      ].join("\n");
+      const cards = renderToStaticMarkup(<MessageResponse mode="static">{reply}</MessageResponse>);
+      const cardList = cards.slice(cards.indexOf("data-chat-cards"));
+      const fileCards = [...cardList.matchAll(/<a[^>]*data-chat-card="file"[^>]*>/g)].map(match => match[0]);
+      assert.equal(fileCards.length, 2, "one card per file at the end, the same file linked twice counts once");
       assert.match(fileCards[0]!, /download="leads\.csv"/);
-      assert.match(cards, /CSV<\/span>/);
-      assert.match(cards, /PDF<\/span>/);
-      assert.match(cards, /<a[^>]*data-streamdown="link"[^>]*>leads\.csv<\/a> inline/, "a file link inside a sentence stays a link");
-      assert.match(cards, /<a[^>]*data-chat-card="doc"[^>]*href="https:\/\/openwaka\.com\/p\/doc_1"[^>]*target="_blank"/);
-      assert.match(cards, /Read <a[^>]*data-streamdown="link"[^>]*href="\/p\/doc_1"[^>]*>Launch notes<\/a> first/, "a Doc link inside a sentence stays a link");
+      assert.match(fileCards[1]!, /download="notes\.pdf"/);
+      assert.match(cardList, /CSV<\/span>/);
+      assert.match(cardList, /PDF<\/span>/);
+      const docCards = [...cardList.matchAll(/<a[^>]*data-chat-card="doc"[^>]*>/g)].map(match => match[0]);
+      assert.equal(docCards.length, 1, "the same Doc linked absolute and relative counts once");
+      assert.match(docCards[0]!, /href="https:\/\/openwaka\.com\/p\/doc_1"[^>]*target="_blank"/);
+      assert.ok(cardList.indexOf("leads.csv") < cardList.indexOf("notes.pdf") && cardList.indexOf("notes.pdf") < cardList.indexOf("Launch notes"), "cards follow first appearance");
+      assert.doesNotMatch(cardList, /chart\.png|code\.csv/, "images and links in code get no card");
+      const body = cards.slice(0, cards.indexOf("data-chat-cards"));
+      assert.doesNotMatch(body, /data-chat-card=/, "no card stays in the text");
+      assert.match(body, /<a[^>]*data-chat-link="file"[^>]*download="leads\.csv"[^>]*><svg[^>]*chat-file-link-icon[^>]*>.*?<\/svg>leads\.csv<\/a> inline/, "a file link in a sentence carries its icon");
+      assert.match(body, /Read <a[^>]*data-chat-link="doc"[^>]*href="\/p\/doc_1"[^>]*target="_blank"[^>]*><svg[^>]*chat-file-link-icon/, "a Doc link in a sentence carries the Doc icon");
+      assert.doesNotMatch(body, /<a[^>]*data-chat-link[^>]*>[^<]*the chart/, "an image is not a file link");
+      assert.doesNotMatch(html, /data-chat-link|chat-file-link-icon/, "ordinary links get no icon");
+      const streaming = renderToStaticMarkup(<MessageResponse isAnimating mode="streaming">{reply}</MessageResponse>);
+      assert.doesNotMatch(streaming, /data-chat-cards/, "cards wait until the reply has finished");
 
       const publicDoc = <MessageResponse mode="static">{"[Launch notes](https://share.example.test/p/doc_1)"}</MessageResponse>;
       assert.match(
         renderToStaticMarkup(<DocsPublicOriginProvider origin="https://share.example.test">{publicDoc}</DocsPublicOriginProvider>),
         /<a[^>]*data-chat-card="doc"[^>]*href="https:\/\/share\.example\.test\/p\/doc_1"/,
-        "a Doc on the configured public origin becomes a card",
+        "a Doc on the configured public origin gets a card",
       );
-      assert.doesNotMatch(renderToStaticMarkup(publicDoc), /data-chat-card/, "other hosts stay external links");
+      assert.doesNotMatch(renderToStaticMarkup(publicDoc), /data-chat-card|data-chat-link/, "other hosts stay external links");
 
       const emails = renderToStaticMarkup(<MessageResponse mode="static">{"Write to vendas@example.com.br or [sales](mailto:sales@example.com?subject=Hi)."}</MessageResponse>);
       assert.doesNotMatch(emails, /mailto:/, "email addresses do not open a mail app");
@@ -283,6 +299,19 @@ describe("MessageResponse", () => {
         Object.defineProperty(globalThis, "window", { value: previousWindow, configurable: true });
       }
     }
+  });
+});
+
+describe("ChatFilesMenu", () => {
+  it("shows nothing without files and a localized count pill otherwise", () => {
+    assert.equal(renderToStaticMarkup(<ChatFilesMenu refs={[]} />), "");
+    const refs = [
+      { kind: "doc" as const, href: "/p/doc_1", title: "Weekly report" },
+      { kind: "file" as const, href: "/api/orgs/o/files/x/leads.csv", filename: "leads.csv", ext: "csv" },
+    ];
+    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="en"><ChatFilesMenu refs={refs} /></LocaleProvider>), /data-slot="chat-files-trigger"[^>]*>.*2 files<\/button>/);
+    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="en"><ChatFilesMenu refs={refs.slice(1)} /></LocaleProvider>), />1 file<\/button>/);
+    assert.match(renderToStaticMarkup(<LocaleProvider initialLocale="zh"><ChatFilesMenu refs={refs} /></LocaleProvider>), />2 个文件<\/button>/);
   });
 });
 

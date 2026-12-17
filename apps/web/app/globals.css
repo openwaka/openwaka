@@ -476,6 +476,15 @@ body {
     }
   }
 
+  /* A Doc or file inside a sentence carries its card's icon. */
+  .chat-file-link-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-inline-end: 0.2em;
+    vertical-align: -0.14em;
+  }
+
   [data-streamdown="inline-code"] {
     border-radius: var(--r-xs);
     padding: 1px 5px;

@@ -7,70 +7,39 @@ import { code } from "@streamdown/code";
 import { math } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
 import { ChatMedia } from "@/components/chat-media";
-import { ChatDocCard, ChatEmail, ChatFileCard, mailtoAddress } from "@/components/chat-reply-parts";
-import { chatFileLink, chatMediaLink, isChatDocLink } from "@/lib/chat-media";
-import { createContext, memo, useContext, type ComponentProps, type ReactNode } from "react";
+import { ChatDocCard, ChatEmail, ChatFileCard, ChatFileLink, mailtoAddress } from "@/components/chat-reply-parts";
+import { chatFileRefs, chatFileRef, type ChatFileRef } from "@/lib/chat-file-links";
+import { chatMediaLink } from "@/lib/chat-media";
+import { createContext, memo, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { defaultComponents, Streamdown } from "streamdown";
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 const DefaultLink = defaultComponents.a;
-const DefaultParagraph = defaultComponents.p;
 /** Public Doc links live on this origin when the deployment serves Docs on a separate host. */
 const DocsPublicOrigin = createContext<string | null>(null);
+
+/** The public Docs origin, or null when Docs share the console's origin. */
+export function useDocsPublicOrigin(): string | null {
+  return useContext(DocsPublicOrigin);
+}
 
 /** The server page passes the origin in, because WAKA_DOCS_PUBLIC_ORIGIN can be set at runtime only. */
 export function DocsPublicOriginProvider({ origin, children }: { origin: string | null; children: ReactNode }) {
   return <DocsPublicOrigin.Provider value={origin}>{children}</DocsPublicOrigin.Provider>;
 }
 
-/** True inside a paragraph that holds nothing but file and Doc links: those links render as cards. */
-const CardParagraph = createContext(false);
-
 type HastNode = { type: string; tagName?: string; value?: string; properties?: { href?: unknown }; children?: HastNode[] };
 
-function cardHref(href: string, docsOrigin: string | null): boolean {
-  if (isChatDocLink(href, undefined, docsOrigin)) return true;
-  const file = chatFileLink(href);
-  return Boolean(file && !chatMediaLink(href));
-}
-
-/** A paragraph of only file or Doc links (with line breaks between them) becomes a stack of cards. */
-function isCardParagraph(node: HastNode | undefined, docsOrigin: string | null): boolean {
-  const children = node?.children ?? [];
-  let links = 0;
-  for (const child of children) {
-    if (child.type === "text" && !child.value?.trim()) continue;
-    if (child.type === "element" && child.tagName === "br") continue;
-    if (child.type === "element" && child.tagName === "a" && typeof child.properties?.href === "string" && cardHref(child.properties.href, docsOrigin)) {
-      links++;
-      continue;
-    }
-    return false;
-  }
-  return links > 0;
-}
-
-function MessageParagraph({ node, className, children, ...props }: ComponentProps<typeof DefaultParagraph>) {
-  const docsOrigin = useContext(DocsPublicOrigin);
-  if (!isCardParagraph(node as HastNode | undefined, docsOrigin)) {
-    return <DefaultParagraph className={className} node={node} {...props}>{children}</DefaultParagraph>;
-  }
-  return (
-    <CardParagraph.Provider value={true}>
-      <div className="my-3 flex flex-col items-start gap-2 [&>br]:hidden" data-chat-cards="">{children}</div>
-    </CardParagraph.Provider>
-  );
-}
 const DefaultCell = defaultComponents.td;
 
 /**
  * Render same-origin links (such as workspace file downloads, PDF exports, and console pages) as native
  * anchors so they open or download directly without Streamdown's external-link confirmation modal.
  * External links delegate to Streamdown's default link component and keep its confirmation modal.
- * Images and videos Waka sent show inline; other files and Waka Docs become cards when they stand alone in a
- * paragraph. Email addresses read as text and copy on click.
+ * Images and videos Waka sent show inline. Other files and Waka Docs stay links with their icon wherever they are
+ * written; their cards gather at the end of the reply (see ChatFileCards). Email addresses read as text and copy on click.
  */
 function MessageLink({
   href,
@@ -79,13 +48,16 @@ function MessageLink({
   node,
   ...props
 }: ComponentProps<typeof DefaultLink>) {
-  const asCard = useContext(CardParagraph);
+  const docsOrigin = useContext(DocsPublicOrigin);
   const media = href ? chatMediaLink(href) : null;
   if (href && media) return <ChatMedia contentType={media.contentType} filename={media.filename} href={href} kind={media.kind}>{children}</ChatMedia>;
-  if (href && asCard) {
-    const file = chatFileLink(href);
-    if (file) return <ChatFileCard ext={file.ext} filename={file.filename} href={href} />;
-    return <ChatDocCard href={href}>{children}</ChatDocCard>;
+  const ref = href ? chatFileRef(href, "", docsOrigin) : null;
+  if (ref) {
+    return (
+      <ChatFileLink className={className} ext={ref.kind === "file" ? ref.ext : undefined} filename={ref.kind === "file" ? ref.filename : undefined} href={ref.href} kind={ref.kind}>
+        {children}
+      </ChatFileLink>
+    );
   }
   const email = mailtoAddress(href);
   if (email) return <ChatEmail address={email}>{children}</ChatEmail>;
@@ -108,6 +80,20 @@ function MessageLink({
   );
 }
 
+/** One card for each Doc and file a finished reply links, in the order they first appear. */
+function ChatFileCards({ refs }: { refs: ChatFileRef[] }) {
+  if (refs.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-col items-start gap-2" data-chat-cards="">
+      {refs.map((ref) =>
+        ref.kind === "file"
+          ? <ChatFileCard ext={ref.ext} filename={ref.filename} href={ref.href} key={ref.href} />
+          : <ChatDocCard href={ref.href} key={ref.href}>{ref.title}</ChatDocCard>,
+      )}
+    </div>
+  );
+}
+
 function nodeText(node: HastNode | undefined): string {
   return node?.value ?? node?.children?.map(nodeText).join("") ?? "";
 }
@@ -125,21 +111,37 @@ function MessageTableCell({ node, style, ...props }: ComponentProps<typeof Defau
   return <DefaultCell node={node} style={{ minWidth: cellMinWidth(nodeText(node as HastNode | undefined)), ...style }} {...props} />;
 }
 
-const streamdownComponents = { a: MessageLink, p: MessageParagraph, td: MessageTableCell };
+const streamdownComponents = { a: MessageLink, td: MessageTableCell };
+
+function MessageResponseBody({ className, components, children, isAnimating, ...props }: MessageResponseProps) {
+  const docsOrigin = useContext(DocsPublicOrigin);
+  // Cards wait for the finished reply, so they do not jump around while it streams in.
+  const refs = useMemo(
+    () => (isAnimating || typeof children !== "string" ? [] : chatFileRefs(children, docsOrigin)),
+    [children, docsOrigin, isAnimating],
+  );
+  return (
+    <>
+      <Streamdown
+        className={cn(
+          "chat-reply w-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          className
+        )}
+        components={components ? { ...streamdownComponents, ...components } : streamdownComponents}
+        isAnimating={isAnimating}
+        plugins={streamdownPlugins}
+        tableMaxHeight={0}
+        {...props}
+      >
+        {children}
+      </Streamdown>
+      <ChatFileCards refs={refs} />
+    </>
+  );
+}
 
 export const MessageResponse = memo(
-  ({ className, components, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "chat-reply w-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      components={components ? { ...streamdownComponents, ...components } : streamdownComponents}
-      plugins={streamdownPlugins}
-      tableMaxHeight={0}
-      {...props}
-    />
-  ),
+  MessageResponseBody,
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
     prevProps.isAnimating === nextProps.isAnimating

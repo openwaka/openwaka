@@ -1,9 +1,12 @@
 "use client";
 
-import { ArrowUpRight, BookOpenText, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Check, Copy, Download, File, Files, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { WakaDocIcon } from "@/components/waka-doc-icon";
+import type { ChatFileRef } from "@/lib/chat-file-links";
 import { DICTIONARY, useOptionalLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -45,10 +48,10 @@ export function ChatFileCard({ href, filename, ext }: { href: string; filename: 
   const t = useReplyCopy();
   const kind = FILE_KINDS[ext];
   const label = kind?.label ?? (kind?.labelKey ? t(kind.labelKey) : ext ? ext.toUpperCase() : t("chatFileGeneric"));
-  const Icon = kind?.Icon ?? File;
+  const { tone, Icon } = chatFileKind(ext);
   return (
     <a className={cn(CARD, "group transition-colors hover:border-input-hover")} data-chat-card="file" download={filename} href={href} title={filename}>
-      <span aria-hidden className={cn(TILE, kind?.tone ?? "bg-muted text-muted-foreground")}>
+      <span aria-hidden className={cn(TILE, tone)}>
         <Icon className="size-5" strokeWidth={1.7} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -60,19 +63,52 @@ export function ChatFileCard({ href, filename, ext }: { href: string; filename: 
   );
 }
 
+/** The type tile's colours and icon for a file extension; also used by the conversation's file list. */
+function chatFileKind(ext: string): { tone: string; Icon: LucideIcon } {
+  const kind = FILE_KINDS[ext];
+  return { tone: kind?.tone ?? "bg-muted text-muted-foreground", Icon: kind?.Icon ?? File };
+}
+
 /** A Waka Doc: its title as the reply named it, opening the reader in a new tab. */
 export function ChatDocCard({ href, children }: { href: string; children?: ReactNode }) {
   const t = useReplyCopy();
   return (
     <a className={cn(CARD, "group transition-colors hover:border-input-hover")} data-chat-card="doc" href={href} rel="noopener" target="_blank">
       <span aria-hidden className={cn(TILE, "bg-primary/10 text-primary")}>
-        <BookOpenText className="size-5" strokeWidth={1.7} />
+        <WakaDocIcon className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm leading-5 font-medium text-foreground">{children}</span>
         <span className="text-xs leading-5 text-muted-foreground">{t("chatDocCard")}</span>
       </span>
       <ArrowUpRight aria-hidden className="mr-1.5 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+    </a>
+  );
+}
+
+/**
+ * A Doc or file linked inside the text of a reply: the link with the icon its card carries, so it reads as a file.
+ * It opens or downloads the same way as the card at the end of the reply.
+ */
+export function ChatFileLink({ href, kind, ext = "", filename, className, children }: {
+  href: string;
+  kind: "doc" | "file";
+  ext?: string;
+  filename?: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const Icon = kind === "file" ? chatFileKind(ext).Icon : null;
+  return (
+    <a
+      className={cn("chat-file-link wrap-anywhere text-primary underline", className)}
+      data-chat-link={kind}
+      data-streamdown="link"
+      href={href}
+      {...(kind === "doc" ? { rel: "noopener", target: "_blank" } : { download: filename ?? true })}
+    >
+      {Icon ? <Icon aria-hidden className="chat-file-link-icon" strokeWidth={1.8} /> : <WakaDocIcon className="chat-file-link-icon" />}
+      {children}
     </a>
   );
 }
@@ -142,6 +178,51 @@ export function ChatCopyReply({ text }: { text: string }) {
         {copied ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}
       </button>
       <span aria-live="polite" className="sr-only">{copied ? label : ""}</span>
+    </div>
+  );
+}
+
+/**
+ * Every Doc and file Waka linked in the conversation, behind a small pill above the composer. A row opens or
+ * downloads like the card in its reply. Nothing shows while there are none.
+ */
+export function ChatFilesMenu({ refs }: { refs: ChatFileRef[] }) {
+  const t = useReplyCopy();
+  if (refs.length === 0) return null;
+  const count = t(refs.length === 1 ? "chatFilesOne" : "chatFilesMany", { count: String(refs.length) });
+  return (
+    <div className="mb-2.5 flex justify-center">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="flex items-center gap-1.5 rounded-2xl bg-muted px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-accent data-popup-open:text-foreground"
+          data-slot="chat-files-trigger"
+        >
+          <Files aria-hidden className="size-3.5" strokeWidth={1.8} />
+          {count}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="center" aria-label={t("chatFilesTitle")} className="w-[min(24rem,calc(100vw-2rem))] p-1.5" side="top" sideOffset={6}>
+          <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{t("chatFilesTitle")}</p>
+          {refs.map((ref) => {
+            const { tone, Icon } = ref.kind === "file" ? chatFileKind(ref.ext) : { tone: "bg-primary/10 text-primary", Icon: null };
+            return (
+              <DropdownMenuItem
+                className="min-h-10 gap-2.5 rounded-md px-2"
+                key={ref.href}
+                render={
+                  ref.kind === "doc"
+                    ? <a data-chat-file-item="doc" href={ref.href} rel="noopener" target="_blank" />
+                    : <a data-chat-file-item="file" download={ref.filename} href={ref.href} />
+                }
+              >
+                <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", tone)}>
+                  {Icon ? <Icon className="size-4" strokeWidth={1.7} /> : <WakaDocIcon className="size-4" />}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{ref.kind === "doc" ? ref.title : ref.filename}</span>
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

@@ -33,6 +33,20 @@ const prices = [
   pack(50, 24900, 6250), pack(100, 49900, 12500), pack(200, 99900),
 ];
 
+const coupons = [
+  { id: "coupon_spring", object: "coupon", valid: true, percent_off: 20, amount_off: null, currency: null, duration: "repeating", duration_in_months: 3 },
+];
+
+function promotionCode(id, code, restrictions = {}) {
+  return {
+    id, object: "promotion_code", code, active: true, customer: null, customer_account: null,
+    expires_at: null, max_redemptions: null, times_redeemed: 0, promotion: { type: "coupon", coupon: "coupon_spring" },
+    restrictions: { first_time_transaction: false, minimum_amount: null, minimum_amount_currency: null, ...restrictions },
+  };
+}
+
+const promotionCodes = [promotionCode("promo_spring", "SPRING20"), promotionCode("promo_welcome", "WELCOME", { first_time_transaction: true })];
+
 function priceAmount(price, currency) {
   return price?.currency === currency ? price.unit_amount : price?.currency_options?.[currency]?.unit_amount;
 }
@@ -43,9 +57,21 @@ function serializePrice(price, expand) {
   return primary;
 }
 
-function serializeSubscription(subscription, expand = false) {
+function serializeDiscount(discount, expand = []) {
+  if (!expand.some((path) => path === "discounts" || path.startsWith("discounts."))) return discount.id;
+  return {
+    ...discount,
+    source: { ...discount.source, coupon: expand.includes("discounts.source.coupon")
+      ? coupons.find((coupon) => coupon.id === discount.source.coupon) : discount.source.coupon },
+    promotion_code: expand.includes("discounts.promotion_code")
+      ? promotionCodes.find((promo) => promo.id === discount.promotion_code) : discount.promotion_code,
+  };
+}
+
+function serializeSubscription(subscription, expand = false, expandDiscounts = []) {
   return {
     ...subscription,
+    discounts: subscription.discounts.map((discount) => serializeDiscount(discount, expandDiscounts)),
     items: { ...subscription.items, data: subscription.items.data.map((item) =>
       ({ ...item, price: serializePrice(item.price, expand) })) },
   };
@@ -162,7 +188,7 @@ export async function startFakeStripe({ webUrl }) {
         if (group === "customers" && customers.has(resource)) return send(customers.get(resource));
         if (group === "subscriptions") {
           if (resource && subscriptions.has(resource)) {
-            return send(serializeSubscription(subscriptions.get(resource), expand.includes("items.data.price.currency_options")));
+            return send(serializeSubscription(subscriptions.get(resource), expand.includes("items.data.price.currency_options"), expand));
           }
           if (!resource) return send(list([...subscriptions.values()].filter((sub) => sub.customer === searchParams.get("customer")).map((sub) => serializeSubscription(sub))));
         }
@@ -174,6 +200,15 @@ export async function startFakeStripe({ webUrl }) {
         if (group === "subscription_schedules") {
           if (!resource) return send(list([...schedules.values()].filter((schedule) => schedule.customer === searchParams.get("customer"))));
           if (schedules.has(resource)) return send(schedules.get(resource));
+        }
+        if (group === "promotion_codes" && !resource) {
+          assert.equal(searchParams.get("active"), "true");
+          // Stripe matches the code without regard to case.
+          const code = searchParams.get("code")?.toLowerCase();
+          return send(list(promotionCodes.filter((promo) => promo.active && promo.code.toLowerCase() === code)));
+        }
+        if (group === "coupons" && coupons.some((coupon) => coupon.id === resource)) {
+          return send(coupons.find((coupon) => coupon.id === resource));
         }
         if (group === "payment_methods" && resource) {
           return send(resource.startsWith("pm_pix")
@@ -237,6 +272,13 @@ export async function startFakeStripe({ webUrl }) {
             }
           }
           assert.equal(form.get("adaptive_pricing[enabled]"), "false");
+          assert.equal(form.get("allow_promotion_codes"), "true");
+          if ([...form.keys()].some((key) => key.startsWith("discounts["))) {
+            return send({ error: {
+              type: "invalid_request_error", param: "discounts",
+              message: "You may only specify one of these parameters: allow_promotion_codes, discounts.",
+            } }, 400);
+          }
           const currency = form.get("currency");
           const price = prices.find((price) => price.id === form.get("line_items[0][price]"));
           assert.ok(priceAmount(price, currency) > 0);
@@ -276,6 +318,19 @@ export async function startFakeStripe({ webUrl }) {
             assert.equal(form.get("proration_behavior"), "none");
             assert.equal(form.get("items[0][id]"), subscription.items.data[0].id);
             subscription.items.data[0].price = prices.find((price) => price.id === form.get("items[0][price]"));
+            setImmediate(() => emit("customer.subscription.updated", subscription).catch(console.error));
+          } else if (form.has("discounts[0][promotion_code]")) {
+            const promo = promotionCodes.find((candidate) => candidate.id === form.get("discounts[0][promotion_code]"));
+            assert.ok(promo?.active && !promo.restrictions.first_time_transaction);
+            assert.deepEqual(subscription.discounts, []);
+            const coupon = coupons.find((candidate) => candidate.id === promo.promotion.coupon);
+            const start = unix();
+            subscription.discounts = [{
+              id: id("di"), object: "discount", customer: subscription.customer, subscription: subscription.id,
+              promotion_code: promo.id, source: { type: "coupon", coupon: coupon.id },
+              start, end: coupon.duration === "repeating" ? start + coupon.duration_in_months * 30 * 86_400 : null,
+            }];
+            promo.times_redeemed += 1;
             setImmediate(() => emit("customer.subscription.updated", subscription).catch(console.error));
           } else assert.fail("Unexpected subscription update");
           return send(serializeSubscription(subscription));
@@ -472,7 +527,7 @@ export async function startFakeStripe({ webUrl }) {
       const [line] = checkout.line_items.data;
       const subscription = {
         id: id("sub"), object: "subscription", customer: checkout.customer, currency: checkout.currency, ...subscriptionData,
-        status: "active", default_payment_method: method === "pix" ? "pm_pix_fixture" : "pm_subscription_fixture", cancel_at: null, cancel_at_period_end: false, schedule: null,
+        status: "active", default_payment_method: method === "pix" ? "pm_pix_fixture" : "pm_subscription_fixture", cancel_at: null, cancel_at_period_end: false, schedule: null, discounts: [],
         items: list([{
           id: id("si"), object: "subscription_item", price, quantity: line.quantity,
           current_period_start: now, current_period_end: now + 30 * 86_400,

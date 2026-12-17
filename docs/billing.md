@@ -77,10 +77,10 @@ A link from the homepage or Pricing may include `?tier=80k`. On a free team, Bil
 | Current plan, status, renewal or end date | read-only | yes |
 | Unpaid-renewal banner and its deadline | yes | yes, with the invoice link |
 | Credit grants list | no | yes |
-| Plans, change plan, cancel, payment method, top-up, auto top-up, invoices | no | yes (Stripe) |
+| Plans, change plan, cancel, payment method, promo code, top-up, auto top-up, invoices | no | yes (Stripe) |
 | Ask an admin for credits (one request per member per 10 minutes, per server process) | yes | n/a |
 
-The account menu shows the balance, read from the database only. APIs: `GET /api/orgs/{orgId}/billing` (members; `?view=balance` for the balance alone), `POST .../billing/top-up`, `PUT .../billing/auto-top-up`, `POST .../billing/credit-request` ([billing.ts](../apps/web/lib/api/billing.ts)). Admin-only calls return 403 `forbidden_role` to members.
+The account menu shows the balance, read from the database only. APIs: `GET /api/orgs/{orgId}/billing` (members; `?view=balance` for the balance alone), `POST .../billing/top-up`, `PUT .../billing/auto-top-up`, `POST .../billing/promo-code`, `POST .../billing/credit-request` ([billing.ts](../apps/web/lib/api/billing.ts)). Admin-only calls return 403 `forbidden_role` to members.
 
 ## Granting credits
 
@@ -121,7 +121,7 @@ The code contains no prices. The catalog is read from the Stripe account's activ
 
 Prices are in USD or BRL; add the second currency as a Stripe currency option. A team's currency is BRL when Vercel reports the request country as Brazil, USD otherwise; an existing subscription fixes it, and changing currency means cancelling and subscribing again. Plans are sorted by price in the UI. Create the prices in the Stripe account used for each environment (test keys for development and Preview).
 
-Subscription Checkout allows cards for USD and Pix or cards for BRL. Stripe shows the methods on that list that are enabled and eligible for the session.
+Subscription Checkout allows cards for USD and Pix or cards for BRL. Stripe shows the methods on that list that are enabled and eligible for the session. It also shows Stripe's promo code field ([Promo codes](#promo-codes)).
 
 ### Webhook
 
@@ -146,6 +146,25 @@ Both kinds buy one top-up pack as a Stripe invoice and grant its `waka_value_usd
 - The charge transaction computes crossings from the balances before and after deduction. Only a newly recorded charge starts the background check after commit. A spend check skips a busy team billing lock. A card that needs action turns automatic top-up off and emails admins the hosted invoice. Pix teams receive a hosted invoice by email and get credits when they pay. The saved reminder only authorizes reminders. After switching to a card, an admin must enable card purchases and confirm the displayed period limit. Existing settings without a recorded mode also require confirmation before card charges.
 - Card admins get an email when paid automatic purchases reach 80% of the period limit. If the next pack would exceed the limit, they get the pause notice instead, even if the percentage spent is below 100%. A pack that brings spending exactly to the limit is allowed. The budget resets in the next billing period.
 - Each automatic card invoice records the budget and prior spend at purchase. The first payment handler to grant its credits sends the applicable budget notice, including when payment completes on the hosted invoice. A later low-balance check skips the pause notice already triggered by the last paid pack at that price and limit. A lowered limit, a price increase that blocks even the first pack, or an older invoice without that information can trigger a pause notice on the next check. Further deductions while already below threshold do not start another purchase check. Pix reminders do not send card-budget emails.
+
+### Promo codes
+
+Promo codes are Stripe promotion codes. OpenWaka stores nothing about them, and Stripe counts each redemption.
+
+- **At Checkout.** Subscription Checkout sets `allow_promotion_codes` in USD and BRL, so the customer can enter a code on Stripe's page. Stripe checks the code there.
+- **On Billing.** On a team with an active plan and no discount, an admin can use **Add promo code** (`POST /api/orgs/{orgId}/billing/promo-code` with `{ "code" }`). OpenWaka looks up the active promotion code with that text, ignoring case. If one is restricted to the team's Stripe customer, it wins over an unrestricted one. OpenWaka adds it to the subscription as a discount, which applies from the next invoice, with no charge or refund now. Repeating a code already on the plan returns 200.
+- **Checks.** The code must be active, unexpired and under its redemption limit, and its coupon must still be valid. Codes restricted to another customer or to first-time purchases are refused. A minimum amount must be met by the plan's monthly price in the team's currency. A fixed-amount coupon needs an amount in that currency, directly or as a currency option. A coupon limited to products must include the plan's product. A plan that already has a discount, a scheduled plan change or a pending cancellation can't take a code.
+- **Errors and limits.** 400 `invalid_promo_code` (unknown, inactive, expired, used up, or another customer's), 409 `promo_code_not_eligible`, `discount_active` or `active_subscription_required`, 429 `rate_limited`, and 502 `promo_code_failed` when Stripe can't be reached. Each team can try 10 codes an hour per server process, and the `waka-org-promo-code` WAF rule limits each IP ([auth-and-teams.md](auth-and-teams.md#rate-limiting-and-bot-protection)).
+- **Credits.** A discount lowers the price, not the credits. Plan grants still use the plan's `waka_value_usd` or list price, and a Pix upgrade invoices the undiscounted difference. Admins see the code, the amount off and the end date on the plan card.
+- **Downgrades.** The Stripe plugin schedules a downgrade without copying the discount into the schedule, so a discount may not carry over to the smaller plan. Check the subscription in Stripe after a downgrade.
+
+To create a code in Stripe:
+
+1. Create a coupon: percentage or fixed amount, and a duration (once, repeating for some months, or forever). For a fixed amount, give an amount for each currency you sell in (USD and BRL). To limit it to some plans, choose their products.
+2. Add a promotion code to the coupon: the text customers type, and any restrictions (expiry date, maximum redemptions, one customer, first-time purchase only, minimum amount). A first-time code only works at Checkout.
+3. To stop a code, archive it or let it expire. A discount already applied stays until its duration ends, or until you remove it from the subscription in Stripe.
+
+No metadata is needed. Codes only change the price, so no credits grant is attached to them.
 
 ### Pix (Brazil)
 

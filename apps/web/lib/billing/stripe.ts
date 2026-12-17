@@ -179,7 +179,8 @@ export async function stripeCheckoutParams(
   currency: BillingCurrency, plans?: Awaited<ReturnType<typeof getStripePlans>>,
 ): Promise<Partial<Stripe.Checkout.SessionCreateParams>> {
   // Waka sets the payment methods and Pix options itself, so Managed Payments stays off even where it is on by default.
-  const checkout = { managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, currency };
+  // Stripe rejects allow_promotion_codes together with discounts, so Checkout never sets discounts.
+  const checkout = { managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, allow_promotion_codes: true, currency };
   if (currency === "usd") return { ...checkout, allowed_payment_method_types: ["card"] };
   const amount = (plans ?? await getStripePlans(currency)).at(-1)?.priceCents;
   if (!amount) throw new Error("No BRL subscription plans configured");

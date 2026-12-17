@@ -67,6 +67,8 @@ describe("WAF rules", () => {
     assert.equal(budget("/api/auth/sign-in/email-otp"), "10/60s ip");
     assert.equal(budget("/api/auth/organization/invite-member"), "20/600s ip");
     assert.equal(budget("/api/orgs/org_123/invitations/batch"), "20/600s ip");
+    assert.equal(budget("/api/orgs/org_123/billing/promo-code"), "10/600s ip");
+    assert.equal(budget("/api/orgs/org_123/billing/top-up"), null);
     assert.equal(budget("/api/orgs/org_123/members"), null);
     assert.equal(budget("/api/auth/sign-in/social"), "3/10s ip");
     assert.equal(budget("/api/auth/sign-in/oauth2"), "3/10s ip");

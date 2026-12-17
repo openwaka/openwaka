@@ -76,6 +76,12 @@ export const WAKA_RULES = [
     { window: 600, limit: 20 },
   ),
   rateLimitRule(
+    "waka-org-promo-code",
+    "Per IP: promo code guesses on Billing (each team also allows only 10 an hour)",
+    [path_("pre", "/api/orgs/"), path_("suf", "/billing/promo-code")],
+    { window: 600, limit: 10 },
+  ),
+  rateLimitRule(
     "waka-auth-third-party-sign-in",
     "Per IP: third-party sign-in (Google, AIsa)",
     [path_("pre", `${AUTH}/sign-in/`), path_("eq", VERIFY_CODE, true)],

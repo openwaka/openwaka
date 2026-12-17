@@ -135,6 +135,8 @@ for (const currency of ["brl", "usd"] as const) {
     assert.equal(params.currency, currency);
     assert.deepEqual(params.managed_payments, { enabled: false });
     assert.deepEqual(params.adaptive_pricing, { enabled: false });
+    assert.equal(params.allow_promotion_codes, true);
+    assert.equal(params.discounts, undefined);
     assert.deepEqual(params.allowed_payment_method_types, currency === "brl" ? ["pix", "card"] : ["card"]);
     assert.deepEqual(params.payment_method_options, currency === "brl" ? {
       pix: { mandate_options: { amount: 79_900, payment_schedule: "monthly", amount_includes_iof: "always" } },

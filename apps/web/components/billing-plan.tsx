@@ -1,16 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { CreditCard, QrCode } from "lucide-react";
+import { Fragment, useState } from "react";
+import { CreditCard, QrCode, TicketPercent } from "lucide-react";
 import { toast } from "sonner";
 
 import { authClient } from "@/lib/auth/client";
 import type { BillingReport } from "@/lib/api/billing";
+import { applyOrgPromoCode } from "@/lib/api/real-client";
 import { canCancel, currentPlan, defaultChangePlan, defaultUpgradePlan, nextMonth, pixChargeDate, planHint, proration, scheduledPlan, type Plan, type StripeBilling } from "@/lib/billing-model";
 import { capitalize, type BillingFormat } from "./billing-format";
 import { BillingOptionGrid } from "./billing-option-grid";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Input } from "./ui/input";
 
 function reference(orgId: string) {
   return { referenceId: orgId, customerType: "organization" as const, disableRedirect: true };
@@ -199,6 +201,7 @@ export function PlanCard({ orgId, starterMicros, format, data, pix, waiting, rel
           </button>
         </div>
       ) : null}
+      <PlanPromoCode orgId={orgId} format={format} discount={data.discount} available={changeable && !waiting} reload={reload} />
       <div className="mt-auto flex flex-col gap-1.5 text-[13px] text-muted-foreground">
         <span>{copy.ruleTeam}</span>
         {subscription && renewal ? (
@@ -232,6 +235,80 @@ export function PlanCard({ orgId, starterMicros, format, data, pix, waiting, rel
         ) : null}
       </div>
     </section>
+  );
+}
+
+const PROMO_ERRORS = {
+  invalid_promo_code: "promoInvalid", promo_code_not_eligible: "promoNotEligible", discount_active: "promoDiscountActive", rate_limited: "promoRateLimited",
+} as const;
+
+/** The plan's discount; without one, a promo code field while the plan can change. */
+function PlanPromoCode({ orgId, format, discount, available, reload }: {
+  orgId: string; format: BillingFormat; discount: StripeBilling["discount"]; available: boolean; reload: () => Promise<unknown>;
+}) {
+  const { copy, fill, money } = format;
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function apply() {
+    setPending(true);
+    setError(null);
+    const { status, body } = await applyOrgPromoCode(orgId, code.trim());
+    if (status === 200) {
+      await reload().catch(() => undefined);
+      toast.success(copy.promoApplied);
+      setOpen(false);
+      setCode("");
+    } else {
+      const key = PROMO_ERRORS[body.error as keyof typeof PROMO_ERRORS];
+      setError(key ? copy[key] : copy.actionError);
+    }
+    setPending(false);
+  }
+
+  if (discount) {
+    const percent = new Intl.NumberFormat(format.locale, { style: "percent", maximumFractionDigits: 2 });
+    const off = discount.percentOff !== null ? fill(copy.percentOff, { percent: percent.format(discount.percentOff / 100) })
+      : discount.amountOff !== null ? fill(copy.amountOff, { amount: money(discount.amountOff) }) : null;
+    const until = discount.once ? copy.discountOnce : discount.end ? fill(copy.discountUntil, { date: format.day(discount.end) }) : null;
+    const parts = [discount.code ? fill(copy.discountCode, { code: discount.code }) : copy.discount, off, until].filter((part) => part !== null);
+    return (
+      <p className="flex items-center gap-2 text-[13px] text-foreground/80">
+        <TicketPercent className="size-4 shrink-0" aria-hidden />
+        <span className="min-w-0">
+          {parts.map((part, index) => (
+            <Fragment key={part}>{index ? " · " : null}<span className="whitespace-nowrap">{part}</span></Fragment>
+          ))}
+        </span>
+      </p>
+    );
+  }
+  if (!available) return null;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="self-start text-[13px] text-muted-foreground underline underline-offset-[3px] hover:text-foreground"
+        onClick={() => setOpen(true)}
+      >
+        {copy.promoAdd}
+      </button>
+    );
+  }
+  return (
+    <form className="flex flex-col gap-1.5" onSubmit={(event) => { event.preventDefault(); void apply(); }}>
+      <div className="flex gap-2">
+        <Input
+          aria-label={copy.promoLabel} placeholder={copy.promoLabel} value={code} maxLength={100} autoFocus
+          autoComplete="off" autoCapitalize="characters" spellCheck={false} disabled={pending} aria-invalid={error ? true : undefined}
+          onChange={(event) => { setCode(event.target.value); setError(null); }}
+        />
+        <Button type="submit" variant="outline" disabled={pending || !code.trim()}>{copy.promoApply}</Button>
+      </div>
+      {error ? <p role="alert" className="text-[13px] text-destructive">{error}</p> : null}
+    </form>
   );
 }
 

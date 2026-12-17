@@ -21,7 +21,7 @@ const packs = [[8_000, 9_900], [20_000, 24_900], [40_000, 49_900], [80_000, 99_9
 function team(patch: Partial<StripeBilling> = {}, subscription: Partial<NonNullable<StripeBilling["subscription"]>> = {}): StripeBilling {
   return {
     currency: "brl", paymentMethod: "card", card: { brand: "visa", last4: "4242" }, invoices: [], invoiceNextCursor: null,
-    topUpPacks: packs, cycleTopUpPaidMicros: "0", cycleTopUpCreditMicros: "0", plans, periodPlanChanged: false,
+    topUpPacks: packs, cycleTopUpPaidMicros: "0", cycleTopUpCreditMicros: "0", plans, periodPlanChanged: false, discount: null,
     subscription: {
       plan: "pro", status: "active", periodStart: "2026-10-28T00:00:00.000Z", periodEnd: "2026-11-28T00:00:00.000Z",
       cancelAt: null, scheduledPlan: null, ...subscription,

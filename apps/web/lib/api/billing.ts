@@ -15,6 +15,7 @@ import { sql } from "drizzle-orm";
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
 
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
+import { PROMO_CODE_PATTERN, redeemPromotionCode } from "../billing/promo-codes";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
@@ -112,8 +113,25 @@ export type BillingReport = {
     scheduledPlan: string | null;
     /** The current period already has a plan change (more than one plan grant), which restarts the cycle. */
     periodPlanChanged: boolean;
+    /** The subscription's discount, from a promotion code or a coupon added in Stripe; `amountOff` in minor units. */
+    discount: ReturnType<typeof planDiscount>;
   };
 };
+
+function planDiscount(live: Stripe.Subscription | null, currency: BillingCurrency) {
+  const discount = live?.discounts?.find((entry): entry is Stripe.Discount => typeof entry !== "string");
+  const coupon = discount?.source.coupon;
+  if (!discount || !coupon || typeof coupon === "string") return null;
+  const promo = discount.promotion_code;
+  return {
+    code: promo && typeof promo !== "string" ? promo.code : null,
+    percentOff: coupon.percent_off,
+    amountOff: coupon.amount_off === null ? null
+      : coupon.currency === currency ? coupon.amount_off : coupon.currency_options?.[currency]?.amount_off ?? null,
+    end: discount.end ? new Date(discount.end * 1_000).toISOString() : null,
+    once: coupon.duration === "once",
+  };
+}
 
 export async function getOrgBilling(request: Request, orgId: string): Promise<Response> {
   if (!billingEnabled()) return json({ error: "not_found" }, 404);
@@ -132,7 +150,9 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   const subscriptionPromise = findCurrentSubscription(organizationId);
   const stripeContext = stripe && subscriptionPromise.then(async (current) => {
     const live = current?.stripeSubscriptionId ? await stripe.subscriptions.retrieve(
-      current.stripeSubscriptionId, admin ? { expand: ["default_payment_method"] } : {}, stripeRequest,
+      current.stripeSubscriptionId,
+      admin ? { expand: ["default_payment_method", "discounts.source.coupon", "discounts.promotion_code"] } : {},
+      stripeRequest,
     ) : null;
     const currency = live ? live.currency : requestCurrency(request.headers);
     if (isBillingCurrency(currency)) return { live, currency };
@@ -291,6 +311,7 @@ async function readStripeReport(
     plans: plans.map(({ name, priceCents, valueMicros }) => ({ name, priceCents, valueMicros })),
     periodStart: subscription?.periodStart?.toISOString() ?? null,
     scheduledPlan,
+    discount: planDiscount(live, currency),
   };
 }
 
@@ -430,4 +451,36 @@ export async function postOrgCreditRequest(request: Request, orgId: string): Pro
   if (sent.recipients === 0) return json({ error: "no_admin_email" }, 409);
   if (sent.admins.length === 0) return json({ error: "email_failed" }, 502);
   return json({ admins: sent.admins });
+}
+
+const PROMO_CODE_ATTEMPTS = 10;
+const PROMO_CODE_WINDOW_MS = 60 * 60_000;
+const promoCodeAttempts = new Map<string, { count: number; since: number }>();
+
+/** An admin applies a Stripe promotion code to the team's plan. Ten codes per team an hour, per server process. */
+export async function postOrgPromoCode(request: Request, orgId: string): Promise<Response> {
+  if (!billingEnabled()) return json({ error: "not_found" }, 404);
+  const ctx = await requireOrgAdmin(request, orgId);
+  if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
+  const stripe = getStripeConnection()?.stripe;
+  if (!stripe) return json({ error: "not_found" }, 404);
+  const body = await request.json().catch(() => null);
+  const code = typeof body?.code === "string" ? body.code.trim() : "";
+  if (!PROMO_CODE_PATTERN.test(code)) return json({ error: "invalid_promo_code" }, 400);
+
+  const { organizationId } = ctx.actor;
+  const now = Date.now();
+  const previous = promoCodeAttempts.get(organizationId);
+  const attempts = previous && now - previous.since < PROMO_CODE_WINDOW_MS ? previous : { count: 0, since: now };
+  if (attempts.count >= PROMO_CODE_ATTEMPTS) return json({ error: "rate_limited" }, 429);
+  // Checked and counted with no await in between, so parallel guesses share the budget.
+  promoCodeAttempts.set(organizationId, { ...attempts, count: attempts.count + 1 });
+  try {
+    const result = await redeemPromotionCode(stripe, organizationId, code);
+    if ("status" in result) return json(result);
+    return json(result, result.error === "invalid_promo_code" ? 400 : 409);
+  } catch {
+    console.error("[billing] Promo code could not be applied", organizationId);
+    return json({ error: "promo_code_failed" }, 502);
+  }
 }

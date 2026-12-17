@@ -337,6 +337,11 @@ export async function saveOrgAutoTopUp(
   return sendJson(`/api/orgs/${orgId}/billing/auto-top-up`, "PUT", settings);
 }
 
+/** Applies a Stripe promotion code to the team's plan (admins). */
+export async function applyOrgPromoCode(orgId: string, code: string) {
+  return sendJson(`/api/orgs/${orgId}/billing/promo-code`, "POST", { code });
+}
+
 /** A member asks the team's admins for more credits. */
 export async function requestOrgCredits(orgId: string) {
   return sendJson(`/api/orgs/${orgId}/billing/credit-request`, "POST");

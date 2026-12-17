@@ -242,6 +242,7 @@ Sign-in endpoints are protected in layers. Most of them exist only on Vercel.
 | `waka-auth-verify-code` | 10 per minute per IP | verify sign-in code |
 | `waka-auth-invite-member` | 20 per 10 minutes per IP | single invite member and resends |
 | `waka-org-invite-batch` | 20 per 10 minutes per IP | batch invite members (`POST /api/orgs/{orgId}/invitations/batch`) |
+| `waka-org-promo-code` | 10 per 10 minutes per IP | promo codes added on Billing (`POST /api/orgs/{orgId}/billing/promo-code`) |
 | `waka-auth-third-party-sign-in` | 3 per 10 seconds per IP | other `/api/auth/sign-in/*` (Google, AIsa) |
 | `waka-auth-other` | 100 per 10 seconds per IP | remaining `/api/auth/*` except `get-session` |
 | `waka-sign-in-code-email` | 5 per hour per email | sign-in and email-change codes sent to one address, from any IP |

@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 377287894fc1
+source: 407324b82932
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Limites
 
-- Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Áudios anexados no chat na web não são transcritos. Para mandar um áudio para a Waka, use o WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
+- Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Você pode anexar áudios, mas a Waka não os transcreve no chat na web. Para ter um áudio transcrito, envie pelo WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
 - Cada arquivo que a Waka envia tem limite de 25 MB.
 - "Parar" pede para a Waka cancelar; uma resposta quase pronta ainda pode terminar.
 - As respostas exibem Markdown, inclusive tabelas.

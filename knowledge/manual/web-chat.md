@@ -38,7 +38,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## Limits and boundaries
 
-- A message can carry up to 10 files of at most 25 MB each. Voice recordings you attach are not transcribed in web chat. To send Waka a voice note, use WhatsApp, the only chat app where Waka transcribes them.
+- A message can carry up to 10 files of at most 25 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
 - Files Waka sends are limited to 25 MB each.
 - Stop asks Waka to cancel; a reply that is almost done may still finish.
 - Replies render Markdown, including tables.

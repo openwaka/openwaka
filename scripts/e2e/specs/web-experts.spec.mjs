@@ -196,6 +196,7 @@ test("web: Dub referral survives navigation and signup, then qualifies on the fi
   t.assert.equal(await page.locator('script[data-sdkn="@dub/analytics"]').count(), 1);
   t.assert.ok(!(await page.content()).includes("dub_test_local"));
   const email = await t.signInInBrowser(page);
+  await t.createTeamInBrowser(page, "Referred Team");
   const [creator] = await t.query('SELECT u.id FROM member m JOIN "user" u ON u.id = m."userId" WHERE u.email = $1', [email]);
   // Sign-up stores the click on a deferred Dub customer; the first team turns it into the lead.
   await t.waitFor(() => t.dub.leads.filter((lead) => lead.customerExternalId === creator.id).length === 2);

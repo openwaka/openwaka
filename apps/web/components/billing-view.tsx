@@ -287,7 +287,7 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
 }
 
 const UNLOCK_LINKS = {
-  slack: { href: "/channels/slack", label: "unlockSlack" },
+  slack: { href: "/channels", label: "unlockSlack" },
   chat_app: { href: "/channels", label: "unlockChatApp" },
   team: { href: "/members", label: "unlockTeam" },
 } as const;

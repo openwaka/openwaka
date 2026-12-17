@@ -105,7 +105,7 @@ test("hosted teams: billing unlocks the starter offer in stages on the first tea
   t.assert.deepEqual(await unlocks.getByRole("link").allInnerTexts(), [
     "Add Waka to Slack\n+4,000", "Link Telegram or WhatsApp\n+1,000", "Invite a teammate or start Team\n+4,000",
   ]);
-  t.assert.equal(await unlocks.getByRole("link", { name: /Add Waka to Slack/ }).getAttribute("href"), "/channels/slack");
+  t.assert.equal(await unlocks.getByRole("link", { name: /Add Waka to Slack/ }).getAttribute("href"), "/channels");
   t.assert.equal(await unlocks.getByRole("link", { name: /Link Telegram or WhatsApp/ }).getAttribute("href"), "/channels");
   await t.screenshot(page, "first-team-starter", { caption: "A new first team starts with 1,000 free credits and sees what unlocks the rest of the 10,000." });
 

@@ -4,7 +4,7 @@
 ## Semantic changes
 
 <!-- For each affected area: describe the trigger and before/after behavior, and link its page under docs/. For a pure refactor, state that behavior is unchanged. -->
-<!-- Product manual impact (required): if what users can do changes—including tools, skills, channels, web console UI, account/team settings, permissions, approvals, privacy or billing—check `ownerDoc:` links and the four hub/boundary pages (`unsupported-and-boundaries.md`, `approvals.md`, `data-and-privacy.md`, `console-overview.md`), update `knowledge/manual/` and `knowledge/locales/{zh,pt-BR}/`, and list the updated articles here; otherwise explicitly state why no manual update is needed. -->
+<!-- Product manual impact (required): if what users can do changes—including tools, skills, channels, web console UI, account/team settings, permissions, approvals, privacy or billing—check `ownerDoc:` links and the four hub/boundary pages (`unsupported-and-boundaries.md`, `approvals.md`, `data-and-privacy.md`, `console-overview.md`), search every manual article and translation for keywords of the changed behavior, update `knowledge/manual/` and `knowledge/locales/{zh,pt-BR,de}/`, and list the updated articles here; otherwise explicitly state why no manual update is needed. -->
 
 ## Validation
 

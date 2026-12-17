@@ -15,8 +15,8 @@ const finish = (toolCalls) => ({
 });
 const text = (id, value) => sse({ type: "text-start", id }) + sse({ type: "text-delta", id, delta: value }) + sse({ type: "text-end", id });
 const reply = (id, value) => text(id, value) + sse(finish(false));
-const narrateAndCall = (id, value, toolCallId, toolName, input) =>
-  text(id, value) + sse({ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) }) + sse(finish(true));
+const toolCall = (toolCallId, toolName, input) => sse({ type: "tool-call", toolCallId, toolName, input: JSON.stringify(input) }) + sse(finish(true));
+const narrateAndCall = (id, value, toolCallId, toolName, input) => text(id, value) + toolCall(toolCallId, toolName, input);
 
 function lastUserText(prompt) {
   const user = prompt.filter((message) => message.role === "user").at(-1);
@@ -34,6 +34,8 @@ const INTRO = "Hi, I'm Waka.";
 const ACK = "我先查一下手册。";
 const NARRATION = "Found the manual tool, which I should have used first. Checking which chat apps this team can use.";
 const REPLY = "你们团队可以在网页、Slack、WhatsApp 和 Telegram 里和我聊天。";
+const QUIET_NARRATION = "Found the model lister, which I should have used first. Checking which models are available.";
+const QUIET_REPLY = "手册里没有视频生成的说明。";
 
 test("web chat keeps the acknowledgment and drops later narration before tool calls", async (t) => {
   const owner = await t.user("Narration Reader");
@@ -54,6 +56,14 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     const said = lastUserText(input.prompt);
     res.setHeader("content-type", "text/event-stream");
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
+    // A first step that calls a tool without any text: the narration after the call is not an acknowledgment.
+    if (said.includes("#e2e quiet")) {
+      if (!answered(input.prompt, "quiet-list")) return void res.end(toolCall("quiet-list", "manual", { action: "list" }));
+      if (!answered(input.prompt, "quiet-get")) {
+        return void res.end(narrateAndCall("q1", QUIET_NARRATION, "quiet-get", "manual", { action: "get", topics: ["web-chat"] }));
+      }
+      return void res.end(reply("quiet-final", QUIET_REPLY));
+    }
     if (!said.includes("#e2e narration")) return void res.end(reply("other", "OK."));
     // Two tool steps: the acknowledgment before the first call, narration before the second, then the reply.
     if (!answered(input.prompt, "narration-list")) {
@@ -121,6 +131,17 @@ test("web chat keeps the acknowledgment and drops later narration before tool ca
     const after = await reloaded.innerText();
     t.assert.ok(!after.includes(ACK) && !after.includes(NARRATION), `history keeps the reply only: ${after}`);
     await t.screenshot(page, "narration-reloaded", { caption: "刷新后读取历史，只剩最终回复（开场白不进历史）。" });
+
+    // No acknowledgment: the first step calls a tool at once, so the narration after it is dropped.
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    await input.fill("能生成视频吗？ #e2e quiet");
+    await input.press("Enter");
+    const quiet = replies.filter({ hasText: QUIET_REPLY });
+    await quiet.waitFor({ timeout: 60_000 });
+    await waitFor(async () => (await page.getByRole("button", { name: "Send" }).count()) === 1, { timeout: 30_000, message: "the second reply to finish" });
+    const quietText = await quiet.innerText();
+    t.assert.ok(!quietText.includes(QUIET_NARRATION), `narration after a tool call is dropped: ${quietText}`);
+    await t.screenshot(page, "narration-after-tool", { caption: "第一步直接调用工具、没有开场白时，工具返回后的过程说明也被收掉。" });
   } finally {
     await web?.stop();
     gateway.closeAllConnections();

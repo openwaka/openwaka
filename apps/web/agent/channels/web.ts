@@ -429,7 +429,9 @@ async function* replyText(
   const shown = new Map<string, string>();
   const open = new Map<string, InteractionRequest>();
   let current: string | undefined;
+  /** The acknowledgment: text written before the turn's first tool call. Narration after a call is dropped. */
   let firstText: string | undefined;
+  let called = false;
   let notice: string | null = null;
 
   function* write(partId: string, delta: string) {
@@ -449,7 +451,7 @@ async function* replyText(
     if (event.type === "content.delta") {
       if (event.data.kind === "text") {
         textParts.add(event.data.partId);
-        firstText ??= event.data.partId;
+        if (!called) firstText ??= event.data.partId;
       }
       if (textParts.has(event.data.partId)) yield* write(event.data.partId, event.data.delta);
     } else if (event.type === "content.completed") {
@@ -457,18 +459,20 @@ async function* replyText(
       const seen = shown.get(partId) ?? "";
       // Deltas are progress and may be merged or missed; the completed value is the whole part.
       // Drop narration (what Waka writes before it calls a tool; Eve reads an unknown phase as narration) and any part
-      // a cancel or retry cut off, as history does. The turn's first text stays even as narration: it is the one-line
-      // acknowledgment the instructions ask for before slow work. History keeps the reply only, so it is gone after
+      // a cancel or retry cut off, as history does. Text before the turn's first tool call stays even as narration: it
+      // is the one-line acknowledgment the instructions ask for before slow work. History keeps the reply only, so it is gone after
       // a reload.
-      if (kind === "text") firstText ??= partId;
+      if (kind === "text" && !called) firstText ??= partId;
       const keep = (event.data.phase === "reply" || partId === firstText) && !event.data.interrupted;
       if (kind === "text" && keep && typeof value === "string" && value.startsWith(seen)) {
         textParts.add(partId);
         yield* write(partId, value.slice(seen.length));
       }
       if (kind === "text" && !keep && shown.has(partId)) yield `\n\n${narrationEnd(partId)}`;
-    } else if (event.type === "call.requested" && ["export_doc_pdf", "send_file"].includes(event.data.capability.name)) {
-      fileCalls.add(event.data.callId);
+    } else if (event.type === "call.requested") {
+      // The model streams a step's text before its tool calls, so text after this is narration, not an acknowledgment.
+      called = true;
+      if (["export_doc_pdf", "send_file"].includes(event.data.capability.name)) fileCalls.add(event.data.callId);
     } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {
       const link = fileLink(event.data.output);
       if (link) yield* write(event.data.callId, link);

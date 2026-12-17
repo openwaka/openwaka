@@ -19,6 +19,8 @@ import {
   WEB_CHAT_INTRO,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
+  narrationEnd,
+  narrationStart,
   webReplyPrefix,
   type ChatSignInSettled,
 } from "../../lib/web-chat";
@@ -416,7 +418,8 @@ async function introduction(member: WebMember) {
 
 /**
  * The text of one delivery as it streams: reply and narration text, then the open question or approval as numbered
- * options (a typed number or label answers it), or the failure notice.
+ * options (a typed number or label answers it), or the failure notice. Each text part opens with a hidden marker, and
+ * a narration part is closed by another once Eve reports its phase, so the page drops it as history does.
  */
 async function* replyText(
   delivery: Delivery,
@@ -430,7 +433,11 @@ async function* replyText(
 
   function* write(partId: string, delta: string) {
     if (!delta) return;
-    if (current !== partId && current !== undefined) yield "\n\n";
+    if (current !== partId) {
+      if (current !== undefined) yield "\n\n";
+      // Whether text is narration is known only when the part completes, so the page needs its start to drop it.
+      if (textParts.has(partId)) yield `${narrationStart(partId)}\n\n`;
+    }
     current = partId;
     shown.set(partId, (shown.get(partId) ?? "") + delta);
     yield delta;
@@ -445,7 +452,12 @@ async function* replyText(
       const { kind, partId, value } = event.data;
       const seen = shown.get(partId) ?? "";
       // Deltas are progress and may be merged or missed; the completed value is the whole part.
-      if (kind === "text" && typeof value === "string" && value.startsWith(seen)) yield* write(partId, value.slice(seen.length));
+      if (kind === "text" && typeof value === "string" && value.startsWith(seen)) {
+        textParts.add(partId);
+        yield* write(partId, value.slice(seen.length));
+      }
+      // Narration (what Waka writes before it calls a tool; Eve reads an unknown phase as narration) is not part of the reply, which is all history keeps.
+      if (kind === "text" && event.data.phase !== "reply" && shown.has(partId)) yield `\n\n${narrationEnd(partId)}`;
     } else if (event.type === "call.requested" && ["export_doc_pdf", "send_file"].includes(event.data.capability.name)) {
       fileCalls.add(event.data.callId);
     } else if (event.type === "call.settled" && fileCalls.delete(event.data.callId) && event.data.outcome === "completed") {

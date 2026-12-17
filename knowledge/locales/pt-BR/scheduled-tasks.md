@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: 6fddede7c13c
+source: 8738584874ed
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ Uma tarefa pessoal (o padrão em chats diretos) fica visível só para você e r
 
 Uma tarefa pessoal roda neste chat, continuando a conversa, ou separadamente a cada vez. Uma execução separada começa do zero e só vê a instrução, a memória da própria tarefa e os três últimos resultados. As tarefas da equipe sempre rodam separadamente. As tarefas criadas na página "Tarefas agendadas" do app web são sempre pessoais e rodam separadamente a cada vez, enviando os resultados para o seu chat na web ou, se você escolher ali, para o seu chat vinculado do WhatsApp, do Telegram ou do iMessage.
 
-Quando seu pedido depende de algo que ainda não está pronto, como um build ou uma resposta, a Waka agenda o próprio follow-up e avisa quando vai ser.
+Quando seu pedido depende de algo que ainda não está pronto, como um relatório que ainda está sendo preparado ou a resposta de alguém, a Waka agenda o próprio follow-up e avisa quando vai ser.
 
 ## Disponibilidade e pré-requisitos
 
@@ -34,7 +34,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 
 - Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. Por padrão, o membro que criou a tarefa recebe uma prévia por DM. Com pedidos externos e envio automático habilitados, participantes externos podem agendar tarefas da equipe no fuso do workspace e gerenciá-las nesse canal. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
 - Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
-- Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em implantações Vercel Hobby, que verificam a cada 15 minutos) e no máximo 31 dias.
+- Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.
 - Um follow-up só é salvo sem aprovação se for pessoal, único, para este chat, com prazo de até 7 dias, sem orçamento personalizado de dados AIsa, e se você tiver menos de 5 tarefas pessoais únicas ativas.
 - Uma tarefa pode ter um orçamento pré-aprovado de dados AIsa por execução, definido com sua aprovação no chat ou na página "Tarefas agendadas". Consultas pagas da AIsa dentro desse orçamento rodam automaticamente em cada execução agendada; aumentar ou habilitar o orçamento, ou alterar a instrução, o agendamento, a visibilidade ou retomar a tarefa no chat pede sua aprovação. Voltar uma tarefa da equipe para pessoal também exige informar a instrução completa para você revisar o que rodará em seu nome.

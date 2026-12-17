@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: 7febf6a5a6c5
+source: 2b89d12c7001
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ A Waka é uma colega de IA que você encontra no console web e, depois de config
 ## Disponibilidade e pré-requisitos
 
 - Você precisa de um endereço de e-mail. No serviço hospedado, cadastre-se em openwaka.com. Se a sua organização roda a própria instalação da Waka, use o endereço que o admin dela passar.
-- Em openwaka.com, o Telegram, o Slack, os serviços conectados, os dados da web em tempo real e a cobrança já estão configurados. Numa instalação própria, o admin decide quais desses recursos ficam disponíveis, e o que não estiver configurado aparece como não configurado no console.
+- Em openwaka.com, o Slack, os serviços conectados, os dados da web em tempo real e a cobrança já estão configurados; a página "Apps de mensagens" mostra quais outros apps de mensagens você pode vincular. Numa instalação própria, o admin decide quais desses recursos ficam disponíveis, e o que não estiver configurado aparece como não configurado no console.
 - Tudo o que você faz acontece dentro de uma equipe. Seus chats, os arquivos da equipe, as conexões e os créditos pertencem à equipe em que você está trabalhando.
 
 ## Como usar

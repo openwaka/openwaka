@@ -31,14 +31,14 @@ Which tools are available (web data, connectors, team MCP servers) depends on wh
 
 ## How to use it
 
-Write to Waka the way you would write to a colleague. It replies in the language of your latest message. If one source lacks a fact, Waka tries other sources it can read. If a gap remains, it tells you what it found and where it looked. After a review it can offer a concrete next step, such as opening a pull request for the fixes. You decide whether to make those changes.
+Write to Waka the way you would write to a colleague. It replies in the language of your latest message. If one source lacks a fact, Waka tries other sources it can read. If a gap remains, it tells you what it found and where it looked. After a review it can offer a concrete next step, such as drafting the follow-up email or updating the tracking sheet. You decide whether to make those changes.
 
 Waka keeps two kinds of space apart:
 
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your personal connections and your personal memory, which only your own conversations can reach.
 
-Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web and data lookups, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

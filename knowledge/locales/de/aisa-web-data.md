@@ -1,17 +1,17 @@
 ---
 id: aisa-web-data
-title: Aktuelle Web- und Datenabfragen (AIsa)
-summary: Waka ruft aktuelle externe Informationen wie Websuche, Unternehmen, Preise, Social Media und Finanzen über kostenpflichtige AIsa-Datenabrufe ab und nennt vorher den Preis.
-source: 85525967267b
+title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
+summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
+source: c19552df25f2
 ---
 
 ## Überblick
 
-Hängt eine Antwort von aktuellen externen Informationen ab, kann Waka sie über AIsa abrufen, einen eingebauten Katalog von Live-Web- und Datendiensten. Er deckt Websuche und das Lesen öffentlicher Webseiten, Nachrichten, Wetter, Produkte, Preise und Marktplätze, Unternehmen und Personen, SEO, Finanzen und Aktien sowie Social Media ab. Waka zitiert Quellen genau und sagt, was er nicht prüfen konnte.
+Waka kann selbst im öffentlichen Web suchen und öffentliche Seiten lesen. Für tiefere oder strukturierte Informationen nutzt er AIsa, einen eingebauten Katalog kostenpflichtiger Live-Datendienste: Nachrichten, Wetter, Produkte, Preise und Marktplätze, Unternehmen und Personen, SEO, Finanzen und Aktien sowie Social Media. AIsa bietet außerdem kostenpflichtige Dienste zum Erstellen von Inhalten, etwa Bilder und kurze Videos. Waka zitiert Quellen genau und sagt, was er nicht prüfen konnte.
 
 ## Verfügbarkeit und Voraussetzungen
 
-AIsa ist eingebaut: Niemand muss ein Konto verbinden. Es funktioniert nur, wenn für die Installation ein AIsa-Schlüssel eingerichtet ist. Ohne ihn kann Waka weder im Web suchen noch Live-Daten abrufen, einen öffentlichen Link, den Sie senden, kann er aber weiterhin lesen.
+AIsa ist eingebaut: Niemand muss ein Konto verbinden. Es funktioniert nur, wenn für die Installation ein AIsa-Schlüssel eingerichtet ist. Ohne ihn kann Waka weiterhin im Web suchen und einen öffentlichen Link lesen, den Sie senden, aber die Daten- und Erstellungsdienste von AIsa nicht nutzen.
 
 Einen Datendienst finden, lesen, was er braucht, und eine Kostenschätzung einholen ist kostenlos. Eine Abfrage auszuführen kostet pro Aufruf. Wo die Abrechnung aktiviert ist, werden die Kosten vom gemeinsamen Guthaben des Teams abgezogen.
 
@@ -37,7 +37,7 @@ Das Budget gilt sieben Tage lang nur für Sie in dieser Unterhaltung oder diesem
 
 ## Häufige Irrtümer
 
-- „Jede Webabfrage kostet Guthaben.“ Das Lesen eines öffentlichen Links, den Sie senden, nutzt AIsa nicht. Suche und Live-Daten schon.
+- „Jede Webabfrage ist ein kostenpflichtiger AIsa-Aufruf.“ Normale Websuchen und das Lesen eines öffentlichen Links nutzen AIsa nicht. Daten- und Erstellungsaufrufe von AIsa schon.
 - „Waka kann die Freigabe überspringen, wenn ich es sage.“ Freigaben über den Limits sind für die Person, die gefragt hat, immer nötig.
 - „Eine Kostenschätzung ist ein fester Preis.“ Sie ist nur ein Schätzwert.
 - „AIsa braucht ein verbundenes Konto.“ Es braucht nur den Schlüssel der Installation, keine Verbindung pro Mitglied.

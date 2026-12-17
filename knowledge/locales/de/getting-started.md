@@ -2,7 +2,7 @@
 id: getting-started
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: 7febf6a5a6c5
+source: 2b89d12c7001
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ Waka ist ein KI-Kollege, den Sie in der Web-Konsole und, sobald eingerichtet, in
 ## Verfügbarkeit und Voraussetzungen
 
 - Sie brauchen eine E-Mail-Adresse. Im gehosteten Dienst registrieren Sie sich auf openwaka.com. Betreibt Ihre Organisation eine eigene Waka-Installation, verwenden Sie die Adresse, die Ihr Admin Ihnen nennt.
-- Auf openwaka.com sind Telegram, Slack, verbundene Dienste, Live-Webdaten und die Abrechnung eingerichtet. Bei einer eigenen Installation entscheidet deren Admin, was davon verfügbar ist. Alles, was nicht eingerichtet ist, erscheint in der Konsole als nicht eingerichtet.
+- Auf openwaka.com sind Slack, verbundene Dienste, Live-Webdaten und die Abrechnung eingerichtet. Welche anderen Chat-Apps Sie verknüpfen können, zeigt die Seite Chat-Apps. Bei einer eigenen Installation entscheidet deren Admin, was davon verfügbar ist. Alles, was nicht eingerichtet ist, erscheint in der Konsole als nicht eingerichtet.
 - Alles, was Sie tun, geschieht innerhalb eines Teams. Ihre Chats, Team-Dateien, Verbindungen und Ihr Guthaben gehören zu dem Team, in dem Sie arbeiten.
 
 ## Verwendung

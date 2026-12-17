@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 0ed8d75d7af0
+source: 162be17e8101
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ Quando a cobrança está ativada, cada equipe gasta de um único saldo compartil
 Consomem créditos:
 
 - O trabalho do modelo de IA em cada pedido: cada resposta, incluindo os passos que a Waka dá com as ferramentas no caminho.
-- Consultas pagas de dados da web, pelo custo real de cada consulta.
+- Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções de tarefas agendadas, pessoais e da equipe, do mesmo jeito que um pedido no chat.
 
 Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
@@ -60,6 +60,6 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 ## Equívocos comuns
 
 - "Cada membro tem os próprios créditos." Não. O saldo é da equipe, e os pedidos de todos saem dele.
-- "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e consultas pagas de dados também gastam.
+- "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e chamadas pagas da AIsa também gastam.
 - "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança".
 - "A Waka pode adicionar créditos para mim." Não. Os créditos são adicionados por um admin na página "Cobrança".

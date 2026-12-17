@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: abb171d80877
+source: f1487ce8687f
 ---
 
 ## O que faz
@@ -19,8 +19,7 @@ Ao entrar em um canal público ou privado, a Waka se apresenta e acompanha a thr
 - Só admins da equipe podem conectar ou desconectar o Slack, e eles precisam de permissão no Slack para instalar apps. Os membros veem o status da conexão.
 - Um workspace do Slack se conecta a uma equipe, e uma equipe a um workspace.
 - Não há código de vinculação. A Waka confere o seu perfil do Slack: se o e-mail verificado corresponde a uma conta que já está na equipe, a Waka usa essa conta. Caso contrário, para um membro pleno do workspace, a primeira DM ou @menção cria uma participação só pelo Slack na equipe.
-- A mensagem de apresentação exige que o app do Slack seja avisado quando entra num canal (o evento member_joined_channel). Os apps criados pela configuração de app do Slack da Waka já são; um app mais antigo pode ativar isso nas configurações do app no Slack, sem reinstalar.
-- Os recursos de Agent do Slack (selo Agent, prompts iniciais em DMs, status em tempo real de execução/espera e o botão nativo de parar durante uma resposta) exigem que o app do Slack tenha a experiência de mensagens de Agent (`agent_view`) e o evento `agent_session_stopped` ativados. Apps do Slack mais antigos sem essas opções continuam funcionando normalmente com DMs, @menções e threads acompanhadas.
+- Apps do Slack configurados antes de alguns recursos mais novos podem não tê-los até que um admin atualize as configurações do app no Slack: a mensagem de apresentação quando a Waka é adicionada a um canal e os recursos de agente do Slack (o selo Agent, os prompts iniciais nas DMs, o status em tempo real de execução e o botão Parar durante uma resposta). DMs, @menções e threads acompanhadas funcionam de qualquer forma.
 
 ## Como usar
 

@@ -2,7 +2,7 @@
 id: link-imessage
 title: 关联 iMessage
 summary: 在「聊天应用」页面关联你的手机号，就能在「信息」里和 Waka 私聊，打字回应审批，并接收文件。
-source: 8f08784ed0c3
+source: fc8f789b3b74
 ---
 
 ## 功能说明
@@ -37,7 +37,6 @@ source: 8f08784ed0c3
 - 一小时内发错 5 次关联码后，Waka 在接下来的一小时里不再接受这个号码发来的关联码。
 - 你发来的附件不会保存到你的私有文件里，语音消息也不会转成文字。
 - 不能在 iMessage 对话里连接账号（比如邮箱或 CRM）。请在「集成」页面连接，然后再问一次。
-- 在「定时任务」页面创建的任务不能发到 iMessage。请在 iMessage 对话里让 Waka 创建。
 - 不能用 iMessage 登录网页控制台。
 - Waka 目前还打不开 HEIC 照片（iPhone 相机通常保存的格式）。请改发截图或 JPEG。
 - Waka 发送的每个文件最大 25 MB。

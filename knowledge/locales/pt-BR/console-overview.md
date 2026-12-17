@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: d4f5212793cc
+source: a267face8a88
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ O console web é onde você conversa com a Waka no navegador e configura tudo ao
 Páginas principais:
 
 - "Chat": sua conversa privada com a Waka na web, na equipe atual.
-- "Apps de mensagens" (`/channels`): vincule sua própria conta do WhatsApp, do Telegram ou do iMessage e veja a conexão da equipe com o Slack.
+- "Apps de mensagens": vincule sua própria conta do WhatsApp, do Telegram ou do iMessage e veja a conexão da equipe com o Slack.
 - "Tarefas agendadas": suas tarefas e as da equipe, em lista ou calendário. Crie uma tarefa com "Nova tarefa", ou edite, duplique, pause, retome ou cancele uma.
 - "Integrações": conecte serviços externos como contas privadas ou da equipe e veja os servidores MCP personalizados da equipe.
 - "Documentos": os Docs online que sua equipe publicou com a Waka. Busque, filtre, abra, baixe ou compartilhe.
@@ -23,9 +23,9 @@ Páginas de "Configurações":
 - "Equipe": o nome e o avatar da equipe, o nome que a Waka usa nos chats, o idioma de resposta dela e o fuso horário da equipe.
 - "Membros": todos da equipe, com a função, a data de entrada e se vincularam o WhatsApp, o Telegram ou o iMessage.
 - "Cobrança": os créditos e o plano da equipe. Só aparece quando a cobrança está ativada na sua instalação.
-- "Perfil": seu nome, e-mail, idioma e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
+- "Perfil": seu nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão) e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
 
-Uma equipe nova começa na página de configuração (`/setup`), com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md).
+Uma equipe nova começa na página de configuração, uma lista com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md).
 
 ## Disponibilidade e pré-requisitos
 

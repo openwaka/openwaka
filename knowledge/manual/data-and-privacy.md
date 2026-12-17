@@ -51,7 +51,7 @@ The hosted service at openwaka.com is covered by its Privacy Policy, linked from
 ## Limits and boundaries
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
-- If your account received starter credits, Waka retains keyed cryptographic digests (from your verified email or OAuth sign-in) after account deletion to detect repeat claims, without storing plaintext emails or provider IDs.
+- If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
 - Team admins manage the team, not your private space; they cannot open your private files, accounts, personal memory, or conversations.
 - Everyone in a Slack channel sees your posts there. Waka can read earlier messages and threads in that channel for context. History never grants approval. Use a DM for private requests.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.

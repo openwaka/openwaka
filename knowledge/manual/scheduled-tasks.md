@@ -21,7 +21,7 @@ A personal task (the default in direct chats) is visible only to you and runs as
 
 A personal task runs either in this chat, continuing the conversation, or separately each time. A separate run starts fresh and sees only its instruction, its own task memory and its last three outcomes. Team tasks always run separately. Tasks created on the Scheduled tasks page of the web app are always personal and run separately each time, delivering to your web chat, or to your linked WhatsApp, Telegram or iMessage chat if you choose it there.
 
-When your request depends on something not ready yet, such as a build or a reply, Waka schedules its own follow-up and tells you when.
+When your request depends on something not ready yet, such as a report that is still being prepared or a reply from someone, Waka schedules its own follow-up and tells you when.
 
 ## Availability and prerequisites
 
@@ -40,7 +40,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 
 - Personal Slack tasks require a verified DM. Members can schedule team tasks in verified internal channels, group DMs and enabled [Slack Connect channels](channel-slack.md). Posts default to DM review by the member who created the task. With external requests and automatic posts enabled, external participants can schedule team tasks in the workspace time zone and manage them in that channel. Switching to preview blocks these posts until a member creates a task or automatic posting resumes. Paused or unverified external destinations block delivery.
 - Up to 30 active or paused tasks per member in a team when creating from chat.
-- Repeating every N minutes: at least 10 minutes (30 minutes on Vercel Hobby deployments, which poll every 15 minutes), at most 31 days.
+- Repeating every N minutes: at least 10 minutes (30 minutes on some self-hosted installations), at most 31 days.
 - Titles up to 60 characters, instructions up to 2,000.
 - A follow-up saves without approval only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal tasks.
 - A task can carry a pre-approved per-run AIsa data budget, set with your approval in chat or on the Scheduled tasks page. Paid AIsa lookups within that budget run automatically on each scheduled run; raising or enabling the budget, or changing a task's instruction, schedule, visibility, or resuming it in chat, requires your approval. Switching a team task back to personal also requires supplying the full instruction so you can review what will run as you.

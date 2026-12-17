@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: abb171d80877
+source: f1487ce8687f
 ---
 
 ## Überblick
@@ -19,8 +19,7 @@ In einem neuen Kanal stellt sich Waka in der Teamsprache vor (standardmäßig En
 - Nur Team-Admins können Slack verbinden oder trennen, und sie brauchen in Slack die Berechtigung, Apps zu installieren. Mitglieder sehen den Verbindungsstatus.
 - Ein Slack-Workspace wird mit einem Team verbunden und ein Team mit einem Workspace.
 - Es gibt keinen Verknüpfungscode. Waka prüft Ihr Slack-Profil: Stimmt die verifizierte E-Mail-Adresse mit einem Konto im Team überein, nutzt Waka dieses Konto. Andernfalls entsteht bei einem vollwertigen Mitglied des Workspaces mit der ersten Direktnachricht oder @-Erwähnung eine Nur-Slack-Mitgliedschaft im Team.
-- Die Vorstellungsnachricht setzt voraus, dass die Slack-App benachrichtigt wird, wenn sie einem Kanal beitritt (das Ereignis member_joined_channel). Apps, die über die Slack-App-Einrichtung von Waka erstellt wurden, tun das. Eine ältere App kann es in ihren Slack-App-Einstellungen aktivieren, ohne sie neu zu installieren.
-- Die Slack-Agent-Funktionen (das Agent-Badge, Startvorschläge in Direktnachrichten, der Live-Status Arbeitet/Wartet und die native Stopp-Schaltfläche während einer Antwort) setzen voraus, dass in der Slack-App das Agent-Nachrichtenerlebnis von Slack (`agent_view`) und das Ereignis `agent_session_stopped` aktiviert sind. Ältere Slack-Apps ohne diese Einstellungen funktionieren weiterhin mit Direktnachrichten, @-Erwähnungen und verfolgten Threads.
+- Slack-Apps, die vor einigen neueren Funktionen eingerichtet wurden, haben diese erst, wenn ein Admin die Slack-Einstellungen der App aktualisiert: die Begrüßung, wenn Waka zu einem Kanal hinzugefügt wird, und die Agent-Funktionen von Slack (das Agent-Badge, Startvorschläge in Direktnachrichten, den Live-Arbeitsstatus und die Stopp-Schaltfläche während einer Antwort). Direktnachrichten, @-Erwähnungen und verfolgte Threads funktionieren so oder so.
 
 ## Verwendung
 

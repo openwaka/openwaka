@@ -241,7 +241,7 @@ A failed check stops the action, and nothing is sent to the chat.
 - **Approvals.** There are no buttons, and tapbacks do not answer them. Approvals and questions are posted as numbered options and answered by typing a number or a word; batch approvals take a selection such as `1,3`, ALL or NONE ([`typed-approvals.ts`](../apps/web/agent/lib/typed-approvals.ts), shared with WhatsApp).
 - **Files in.** Attachments reach the model with the message ([Providers](#providers) says how each is downloaded). The model sees PNG, JPEG, GIF and WebP images up to 3 MiB, and PDFs; of any other file it gets only the sandbox path. That includes HEIC, the format of most iPhone camera photos, which no sandbox tool can decode yet. `save_attachment` is WhatsApp-only, so an iMessage attachment cannot be saved to `inbox/` and voice notes are not transcribed.
 - **Files out.** `send_file` and `export_doc_pdf` send the file to the member's chat as an attachment, up to 25 MB.
-- **Scheduled tasks.** Tasks created in an iMessage chat deliver to that chat. The console's task form does not offer iMessage as a destination.
+- **Scheduled tasks.** Tasks created in an iMessage chat deliver to that chat. The console's task form can also deliver a personal task to the member's linked iMessage chat.
 - **Connectors.** Waka cannot start a connector sign-in from the iMessage chat. When an account is missing, Waka tells the member to connect it on the **Integrations** page.
 
 ### Cleanup

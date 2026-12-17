@@ -2,7 +2,7 @@
 id: channel-slack
 title: 在 Slack 里使用 Waka
 summary: 接入 Slack（团队管理员通过「添加到 Slack」）以及在 Slack 里使用 Waka：私信和 @、Waka 跟进 7 天的话题、它在频道里的介绍消息，以及谁能使用。
-source: abb171d80877
+source: f1487ce8687f
 ---
 
 ## 功能说明
@@ -19,8 +19,7 @@ source: abb171d80877
 - 只有团队管理员可以接入或解除接入 Slack，而且他们在 Slack 里需要有安装应用的权限。成员可以看到接入状态。
 - 一个 Slack 工作区只能接入一个团队，一个团队也只能接入一个工作区。
 - 不需要关联码。Waka 会检查你的 Slack 资料：如果其中已验证的邮箱和团队里已有的账号一致，Waka 就使用那个账号。否则，对工作区的正式成员来说，第一次私信或 @ Waka 时，会在团队里创建一个仅 Slack 成员身份。
-- 介绍消息需要 Slack 应用在加入频道时收到通知（member_joined_channel 事件）。通过 Waka 的 Slack 应用设置创建的应用已经开启；较早的应用可以在 Slack 应用设置里开启，不需要重新安装。
-- Slack Agent 特性（Agent 徽章、私信中的开场推荐提示词、实时执行/等待状态，以及回复进行时的原生「停止」按钮）需要 Slack 应用开启 Agent 消息体验（`agent_view`）并订阅 `agent_session_stopped` 事件。未开启这些设置的较早 Slack 应用仍可正常使用私信、@ 提及和话题跟进。
+- 较早设置的 Slack 应用可能缺少一些后来新增的功能，要等管理员更新应用的 Slack 设置后才有：Waka 被拉进频道时的介绍消息，以及 Slack 的 Agent 功能（Agent 徽章、私信中的开场推荐提示词、实时执行状态，以及回复进行时的「停止」按钮）。私信、@ 提及和话题跟进不受影响，照常可用。
 
 ## 使用方法
 

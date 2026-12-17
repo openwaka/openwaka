@@ -18,7 +18,7 @@ Waka is an AI teammate you reach in the web console and, once set up, in WhatsAp
 ## Availability and prerequisites
 
 - You need an email address. On the hosted service, sign up at openwaka.com; if your organization runs its own Waka installation, use the address its admin gives you.
-- On openwaka.com, Telegram, Slack, connected services, live web data and billing are set up. On your own installation, its admin decides which of these are available, and anything not set up shows as not set up in the console.
+- On openwaka.com, Slack, connected services, live web data and billing are set up; the Chat apps page shows which other chat apps you can link. On your own installation, its admin decides which of these are available, and anything not set up shows as not set up in the console.
 - Everything you do happens inside a team. Your chats, team files, connections and credits belong to the team you are working in.
 
 ## How to use it

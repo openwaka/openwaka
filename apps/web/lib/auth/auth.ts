@@ -408,6 +408,7 @@ function buildAuth(passwordSignIn: boolean) {
           organization: {
             additionalFields: {
               starterCreditsEligible: { type: "boolean", required: false, input: false, returned: false },
+              dubCustomerExternalId: { type: "string", required: false, input: false, returned: false },
               wakaName: { type: "string", required: false, input: true },
               replyLanguage: { type: "string", required: false, input: true },
               // IANA name, checked with isIanaTimeZone in teamPatchOrThrow (the organization routes skip field validators).

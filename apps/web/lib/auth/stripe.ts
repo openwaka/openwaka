@@ -6,7 +6,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import type { Dub } from "dub";
 import type Stripe from "stripe";
 
-import { firstTeamCreator } from "../analytics/dub";
+import { teamDubCustomerId } from "../analytics/dub";
 import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
@@ -37,11 +37,11 @@ export function stripePlugins(dub?: Dub) {
         authorizeStripeReference(user.id, referenceId, ctx.body?.customerType ?? ctx.query?.customerType),
       getCheckoutSessionParams: async ({ subscription }, request, ctx) => {
         // Dub links this Stripe customer to the creator's customer from sign-up, then handles all invoices and reversals itself.
-        const creator = dub && await firstTeamCreator(db, subscription.referenceId);
+        const dubCustomerExternalId = dub && await teamDubCustomerId(db, subscription.referenceId);
         return {
           params: {
             ...await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
-            ...(creator && { metadata: { dubCustomerExternalId: creator } }),
+            ...(dubCustomerExternalId && { metadata: { dubCustomerExternalId } }),
           },
         };
       },

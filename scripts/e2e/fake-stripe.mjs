@@ -252,8 +252,8 @@ export async function startFakeStripe({ webUrl }) {
           }
           assert.ok(customers.has(form.get("customer")));
           const checkoutId = id("cs");
-          const metadata = (field) => Object.fromEntries(["subscriptionId", "userId", "referenceId"]
-            .map((key) => [key, form.get(`${field}[${key}]`)]));
+          const metadata = (field) => Object.fromEntries([...form].flatMap(([key, value]) =>
+            key.startsWith(`${field}[`) ? [[key.slice(field.length + 1, -1), value]] : []));
           const checkout = {
             id: checkoutId, status: "open", object: "checkout.session", mode: "subscription", currency,
             url: origin + "/checkout/" + checkoutId, customer: form.get("customer"), subscription: null,
@@ -485,6 +485,7 @@ export async function startFakeStripe({ webUrl }) {
       const invoice = invoiceFor(subscription, priceAmount(price, subscription.currency), "subscription_create");
       const eventId = id("evt");
       return {
+        checkout,
         subscription,
         successUrl: checkout.success_url.replace("{CHECKOUT_SESSION_ID}", checkout.id),
         publishSubscription: async () => {

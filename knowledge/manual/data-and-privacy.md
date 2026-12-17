@@ -33,9 +33,11 @@ Shared with the whole team:
 
 ## Availability and prerequisites
 
-These rules apply in web chat, WhatsApp, Telegram, iMessage and Slack. Keeping files and memory between sessions needs storage set up on your installation.
+These rules cover all chats. Saving files and memory across sessions requires storage.
 
-The hosted service at openwaka.com is covered by its Privacy Policy, linked from the site. If your organization runs its own installation, external analytics and telemetry exports are off by default until that installation's administrator configures them, and the administrator is responsible for your data under their own privacy notice.
+See the Privacy Policy on openwaka.com. Self-hosted admins handle data under their own privacy notice. External analytics and telemetry exports are off by default on self-hosted sites.
+
+For qualifying partner referrals, Waka keeps your account ID on the team you create, even if you leave or another admin pays. Deleting your account or the team clears the link in Waka. Dub and Stripe keep their records.
 
 ## How to use it
 

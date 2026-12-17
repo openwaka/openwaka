@@ -1,0 +1,133 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a97ae666-aa70-4594-8590-7724d9374fad",
+  "prevIds": [
+    "7b2660ce-9a65-4132-9557-8e02e28b4d45"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization",
+        "dubCustomerExternalId"
+      ],
+      "writes": [
+        "s|col|public.organization.dubCustomerExternalId",
+        "n|col|public.organization.dubCustomerExternalId",
+        "e|col|public.organization.dubCustomerExternalId"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "organization",
+        "organization_dubCustomerExternalId_key"
+      ],
+      "writes": [
+        "s|idx|public.organization_dubCustomerExternalId_key",
+        "n|idx|public.organization_dubCustomerExternalId_key",
+        "e|idx|public.organization_dubCustomerExternalId_key",
+        "n|rel|public.organization_dubCustomerExternalId_key"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.organization.dubCustomerExternalId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization"
+      ],
+      "writes": [
+        "s|fk|public.organization.organization_dubCustomerExternalId_fkey",
+        "n|fk|public.organization.organization_dubCustomerExternalId_fkey",
+        "e|fk|public.organization.organization_dubCustomerExternalId_fkey",
+        "n|con|public.organization.organization_dubCustomerExternalId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.organization.dubCustomerExternalId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "dubCustomerExternalId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "organization_dubCustomerExternalId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "dubCustomerExternalId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"dubCustomerExternalId\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "organization_dubCustomerExternalId_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "dubCustomerExternalId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

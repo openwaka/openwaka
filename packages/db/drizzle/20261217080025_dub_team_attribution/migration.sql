@@ -1,0 +1,3 @@
+ALTER TABLE "organization" ADD COLUMN "dubCustomerExternalId" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "organization_dubCustomerExternalId_key" ON "organization" ("dubCustomerExternalId") WHERE "dubCustomerExternalId" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "organization" ADD CONSTRAINT "organization_dubCustomerExternalId_fkey" FOREIGN KEY ("dubCustomerExternalId") REFERENCES "user"("id") ON DELETE SET NULL ON UPDATE CASCADE;

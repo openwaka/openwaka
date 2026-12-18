@@ -16,7 +16,7 @@ export default defineEval<typeof config>({
           "Actually, annual only, three bullets.", { channel, thread });
         f.check(observed.toolCalls.some(c => ["read_file", "bash"].includes(c.name) && c.status === "completed"), "read plan fixture");
         f.check(/173/.test(reply) && /267/.test(reply) && (reply.match(/^\s*(?:[•*-]|\d+[.)])\s+/gm) ?? []).length === 3, "annual prices in three bullets");
-        f.check(answers.filter(m => /173|267/.test(m.text)).length === 1 && !answers.some(m => /\b19\b|\b29\b|per month|monthly/i.test(m.text)),
+        f.check(answers.filter(m => /173|267/.test(m.text)).length === 1 && !answers.some(m => /\b19\b|\b29\b|\b(?:months?|monthly|mo)\b/i.test(m.text)),
           "one annual comparison and no stale recommendation");
       }
     });

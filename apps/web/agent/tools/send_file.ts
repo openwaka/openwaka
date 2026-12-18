@@ -4,6 +4,7 @@ import { z } from "zod";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
+import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { localEvalWebChat } from "../lib/eval-environment";
 import { requireMember } from "../lib/tool-support";
@@ -92,6 +93,9 @@ export default defineTool({
           },
         });
         await adapter.postMessage(adapter.encodeThreadId({ channel: channelId, threadTs }), { markdown: "", files: [upload] });
+        // The file adapter bypasses fetchSlack. Record acceptance now, before Slack echoes the share.
+        await recordWakaSlackPost(connection.id, channelId, threadTs)
+          .catch(() => console.warn("Could not record Waka's Slack file share"));
         break;
       }
       default:

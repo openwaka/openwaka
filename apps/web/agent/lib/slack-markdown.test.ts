@@ -79,6 +79,20 @@ describe("linkifySlackMarkdown", () => {
       "foohttps://example.com and https:// and [http://localhost/ok](http://localhost/ok)");
   });
 
+  it("hides accidental Slack IDs in prose and labels without editing code, links or native references", () => {
+    const input = [
+      "> U01234ABCD in #C01234ABCD and G01234ABCD",
+      "[W01234ABCD](https://example.test/U01234ABCD) <https://example.test/C01234ABCD|C01234ABCD>",
+      "`U01234ABCD` <@U01234ABCD> <#C01234ABCD> CHANGELOG 0e6abc7a-4564-4a5c-a842-C123456789AB",
+      "```\nU01234ABCD\n```",
+    ];
+    assert.equal(linkifySlackMarkdown(input.join("\n")), [
+      "> a teammate in the channel and the channel",
+      "[a teammate](https://example.test/U01234ABCD) <https://example.test/C01234ABCD|the channel>",
+      ...input.slice(2),
+    ].join("\n"));
+  });
+
   it("wraps bare Slack user IDs in angle brackets while preserving existing mentions, code, links, emails, and words", () => {
     const input = [
       "Here's the pass. @U0C9FQPDK3L, tell me what to cross-check.",

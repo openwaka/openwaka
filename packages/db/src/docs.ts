@@ -122,10 +122,15 @@ async function authorizeDocEdit(actor: Publisher, docId: string) {
   if (!mayManage(auth, doc.createdByUserId)) throw new DocError("forbidden");
   return doc;
 }
-async function managed(tx: Database, actor: Publisher, id: string) {
+async function lockDoc(tx: Database, actor: Publisher, id: string) {
   await tx.execute(sql`SELECT id FROM doc WHERE id = ${id} AND "organizationId" = ${actor.organizationId} FOR UPDATE`, "objects");
   const doc = await tx.query.doc.findFirst({ where: { id, organizationId: actor.organizationId } }).then((row) => row ?? null);
   if (!doc) throw new DocError("not_found");
+  return doc;
+}
+
+async function managed(tx: Database, actor: Publisher, id: string) {
+  const doc = await lockDoc(tx, actor, id);
   if (!mayManage(await authority(actor, tx), doc.createdByUserId)) throw new DocError("forbidden");
   return doc;
 }
@@ -422,6 +427,37 @@ export async function listDocVersions(actor: DocActor, docId: string) {
   await readDoc({ docId, userId: actor.userId, organizationId: actor.organizationId });
   return database.query.docVersion.findMany({ where: { docId }, orderBy: { number: "desc" }, with: { publisher: { columns: { name: true } } } });
 }
+/** Publish the entire reviewed set atomically. Cleanup can only touch unchanged originals. */
+export async function applyDocReview(
+  actor: DocActor, snapshots: { id: string; version: number; title: string; visibility: string }[],
+  action: "publish" | "rollback" | "discard",
+) {
+  return transaction(async tx => {
+    const changed: string[] = [];
+    // All Doc writers lock the parent before checking versions. Take locks in stable order.
+    for (const snapshot of [...snapshots].sort((a, b) => a.id.localeCompare(b.id))) {
+      const doc = action === "publish" ? await managed(tx, actor, snapshot.id)
+        : await lockDoc(tx, actor, snapshot.id).catch(error => {
+          if (error instanceof DocError && error.code === "not_found") return null;
+          throw error;
+        });
+      const latest = doc && await tx.query.docVersion.findFirst({
+        where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { number: true },
+      });
+      if (!doc || !latest || doc.createdByUserId !== actor.userId || snapshot.visibility !== "team" ||
+          doc.visibility !== (action === "rollback" ? "public" : "team") ||
+          doc.title !== snapshot.title || latest.number !== snapshot.version) {
+        if (action === "publish") throw new DocError("version_conflict");
+        continue;
+      }
+      if (action === "discard") await tx.delete(tables.doc).where(eq(tables.doc.id, doc.id));
+      else await tx.update(tables.doc).set({ visibility: action === "publish" ? "public" : "team" }).where(eq(tables.doc.id, doc.id));
+      changed.push(doc.id);
+    }
+    return changed;
+  });
+}
+
 export async function updateDoc(actor: DocActor, docId: string, patch: { title?: string; visibility?: "team" | "public" }) {
   if (patch.title === undefined && patch.visibility === undefined) throw new DocError("invalid_doc");
   const title = patch.title === undefined ? undefined : validTitle(patch.title);

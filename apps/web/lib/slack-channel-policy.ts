@@ -54,16 +54,16 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
  */
 export async function saveSlackChannelPolicies(
   organizationId: string, userId: string | null,
-  { allowExternalChannels, updates = [], slackTeamId }: {
-    allowExternalChannels?: boolean; updates?: SlackChannelPolicyUpdate[]; slackTeamId?: string;
+  { allowExternalChannels, updates = [], slackTeamId, connectionId }: {
+    allowExternalChannels?: boolean; updates?: SlackChannelPolicyUpdate[]; slackTeamId?: string; connectionId?: string;
   },
 ) {
   return db.transaction(async tx => {
     // Serialize with disconnect so a late update cannot leave orphaned policies.
     const connection = tables.slackConnection;
-    const [row] = await tx.select({ slackTeamId: connection.slackTeamId, allow: connection.allowExternalChannels })
+    const [row] = await tx.select({ id: connection.id, slackTeamId: connection.slackTeamId, allow: connection.allowExternalChannels })
       .from(connection).where(eq(connection.organizationId, organizationId)).for("update");
-    if (!row || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
+    if (!row || (connectionId !== undefined && row.id !== connectionId) || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
     if (allowExternalChannels !== undefined && allowExternalChannels !== row.allow) {
       await tx.update(connection).set({ allowExternalChannels, updatedAt: connection.updatedAt })
         .where(eq(connection.organizationId, organizationId));

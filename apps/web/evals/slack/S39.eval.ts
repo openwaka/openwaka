@@ -1,6 +1,8 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { begin, control, has, resume, scriptedTurn, stopWaiting } from "./flows";
 import { id } from "./slack-api";
@@ -60,13 +62,20 @@ export default defineEval<typeof config>({
       const { memberAuth } = await import("../../agent/lib/whatsapp-auth");
       const current = memberAuth("waka-slack", { orgId: f.org, userId: f.bob.user, memberId: f.bob.member },
         { slackTeamId: f.team, slackThreadId: channel + ":" + f.ts(), slackUserId: f.users.bob });
-      const context = { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(), toolInput: input };
+      const context = { session: { id: randomUUID(), turn: { id: randomUUID() }, auth: { current, initiator: current } }, callId: randomUUID(), toolInput: input };
       const make = () => slackChannelSettingsTools().update_slack_channel_settings;
       const request = (tool: ReturnType<typeof make>) => (tool.approval as unknown as { request(c: typeof context): Promise<unknown> }).request(context);
-      f.check(await request(make()), "initial policy grant", "user-approval");
+      const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/tools"));
+      const { ContextContainer, contextStorage } = eve("#context/container.js");
+      const { serializeCoreEntries, deserializeValidatedCoreEntries } = eve("#context/serialize.js");
+      const initial = new ContextContainer();
+      f.check(await contextStorage.run(initial, () => request(make())), "initial policy grant", "user-approval");
       swap(true);
-      const fresh = make();
-      if (await request(fresh) === "user-approval") await Promise.resolve(fresh.execute!(input as never, { ...context, approval: {} } as never)).catch(() => {});
+      const resumed = await deserializeValidatedCoreEntries(JSON.parse(JSON.stringify(serializeCoreEntries(initial))));
+      await contextStorage.run(resumed, async () => {
+        const fresh = make();
+        if (await request(fresh) === "user-approval") await Promise.resolve(fresh.execute!(input as never, { ...context, approval: {} } as never)).catch(() => {});
+      });
       f.check(!await policy(replacement), "G4 new tool instance cannot apply stale consent to replacement ID");
     });
   },

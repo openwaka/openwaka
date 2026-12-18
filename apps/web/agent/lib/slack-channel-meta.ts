@@ -1,4 +1,4 @@
-import { callSlackApi } from "eve/channels/slack";
+import { callSlackApi, type SlackTransportOptions } from "eve/channels/slack";
 
 import { record } from "./tool-support";
 
@@ -15,10 +15,26 @@ export function slackAudience(info: Record<string, unknown>, channelId: string):
   return "unknown";
 }
 
-export async function readSlackRoom(botToken: string, channelId: string): Promise<{ audience: SlackAudience; peer?: string; channelName?: string }> {
+// Give one shared verification its own lifetime. Individual callers may stop waiting sooner.
+export const SLACK_VERIFICATION_MS = 5_000;
+export const MAX_VERIFICATION_PAGES = 20;
+
+export function verificationApi(signal?: AbortSignal): SlackTransportOptions | undefined {
+  if (!signal) return;
+  return { async fetch(input, init) {
+    signal.throwIfAborted();
+    const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal });
+    // Eve otherwise sleeps for Retry-After, beyond the lifetime of this check.
+    if (response.status !== 429) return response;
+    await response.body?.cancel();
+    return Response.json({ ok: false, error: "ratelimited" });
+  } };
+}
+
+export async function readSlackRoom(botToken: string, channelId: string, signal?: AbortSignal): Promise<{ audience: SlackAudience; peer?: string; channelName?: string }> {
   let reason = "invalid_response";
   try {
-    const response = await callSlackApi({ botToken, operation: "conversations.info", body: { channel: channelId } });
+    const response = await callSlackApi({ botToken, api: verificationApi(signal), operation: "conversations.info", body: { channel: channelId } });
     if (response.ok && response.channel && typeof response.channel === "object") {
       const info = response.channel as Record<string, unknown>;
       const rawName = typeof info.name === "string" ? info.name.replace(/[\r\n\t]+/g, " ").trim() : "";
@@ -45,12 +61,15 @@ function sanitizedSlackError(error: unknown, fallback = "invalid_response"): str
 // A workspace channel can include restricted guests. Verify each listener before granting team access.
 async function internalListeners(token: string, team: string, channel: string, verified: string[], signal: AbortSignal) {
   const listeners = new Set<string>();
+  const api = verificationApi(signal);
+  let pages = 0;
   const known = new Set([...verified, "USLACKBOT"]);
   let cursor = "";
   const seen = new Set<string>();
   do {
     signal.throwIfAborted();
-    const page = await callSlackApi({ botToken: token, operation: "conversations.members", body: { channel, cursor, limit: 200 } });
+    if (++pages > MAX_VERIFICATION_PAGES) return false;
+    const page = await callSlackApi({ botToken: token, api, operation: "conversations.members", body: { channel, cursor, limit: 200 } });
     if (!page.ok || !Array.isArray(page.members) || !page.members.length) {
       if (!page.ok) {
         console.warn(`Slack audience verification unavailable (conversations.members: ${sanitizedSlackError(page.error)})`);
@@ -72,7 +91,8 @@ async function internalListeners(token: string, team: string, channel: string, v
   seen.clear();
   while (listeners.size) {
     signal.throwIfAborted();
-    const page = await callSlackApi({ botToken: token, operation: "users.list", body: { cursor, limit: 200, team_id: team } });
+    if (++pages > MAX_VERIFICATION_PAGES) return false;
+    const page = await callSlackApi({ botToken: token, api, operation: "users.list", body: { cursor, limit: 200, team_id: team } });
     if (!page.ok || !Array.isArray(page.members)) {
       if (!page.ok) {
         console.warn(`Slack audience verification unavailable (users.list: ${sanitizedSlackError(page.error)})`);
@@ -99,11 +119,12 @@ export async function verifiedSlackAudience(
   audience: SlackAudience, token: string, team: string, channel: string, verified: string[], signal: AbortSignal,
 ): Promise<SlackAudience> {
   if (audience !== "public" && audience !== "private" && audience !== "group") return audience;
-  const internal = await internalListeners(token, team, channel, verified, signal).catch(() => {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(SLACK_VERIFICATION_MS)]);
+  const internal = await internalListeners(token, team, channel, verified, deadline).catch(() => {
     signal.throwIfAborted();
     console.warn("Slack audience verification unavailable (request_failed)");
     return false;
   });
   signal.throwIfAborted();
-  return internal ? audience : "unknown";
+  return internal && !deadline.aborted ? audience : "unknown";
 }

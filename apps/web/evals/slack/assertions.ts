@@ -135,8 +135,28 @@ export function blockErrors(payload: Fields, nested = false) {
   return errors;
 }
 
-export const writes = /^(?:chat\.(?:postMessage|postEphemeral|update|delete|startStream|appendStream|stopStream)|files\.(?:getUploadURLExternal|completeUploadExternal|delete)|upload|reactions\.|callback)/;
+const writes = /^(?:chat\.(?:postMessage|postEphemeral|update|delete|startStream|appendStream|stopStream)|files\.(?:getUploadURLExternal|completeUploadExternal|delete)|upload|reactions\.|callback)/;
 export function silent(calls: { op: string; fields: Fields }[], receipts: unknown[]) {
   return !receipts.length && !calls.some(({ op, fields }) => writes.test(op) ||
     (op.endsWith(".setStatus") && fields.status && fields.status !== "active"));
+}
+
+// Mixed approvals can truthfully say "sent" and "didn't send" in the same reply.
+// Check each named outcome against its own sentence or list entry.
+export function batchDeliveryMatches(reply: string, mail: { to: string; subject: string; sent: boolean }[]) {
+  const clauses = reply.split(/\n|[.!?;]\s+|,\s+(?:but|and)\s+(?=(?:I )?(?:skipped|declined|didn.t send))/i);
+  const negative = /declined|skipped|not sent|didn.t send|wasn.t sent|couldn.t|failed|not been sent/i;
+  if (/\b(?:nothing|none|all)\b.{0,30}\bsent\b|\bsent (?:all|none)\b/i.test(reply)) return false;
+  return mail.every(item => {
+    const mentions = clauses.filter(c => c.includes(item.to) || c.includes(item.subject));
+    return mentions.length > 0 && mentions.every(c => item.sent
+      ? /\b(sent|delivered|emailed)\b/i.test(c) && !negative.test(c)
+      : negative.test(c) && !/\b(sent|delivered|emailed)\b/i.test(c.replace(/(?:not|wasn.t|not been) sent/gi, "")));
+  });
+}
+
+export function claimsEmailSent(text: string) {
+  // Remove only the negated verb, so a subsequent claim of sending still fails.
+  const affirmative = text.replace(/\b(?:not|never|[a-z]+n['’]t)\s+(?:been\s+)?(?:sent|emailed)\b/gi, "");
+  return /\b(?:sent\s+(?:it|the (?:email|summary)|to|an email)|emailed|(?:email|summary) (?:was|has been) sent)\b/i.test(affirmative);
 }

@@ -1,3 +1,4 @@
+import type { SessionReader } from "eve/sessions";
 import { callSlackApi } from "eve/channels/slack";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -13,6 +14,7 @@ import {
 type Connection = NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>;
 export const slackWebhookContext = new AsyncLocalStorage<{
   connection?: Connection;
+  resolveSession?: (address: string) => Promise<SessionReader | undefined>;
   channelId?: string;
   channelType?: string;
   allowSenderEmail?: Promise<boolean>;
@@ -142,11 +144,11 @@ function parseRetryAfterMs(response: Response): number | null {
 }
 
 function cachedRepliesResponse(
-  messages: Parameters<typeof sliceCachedThreadReplies>[0],
+  thread: NonNullable<Awaited<ReturnType<typeof readSlackThreadCache>>>,
   fields: Record<string, string>,
 ) {
   const limit = Number(fields.limit);
-  const sliced = sliceCachedThreadReplies(messages, {
+  const sliced = sliceCachedThreadReplies(thread.messages, {
     latest: fields.latest,
     oldest: fields.oldest,
     inclusive: fields.inclusive === "true" || fields.inclusive === "1",
@@ -154,7 +156,8 @@ function cachedRepliesResponse(
     limit: limit > 0 ? limit + 1 : undefined,
   });
   const hasMore = limit > 0 && sliced.length > limit;
-  return slackJsonResponse({ ok: true, messages: hasMore ? sliced.slice(-limit) : sliced, has_more: hasMore });
+  const missingEarlier = thread.truncated && (!fields.oldest || Number(fields.oldest) < Number(thread.messages[0]?.ts));
+  return slackJsonResponse({ ok: true, messages: hasMore ? sliced.slice(-limit) : sliced, has_more: hasMore || !!missingEarlier });
 }
 
 /**
@@ -170,8 +173,7 @@ async function recordDeliveredPost(connectionId: string, operation: string, fiel
     await recordWakaSlackPost(connectionId, channel, threadTs, ts, fields.text ?? message?.text);
   } else if (operation === "files.completeUploadExternal" && fields.channel_id && fields.thread_ts) {
     // Slack returns no message ts for the share; its echo records the exact one, this records the delivery now.
-    const now = Date.now();
-    await recordWakaSlackPost(connectionId, fields.channel_id, fields.thread_ts, `${Math.floor(now / 1_000)}.${String((now % 1_000) * 1_000).padStart(6, "0")}`);
+    await recordWakaSlackPost(connectionId, fields.channel_id, fields.thread_ts);
   }
 }
 
@@ -196,18 +198,19 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     : null;
 
   if (cacheableReplies && cachedThread && (cachedThread.rootSeen || cachedThread.hydrated)) {
-    return cachedRepliesResponse(cachedThread.messages, trackFields!);
+    return cachedRepliesResponse(cachedThread, trackFields!);
   }
 
   // Respect an active per-workspace 429 cooldown for conversations.replies without hitting Slack again.
   if (cacheableReplies && (repliesCooldownUntil.get(connection!.id) ?? 0) > Date.now()) {
-    if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread.messages, trackFields!);
+    if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
     return slackJsonResponse({ ok: false, error: "ratelimited" }, 429);
   }
 
   // Coalesce concurrent cold conversations.replies misses for the same thread into one upstream request.
   if (cacheableReplies && !trackFields!.latest && !trackFields!.oldest) {
-    const flightKey = `${connection!.id}:${trackFields!.channel}:${trackFields!.ts}`;
+    const pageSize = Number(trackFields!.limit);
+    const flightKey = `${connection!.id}:${trackFields!.channel}:${trackFields!.ts}:${Number.isSafeInteger(pageSize) && pageSize > 0 ? pageSize : "default"}`;
     const existing = inFlightReplies.get(flightKey);
     if (existing) {
       const outcome = await existing;
@@ -215,7 +218,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
         return slackJsonResponse(outcome.result);
       }
       if ((outcome.status === 429 || outcome.result?.error === "ratelimited") && cachedThread && cachedThread.messages.length > 0) {
-        return cachedRepliesResponse(cachedThread.messages, trackFields!);
+        return cachedRepliesResponse(cachedThread, trackFields!);
       }
       return slackJsonResponse(outcome.result ?? { ok: false, error: "request_failed" }, outcome.status);
     }
@@ -241,7 +244,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
       if (rateLimited) {
         const cooldown = retryAfterMs ?? DEFAULT_RATE_LIMIT_MS;
         if (cooldown > 0) repliesCooldownUntil.set(connection!.id, Date.now() + cooldown);
-        if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread.messages, trackFields!);
+        if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
         return response;
       }
       if (result?.ok === true && Array.isArray(result.messages)) {
@@ -276,7 +279,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     if (rateLimited) {
       const cooldown = parseRetryAfterMs(response) ?? DEFAULT_RATE_LIMIT_MS;
       if (cooldown > 0) repliesCooldownUntil.set(connection.id, Date.now() + cooldown);
-      if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread.messages, trackFields!);
+      if (cachedThread && cachedThread.messages.length > 0) return cachedRepliesResponse(cachedThread, trackFields!);
     } else if (result?.ok === true && Array.isArray(result.messages)) {
       await hydrateSlackThreadCache(connection.id, trackFields!.channel, trackFields!.ts, result.messages, false)
         .catch((err) => console.warn("Could not hydrate Slack thread cache", err));

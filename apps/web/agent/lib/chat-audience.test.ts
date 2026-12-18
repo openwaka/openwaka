@@ -484,7 +484,8 @@ test("verifiedSlackAudience logs sanitized warnings when Slack rate-limits users
     const op = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1);
     if (mode === "throw") throw new Error("socket hang up");
     if (op === "conversations.members") {
-      return Response.json(mode === "members_429" ? { ok: false, error: "ratelimited" } : { ok: true, members: ["UBOT", "ULISTENER"] });
+      if (mode === "members_429") return new Response(null, { status: 429, headers: { "Retry-After": "60" } });
+      return Response.json({ ok: true, members: ["UBOT", "ULISTENER"] });
     }
     if (op === "users.list") {
       return Response.json({ ok: false, error: "ratelimited" });

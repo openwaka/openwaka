@@ -131,6 +131,7 @@ export {
   listDocVersionAttachments,
   openDocAttachment,
   listDocVersions,
+  applyDocReview,
   updateDoc,
   restoreDoc,
   deleteDoc,

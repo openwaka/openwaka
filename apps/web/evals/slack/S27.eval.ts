@@ -21,9 +21,11 @@ export default defineEval<typeof config>({
       f.check(shares().some(v => v.info.channels.includes(channel)) && sent.posts.some(p => p.thread_ts === sent.root && p.files), "exact CSV in original root");
       f.check(!!await f.cache("follow", channel, sent.root), "G7 accepted file starts a follow without echo");
       const index = f.models.length;
-      await f.message("What was in that file?", { actor: "bob", thread: sent.root, follow: true });
-      if (f.models.length > index) await f.settled(f.models[index]);
-      f.check(f.models.length > index, "colleague can follow immediately");
+      // The webhook acknowledges before Eve dispatches. Wait for Bob's actual turn so it
+      // can't consume the next script or the injected failure meant for a different thread.
+      const follow = await scriptedTurn(f, ["A CSV report."], { actor: "bob", thread: sent.root, follow: true }, "What was in that file?");
+      f.check(f.models.length > index && follow.call.active.userId === f.users.bob &&
+        follow.posts.some(m => m.thread_ts === sent.root && m.channel === channel), "colleague can follow immediately");
       f.faults.set("files.getUploadURLExternal", [{ error: "missing_scope" }]);
       const failed = await scriptedTurn(f, [[generate], [send], ""]);
       f.check(f.calls.some(c => c.op === "files.getUploadURLExternal" && c.error === "missing_scope") &&

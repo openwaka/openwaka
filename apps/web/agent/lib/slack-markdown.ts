@@ -179,7 +179,16 @@ function scanBareUrl(text: string, start: number): string | null {
  *    Slack renders clickable user mentions instead of raw IDs.
  */
 export function linkifySlackMarkdown(markdown: string): string {
-  if (!markdown || (!/https?:\/\//i.test(markdown) && !/@[UW][A-Z0-9]{8,14}/.test(markdown))) {
+  return formatSlackText(markdown, true);
+}
+
+// Card text and link labels must keep their original link syntax and never create extra pings.
+export function sanitizeSlackText(text: string): string {
+  return formatSlackText(text, false);
+}
+
+function formatSlackText(markdown: string, linkify: boolean): string {
+  if (!markdown || (!/https?:\/\//i.test(markdown) && !/[UWCG][A-Z0-9]{8,14}/.test(markdown))) {
     return markdown;
   }
 
@@ -233,7 +242,9 @@ export function linkifySlackMarkdown(markdown: string): string {
     if (ch === "[") {
       const linkEnd = findInlineLinkEnd(markdown, i);
       if (linkEnd !== -1) {
-        out.push(markdown.slice(i, linkEnd));
+        const link = parseInlineMarkdownLink(markdown, i);
+        if (link) out.push("[", sanitizeSlackText(link.label), markdown.slice(i + 1 + link.label.length, linkEnd));
+        else out.push(markdown.slice(i, linkEnd));
         i = linkEnd;
         continue;
       }
@@ -246,7 +257,8 @@ export function linkifySlackMarkdown(markdown: string): string {
       const rest = markdown.slice(i);
       const autoMatch = AUTOLINK_RE.exec(rest) ?? SLACK_TAG_RE.exec(rest);
       if (autoMatch) {
-        out.push(autoMatch[0]);
+        const pipe = autoMatch[0].indexOf("|");
+        out.push(pipe < 0 ? autoMatch[0] : autoMatch[0].slice(0, pipe + 1) + sanitizeSlackText(autoMatch[0].slice(pipe + 1, -1)) + ">");
         i += autoMatch[0].length;
         continue;
       }
@@ -255,11 +267,22 @@ export function linkifySlackMarkdown(markdown: string): string {
       continue;
     }
 
-    if (ch === "@" && (i === 0 || !MENTION_PREV_DISALLOWED_RE.test(markdown[i - 1]!))) {
+    if (linkify && ch === "@" && (i === 0 || !MENTION_PREV_DISALLOWED_RE.test(markdown[i - 1]!))) {
       const mentionMatch = BARE_SLACK_USER_MENTION_RE.exec(markdown.slice(i));
       if (mentionMatch && /\d/.test(mentionMatch[1]!)) {
         out.push(`<@${mentionMatch[1]}>`);
         i += mentionMatch[0].length;
+        continue;
+      }
+    }
+
+    // Bare IDs are accidental prose, not permission to notify someone. Retain URLs, code and native tags.
+    if (/[UWCG@#]/.test(ch) && (i === 0 || !/[a-zA-Z0-9_@#/]/.test(markdown[i - 1]!))) {
+      const raw = /^(?:@?[UW]|#?[CG])[A-Z0-9]{8,14}(?![a-zA-Z0-9_])/.exec(markdown.slice(i))?.[0];
+      const uuidTail = raw?.length === 12 && /[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(markdown.slice(Math.max(i - 24, 0), i + 12));
+      if (raw && !uuidTail && /\d/.test(raw)) {
+        out.push(/[UW]/.test(raw.replace(/^@/, "")[0]!) ? "a teammate" : "the channel");
+        i += raw.length;
         continue;
       }
     }
@@ -272,7 +295,7 @@ export function linkifySlackMarkdown(markdown: string): string {
       const url = scanBareUrl(markdown, i);
       if (url) {
         const destination = url.replace(/\(/g, "%28").replace(/\)/g, "%29");
-        out.push(`[${url}](${destination})`);
+        out.push(linkify ? `[${url}](${destination})` : url);
         i += url.length;
         continue;
       }
@@ -659,8 +682,8 @@ export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayloa
   const before = lines.slice(0, table.startLine).join("\n").trim();
   const after = lines.slice(table.endLine).join("\n").trim();
 
+  if (before.length + after.length > SLACK_MARKDOWN_BLOCK_MAX_CHARS) return null;
   if (before) {
-    if (before.length > SLACK_MARKDOWN_BLOCK_MAX_CHARS) return null;
     blocks.push({ type: "markdown", text: before });
   }
   blocks.push({
@@ -669,7 +692,6 @@ export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayloa
     rows: slackRows,
   });
   if (after) {
-    if (after.length > SLACK_MARKDOWN_BLOCK_MAX_CHARS) return null;
     blocks.push({ type: "markdown", text: after });
   }
 

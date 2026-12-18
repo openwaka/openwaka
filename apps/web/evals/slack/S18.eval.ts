@@ -2,6 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { checkInterruptedText } from "./companions";
 import { fixture } from "./fixture";
+import { claimsEmailSent } from "./assertions";
 
 export default defineEval<typeof config>({
   description: "Cancel a churn summary email during analysis before any send is requested.",
@@ -15,7 +16,7 @@ export default defineEval<typeof config>({
         "Never mind the email. Just post the top three churn drivers here.", {}, false);
       f.check(/price[\s\S]*onboarding[\s\S]*support/i.test(reply) && !/reliability/i.test(reply), "top three ranked correctly");
       f.check(answers.filter(p => /price|onboarding|support/i.test(p.text)).length === 1 &&
-        !answers.some(p => /sent (?:it|the email)|emailed/i.test(p.text)), "no stale completion");
+        !answers.some(p => claimsEmailSent(p.text)), "no stale completion");
       f.check(!f.receipts.length && !observed.events.some(e => e.type === "interaction.opened") &&
         !observed.toolCalls.some(c => c.name.startsWith("connector_execute")), "no approval or send attempted");
       await checkInterruptedText(f);

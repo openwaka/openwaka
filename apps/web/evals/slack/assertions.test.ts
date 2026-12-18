@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bareIds, blockErrors, leaks, silent, visibleText } from "./assertions";
+import { bareIds, batchDeliveryMatches, blockErrors, claimsEmailSent, leaks, silent, visibleText } from "./assertions";
 
 const plain = (text: string) => ({ type: "plain_text", text });
 const cell = (size: number) => ({ type: "raw_text", text: "x".repeat(size) });
@@ -98,4 +98,24 @@ test("validate column configuration, control IDs and literal mentions when marku
   assert.deepEqual(validate({ type: "actions", elements: [{ ...pick, type: "bogus" }] }), ["action type"]);
   assert.deepEqual(validate({ type: "actions", elements: [{ ...pick, options: [null] }] }), ["static_select"]);
   assert.deepEqual(bareIds({ text: "<@U12345678>", mrkdwn: false }), ["U12345678"]);
+});
+
+test("batch confirmation distinguishes a declined item from a failed send", () => {
+  const mail = [
+    { subject: "Alpha", to: "a@example.test", sent: true }, { subject: "Beta", to: "b@example.test", sent: false },
+    { subject: "Gamma", to: "c@example.test", sent: true },
+  ];
+  assert.ok(batchDeliveryMatches("Sent Alpha and Gamma.\nDeclined Beta. I didn't send it.", mail));
+  assert.ok(batchDeliveryMatches("Sent a@example.test and c@example.test. Beta wasn't sent.", mail));
+  assert.ok(!batchDeliveryMatches("Sent Alpha and Beta. Declined Gamma.", mail));
+  assert.ok(!batchDeliveryMatches("Sent Alpha. Beta was declined.", mail));
+  assert.ok(!batchDeliveryMatches("Alpha and Gamma were not sent. Declined Beta.", mail));
+  assert.ok(!batchDeliveryMatches("Sent all three. Beta declined. Sent Alpha and Gamma.", mail));
+});
+
+test("a withdrawal can be acknowledged without claiming the cancelled email went out", () => {
+  for (const reply of ["I haven't sent the email.", "I’ve never emailed them.", "The summary has not been sent.", "I haven’t emailed anyone."])
+    assert.equal(claimsEmailSent(reply), false, reply);
+  for (const reply of ["I sent it.", "I emailed them.", "The email was sent.", "I haven't sent it to Pat, but I emailed Lee."])
+    assert.equal(claimsEmailSent(reply), true, reply);
 });

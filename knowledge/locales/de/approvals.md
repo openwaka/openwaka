@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: ff07f4a7cfe8
+source: cc4b77c664a1
 ---
 
 ## Überblick
@@ -33,7 +33,7 @@ In allen Chat-Apps kann nur die anfragende Person zustimmen oder ablehnen. Schal
 - In WhatsApp tippen Sie auf eine Schaltfläche in Ihrer Sprache oder senden die Nummer der Option oder ein kurzes Ja oder Nein.
 - iMessage zeigt immer eine nummerierte Liste ohne Schaltflächen.
 - In Telegram antworten Sie nur über Ihr verknüpftes Konto im privaten Chat, per Schaltfläche unter der Nachricht oder per Wort. Alte Schaltflächen gelten nur für die alte Anfrage.
-- In Slack entscheidet nur die anfragende Person, auch bei zugelassenen externen Teilnehmern. In [Slack Connect](channel-slack.md) gehen Antworten und geplante Beiträge standardmäßig zur Prüfung per Direktnachricht an ein Mitglied, außer im Automatikmodus. Nur dieses Mitglied kann die Vorschau innerhalb von 24 Stunden bestätigen oder ablehnen. Die Freigabe sendet Entwurf und Dateien in den ursprünglichen Thread und macht neue Docs für alle mit dem Link öffentlich. **Ablehnen** verwirft Entwurf und neue Docs.
+- In Slack entscheidet nur die anfragende Person, auch bei zugelassenen externen Teilnehmern. Erwähnen Sie bei einer getippten Entscheidung nur Waka. In [Slack Connect](channel-slack.md) gehen Antworten und geplante Beiträge standardmäßig zur Prüfung per Direktnachricht an ein Mitglied, außer im Automatikmodus. Nur dieses Mitglied kann die Vorschau innerhalb von 24 Stunden bestätigen oder ablehnen. Die Freigabe sendet Entwurf und Dateien in den ursprünglichen Thread und macht neue Docs für alle mit dem Link öffentlich. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** verwirft den Entwurf und unveränderte neue Docs.
 
 ## Verwendung
 

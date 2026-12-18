@@ -226,14 +226,15 @@ async function internalChannelTeamConnections(app: SlackApp, channel: string): P
   if (!hasConnectedItems(teamConnected)) return emptyConnectedSummary();
   // Only expose connected team tool names in verified internal channels; never leak them in external/guest/unverified rooms.
   try {
-    const room = await readSlackRoom(app.botToken, channel);
+    const deadline = AbortSignal.timeout(1_500);
+    const room = await readSlackRoom(app.botToken, channel, deadline);
     const audience = await verifiedSlackAudience(
       room.audience,
       app.botToken,
       app.slackTeamId,
       channel,
       [app.botUserId],
-      AbortSignal.timeout(1_500),
+      deadline,
     );
     return teamAudience(audience) ? teamConnected : emptyConnectedSummary();
   } catch {

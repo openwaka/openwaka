@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { isChatAppChannel, type ChatAppChannel } from "../../lib/connect-link";
 import type { Locale } from "../../lib/locale";
 import { chatAppSignInInstructions } from "./chat-app-sign-in";
+import { sanitizeSlackText } from "./slack-markdown";
 import { instructionsLocale } from "./connector-sign-in";
 import { parseConnectorSignIn, signInEnding, type SignInMember } from "./telegram-sign-in";
 
@@ -211,14 +212,15 @@ export function slackSignInOpenCard(input: {
   cancel?: SlackSignInCancelPayload;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
-  const service = escapeMrkdwn(input.service);
-  const title = t.title[input.scope](service);
-  const body = input.instructions ? `*${title}*\n\n${escapeMrkdwn(input.instructions)}` : `*${title}*`;
+  const service = sanitizeSlackText(input.service);
+  const title = t.title[input.scope](escapeMrkdwn(service));
+  const instructions = input.instructions && sanitizeSlackText(input.instructions);
+  const body = instructions ? `*${title}*\n\n${escapeMrkdwn(instructions)}` : `*${title}*`;
   const elements: Record<string, unknown>[] = [
     {
       type: "button",
       action_id: SLACK_SIGN_IN_OPEN_ACTION_ID,
-      text: { type: "plain_text", text: truncatePlainText(t.connectButton(input.service)) },
+      text: { type: "plain_text", text: truncatePlainText(t.connectButton(service)) },
       url: input.url,
       value: input.interactionId,
       style: "primary",
@@ -237,7 +239,7 @@ export function slackSignInOpenCard(input: {
       { type: "section", text: { type: "mrkdwn", text: body } },
       { type: "actions", elements },
     ],
-    text: input.instructions ? `${title}: ${input.instructions}` : title,
+    text: instructions ? `${title}: ${instructions}` : title,
   };
 }
 
@@ -249,21 +251,22 @@ export function slackSignInEndedCard(input: {
   account?: string | null;
 }): SlackSignInCardPayload {
   const t = COPY[input.locale];
-  const service = escapeMrkdwn(input.service);
-  const headline = `${ICON[input.ending]} *${t.ended[input.ending](service)}*`;
+  const service = sanitizeSlackText(input.service);
+  const account = input.account && sanitizeSlackText(input.account);
+  const headline = `${ICON[input.ending]} *${t.ended[input.ending](escapeMrkdwn(service))}*`;
   const lines = [headline];
   if (input.ending === "connected") {
-    lines.push(input.account ? `${escapeMrkdwn(input.account)} · ${t.scopeName[input.scope]}` : t.scopeName[input.scope]);
+    lines.push(account ? `${escapeMrkdwn(account)} · ${t.scopeName[input.scope]}` : t.scopeName[input.scope]);
   }
   lines.push(t.next[input.ending]);
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text: lines.join("\n") } }],
-    text: `${t.ended[input.ending](input.service)}${input.ending === "connected" && input.account ? ` (${input.account})` : ""}`,
+    text: `${t.ended[input.ending](service)}${input.ending === "connected" && account ? ` (${account})` : ""}`,
   };
 }
 
 export function slackSignInResumingStatus(locale: Locale, service: string): string {
-  return COPY[locale].resumingStatus(service);
+  return COPY[locale].resumingStatus(sanitizeSlackText(service));
 }
 
 export function parseSlackSignInCancelPayload(raw: string | undefined): SlackSignInCancelPayload | null {

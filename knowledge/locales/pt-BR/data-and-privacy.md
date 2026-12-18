@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 23c9e5910536
+source: 44ab80ad499e
 ---
 
 ## O que faz
@@ -37,7 +37,7 @@ Se você chegar por um anúncio do Google, pode recusar a medição de anúncios
 - Cancele tarefas ou exclua seus Docs (admins podem excluir qualquer Doc). Desconecte contas privadas em "Integrações" ou pelo chat com sua confirmação. Desvincule WhatsApp, Telegram ou iMessage em "Apps de mensagens".
 - Sair em "Perfil" ou ser removido por um admin em "Membros" desfaz os vínculos de WhatsApp, Telegram e iMessage com a equipe.
 - Só admins podem excluir equipes. Em "Equipe", escolha "Excluir equipe", digite o nome e faça a verificação secundária. Isso desinstala o app do Slack e remove os membros só do Slack exclusivos da equipe.
-- Em "Perfil", escolha "Excluir conta", confira o impacto e faça a verificação secundária. Nas equipes mantidas, a Waka apaga suas conversas, arquivos, memória, tarefas e conexões privadas, revisões pendentes no Slack e Docs sem aprovação. Outros Docs compartilhados, habilidades e chats em grupo ficam com autoria anônima. Equipes em que você é o único membro do console, mesmo com membros só do Slack, são excluídas com a conta.
+- Em "Perfil", escolha "Excluir conta", confira o impacto e faça a verificação secundária. Nas equipes mantidas, a Waka apaga suas conversas, arquivos, memória, tarefas e conexões privadas, revisões pendentes no Slack e rascunhos de Docs sem alterações. Outros Docs compartilhados, habilidades e chats em grupo ficam com autoria anônima. Equipes em que você é o único membro do console, mesmo com membros só do Slack, são excluídas com a conta.
 - A exclusão é imediata e permanente. Use o código de 6 dígitos enviado por e-mail, se configurado (exceto contas só do WhatsApp). Sem e-mail, use sua senha, se tiver. Nos demais casos, é preciso ter feito login nos últimos 15 minutos e, para excluir a conta, digite também DELETE.
 
 ## Limites

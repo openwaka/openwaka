@@ -38,7 +38,7 @@ function makeSession(
   extra: Record<string, unknown> = {},
 ) {
   const auth = memberAuth(authenticator, { orgId, userId, memberId }, { webThreadId: webThreadId(memberId), ...extra });
-  return { auth: { current: auth, initiator: auth } };
+  return { id: userId, auth: { current: auth, initiator: auth } };
 }
 
 async function exec<TOut = Record<string, unknown>>(
@@ -134,7 +134,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   const disc = tools.connector_disconnect;
   const approval = disc.approval as {
     request: (arg: unknown) => Promise<unknown>;
-    response: (arg: unknown) => { status: string; reason?: string };
+    response: (arg: unknown) => Promise<{ status: string; reason?: string }>;
     prompt: (arg: unknown) => string;
   };
 
@@ -187,22 +187,34 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   assert.match(zhPrompt, /个人/);
 
   // 5. Only the requester can approve/reject the confirmation card (another Slack member is rejected).
-  const wrongResponder = approval.response({
+  const wrongResponder = await approval.response({
     request: { principal: miaSession.auth.current },
     response: { principal: peerSession.auth.current },
   });
   assert.equal(wrongResponder.status, "rejected");
-  const rightResponder = approval.response({
-    request: { principal: miaSession.auth.current },
-    response: { principal: miaSession.auth.current },
-  });
-  assert.equal(rightResponder.status, "allowed");
+  const approve = async (session: typeof miaSession, callId: string) => {
+    const response = await approval.response({
+      session, request: { principal: session.auth.current, callId },
+      response: { principal: session.auth.current, decision: "approve" },
+    });
+    assert.equal(response.status, "allowed");
+  };
+  await approve(miaSession, "call-personal-ok");
 
   // 6. Defense-in-depth: execute without approval is rejected without deleting the DB row.
   await assert.rejects(
     () => exec(disc, { service: "linear", account: "Mia Personal", scope: "personal" }, { session: miaSession, abortSignal: signal, callId: "call-personal-ok" } as unknown as ToolContext),
     /requires user confirmation/,
   );
+  assert.ok(await db.query.connection.findFirst({ where: { id: miaLinearId } }));
+
+  // A missing pin must not become executable if Eve rechecks policy after the response.
+  await approve(miaSession, "lost-pin");
+  const lost = { service: "linear", account: "Mia Personal", scope: "personal" };
+  await approval.request({ toolInput: lost, session: miaSession, abortSignal: signal, callId: "lost-pin" });
+  await assert.rejects(() => exec(disc, lost, {
+    session: miaSession, approval: { responder: { type: "user", id: memberUserId } }, abortSignal: signal, callId: "lost-pin",
+  } as unknown as ToolContext), /was not disconnected/);
   assert.ok(await db.query.connection.findFirst({ where: { id: miaLinearId } }));
 
   // 7. Approved personal disconnect deletes the local row and revokes the remote OOMOL connection.
@@ -229,6 +241,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   const enPrompt = approval.prompt({ input: { service: "linear", account: "Team Linear", scope: "team", language: "en" } });
   assert.match(enPrompt, /Disconnect Linear account "Team Linear" \(team\)/);
 
+  await approve(adminSession, "call-team-ok");
   const teamDone = await exec<{ ok: boolean; status: string; scope: string }>(
     disc,
     { service: "linear", account: "Team Linear", scope: "team", language: "en" },
@@ -251,6 +264,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
     await approval.request({ toolInput: { service: "gmail", account: "Work Gmail", scope: "personal" }, session: miaSession, abortSignal: signal, callId: "call-stale-swap" }),
     "user-approval",
   );
+  await approve(miaSession, "call-stale-swap");
   await db.delete(tables.connection).where(eq(tables.connection.id, miaGmail1));
   const replacementGmailId = await seedConnection({ provider: "gmail", label: "Work Gmail", ownerMemberId: regularMemberId, connectedAccountId: "ca_gmail_replacement" });
   assert.equal(
@@ -273,6 +287,7 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
     await approval.request({ toolInput: { service: "gmail", account: "Work Gmail", scope: "personal" }, session: miaSession, abortSignal: signal, callId: "call-gmail-ok" }),
     "user-approval",
   );
+  await approve(miaSession, "call-gmail-ok");
   await exec(
     disc,
     { service: "gmail", account: "Work Gmail", scope: "personal" },

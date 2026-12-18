@@ -18,7 +18,11 @@ export default defineEval<typeof config>({
         const msg = alice.cards[0], original = JSON.stringify(msg.blocks);
         const bob = mode === "active" ? await f.pending([schedule("Other check")], { actor: "bob", thread: alice.root }) : null;
         const value = asking ? "Stable" : "approve";
+        const before = f.calls.length;
         await f.click(msg, value, "bob");
+        f.check(f.calls.slice(before).some(c => c.op === "chat.postEphemeral" && c.ok &&
+          c.fields.user === f.users.bob && c.fields.channel === f.rooms.room && c.fields.thread_ts === alice.root),
+          mode + " bystander gets a private explanation");
         f.check(!(await f.reminders()).length && !f.receipts.length && alice.session.pendingInteractions.length === 1 &&
           (!bob || bob.session.pendingInteractions.length === 1), mode + " cannot settle another member's request");
         if (bob) f.check(has(bob.cards[0], "deny") && f.messages.includes(bob.cards[0]), "Bob keeps his own active controls");

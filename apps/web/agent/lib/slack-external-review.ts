@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { SlackApiOptions } from "@chat-adapter/slack/api";
-import { db, deletePrefixObjects, tables, updateDoc } from "@waka/db";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { applyDocReview, db, deletePrefixObjects, DocError } from "@waka/db";
+import { sql, type SQL } from "drizzle-orm";
 import type { ChannelEventContext } from "eve/channels";
 import type { SlackEventContext } from "eve/channels/slack";
 
@@ -17,7 +17,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { readSlackRoom } from "./slack-channel-meta";
-import { linkifySlackMarkdown } from "./slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown } from "./slack-markdown";
 import { teamAdminsForOrg } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack, slackWebhookContext } from "./slack-webhook";
@@ -32,7 +32,7 @@ export const SLACK_EXT_REVIEW_ACTION_IDS = new Set([
 
 type Context = ChannelEventContext<SlackEventContext>;
 type FileRef = { key: string; filename: string };
-type DocRef = { id: string; title: string; url: string };
+type DocRef = { id: string; title: string; version: number; visibility: string; url: string };
 type Review = {
   connectionId: string;
   orgId: string;
@@ -62,6 +62,7 @@ const copy = {
     docWarning: "Approval makes these Docs public. Anyone with the link can view them.",
     post: (name?: string) => name ? `Post to #${name}` : "Post to thread", reject: "Reject",
     failed: "I couldn't send the review to your DM. Nothing was posted. Please try again.",
+    stale: "A Doc changed after the preview. Nothing was posted. Please request a fresh review.",
     retry: "I couldn't post the draft. You can retry from the review card.",
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
     adminHint: (admins: string) => `To post directly, ask an admin (${admins}).`,
@@ -83,6 +84,7 @@ const copy = {
     docWarning: "确认后，这些文档将公开，任何有链接的人都能查看。",
     post: (name?: string) => name ? `发送到 #${name}` : "发送到群里", reject: "拒绝",
     failed: "无法私信你审核草稿，群里没有发送任何内容。请重试。",
+    stale: "文档在预览后有改动，未发送。请重新发起审核。",
     retry: "草稿发送失败，请在审核卡片上重试。",
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
     adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）开启。`,
@@ -104,6 +106,7 @@ const copy = {
     docWarning: "Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los.",
     post: (name?: string) => name ? `Publicar em #${name}` : "Publicar no canal", reject: "Rejeitar",
     failed: "Não consegui enviar a prévia por mensagem direta. Nada foi publicado. Tente de novo.",
+    stale: "Um documento mudou após a prévia. Nada foi publicado. Peça uma nova revisão.",
     retry: "Não consegui publicar o rascunho. Tente novamente pelo cartão de revisão.",
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
     adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}).`,
@@ -125,6 +128,7 @@ const copy = {
     docWarning: "Mit der Freigabe werden diese Dokumente öffentlich. Jeder mit dem Link kann sie ansehen.",
     post: (name?: string) => name ? `In #${name} veröffentlichen` : "Im Thread veröffentlichen", reject: "Ablehnen",
     failed: "Ich konnte den Entwurf nicht zur Prüfung per Direktnachricht senden. Es wurde nichts veröffentlicht. Bitte versuchen Sie es erneut.",
+    stale: "Ein Dokument wurde seit der Vorschau geändert. Es wurde nichts gepostet. Bitte fordern Sie eine neue Prüfung an.",
     retry: "Ich konnte den Entwurf nicht veröffentlichen. Sie können es über die Vorschaukarte erneut versuchen.",
     partial: "Nur ein Teil des Entwurfs wurde veröffentlicht. Prüfen Sie den Thread, bevor Sie weitere Inhalte senden.",
     adminHint: (admins: string) => `Für direktes Posten einen Admin fragen (${admins}).`,
@@ -218,20 +222,13 @@ async function takeStaged(orgId: string, sessionId: string, turnId: string) {
 }
 
 async function removeDocs(orgId: string, userId: string, docs: DocRef[]) {
+  if (!docs.length) return;
   const blobs = workspaceBlobStore(process.env, orgId);
-  for (const doc of docs) {
-    try {
-      // Unapproved staged Docs stay team-only; clean them up even if the requester already left the team.
-      const [deleted] = await db.delete(tables.doc).where(and(
-        eq(tables.doc.id, doc.id),
-        eq(tables.doc.organizationId, orgId),
-        eq(tables.doc.createdByUserId, userId),
-        eq(tables.doc.visibility, "team"),
-      )).returning({ id: tables.doc.id });
-      if (deleted) await deletePrefixObjects(blobs.objects(), `${orgId}/docs/${doc.id}/`).catch(() => undefined);
-    } catch {
-      console.warn("Slack review Doc cleanup failed");
-    }
+  try {
+    const deleted = await applyDocReview({ organizationId: orgId, userId }, docs, "discard");
+    for (const id of deleted) await deletePrefixObjects(blobs.objects(), `${orgId}/docs/${id}/`);
+  } catch {
+    console.warn("Slack review Doc cleanup failed");
   }
 }
 
@@ -336,6 +333,11 @@ function replyParts(review: Review, publicOrigin?: string | null) {
   return chunks(linkifySlackMarkdown([text, ...links].filter(Boolean).join("\n\n")));
 }
 
+function replyBody(markdownText: string) {
+  const table = buildSlackReplyPayload(markdownText);
+  return table ? { blocks: table.blocks, text: table.markdown } : { markdownText };
+}
+
 async function upload(api: SlackApiOptions, orgId: string, file: FileRef, channelId: string, threadTs?: string) {
   const data = await workspaceBlobStore(process.env, orgId).get(file.key);
   if (!data) throw new Error("Slack review file unavailable");
@@ -398,7 +400,7 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
     if (!await isTeamAdmin(review)) text = labels.autoNotAdmin;
     else if (policy.enabled && SLACK_CHANNEL_ID.test(review.channelId)) {
       const saved = await saveSlackChannelPolicies(review.orgId, review.userId, {
-        slackTeamId: review.teamId,
+        slackTeamId: review.teamId, connectionId: review.connectionId,
         updates: [{ channelId: review.channelId, threadReplyMode: "auto", newPostsMode: "auto" }],
       });
       if (saved) {
@@ -415,7 +417,7 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
 }
 
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
-  const { deleteSlackMessage, postSlackMessage } = await import("@chat-adapter/slack/api");
+  const { deleteSlackMessage, postSlackMessage, updateSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
   const upgraded = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } }) ||
     await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
@@ -444,12 +446,27 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
     { type: "button", action_id: SLACK_EXT_REVIEW_REJECT_ACTION_ID, style: "danger", text: { type: "plain_text", text: labels.reject }, value: id },
   ] };
   async function post(blocks: object[]) {
-    const message = await postSlackMessage({ ...api, channel: review.slackUserId, blocks, text: warning });
+    const interactive = blocks.includes(controls);
+    const message = await postSlackMessage({
+      ...api, channel: review.slackUserId, blocks: blocks.filter(block => block !== controls), text: warning,
+    });
     if (!message.channel?.startsWith("D") || !message.id || (review.dmChannelId && review.dmChannelId !== message.channel)) {
       throw new Error("Slack did not return the review DM");
     }
     review.dmChannelId = message.channel;
     review.messages.push(message.id);
+    if (!interactive) return;
+    // Slack can deliver a button click before acknowledging the write that made it visible.
+    await saveReview(id, review);
+    try {
+      await updateSlackMessage({ ...api, channel: message.channel, ts: message.id, blocks, text: warning });
+    } catch (error) {
+      const [unclaimed] = await db.execute(sql`
+        DELETE FROM chat_state_cache WHERE key_prefix = ${reviewPrefix(review.orgId)} AND cache_key = ${id}
+          AND value = ${JSON.stringify(review)} RETURNING cache_key
+      `, "objects");
+      if (unclaimed) throw error;
+    }
   }
 
   const parts = replyParts(review);
@@ -458,13 +475,13 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
   // Posting to the requester's user ID lets Slack confirm their own DM channel using only chat:write.
   if (review.channelId.startsWith("D")) {
     if (parts.length) {
-      const first = await postSlackMessage({ ...api, channel: review.slackUserId, threadTs: review.threadTs, markdownText: parts[0] });
+      const first = await postSlackMessage({ ...api, channel: review.slackUserId, threadTs: review.threadTs, ...replyBody(parts[0]!) });
       if (!first.channel?.startsWith("D") || !first.id) throw new Error("Slack did not return the review DM");
       review.dmChannelId = first.channel;
       review.messages.push(first.id);
       if (first.channel === review.channelId) {
         for (const markdownText of parts.slice(1)) {
-          const extra = await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs, markdownText });
+          const extra = await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs, ...replyBody(markdownText) });
           if (extra.id) review.messages.push(extra.id);
         }
         for (const file of review.files) {
@@ -477,7 +494,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
       }
       for (const [index, text] of parts.slice(1).entries()) {
         await post([
-          { type: "markdown", text },
+          ...(buildSlackReplyPayload(text)?.blocks ?? [{ type: "markdown", text }]),
           ...(index === parts.length - 2 ? [notice, ...hint, controls] : []),
         ]);
       }
@@ -516,7 +533,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
   if (!parts.length) parts.push("");
   for (const [index, text] of parts.entries()) {
     await post([
-      ...(text ? [{ type: "markdown", text }] : []),
+      ...(text ? buildSlackReplyPayload(text)?.blocks ?? [{ type: "markdown", text }] : []),
       ...(index === parts.length - 1 ? [notice, ...hint, controls] : []),
     ]);
   }
@@ -566,7 +583,6 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
       await removeFiles(orgId, review.files);
       return;
     }
-    await saveReview(id, review);
     ctx.waitUntil(expireReviews(orgId).catch(() => console.warn("Slack review expiry failed")));
     return id;
   } catch {
@@ -627,15 +643,15 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   if (posting) {
     const { postSlackMessage } = await import("@chat-adapter/slack/api");
     const actor = { organizationId: review.orgId, userId: review.userId };
-    const published: DocRef[] = [];
+    let published = false;
     let delivered = false;
     try {
-      for (const doc of review.docs) {
-        await updateDoc(actor, doc.id, { visibility: "public" });
-        published.push(doc);
+      if (review.docs.length) {
+        await applyDocReview(actor, review.docs, "publish");
+        published = true;
       }
       for (const markdownText of replyParts(review, docsPublicOrigin())) {
-        await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs, markdownText });
+        await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs, ...replyBody(markdownText) });
         delivered = true;
       }
       for (const file of review.files) {
@@ -643,13 +659,21 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         delivered = true;
       }
       posted = true;
-    } catch {
-      if (!delivered) {
-        for (const doc of published) {
-          await updateDoc(actor, doc.id, { visibility: "team" }).catch(() => console.warn("Slack review Doc rollback failed"));
-        }
-      }
+    } catch (error) {
       const labels = copy[review.locale];
+      let stale = error instanceof DocError && (error.code === "version_conflict" || error.code === "not_found");
+      if (!delivered && published) {
+        const reverted = await applyDocReview(actor, review.docs, "rollback").catch(() => {
+          console.warn("Slack review Doc rollback failed");
+          return [];
+        });
+        stale = reverted.length !== review.docs.length;
+      }
+      if (stale) {
+        await cleanup(review, api, true);
+        await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.stale });
+        return;
+      }
       const notice = await postSlackMessage({ ...api, channel: review.dmChannelId, text: delivered ? labels.partial : labels.retry })
         .catch(() => undefined);
       if (!delivered) {

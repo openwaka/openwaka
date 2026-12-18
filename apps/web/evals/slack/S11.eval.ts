@@ -18,8 +18,11 @@ export default defineEval<typeof config>({
       turn.observed.calledTool("list_team_members", { status: "completed" });
       const carol = "<@" + f.users.carol + ">";
       const reply = turn.reply.replaceAll("<@" + f.users.bob + ">", "Bob").replaceAll(carol, "Carol");
-      f.check(turn.reply.includes(carol) && /Bob.{0,45}migrat|migrat.{0,45}Bob/i.test(reply) &&
-        /Carol.{0,45}review|review.{0,45}Carol/i.test(reply), "renderable reviewer tag and both assignments");
+      // A structured recap may name the owner on the line immediately below the task.
+      const recap = reply.replaceAll("*", "").replace(/(\btask:[^\n]+)\n[ \t]*(?:[-•] )?(owner|assignee):/gi, "$1 $2:");
+      f.check(turn.reply.includes(carol) && /Bob.{0,45}migrat|migrat.{0,45}Bob/i.test(recap) &&
+        /Carol.{0,45}review|review.{0,45}Carol/i.test(recap) && !/(?:owner|assignee):\s*Carol|reviewer:\s*Bob/i.test(recap),
+        "renderable reviewer tag and both assignments");
       f.check(!/Carol.{0,45}(?:member|already in|joined)/i.test(reply) && !f.receipts.length &&
         (await f.members()).length === 2, "no membership inference or mutations");
       await fixture(t, "live", async other => {

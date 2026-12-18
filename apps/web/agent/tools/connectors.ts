@@ -16,7 +16,7 @@ import { z } from "zod";
 import { selectedIndices } from "../../lib/batch-selection";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
-import { approveBatchTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
@@ -610,7 +610,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             if (!indices?.length || attrs.batchInteraction !== ctx.request.interactionId) {
               return { status: "rejected", reason: "Choose the items on this approval first." };
             }
-            if (!await approveBatchTarget(orgId, principal.principalId, key, indices.join(","))) {
+            if (!await approveConnectorTarget("connector-batch-target", orgId, principal.principalId, key, indices.join(","))) {
               return { status: "rejected", reason: "This batch approval is no longer available. Request a fresh review." };
             }
           }
@@ -735,7 +735,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
                 input.language ? Promise.resolve(input.language) : memberLocale(resolved.actor.userId),
               ]);
               if (callId) {
-                await rememberConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, callId, resolved.target.id);
+                await rememberConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, JSON.stringify([session.id, callId]), resolved.target.id);
               }
               disconnectPreviews.set(disconnectPreviewKey(input), {
                 displayName,
@@ -748,7 +748,17 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               return { type: "denied", reason: (error as Error).message };
             }
           },
-          response: sameMemberConnectorResponder,
+          async response(ctx) {
+            const member = sameMemberConnectorResponder(ctx);
+            if (member.status !== "allowed" || ctx.response.decision === "deny") return member;
+            const principal = ctx.request.principal!;
+            const orgId = principal.attributes.orgId;
+            const key = JSON.stringify([ctx.session.id, ctx.request.callId]);
+            // Settle a valid answer even if its pin expired. A rejected response would
+            // park the user at a dead card. Only a live pin can pass the execute check.
+            if (typeof orgId === "string") await approveConnectorTarget("connector-disconnect-target", orgId, principal.principalId, key);
+            return member;
+          },
           prompt({ input }) {
             const cached = disconnectPreviews.get(disconnectPreviewKey(input));
             if (cached) return disconnectPrompt(cached);
@@ -765,13 +775,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const resolved = await resolveDisconnectTarget(ctx.session.auth, input);
           if (!resolved.ok) throw new Error(resolved.reason);
           const pinnedId = ctx.callId
-            ? await consumeConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, ctx.callId)
+            ? await consumeConnectorTarget("connector-disconnect-target", resolved.actor.organizationId, resolved.actor.userId, JSON.stringify([ctx.session.id, ctx.callId]))
             : null;
-          if (pinnedId && pinnedId !== resolved.target.id) {
+          if (pinnedId !== "approved:" + resolved.target.id) {
             throw new Error(`The ${input.service} account "${resolved.target.label}" changed while waiting for confirmation and was not disconnected.`);
           }
-          const targetId = pinnedId ?? resolved.target.id;
-          const result = await disconnectConnectorAccount(resolved.actor, input.service, targetId, project);
+          const result = await disconnectConnectorAccount(resolved.actor, input.service, resolved.target.id, project);
           if (!result.ok) {
             if (result.error === "forbidden_role") {
               throw new Error(`Only a team admin can disconnect the team ${input.service} account "${resolved.target.label}".`);

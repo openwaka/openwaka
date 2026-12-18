@@ -31,6 +31,7 @@ export type CachedSlackMessage = {
 export type CachedSlackThread = {
   rootSeen: boolean;
   hydrated: boolean;
+  truncated?: boolean;
   messages: CachedSlackMessage[];
   deleted?: string[];
 };
@@ -173,7 +174,7 @@ function mergeMessages(
   for (const msg of incoming) {
     if (!deletedSet.has(msg.ts)) byTs.set(msg.ts, mergeMessage(byTs.get(msg.ts), msg, replace));
   }
-  return [...byTs.values()].sort((a, b) => compareSlackTs(a.ts, b.ts)).slice(-MAX_THREAD_MESSAGES);
+  return [...byTs.values()].sort((a, b) => compareSlackTs(a.ts, b.ts));
 }
 
 function parseCachedThread(raw: string | undefined): CachedSlackThread | null {
@@ -187,6 +188,7 @@ function parseCachedThread(raw: string | undefined): CachedSlackThread | null {
     return {
       rootSeen: parsed.rootSeen === true,
       hydrated: parsed.hydrated === true,
+      ...(parsed.truncated === true ? { truncated: true } : {}),
       messages: parsed.messages.map(compactSlackMessage).filter((m): m is CachedSlackMessage => m !== null),
       ...(deleted && deleted.length > 0 ? { deleted } : {}),
     };
@@ -209,8 +211,13 @@ async function mutateThread(
       WHERE key_prefix = ${CACHE_PREFIX} AND cache_key = ${key}
         AND (expires_at IS NULL OR expires_at > now())
     `, "objects");
-    const next = update(parseCachedThread(row?.value));
+    const current = parseCachedThread(row?.value);
+    const next = update(current);
     if (!next) return;
+    if (current?.truncated || next.messages.length > MAX_THREAD_MESSAGES) {
+      next.truncated = true;
+      next.messages = next.messages.slice(-MAX_THREAD_MESSAGES);
+    }
     const ttlMs = next.hydrated || next.messages.length > 1 ? THREAD_TTL_MS : ROOT_ONLY_TTL_MS;
     const expiresAt = new Date(Date.now() + ttlMs);
     // Serialize with installation deletion. A late Slack response must not recreate a purged cache.
@@ -480,7 +487,7 @@ function slackTsMs(ts: string): number {
   return Math.round(Number(ts) * 1_000);
 }
 
-export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts: string, text?: unknown): Promise<void> {
+export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts = (Date.now() / 1_000).toFixed(6), text?: unknown): Promise<void> {
   const postedAt = slackTsMs(ts);
   if (!channelId || !SLACK_TS.test(threadTs) || !postedAt || isSlackRefusal(text)) return;
   await db.execute(sql`

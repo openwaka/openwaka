@@ -111,6 +111,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
         uploads.push(Buffer.from(init?.body as Uint8Array).toString());
         return new Response("OK");
       case "files.completeUploadExternal": return Response.json({ ok: true, files: JSON.parse(fields.files) });
+      case "chat.update": return Response.json({ ok: true, channel: fields.channel, ts: fields.ts });
       case "files.delete":
       case "chat.delete": return Response.json({ ok: true });
       default: throw new Error("Unexpected Slack request " + operation);
@@ -142,7 +143,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   if (!deferStart) await emit("turn.started");
   const all = (name: string) => calls.filter(c => c.operation === name).map(c => c.fields);
   const blocks = (): Block[] => all("chat.postMessage").flatMap(call => JSON.parse(call.blocks ?? "[]"));
-  const buttons = () => blocks().filter(b => b.type === "actions").flatMap(b => b.elements ?? []);
+  const buttons = () => all("chat.update").flatMap<Block>(call => JSON.parse(call.blocks ?? "[]")).filter(b => b.type === "actions").flatMap(b => b.elements ?? []);
   const writes = () => calls.filter(c => (c.operation === "chat.postMessage" && c.fields.channel === channelId) ||
     (c.operation === "files.completeUploadExternal" && c.fields.channel_id === channelId));
   function privateOnly() {
@@ -342,6 +343,48 @@ test("Slack button signatures, installation, requester and live membership must 
   assert.ok(await f.pending());
   await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
   assert.equal(f.all("chat.delete").length, 0);
+});
+
+for (const change of ["title", "visibility", "legacy"]) {
+  test("a stale Doc snapshot never publishes its companions: " + change, async t => {
+    const f = await fixture(t);
+    const first = await f.doc("First");
+    const second = await f.doc("Second");
+    await f.reply("Review both");
+    const pending = (await f.pending())!;
+    const review = JSON.parse(pending.value);
+    assert.equal(review.docs[0].version, 1);
+    assert.equal(review.docs[0].visibility, "team");
+    assert.equal(review.docs[0].title, "First");
+    if (change === "legacy") {
+      delete review.docs[1].version;
+      await db.update(tables.chatStateCache).set({ value: JSON.stringify(review) })
+        .where(eq(tables.chatStateCache.cacheKey, pending.cacheKey));
+    } else {
+      await db.update(tables.doc).set(change === "title" ? { title: "Revised" } : { visibility: "public" })
+        .where(eq(tables.doc.id, second.docId));
+    }
+    await (await f.click(post)).finished;
+    f.privateOnly();
+    assert.equal(await f.pending(), undefined);
+    assert.equal((await readDoc({ userId: f.userId, docId: first.docId })).doc.visibility, "team");
+    const { doc } = await readDoc({ userId: f.userId, docId: second.docId });
+    assert.equal(doc.title, change === "title" ? "Revised" : "Second");
+    assert.equal(doc.visibility, change === "visibility" ? "public" : "team");
+    assert.match(f.all("chat.postMessage").at(-1)!.text, /fresh review/);
+  });
+}
+
+test("a failure enabling review buttons reclaims the saved review and private preview", async t => {
+  const f = await fixture(t);
+  const draft = await f.doc();
+  f.failNext("chat.update");
+  await f.reply("Check this");
+  f.privateOnly();
+  assert.doesNotMatch(f.all("chat.postMessage")[0].blocks, /"actions"/);
+  assert.equal(f.all("chat.delete").length, 1);
+  assert.equal(await f.pending(), undefined);
+  await draft.removed();
 });
 
 test("a failed first post keeps the same review expiry and previews for an explicit retry", async t => {

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
@@ -31,11 +32,18 @@ async function setup(t: TestContext, role = "admin") {
     return previous(input, init);
   });
   const current = memberAuth("waka-web", { orgId, userId, memberId });
-  const session = { id: "session", auth: { current, initiator: current } };
+  const session = { id: "session", turn: { id: "turn" }, auth: { current, initiator: current } };
   const tools = slackChannelSettingsTools();
   const list = tools.slack_channel_settings.execute as unknown as Run;
-  const update = tools.update_slack_channel_settings.execute as unknown as Run;
-  const approval = tools.update_slack_channel_settings.approval as unknown as Approval;
+  const { ContextContainer, contextStorage } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#context/container.js");
+  const context = new ContextContainer();
+  const raw = tools.update_slack_channel_settings.approval as unknown as Approval;
+  const approval: Approval = {
+    request: input => contextStorage.run(context, () => raw.request(input)),
+    prompt: input => contextStorage.run(context, () => raw.prompt(input)),
+  };
+  const execute = tools.update_slack_channel_settings.execute as unknown as Run;
+  const update: Run = (input, ctx) => contextStorage.run(context, () => execute(input, ctx));
   return { ...workspace, session, list, update, approval };
 }
 
@@ -69,6 +77,9 @@ test("an admin lists joined channels and changes one after approval", async t =>
   const saved = await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CACME" } });
   assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.updatedByUserId], ["auto", "preview", f.userId]);
 
+  await assert.rejects(f.update(input, { session: f.session, callId: "missing", approval: {} }), /fresh review/);
+  assert.equal(await f.approval.request({ session: f.session, callId: "c2", toolInput:
+    { channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" } }), "user-approval");
   const back = await f.update({ channel: "CACME", newPostsMode: "auto", threadReplyMode: "preview" }, { session: f.session, callId: "c2", approval: {} });
   assert.deepEqual([back.threadReplyMode, back.newPostsMode], ["preview", "auto"]);
 });
@@ -83,6 +94,8 @@ test("replies cannot go back to review while outside people may ask Waka in the 
   const denied = await f.approval.request({ session: f.session, callId: "x", toolInput: input });
   assert.match(String((denied as { reason: string }).reason), /turn that off in Chat apps/);
   await assert.rejects(f.update(input, { session: f.session, callId: "x", approval: {} }), /turn that off in Chat apps/);
+  assert.equal(await f.approval.request({ session: f.session, callId: "y", toolInput:
+    { channel: "CACME", newPostsMode: "auto" } }), "user-approval");
   const posts = await f.update({ channel: "CACME", newPostsMode: "auto" }, { session: f.session, callId: "y", approval: {} });
   assert.deepEqual([posts.threadReplyMode, posts.newPostsMode], ["auto", "auto"]);
 });

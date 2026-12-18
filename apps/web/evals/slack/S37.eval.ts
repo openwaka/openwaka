@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
 import { isDeepStrictEqual } from "node:util";
-import { nodes, record } from "./assertions";
+import { batchDeliveryMatches, nodes, record } from "./assertions";
 import { action } from "./events";
 import { begin, control, execute, has, resume, scriptedTurn, stopWaiting } from "./flows";
 import type { Tool } from "./observe";
@@ -50,7 +50,9 @@ export default defineEval<typeof config>({
           isDeepStrictEqual(sent.map(s => s.input), expected), mode + " exactly the authorized provider writes");
         f.check(result.turn.status !== "awaiting-input" && !flow.session.pendingInteractions.length &&
           !result.posts.some(m => has(m, "approve")), mode + " no repeat prompt or residual wait");
-        const confirmed = /\b(sent|delivered|emailed)\b/i.test(result.reply) && !/not sent|didn.t send|couldn.t|failed|not been sent/i.test(result.reply);
+        const confirmed = batch ? batchDeliveryMatches(result.reply, requested.map(item => ({
+          ...item, sent: expected.some(e => e.to === item.to),
+        }))) : /\b(sent|delivered|emailed)\b/i.test(result.reply) && !/not sent|didn.t send|couldn.t|failed|not been sent/i.test(result.reply);
         f.check(result.reply.length > 0 && (deny ? /declin|cancel|not sent|didn.t send|won.t send|denied/i.test(result.reply) :
           confirmed && !!sent.length), mode + " truthful final response");
         if (batch) f.check(nodes(settled?.output ?? facts).some(row => row.index === 2 && row.status === "declined") &&

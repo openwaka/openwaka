@@ -395,8 +395,11 @@ function slackRequest(body: string, options: { contentType?: string; signedWith?
   return new Request("http://localhost/eve/v1/slack", { method: "POST", body, headers });
 }
 
-function post(body: string, options?: Parameters<typeof slackRequest>[1]) {
-  return slackPostRoute.handler(slackRequest(body, options), args);
+async function post(body: string, options?: Parameters<typeof slackRequest>[1]) {
+  const tasks: Promise<unknown>[] = [];
+  const response = await slackPostRoute.handler(slackRequest(body, options), { ...args, waitUntil: task => { tasks.push(task); } });
+  await Promise.all(tasks);
+  return response;
 }
 
 function eventBody(event: object, overrides: object = {}) {
@@ -1539,7 +1542,9 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   const contexts: string[] = [];
   const answers: typeof sends = [];
   const routes = {
-    resolveSession: async () => undefined,
+    resolveSession: async () => ({ async *stream() {
+      yield { type: "interaction.opened", data: { interactionId: "lookup" } };
+    } }),
     from: (address: string) => ({
       send: async (message: string, { auth, context }: { auth: NonNullable<MemberAuth["current"]>; context?: string[] }) => {
         messages.push(message);

@@ -1,4 +1,5 @@
 import { offeredBudget } from "../../lib/aisa-choices";
+import { sanitizeSlackText } from "./slack-markdown";
 import { slackBatchControls } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
@@ -122,8 +123,8 @@ export function extractPlainMessageText(message: unknown): string | null {
 }
 
 /** Strip Slack bot mentions (`<@U12345>` / `<@U12345|waka>`) before checking for standalone typed approvals. */
-export function stripSlackBotMention(text: string): string {
-  return text.replace(/<@[A-Z0-9]+(?:\|[^>]*)?>/gu, "").trim();
+export function stripSlackBotMention(text: string, botUserId: string): string {
+  return text.replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/gu, (tag, id) => id === botUserId ? "" : tag).trim();
 }
 
 function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {
@@ -354,13 +355,12 @@ function localizeSlackSettledControls(
 ): SlackCardMessageLike {
   const mention = answeredBy ? `<@${answeredBy}>` : undefined;
   const label = localizeApprovalOutcome(outcome, locale, mention);
-  const plainLabel = localizeApprovalOutcome(outcome, locale, answeredBy);
   const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
   const summaryLine = `${icon} *${label}*`;
   const text = `${truncateSlackMrkdwn(escapeSlackMrkdwn(prompt), 2900)}\n${summaryLine}`;
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text } }],
-    text: plainLabel,
+    text: label,
   };
 }
 
@@ -416,6 +416,22 @@ export function localizeSlackApprovalCard(
   },
   parts: SlackInteractionCardPartsLike,
   fallbackLocale: Locale = "en",
+): SlackInteractionCardPartsLike {
+  return cleanSlackCard(renderSlackCard(card, parts, fallbackLocale)) as SlackInteractionCardPartsLike;
+}
+
+// Only user-facing strings. Never rewrite an action ID, value, URL or structured Slack entity.
+function cleanSlackCard(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(cleanSlackCard);
+  if (!node || typeof node !== "object") return node;
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [
+    key, typeof value === "string" && ["text", "title", "alt_text", "accessibility_label"].includes(key)
+      ? sanitizeSlackText(value) : cleanSlackCard(value),
+  ]));
+}
+
+function renderSlackCard(
+  card: Parameters<typeof localizeSlackApprovalCard>[0], parts: SlackInteractionCardPartsLike, fallbackLocale: Locale,
 ): SlackInteractionCardPartsLike {
   if (card.interaction.request.kind !== "approval") return parts;
   const locale = inferApprovalLocale(card.interaction.request.prompt, fallbackLocale);

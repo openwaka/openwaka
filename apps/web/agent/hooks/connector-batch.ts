@@ -7,10 +7,13 @@ import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 export default defineHook({
   events: {
     async "call.settled"({ data }, ctx) {
-      if (data.outcome === "completed" || call(ctx.view, data.callId)?.name !== "connector_execute_batch") return;
+      if (data.outcome === "completed") return;
+      const name = call(ctx.view, data.callId)?.name;
+      if (name !== "connector_execute_batch" && name !== "connector_disconnect") return;
+      const prefix = name === "connector_disconnect" ? "connector-disconnect-target" : "connector-batch-target";
       const member = memberScope(ctx.session.auth);
       if (member && (member.userId || isExternalSlackSender(ctx.session.auth))) {
-        await consumeConnectorTarget("connector-batch-target", member.orgId, member.userId ?? member.orgId, JSON.stringify([ctx.session.id, data.callId]));
+        await consumeConnectorTarget(prefix, member.orgId, member.userId ?? member.orgId, JSON.stringify([ctx.session.id, data.callId]));
       }
     },
   },

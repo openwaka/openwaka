@@ -3,7 +3,7 @@ import { db } from "@waka/db";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -24,7 +24,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const attrs = auth.current?.attributes;
   if (!identity || !attrs || typeof attrs.slackTeamId !== "string") return unknown;
   if (isExternalSlackSender(auth)) {
-    const verified = await verifiedExternalSlackRoom(auth);
+    const verified = await verifiedExternalSlackRoom(auth, signal);
     return verified ? { ...verified, audience: "external", teamAllowed: true } : unknown;
   }
   const team = attrs.slackTeamId;
@@ -35,7 +35,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const connection = await slackConnectionForTeam(team, true);
   if (connection?.organizationId !== identity.orgId) return unknown;
   const { botToken, botUserId } = connection;
-  const room = await readSlackRoom(botToken, channelId);
+  const room = await readSlackRoom(botToken, channelId, signal);
   if (channelId.startsWith("D") && room.audience !== "direct") return unknown;
   const verified = [botUserId];
   let reviewRecipient: SlackReviewRecipient | undefined;
@@ -54,13 +54,13 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     });
     if (!member) return unknown;
     const peer = room.audience === "direct" ? room.peer : undefined;
-    const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer);
+    const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer, signal);
     if (linked?.id !== recipient) return unknown;
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;
     if (typeof sender !== "string" || (room.audience === "direct" && room.peer !== sender)) return unknown;
-    const linked = await resolveSlackMember(sender, team, false, true);
+    const linked = await resolveSlackMember(sender, team, false, true, signal);
     if (!linked || linked.memberId !== identity.memberId || linked.userId !== identity.userId || linked.orgId !== identity.orgId) return unknown;
     verified.push(sender);
   }
@@ -138,7 +138,8 @@ function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
 function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
-    pending = slackRoom(auth, new AbortController().signal).catch(() => {
+    const deadline = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+    pending = withAbortSignal(slackRoom(auth, deadline), deadline).catch(() => {
       console.warn("Slack audience lookup failed; falling back to restricted mode");
       return unknown;
     }).finally(() => {

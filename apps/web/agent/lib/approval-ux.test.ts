@@ -168,8 +168,9 @@ describe("approval-ux typed resolution", () => {
       extractPlainMessageText([{ type: "text", text: "同意" }, { type: "file", url: "https://example.com/a.pdf" }]),
       null,
     );
-    assert.equal(stripSlackBotMention("<@U01BOT> 同意"), "同意");
-    assert.equal(stripSlackBotMention("<@U01BOT|waka>   取消！"), "取消！");
+    assert.equal(stripSlackBotMention("<@U01BOT> <@U01PEER> yes", "U01BOT"), "<@U01PEER> yes");
+    assert.equal(stripSlackBotMention("<@U01BOT> 同意", "U01BOT"), "同意");
+    assert.equal(stripSlackBotMention("<@U01BOT|waka>   取消！", "U01BOT"), "取消！");
   });
 });
 
@@ -521,7 +522,7 @@ describe("approval-ux channel card rendering", () => {
     assert.match(openDetail, /<#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> \/ <@W0123456789>/);
     assert.match(openDetail, /&lt;!channel&gt; &lt;!here&gt; &lt;!everyone&gt; &lt;!subteam\^S12345&gt;/);
     assert.match(openDetail, /&lt;https:\/\/evil\.test\|假链接&gt;/);
-    assert.match(openDetail, /&lt;@U0123456789\|伪造&gt; &lt;#C0123456789\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
+    assert.match(openDetail, /&lt;a teammate\|伪造&gt; &lt;the channel\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
 
     const settledZh = localizeSlackApprovalCard(
       {
@@ -535,6 +536,7 @@ describe("approval-ux channel card rendering", () => {
       },
       defaultParts,
     );
+    assert.match(settledZh.controls.text, /<@U0123456789>/);
     const settledText = (settledZh.controls.blocks[0] as { text: { text: string } }).text.text;
     assert.match(settledText, /提醒 <@U0123456789> \/ <@W0123456789>/);
     assert.match(settledText, /&lt;!channel&gt;/);

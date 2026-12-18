@@ -220,7 +220,10 @@ export class SlackApi {
         } else {
           if (!msg) return fail("message_not_found");
           if (op === "chat.delete") this.messages.splice(this.messages.indexOf(msg), 1);
-          else if (op === "chat.update") Object.assign(msg, { blocks: [], ...fields });
+          else if (op === "chat.update") {
+            Object.assign(msg, { blocks: [], ...fields });
+            await this.afterStore?.(msg);
+          }
           else msg.text += String(fields.markdown_text ?? visibleText(fields.chunks));
         }
         return ok({ channel, ts: msg.ts, message_ts: msg.ts, message: msg });

@@ -90,6 +90,27 @@ async function senderNames(source: Source, messages: Message[]) {
   return found;
 }
 
+// Some Slack clients omit the accessibility fallback for a native table. Keep the same
+// per-message text budget and escape it alongside all other untrusted history.
+function tableText(blocks: unknown[]) {
+  const table = blocks.slice(0, 50).map(record).find(block => block?.type === "table");
+  if (!Array.isArray(table?.rows)) return "";
+  function cell(value: unknown, depth = 0): string {
+    const node = record(value);
+    if (typeof node?.text === "string") return node.text.slice(0, 1_000);
+    if (node?.type === "link" && typeof node.url === "string") return node.url.slice(0, 1_000);
+    if (node?.type === "user" && typeof node.user_id === "string") return node.user_id.slice(0, 80);
+    if (depth >= 2 || !Array.isArray(node?.elements)) return "";
+    return node.elements.slice(0, 50).map(child => cell(child, depth + 1)).join("").slice(0, 1_000);
+  }
+  let text = "";
+  for (const row of table.rows.slice(0, 100)) {
+    if (Array.isArray(row)) text += row.slice(0, 20).map(item => cell(item)).join(" | ") + "\n";
+    if (text.length >= 1_000) break;
+  }
+  return text.trim();
+}
+
 function formatMessage(message: Message, labels: Map<string, string>) {
   const utc = new Date(Number(message.ts.split(".")[0]) * 1_000).toISOString().slice(0, 16).replace("T", " ") + "Z";
   const id = plain(message.user || message.bot_id || message.app_id, 80) || "unknown";
@@ -133,6 +154,7 @@ async function loadHistory(source: Source, options: HistoryOptions) {
   const messages: Message[] = [];
   for (const raw of response.messages) {
     const message = compactSlackMessage(raw);
+    if (message?.blocks && !message.text?.trim()) message.text = tableText(message.blocks);
     if (!message || !SLACK_TS.test(message.ts) || !Number.isFinite(new Date(Number(message.ts) * 1_000).getTime()) ||
         message.ts === triggerTs || (beforeTs && Number(message.ts) >= Number(beforeTs)) ||
         (oldest && Number(message.ts) <= Number(oldest)) || (message.subtype && !MESSAGE_SUBTYPES.has(message.subtype)) ||

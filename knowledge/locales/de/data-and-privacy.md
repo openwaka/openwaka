@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 23c9e5910536
+source: 44ab80ad499e
 ---
 
 ## Überblick
@@ -37,7 +37,7 @@ Wenn Sie über eine Google-Anzeige kommen, können Sie die Erfolgsmessung ablehn
 - Brechen Sie Aufgaben ab oder löschen Sie eigene Docs (Admins dürfen alle löschen). Trennen Sie private Konten unter Integrationen oder mit Bestätigung im Chat. Lösen Sie Verknüpfungen mit WhatsApp, Telegram oder iMessage unter Chat-Apps.
 - Ein Austritt im Profil oder die Entfernung durch einen Admin unter Mitglieder löst Ihre WhatsApp-, Telegram- und iMessage-Verknüpfungen für das Team.
 - Nur Admins können Teams löschen. Wählen Sie unter Team „Team löschen“, geben Sie den Teamnamen ein und bestätigen Sie den zweiten Prüfschritt. Waka deinstalliert die Slack-App und entfernt reine Slack-Mitglieder, die nur diesem Team angehören.
-- Wählen Sie im Profil „Konto löschen“, prüfen Sie die Folgen und bestätigen Sie den zweiten Schritt. Waka löscht Ihre privaten Chats, Dateien, Erinnerungen, Aufgaben, Verbindungen, offenen Slack-Prüfungen und nicht freigegebenen Docs. Andere geteilte Docs, Skills und Gruppenchats bleiben mit anonymisierter Urheberschaft erhalten. Sind Sie das einzige Konsolenmitglied, wird das Team mitgelöscht, auch bei weiteren reinen Slack-Mitgliedern.
+- Wählen Sie im Profil „Konto löschen“, prüfen Sie die Folgen und bestätigen Sie den zweiten Schritt. Waka löscht Ihre privaten Chats, Dateien, Erinnerungen, Aufgaben, Verbindungen, offenen Slack-Prüfungen und unveränderten Doc-Entwürfe. Andere geteilte Docs, Skills und Gruppenchats bleiben mit anonymisierter Urheberschaft erhalten. Sind Sie das einzige Konsolenmitglied, wird das Team mitgelöscht, auch bei weiteren reinen Slack-Mitgliedern.
 - Die Löschung gilt sofort und endgültig. Zur zweiten Verifizierung dient ein sechsstelliger E-Mail-Code, falls eingerichtet (außer bei reinen WhatsApp-Konten). Ohne E-Mail gilt Ihr Passwort, falls vorhanden. Sonst müssen Sie sich in den letzten 15 Minuten angemeldet haben und bei Kontolöschung zusätzlich DELETE eingeben.
 
 ## Grenzen

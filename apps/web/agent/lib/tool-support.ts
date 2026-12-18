@@ -39,7 +39,7 @@ export function memberScope(auth: MemberAuth) {
   return principal.principalType === "service" && principal.attributes.scheduledOccurrenceId && scope.userId === null && scope.memberId === null ? scope : null;
 }
 
-export async function verifiedExternalSlackRoom(auth: MemberAuth) {
+export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: AbortSignal) {
   const scope = memberScope(auth);
   const { slackTeamId, slackThreadId, slackUserId } = auth.current?.attributes ?? {};
   if (!scope || !isExternalSlackSender(auth) || typeof slackTeamId !== "string" || typeof slackThreadId !== "string" ||
@@ -50,7 +50,7 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth) {
   if (connection?.organizationId !== scope.orgId) return;
   const policy = await resolveSlackChannelPolicy(scope.orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
-  if ((await readSlackRoom(connection.botToken, channelId)).audience !== "external") return;
+  if ((await readSlackRoom(connection.botToken, channelId, signal)).audience !== "external") return;
   return { room: [slackTeamId, channelId] as [string, string], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
 }
 

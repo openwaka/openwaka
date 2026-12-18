@@ -5,6 +5,8 @@ import {
   DOC_MAX_ATTACHMENTS,
   DOC_SOURCE_MAX_BYTES,
   DocError,
+  applyDocReview,
+  deletePrefixObjects,
   db,
   deleteDoc,
   isValidDocAttachmentName,
@@ -638,13 +640,14 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         });
         const url = docUrl(result.doc.id, { visibility: review ? "team" : result.doc.visibility, primaryOrigin: origin, publicOrigin });
         if (review && userId) {
+          const snapshot = { id: result.doc.id, version: result.version.number, title: result.doc.title, visibility: result.doc.visibility, url };
           try {
             ctx.abortSignal?.throwIfAborted();
-            await stageSlackDoc(orgId, sessionId!, turn!.id, { id: result.doc.id, title: result.doc.title, url }, userId);
+            await stageSlackDoc(orgId, sessionId!, turn!.id, snapshot, userId);
           } catch (error) {
-            await deleteDoc({ organizationId: orgId, userId }, result.doc.id, store).catch(() =>
-              console.warn("Slack Doc staging rollback failed"),
-            );
+            await applyDocReview({ organizationId: orgId, userId }, [snapshot], "discard").then(async deleted => {
+              if (deleted.length) await deletePrefixObjects(store.objects(), `${orgId}/docs/${snapshot.id}/`);
+            }).catch(() => console.warn("Slack Doc staging rollback failed"));
             throw error;
           }
         }

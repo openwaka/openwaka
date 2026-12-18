@@ -40,7 +40,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 ## Limits and boundaries
 
 - DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
-- By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. **Reject** discards the draft and new Docs.
+- By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. A changed Doc needs a fresh review. **Reject** discards the draft and unchanged new Docs.
 - Disconnect the workspace from its previous team before connecting. If approval expires or you cancel, start again.
 - Only full workspace members on the team can reply without a mention. Waka ignores bots and unmentioned top-level posts.
 - After you @mention Waka, you can add details in that thread before its first reply. While Waka waits for your approval, answer or sign-in, it ignores your replies without an @mention. A new @mention still reaches Waka.

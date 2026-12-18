@@ -11,7 +11,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
@@ -96,11 +96,13 @@ function createBridge(settings: WhatsappSettings) {
       },
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
+        const auth = session.auth.current;
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+          const notice = channel.thread && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: session.id });
+          if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice });
           return;
         }
-        const auth = session.auth.current;
         if (!channel.thread) return;
         const threadId = channel.thread.id;
         if (auth?.attributes.scheduledOccurrenceId) {

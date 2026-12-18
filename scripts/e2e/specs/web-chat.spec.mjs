@@ -695,6 +695,40 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.ok(modelRequests.some((request) => lastUserText(request.prompt).endsWith("\n\nexplain team skills")));
     await t.screenshot(other, "skill-command", { caption: "用户消息保留原始命令，测试模型的回显展示本轮收到的技能加载要求。" });
 
+    // A held low-credit warning ends one admin reply, live and after a reload. A member's turn leaves it untouched.
+    const lowCreditRow = () => t.query("SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = $1", [team.id]);
+    await t.query(`INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at, updated_at)
+      SELECT 'low-credit-notice', $1, json_build_object('kind', 'low', 'balanceMicros', COALESCE(SUM("remainingMicros"), 0)::text)::text, now() + interval '1 day', now()
+      FROM credit_grant WHERE "organizationId" = $1`, [team.id]);
+    await other.getByRole("button", { name: "Send" }).waitFor();
+    await otherInput.fill("Member turn before the warning");
+    await otherInput.press("Enter");
+    await other.locator(".is-assistant", { hasText: "echo: Member turn before the warning" }).waitFor({ timeout: 60_000 });
+    await other.getByRole("button", { name: "Send" }).waitFor();
+    t.assert.equal(await other.locator(".is-assistant", { hasText: "credits left" }).count(), 0);
+    t.assert.equal(JSON.parse((await lowCreditRow())[0].value).turn, undefined);
+    const lowCredits = replies.filter({ hasText: /Your team has [\d,]+ credits left\. Add credits in Billing before Waka pauses\./ });
+    await input.fill("Admin turn with the warning");
+    await input.press("Enter");
+    await lowCredits.waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Send" }).waitFor();
+    t.assert.equal(await lowCredits.getByRole("link", { name: "Billing" }).getAttribute("href"), "/billing");
+    await lowCredits.scrollIntoViewIfNeeded();
+    await t.screenshot(page, "low-credits-live", { caption: "Credits are running low and no auto top-up will refill them: the admin's next reply ends with the credits left and a Billing link." });
+    await page.reload();
+    await lowCredits.waitFor({ timeout: 30_000 });
+    t.assert.equal(await replies.filter({ hasText: "credits left" }).count(), 1);
+    const repliesBefore = await replies.count();
+    await input.fill("Admin turn after the warning");
+    await input.press("Enter");
+    await waitFor(async () => await replies.count() > repliesBefore && await page.getByRole("button", { name: "Send" }).isVisible(),
+      { message: "the admin's next reply" });
+    t.assert.equal(await replies.filter({ hasText: "credits left" }).count(), 1);
+    await replies.last().scrollIntoViewIfNeeded();
+    await t.screenshot(page, "low-credits-once", { caption: "After a reload the warning is still on that reply, and the admin's next reply has none." });
+    t.assert.equal(await other.locator(".is-assistant", { hasText: "credits left" }).count(), 0);
+    await t.query("DELETE FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = $1", [team.id]);
+
     // A drained team gets a chat reply without spending a model request.
     await other.getByRole("button", { name: "Send" }).waitFor();
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);

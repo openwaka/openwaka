@@ -27,7 +27,7 @@ import {
 } from "../lib/approval-ux";
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -147,13 +147,15 @@ const bridge = telegramChannel({
     async "turn.settled"({ data }, { channel, session, view }) {
       clearTelegramProgress(channel.state as ChannelState);
       clearTrackedInteractions(channel.state as ChannelState);
+      const auth = session.auth.current;
+      const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+        const notice = await currentTelegramLink(auth, chatId) && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: session.id });
+        if (notice) await channel.telegram.post(notice);
         return;
       }
-      const auth = session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
-      const chatId = channel.telegram.chatId;
       if (auth && typeof segmentId === "string") {
         await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (text) => {
           if (await verifyTelegramScheduledRun(auth, chatId, segmentId, "failed")) await channel.telegram.post(text);

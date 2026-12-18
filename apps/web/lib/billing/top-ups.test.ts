@@ -510,35 +510,48 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   assert.equal(calls.filter(call => call === "pay").length, 5);
 });
 
-it("sends 70% and 90% alerts again once automatic top-up cannot buy the next pack, and holds a chat warning", async (t) => {
+it("holds a chat warning with a 70% alert only when no auto top-up pack is configured", async (t) => {
   const org = await team();
   const admin = await memberOf(org.organizationId, "admin");
   await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
   await grantManualCredits(org.organizationId, BigInt(1_000_000));
-  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
-  const { paid, invoiceAt } = stubPayment(t, org, "auto_top_up");
+  await configure(org.organizationId, activeSettings);
+  stubPayment(t, org, "auto_top_up");
   const subjects: string[] = [];
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
     subjects.push(JSON.parse(String(init.body)).subject);
     return new Response();
   });
-  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: { level, remainingMicros: "1000000" } });
+  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: { level, remainingMicros: "1000000", periodKey: "period" } });
 
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, [], "the next pack still fits the limit");
+  assert.deepEqual(subjects, [], "a configured pack silences 70% and 90%");
   assert.equal(await heldLowCredit(org.organizationId), null);
 
-  paid.push(invoiceAt("paid"));
-  assert.equal((await alert(90)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 90% used"]);
-  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "1000000" });
-
-  // Card purchases that an admin has not confirmed never refill the balance either.
-  await db.update(tables.organization).set({ autoTopUpMode: null }).where(eq(tables.organization.id, org.organizationId));
-  paid.length = 0;
+  await db.update(tables.organization).set({
+    autoTopUpMode: null, autoTopUpAmountMicros: null, autoTopUpThresholdMicros: null, autoTopUpMonthlyLimitMicros: null,
+  }).where(eq(tables.organization.id, org.organizationId));
   assert.equal((await alert(70)).status, 200);
-  assert.deepEqual(subjects, ["Waka credits: 90% used", "Waka credits: 70% used"]);
+  assert.deepEqual(subjects, ["Waka credits: 70% used"]);
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
+});
+
+it("drops a 70% or 90% alert when the same charge bought the last pack, and sends the pause notice once", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  assert.equal((await notify(org.organizationId, { alert: { level: 90, remainingMicros: "1000000" } })).status, 200);
+  assert.equal(calls.filter(call => call === "pay").length, 1);
+  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
 });
 
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {

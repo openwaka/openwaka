@@ -14,7 +14,7 @@ import credits from "../hooks/credits";
 import { aisaTools, setAisaAbortSettleGraceMsForTests } from "../tools/aisa";
 
 import { conversationKey, readConversation } from "./aisa-budget";
-import { creditNotice, lowCreditNotice } from "./credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "./credit-notice";
 import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
@@ -368,6 +368,11 @@ test("a held low-credit warning reaches one admin turn, in both web renderings, 
   await holdLowCreditNotice(orgId, "low");
   assert.equal(await lowCreditNotice(completed("turn-m"), member, { sessionId: "s" }), null, "members are not told");
   assert.equal(await lowCreditNotice({ turnId: "turn-x", outcome: "cancelled" }, admin, { sessionId: "s" }), null);
+  assert.deepEqual(lowCreditScope(whatsappAuth(admin)), admin);
+  for (const scheduled of [{ scheduledOccurrenceId: "occ" }, { scheduledSegmentId: "seg" }] as Record<string, string>[]) {
+    assert.equal(await lowCreditNotice(completed("turn-s"), lowCreditScope(whatsappAuth(admin, scheduled)), { sessionId: "s" }), null,
+      "a personal scheduled run acts as the admin but is not their chat");
+  }
   // The live reply claims the warning while the saved history, which read it unclaimed, is still loading its member.
   let live: string | null = null;
   const saved = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: async () => {

@@ -8,7 +8,7 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { claimLowCreditNotice, readLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { formatCredits } from "../../lib/credits";
 import { isLocale } from "../../lib/locale";
-import { record } from "./tool-support";
+import { memberScope, record, type MemberAuth } from "./tool-support";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
 const outOfCredits = {
@@ -115,6 +115,12 @@ export async function creditNotice(
   return isOrgAdminRole(member.role)
     ? copy.admin(webMember ? "/billing" : new URL("/billing", authBaseURL()).href)
     : copy.member;
+}
+
+/** The member of an interactive turn for lowCreditNotice. Scheduled runs never get the warning. */
+export function lowCreditScope(auth: MemberAuth["current"]): ChatMember | null {
+  if (!auth || auth.attributes.scheduledOccurrenceId || typeof auth.attributes.scheduledSegmentId === "string") return null;
+  return memberScope({ current: auth });
 }
 
 /**

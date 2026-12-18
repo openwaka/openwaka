@@ -25,7 +25,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
-import { connectorNeedsApproval, isMoneyMovingConnectorAction, outgoingConnectorAction } from "../lib/connector-approval";
+import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import type { Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
@@ -165,23 +165,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       throw new Error(`Connector action is unavailable. ${CALL_FAILED}`);
     }
     return { action, provider: action.service };
-  }
-
-  async function slackMoneyError(auth: MemberAuth, id: string, action: Record<string, unknown>, language?: Locale) {
-    if (auth.current?.authenticator !== "waka-slack") return;
-    const blocked = [id, action.actionId, action.name, action.displayName].some(label =>
-      typeof label === "string" && isMoneyMovingConnectorAction({
-        service: String(action.service), action: label,
-        description: typeof action.description === "string" ? action.description : undefined,
-      }));
-    if (!blocked) return;
-    const messages: Record<Locale, string> = {
-      en: "Slack cannot run actions that move money. Use Waka web chat instead.",
-      zh: "Slack 中无法执行资金操作。请在 Waka 网页聊天中操作。",
-      "pt-BR": "O Slack não permite movimentar dinheiro. Use o chat da Waka na web.",
-      de: "Geldbewegungen sind in Slack gesperrt. Verwenden Sie den Waka-Webchat.",
-    };
-    return messages[await approvalLocale(language, auth)];
   }
 
   function actionsFrom(payload: Record<string, unknown>) {
@@ -424,8 +407,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       if (!action) {
         const found = await getAction(item.actionId, ctx.abortSignal);
         if (found.provider !== input.service) throw new Error("Every batch item must use the selected service.");
-        const blocked = await slackMoneyError(ctx.session.auth, item.actionId, found.action, input.language);
-        if (blocked) throw new Error(blocked);
         action = found.action;
         actions.set(item.actionId, action);
       }
@@ -511,8 +492,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               return { type: "denied", reason: `Select an external-enabled account by name. Available accounts: ${JSON.stringify(accountViews(active))}` };
             }
           }
-          const blocked = await slackMoneyError(session.auth, input.actionId, action, input.language);
-          if (blocked) return { type: "denied", reason: blocked };
           if (!connectorNeedsApproval(action, input.actionId, input.input)) return "not-applicable";
           const decision = needsUserApproval(session.auth);
           if (decision !== "user-approval") return decision;
@@ -529,8 +508,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       async execute(input, ctx): Promise<ActionResult | FailedResult> {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
-        const blocked = await slackMoneyError(ctx.session.auth, input.actionId, action, input.language);
-        if (blocked) throw new Error(blocked);
         const operationType = action.operationType;
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
           throw new Error("The connector did not identify the action's operation type.");

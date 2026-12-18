@@ -40,7 +40,6 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 ## Limits and boundaries
 
 - DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
-- Use Waka web chat to move money. Slack blocks payments, transfers, refunds, payouts, card issuance, charges and crypto swaps. You can still check balances and transactions.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. **Reject** discards the draft and new Docs.
 - Disconnect the workspace from its previous team before connecting. If approval expires or you cancel, start again.
 - Only full workspace members already on the team can start a turn without a mention, in followed threads. Waka ignores bots and unmentioned top-level posts.

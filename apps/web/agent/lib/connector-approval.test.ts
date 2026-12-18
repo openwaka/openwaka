@@ -1,33 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { isMoneyMovingConnectorAction, connectorNeedsApproval, outgoingConnectorAction } from "./connector-approval";
-
-test("money movement covers provider names, resource paths, payment rails and catalog descriptions", () => {
-  for (const [service, action] of [
-    ["stripe", "stripe.paymentIntents.confirm"], ["stripe", "STRIPE_CREATE_CHARGE"], ["stripe", "refunds.create"],
-    ["stripe", "stripe.issuing.cards.create"], ["paypal", "capture_order"], ["paypal", "createPayout"],
-    ["square", "CreatePayment"], ["square", "refund_payment"], ["bank", "transfer"], ["wise", "create_transfer"],
-    ["bank", "send_ach"], ["bank", "initiateWireTransfer"], ["finance", "enviar_pix"], ["wallet", "send"],
-    ["coinbase", "send_crypto"], ["uniswap", "swapTokens"], ["crypto", "transfer_asset"], ["binance", "withdraw"],
-    ["stripe", "cards.charge"], ["stripe", "cards.issue"], ["provider", "createACHTransfer"], ["provider", "transfer_between_accounts"],
-    ["stripe", "create_refund"], ["bank", "create_card"], ["provider", "pix_transfer"], ["provider", "send_ach_transfer"],
-    ["crypto", "send_transaction"], ["exchange", "swap_exact_tokens_for_tokens"], ["exchange", "transfer_crypto"],
-    ["store", "pay_invoice"], ["bank", "issue_virtual_card"], ["service", "sendMoney"], ["service", "transfer_funds"],
-  ]) assert.equal(isMoneyMovingConnectorAction({ service, action }), true, action);
-  assert.ok(isMoneyMovingConnectorAction({ service: "service", action: "op_7", description: "Sends a payment to the recipient." }));
-  for (const [service, action] of [
-    ["stripe", "stripe.list_invoices"], ["paypal", "get_balance"], ["bank", "list_transactions"],
-    ["stripe", "stripe.charges.retrieve"], ["stripe", "refunds.retrieve"], ["bank", "payouts.list"], ["bank", "transfers.search"],
-    ["stripe", "payment_intents.retrieve"], ["stripe", "get_charge"], ["square", "list_refunds"],
-    ["coinbase", "get_transfer_status"], ["bank", "transfer_history"], ["bank", "export_payment_report"],
-    ["uniswap", "get_swap_quote"], ["bank", "list_wire_transfers"], ["store", "get_payment_status"],
-    ["billing", "invoices.issue"], ["github", "transfer_repository"], ["drive", "transfer_file"], ["trello", "create_card"], ["mail", "send"],
-  ]) assert.equal(isMoneyMovingConnectorAction({ service, action }), false, action);
-  assert.equal(isMoneyMovingConnectorAction({ service: "bank", action: "list_transfers", description: "Returns a list of bank transfers." }), false);
-  assert.equal(isMoneyMovingConnectorAction({ service: "stripe", action: "list_payouts", description: "Lists recent payouts." }), false);
-  assert.equal(isMoneyMovingConnectorAction({ service: "stripe", action: "get_payment", description: "Retrieve a payment after you create a charge." }), false);
-});
+import { connectorNeedsApproval, outgoingConnectorAction } from "./connector-approval";
 
 const write = { operationType: "write" };
 const read = { operationType: "read" };

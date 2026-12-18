@@ -285,7 +285,6 @@ Waka responds to DMs, to @mentions in channels it has joined, and to replies wit
 
 - **Help.** Authorized senders can DM `help` (a one-to-one DM in Slack's Chat tab or AI agent container) for a [fixed reply](../apps/web/agent/lib/slack-follow.ts) in the team language that skips model dispatch, costs no credits and leaves open approvals alone. Channel `@mentions` and followed threads pass `help` through to the model so conversation context is preserved.
 - **Connector accounts.** Verified channels and group DMs with connector access use team accounts by default. If an admin turns off **Team accounts in Slack channels**, [connector tools](../apps/web/agent/tools/connectors.ts) can list, link and use only the asking member’s personal accounts. External requesters and scheduled team tasks have no personal account to use. DMs are unaffected. Other access checks still apply. Replies can be visible to everyone in the channel.
-- **Payments.** Slack blocks [money-moving connector actions](../apps/web/agent/lib/connector-approval.ts) in DMs and channels, including batches, before approval and execution. Use Waka web chat for payments, transfers, charges, refunds, payouts, card issuance and crypto swaps. Balance, transaction and invoice lookups remain available.
 
 #### Slack Connect permissions
 

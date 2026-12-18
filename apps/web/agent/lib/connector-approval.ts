@@ -4,32 +4,6 @@ function words(value: unknown) {
     : "";
 }
 
-// Check catalog operations, never free-form arguments (an email might discuss a refund).
-export function isMoneyMovingConnectorAction(input: { service: string; action: string; description?: string }) {
-  const service = words(input.service);
-  const financial = /\b(stripe|pay ?pal|square|wise|adyen|bank|banking|pix|ach|wallet|crypto|coinbase|binance|blockchain|ethereum|solana|bitcoin|uniswap|revolut|mercado ?pago)\b/.test(service);
-  const operation = words(input.action.replace(/([A-Z])([A-Z][a-z])/g, "$1 $2"));
-  const label = operation.startsWith(service + " ") ? operation.slice(service.length + 1) : operation;
-  const movesMoney = (text: string) => {
-    // Catalog IDs can put the lookup verb on either side of the resource (listCharges, charges.retrieve).
-    if (!text || /^(?:gets?|lists?|reads?|retrieves?|finds?|fetch(?:es)?|search(?:es)?|checks?|views?|shows?|describes?|query|queries|previews?|estimates?|reports?|exports?|returns?|consultar|listar)\b/.test(text) ||
-        /\b(?:list|get|retrieve|read|search|find|fetch|status|history|balance|reports?|quote|estimate|preview)$/.test(text)) return false;
-    if (/^(?:charges?|refunds?|payouts?|pay|pays|withdraws?|withdrawal|disburse|disburses|remit|reimburse|debits?|cobrar|pagar|reembolsar|estornar)\b/.test(text)) return true;
-    if (/\b(?:payments?|payment ?intents?|charges?|refunds?|payouts?|withdrawals?|disbursements?|money|funds?|remittances?|pix|ach|wire|direct debit|bank transfers?|card payments?|crypto|cryptocurrency|bitcoin|btc|eth|usdc|usdt)\b/.test(text) &&
-        /\b(?:creates?|makes?|sends?|issues?|initiates?|executes?|process(?:es)?|submits?|authorizes?|confirms?|captures?|completes?|reverses?|approves?|schedules?|transfers?|moves?|swaps?|buys?|sells?|enviar|criar|transferir|fazer)\b/.test(text)) return true;
-    if (/\b(?:issue|issues|issuing|create|creates)\b.*\b(?:virtual |physical |credit |debit |issuing )?cards?\b/.test(text) &&
-        (financial || /\b(?:issue|issues|issuing|credit|debit|virtual|physical)\b/.test(text))) return true;
-    if (/\b(?:(?:card|invoice|payment|order|authorization)s? (?:pay|charge|capture|refund)|cards? issue)\b/.test(text)) return true;
-    if (/^(?:(?:create|initiate|execute|send|schedule|make) )?(?:a |an )?(?:transfer|swap)$/.test(text)) return true;
-    if (/^(?:transfer|send|swap) (?:a |the |exact )?(?:tokens?|coins?|assets?|crypto|ether)\b/.test(text)) return true;
-    if (/\b(?:bank|wire|ach|pix|swift|crypto|token) transfers?\b/.test(text) || /^transfer between accounts\b/.test(text)) return true;
-    if (financial && /^(?:send|sign and send|broadcast) (?:a )?(?:raw )?transaction\b/.test(text)) return true;
-    return financial && (/\b(?:transfers?|swaps?|capture|deposits?|withdraw|buy|sell|trade)\b/.test(text) ||
-      /^(?:send|pay|execute|transferir|enviar|create order|place order)$/.test(text));
-  };
-  return movesMoney(label) || movesMoney(words(input.description?.split(/[.!?]/, 1)[0]));
-}
-
 // An issued fiscal document, such as a Brazilian NF-e, NFS-e, NFC-e or CT-e, is legally binding and reaches the tax authority.
 const fiscalDocument = String.raw`(?:(?:nf[cs]?|ct|mdf) ?es?|notas?(?: fisca(?:l|is))?|(?:documentos?|cupo(?:m|ns)) fisca(?:l|is)|conhecimentos? de transporte|(?:fiscal|tax|electronic|e|service) (?:documents?|invoices?|receipts?))`;
 const issueVerb = String.raw`(?:issues?|emit(?:s|ir|e|a|em)?|emissao)`;

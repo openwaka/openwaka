@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 5e6fcc266f0d
+source: 9a5813d23280
 ---
 
 ## O que faz
@@ -35,7 +35,6 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 
 - DMs verificadas podem usar recursos pessoais e da equipe. Canais internos e DMs em grupo verificados podem usar arquivos da equipe, tarefas, Docs, servidores MCP e habilidades.
 - Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
-- Consulte saldos e transações no Slack. Para pagamentos, transferências, reembolsos, cobranças, saques, emissão de cartões e trocas de criptomoedas, use o chat da Waka na web.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. **Rejeitar** descarta o rascunho e os novos Docs.
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
 - Só membros plenos do workspace que já estão na equipe podem iniciar uma conversa sem @menção numa thread acompanhada. A Waka ignora bots e mensagens sem menção fora de threads. Respostas sem menção não interrompem uma resposta ou aprovação pendente.

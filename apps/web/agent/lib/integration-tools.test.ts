@@ -145,7 +145,7 @@ test("connector calls see team and own accounts and only send server-selected se
         status: "active",
       });
   }
-  const action = { service: "github", actionId: "github.get_current_user", operationType: "read" };
+  const action = { service: "github", actionId: "github.get_current_user", operationType: "read", description: "" };
   const selectors: unknown[] = [];
   let badCatalog = false;
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
@@ -311,7 +311,7 @@ test("connector calls see team and own accounts and only send server-selected se
       } finally { rejectRecipient = undefined; }
     });
   });
-  await t.test("Slack actions recheck account access and block money movement before approvals and execution", async t => {
+  await t.test("Slack actions recheck account access and apply standard approvals", async t => {
     const saved = { ...action };
     t.after(() => Object.assign(action, saved));
     const { organizationId: orgId, userId } = me;
@@ -329,6 +329,25 @@ test("connector calls see team and own accounts and only send server-selected se
     };
     assert.deepEqual(await list(channel), ["Team"]);
     assert.deepEqual(await list(dm), ["Mine", "Team"]);
+    const policy = execute.approval!;
+    assert.ok("request" in policy && typeof policy.request === "function");
+    const request = policy.request;
+    await t.test("Slack creates a Linear issue when the catalog mentions a person in charge", async t => {
+      await db.insert(tables.connection).values({
+        organizationId: orgId, remoteUserId: orgId, provider: "linear", providerConfigId: "pc_linear",
+        remoteProjectId: "project", connectedAccountId: "ca_linear", accountLabel: "Team", status: "active",
+      });
+      Object.assign(action, {
+        service: "linear", actionId: "linear.create_linear_issue", operationType: "write",
+        description: "Create a new Linear issue in the specified team and support fields such as project, person in charge, status, label, etc.",
+      });
+      t.after(() => Object.assign(action, saved));
+      const toolInput = { actionId: action.actionId, input: { title: "Update the checklist" } };
+      assert.equal(await request({ ...channel, toolInput } as never), "not-applicable");
+      assert.deepEqual(await execute.execute(toolInput, channel), {
+        ok: true, service: "linear", account: "Team", operationType: "write", result: { output: providerOutput },
+      });
+    });
     await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
       .where(eq(tables.slackConnection.organizationId, orgId));
     assert.deepEqual(await list(channel), ["Mine"]);
@@ -341,23 +360,14 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(record(selectors.at(-1))?.connectedAccountId, "ca_Mine");
     const before = selectors.length;
     Object.assign(action, { actionId: "github.send_payment", operationType: "write" });
-    const policy = execute.approval!;
-    assert.ok("request" in policy && typeof policy.request === "function");
-    const request = policy.request;
     const payment = { ...input, actionId: action.actionId };
-    for (const [language, pattern] of [["en", /Waka web chat/], ["zh", /网页聊天/], ["pt-BR", /na web/], ["de", /Waka-Webchat/]] as const) {
-      const toolInput = { ...payment, language };
-      const decision = await request({ ...channel, toolInput } as never);
-      assert.ok(typeof decision === "object" && decision.type === "denied");
-      assert.match(decision.reason ?? "", pattern);
-      await assert.rejects(async () => execute.execute(toolInput, dm), pattern);
-    }
+    assert.equal(await request({ ...channel, toolInput: payment } as never), "user-approval");
+    await assert.rejects(async () => execute.execute(payment, dm), /requires approval/);
     const batch = tools.connector_execute_batch.approval!;
     assert.ok("request" in batch && typeof batch.request === "function");
     const toolInput = { service: "github", scope: "personal", account: "Mine", language: "en",
       items: [1, 2].map(amount => ({ actionId: payment.actionId, input: { amount } })) };
-    const denied = await batch.request({ ...channel, toolInput } as never);
-    assert.ok(typeof denied === "object" && denied.type === "denied" && /Waka web chat/.test(denied.reason ?? ""));
+    assert.equal(await batch.request({ ...channel, toolInput } as never), "user-approval");
     assert.equal(selectors.length, before);
     for (const authenticator of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"] as const) {
       const current = memberAuth(authenticator, { ...me, orgId });

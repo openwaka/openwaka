@@ -1,4 +1,4 @@
-import { db, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -209,6 +209,45 @@ test("only signed failures replay a scheduled send once, and a closed window on 
   await deliver(failure(4, 131026));
   assert.equal((await db.query.message.findFirst({ where: { id: runId } }))?.error, "whatsapp_window_closed");
   assert.equal(posted.length, start + 4);
+});
+
+test("a fast 131026 and 131047 arriving before scheduled-message is recorded still holds the result", async () => {
+  const member = await linkedMember("558587654322");
+  const { active, auth, result, runId } = await scheduledRun(member);
+  const { deliverWhatsapp } = await import("../channels/whatsapp");
+  const start = posted.length;
+  const failure = (index: number, code: number) => signedWebhook({
+    statuses: [{ id: `wamid.out.${start + index}`, status: "failed", errors: [{ code }] }],
+  });
+  await recordScheduledReply(auth, member.threadId, result, async (text, authorize) => {
+    const sent = await deliverWhatsapp(member.threadId, text, authorize);
+    // Simulate Meta delivering 131026 -> retry -> 131047 before recordScheduledReply writes scheduled-message.
+    await deliver(failure(1, 131026));
+    await deliver(failure(2, 131047));
+    return sent;
+  }, active.scheduledDelivery);
+  const run = await db.query.message.findFirst({ where: { id: runId } });
+  assert.equal(run?.error, "whatsapp_awaiting_reply");
+  assert.equal(posted.at(-1)?.type, "template");
+});
+
+test("deleting an organization removes its learned Brazil outbound route cache", async () => {
+  const { configuredWhatsapp, deliverWhatsapp } = await import("../channels/whatsapp");
+  const active = await configuredWhatsapp();
+  assert.ok(active);
+  const orgId = randomUUID();
+  const waUserId = "558587654323";
+  const threadId = whatsappThreadId(phoneNumberId, waUserId);
+  await db.insert(tables.organization).values({ id: orgId, name: "Temp", slug: orgId });
+  const start = posted.length;
+  await deliverWhatsapp(threadId, "Hello", async () => {});
+  await deliver(signedWebhook({ statuses: [{ id: `wamid.out.${start + 1}`, status: "failed", errors: [{ code: 131026 }] }] }));
+  await deliver(signedWebhook({ statuses: [{ id: `wamid.out.${start + 2}`, status: "delivered" }] }));
+  const keyPrefix = whatsappKeyPrefix(phoneNumberId);
+  const cacheKey = `br-route:${threadId}`;
+  assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }));
+  await deleteOrganizationDatabaseRecords(orgId, { memberIds: [], waUserIds: [waUserId], slackPlaceholderUserIds: [] });
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
 });
 
 test("the reminder sweep removes expired fallback payloads even when no status arrived", async () => {

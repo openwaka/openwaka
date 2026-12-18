@@ -1,3 +1,4 @@
+import { whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
@@ -9,6 +10,7 @@ import { wrapWhatsappFetch } from "./whatsapp-delivery-diagnostics";
 const legacy = "558587654321";
 const mobile = "5585987654321";
 const phoneNumberId = "10000099";
+const routeFor = (to: string) => `br-route:${whatsappThreadId(phoneNumberId, to)}`;
 const url = `https://graph.facebook.com/v23.0/${phoneNumberId}/messages`;
 const content = { type: "text", text: { body: "Private test message" }, messaging_product: "whatsapp" };
 const pendingTtl = 10 * 60 * 1_000;
@@ -108,7 +110,10 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
   assert.equal(ttls.get("br-pending-route:wamid.retry"), pendingTtl);
   assert.deepEqual(values.get("scheduled-message:wamid.retry"), ref);
   assert.equal(ttls.get("scheduled-message:wamid.retry"), 7 * day);
-  const route = `br-route:${legacy}`;
+  assert.equal(values.get("br-scheduled-retry:wamid.1"), "wamid.retry");
+  assert.equal(ttls.get("br-scheduled-retry:wamid.1"), 7 * day);
+  const route = routeFor(legacy);
+  assert.ok(route.startsWith("br-") && route.endsWith(`:${whatsappKeyPrefix(phoneNumberId)}:${legacy}`));
   assert.ok(!values.has(route));
   await status([{ id: "wamid.retry", status: "delivered" }]);
   assert.equal(values.get(route), mobile);
@@ -133,7 +138,7 @@ test("concurrent and repeated 131026 statuses replay once, then delivery teaches
 
 test("a stale route is removed before replaying the original number and stays cleared on success", async t => {
   const { state, values, send, sends, status, replay } = fixture(t);
-  const route = `br-route:${legacy}`;
+  const route = routeFor(legacy);
   await state.set(route, mobile);
   await send();
   let claimed = false;
@@ -160,12 +165,12 @@ test("a failed retry never retries again or teaches a route, even with delayed s
   assert.equal(JSON.parse(String(replay.mock.calls[0].arguments[1]?.body)).to, legacy);
   await status([failed("wamid.retry"), failed("wamid.retry"), { id: "wamid.retry", status: "sent" }]);
   assert.equal(replay.mock.callCount(), 1);
-  assert.ok(!values.has(`br-route:${mobile}`));
+  assert.ok(!values.has(routeFor(mobile)));
 });
 
 test("other errors, non-mobile recipients, expired records and successful sends do not replay", async t => {
   const { state, values, send, sends, status, replay } = fixture(t);
-  await state.set(`br-route:${legacy}`, "14155550134");
+  await state.set(routeFor(legacy), "14155550134");
   for (const code of [131049, 131047, 131042]) {
     await send();
     const id = `wamid.${sends.length}`;
@@ -231,4 +236,13 @@ test("HTTP rejection, missing ID and network errors do not escape or release the
   for (const secret of [legacy, mobile, content.text.body, "new-token"]) {
     assert.ok(!JSON.stringify({ logs, events }).includes(secret));
   }
+});
+
+test("a fast 131026 webhook records br-scheduled-retry even before scheduled-message exists", async t => {
+  const { values, ttls, send, status } = fixture(t);
+  await send();
+  await status([failed("wamid.1")]);
+  assert.equal(values.get("br-scheduled-retry:wamid.1"), "wamid.retry");
+  assert.equal(ttls.get("br-scheduled-retry:wamid.1"), 7 * day);
+  assert.ok(!values.has("scheduled-message:wamid.retry"));
 });

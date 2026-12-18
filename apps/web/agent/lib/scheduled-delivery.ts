@@ -73,9 +73,8 @@ export async function recordScheduledReply(
   if (delivery.templateName) parts.push(resultPart(text));
   await finishScheduledRun(scheduledSegmentId, null, parts);
   const ref = delivery.templateName ? { id: scheduledSegmentId, waUserId } : scheduledSegmentId;
-  await delivery.state.set(`scheduled-message:${messageId}`, ref, RESULT_TTL);
-  // A status webhook can arrive before Graph's successful response has been recorded.
-  if (await delivery.state.get(`scheduled-window-closed:${messageId}`)) await rejectScheduledSend(messageId, ref, delivery);
+  // A status webhook (window closed or Brazil retry) can arrive before Graph's successful response is recorded.
+  await recordScheduledMessage(messageId, ref, delivery.state, delivery);
 }
 
 export async function notifyWhatsappScheduledFailure(
@@ -105,10 +104,7 @@ export async function notifyWhatsappScheduledFailure(
       .set({ parts: [resultPart(text, { messageId: sent.messageId })] })
       .where(and(eq(tables.message.id, id), eq(tables.message.status, "failed")));
     const ref = { id, waUserId, failure: true } as const;
-    await delivery.state.set(`scheduled-message:${sent.messageId}`, ref, RESULT_TTL);
-    if (await delivery.state.get(`scheduled-window-closed:${sent.messageId}`)) {
-      await rejectScheduledSend(sent.messageId, ref, delivery);
-    }
+    await recordScheduledMessage(sent.messageId, ref, delivery.state, delivery);
   });
 }
 
@@ -145,10 +141,13 @@ export async function recordWindowClosedStatuses(
   }
 }
 
-async function trackScheduledRetry(original: string, retry: string, delivery: Delivery) {
-  const { state } = delivery;
-  const ref = await state.get<ScheduledSend>(`scheduled-message:${original}`);
-  if (!ref) return;
+async function linkScheduledRetry(
+  original: string,
+  retry: string,
+  ref: ScheduledSend,
+  state: Delivery["state"],
+  delivery?: Delivery,
+) {
   // The run's stored parts still name the first send. Keep that ID for handleClosedWindow's SQL guard.
   await state.set(`br-scheduled-original:${retry}`, original, RESULT_TTL);
   await state.set(`scheduled-message:${retry}`, ref, RESULT_TTL);
@@ -158,14 +157,37 @@ async function trackScheduledRetry(original: string, retry: string, delivery: De
   }
 }
 
+async function trackScheduledRetry(original: string, retry: string, delivery: Delivery) {
+  const { state } = delivery;
+  // Record the retry before reading scheduled-message so a fast 131026 webhook never races the send path.
+  await state.set(`br-scheduled-retry:${original}`, retry, RESULT_TTL);
+  const ref = await state.get<ScheduledSend>(`scheduled-message:${original}`);
+  if (ref) await linkScheduledRetry(original, retry, ref, state, delivery);
+}
+
+async function recordScheduledMessage(
+  messageId: string,
+  ref: ScheduledSend,
+  state: Delivery["state"],
+  delivery?: Delivery,
+) {
+  await state.set(`scheduled-message:${messageId}`, ref, RESULT_TTL);
+  if (await state.get(`scheduled-window-closed:${messageId}`) ||
+      (typeof ref !== "string" && "notice" in ref && await state.get(`scheduled-notice-failed:${messageId}`))) {
+    await rejectScheduledSend(messageId, ref, delivery);
+  }
+  const retry = await state.get<string>(`br-scheduled-retry:${messageId}`);
+  if (retry) await linkScheduledRetry(messageId, retry, ref, state, delivery);
+}
+
 function items(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-async function rejectScheduledSend(messageId: string, ref: ScheduledSend, delivery: Delivery) {
+async function rejectScheduledSend(messageId: string, ref: ScheduledSend, delivery?: Delivery) {
   if (typeof ref === "string") await handleClosedWindow(ref, "done", undefined, messageId);
   else if ("notice" in ref) await failPendingResult(ref.id);
-  else await handleClosedWindow(ref.id, ref.failure ? "failed" : "done", {
+  else if (delivery) await handleClosedWindow(ref.id, ref.failure ? "failed" : "done", {
     delivery, waUserId: ref.waUserId, failure: ref.failure,
   }, messageId);
 }
@@ -240,10 +262,7 @@ async function handleClosedWindow(
     await failPendingResult(id);
     return;
   }
-  await state.set(`scheduled-message:${notice.id}`, { id, notice: true }, RESULT_TTL);
-  if (await state.get(`scheduled-notice-failed:${notice.id}`) || await state.get(`scheduled-window-closed:${notice.id}`)) {
-    await failPendingResult(id);
-  }
+  await recordScheduledMessage(notice.id, { id, notice: true }, state, reply.delivery);
 }
 
 const pendingResult = { role: "assistant", status: "failed", error: WHATSAPP_AWAITING_REPLY } as const;
@@ -326,10 +345,7 @@ export async function deliverPendingScheduledResults(
     }
     if (result.failureNotice) continue;
     await finishScheduledRun(run.id, null, [sentPart(sent.messageId, text)]);
-    await state.set(`scheduled-message:${sent.messageId}`, run.id, RESULT_TTL);
-    if (await state.get(`scheduled-window-closed:${sent.messageId}`)) {
-      await handleClosedWindow(run.id, "done", undefined, sent.messageId);
-    }
+    await recordScheduledMessage(sent.messageId, run.id, state);
   }
 }
 

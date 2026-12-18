@@ -1,4 +1,4 @@
-import type { WhatsappSettings } from "@waka/db";
+import { whatsappThreadId, type WhatsappSettings } from "@waka/db";
 import type { StateAdapter } from "chat";
 
 import { record } from "./tool-support";
@@ -25,10 +25,6 @@ export function brazilAlternateWaId(waId: string): string | null {
   return match ? `55${match[1]}${match[2] ? "" : "9"}${match[3]}` : null;
 }
 
-function routeKey(to: string) {
-  return `br-route:${to.replace(/^\+/, "")}`;
-}
-
 function messageId(response: unknown) {
   const messages = record(response)?.messages;
   const id = Array.isArray(messages) && record(messages[0])?.id;
@@ -36,6 +32,9 @@ function messageId(response: unknown) {
 }
 
 export function createBrazilFallback(state: State, settings: Pick<WhatsappSettings, "phoneNumberId" | "accessToken">) {
+  // Match packages/db/src/deletion.ts's `:${key_prefix}:${waUserId}` suffix and the `br-%` expiry sweep.
+  const routeKey = (to: string) => `br-route:${whatsappThreadId(settings.phoneNumberId, to.replace(/^\+/, ""))}`;
+
   async function prepareSend(url: URL, body: Record<string, unknown>) {
     const originalTo = body.to;
     if (typeof originalTo !== "string") return;

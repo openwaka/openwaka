@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private Konten und Teamkonten
 summary: Verbundene Konten sind privat für ein Mitglied oder mit dem Team geteilt. Ein Dienst kann mehrere benannte Konten haben, und Sie können sie im Chat verbinden oder trennen.
-source: 3d34fd71309e
+source: 4081ee58a445
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 ## Verfügbarkeit und Voraussetzungen
 
-Konten werden auf der Seite Integrationen der Web-Konsole verwaltet, in der Liste Konten jedes Dienstes. Die Liste zeigt für jedes Konto den Geltungsbereich, wer es hinzugefügt hat und seinen Status: Aktiv, Verbindung wird erneuert oder Anmeldung abgelaufen.
+Unter **Integrationen** sehen Sie auf den Tabs **Alle** und **Verbunden** jeweils eine Karte pro Dienst. Die Karte zeigt die Anzahl der aktiven Teamkonten und privaten Konten getrennt an. Öffnen Sie den Dienst, um den Status jedes Kontos zu sehen und zu erfahren, wer es hinzugefügt hat. Die Gruppen **Team** und **Privat** zählen auch Konten mit dem Status **Verbindet neu…** oder **Anmeldung abgelaufen** mit.
 
 Admins können ein Konto, das sie sehen können, auch zwischen privat und Team umstellen: Ein Admin kann sein eigenes privates Konto in ein Teamkonto umwandeln oder ein Teamkonto in sein eigenes privates Konto (beim Wechsel zu privat wird der Zugriff für externe Kanäle automatisch ausgeschaltet). Ein Admin kann das private Konto eines anderen Mitglieds nicht umwandeln, weil Admins es nicht sehen können. Um denselben Dienst mit dem Team zu teilen, fügt ein Admin ein eigenes Teamkonto hinzu. Sind für das Team externe Slack-Connect-Berechtigungen aktiviert, können Admins auf dem Tab **Zugriff** eines Teamkontos unter Integrationen **In externen Kanälen erlauben** einschalten (standardmäßig aus); freigegebene Konten zeigen das Abzeichen **External**.
 

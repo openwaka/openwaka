@@ -152,6 +152,10 @@ export function authMarks(card: Pick<CatalogCard, "modes">): TranslationKey[] {
   return marks;
 }
 
+export function SectionCount({ count }: { count: number }) {
+  return <span className="rounded-full bg-accent px-2 py-px text-xs font-medium text-count-foreground tabular-nums">{count}</span>;
+}
+
 export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: string; url: string | null; className?: string }) {
   const [failed, setFailed] = React.useState(false);
   const letter = Array.from(name)[0]?.toUpperCase() ?? "?";

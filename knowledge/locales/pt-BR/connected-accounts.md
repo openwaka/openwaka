@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 3d34fd71309e
+source: 4081ee58a445
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 ## Disponibilidade e pré-requisitos
 
-As contas são gerenciadas na página "Integrações" do console web, na lista "Contas" de cada serviço. A lista mostra o escopo de cada conta, quem a adicionou e o status: "Ativa", "Reconectando" ou "Sessão expirada".
+Em **Integrações**, as abas **Todas** e **Conectadas** mostram um cartão por serviço. O cartão mostra separadamente quantas contas da equipe e quantas contas privadas estão ativas. Abra o serviço para ver quem adicionou cada conta e o status dela. Os totais dos grupos **Equipe** e **Privado** também incluem contas com status **Reconectando** ou **Sessão expirada**.
 
 Admins também podem mudar uma conta que conseguem ver entre privada e da equipe: um admin pode transformar a própria conta privada em conta da equipe, ou transformar uma conta da equipe na própria conta privada (ao mudar de equipe para privada, o acesso em canais externos é desativado automaticamente). Um admin não pode converter a conta privada de outro membro, porque admins não a veem; para compartilhar o mesmo serviço com a equipe, o admin adiciona uma conta da equipe separada. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
 

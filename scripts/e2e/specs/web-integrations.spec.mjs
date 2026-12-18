@@ -34,6 +34,7 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   await t.query(`insert into member (id, "organizationId", "userId", role, "createdAt") values ($1, $2, $3, 'member', now())`, [t.uid("member-"), team.id, member.userId]);
   const page = await t.page(admin);
   await page.goto("/connector/e2e_shop");
+  await page.getByText("No accounts connected yet", { exact: true }).waitFor();
   await addAccount(page, "original", "Sam's E2E Shop", "Private");
   const original = (await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/accounts`)).accounts[0];
   const [binding] = await t.query(`select "remoteUserId", "connectedAccountId", "accountLabel", status from connection where id=$1`, [original.id]);
@@ -77,8 +78,9 @@ test("integrations: scope selection requires Save and keeps existing authorizati
   const [personal] = await t.query(`select "remoteUserId", "connectedAccountId", "accountLabel", status from connection where id=$1`, [original.id]);
   t.assert.deepEqual(personal, binding);
   await page.goto("/connector/e2e_shop");
-  await page.getByRole("link", { name: original.label, exact: true }).waitFor();
-  await t.screenshot(page, "single-list-personal", { caption: "保存私有范围后回到单一账号列表，每行显示添加人、范围、日期与状态。" });
+  await page.getByRole("region", { name: "Private", exact: true }).getByRole("link", { name: original.label, exact: true }).waitFor();
+  t.assert.equal(await page.getByRole("region", { name: "Team", exact: true }).count(), 0);
+  await t.screenshot(page, "private-accounts", { caption: "Returning to the service after saving shows the account in the only visible section, Private." });
 
   await t.api(admin, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
   const chinese = await t.page(admin, { locale: "zh", viewport: { width: 390, height: 844 } });
@@ -160,8 +162,8 @@ test("integrations: External switch and badge for team connectors and custom MCP
     await t.screenshot(page, "connector-external-enabled", { caption: "Team connector Access tab with Allow in external channels enabled and External badge shown." });
 
     await page.goto(`${web.url}/connector/e2e_shop`);
-    await page.getByText("External", { exact: true }).first().waitFor();
-    await t.screenshot(page, "connector-list-external-badge", { caption: "Service account list shows External badge next to Team scope." });
+    await page.getByRole("region", { name: "Team", exact: true }).getByText("External", { exact: true }).waitFor();
+    await t.screenshot(page, "connector-list-external-badge", { caption: "The Team section shows the External badge on the shared account." });
 
     await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
     await page.getByRole("radio", { name: /^Private/ }).check();

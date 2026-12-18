@@ -1,26 +1,42 @@
 import { test } from "../harness.mjs";
 
-// Only catalog data is replaced: the workbench, routing, locale and detail page stay real.
+function accountCounts({ team = 0, personal = 0, expired = 0, reconnecting = 0 } = {}) {
+  return {
+    active: team + personal, expired, reconnecting,
+    team: { active: team, expired, reconnecting: 0 },
+    personal: { active: personal, expired: 0, reconnecting },
+  };
+}
+
+const gmail = {
+  service: "gmail", displayName: "Gmail", description: "Mail & drafts", iconUrl: "/brands/integrations/gmail.svg",
+  accounts: accountCounts({ team: 1, personal: 3 }),
+};
+
+// Supply a large catalog and mixed Gmail accounts. E2E Shop still uses the real accounts endpoint.
 async function catalogFixture(t, user, team, page) {
   const original = await t.api(user, `/api/orgs/${team.id}/connectors`);
   const shop = original.services.find((service) => service.service === "e2e_shop");
-  const names = ["E2E Shop", "Google Analytics", "Linear", "PostHog", "Gmail", "Long integration name for a regional storefront"];
+  const examples = [
+    { ...shop, accounts: accountCounts({ team: 2, expired: 1 }) },
+    gmail,
+    { service: "linear", displayName: "Linear", description: "Issues", iconUrl: "/brands/integrations/linear.svg", accounts: accountCounts({ expired: 1 }) },
+    { service: "posthog", displayName: "PostHog", description: "Analytics", iconUrl: "/brands/integrations/posthog.svg", accounts: accountCounts({ reconnecting: 1 }) },
+    { service: "google_analytics", displayName: "Google Analytics", description: "Traffic", iconUrl: "/brands/integrations/google-analytics.svg", accounts: accountCounts({ personal: 1 }) },
+    { displayName: "Long integration name for a regional storefront" },
+  ];
   const services = Array.from({ length: 25 }, (_, index) => ({
-    ...shop,
-    service: index === 0 ? "e2e_shop" : `layout_${index + 1}`,
-    displayName: names[index] ?? `Store integration ${index + 1}`,
+    service: `layout_${index + 1}`,
+    displayName: `Store integration ${index + 1}`,
     description: "Orders, analytics and customer activity",
+    iconUrl: null,
+    accounts: accountCounts(),
+    ...examples[index],
     searchAliases: [],
-    accounts: {
-      active: index === 1 ? 4 : index === 0 ? 1 : 0,
-      expired: index === 1 || index === 2 ? 1 : 0,
-      reconnecting: index === 3 ? 1 : 0,
-      team: { active: index < 2 ? 1 : 0, expired: index === 2 ? 1 : 0, reconnecting: 0 },
-      personal: { active: index === 1 ? 3 : 0, expired: index === 1 ? 1 : 0, reconnecting: index === 3 ? 1 : 0 },
-    },
     categoryIds: [index < 6 ? "data" : "cross_border_ecommerce"],
     usage: index < 4 ? 4 - index : 0,
   }));
+  await gmailAccountsFixture(user, team, page);
   // The page reads the whole catalog once; search, categories, sorting and pages are worked out in the browser.
   await page.route(new RegExp(`/api/orgs/${team.id}/connectors(\\?|$)`), (route) => route.fulfill({ json: {
     ...original,
@@ -29,6 +45,26 @@ async function catalogFixture(t, user, team, page) {
       { id: "data", displayName: "Data", count: 6 },
       { id: "cross_border_ecommerce", displayName: "Cross-border e-commerce", count: 19 },
     ],
+  } }));
+}
+
+async function gmailAccountsFixture(user, team, page, teamStatus = "active") {
+  const accounts = [
+    { id: "inbox", label: "Inbox", scope: "personal" },
+    { id: "support", label: "Customer support", scope: "team", status: teamStatus },
+    { id: "billing", label: "Billing", scope: "personal" },
+    { id: "orders", label: "Orders", scope: "personal" },
+  ];
+  await page.route(`**/api/orgs/${team.id}/connectors/gmail/accounts`, (route) => route.fulfill({ json: {
+    canManage: true,
+    service: {
+      ...gmail, modes: ["oauth"],
+      accounts: teamStatus === "expired" ? accountCounts({ personal: 3, expired: 1 }) : gmail.accounts,
+    },
+    accounts: accounts.map((account) => ({
+      status: "active", canManage: true, ...account,
+      addedBy: { id: user.userId, name: user.name, email: user.email, image: null }, addedAt: "2026-05-07T12:00:00Z",
+    })),
   } }));
 }
 
@@ -60,6 +96,50 @@ async function assertCardLayout(t, page, cards) {
   t.assert.equal(new Set(tabRows).size, 1, "the integration tabs fit on one line");
 }
 
+async function checkConnected(t, page, locale) {
+  const zh = locale === "zh";
+  const tab = page.getByRole("tab", { name: zh ? /^已连接/ : /^Connected/ });
+  await tab.click();
+  await page.waitForURL(/tab=connected/);
+  const panel = page.getByRole("tabpanel", { name: zh ? "已连接" : "Connected" });
+  const cards = panel.getByRole("link");
+  const gmailCard = panel.locator('a[href="/connector/gmail"]');
+  await gmailCard.getByText(zh ? "1 团队 · 3 私有" : "1 Team · 3 Private", { exact: true }).waitFor();
+  await cards.getByText(zh ? "2 团队" : "2 Team", { exact: true }).waitFor();
+  await cards.getByText(zh ? "1 私有" : "1 Private", { exact: true }).waitFor();
+  t.assert.match(await tab.innerText(), /5$/);
+  t.assert.equal(await cards.count(), 5, "one link per connected service");
+  t.assert.equal(await panel.getByRole("region").count(), 0, "no scope sections in the catalog");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await assertCardLayout(t, page, cards);
+    await t.screenshot(page, `connected-${width}-${locale}`, { caption: "Connected shows each service once. Gmail has one active Team account and three active Private accounts." });
+  }
+  const search = page.getByRole("searchbox");
+  await search.fill("missing");
+  await panel.getByText(zh ? "没有匹配的集成" : "No integrations match").waitFor();
+  await search.fill("posthog");
+  await panel.getByText(zh ? "正在重新连接" : "Reconnecting", { exact: true }).waitFor();
+  t.assert.equal(await cards.count(), 1);
+  for (const query of ["TRAFFIC", "google_analytics"]) {
+    await search.fill(query);
+    await panel.getByText("Google Analytics", { exact: true }).waitFor();
+    t.assert.equal(await cards.count(), 1, "search matches the description or the service ID");
+  }
+  await search.fill("");
+  await gmailCard.click();
+  await page.waitForURL(/\/connector\/gmail$/);
+  const team = page.getByRole("region", { name: zh ? "团队" : "Team", exact: true });
+  const privateAccounts = page.getByRole("region", { name: zh ? "私有" : "Private", exact: true });
+  await team.getByText("1", { exact: true }).waitFor();
+  await privateAccounts.getByText("3", { exact: true }).waitFor();
+  t.assert.deepEqual(await team.getByRole("link").allTextContents(), ["Customer support"]);
+  t.assert.deepEqual(await privateAccounts.getByRole("link").allTextContents(), ["Inbox", "Billing", "Orders"]);
+  t.assert.ok((await team.boundingBox()).y < (await privateAccounts.boundingBox()).y);
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await t.screenshot(page, `gmail-1440-${locale}`, { caption: "Gmail lists Team accounts first and Private accounts below, with a count for each group." });
+}
+
 test("integrations layout: readable cards, accessible pagination and responsive filters", async (t) => {
   const user = await t.user("Alex");
   const team = await t.team(user, "Integrations preview");
@@ -74,7 +154,7 @@ test("integrations layout: readable cards, accessible pagination and responsive 
   t.assert.equal(await cards.count(), 12);
   t.assert.equal(await page.getByRole("heading", { name: "Popular", exact: true }).count(), 0, "the catalog has no duplicated Popular section");
   t.assert.equal(await page.getByRole("link", { name: /^E2E Shop/ }).count(), 1, "each service appears once");
-  await cards.filter({ hasText: "Google Analytics" }).getByText("1 Team · 3 Personal").waitFor();
+  await cards.filter({ hasText: "Gmail" }).getByText("1 Team · 3 Private").waitFor();
   await cards.filter({ hasText: "Linear" }).getByText("Sign-in expired", { exact: true }).waitFor();
   await cards.filter({ hasText: "PostHog" }).getByText("Reconnecting", { exact: true }).waitFor();
   t.assert.equal(await cards.getByText("OAuth", { exact: true }).count(), 0, "auth methods belong on the service page");
@@ -173,29 +253,8 @@ test("integrations layout: readable cards, accessible pagination and responsive 
   await all.getByText("No integrations match").waitFor();
   await t.screenshot(page, "catalog-no-results-en", { caption: "搜索无匹配时显示空结果；筛选或搜索会重置页码，不留下无效翻页按钮。" });
   await page.getByPlaceholder("Search integrations").fill("");
-  await page.getByRole("tab", { name: /^Connected/ }).click();
-  await page.waitForURL(/tab=connected/);
-  // The URL changes on click, so the All panel can still be leaving when this runs: name the panel.
-  const connectedPanel = page.getByRole("tabpanel", { name: "Connected" });
-  const teamSection = connectedPanel.getByRole("region", { name: "Team" });
-  const personalSection = connectedPanel.getByRole("region", { name: "Personal" });
-  await teamSection.getByRole("link", { name: /Google Analytics.*1 Team/ }).waitFor();
-  await personalSection.getByRole("link", { name: /Google Analytics.*3 Personal/ }).waitFor();
-  t.assert.equal(await teamSection.locator('a[href^="/connector/"]').count(), 3);
-  t.assert.equal(await personalSection.locator('a[href^="/connector/"]').count(), 2);
-  t.assert.match(await page.getByRole("tab", { name: /^Connected/ }).innerText(), /Connected\s*4/);
-  const connectedCards = connectedPanel.locator('a[href^="/connector/"]');
-  await assertCardLayout(t, page, connectedCards);
-  await t.screenshot(page, "connected-390-en", { caption: "Both service counts are visible above the cards on a phone." });
-  await teamSection.getByRole("link", { name: /^Personal\s*2/ }).click();
-  await page.waitForURL(/#connector-personal$/);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await assertCardLayout(t, page, connectedCards);
-  await t.screenshot(page, "connected-1440-en", { caption: "Google Analytics appears under Team and Personal. Only the personal card warns about an expired sign-in." });
-  await page.getByPlaceholder("Search integrations").fill("posthog");
-  await teamSection.waitFor({ state: "detached" });
-  await personalSection.getByText("Reconnecting", { exact: true }).waitFor();
-  await page.getByPlaceholder("Search integrations").fill("");
+  await checkConnected(t, page, "en");
+  await page.goto("/connector?tab=connected");
   await page.getByRole("link", { name: /^E2E Shop/ }).click();
   await page.waitForURL(/\/connector\/e2e_shop$/);
   await page.getByRole("button", { name: "Add account" }).waitFor();
@@ -211,7 +270,7 @@ test("integrations layout: Chinese account states fit at phone and desktop width
   await catalogFixture(t, user, team, page);
   await page.goto("/connector");
   const all = page.locator('section[aria-labelledby="connector-all"]');
-  await all.getByText("1 团队 · 3 个人", { exact: true }).waitFor({ timeout: 60_000 });
+  await all.getByText("1 团队 · 3 私有", { exact: true }).waitFor({ timeout: 60_000 });
   await all.getByText("登录已过期", { exact: true }).waitFor();
   await all.getByText("正在重新连接", { exact: true }).waitFor();
   const filters = page.getByRole("complementary", { name: "筛选" });
@@ -227,8 +286,27 @@ test("integrations layout: Chinese account states fit at phone and desktop width
   const pages = all.getByRole("navigation", { name: "集成分页" });
   await pages.getByRole("button", { name: "下一页" }).click();
   await pages.getByText("第 2 / 3 页").waitFor();
+  await checkConnected(t, page, "zh");
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
+
+test("integrations layout: a long reconnect action leaves the account name readable on a phone", async (t) => {
+  const user = await t.user("Alex Chen");
+  const team = await t.team(user, "Integrationen");
+  await t.api(user, "/api/auth/update-user", { method: "POST", body: { locale: "de" } });
+  const page = await t.page(user, { locale: "de", viewport: { width: 320, height: 900 } });
+  await gmailAccountsFixture(user, team, page, "expired");
+  await page.goto("/connector/gmail");
+  const section = page.getByRole("region", { name: "Team", exact: true });
+  await section.getByRole("link", { name: "Customer support" }).waitFor();
+  await section.getByRole("button", { name: "Erneut verbinden" }).waitFor();
+  const fits = await section.getByRole("listitem").evaluate((row) =>
+    row.scrollWidth <= row.clientWidth && [...row.querySelectorAll(".truncate")].every((node) => node.scrollWidth <= node.clientWidth),
+  );
+  t.assert.ok(fits, "the account, member and reconnect action fit inside the panel");
+  await t.screenshot(page, "gmail-expired-320-de", { caption: "A long status and reconnect button wrap below the account details on a narrow phone." });
+  t.assert.deepEqual(page.errors, []);
+});
 
 test("integrations pagination: visible results keep their scroll position", async (t) => {
   const user = await t.user("Pat");

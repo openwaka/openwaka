@@ -22,7 +22,7 @@ A service can have several accounts, for example two shops. Each has a name of 1
 
 ## Availability and prerequisites
 
-Accounts are managed on the Integrations page of the web console, under each service's Accounts list. The list shows each account's scope, who added it and its status: Active, Reconnecting, or Sign-in expired.
+On **Integrations**, the **All** and **Connected** tabs show one card per service. The card counts active **Team** and **Private** accounts separately. Open the service to see who added each account and its status. The **Team** and **Private** totals here also include accounts marked **Reconnecting** or **Sign-in expired**.
 
 Admins can also switch an account they can see between private and team: an admin can turn their own private account into a team account, or turn a team account into their own private account. Switching a team account to private automatically turns off external-channel access for it. An admin cannot convert another member's private account, because admins cannot see it; to share the same service with the team, an admin adds a separate team account. Where Slack Connect external permissions are enabled for the team, admins can open a team account's **Access** tab on the Integrations page and turn on **Allow in external channels** (off by default); enabled accounts display an **External** badge.
 

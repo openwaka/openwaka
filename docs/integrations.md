@@ -35,6 +35,8 @@ The public [directory](../apps/web/components/landing/integration-directory.tsx)
 
 `GET /api/orgs/:orgId/connectors` returns the full catalog visible to the member in one response. A service appears if it can be connected or the member can see an existing account for it. The response includes category totals, search aliases, account counts and usage based on the member's visible turns in the last 30 days. Services arrive in Popular order. The console handles search, filtering, sorting and pagination from that list.
 
+Each service includes totals for active, reconnecting and expired accounts, broken down by scope in `accounts.team` and `accounts.personal`. The [catalog](../apps/web/components/connector-view.tsx) shows active counts on one card per service in both **All** and **Connected**. The [service page](../apps/web/components/connector-accounts.tsx) groups all visible accounts by scope, including expired and reconnecting accounts, newest first within each group.
+
 Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts and usage for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
 ### Private and Team accounts

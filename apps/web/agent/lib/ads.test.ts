@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 
 import dynamicAds, { adsTools } from "../tools/ads";
-import { adsConfigFromEnv, orgProfileId, pickProfile, resetAdsCachesForTests } from "./ads-client";
+import { adsConfigFromEnv, adsRequest, orgProfileId, pickProfile, resetAdsCachesForTests } from "./ads-client";
 import { buildAdsCatalog, prepareAdsCall } from "./ads-catalog";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
@@ -53,6 +53,7 @@ const openapi = {
       },
     },
     "/apis/v1/ads/campaigns/{campaignId}": {
+      get: { operationId: "getCampaign", summary: "Get a campaign", parameters: [campaignParam, connectionParam], "x-aisa-capabilities": { required_scope: "ads:read" } },
       patch: {
         operationId: "updateCampaign", summary: "Update a campaign", parameters: [campaignParam, connectionParam],
         "x-aisa-capabilities": { capability: "ads.update_ad_campaign@1", required_scope: "ads:write" },
@@ -246,12 +247,15 @@ test("the ads configuration needs a key and an HTTPS or loopback API", () => {
 test("the catalog keeps connection-scoped ads operations and classifies them by declared scope", () => {
   const catalog = buildAdsCatalog(openapi);
   assert.deepEqual(catalog.operations.map((op) => op.operationId).sort(),
-    ["boostPost", "createCampaign", "listAdAccounts", "listCampaigns", "updateCampaign", "updateCampaignStatus"]);
+    ["boostPost", "createCampaign", "getCampaign", "listAdAccounts", "listCampaigns", "updateCampaign", "updateCampaignStatus"]);
   const status = catalog.byId.get("updateCampaignStatus")!;
   assert.equal(status.spendWhenActivating, true);
   const pause = prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c 1" }, body: { status: "PAUSED" } });
   assert.equal(pause.effect, "write");
   assert.equal(pause.path, "/apis/v1/ads/campaigns/c%201/status");
+  for (const campaignId of [".", "..", " .. "]) {
+    assert.throws(() => prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId }, body: { status: "PAUSED" } }), /cannot be/);
+  }
   assert.throws(() => prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c1" }, body: { status: "ACTIVE" } }), /startDelivery/);
   assert.equal(prepareAdsCall(status, { operationId: status.operationId, connectionId: "adc_A1", pathParams: { campaignId: "c1" }, body: { status: "ACTIVE" }, startDelivery: true }).effect, "spend");
   const create = catalog.byId.get("ads.create_ad_campaign@1")!;
@@ -332,6 +336,14 @@ test("members see only their team's connections and reads run without approval",
   const foreign = await ask(tools.ads_execute, member, { operationId: "updateCampaign", connectionId: "adc_B1", pathParams: { campaignId: "cmp_9" }, body: { name: "Hijack" } }, "call-foreign-write");
   assert.match((foreign as { reason: string }).reason, /not one of this team's/);
   await assert.rejects(() => run(tools.ads_execute, member, { operationId: "listCampaigns", connectionId: "adc_A2" }, "call-gone"), /disconnected/);
+
+  // A dot segment would resolve to another endpoint, and reads run without approval.
+  const beforeDots = seen.length;
+  for (const campaignId of [".", ".."]) {
+    await assert.rejects(() => run(tools.ads_execute, member, { operationId: "getCampaign", connectionId: "adc_A1", pathParams: { campaignId } }, `call-dot-${campaignId.length}`), /cannot be/);
+  }
+  await assert.rejects(() => adsRequest(config, { method: "GET", path: "/apis/v1/ads/campaigns/../media", signal }), /dot segments/);
+  assert.deepEqual(seen.slice(beforeDots).filter((item) => !item.path.startsWith("/apis/v1/ads/connections/")), []);
 
   await assert.rejects(() => run(tools.ads_execute, member, { ...read, query: { adAccountId: "leak" } }, "call-leak"), (error: Error) => {
     assert.match(error.message, /\[redacted\]/);
@@ -471,6 +483,8 @@ test("scheduled runs and Slack guests cannot change ads, and only admins connect
 
   const disconnect = tools.ads_disconnect;
   assert.match((await ask(disconnect, member, { connectionId: "adc_A1" }, "call-disc-member") as { reason: string }).reason, /Only a team admin/);
+  assert.match((await ask(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room") as { reason: string }).reason, /direct chat/);
+  await assert.rejects(() => run(disconnect, room, { connectionId: "adc_A1" }, "call-disc-room", true), /direct chat/);
   assert.match((await ask(disconnect, admin, { connectionId: "adc_B1" }, "call-disc-foreign") as { reason: string }).reason, /not one of this team's/);
   assert.equal(await ask(disconnect, admin, { connectionId: "adc_A1", language: "de" }, "call-disc"), "user-approval");
   assert.equal(disconnect.approval!.prompt({ input: { connectionId: "adc_A1", language: "de" }, callId: "call-disc" }),

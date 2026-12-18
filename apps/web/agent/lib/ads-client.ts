@@ -112,6 +112,7 @@ export async function adsRequest(config: AdsConfig, request: AdsRequest): Promis
   if (!request.path.startsWith("/apis/v1/")) throw new Error("AIsa Ads paths start with /apis/v1/.");
   request.signal.throwIfAborted();
   const url = new URL(request.path, config.origin);
+  if (url.origin !== config.origin || url.pathname !== request.path) throw new Error("AIsa Ads paths cannot contain dot segments or change the host.");
   if (request.query) url.search = request.query.toString();
   const headers: Record<string, string> = { authorization: `Bearer ${config.apiKey}`, accept: "application/json" };
   if (request.body !== undefined) headers["content-type"] = "application/json";

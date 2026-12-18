@@ -1338,6 +1338,282 @@
       "openConsole": "Open Billing"
     }
   },
+  "CreatorProgram": {
+    "program": "OpenWaka Creator Program",
+    "title": "Share your work.",
+    "accent": "Earn Waka credits.",
+    "description": "Share something you did with Waka.",
+    "how": "How it works",
+    "faq": "FAQ",
+    "open": "Open Waka",
+    "platforms": "See rewards by platform",
+    "steps": [
+      {
+        "title": "Post publicly",
+        "body": "Show real Waka output, tag the brand and disclose the reward."
+      },
+      {
+        "title": "Submit your post",
+        "body": "Once eligible, send the link and metrics within 30 days of posting."
+      },
+      {
+        "title": "Get credits",
+        "body": "After review, credits go to the team you selected."
+      }
+    ],
+    "faqTitle": "Common questions",
+    "help": "Visit support",
+    "actions": {
+      "close": "Close",
+      "back": "Back",
+      "network": "Platform",
+      "url": "Public post link",
+      "low": "Wait until this post reaches 500, then submit within 30 days of publication.",
+      "draft": "Draft my first post",
+      "submit": "Submit a published post",
+      "submission": "Submit your post",
+      "draftInfo": "Drafting sends a request in your private Waka chat and may use team credits. Sign in or register first if needed. You publish the post yourself.",
+      "draftDemo": "Local preview only. No sign-in, uploads or credit use.",
+      "loading": "Checking your account…",
+      "login": "Sign in or sign up",
+      "loginInfo": "Sign in or create a Waka account. We’ll find your teams when you return.",
+      "loadError": "We couldn’t load your account. Try again.",
+      "retry": "Try again",
+      "noTeam": "Join or create a team before you submit.",
+      "setup": "Create a team",
+      "account": "Waka account",
+      "team": "Team receiving credits",
+      "choose": "Select a Waka team",
+      "preview": "Demo only. Sample account, teams and post. Nothing is uploaded.",
+      "confirm": "I own this post and can share it. The results are genuine and the post was never boosted.",
+      "proof": "Upload analytics screenshot",
+      "proofHint": "Keep the account, post and count visible. Hide unrelated details. PNG or JPG, up to 3 MB.",
+      "imageError": "Choose a PNG or JPG up to 3 MB.",
+      "sendNote": "Your account, team, post, evidence and optional preferences go to OpenWaka’s review table in Lark.",
+      "demoSubmit": "Simulate submission",
+      "send": "Submit for review",
+      "sending": "Submitting…",
+      "changed": "Your sign-in or membership changed. Close and reopen this form.",
+      "duplicate": "This post is already on file. Contact support to update it.",
+      "invalidForm": "Check the link, date, evidence and eligibility declarations.",
+      "failed": "We couldn’t confirm receipt. Try later or contact support.",
+      "done": "Submitted for review",
+      "demoDone": "Demo complete. Nothing sent.",
+      "receipt": "Keep this reference. Our team checks the post and metrics before issuing credits.",
+      "chatTitle": "Chat with Waka",
+      "sampleBadge": "Demo",
+      "pickPlatform": "Where will you post?",
+      "allow": "I can share this publicly",
+      "write": "Write draft",
+      "copyDraft": "Copy draft",
+      "copied": "Copied",
+      "manualCopy": "Select and copy",
+      "sampleNote": "This preview only adds the disclosure and brand mention. Review before posting.",
+      "disclosure": "I may receive Waka credits for this post.",
+      "submitInfo": "We’ll review the post and its reach. Approved credits go to the team you confirm.",
+      "sampleLink": "Use a sample post",
+      "next": "Continue",
+      "checkTitle": "Does your post qualify?",
+      "checkIntro": "Choose the platform and confirm all three conditions before submitting your post.",
+      "where": "Where did you publish your post?",
+      "reach": "Did this post reach 500 organic {metric}?",
+      "source": "Organic only. Boosted posts do not qualify.",
+      "tagged": "Did you tag OpenWaka and disclose the reward?",
+      "recent": "Was it published on or after {date}?",
+      "window": "Submit within 30 days of publication.",
+      "yes": "Yes",
+      "no": "No",
+      "later": "Return once you reach 500, within the 30-day window.",
+      "fix": "Add the mention and disclosure first. If you can’t edit this post, try a new one.",
+      "expired": "The window has closed for this post. Try your next one.",
+      "rewrite": "Draft with Waka",
+      "cancel": "Cancel",
+      "how": "How it works",
+      "postSection": "Your post",
+      "username": "Your {platform} handle",
+      "userHint": "Use your public handle. For LinkedIn, use the part after /in/ or /company/ in the profile URL.",
+      "wrongUser": "Check the handle against the post link.",
+      "wrongLink": "Enter a full {platform} post link or go back to change platforms.",
+      "reachSection": "Publication date and reach",
+      "date": "Publication date",
+      "dateError": "Choose today or a date within the last 30 days.",
+      "enter": "Enter {metric} to estimate the credits for this post.",
+      "forecast": "Estimated reward",
+      "lock": "We verify the count at submission. Later views won’t increase the reward.",
+      "nextTier": "At {reach}, this post could earn {amount} credits.",
+      "evidenceTitle": "Evidence and confirmation",
+      "senior": "This account has a public post older than 90 days. I’ve checked the monthly limits for myself, this account and my team.",
+      "ads": "Contact me about paid promotion of this post (optional)",
+      "adsHint": "This allows a conversation only. Ad use requires separate permission. Your reward is unaffected.",
+      "remove": "Remove file",
+      "metricImpressions": "impressions",
+      "metricViews": "views",
+      "shortLink": "Open the TikTok short link and copy the full post URL containing @username from the address bar.",
+      "handleHint": "Enter the public handle that published this post.",
+      "checkDate": "Choose the publication date to check the 30-day window.",
+      "work": "What did you do with Waka and what was the result?",
+      "optionalProof": "Add a screenshot (optional)",
+      "record": "Upload analytics recording",
+      "recordHint": "Record opening analytics from the post. Include the account and impressions. MP4, up to 4 MB.",
+      "recordLink": "Or paste a recording link accessible to reviewers",
+      "linkError": "Enter a full HTTPS link to the recording.",
+      "recordError": "Use an MP4 up to 4 MB or provide a recording link.",
+      "removeSample": "Clear demo proof",
+      "demoProof": "Demo evidence (preview only)",
+      "quota": "Per publication month, 2 per person, 2 per account and 4 per team, including pending, sponsored and ambassador posts.",
+      "oneTeam": "We found one Waka team. Approved credits go to its shared balance.",
+      "teamHelp": "You belong to several Waka teams. Approved credits go to the selected team’s shared balance."
+    },
+    "rewards": {
+      "nav": "Rewards",
+      "title": "How much can one post earn?",
+      "preview": "Proposed rewards",
+      "rules": "Each post earns one tier based on verified reach at submission. No pooling across posts or top-ups for later views.",
+      "views": "Views",
+      "impressions": "Impressions",
+      "estimate": "Estimated credits",
+      "max": "You’ve reached the top tier.",
+      "invalid": "Enter a whole number from 0 to 999,999,999,999.",
+      "minimum": "Minimum reach",
+      "credits": "Team credits",
+      "next": "At {reach} before submission, this post could earn {credits} credits.",
+      "checks": [
+        "Make OpenWaka the focus. Roundups featuring multiple tools don’t qualify.",
+        "Show real team output in a screenshot or recording. Hide names, client information and private details.",
+        "Use organic reach only. Boosted posts, ads and purchased traffic are ineligible.",
+        "The posting account must have a public post more than 90 days old.",
+        "Submit within 30 days of publication once the post reaches 500 organic views or impressions.",
+        "By publication month, each person and each social account can submit up to 2 posts, and each team up to 4 in total. Pending, sponsored and ambassador posts count."
+      ],
+      "byPlatform": {
+        "LinkedIn": {
+          "post": "Tag the OpenWaka company page. Disclose possible credits up front and end your post with #ad.",
+          "proof": "Submit the post link and analytics impressions. Below 15,000, attach a screenshot. At 15,000 or more, record the screen from the post to its analytics."
+        },
+        "X": {
+          "post": "Mention @openwaka in the original post. Enable the Paid partnership label and disclose the potential reward up front.",
+          "proof": "Submit the original post URL and its public view count. For a thread, only the linked post counts. Exclude replies."
+        },
+        "Instagram": {
+          "post": "Tag OpenWaka on the post or Reel. Enable Paid partnership, add #ad and disclose the possible credits at the start of the caption.",
+          "proof": "Send the public post or Reel URL and an Insights screenshot showing the account, content and views. Use views, not accounts reached."
+        },
+        "YouTube": {
+          "post": "Mention OpenWaka in the description, enable paid promotion in YouTube Studio and disclose possible credits at the start of the video by voice or on screen.",
+          "proof": "Submit the public video or Short URL and its public views. Exclude channel totals and thumbnail impressions."
+        },
+        "TikTok": {
+          "post": "Tag OpenWaka and add #ad in the caption. Enable commercial content disclosure for a third-party brand and disclose possible credits at the start.",
+          "proof": "Provide the full URL with @username and an analytics screenshot showing the account, post and views. Open short links in a browser before copying."
+        }
+      },
+      "intro": "Choose a platform to see the tiers and requirements for one post’s organic {metric}.",
+      "worth": "Top-up value",
+      "calc": "Estimate my credits",
+      "tip": "Enter a count or pick a tier above",
+      "low": "Below the 500 minimum for a single post.",
+      "priceNote": "Posts under 500 do not qualify. USD values use the Waka top-up rate. You receive team credits only, with no cash payout.",
+      "required": "What every post needs",
+      "requiredNav": "Post requirements",
+      "postLabel": "When posting",
+      "proofLabel": "When submitting"
+    },
+    "promise": "Earn {first} credits at {min} organic views or impressions, up to {max} per approved post.",
+    "groups": [
+      {
+        "title": "Eligibility",
+        "questions": [
+          {
+            "q": "Who can take part? Is there a follower minimum?",
+            "a": "Anyone with a Waka team who can publicly share their own results may submit. There is no follower minimum. The posting account must have a public post older than 90 days."
+          },
+          {
+            "q": "Is a 90-day-old account enough?",
+            "a": "We check public posting history. The signup date, private content and deleted posts do not establish eligibility. Keep an older post visible during review."
+          },
+          {
+            "q": "Do I need approval before I publish?",
+            "a": "No. Check the platform’s disclosure and tagging instructions, publish it yourself and sign in to submit once it qualifies. Drafting never publishes for you."
+          },
+          {
+            "q": "How many posts can I submit each month?",
+            "a": "Use the calendar month of publication. The limits apply together — 2 per person, 2 per social account and 4 per team. Pending, sponsored and ambassador posts occupy slots."
+          }
+        ]
+      },
+      {
+        "title": "Publishing",
+        "questions": [
+          {
+            "q": "What should my post show?",
+            "a": "Focus on OpenWaka, explain the task and include a screenshot or recording of a real result. Reposts, invented results and tool roundups don’t qualify."
+          },
+          {
+            "q": "Do I need to disclose a credit reward?",
+            "a": "Yes. State up front that you may receive Waka credits and use the platform’s disclosure tools when posting. For video, say it or show it clearly at the start."
+          },
+          {
+            "q": "Can I subtract paid views from a boosted post?",
+            "a": "No. A post that received paid distribution is ineligible. Using a paid partnership label discloses the relationship and does not itself boost the post."
+          },
+          {
+            "q": "Can I share the same work on several platforms?",
+            "a": "Yes. Submit each platform’s original URL separately. Each uses one slot and earns on its own numbers. A link can only be submitted once. Reach cannot be pooled."
+          },
+          {
+            "q": "Can I include client or coworker information?",
+            "a": "Only share content cleared for public use. Redact names, contact details, internal links and sensitive data. Apply the same care to analytics files."
+          }
+        ]
+      },
+      {
+        "title": "Submitting",
+        "questions": [
+          {
+            "q": "When should I submit?",
+            "a": "Submit once you reach 500 organic views or impressions and within 30 days of posting. If reach is still growing you can wait. Later views won’t increase the reward."
+          },
+          {
+            "q": "Which proof does each platform need?",
+            "a": "LinkedIn needs an analytics screenshot, or a screen recording from 15,000 impressions. Instagram and TikTok need post analytics screenshots. X and YouTube use public view counts."
+          },
+          {
+            "q": "What should my LinkedIn recording show?",
+            "a": "Start on the public post, then open analytics. Keep the account, post and impressions visible. Upload an MP4 up to 4 MB or a reviewer-accessible HTTPS link."
+          },
+          {
+            "q": "Why is my link rejected?",
+            "a": "Check the platform and paste the full HTTPS URL of one public post. Profiles and analytics URLs won’t work. Open TikTok short links first and copy the URL with @username."
+          }
+        ]
+      },
+      {
+        "title": "Review and credits",
+        "questions": [
+          {
+            "q": "Do reward tiers stack?",
+            "a": "Each link earns once at the highest qualifying tier. We use the lower of the reported and verified counts."
+          },
+          {
+            "q": "Where do my credits go?",
+            "a": "Your Waka account identifies you. Credits go to a team’s shared balance. We match your only team automatically. If you belong to several, select one when you submit."
+          },
+          {
+            "q": "Can I withdraw the top-up value?",
+            "a": "No. The USD figure is a reference based on Waka’s top-up price. Approved credits go to the team you choose and can be used for Waka tasks."
+          },
+          {
+            "q": "How do I check progress or correct a submission?",
+            "a": "Save your receipt number. Reviewers check the original post, metrics and available slots. For updates or corrections contact support with the receipt and original link instead of resubmitting."
+          },
+          {
+            "q": "Does opting in authorize ads?",
+            "a": "No. It only lets the team contact you. It has no effect on this reward. Ad use requires separate permission."
+          }
+        ]
+      }
+    ]
+  },
   "Meta": {
     "home": {
       "title": "Waka · Your team’s AI coworker",

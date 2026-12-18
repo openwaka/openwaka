@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: d8ef063f9ac6
+source: fa32bf57a667
 ---
 
 ## Überblick
@@ -30,6 +30,8 @@ Einstellungsseiten:
 Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
+
+Bei aktivem Creator-Programm kannst du im [privaten Webchat](web-chat.md) um einen Entwurf bitten. Du veröffentlichst selbst. Melde dich zum Einreichen an oder registriere dich. Dein Waka-Konto identifiziert dich. Die Credits gehen an ein gemeinsames Teamguthaben. Dein einziges Team ist automatisch ausgewählt. Bei mehreren Teams wählst du eines aus. Prüfung und Gutschrift erfolgen manuell. Konto-ID, E-Mail, Teamname und Team-ID, Beitrag und ggf. Screenshot, Bildschirmaufnahme oder Link gehen zur Prüfung an Lark.
 
 ## Verwendung
 

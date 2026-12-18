@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { creditSteps, estimate, normalizeReach, platforms, postLink, postPlatform, reachSteps } from "@/components/landing/creator-program/post";
 import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, type LandingCopy } from "@/components/landing/copy";
 import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
@@ -18,6 +19,74 @@ import zh from "@/messages/zh.json";
 const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR, de };
 const byLocale = <T,>(pick: (messages: typeof en) => unknown) =>
   Object.fromEntries(LOCALES.map((locale) => [locale, pick(MESSAGES[locale])])) as Record<Locale, T>;
+describe("creator program", () => {
+  it("shows eligibility checks, submission requirements and credits in each locale", () => {
+    for (const locale of LOCALES) {
+      const copy = MESSAGES[locale].CreatorProgram;
+      assert.deepEqual(shape(copy), shape(en.CreatorProgram));
+      assert.equal(copy.steps.length, 3);
+      assert.ok(copy.actions.reach.includes("{metric}"));
+      assert.ok(copy.actions.recent.includes("{date}"));
+      assert.ok(copy.actions.tagged.includes("OpenWaka"));
+      assert.equal(copy.groups.flatMap(g => g.questions).length, 18);
+      assert.equal(copy.rewards.checks.length, 6);
+      for (const name of platforms) {
+        const guide = copy.rewards.byPlatform[name];
+        assert.ok(/openwaka/i.test(guide.post) && guide.proof.trim());
+      }
+      assert.ok(copy.actions.oneTeam.trim() && copy.actions.teamHelp.trim());
+      assert.ok(copy.actions.proofHint.trim() && copy.actions.team.trim());
+      assert.ok(copy.rewards.next.includes("{reach}") && copy.rewards.next.includes("{credits}"));
+      assert.ok(!("samples" in copy) && !("examples" in copy) && !("film" in copy));
+    }
+  });
+  it("accepts pasted thousands separators but rejects other numeric formats", () => {
+    for (const locale of LOCALES) {
+      const raw = new Intl.NumberFormat(locale).format(10000);
+      assert.equal(estimate("YouTube", normalizeReach(raw, locale))?.credits, 32000);
+      assert.equal(normalizeReach("10 000", locale), "10000");
+      for (const invalid of ["-500", "0.500", "0,500", "1e3", "512.5", "1,20", "1000000000000"]) {
+        assert.equal(estimate("YouTube", normalizeReach(invalid, locale)), null);
+      }
+    }
+  });
+  it("credits only the highest reached tier, including at exact thresholds", () => {
+    for (const platform of platforms) {
+      const levels = reachSteps[platform];
+      assert.equal(levels.length, creditSteps.length);
+      assert.equal(levels[0], reachSteps.YouTube[0]);
+      for (const [i, min] of levels.entries()) {
+        assert.equal(estimate(platform, String(min))?.credits, creditSteps[i]);
+        assert.equal(estimate(platform, String(min - 1))?.credits, creditSteps[i - 1] ?? 0);
+        assert.equal(estimate(platform, String(min - 1))?.remaining, 1);
+      }
+      assert.equal(estimate(platform, "999999999999")?.remaining, 0);
+      assert.equal(estimate(platform, "999999999999")?.credits, creditSteps.at(-1));
+      for (const invalid of ["", "-100", "1.2", "1e9", "NaN", "1234567890123"]) assert.equal(estimate(platform, invalid), null);
+    }
+  });
+  it("accepts post links and removes tracking without losing the video ID", () => {
+    const cases = [
+      ["https://www.linkedin.com/feed/update/urn:li:activity:1234/", "LinkedIn"],
+      ["https://www.linkedin.com/posts/waka-activity-1234/", "LinkedIn"],
+      ["https://x.com/example/status/1234?s=20", "X"],
+      ["https://www.instagram.com/reel/test123/", "Instagram"],
+      ["https://www.youtube.com/shorts/abc12345678", "YouTube"],
+      ["https://youtu.be/abc12345678?si=abc", "YouTube"],
+      ["https://www.tiktok.com/@example/video/1234", "TikTok"],
+    ];
+    for (const [url, platform] of cases) {
+      assert.equal(postPlatform(url), platform);
+      assert.equal(postPlatform(postLink(url)), platform);
+    }
+    assert.equal(postLink("https://youtube.com/watch?si=test&v=abc12345678#t=2"), "https://youtube.com/watch?v=abc12345678");
+    for (const invalid of ["", "ftp://x.com/u/status/1", "https://x.com/u", "https://x.com.example.com/u/status/2",
+      "https://youtube.com/watch", "https://instagram.com/user", "https://u:p@x.com/u/status/1"]) {
+      assert.equal(postPlatform(invalid), null);
+    }
+  });
+});
+
 const LANDING_COPY = byLocale<LandingCopy>((messages) => messages.Landing);
 const PRODUCT_COPY = byLocale<ProductMessages>((messages) => messages.Product);
 const PRICING_COPY = byLocale<PricingCopy>((messages) => messages.Pricing);

@@ -2,6 +2,7 @@ import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
 import { resolvePostAuthDestination } from "@/lib/auth/post-auth-destination";
+import { resumeDraftLogin } from "@/lib/creator-draft";
 import { markFirstVisit } from "@/lib/first-visit";
 import { browserTimeZone } from "@/lib/time-zone";
 import type { TranslationKey } from "@/lib/i18n";
@@ -42,6 +43,16 @@ export async function continueAfterSignIn(input: { next: string | null }): Promi
     if (activate) {
       const active = await authClient.organization.setActive({ organizationId: activate });
       if (active.error) return { ok: false, errorKey: "accountErrorSwitch" };
+    }
+    if (destination.path.startsWith("/chat?creatorLogin=")) {
+      const soleTeam = destination.createTeam ? activate : organizations.length === 1 ? organizations[0].id : null;
+      try {
+        const path = resumeDraftLogin(destination.path, me.body.userId, soleTeam, window.sessionStorage, Date.now());
+        return { ok: true, path };
+      } catch {
+        // An unavailable tab store should never break a completed sign-in.
+        return { ok: true, path: "/chat" };
+      }
     }
     return { ok: true, path: destination.path };
   } catch {

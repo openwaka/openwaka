@@ -10,6 +10,7 @@ export type PublicPath =
   | "/"
   | "/product"
   | "/pricing"
+  | "/creator-program"
   | `/solutions/${string}`
   | "/playbooks"
   | "/integrations"

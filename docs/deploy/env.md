@@ -133,6 +133,9 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 
 | Variable | Required | What it does |
 | --- | --- | --- |
+| `WAKA_CREATOR_ENABLED` | Optional | Set to `1` only after approving campaign terms and configuring the four server variables below. Rebuild and redeploy after changing this setting. Missing configuration disables the production page and submission API. Development shows a local-only demo. |
+| `WAKA_CREATOR_LARK_APP_ID`, `WAKA_CREATOR_LARK_APP_SECRET` | Optional | Credentials of a dedicated Lark internal app with access to the private review table and its attachments. Never expose to the browser. |
+| `WAKA_CREATOR_LARK_BASE_TOKEN`, `WAKA_CREATOR_LARK_TABLE_ID` | Optional | Base app token and table ID. Follow the [setup and review guide](creator-reviews.md). This integration never grants credits. |
 | `WAKA_BILLING` | Optional | Exactly `1` enables credits, the billing page and its API, and the per-turn credit hook. Anything else leaves billing off. |
 | `WAKA_CREDIT_USD` | Optional | US dollars per credit. Default `0.0025`. Must be a positive decimal; the build and the app start fail otherwise, and an empty value is invalid rather than the default. |
 | `WAKA_CREDIT_MARKUP` | Optional | Multiplier applied to model cost. Default `1`. Must be a decimal of at least 1; validated like `WAKA_CREDIT_USD`. |

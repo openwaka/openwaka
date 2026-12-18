@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 9731cc2eca09
+source: d54c6a07b1eb
 ---
 
 ## O que faz
@@ -23,6 +23,8 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 - Se a resposta for interrompida, por exemplo por queda de conexão, a página mostra "Ainda trabalhando…" e continua buscando a resposta por até 30 minutos. Enquanto isso, você pode mandar outra mensagem.
 - Os arquivos que a Waka envia chegam como um link de download que só você consegue abrir. Imagens (PNG, JPEG, GIF, WebP) e vídeos (MP4, WebM, MOV) também aparecem na resposta: clique na imagem, ou no botão de ampliar do vídeo, para ver em tamanho maior. Outros arquivos, incluindo SVG, continuam só como link.
 - Acima da caixa de mensagem, um aviso pode indicar apps de mensagem que a sua equipe oferece e que você ainda não vinculou. Você pode fechar o aviso.
+
+Com o programa de criadores ativo, pedir um rascunho pode enviar uma solicitação no chat privado e usar créditos da equipe. Se faltar contexto, a Waka pergunta sobre o seu trabalho. Você escolhe o assunto e confirma o que pode compartilhar. Se precisar entrar ou criar uma conta, volte pela mesma aba em até dez minutos. Com uma equipe, inclusive a nova equipe padrão, a solicitação pode ser enviada automaticamente. Com várias equipes após o login ou uma pergunta pendente, confira a equipe e envie o texto preenchido. A publicação fica por sua conta.
 
 ## Limites
 

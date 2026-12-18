@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { WorkbenchLoading } from "@/components/workbench-loading";
 
 type WorkbenchOrgValue = {
+  userId: string | null;
   orgId: string | null;
   role: string | null;
   organizations: { id: string; name: string; role: string; logo: string | null; timeZone: string | null }[];
@@ -30,6 +31,7 @@ type WorkbenchOrgValue = {
 };
 
 const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
+  userId: null,
   orgId: null,
   role: null,
   organizations: [],
@@ -77,6 +79,7 @@ export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }
   const me = useMeOrg(true, String(refreshKey));
   const ready = me.state === "ready";
   const value: WorkbenchOrgValue = {
+    userId: ready ? me.userId : null,
     orgId: ready ? me.orgId : null,
     role: ready ? me.role : null,
     organizations: ready ? me.organizations : [],

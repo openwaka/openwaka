@@ -30,6 +30,8 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 - Files Waka sends arrive as a download link that only you can open. Images (PNG, JPEG, GIF, WebP) and videos (MP4, WebM, MOV) also show in the reply: click an image, or the expand button on a video, to view it larger. Other files, including SVG, stay links only.
 - Above the message box, a note can point to chat apps your team offers that you have not linked yet. You can dismiss it.
 
+When the Creator Program is enabled, drafting can send one request in your current private chat and use team credits. Waka asks about your work if this chat has too little context. Pick a topic and confirm what can be shared. If you need to sign in or register, return in the same tab within ten minutes. With one team, including a new default team, the request can start automatically. With multiple teams after sign-in or a pending question, check the team and send the prefilled message yourself. You publish the post.
+
 ## Limits and boundaries
 
 - A message can carry up to 10 files of at most 25 MB each. Voice recordings you attach are not transcribed in web chat; to send Waka a voice note, use WhatsApp, Telegram or Slack.

@@ -21,6 +21,7 @@ import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import type { ChatAppId } from "@/lib/chat-apps";
+import { takeCreatorDraft } from "@/lib/creator-draft";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { featuredChatStarters, skillCommandText } from "@/lib/skill-showcase";
@@ -129,7 +130,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     attachments.restore(fileParts(user));
   }
 
-  const { orgId } = useWorkbenchOrg();
+  const { userId, orgId } = useWorkbenchOrg();
   const attachments = useChatAttachments(orgId);
   const filePicker = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
@@ -259,9 +260,36 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     if (!busy) submittingOptionRef.current = false;
   }, [busy]);
   const askedIntro = React.useRef(false);
+  // Only a matching, fresh and one-use intent may send. Ordinary prompt URLs always stay editable.
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("creatorDraft") || !userId || !orgId) return;
+    const timer = window.setTimeout(() => {
+      const nonce = url.searchParams.get("creatorDraft") ?? "";
+      url.searchParams.delete("creatorDraft");
+      window.history.replaceState(window.history.state, "", url);
+      let text: string | null;
+      try {
+        text = takeCreatorDraft(nonce, { userId, orgId }, window.sessionStorage, Date.now());
+      } catch {
+        return;
+      }
+      if (!text || draft.trim() || busy || attachments.files.length) return;
+      askedIntro.current = true;
+      if (activePromptId) {
+        setDraft(text);
+        input.current?.focus();
+        return;
+      }
+      void sendMessage({ text });
+    });
+    return () => window.clearTimeout(timer);
+  }, [activePromptId, attachments.files.length, busy, draft, orgId, sendMessage, userId]);
+
   React.useEffect(() => {
     if (!empty || askedIntro.current) return;
     const timer = window.setTimeout(() => {
+      if (askedIntro.current) return;
       askedIntro.current = true;
       void sendMessage({ text: WEB_CHAT_INTRO });
     });

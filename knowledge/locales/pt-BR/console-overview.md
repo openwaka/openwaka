@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: d8ef063f9ac6
+source: fa32bf57a667
 ---
 
 ## O que faz
@@ -30,6 +30,8 @@ Páginas de "Configurações":
 Todos da equipe podem abrir todas as páginas; a diferença está no que cada um pode mudar. Membros só do Slack não podem entrar no console. Algumas páginas dependem do que a sua instalação configurou: "Apps de mensagens" mostra o WhatsApp, o Telegram ou o Slack como não configurados até que a instalação os configure, "Integrações" precisa do catálogo de conexões para serviços externos, e "Cobrança" só existe quando a cobrança está ativada.
 
 O menu da equipe, no topo da barra lateral, mostra a equipe atual. Use-o para trocar de equipe, criar uma nova onde a sua instalação permite várias equipes ou gerenciar sua conta e suas equipes. O menu da sua conta, na parte de baixo, mostra os créditos da equipe (quando a cobrança está ativada), "Perfil", o idioma do console e "Sair".
+
+Com o programa de criadores ativo, peça um rascunho no [chat privado](web-chat.md). Você publica o post. Entre ou crie uma conta Waka para enviar o link. A conta identifica quem envia. Os créditos vão para o saldo compartilhado da equipe. Uma única equipe já vem selecionada. Se houver várias, escolha uma. A análise e o crédito são manuais. O envio compartilha o ID e o e-mail da conta, nome e ID da equipe, o post e o comprovante (captura, gravação ou link) com os revisores no Lark.
 
 ## Como usar
 

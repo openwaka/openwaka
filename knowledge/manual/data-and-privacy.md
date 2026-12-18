@@ -33,9 +33,11 @@ Shared with the whole team:
 
 ## Availability and prerequisites
 
-These rules apply in web chat, WhatsApp, Telegram and Slack. Keeping files and memory between sessions needs storage set up on your installation.
+Web, WhatsApp, Telegram and Slack follow these rules. Persistent files and memory require storage.
 
-The hosted service at openwaka.com is covered by its Privacy Policy, linked from the site. If your organization runs its own installation, external analytics and telemetry exports are off by default until that installation's administrator configures them, and the administrator is responsible for your data under their own privacy notice.
+The Privacy Policy on openwaka.com covers its hosted service. If your organization runs its own installation, external analytics and telemetry exports are off by default until that installation's administrator configures them, and the administrator is responsible for your data under their own privacy notice.
+
+Creator submissions share account and team details and proof with reviewers in Lark. See the [console guide](console-overview.md).
 
 ## How to use it
 

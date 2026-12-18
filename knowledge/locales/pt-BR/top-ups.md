@@ -1,8 +1,8 @@
 ---
 id: top-ups
 title: Recargas e recarga automática
-summary: Como admins compram créditos extras com cartão ou Pix, configuram recarga automática ou lembrete de recarga por Pix com limite de gasto e encontram as faturas.
-source: 432c44dd786a
+summary: Como admins compram créditos extras com cartão ou Pix, configuram recarga automática ou lembrete de recarga por Pix com limite de gasto, recebem avisos de créditos baixos e encontram as faturas.
+source: 93e3ba59e4c2
 ---
 
 ## O que faz
@@ -33,7 +33,8 @@ Há três jeitos de adicionar créditos, todos na página "Cobrança":
 
 - O saldo mínimo deve ser menor que a quantidade de créditos do pacote. Se o saldo já estiver no mínimo ou abaixo dele ao salvar uma alteração, a Waka também compra um pacote ou envia uma fatura Pix. Gastos adicionais enquanto o saldo continua baixo não repetem a compra ou o lembrete.
 - O limite por período deve cobrir pelo menos um pacote. Os admins recebem um e-mail quando as recargas no cartão atingem 80% do limite. Se o próximo pacote ultrapassaria o limite, recebem apenas o aviso de pausa. As recargas podem voltar no próximo período ou se um admin aumentar o limite.
-- Os admins recebem um e-mail quando o uso de créditos do período atinge 70%, 90% ou 100%. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Com um pacote disponível configurado para recarga automática ou lembrete Pix, o aviso de uso só chega quando os créditos acabam.
+- Os admins recebem um e-mail quando o uso de créditos do período atinge 70%, 90% ou 100%. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Enquanto a recarga automática ou o lembrete Pix ainda puder comprar o próximo pacote, o aviso de uso só chega quando os créditos acabam. Quando o próximo pacote ultrapassaria o limite do período, ou as recargas no cartão não estão ativadas, os avisos de 70% e 90% voltam a ser enviados.
+- A Waka também avisa os admins uma vez no chat antes de os créditos acabarem. Quando o gasto passa de 70% ou 90% e nenhuma recarga automática vai repor os créditos, ou quando a recarga automática pausa no limite, a próxima resposta a um admin no chat web ou numa mensagem direta (WhatsApp, Telegram, iMessage ou DM do Slack) termina com os créditos restantes e um link para "Cobrança". Membros e canais do Slack não veem o aviso. Adicionar créditos antes cancela o aviso.
 - O maior pacote não está disponível para recarga automática; compre-o com "Recarregar".
 - Se uma cobrança no cartão precisar de confirmação extra, a recarga automática é desativada, e os admins recebem a fatura por e-mail para pagar.
 - As recargas não mudam o plano. Encerrar o plano Team mantém os créditos de recarga, mas novas recargas exigem um plano ativo.

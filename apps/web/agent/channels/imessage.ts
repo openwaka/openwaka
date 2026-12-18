@@ -7,7 +7,7 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
@@ -76,12 +76,14 @@ async function createBridge(settings: ImessageSettings) {
       },
       async "turn.settled"({ data }, { channel, session, view }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
-        if (data.outcome === "completed") {
-          await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
-          return;
-        }
         const auth = session.auth.current;
         const thread = channel.thread;
+        if (data.outcome === "completed") {
+          await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
+          const notice = thread && await currentImessageLink(auth) && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: session.id });
+          if (notice) await deliverImessage(thread.id, { markdown: notice }).catch(() => undefined);
+          return;
+        }
         if (!thread) return;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {

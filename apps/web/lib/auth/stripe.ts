@@ -7,10 +7,11 @@ import type { Dub } from "dub";
 import type Stripe from "stripe";
 
 import { firstTeamCreator } from "../analytics/dub";
+import { notifyTopUpLimit } from "../api/billing-balance";
 import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
-import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
+import { notifyCreditsAdded } from "../billing/billing-email";
 import { capturePayment } from "../billing/payment-event";
 import { applyPaidPixUpgrade, PIX_UPGRADE, startPixUpgrade, voidPixUpgrades } from "../billing/pix-upgrades";
 import { grantPaidTopUpInvoice, invoiceTopUpSource, lockTeamBilling, teamBillingTransaction } from "../billing/top-ups";
@@ -55,7 +56,7 @@ export function stripePlugins(dub?: Dub) {
         } else if (event.type === "invoice.paid" && invoiceTopUpSource(invoice)) {
           const grant = await grantPaidTopUpInvoice(invoice);
           if (grant) await notifyCreditsAdded(grant.organizationId, grant.credited, "top_up");
-          if (grant?.limitLevel) await emailBillingAdmins(grant.organizationId, { limitLevel: grant.limitLevel });
+          if (grant?.limitLevel) await notifyTopUpLimit(grant.organizationId, grant.limitLevel);
         } else {
           await handleSubscriptionInvoice(stripeClient, invoice, event.type, event.created);
         }

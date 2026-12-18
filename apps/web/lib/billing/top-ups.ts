@@ -257,6 +257,43 @@ export async function chargeTopUp(
 
 type AutoTopUpResult = (TopUpResult & { reminder: boolean }) | { status: "capped"; limitLevel: 100 };
 
+/** The pack automatic top-up buys on this subscription, or null when it buys none (no pack, or card purchases not confirmed). */
+async function autoTopUpPlan(
+  stripe: Stripe, settings: NonNullable<ReturnType<typeof autoTopUpSettings>>, customerId: string, subscriptionId: string, periodStart: Date,
+) {
+  const stripeSub = await activeStripeSubscription(stripe, subscriptionId, customerId);
+  const currency = stripeSub.currency;
+  const pack = (await getAutoTopUpPacks(currency)).find(({ amountMicros }) => amountMicros === settings.amountMicros.toString());
+  if (!pack) return null;
+  const reminder = currency === "brl" && (await subscriptionPaymentDetails(stripe, stripeSub)).type === "pix";
+  if (!reminder && settings.mode !== "card") return null;
+  return {
+    stripeSub, currency, pack, reminder, price: BigInt(pack.priceCents) * MICROS_PER_CENT,
+    periodStart: stripeSub.items.data[0]?.current_period_start ?? Math.floor(periodStart.getTime() / 1_000),
+  };
+}
+
+/**
+ * What automatic top-up does the next time the balance reaches its threshold, read from Stripe without buying anything:
+ * `refills` when it buys the pack (or sends a Pix code for it), `capped` when a card pack would pass the billing-period
+ * limit, and `off` otherwise.
+ */
+export async function autoTopUpOutlook(stripe: Stripe, organizationId: string): Promise<"refills" | "capped" | "off"> {
+  const org = await database.query.organization.findFirst({ where: { id: organizationId }, columns: { ...autoTopUpFields, stripeCustomerId: true } }).then((row) => row ?? null);
+  const settings = autoTopUpSettings(org);
+  if (!settings || !org?.stripeCustomerId) return "off";
+  const sub = await findCurrentSubscription(organizationId);
+  if (sub?.status !== "active" || !sub.stripeSubscriptionId || !sub.periodStart) return "off";
+  const plan = await autoTopUpPlan(stripe, settings, org.stripeCustomerId, sub.stripeSubscriptionId, sub.periodStart).catch((error: unknown) => {
+    if (error instanceof ActiveSubscriptionRequired) return null;
+    throw error;
+  });
+  if (!plan) return "off";
+  const { automatic } = await readPeriodTopUpPaid(stripe, org.stripeCustomerId, new Date(plan.periodStart * 1_000), plan.currency);
+  if (automatic + plan.price <= settings.periodLimitMicros) return "refills";
+  return plan.reminder ? "off" : "capped";
+}
+
 export async function tryAutoTopUp(stripe: Stripe, organizationId: string, trigger: "spend" | "settings" = "spend"): Promise<AutoTopUpResult | undefined> {
   return transaction(async (db) => {
     if (trigger === "settings") await lockTeamBilling(db, organizationId);
@@ -269,13 +306,9 @@ export async function tryAutoTopUp(stripe: Stripe, organizationId: string, trigg
     if (await readCreditBalance(organizationId, db) > settings.thresholdMicros) return;
 
     try {
-      const stripeSub = await activeStripeSubscription(stripe, sub.stripeSubscriptionId, org.stripeCustomerId);
-      const currency = stripeSub.currency;
-      const pack = (await getAutoTopUpPacks(currency)).find(({ amountMicros }) => amountMicros === settings.amountMicros.toString());
-      if (!pack) return;
-      const periodStart = stripeSub.items.data[0]?.current_period_start ?? Math.floor(sub.periodStart.getTime() / 1_000);
-      const reminder = currency === "brl" && (await subscriptionPaymentDetails(stripe, stripeSub)).type === "pix";
-      if (!reminder && settings.mode !== "card") return;
+      const plan = await autoTopUpPlan(stripe, settings, org.stripeCustomerId, sub.stripeSubscriptionId, sub.periodStart);
+      if (!plan) return;
+      const { stripeSub, currency, pack, periodStart, reminder, price } = plan;
       const now = Math.floor(Date.now() / 1_000);
       let pending = false;
       for await (const invoice of openPurchaseInvoices(stripe, org.stripeCustomerId, "auto_top_up")) {
@@ -285,7 +318,6 @@ export async function tryAutoTopUp(stripe: Stripe, organizationId: string, trigg
       if (pending) return;
       // Count invoices paid before the open-invoice check, using Stripe's current period.
       const { automatic, lastAutomatic } = await readPeriodTopUpPaid(stripe, org.stripeCustomerId, new Date(periodStart * 1_000), currency);
-      const price = BigInt(pack.priceCents) * MICROS_PER_CENT;
       const limit = settings.periodLimitMicros;
       const next = automatic + price;
       if (next > limit) {

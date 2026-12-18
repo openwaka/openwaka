@@ -1,8 +1,12 @@
 import { billingEnabled, db, readCreditBalance } from "@waka/db";
+import { readCreditUsd } from "@waka/db/credits";
 import { runs, type SessionView, type TurnSettledData } from "eve/events";
+import { createHash } from "node:crypto";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { authBaseURL } from "../../lib/auth/origin";
+import { claimLowCreditNotice, readLowCreditNotice } from "../../lib/billing/low-credit-notice";
+import { formatCredits } from "../../lib/credits";
 import { isLocale } from "../../lib/locale";
 import { hasCompetingLowBalanceLease, LOW_BALANCE_LEASE_THRESHOLD_MICROS } from "./turn-credits";
 
@@ -44,8 +48,37 @@ const lowBalanceBusy = {
   },
 };
 
+const lowCredits = {
+  en: {
+    low: (credits: string, url: string) => `Your team has ${credits} credits left. Add credits in [Billing](${url}) before Waka pauses.`,
+    capped: (credits: string, url: string) => `Auto top-up reached its limit for this billing period. Your team has ${credits} credits left. Raise the limit or add credits in [Billing](${url}) before Waka pauses.`,
+  },
+  zh: {
+    low: (credits: string, url: string) => `你的团队还剩 ${credits} 积分。请在 Waka 暂停前到[账单](${url})充值。`,
+    capped: (credits: string, url: string) => `自动充值已达到本账单周期的上限，你的团队还剩 ${credits} 积分。请在 Waka 暂停前到[账单](${url})调高上限或充值。`,
+  },
+  "pt-BR": {
+    low: (credits: string, url: string) => `Sua equipe tem ${credits} créditos restantes. Adicione créditos em [Faturamento](${url}) antes que o Waka pause.`,
+    capped: (credits: string, url: string) => `A recarga automática atingiu o limite deste período de cobrança. Sua equipe tem ${credits} créditos restantes. Aumente o limite ou adicione créditos em [Faturamento](${url}) antes que o Waka pause.`,
+  },
+  de: {
+    low: (credits: string, url: string) => `Das Team hat noch ${credits} Credits. Laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Waka pausiert.`,
+    capped: (credits: string, url: string) => `Das automatische Aufladen hat das Limit dieses Abrechnungszeitraums erreicht. Das Team hat noch ${credits} Credits. Erhöhen Sie das Limit oder laden Sie in der [Abrechnung](${url}) Guthaben auf, bevor Waka pausiert.`,
+  },
+};
+
 type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
 type NoticeMember = { role: string; locale: string | null };
+
+function noticeMember(scope: ChatMember & { memberId: string; userId: string }): Promise<NoticeMember | null> {
+  return db.query.member
+    .findFirst({
+      where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId },
+      columns: { role: true },
+      with: { user: { columns: { locale: true } } },
+    })
+    .then((row) => row ? { role: row.role, locale: row.user.locale } : null);
+}
 
 /** Eve omits the cancelling hook from the delivery, so confirm the balance or low-balance lease on a pre-model cancellation. */
 export async function creditNotice(
@@ -67,18 +100,42 @@ export async function creditNotice(
     kind = "low_balance_busy";
   }
   if (!kind) return null;
-  const member = webMember ?? await db.query.member
-    .findFirst({
-      where: { id: scope.memberId, organizationId: scope.orgId, userId: scope.userId },
-      columns: { role: true },
-      with: { user: { columns: { locale: true } } },
-    })
-    .then((row) => row ?? null)
-    .then((row) => row && { role: row.role, locale: row.user.locale });
+  const member = webMember ?? await noticeMember({ ...scope, memberId: scope.memberId, userId: scope.userId });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
   const copy = kind === "exhausted" ? outOfCredits[locale] : lowBalanceBusy[locale];
   return isOrgAdminRole(member.role)
     ? copy.admin(webMember ? "/billing" : new URL("/billing", authBaseURL()).href)
     : copy.member;
+}
+
+/**
+ * A low-credit warning that billing held for the team's admins (see docs/billing.md#emails), shown once after a
+ * completed turn of an admin. Callers pass direct chats only. Web chat passes its member (or a loader for it) and gets
+ * a relative Billing link; its live reply and its saved history claim the same warning for the same turn.
+ */
+export async function lowCreditNotice(
+  data: TurnSettledData,
+  scope: ChatMember | null,
+  options: { sessionId: string; webMember?: NoticeMember | (() => Promise<NoticeMember | null>) },
+): Promise<string | null> {
+  if (data.outcome !== "completed" || !billingEnabled() || !scope?.memberId || !scope.userId) return null;
+  const { memberId, userId } = scope;
+  const turn = createHash("sha256").update(JSON.stringify([options.sessionId, data.turnId])).digest("hex");
+  try {
+    const held = await readLowCreditNotice(scope.orgId, turn);
+    if (!held) return null;
+    const { webMember } = options;
+    const member = typeof webMember === "function" ? await webMember() : webMember ?? await noticeMember({ ...scope, memberId, userId });
+    if (!member || !isOrgAdminRole(member.role) || !await claimLowCreditNotice(scope.orgId, held, turn)) return null;
+    const locale = isLocale(member.locale) ? member.locale : "en";
+    return lowCredits[locale][held.kind](
+      formatCredits(held.balance, locale, readCreditUsd()),
+      webMember ? "/billing" : new URL("/billing", authBaseURL()).href,
+    );
+  } catch {
+    // The reply is already out; a missed warning waits for the admin's next turn.
+    console.warn("Could not read the low-credit notice");
+    return null;
+  }
 }

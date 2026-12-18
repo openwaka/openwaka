@@ -52,7 +52,7 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
 - Members who run low choose Ask an admin for more. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
-- To add credits between renewals, see Top-ups and auto top-up.
+- For top-ups and low-credit warnings, see Top-ups and auto top-up.
 
 ## Limits and boundaries
 

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 3463f11e447e
+source: 0b7ec9b04aec
 ---
 
 ## O que faz
@@ -46,7 +46,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
 - Membros com pouco saldo escolhem "Pedir mais a um administrador". A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
-- Para adicionar créditos entre renovações, veja Recargas e recarga automática.
+- Para recargas e avisos de créditos baixos, veja Recargas e recarga automática.
 
 ## Limites
 

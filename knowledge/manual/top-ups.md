@@ -1,7 +1,7 @@
 ---
 id: top-ups
 title: Top-ups and auto top-up
-summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, and find invoices.
+summary: How team admins buy extra credits with a card or Pix, set up auto top-up or a Pix top-up reminder with a spending limit, get low-credit warnings, and find invoices.
 category: billing
 visibility: public
 status: shipped
@@ -39,7 +39,8 @@ There are three ways to add credits, all on the Billing page:
 
 - The threshold must be lower than the credits in the pack. Saving changed settings also buys one pack or sends one Pix invoice if the balance is already at or below the threshold. Further spending while the balance stays low does not repeat the purchase or reminder.
 - The billing-period limit must cover at least one pack. Card admins get an email at 80% of the limit. When the next pack would exceed the limit, they get a pause notice instead. Automatic purchases can resume in the next period or if an admin raises the limit.
-- Waka emails admins when spending crosses 70%, 90% or 100% of period credits. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
+- Waka emails admins when spending crosses 70%, 90% or 100% of period credits. A charge that crosses several levels alerts at the highest. While auto top-up or a Pix reminder can still buy the next pack, admins get the usage alert only when credits run out. Once the next pack would pass the period limit, or card top-ups are not enabled, the 70% and 90% alerts are sent again.
+- Waka also warns admins once in chat before credits run out. When spending crosses 70% or 90% and no auto top-up will refill it, or auto top-up pauses at its limit, the next reply to an admin in web chat or a direct message (WhatsApp, Telegram, iMessage or a Slack DM) ends with the credits left and a link to Billing. Members and Slack channels do not see it. Adding credits first cancels the warning.
 - The largest pack is not offered for auto top-up; buy it with Top up.
 - If a card charge needs extra confirmation, auto top-up turns off and the admins get the invoice by email to pay it.
 - Top-ups do not change the plan. Ending the Team plan keeps top-up credits, but new top-ups need an active plan.

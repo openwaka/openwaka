@@ -1,5 +1,5 @@
 import { db, grantManualCredits, markedUpMicros, readCreditBalance, requireRow, tables } from "@waka/db";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -8,12 +8,13 @@ import { test } from "node:test";
 import { emptySessionView, foldEvents } from "eve/events";
 import type { HookContext } from "eve/hooks";
 
+import { holdLowCreditNotice } from "../../lib/billing/low-credit-notice";
 import { captureEvents } from "../../lib/event-log-fixture";
 import credits from "../hooks/credits";
 import { aisaTools, setAisaAbortSettleGraceMsForTests } from "../tools/aisa";
 
 import { conversationKey, readConversation } from "./aisa-budget";
-import { creditNotice } from "./credit-notice";
+import { creditNotice, lowCreditNotice } from "./credit-notice";
 import {
   costMicros,
   LOW_BALANCE_BUSY_MESSAGE,
@@ -310,6 +311,62 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
   process.env.WAKA_BILLING = "0";
   assert.equal(await creditNotice(event, scope, options), null);
+});
+
+test("a held low-credit warning reaches one admin turn, in both web renderings, and is dropped once credits are added", async (t) => {
+  const before = process.env.WAKA_BILLING;
+  const orgId = randomUUID(), adminId = randomUUID(), adminMember = randomUUID(), userId = randomUUID(), memberId = randomUUID();
+  t.after(async () => {
+    if (before === undefined) delete process.env.WAKA_BILLING;
+    else process.env.WAKA_BILLING = before;
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(inArray(tables.user.id, [adminId, userId]));
+  });
+  process.env.WAKA_BILLING = "1";
+  await db.insert(tables.organization).values({ id: orgId, name: "Low credit team", slug: orgId });
+  await db.insert(tables.user).values([
+    { id: adminId, name: "Admin", email: `${adminId}@example.test`, locale: "zh" },
+    { id: userId, name: "Member", email: `${userId}@example.test` },
+  ]);
+  await db.insert(tables.member).values([
+    { id: adminMember, organizationId: orgId, userId: adminId, role: "admin" },
+    { id: memberId, organizationId: orgId, userId, role: "member" },
+  ]);
+  await grantManualCredits(orgId, BigInt(1_000_000));
+  const admin = { orgId, userId: adminId, memberId: adminMember };
+  const member = { orgId, userId, memberId };
+  const completed = (turnId: string) => ({ turnId, outcome: "completed" } as const);
+  const held = () => db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = ${orgId}`, "objects");
+
+  assert.equal(await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s" }), null, "nothing is held yet");
+  await holdLowCreditNotice(orgId, "low");
+  assert.equal(await lowCreditNotice(completed("turn-m"), member, { sessionId: "s" }), null, "members are not told");
+  assert.equal(await lowCreditNotice({ turnId: "turn-x", outcome: "cancelled" }, admin, { sessionId: "s" }), null);
+  // The live reply claims the warning while the saved history, which read it unclaimed, is still loading its member.
+  let live: string | null = null;
+  const saved = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: async () => {
+    live = await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } });
+    return { role: "admin", locale: "zh" };
+  } });
+  assert.equal(live, "你的团队还剩 400 积分。请在 Waka 暂停前到[账单](/billing)充值。");
+  assert.equal(saved, live, "both renderings of the turn show it");
+  assert.equal(await lowCreditNotice(completed("turn-a"), admin, { sessionId: "s", webMember: { role: "admin", locale: "zh" } }), live,
+    "and so does a later reload");
+  assert.equal(await lowCreditNotice(completed("turn-b"), admin, { sessionId: "s" }), null, "one turn claims it");
+
+  await holdLowCreditNotice(orgId, "capped");
+  assert.match(await lowCreditNotice(completed("turn-b"), admin, { sessionId: "s", webMember: { role: "admin", locale: "en" } }) ?? "",
+    /^Auto top-up reached its limit for this billing period\. Your team has 400 credits left\. .*\[Billing\]\(\/billing\)/);
+
+  await holdLowCreditNotice(orgId, "low");
+  await grantManualCredits(orgId, BigInt(1));
+  assert.equal(await lowCreditNotice(completed("turn-c"), admin, { sessionId: "s" }), null, "credits added since then");
+  assert.deepEqual(await held(), []);
+
+  await holdLowCreditNotice(orgId, "low");
+  process.env.WAKA_BILLING = "0";
+  assert.equal(await lowCreditNotice(completed("turn-d"), admin, { sessionId: "s" }), null);
+  assert.equal((await held()).length, 1);
 });
 
 test("aisa_run separates budget occupancy from confirmed billing, settles aborted in-flight calls once within grace window, and logs OTLP-independent reconciliation", async (t) => {

@@ -59,6 +59,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
+import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -148,6 +149,7 @@ type ConnectionAccountView = {
   id: string;
   label: string;
   scope: ConnectionScope;
+  allowExternalChannels: boolean;
   canManage: boolean;
   /** From connectionAccountStatus; reconnecting is not expired, so the page does not offer a second sign-in for it. */
   status: ConnectionAccountStatus;
@@ -158,6 +160,7 @@ type ConnectionAccountView = {
 
 export type ServiceAccounts = {
   canManage: boolean;
+  externalPermissionsEnabled: boolean;
   service: CatalogServiceCard;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -692,16 +695,21 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       with: { connectedBy: { columns: { id: true, email: true, image: true, name: true } } },
     });
     const now = new Date();
-    const { configs, unavailable } = await readOAuthApplications(actor.organizationId);
+    const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
+      readOAuthApplications(actor.organizationId),
+      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+    ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
+      externalPermissionsEnabled,
       service: card,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => ({
         id: row.id,
         label: row.accountLabel ?? "",
         scope: row.ownerMemberId ? "personal" : "team",
+        allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
         canManage: canManageAccount(actor, row),
         status: connectionAccountStatus(row, now),
         addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
@@ -776,7 +784,10 @@ export async function updateServiceAccountScope(
   if (scope === "personal" && !member) return { ok: false, status: 404, error: "not_found" };
   const updated = await db
     .update(tables.connection)
-    .set({ ownerMemberId: member?.id ?? null })
+    .set({
+      ownerMemberId: member?.id ?? null,
+      ...(scope === "personal" ? { allowExternalChannels: false } : {}),
+    })
     .where(
       whereSql("connection", {
         id,
@@ -787,6 +798,34 @@ export async function updateServiceAccountScope(
     )
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
   return updated.count === 1 ? { ok: true, scope } : { ok: false, status: 409, error: "connection_changed" };
+}
+
+/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+export async function updateServiceAccountExternalAccess(
+  actor: OrgActor,
+  service: string,
+  id: string,
+  allowExternalChannels: unknown,
+): Promise<{ ok: true; allowExternalChannels: boolean } | Failure> {
+  if (!parseServiceId(service) || typeof allowExternalChannels !== "boolean") return { ok: false, status: 400, error: "invalid_input" };
+  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  const row = await findAccountRow(actor, service, id);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+  if (row.ownerMemberId !== null) return { ok: false, status: 400, error: "invalid_input" };
+  const updated = await db
+    .update(tables.connection)
+    .set({ allowExternalChannels })
+    .where(
+      whereSql("connection", {
+        id,
+        organizationId: actor.organizationId,
+        provider: service,
+        ownerMemberId: { isNull: true },
+        accountLabel: { isNotNull: true },
+      }),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  return updated.count === 1 ? { ok: true, allowExternalChannels } : { ok: false, status: 409, error: "connection_changed" };
 }
 
 /**

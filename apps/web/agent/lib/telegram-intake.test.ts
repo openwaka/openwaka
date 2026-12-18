@@ -99,3 +99,40 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));
   assert.deepEqual(await send("/start"), { reply: "你的 Waka 账号已关联，现在可以在这里对话了。" });
 });
+
+test("the Telegram welcome after linking lists active connected tools and MCP servers", async (t) => {
+  const id = randomUUID();
+  const sender = randomUUID();
+  await db.insert(tables.user).values({ id, name: "Lin", email: id + "@example.com", emailVerified: true, locale: "zh" });
+  await db.insert(tables.organization).values({ id, name: "Northwind", slug: id, replyLanguage: "zh" });
+  await db.insert(tables.member).values({ id, userId: id, organizationId: id, role: "owner" });
+  await db.insert(tables.connection).values({
+    organizationId: id,
+    provider: "meta_ads",
+    accountLabel: "主广告账户",
+    connectedByUserId: id,
+    connectedAccountId: "ca-tg-meta",
+    providerConfigId: "pc-meta",
+    remoteUserId: id,
+    remoteProjectId: "proj",
+    status: "active",
+  });
+  await db.insert(tables.mcpServer).values({
+    organizationId: id,
+    name: "BI MCP",
+    url: "https://mcp.example.test/bi",
+    enabled: true,
+  });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, id));
+    await db.delete(tables.user).where(eq(tables.user.id, id));
+  });
+  const code = (await startTelegramBinding(id)).code;
+  const result = await telegramIntake(
+    { ...message, text: `/start ${code}`, chat: { type: "private", id: sender }, from: { id: sender, isBot: false } },
+    { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "test-key" },
+  );
+  assert.ok(result && "reply" in result);
+  assert.match(result.reply, /已连接可直接使用：Meta Ads \(主广告账户\)、BI MCP/);
+  assert.doesNotMatch(result.reply, /在 Waka 里连上团队的工具后/);
+});

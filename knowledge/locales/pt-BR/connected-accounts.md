@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 3bb4feb01af0
+source: 99748bce29fa
 ---
 
 ## O que faz
@@ -18,13 +18,13 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 As contas são gerenciadas na página "Integrações" do console web, na lista "Contas" de cada serviço. A lista mostra o escopo de cada conta, quem a adicionou e o status: "Ativa", "Reconectando" ou "Sessão expirada".
 
-Admins também podem mudar uma conta que conseguem ver entre privada e da equipe: um admin pode transformar a própria conta privada em conta da equipe, ou transformar uma conta da equipe na própria conta privada. Um admin não pode converter a conta privada de outro membro, porque admins não a veem; para compartilhar o mesmo serviço com a equipe, o admin adiciona uma conta da equipe separada.
+Admins também podem mudar uma conta que conseguem ver entre privada e da equipe: um admin pode transformar a própria conta privada em conta da equipe, ou transformar uma conta da equipe na própria conta privada (ao mudar de equipe para privada, o acesso em canais externos é desativado automaticamente). Um admin não pode converter a conta privada de outro membro, porque admins não a veem; para compartilhar o mesmo serviço com a equipe, o admin adiciona uma conta da equipe separada. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
 
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
 - A Waka usa suas contas privadas no seu próprio trabalho e as contas da equipe no trabalho compartilhado. Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
-- Chats diretos podem usar contas pessoais e da equipe. Salas internas verificadas e [canais do Slack Connect](channel-slack.md) habilitados usam só contas da equipe por padrão. Se um admin desativar “Contas da equipe nos canais do Slack” em Apps de mensagens, só as contas pessoais de quem fez a pergunta ficam disponíveis nesses canais. Participantes externos e tarefas da equipe ficam sem acesso a contas. Salas não verificadas não têm acesso.
+- Chats diretos podem usar contas pessoais e da equipe. Salas internas verificadas usam só contas da equipe por padrão; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, só as contas pessoais de quem perguntou ficam disponíveis nas salas internas verificadas. [Canais do Slack Connect](channel-slack.md) habilitados não usam contas conectadas por padrão: só funcionam contas da equipe em que um admin ativou **Permitir em canais externos**, e desativar **Contas da equipe nos canais do Slack** também bloqueia essas contas nos canais externos. Canais externos, participantes externos e tarefas da equipe nunca usam contas pessoais. Salas não verificadas não têm acesso.
 - No Slack, consulte saldos e faturas. Use o chat da Waka na web para pagamentos, transferências, cobranças, reembolsos, saques, emissão de cartões e trocas de criptomoedas.
 - Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar uma conta de terceiros pelo chat (a Waka pede sua confirmação antes; membros desconectam apenas as próprias contas privadas e admins desconectam contas da equipe). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
 

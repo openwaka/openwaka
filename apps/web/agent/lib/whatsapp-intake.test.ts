@@ -154,4 +154,39 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
       process.env.WHATSAPP_AI_EXEMPT_ORGS = orgId;
     }
   });
+
+  it("lists active connected tools and enabled MCP servers in the linked welcome", async (t) => {
+    await db.insert(tables.connection).values({
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Padaria Store",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-wa-shopify",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    });
+    const [mcp] = await db.insert(tables.mcpServer).values({
+      organizationId: orgId,
+      name: "Orders MCP",
+      url: "https://mcp.example.test/orders",
+      enabled: true,
+    }).returning();
+    t.after(async () => {
+      await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+      if (mcp) await db.delete(tables.mcpServer).where(eq(tables.mcpServer.id, mcp.id));
+    });
+    const { code } = await startWhatsappBinding(memberId);
+    const freshBr = `5511${Date.now().toString().slice(-8)}7`;
+    const linked = await whatsappIntake({
+      waUserId: freshBr,
+      text: code,
+      env: { ...ENV, OOMOL_PERSONAL_API_KEY: "test-key" },
+    });
+    assert.equal(linked.kind, "reply");
+    assert.equal(linked.reason, "linked");
+    assert.match(linked.text, /Já conectado e pronto para usar: Shopify \(Padaria Store\), Orders MCP/);
+    assert.doesNotMatch(linked.text, /Conecte as ferramentas da equipe/);
+  });
 });

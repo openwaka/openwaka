@@ -17,6 +17,7 @@ import {
   deleteOAuthApplication,
   disconnectServiceAccount,
   renameServiceAccount,
+  updateServiceAccountExternalAccess,
   updateServiceAccountScope,
   listConnectorCatalog,
   listServiceAccounts,
@@ -755,6 +756,59 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("lets admins toggle allowExternalChannels on team accounts only and resets it when switching to personal", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    try {
+      const teamAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "team-secret", scope: "team", label: "Team Hook" });
+      const personalAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "my-secret", scope: "personal", label: "My Hook" });
+      assert.ok(teamAcc.ok && personalAcc.ok);
+
+      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      const before = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in before));
+      assert.equal(before.externalPermissionsEnabled, false);
+      assert.equal(before.accounts.find((row) => row.id === teamAcc.connectionId)?.allowExternalChannels, false);
+
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgA;
+      const withFlag = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in withFlag));
+      assert.equal(withFlag.externalPermissionsEnabled, true);
+
+      const viewer = { organizationId: orgA, userId: member, role: "member" };
+      assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", teamAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", personalAcc.connectionId, true), { ok: false, status: 400, error: "invalid_input" });
+      assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", teamAcc.connectionId, "true"), { ok: false, status: 400, error: "invalid_input" });
+
+      setSessionResolverForTests(async () => admin);
+      const mixed = await renameRoute(
+        new Request("http://localhost/account", { method: "PATCH", body: JSON.stringify({ allowExternalChannels: true, scope: "team" }) }),
+        { params: Promise.resolve({ orgId: orgA, service: "notification_webhook", id: teamAcc.connectionId }) },
+      );
+      assert.equal(mixed.status, 400);
+      const toggled = await renameRoute(
+        new Request("http://localhost/account", { method: "PATCH", body: JSON.stringify({ allowExternalChannels: true }) }),
+        { params: Promise.resolve({ orgId: orgA, service: "notification_webhook", id: teamAcc.connectionId }) },
+      );
+      assert.equal(toggled.status, 200);
+      assert.deepEqual(await toggled.json(), { allowExternalChannels: true });
+      const enabled = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in enabled));
+      assert.equal(enabled.accounts.find((row) => row.id === teamAcc.connectionId)?.allowExternalChannels, true);
+
+      // Switching a team account to personal automatically resets allowExternalChannels to false.
+      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", teamAcc.connectionId, "personal", "team"), { ok: true, scope: "personal" });
+      const row = await db.query.connection.findFirst({ where: { id: teamAcc.connectionId } }).then(requireRow);
+      assert.equal(row.allowExternalChannels, false);
+    } finally {
+      if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+      await fixture.close();
+      await resetOrg(orgA);
+    }
+  });
+
   it("numbers default names within a connector even when personal and team accounts are created concurrently", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -1078,6 +1132,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             id: again.connectionId,
             label: "Admin's GitHub",
             scope: "team",
+            allowExternalChannels: false,
             canManage: false,
             status: "active",
             addedBy: { id: admin, name: "Admin", email: `${admin}@example.com`, image: null },

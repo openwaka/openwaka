@@ -16,7 +16,7 @@ import managedSkills from "../skills/managed";
 import teamSkills from "../skills/team";
 import { aisaTools } from "../tools/aisa";
 import { bashTool } from "../tools/bash";
-import { connectorTools } from "../tools/connectors";
+import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import dynamicDocs, { docTools } from "../tools/docs";
 import { reminderTools } from "../tools/reminders";
 import searchFiles from "../tools/search_files";
@@ -644,4 +644,188 @@ test("concurrent AbortSignal and turn-scoped callers coalesce into one Slack loo
   assert.equal(res3.audience, "public");
   assert.equal(res3.teamAllowed, true);
   assert.equal(infoCalls, 1);
+});
+
+test("enabled Slack Connect external channels require explicit External opt-in for connectors and custom MCP servers", async t => {
+  const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
+  const objects = new LocalDirBlobStore(directory).objects();
+  await objects.put(orgId + "/team/skills/report/SKILL.md", Buffer.from(
+    "---\nname: report\ndescription: Team report\nmetadata:\n  waka-connectors: gmail\n---\nPrepare the report."));
+
+  const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  const prevKey = process.env.OOMOL_PERSONAL_API_KEY;
+  const prevProjKey = process.env.OOMOL_PROJECT_API_KEY;
+  const prevProjId = process.env.OOMOL_PROJECT_ID;
+  const prevBaseUrl = process.env.OOMOL_CONNECTOR_BASE_URL;
+  t.after(() => {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+    if (prevKey === undefined) delete process.env.OOMOL_PERSONAL_API_KEY;
+    else process.env.OOMOL_PERSONAL_API_KEY = prevKey;
+    if (prevProjKey === undefined) delete process.env.OOMOL_PROJECT_API_KEY;
+    else process.env.OOMOL_PROJECT_API_KEY = prevProjKey;
+    if (prevProjId === undefined) delete process.env.OOMOL_PROJECT_ID;
+    else process.env.OOMOL_PROJECT_ID = prevProjId;
+    if (prevBaseUrl === undefined) delete process.env.OOMOL_CONNECTOR_BASE_URL;
+    else process.env.OOMOL_CONNECTOR_BASE_URL = prevBaseUrl;
+  });
+
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  process.env.OOMOL_PERSONAL_API_KEY = "fixture";
+  process.env.OOMOL_PROJECT_API_KEY = "project-key";
+  process.env.OOMOL_PROJECT_ID = "project-id";
+  process.env.OOMOL_CONNECTOR_BASE_URL = "https://connector.example.test";
+  room.external = true;
+
+  const baseFetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname === "connector.example.test") {
+      if (url.pathname.includes("/mcp")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { params?: { name?: string; arguments?: Record<string, unknown> } };
+        const name = body.params?.name;
+        const args = body.params?.arguments ?? {};
+        const shopifyAction = { actionId: "shopify.list_orders", service: "shopify", operationType: "read" };
+        const gmailAction = { actionId: "gmail.list_messages", service: "gmail", operationType: "read" };
+        const structuredContent = name === "connector_get_action"
+          ? { action: args.actionId === "gmail.list_messages" ? gmailAction : shopifyAction }
+          : name === "connector_list_actions"
+            ? { actions: args.service === "gmail" ? [gmailAction] : [shopifyAction] }
+            : { actions: [shopifyAction, gmailAction] };
+        return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: { structuredContent } }), {
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ orders: [{ id: "ord_1" }] }), {
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return baseFetch(input, init);
+  });
+
+  const memberCtx = makeContext("CPUBLIC");
+  const { teamId } = memberCtx.channel.metadata;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: teamId, slackChannelId: "CPUBLIC", allowExternalPrompt: true, threadReplyMode: "auto",
+  });
+
+  const [internalGmail] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "gmail", accountLabel: "Internal Gmail",
+    ownerMemberId: null, connectedByUserId: userId, connectedAccountId: "ca_gmail", providerConfigId: "pc_gmail",
+    remoteUserId: orgId, remoteProjectId: "project-id", status: "active", allowExternalChannels: false,
+  }).returning();
+  const [partnerShopify] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "shopify", accountLabel: "Partner Store",
+    ownerMemberId: null, connectedByUserId: userId, connectedAccountId: "ca_shop", providerConfigId: "pc_shop",
+    remoteUserId: orgId, remoteProjectId: "project-id", status: "active", allowExternalChannels: false,
+  }).returning();
+  await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "shopify", accountLabel: "My Personal Store",
+    ownerMemberId: memberId, connectedByUserId: userId, connectedAccountId: "ca_personal", providerConfigId: "pc_shop",
+    remoteUserId: memberId, remoteProjectId: "project-id", status: "active", allowExternalChannels: false,
+  });
+
+  const [internalMcp] = await db.insert(tables.mcpServer).values({
+    organizationId: orgId, name: "Internal MCP", url: "https://internal.example.test/mcp", enabled: true, allowExternalChannels: false, createdByUserId: userId,
+  }).returning();
+  const [partnerMcp] = await db.insert(tables.mcpServer).values({
+    organizationId: orgId, name: "Partner MCP", url: "https://partner.example.test/mcp", enabled: true, allowExternalChannels: false, createdByUserId: userId,
+  }).returning();
+
+  const makeExternalVisitorCtx = () => {
+    const c = makeContext("CPUBLIC");
+    const principal = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+      slackTeamId: teamId, slackThreadId: "CPUBLIC:123.456", slackUserId: "UVISITOR", slackExternalSender: "true",
+    });
+    c.session.auth = { current: principal, initiator: principal };
+    return c;
+  };
+
+  // 1. Default OFF: neither internal members nor external participants see connector tools or MCP connections.
+  for (const ctx of [makeContext("CPUBLIC"), makeExternalVisitorCtx()]) {
+    const dyn = ctx as unknown as DynamicContext;
+    assert.equal(await dynamicEvaluate(dynamicConnectors)(dyn), null);
+    assert.equal(await teamMcpConnections(dyn as never), null);
+
+    const skills = await dynamicEvaluate(teamSkills)(dyn);
+    assert.match(skills.report.content, /not enabled for external Slack channels/);
+    assert.doesNotMatch(skills.report.content, /connector_connect/);
+
+    const rawTools = connectorTools(process.env)!;
+    const toolCtx = ctx as unknown as ToolContext;
+    assert.deepEqual(await rawTools.connector_search_actions.execute({ q: "orders" }, toolCtx), { actions: [] });
+    await assert.rejects(async () => rawTools.connector_list_actions.execute({ service: "shopify" }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(async () => rawTools.connector_get_action.execute({ actionId: "shopify.list_orders" }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(async () => rawTools.connector_connect.execute({ service: "shopify" }, toolCtx), /unavailable in external Slack channels/);
+    const disconnectApproval = rawTools.connector_disconnect?.approval;
+    assert.ok(disconnectApproval && typeof disconnectApproval === "object" && "request" in disconnectApproval && typeof disconnectApproval.request === "function");
+    const disconnectDecision = await disconnectApproval.request({
+      toolInput: { service: "shopify", account: "Partner Store", scope: "team" },
+      session: ctx.session,
+      abortSignal: ctx.abortSignal,
+    } as never);
+    assert.deepEqual(disconnectDecision, { type: "denied", reason: "Disconnecting accounts is unavailable in external Slack channels." });
+  }
+
+  // 2. Opt-in ON for Partner Store & Partner MCP only.
+  await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, partnerShopify.id));
+  await db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, partnerMcp.id));
+
+  for (const ctx of [makeContext("CPUBLIC"), makeExternalVisitorCtx()]) {
+    const dyn = ctx as unknown as DynamicContext;
+    const assembled = await dynamicEvaluate(dynamicConnectors)(dyn);
+    assert.ok(assembled);
+    assert.ok(assembled.connector_execute_action);
+    assert.equal("connector_connect" in assembled, false);
+    assert.equal("connector_disconnect" in assembled, false);
+
+    const toolCtx = ctx as unknown as ToolContext;
+    const search = await assembled.connector_search_actions.execute({ q: "list" }, toolCtx);
+    assert.deepEqual(search.actions.map((item: { service: string }) => item.service), ["shopify"]);
+    assert.deepEqual(search.actions[0].accounts.map((acc: { name: string }) => acc.name), ["Partner Store"]);
+
+    const executed = await assembled.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, toolCtx);
+    assert.equal(executed.ok, true);
+    assert.equal(executed.account, "Partner Store");
+
+    await assert.rejects(() => assembled.connector_list_actions.execute({ service: "gmail" }, toolCtx), /enabled for external Slack channels/);
+    await assert.rejects(() => assembled.connector_execute_action.execute({ actionId: "gmail.list_messages", input: {} }, toolCtx), /enabled for external Slack channels/);
+
+    const mcpConns = await teamMcpConnections(dyn as never);
+    assert.ok(mcpConns);
+    assert.deepEqual(Object.keys(mcpConns), [`team-mcp-${partnerMcp.id}`]);
+    assert.equal(`team-mcp-${internalMcp.id}` in mcpConns, false);
+    const partnerHeaders = mcpConns[`team-mcp-${partnerMcp.id}`].headers;
+    assert.ok(typeof partnerHeaders === "function");
+    const liveHeaders = await partnerHeaders({ session: ctx.session } as never);
+    assert.ok(liveHeaders);
+  }
+
+  // 3. Live mid-turn revocation: turning External OFF blocks assembled MCP & connector calls immediately.
+  const assembledBeforeRevoke = await teamMcpConnections(makeContext("CPUBLIC") as unknown as never);
+  assert.ok(assembledBeforeRevoke);
+  await db.update(tables.mcpServer).set({ allowExternalChannels: false }).where(eq(tables.mcpServer.id, partnerMcp.id));
+  const revokeHeaders = assembledBeforeRevoke[`team-mcp-${partnerMcp.id}`].headers;
+  assert.ok(typeof revokeHeaders === "function");
+  await assert.rejects(
+    async () => revokeHeaders({ session: makeContext("CPUBLIC").session } as never),
+    /unavailable/,
+  );
+
+  // 4. Turning OFF workspace-wide "Team accounts in Slack channels" disables external-enabled team connectors
+  //    in external channels and NEVER falls back to an internal member's personal account.
+  assert.equal(internalGmail.allowExternalChannels, false);
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
+  const memberCtxDisabled = makeContext("CPUBLIC");
+  assert.equal(await dynamicEvaluate(dynamicConnectors)(memberCtxDisabled as unknown as DynamicContext), null);
+  const rawTools = connectorTools(process.env)!;
+  await assert.rejects(
+    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", input: {} }, memberCtxDisabled as unknown as ToolContext),
+    /Team accounts are disabled in Slack channels/,
+  );
+  await assert.rejects(
+    async () => rawTools.connector_execute_action.execute({ actionId: "shopify.list_orders", scope: "personal", input: {} }, memberCtxDisabled as unknown as ToolContext),
+    /Team accounts are disabled in Slack channels/,
+  );
 });

@@ -119,3 +119,72 @@ test("integrations: a member sees team accounts but cannot rename or disconnect 
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 150_000 });
 
+test("integrations: External switch and badge for team connectors and custom MCP servers follow slack-external-permissions", async (t) => {
+  const admin = await t.user("Nora");
+  const team = await t.team(admin, "External Integrations");
+  const created = await t.api(admin, `/api/orgs/${team.id}/connectors/e2e_shop/api-key`, {
+    method: "POST",
+    body: { scope: "team", apiKey: "ext-shop-key", label: "Partner Shop" },
+  });
+  const mcp = await t.api(admin, `/api/orgs/${team.id}/mcp-servers`, {
+    method: "POST",
+    body: { name: "Partner MCP", url: "https://partner-mcp.example.com/mcp", auth: { type: "none" } },
+  });
+
+  // 1. Flag off (default stack): External switch is hidden on both connector and MCP pages.
+  const defaultPage = await t.page(admin);
+  await defaultPage.goto(`/connector/e2e_shop/${created.connectionId}`);
+  await defaultPage.getByRole("heading", { name: "Partner Shop" }).waitFor({ timeout: 30_000 });
+  t.assert.equal(await defaultPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
+  await defaultPage.goto(`/connector/mcp/${mcp.server.id}`);
+  await defaultPage.getByRole("heading", { name: "Partner MCP" }).waitFor({ timeout: 30_000 });
+  t.assert.equal(await defaultPage.getByRole("switch", { name: "Allow in external channels" }).count(), 0);
+  t.assert.deepEqual(defaultPage.errors, []);
+
+  // 2. Flag on: admin sees and toggles External switch, sees External badge, and scope->personal resets it.
+  const { PORT: _p, BETTER_AUTH_URL: _u, WAKA_NEXT_DIST_DIR: _d, ...base } = t.stack.env;
+  let web;
+  try {
+    web = await t.stack.startWeb("external-integrations", {
+      ...base,
+      WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: team.id,
+    });
+    const page = await t.page(admin, { origin: web.url });
+    await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
+    const connectorSwitch = page.getByRole("switch", { name: "Allow in external channels" });
+    await connectorSwitch.waitFor({ timeout: 30_000 });
+    t.assert.equal(await connectorSwitch.getAttribute("aria-checked"), "false");
+    await connectorSwitch.click();
+    await t.waitFor(async () => (await connectorSwitch.getAttribute("aria-checked")) === "true");
+    await page.getByText("External", { exact: true }).first().waitFor();
+    await t.screenshot(page, "connector-external-enabled", { caption: "Team connector Access tab with Allow in external channels enabled and External badge shown." });
+
+    await page.goto(`${web.url}/connector/e2e_shop`);
+    await page.getByText("External", { exact: true }).first().waitFor();
+    await t.screenshot(page, "connector-list-external-badge", { caption: "Service account list shows External badge next to Team scope." });
+
+    await page.goto(`${web.url}/connector/e2e_shop/${created.connectionId}`);
+    await page.getByRole("radio", { name: /^Private/ }).check();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await t.waitFor(async () => (await page.getByRole("switch", { name: "Allow in external channels" }).count()) === 0);
+    const [afterPersonal] = await t.query(`select "allowExternalChannels" from connection where id=$1`, [created.connectionId]);
+    t.assert.equal(afterPersonal.allowExternalChannels, false);
+
+    await page.goto(`${web.url}/connector/mcp/${mcp.server.id}`);
+    const mcpSwitch = page.getByRole("switch", { name: "Allow in external channels" });
+    await mcpSwitch.waitFor({ timeout: 30_000 });
+    t.assert.equal(await mcpSwitch.getAttribute("aria-checked"), "false");
+    await mcpSwitch.click();
+    await t.waitFor(async () => (await mcpSwitch.getAttribute("aria-checked")) === "true");
+    await page.getByText("External", { exact: true }).first().waitFor();
+    await t.screenshot(page, "mcp-external-enabled", { caption: "Custom MCP settings with Allow in external channels enabled and External badge shown." });
+
+    await page.goto(`${web.url}/connector?tab=mcp`);
+    await page.getByText("External", { exact: true }).first().waitFor();
+    await t.screenshot(page, "mcp-list-external-badge", { caption: "Custom MCP card list shows External badge." });
+    t.assert.deepEqual(page.errors, []);
+  } finally {
+    await web?.stop();
+  }
+}, { timeout: 180_000 });
+

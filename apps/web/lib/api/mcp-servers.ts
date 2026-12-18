@@ -15,6 +15,7 @@ import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMc
 import { McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
+import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
@@ -36,6 +37,7 @@ export type McpServerView = {
   /** The full URL for admins; only its origin for members, since URLs can carry keys. */
   url: string;
   enabled: boolean;
+  allowExternalChannels: boolean;
   /** authorized is set for OAuth servers only. */
   auth: { type: McpAuthType; headerNames: string[]; authorized?: boolean };
   /** Favicon URLs to try in order (lib/mcp-icon.ts); empty when there is none to try. */
@@ -58,10 +60,13 @@ type McpApiError =
 
 type Failure = { ok: false; status: number; error: McpApiError };
 
-export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; servers: McpServerView[] }> {
-  const rows = await listMcpServers(actor.organizationId);
+export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; externalPermissionsEnabled: boolean; servers: McpServerView[] }> {
+  const [rows, externalPermissionsEnabled] = await Promise.all([
+    listMcpServers(actor.organizationId),
+    isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+  ]);
   const canManage = isOrgAdminRole(actor.role);
-  return { canManage, servers: rows.map((row) => view(row, canManage)) };
+  return { canManage, externalPermissionsEnabled, servers: rows.map((row) => view(row, canManage)) };
 }
 
 /** Add a server. Admins only. */
@@ -73,6 +78,7 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
   if (!name) return fail(400, "invalid_name");
   const url = checkUrl(fields.url);
   if (!url.ok) return url;
+  if ("allowExternalChannels" in fields && typeof fields.allowExternalChannels !== "boolean") return fail(400, "invalid_input");
   const credentials = sealCredentials(fields.auth ?? { type: "none" });
   if (!credentials.ok) return credentials;
   const created = await createMcpServer({
@@ -80,6 +86,7 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
     createdByUserId: actor.userId,
     name,
     url: url.url,
+    ...(typeof fields.allowExternalChannels === "boolean" ? { allowExternalChannels: fields.allowExternalChannels } : {}),
     headersCiphertext: credentials.headersCiphertext,
     oauthCiphertext: credentials.oauthCiphertext,
   });
@@ -98,7 +105,14 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
   const fields = record(body);
   if (!fields) return fail(400, "invalid_input");
-  const patch: { name?: string; url?: string; enabled?: boolean; headersCiphertext?: string | null; oauthCiphertext?: string | null } = {};
+  const patch: {
+    name?: string;
+    url?: string;
+    enabled?: boolean;
+    allowExternalChannels?: boolean;
+    headersCiphertext?: string | null;
+    oauthCiphertext?: string | null;
+  } = {};
   if ("name" in fields) {
     const name = normalizeMcpServerName(fields.name);
     if (!name) return fail(400, "invalid_name");
@@ -124,6 +138,10 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   if ("enabled" in fields) {
     if (typeof fields.enabled !== "boolean") return fail(400, "invalid_input");
     patch.enabled = fields.enabled;
+  }
+  if ("allowExternalChannels" in fields) {
+    if (typeof fields.allowExternalChannels !== "boolean") return fail(400, "invalid_input");
+    patch.allowExternalChannels = fields.allowExternalChannels;
   }
   if ("auth" in fields) {
     const credentials = sealCredentials(fields.auth);
@@ -283,6 +301,7 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
     // URLs can carry keys, in the query (Amap) or the path (Zapier). Only admins, who enter and edit them, get the full URL.
     url: canManage ? row.url : originOf(row.url),
     enabled: row.enabled,
+    allowExternalChannels: row.allowExternalChannels,
     auth,
     icons: mcpFaviconUrls(row.url),
     addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: row.createdBy.image } : null,

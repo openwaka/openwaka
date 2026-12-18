@@ -3,10 +3,10 @@ import type { Locale } from "../../lib/locale";
 /** What Waka tells a sender it does not serve: a Slack guest, or someone it cannot identify on the team's workspace. */
 export const SLACK_REFUSAL: Record<"guest" | "unknown" | "legacy", Record<Locale, string>> = {
   guest: {
-    en: "Slack guests can't use Waka yet.",
-    zh: "Slack 访客暂时不能使用 Waka。",
-    "pt-BR": "Convidados do Slack ainda não podem usar a Waka.",
-    de: "Slack-Gäste können Waka noch nicht nutzen.",
+    en: "Slack guests need a verified Waka team account with the same email to use Waka.",
+    zh: "Slack 访客需要拥有同邮箱的已验证 Waka 团队账号才能使用 Waka。",
+    "pt-BR": "Convidados do Slack precisam de uma conta de equipe verificada na Waka com o mesmo e-mail para usar a Waka.",
+    de: "Slack-Gäste benötigen ein verifiziertes Waka-Teamkonto mit derselben E-Mail-Adresse, um Waka zu nutzen.",
   },
   legacy: {
     en: "Waka can't reply to this Slack account.",

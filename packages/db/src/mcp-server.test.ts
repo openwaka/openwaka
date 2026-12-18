@@ -150,5 +150,28 @@ describe("mcp servers", () => {
     const plain = await createMcpServer({ organizationId, createdByUserId: userId, name: "Plain", url: "https://plain.example.com/mcp", headersCiphertext: null });
     assert.deepEqual(await withMcpOAuthLock(organizationId, plain.ok ? plain.id : "", async (state) => ({ value: state === null }), env), { value: true });
   });
+
+  it("defaults allowExternalChannels to false and filters external-only enabled servers", async () => {
+    const organizationId = await org();
+    const internal = await createMcpServer({ organizationId, createdByUserId: userId, name: "Internal MCP", url: "https://internal.example.com/mcp", headersCiphertext: null });
+    const external = await createMcpServer({ organizationId, createdByUserId: userId, name: "External MCP", url: "https://external.example.com/mcp", headersCiphertext: null });
+    assert.ok(internal.ok && external.ok);
+
+    assert.equal((await readMcpServer(organizationId, internal.id))?.allowExternalChannels, false);
+    assert.deepEqual(await listEnabledMcpServers(organizationId, { externalOnly: true }), []);
+
+    assert.deepEqual(await updateMcpServer(organizationId, external.id, { allowExternalChannels: true }), { ok: true, id: external.id });
+    assert.deepEqual(
+      (await listEnabledMcpServers(organizationId, { externalOnly: true })).map((item) => item.name),
+      ["External MCP"],
+    );
+    assert.deepEqual(
+      (await listEnabledMcpServers(organizationId)).map((item) => [item.name, item.allowExternalChannels]),
+      [["External MCP", true], ["Internal MCP", false]],
+    );
+
+    await updateMcpServer(organizationId, external.id, { enabled: false });
+    assert.deepEqual(await listEnabledMcpServers(organizationId, { externalOnly: true }), []);
+  });
 });
 

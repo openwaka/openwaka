@@ -17,7 +17,7 @@ Full members can DM Waka, @mention it in channels it has joined or reply in thre
 
 A new top-level @mention can include up to 20 messages from the past 24 hours (15 on unlisted multi-team apps, once per minute). Ask about earlier messages or threads in the same channel. Waka can tell you if Slack limits or denies access.
 
-Waka greets new channels in the team language (default English). When another person joins a channel Waka is already in, Waka reacts to their join notice with a wave. Send `help` in a direct message for instructions and links without using credits, even at zero balance; greetings and join reactions are free too. In channels, `help` goes to Waka like any other message so it can use the conversation context.
+Waka greets new channels with an overview of its capabilities and, in verified internal channels with team accounts on, any connected team tools. It uses the team reply language (or, on Auto, the inviter's, an admin's, then English). When another person joins, Waka adds a wave reaction. DM `help` for free instructions and links even at zero balance; greetings and reactions are free too. In channels, `help` runs as a normal message.
 
 ## Availability and prerequisites
 
@@ -39,7 +39,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 
 ## Limits and boundaries
 
-- DMs can use personal and team resources. Verified channels and group DMs can use team files, tasks, Docs, MCP servers and skills. In Chat apps, admins can turn off **Team accounts in Slack channels**. Eligible channels then use only the requester’s [personal accounts](connected-accounts.md). Replies can be public.
+- DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
 - Use Waka web chat to move money. Slack blocks payments, transfers, refunds, payouts, card issuance, charges and crypto swaps. You can still check balances and transactions.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. **Reject** discards the draft and new Docs.
 - Disconnect the workspace from its previous team before connecting. If approval expires or you cancel, start again.
@@ -47,10 +47,10 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 - While you have a reply or approval pending, unmentioned chatter won’t interrupt it. An @mention still reaches Waka.
 - Slack-only members cannot sign in to the web console and have no admin role. They have no personal memory but can use team and channel memory. Once a verified web account with the same email is on the team, Waka uses that account, including its personal memory.
 - Guests need a verified Slack email matching a team account. Other guests get no membership.
-- Where Slack Connect permissions are available, admins can pause external channels or let them use team resources. Thread replies and scheduled posts each default to DM review and can be automatic.
-- **+ External** allows automatic replies. External participants can use permitted team tools and credits, approve their own actions, publish Docs, update team and channel memory and manage team tasks. They get no seat, console login or personal accounts.
+- With Slack Connect permissions, admins can pause external rooms or allow team resources (replies and scheduled posts default to DM review). External rooms only use team accounts and [custom MCP servers](custom-mcp-servers.md) marked **External** (off by default), never personal accounts or chat connect/disconnect.
+- **+ External** enables automatic replies; external users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes. Notices never extend following.
-- Waka posts its intro message only when Waka itself joins a channel. When another person joins a channel Waka is in, Waka adds a wave reaction to their join notice instead (bots, DMs, group DMs and paused external channels are skipped). Failed greetings or reactions are not retried.
+- Waka posts its intro only when Waka joins a channel; when others join, Waka adds a wave reaction (bots, DMs, group DMs and paused external rooms are skipped). Failed greetings or reactions are not retried.
 
 ## Common misconceptions
 

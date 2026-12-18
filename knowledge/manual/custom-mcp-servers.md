@@ -30,12 +30,12 @@ Custom MCP servers are on the Custom MCP tab of the Integrations page in the web
 4. For an OAuth server, open it and choose Authorize, then approve access in the window that opens. Use Reauthorize later if needed.
 5. Ask Waka in chat for the task in plain words. It looks up the matching tool on the server and uses it.
 
-A server that is turned off keeps its settings but Waka does not use it until it is turned on again.
+A server that is turned off keeps its settings but Waka does not use it until it is turned on again. Where Slack Connect external permissions are enabled for the team, custom MCP servers are off for external Slack Connect channels by default; an admin can turn on **Allow in external channels** in the server's settings so authorized external channels can use it, and enabled servers show an **External** badge.
 
 ## Limits and boundaries
 
 - Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In a scheduled run, such a tool is refused; ask for it in chat instead.
-- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server.
+- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md), only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.
 - Credentials cannot be viewed after saving. Editing the sign-in replaces them; pointing the server at a different host means entering them again, and changing an OAuth server's address means authorizing it again.

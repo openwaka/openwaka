@@ -19,8 +19,9 @@ export function configuredChatApps(env: NodeJS.ProcessEnv = process.env): ChatAp
 }
 
 /** Chat apps a member can use in the team: the configured ones, plus Slack when the team has connected its app. */
-export function teamChatApps(slackConnected: boolean): ChatAppId[] {
-  return slackConnected ? [...configuredChatApps(), "slack"] : configuredChatApps();
+export function teamChatApps(slackConnected: boolean, env: NodeJS.ProcessEnv = process.env): ChatAppId[] {
+  const configured = configuredChatApps(env);
+  return slackConnected ? [...configured, "slack"] : configured;
 }
 
 export async function connectedChatApps(organizationId: string | null) {

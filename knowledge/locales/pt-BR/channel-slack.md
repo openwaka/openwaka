@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 878c2a22a4fc
+source: c5567777af67
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Membros podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela es
 
 Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas. Apps de várias equipes sem aprovação no Marketplace podem ler até 15 mensagens uma vez por minuto. Você também pode perguntar sobre mensagens ou threads anteriores do mesmo canal. A Waka sabe quando o Slack limita ou nega a leitura.
 
-Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padrão). Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
+Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (conectores, Docs, skills, memória, pesquisa e arquivos e tarefas agendadas) e, em canais internos verificados com contas da equipe ativadas, também lista as ferramentas já conectadas da equipe. Ela usa o idioma de resposta da equipe; quando estiver em Automático, segue o idioma da conta de quem a convidou, depois o de um admin da equipe e, por fim, inglês. Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -34,14 +34,14 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 ## Limites
 
 - DMs verificadas podem usar recursos pessoais e da equipe. Canais internos e DMs em grupo verificados podem usar arquivos da equipe, tarefas, Docs, servidores MCP e habilidades.
-- Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Canais autorizados passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu. Outras pessoas podem ver as respostas.
+- Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Consulte saldos e transações no Slack. Para pagamentos, transferências, reembolsos, cobranças, saques, emissão de cartões e trocas de criptomoedas, use o chat da Waka na web.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. **Rejeitar** descarta o rascunho e os novos Docs.
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
 - Só membros plenos do workspace que já estão na equipe podem iniciar uma conversa sem @menção numa thread acompanhada. A Waka ignora bots e mensagens sem menção fora de threads. Respostas sem menção não interrompem uma resposta ou aprovação pendente.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
-- Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe. Respostas e publicações agendadas vão para revisão por DM por padrão. Cada opção pode ser automática.
-- Com **+ Externo**, a Waka responde na thread. Participantes externos podem usar ferramentas permitidas e créditos da equipe, aprovar as próprias ações, publicar Docs, atualizar a memória da equipe e do canal e gerenciar tarefas da equipe. Não ganham vaga, acesso ao console ou contas pessoais.
+- Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e publicações agendadas vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
+- Com **+ Externo**, a Waka responde automaticamente na thread; participantes externos usam ferramentas e créditos permitidos da equipe, aprovam ações, publicam Docs, atualizam a memória da equipe e do canal e gerenciam tarefas da equipe (sem vaga, acesso ao console nem contas pessoais).
 - Avisos de acesso são privados por padrão. Com avisos públicos, a primeira recusa na thread é pública e as demais são privadas por 10 minutos. Avisos não prolongam o acompanhamento.
 - A Waka envia sua mensagem de apresentação apenas quando ela mesma entra no canal. Quando outra pessoa entra em um canal em que a Waka está, ela adiciona uma reação de aceno ao aviso de entrada (bots, DMs, DMs em grupo e canais externos pausados são ignorados). Apresentações ou reações que falharem não são repetidas.
 

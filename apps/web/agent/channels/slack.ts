@@ -906,10 +906,11 @@ const routes = slack.routes.map((route) => {
           // Slack redelivers an event it thinks timed out; the first delivery already greeted the channel.
           if (!request.headers.get("x-slack-retry-num")) {
             const channel = payload.event.channel;
+            const inviter = typeof payload.event.inviter === "string" && payload.event.inviter ? payload.event.inviter : undefined;
             const policy = await resolveSlackChannelPolicy(connection.organizationId, connection.slackTeamId, channel);
             if (policy.enabled && !policy.workspaceAllowExternal &&
                 (await readSlackRoom(connection.botToken, channel)).audience === "external") return new Response("ok");
-            await greetJoinedChannel(connection, channel)
+            await greetJoinedChannel(connection, channel, inviter)
               .catch((err) => console.warn("Could not greet the Slack channel", err));
           }
           return new Response("ok");

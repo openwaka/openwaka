@@ -28,7 +28,7 @@ import { visibleEmail } from "@/lib/utils";
  * Admins can add, edit, disable and delete servers. Members can view and retest them.
  */
 
-type ListBody = { canManage: boolean; servers: McpServerView[] };
+type ListBody = { canManage: boolean; externalPermissionsEnabled?: boolean; servers: McpServerView[] };
 type AuthChoice = McpAuthType | "keep";
 type HeaderDraft = { name: string; value: string };
 
@@ -91,7 +91,7 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
       ) : (
         <div className={GRID_CLASS}>
           {servers.map((server) => (
-            <McpServerCard key={server.id} server={server} />
+            <McpServerCard key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
           ))}
         </div>
       )}
@@ -109,7 +109,7 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
   );
 }
 
-function McpServerCard({ server }: { server: McpServerView }) {
+function McpServerCard({ server, showExternal }: { server: McpServerView; showExternal: boolean }) {
   const { t } = useLocale();
   return (
     <Link
@@ -121,8 +121,11 @@ function McpServerCard({ server }: { server: McpServerView }) {
         <span className="truncate text-[15px] font-medium text-foreground">{server.name}</span>
         <span className="truncate text-[13px] text-muted-foreground">{hostOf(server.url)}</span>
         <span className="flex min-w-0 items-center gap-2 pt-0.5">
-          <span className="flex min-w-0 flex-1">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <span className="border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">{t(authLabelKey(server.auth.type))}</span>
+            {showExternal && server.allowExternalChannels ? (
+              <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+            ) : null}
           </span>
           {!server.enabled ? (
             <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t("mcpDisabled")}</span>
@@ -143,6 +146,7 @@ export function McpServerDetailView({ id }: { id: string }) {
   const { body, error, reload } = useMcpServers();
   const [editing, setEditing] = React.useState(false);
   const [toggling, setToggling] = React.useState(false);
+  const [togglingExternal, setTogglingExternal] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [authorizing, setAuthorizing] = React.useState(false);
@@ -191,6 +195,19 @@ export function McpServerDetailView({ id }: { id: string }) {
     setToggling(true);
     const res = await updateMcpServerRequest(organizationId, server.id, { enabled });
     setToggling(false);
+    if (res.status !== 200) {
+      fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      return;
+    }
+    toast.success(t("connectorToastSaved"));
+    reload();
+  };
+
+  const toggleExternal = async (allowExternalChannels: boolean) => {
+    if (!organizationId || !canManage || togglingExternal) return;
+    setTogglingExternal(true);
+    const res = await updateMcpServerRequest(organizationId, server.id, { allowExternalChannels });
+    setTogglingExternal(false);
     if (res.status !== 200) {
       fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
       return;
@@ -281,6 +298,9 @@ export function McpServerDetailView({ id }: { id: string }) {
           <div className="flex min-w-0 items-center gap-2.5">
             <h1 className="truncate text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{server.name}</h1>
             {server.enabled ? <Badge variant="success">{t("mcpEnabled")}</Badge> : <Badge variant="secondary">{t("mcpDisabled")}</Badge>}
+            {body.externalPermissionsEnabled && server.allowExternalChannels ? (
+              <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+            ) : null}
           </div>
           <p className="truncate text-sm text-muted-foreground">{server.url}</p>
         </div>
@@ -343,6 +363,16 @@ export function McpServerDetailView({ id }: { id: string }) {
           <SettingLine label={t("mcpEnable")} labelFor="mcp-enabled">
             <Switch id="mcp-enabled" checked={server.enabled} disabled={!canManage || toggling} onCheckedChange={(checked) => void toggle(checked)} />
           </SettingLine>
+          {body.externalPermissionsEnabled ? (
+            <SettingLine label={t("mcpExternalChannelsLabel")} hint={t("mcpExternalChannelsHint")} labelFor="mcp-allow-external">
+              <Switch
+                id="mcp-allow-external"
+                checked={server.allowExternalChannels}
+                disabled={!canManage || togglingExternal}
+                onCheckedChange={(checked) => void toggleExternal(checked)}
+              />
+            </SettingLine>
+          ) : null}
           <SettingLine label={t("mcpDelete")} hint={confirming ? t("mcpDeleteConfirm") : undefined}>
             {confirming ? (
               <div role="status" className="flex gap-2">

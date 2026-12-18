@@ -10,10 +10,12 @@ export default defineDynamic(async (ctx) => {
   if (!current?.attributes.orgId || !ctx.turn) return null;
   const { audience, teamAllowed, personalAccountsOnly } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
+  const externalOnly = audience === "external";
   const { orgId, userId: memberUserId } = sessionIdentity({ current });
-  const userId = audience === "direct" || personalAccountsOnly ? memberUserId : null;
+  const userId = !externalOnly && (audience === "direct" || personalAccountsOnly) ? memberUserId : null;
   const turnId = ctx.turn.id;
   const skills = await teamSkillPackages(workspaceBlobStore(), orgId, userId,
-    (load) => ctx.memo([orgId, userId, turnId], load), personalAccountsOnly);
+    (load) => ctx.memo([orgId, userId, externalOnly, Boolean(personalAccountsOnly), turnId], load),
+    Boolean(personalAccountsOnly), externalOnly);
   return Object.fromEntries(skills.map(({ name, ...skill }) => [name, defineSkill(skill)]));
 });

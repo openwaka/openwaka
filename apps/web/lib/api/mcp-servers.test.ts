@@ -175,4 +175,35 @@ describe("mcp server api", () => {
     assert.ok(moved.ok);
     assert.equal(moved.server.url, elsewhere);
   });
+
+  it("lets admins toggle allowExternalChannels and exposes externalPermissionsEnabled from the feature flag", async () => {
+    const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    try {
+      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      const added = await addMcpServer(asAdmin, { name: "Partner Desk", url: "https://partner.example.com/mcp" });
+      assert.ok(added.ok);
+      assert.equal(added.server.allowExternalChannels, false);
+
+      const listOff = await listMcpServerViews(asAdmin);
+      assert.equal(listOff.externalPermissionsEnabled, false);
+
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = asAdmin.organizationId;
+      const listOn = await listMcpServerViews(asAdmin);
+      assert.equal(listOn.externalPermissionsEnabled, true);
+
+      assert.deepEqual(await editMcpServer(asMember, added.server.id, { allowExternalChannels: true }), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await editMcpServer(asAdmin, added.server.id, { allowExternalChannels: "yes" }), { ok: false, status: 400, error: "invalid_input" });
+
+      const enabled = await editMcpServer(asAdmin, added.server.id, { allowExternalChannels: true });
+      assert.ok(enabled.ok);
+      assert.equal(enabled.server.allowExternalChannels, true);
+
+      const disabled = await editMcpServer(asAdmin, added.server.id, { allowExternalChannels: false });
+      assert.ok(disabled.ok);
+      assert.equal(disabled.server.allowExternalChannels, false);
+    } finally {
+      if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+    }
+  });
 });

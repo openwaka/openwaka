@@ -69,6 +69,8 @@ export type ConnectionAccount = {
   provider: string;
   label: string;
   scope: ConnectionScope;
+  /** Whether an admin explicitly enabled this team account for authorized external Slack channels. */
+  allowExternalChannels: boolean;
   /** External OOMOL principal selected by the trusted server. Keep it out of model input. */
   subjectId: string;
   /** From connectionAccountStatus. Only active can execute. */
@@ -101,6 +103,7 @@ export async function listConnectionAccounts(orgId: string, provider?: string, u
         provider: row.provider,
         label,
         scope: row.ownerMemberId ? "personal" : "team",
+        allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
         subjectId: row.remoteUserId,
         status: connectionAccountStatus(row, now),
         connectedAccountId: row.connectedAccountId,

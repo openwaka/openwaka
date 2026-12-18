@@ -29,7 +29,7 @@ Memory needs file storage to be set up on the installation (it is on openwaka.co
 - Internal public Slack channel: team and channel, both read and write.
 - Internal private Slack channel or group DM: channel read and write; team memory can be read but not changed.
 - Shared, guest and unverified Slack rooms normally have only channel memory. In enabled [Slack Connect channels](channel-slack.md), members and authorized external participants can read and update both team and channel memory.
-- Slack guests and senders Waka cannot identify: Waka does not serve them, so there is no memory.
+- Slack guests without a matching team account and senders Waka cannot identify: Waka does not serve them, so there is no memory.
 
 Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Tasks created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team.
 

@@ -331,13 +331,33 @@ test("Slack refusal cooldown is atomic, lasts ten minutes and is scoped to the o
 });
 
 test("Slack greetings, guest refusals and external access directions agree in every language", () => {
-  const teamOnly = { en: "team members only", zh: "仅响应本团队成员", "pt-BR": "apenas a membros da equipe" };
-  for (const locale of ["en", "zh", "pt-BR"] as const) {
-    const lines = SLACK_GREETING[locale].split("\n");
-    assert.equal(lines.length, 4, locale);
-    assert.match(lines[2], /7.*@/, locale);
-    assert.equal(lines[3], `• ${SLACK_REFUSAL.guest[locale]}`, locale);
-    assert.doesNotMatch(SLACK_GREETING[locale], /don't need to mention|不用 @|não precisa me mencionar|admin|管理员|administrador/i, locale);
+  const teamOnly = {
+    en: "team members only",
+    zh: "仅响应本团队成员",
+    "pt-BR": "apenas a membros da equipe",
+    de: "derzeit nur Teammitgliedern",
+  };
+  const guestEmail = {
+    en: /verified Waka team account.*same email/i,
+    zh: /同邮箱.*已验证.*Waka 团队账号/,
+    "pt-BR": /conta de equipe verificada na Waka.*mesmo e-mail/i,
+    de: /verifiziertes Waka-Teamkonto.*derselben E-Mail-Adresse/i,
+  };
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const greeting = SLACK_GREETING[locale];
+    const bullets = greeting.split("\n").filter((line) => line.startsWith("• "));
+    assert.equal(bullets.length, 6, locale);
+    assert.match(greeting, /@Waka/, locale);
+    assert.match(greeting, /`help`/, locale);
+    assert.doesNotMatch(greeting, /\b7\b|7 days|7 天|7 dias|7 Tage/i, locale);
+    assert.doesNotMatch(greeting, /guests?|访客|convidados|Gäste/i, locale);
+    assert.doesNotMatch(greeting, /don't need to mention|不用 @|não precisa me mencionar|admin|管理员|administrador/i, locale);
+    if (locale !== "en") assert.doesNotMatch(greeting, /\bcoworker\b/i, locale);
+
+    assert.ok(isSlackRefusal(SLACK_REFUSAL.guest[locale]), locale);
+    assert.match(SLACK_REFUSAL.guest[locale], guestEmail[locale], locale);
+    assert.doesNotMatch(SLACK_REFUSAL.guest[locale], /can't use Waka yet|暂时不能使用|ainda não podem usar|noch nicht nutzen/i, locale);
+
     const text = SLACK_REFUSAL.unknown[locale];
     assert.ok(isSlackRefusal(SLACK_REFUSAL.legacy[locale]));
     assert.ok(isSlackRefusal(text));
@@ -537,6 +557,183 @@ test("Slack greets a channel Waka joins once, in the team's reply language, and 
   await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
   assert.equal((await post(joined("UBOT", "GPRIVATE", "G"), { signedWith: secret })).status, 200);
   assert.deepEqual(posts.slice(1).map((fields) => [fields.channel, fields.text]), [["GPRIVATE", SLACK_GREETING.en]]);
+});
+
+test("Slack channel greeting lists active team tools only in verified internal channels when team accounts are enabled", async (t) => {
+  const previousKey = process.env.OOMOL_PERSONAL_API_KEY;
+  process.env.OOMOL_PERSONAL_API_KEY = "test-key";
+  const connection = await connect();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  await db.insert(tables.user).values({ id: userId, name: "Owner", email: `${userId}@example.com`, emailVerified: true });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "owner" });
+  await db.insert(tables.connection).values([
+    {
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Team Store",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-slack-shopify",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+    {
+      organizationId: orgId,
+      provider: "gmail",
+      accountLabel: "Private Mail",
+      ownerMemberId: memberId,
+      connectedByUserId: userId,
+      connectedAccountId: "ca-slack-gmail",
+      providerConfigId: "pc-gmail",
+      remoteUserId: userId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+  ]);
+  await db.insert(tables.mcpServer).values({
+    organizationId: orgId,
+    name: "Ops MCP",
+    url: "https://mcp.example.test/ops",
+    enabled: true,
+  });
+  await db.update(tables.organization).set({ replyLanguage: "en" }).where(eq(tables.organization.id, orgId));
+  t.after(async () => {
+    if (previousKey === undefined) delete process.env.OOMOL_PERSONAL_API_KEY;
+    else process.env.OOMOL_PERSONAL_API_KEY = previousKey;
+    await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+    await db.delete(tables.mcpServer).where(eq(tables.mcpServer.organizationId, orgId));
+    await db.delete(tables.member).where(eq(tables.member.id, memberId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
+    invalidateSlackConnections();
+  });
+
+  const posts: Record<string, string>[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
+    if (url.pathname === "/api/conversations.info") {
+      const channel = fields.channel ?? url.searchParams.get("channel") ?? "";
+      if (channel === "CEXT") {
+        return Response.json({ ok: true, channel: { id: channel, is_channel: true, is_private: false, is_shared: true, is_ext_shared: true } });
+      }
+      return Response.json({ ok: true, channel: { id: channel, is_channel: true, is_private: false, is_shared: false, is_ext_shared: false } });
+    }
+    if (url.pathname === "/api/conversations.members") {
+      return Response.json({ ok: true, members: ["UBOT", "UINTERNAL"] });
+    }
+    if (url.pathname === "/api/users.list") {
+      return Response.json({
+        ok: true,
+        members: [{ id: "UINTERNAL", team_id: teamId, deleted: false, is_bot: false, is_restricted: false, is_ultra_restricted: false }],
+      });
+    }
+    assert.equal(url.pathname, "/api/chat.postMessage");
+    const ts = slackTs(Date.now(), posts.length + 1);
+    posts.push({ ...fields, ts });
+    return Response.json({ ok: true, channel: fields.channel, ts, message: { text: fields.text, user: "UBOT", app_id: appId } });
+  });
+  const joined = (channel: string) =>
+    eventBody({ type: "member_joined_channel", user: "UBOT", channel, channel_type: "C", team: teamId }, { event_id: randomUUID() });
+
+  // Verified internal channel includes active team connector + MCP, never personal account.
+  assert.equal((await post(joined("CINT"), { signedWith: secret })).status, 200);
+  const internalText = posts.at(-1)?.text ?? "";
+  assert.match(internalText, /Already connected for your team: Shopify \(Team Store\), Ops MCP/);
+  assert.doesNotMatch(internalText, /Private Mail/);
+
+  // External Slack Connect channel omits connected team tools.
+  assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+
+  // Turning off allowTeamAccountsInChannels omits connected team tools immediately without waiting for the 60s connection cache to expire.
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
+  assert.equal((await post(joined("COFF"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+});
+
+test("Slack channel greeting falls back from Auto reply language to inviter, then owner/admin, then English without creating members", async (t) => {
+  const fallbackOrg = randomUUID();
+  const fallbackTeam = "T" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+  const inviterId = randomUUID();
+  const ownerId = randomUUID();
+  const adminId = randomUUID();
+  const inviterEmail = `${inviterId}@example.test`;
+  await db.insert(tables.organization).values({ id: fallbackOrg, name: fallbackOrg, slug: fallbackOrg, replyLanguage: "de" });
+  await db.insert(tables.user).values([
+    { id: inviterId, email: inviterEmail, name: "Inviter", emailVerified: true, locale: "zh" },
+    { id: ownerId, email: `${ownerId}@example.test`, name: "Owner", emailVerified: true, locale: "pt-BR" },
+    { id: adminId, email: `${adminId}@example.test`, name: "Admin", emailVerified: true, locale: "de" },
+  ]);
+  await db.insert(tables.member).values([
+    { id: randomUUID(), organizationId: fallbackOrg, userId: adminId, role: "admin", createdAt: new Date(1) },
+    { id: randomUUID(), organizationId: fallbackOrg, userId: ownerId, role: "owner", createdAt: new Date(2) },
+    { id: randomUUID(), organizationId: fallbackOrg, userId: inviterId, role: "member", createdAt: new Date(3) },
+  ]);
+  const connection = await connect(fallbackOrg, fallbackTeam, "AFALLBACK", "xoxb-fallback");
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, fallbackOrg));
+    await db.delete(tables.user).where(inArray(tables.user.id, [inviterId, ownerId, adminId]));
+    await db.delete(tables.user).where(whereSql("user", { email: { like: `slack-${fallbackTeam.toLowerCase()}-` + "%" } }));
+    invalidateSlackConnections();
+  });
+
+  const posts: Record<string, string>[] = [];
+  let userLookups = 0;
+  let failUserInfo = false;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
+    if (url.pathname === "/api/users.info") {
+      userLookups++;
+      if (failUserInfo) return Response.json({ ok: false, error: "internal_error" });
+      if (fields.user === "UINVITER") {
+        return Response.json({ ok: true, user: { id: "UINVITER", team_id: fallbackTeam, is_restricted: false, profile: { email: inviterEmail } } });
+      }
+      return Response.json({ ok: true, user: { id: fields.user, team_id: fallbackTeam, is_restricted: false, profile: {} } });
+    }
+    assert.equal(url.pathname, "/api/chat.postMessage");
+    const ts = slackTs(Date.now(), posts.length + 1);
+    posts.push({ ...fields, ts });
+    return Response.json({ ok: true, channel: fields.channel, ts, message: { text: fields.text, user: "UBOT", app_id: "AFALLBACK" } });
+  });
+  const joined = (channel: string, inviter?: string) =>
+    eventBody(
+      { type: "member_joined_channel", user: "UBOT", ...(inviter ? { inviter } : {}), channel, channel_type: "C", team: fallbackTeam },
+      { event_id: randomUUID(), api_app_id: "AFALLBACK", team_id: fallbackTeam },
+    );
+
+  // 1. Explicit team replyLanguage wins without hitting Slack users.info.
+  assert.equal((await post(joined("CEXP", "UINVITER"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de);
+  assert.equal(userLookups, 0);
+
+  // 2. Auto replyLanguage follows the inviter's account locale.
+  await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, fallbackOrg));
+  assert.equal((await post(joined("CINV", "UINVITER"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.zh);
+  assert.equal(userLookups, 1);
+
+  // 3. Unknown Slack inviter creates no Slack-only member and falls back to owner over earlier admin.
+  assert.equal((await post(joined("COWN", "UNONE"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING["pt-BR"]);
+  assert.equal((await db.query.member.findMany({ where: { organizationId: fallbackOrg } })).length, 3);
+
+  // 4. Failed users.info lookup still greets using owner/admin fallback.
+  failUserInfo = true;
+  await db.update(tables.user).set({ locale: null }).where(eq(tables.user.id, ownerId));
+  assert.equal((await post(joined("CADM", "UERR"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.de);
+  failUserInfo = false;
+
+  // 5. When neither inviter nor owner/admin has a locale, fall back to English.
+  await db.update(tables.user).set({ locale: null }).where(eq(tables.user.id, adminId));
+  assert.equal((await post(joined("CDEF"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+  assert.ok(connection.id);
 });
 
 test("Slack reacts with :wave: when another member joins a public or private channel, skipping bots, retries, DMs and paused external rooms", async (t) => {
@@ -1090,7 +1287,7 @@ test("Slack help is exact, localized and links to this installation", () => {
     for (const path of ["/connector", "/docs/channel-slack", "/privacy", "/support"]) {
       assert.ok(text.includes("https://waka.example.test" + path));
     }
-    assert.match(SLACK_GREETING[locale], /7/);
+    assert.match(SLACK_GREETING[locale], /`help`/);
   }
 });
 

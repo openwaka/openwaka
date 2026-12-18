@@ -7,11 +7,19 @@ export function requiredToolGuidance(tools: string[]): string {
   return tools.length ? "\n\nThis skill requires: " + tools.join(", ") + ". If a required tool is unavailable, explain the gap." : "";
 }
 
-export function connectorGuidance(providers: string[], accounts: Pick<ConnectionAccount, "provider" | "status">[]): string {
+export function connectorGuidance(
+  providers: string[],
+  accounts: Pick<ConnectionAccount, "provider" | "status">[],
+  externalOnly = false,
+): string {
   const messages: string[] = [];
   for (const provider of providers) {
     const matches = accounts.filter((account) => account.provider === provider);
     if (matches.some(({ status }) => status === "active")) continue;
+    if (externalOnly) {
+      messages.push(`This skill needs ${provider}, which is not enabled for external Slack channels.`);
+      continue;
+    }
     if (matches.some(({ status }) => status === "reconnecting")) messages.push("Finish reconnecting " + provider + " in Integrations.");
     else if (matches.length) messages.push(provider + " authorization expired. connector_connect sends the user a link to reconnect it.");
     else messages.push("This skill needs " + provider + ". connector_connect sends the user a link to add it.");
@@ -26,7 +34,13 @@ type SkillIndex = Array<{
   files: Array<{ path: string; etag?: string }>;
 }>;
 
-async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: string | null, personalOnly: boolean): Promise<SkillIndex> {
+async function readSkillIndex(
+  fs: ObjectFileSystem,
+  orgId: string,
+  userId: string | null,
+  personalOnly: boolean,
+  externalOnly: boolean,
+): Promise<SkillIndex> {
   let accounts: ConnectionAccount[] | undefined;
   const skills: SkillIndex = [];
   for (const folder of await listSkillFolders(fs, { includeEtags: true })) {
@@ -37,11 +51,11 @@ async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: strin
       if (!bytes) continue;
       const skill = validateSkillFile(Buffer.from(bytes).toString("utf8"), folder.name);
       if (!skill.ok) continue;
-      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly);
+      if (skill.connectors.length) accounts ??= await chatConnectionAccounts(orgId, userId, personalOnly, undefined, externalOnly);
       skills.push({
         name: skill.name,
         description: skill.description,
-        content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts ?? []),
+        content: skill.body + requiredToolGuidance(skill.allowedTools) + connectorGuidance(skill.connectors, accounts ?? [], externalOnly),
         files: folder.files.filter((file) => file.path !== SKILL_FILE).map(({ path, etag }) => ({ path, etag })),
       });
     } catch (error) {
@@ -53,16 +67,23 @@ async function readSkillIndex(fs: ObjectFileSystem, orgId: string, userId: strin
 
 type MemoizeIndex = (load: () => Promise<SkillIndex | null>) => Promise<SkillIndex | null>;
 
-export async function teamSkillPackages(blobs: BlobStore, orgId: string, userId: string | null = null, memoize?: MemoizeIndex, personalOnly = false) {
+export async function teamSkillPackages(
+  blobs: BlobStore,
+  orgId: string,
+  userId: string | null = null,
+  memoize?: MemoizeIndex,
+  personalOnly = false,
+  externalOnly = false,
+) {
   const fs = new ObjectFileSystem({ blobs, scope: { kind: "org", organizationId: orgId } });
   let fresh: SkillIndex | undefined;
   const index = memoize && await memoize(async () => {
-    fresh = await readSkillIndex(fs, orgId, userId, personalOnly);
+    fresh = await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly);
     // Very large indexes stay outside Eve's 1 MB serialized memo, just like file bytes.
     return Buffer.byteLength(JSON.stringify(fresh)) < 256 * 1024 ? fresh : null;
   });
   const skills = [];
-  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId, personalOnly)) {
+  for (const { files, ...skill } of index ?? fresh ?? await readSkillIndex(fs, orgId, userId, personalOnly, externalOnly)) {
     try {
       const assets = await Promise.all(files.map(async ({ path, etag }) => {
         const bytes = await fs.readListedFile(`${SKILLS_DIR}/${skill.name}/${path}`, etag);

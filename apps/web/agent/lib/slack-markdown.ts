@@ -285,6 +285,10 @@ export function linkifySlackMarkdown(markdown: string): string {
   return out.join("");
 }
 
+const SLACK_ANGLE_PIPE_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}|#[CG][A-Z0-9]{8,14}|![a-zA-Z0-9^_.-]+|https?:\/\/[^\s<>|]+)(?:\|[^>\r\n]+)?>/i;
+const SLACK_USER_TAG_RE = /^<@([UW][A-Z0-9]{8,14})(?:\|[^>\r\n]+)?>/;
+const SLACK_LINK_TAG_RE = /^<(https?:\/\/[^\s<>|]+)(?:\|([^>\r\n]+))?>/i;
+
 type TableAlign = "left" | "center" | "right";
 type ParsedTable = {
   startLine: number;
@@ -292,6 +296,15 @@ type ParsedTable = {
   alignments: TableAlign[];
   rows: string[][];
 };
+
+type SlackRichTextElement =
+  | { type: "text"; text: string; style?: { code?: boolean } }
+  | { type: "user"; user_id: string }
+  | { type: "link"; url: string; text?: string };
+
+type SlackTableCell =
+  | { type: "raw_text"; text: string }
+  | { type: "rich_text"; elements: [{ type: "rich_text_section"; elements: SlackRichTextElement[] }] };
 
 function splitTableRow(line: string): string[] | null {
   if (!line.includes("|")) return null;
@@ -308,6 +321,27 @@ function splitTableRow(line: string): string[] | null {
       current += "|";
       i += 1;
       continue;
+    }
+    if (ch === "`") {
+      let run = 0;
+      while (i + run < trimmed.length && trimmed[i + run] === "`") run += 1;
+      const close = findClosingBackticks(trimmed, i + run, run);
+      if (close !== -1) {
+        current += trimmed.slice(i, close);
+        i = close - 1;
+        continue;
+      }
+      current += trimmed.slice(i, i + run);
+      i += run - 1;
+      continue;
+    }
+    if (ch === "<") {
+      const tagMatch = SLACK_ANGLE_PIPE_TAG_RE.exec(trimmed.slice(i));
+      if (tagMatch) {
+        current += tagMatch[0];
+        i += tagMatch[0].length - 1;
+        continue;
+      }
     }
     if (ch === "|") {
       cells.push(current.trim());
@@ -333,20 +367,200 @@ function parseTableDelimiter(line: string, expectedCols: number): TableAlign[] |
   return alignments;
 }
 
-function formatTableCellText(cell: string): string {
-  const cleaned = cell
-    .replace(/\[([^\]]+)\]\((?:<[^>]+>|[^)\s]+)\)/g, "$1")
+function stripSimpleMarkdown(text: string): string {
+  return text
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
     .replace(/~~([^~]+)~~/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/\s+/g, " ");
+}
+
+function formatTableCellText(cell: string): string {
+  const cleaned = stripSimpleMarkdown(
+    cell.replace(/\[([^\]]+)\]\((?:<[^>]+>|[^)\s]+)\)/g, "$1"),
+  ).trim();
   return cleaned || "—";
 }
 
-function findMarkdownTables(lines: string[]): ParsedTable[] {
+function parseHttpUrl(raw: string): string | null {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    if (!parsed.hostname.includes(".") && parsed.hostname !== "localhost") return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function parseInlineMarkdownLink(text: string, openBracket: number): { end: number; label: string; url: string } | null {
+  const end = findInlineLinkEnd(text, openBracket);
+  if (end === -1) return null;
+
+  let i = openBracket + 1;
+  let depth = 1;
+  while (i < end && depth > 0) {
+    const ch = text[i]!;
+    if (ch === "\\" && i + 1 < end) {
+      i += 2;
+      continue;
+    }
+    if (ch === "[") depth += 1;
+    else if (ch === "]") depth -= 1;
+    i += 1;
+  }
+  const label = text.slice(openBracket + 1, i - 1);
+  let destStart = i + 1; // skip '('
+  while (destStart < end - 1 && (text[destStart] === " " || text[destStart] === "\t")) destStart += 1;
+  let rawUrl: string;
+  if (text[destStart] === "<") {
+    const closeAngle = text.indexOf(">", destStart + 1);
+    if (closeAngle === -1 || closeAngle >= end) return null;
+    rawUrl = text.slice(destStart + 1, closeAngle);
+  } else {
+    let destEnd = destStart;
+    let parenDepth = 0;
+    while (destEnd < end - 1) {
+      const ch = text[destEnd]!;
+      if (ch === " " || ch === "\t" || ch === "\n") break;
+      if (ch === "(") parenDepth += 1;
+      else if (ch === ")") {
+        if (parenDepth === 0) break;
+        parenDepth -= 1;
+      }
+      destEnd += 1;
+    }
+    rawUrl = text.slice(destStart, destEnd);
+  }
+  const url = parseHttpUrl(rawUrl);
+  if (!url) return null;
+  return { end, label, url };
+}
+
+function buildRichTextTableCell(cell: string): { cell: SlackTableCell; chars: number } | null {
+  if (!/<@[UW][A-Z0-9]{8,14}/i.test(cell) && !cell.includes("](") && !/<https?:\/\//i.test(cell)) {
+    return null;
+  }
+
+  const elements: SlackRichTextElement[] = [];
+  let plainBuf = "";
+  let hasRichToken = false;
+
+  const flushPlain = () => {
+    if (!plainBuf) return;
+    const cleaned = stripSimpleMarkdown(plainBuf);
+    plainBuf = "";
+    if (!cleaned) return;
+    const prev = elements[elements.length - 1];
+    if (prev && prev.type === "text" && !prev.style) {
+      prev.text += cleaned;
+    } else {
+      elements.push({ type: "text", text: cleaned });
+    }
+  };
+
+  let i = 0;
+  while (i < cell.length) {
+    const ch = cell[i]!;
+    if (ch === "`") {
+      let run = 0;
+      while (i + run < cell.length && cell[i + run] === "`") run += 1;
+      const close = findClosingBackticks(cell, i + run, run);
+      if (close !== -1) {
+        const inner = cell.slice(i + run, close - run);
+        flushPlain();
+        if (inner) {
+          elements.push({ type: "text", text: inner, style: { code: true } });
+        }
+        i = close;
+        continue;
+      }
+      plainBuf += cell.slice(i, i + run);
+      i += run;
+      continue;
+    }
+
+    if (ch === "<") {
+      const rest = cell.slice(i);
+      const userMatch = SLACK_USER_TAG_RE.exec(rest);
+      if (userMatch) {
+        flushPlain();
+        elements.push({ type: "user", user_id: userMatch[1]! });
+        hasRichToken = true;
+        i += userMatch[0].length;
+        continue;
+      }
+      const linkMatch = SLACK_LINK_TAG_RE.exec(rest);
+      if (linkMatch) {
+        const url = parseHttpUrl(linkMatch[1]!);
+        if (url) {
+          flushPlain();
+          const label = linkMatch[2]?.trim();
+          elements.push(label ? { type: "link", url, text: label } : { type: "link", url });
+          hasRichToken = true;
+          i += linkMatch[0].length;
+          continue;
+        }
+      }
+    }
+
+    if (ch === "[") {
+      const link = parseInlineMarkdownLink(cell, i);
+      if (link) {
+        flushPlain();
+        const label = stripSimpleMarkdown(link.label).trim();
+        elements.push(label ? { type: "link", url: link.url, text: label } : { type: "link", url: link.url });
+        hasRichToken = true;
+        i = link.end;
+        continue;
+      }
+    }
+
+    plainBuf += ch;
+    i += 1;
+  }
+  flushPlain();
+
+  if (!hasRichToken) return null;
+
+  // Trim outer whitespace on boundary plain-text elements and drop empty runs.
+  while (elements.length > 0 && elements[0]!.type === "text" && !elements[0]!.style) {
+    elements[0]!.text = elements[0]!.text.replace(/^\s+/, "");
+    if (!elements[0]!.text) elements.shift();
+    else break;
+  }
+  while (elements.length > 0) {
+    const last = elements[elements.length - 1]!;
+    if (last.type === "text" && !last.style) {
+      last.text = last.text.replace(/\s+$/, "");
+      if (!last.text) elements.pop();
+      else break;
+    } else {
+      break;
+    }
+  }
+  if (elements.length === 0) return null;
+
+  let chars = 0;
+  for (const el of elements) {
+    if (el.type === "text") chars += el.text.length;
+    else if (el.type === "user") chars += el.user_id.length + 2;
+    else chars += (el.text ?? el.url).length;
+  }
+
+  return {
+    cell: {
+      type: "rich_text",
+      elements: [{ type: "rich_text_section", elements }],
+    },
+    chars,
+  };
+}
+
+function findMarkdownTables(lines: string[]): { tables: ParsedTable[]; hasMalformed: boolean } {
   const tables: ParsedTable[] = [];
+  let hasMalformed = false;
   let i = 0;
   while (i < lines.length) {
     const fenceMatch = FENCE_OPEN_RE.exec(lines[i]!);
@@ -369,13 +583,25 @@ function findMarkdownTables(lines: string[]): ParsedTable[] {
         if (alignments) {
           const rows: string[][] = [header];
           let j = i + 2;
+          let malformed = false;
           while (j < lines.length) {
             const nextLine = lines[j]!;
             if (!nextLine.trim() || FENCE_OPEN_RE.test(nextLine)) break;
             const bodyRow = splitTableRow(nextLine);
-            if (!bodyRow || bodyRow.length !== header.length) break;
+            if (!bodyRow || bodyRow.length !== header.length) {
+              if (nextLine.includes("|")) {
+                malformed = true;
+                while (j < lines.length && lines[j]!.trim() && !FENCE_OPEN_RE.test(lines[j]!)) j += 1;
+              }
+              break;
+            }
             rows.push(bodyRow);
             j += 1;
+          }
+          if (malformed) {
+            hasMalformed = true;
+            i = j;
+            continue;
           }
           if (rows.length >= 2) {
             tables.push({ startLine: i, endLine: j, alignments, rows });
@@ -387,7 +613,7 @@ function findMarkdownTables(lines: string[]): ParsedTable[] {
     }
     i += 1;
   }
-  return tables;
+  return { tables, hasMalformed };
 }
 
 export type SlackReplyBlocksPayload = {
@@ -398,23 +624,30 @@ export type SlackReplyBlocksPayload = {
 /**
  * Build a Slack Block Kit reply when the normalized Markdown contains a single
  * compact GFM table, pairing `markdown` blocks with a native Slack `table` block.
- * Returns `null` when no table is present or when Slack's block/table limits are
- * exceeded, so callers fall back to plain `markdown_text`.
+ * Returns `null` when no table is present, a table is malformed, or Slack's
+ * block/table limits are exceeded, so callers fall back to plain `markdown_text`.
  */
 export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayload | null {
   const normalized = linkifySlackMarkdown(markdown);
   if (!normalized || !normalized.includes("|")) return null;
 
   const lines = normalized.replace(/\r\n/g, "\n").split("\n");
-  const tables = findMarkdownTables(lines);
-  if (tables.length !== 1) return null;
+  const { tables, hasMalformed } = findMarkdownTables(lines);
+  if (hasMalformed || tables.length !== 1) return null;
 
   const table = tables[0]!;
   if (table.rows.length > SLACK_TABLE_MAX_ROWS) return null;
 
   let totalTableChars = 0;
-  const slackRows = table.rows.map((row) =>
+  const slackRows: SlackTableCell[][] = table.rows.map((row, rowIndex) =>
     row.map((cell) => {
+      if (rowIndex > 0) {
+        const rich = buildRichTextTableCell(cell);
+        if (rich) {
+          totalTableChars += rich.chars;
+          return rich.cell;
+        }
+      }
       const text = formatTableCellText(cell);
       totalTableChars += text.length;
       return { type: "raw_text", text };

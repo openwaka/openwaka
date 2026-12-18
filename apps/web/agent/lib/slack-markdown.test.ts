@@ -83,7 +83,7 @@ describe("linkifySlackMarkdown", () => {
     const input = [
       "Here's the pass. @U0C9FQPDK3L, tell me what to cross-check.",
       "请@U0C9FQPDK3L和@W0123ABCD帮忙看下：https://example.com/report",
-      "Keep <@U0C9FQPDK3L>, <@U0C9FQPDK3L|viktor>, <#C0123ABCD>, <!here>.",
+      "Keep <@U0C9FQPDK3L>, <@U0C9FQPDK3L|alex>, <#C0123ABCD>, <!here>.",
       "Keep `@U0C9FQPDK3L`, alice@U0C9FQPDK3L.com, foo/@U0C9FQPDK3L, [link](https://example.com/@U0C9FQPDK3L), and @UNDERSTANDING.",
       "```",
       "@U0C9FQPDK3L inside code fence",
@@ -92,7 +92,7 @@ describe("linkifySlackMarkdown", () => {
     const expected = [
       "Here's the pass. <@U0C9FQPDK3L>, tell me what to cross-check.",
       "请<@U0C9FQPDK3L>和<@W0123ABCD>帮忙看下：[https://example.com/report](https://example.com/report)",
-      "Keep <@U0C9FQPDK3L>, <@U0C9FQPDK3L|viktor>, <#C0123ABCD>, <!here>.",
+      "Keep <@U0C9FQPDK3L>, <@U0C9FQPDK3L|alex>, <#C0123ABCD>, <!here>.",
       "Keep `@U0C9FQPDK3L`, alice@U0C9FQPDK3L.com, foo/@U0C9FQPDK3L, [link](https://example.com/@U0C9FQPDK3L), and @UNDERSTANDING.",
       "```",
       "@U0C9FQPDK3L inside code fence",
@@ -104,14 +104,14 @@ describe("linkifySlackMarkdown", () => {
 });
 
 describe("buildSlackReplyPayload", () => {
-  it("converts a single compact GFM table into Slack markdown + table blocks and normalizes mentions/URLs", () => {
+  it("converts a single compact GFM table into Slack markdown + table blocks and preserves rich links/mentions in body cells", () => {
     const input = [
       "@U0C9FQPDK3L Cheapest nonstops SFO to LAS:",
       "",
-      "| Airline | Out | Back | Approx. total |",
-      "| :--- | :---: | ---: | --- |",
-      "| **Frontier** | `$44` (8:44am) | $158 (7:30am) | ~$200 |",
-      "| [Southwest](https://southwest.com) | $174 (10:40am) |  | ~$384, 2 free bags |",
+      "| Airline | Owner | Out | Back | Notes |",
+      "| :--- | :--- | :---: | ---: | --- |",
+      "| **Frontier** | @U0C9FQPDK3L | `$44` (8:44am) | $158 (7:30am) | `a | b` |",
+      "| [Southwest](https://southwest.com) | <@W0123ABCD|alex> | $174 (10:40am) |  | See [Fare](https://example.com/fare) |",
       "",
       "Source: https://example.com/flights",
     ].join("\n");
@@ -127,6 +127,7 @@ describe("buildSlackReplyPayload", () => {
       type: "table",
       column_settings: [
         { align: "left", is_wrapped: true },
+        { align: "left", is_wrapped: true },
         { align: "center", is_wrapped: true },
         { align: "right", is_wrapped: true },
         { align: "left", is_wrapped: true },
@@ -134,21 +135,59 @@ describe("buildSlackReplyPayload", () => {
       rows: [
         [
           { type: "raw_text", text: "Airline" },
+          { type: "raw_text", text: "Owner" },
           { type: "raw_text", text: "Out" },
           { type: "raw_text", text: "Back" },
-          { type: "raw_text", text: "Approx. total" },
+          { type: "raw_text", text: "Notes" },
         ],
         [
           { type: "raw_text", text: "Frontier" },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "user", user_id: "U0C9FQPDK3L" }],
+              },
+            ],
+          },
           { type: "raw_text", text: "$44 (8:44am)" },
           { type: "raw_text", text: "$158 (7:30am)" },
-          { type: "raw_text", text: "~$200" },
+          { type: "raw_text", text: "a | b" },
         ],
         [
-          { type: "raw_text", text: "Southwest" },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "link", url: "https://southwest.com", text: "Southwest" }],
+              },
+            ],
+          },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [{ type: "user", user_id: "W0123ABCD" }],
+              },
+            ],
+          },
           { type: "raw_text", text: "$174 (10:40am)" },
           { type: "raw_text", text: "—" },
-          { type: "raw_text", text: "~$384, 2 free bags" },
+          {
+            type: "rich_text",
+            elements: [
+              {
+                type: "rich_text_section",
+                elements: [
+                  { type: "text", text: "See " },
+                  { type: "link", url: "https://example.com/fare", text: "Fare" },
+                ],
+              },
+            ],
+          },
         ],
       ],
     });
@@ -159,10 +198,19 @@ describe("buildSlackReplyPayload", () => {
     assert.match(payload.markdown, /<@U0C9FQPDK3L>/);
   });
 
-  it("returns null when there is no table, only a fenced table, or more than one table", () => {
+  it("returns null when there is no table, only a fenced table, a malformed table, or more than one table", () => {
     assert.equal(buildSlackReplyPayload("Plain reply without tables"), null);
     assert.equal(
       buildSlackReplyPayload(["```", "| A | B |", "| --- | --- |", "| 1 | 2 |", "```"].join("\n")),
+      null,
+    );
+    assert.equal(
+      buildSlackReplyPayload([
+        "| A | B |",
+        "| --- | --- |",
+        "| 1 | 2 |",
+        "| 3 | 4 | extra |",
+      ].join("\n")),
       null,
     );
     assert.equal(

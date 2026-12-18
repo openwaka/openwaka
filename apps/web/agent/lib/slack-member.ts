@@ -15,8 +15,9 @@ type Member = { memberId: string; orgId: string; userId: string };
 type SlackProfile = { email: string | null; name: string; internalMember: boolean; guest: boolean };
 /** Only opt-in mention checks distinguish verified external participants from unknown senders. */
 export type SlackSender = { member: Member } | { guest: true } | { external: true } | null;
-type SlackUser = {
+export type SlackUser = {
   id?: string;
+  name?: string;
   team_id?: string;
   deleted?: boolean;
   is_bot?: boolean;
@@ -39,7 +40,7 @@ async function memberByEmail(email: string, organizationId: string) {
   return users.length === 1 ? users[0].members[0] : undefined;
 }
 
-function placeholderEmail(teamId: string, slackUserId: string) {
+export function placeholderEmail(teamId: string, slackUserId: string) {
   const hash = createHash("sha256").update(`${teamId}:${slackUserId}`).digest("hex").slice(0, 24);
   return `${slackPlaceholderPrefix(teamId)}${hash}@${SLACK_EMAIL_DOMAIN}`;
 }
@@ -73,7 +74,7 @@ async function slackMember(organizationId: string, slackTeamId: string, userId: 
   }
 }
 
-function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
+export function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
   if (user?.id !== userId || user.team_id !== teamId || user.deleted || user.is_bot || user.is_stranger) return null;
   const address = user.profile?.email;
   const name = [user.profile?.real_name, user.real_name, user.profile?.display_name]

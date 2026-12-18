@@ -888,10 +888,11 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   }
 }, { timeout: 420_000 });
 
-test("Slack channel history and DM approvals reach the original Eve thread", async t => {
+test("Slack channel history, internal teammate lookup and DM approvals reach the original Eve thread", async t => {
   const admin = await t.user("Slack history");
   const team = await t.team(admin, "Slack history");
   const workspace = "THISTORY";
+  const directoryOffered = [];
   const shared = "CEXT";
   const earlier = `${slackBase - 10}.000100`;
   const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -912,11 +913,15 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
       prompts.push(input.prompt);
       const last = input.prompt.at(-1);
       const lookup = last.role === "user" && JSON.stringify(last.content).includes("#e2e channel history");
+      const directory = last.role === "user" && JSON.stringify(last.content).includes("#e2e find colleague");
       const schedule = last.role === "user" && JSON.stringify(last.content).includes("#e2e schedule");
+      if (directory || schedule) directoryOffered.push(input.tools.some(tool => tool.name === "list_team_members"));
       const fileId = last.role === "user" && JSON.stringify(last.content).includes("#e2e earlier image") &&
         JSON.stringify(input.prompt).match(/chart\.png \(id=(\w+), image\/png\)/)?.[1];
       const filePath = last.role === "tool" && JSON.stringify(last.content).includes("download-chart") &&
         JSON.stringify(last.content).match(/\/tmp\/waka-slack-files\/\w+\/chart\.png/)?.[0];
+      const mentioned = last.role === "tool" && JSON.stringify(last.content).includes("directory-test") &&
+        JSON.stringify(last.content).match(/"slackUserId":"(U\w+)"/)?.[1];
       const parts = fileId ? [{
         type: "tool-call", toolCallId: "download-chart", toolName: "read_slack_channel_file", input: JSON.stringify({ fileId }),
       }] : filePath ? [{
@@ -924,10 +929,14 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
       }] : schedule ? [{
         type: "tool-call", toolCallId: "schedule-test", toolName: "schedule_task",
         input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Shared reminder", instruction: "Remind the thread." }),
+      }] : directory ? [{
+        type: "tool-call", toolCallId: "directory-test", toolName: "list_team_members", input: JSON.stringify({ query: "studio" }),
       }] : lookup ? [{
         type: "tool-call", toolCallId: "history-test", toolName: "read_slack_channel_history", input: JSON.stringify({ beforeTs: earlier }),
       }] : [
-        { type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta: "Discussed." }, { type: "text-end", id: "reply" },
+        { type: "text-start", id: "reply" },
+        { type: "text-delta", id: "reply", delta: mentioned ? `Looping in <@${mentioned}>.` : "Discussed." },
+        { type: "text-end", id: "reply" },
       ];
       parts.push({ type: "finish", finishReason: { unified: parts[0].type === "tool-call" ? "tool-calls" : "stop" },
         usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } } });
@@ -935,7 +944,10 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
     }
     if (req.url.endsWith("/users.info")) return json({ ok: true, user: { id: input.user, team_id: workspace,
       is_restricted: false, profile: { email: admin.email } } });
-    if (req.url.endsWith("/users.list")) return json({ ok: true, members: [{ id: memberId, team_id: workspace, is_restricted: false }] });
+    if (req.url.endsWith("/users.list")) return json({ ok: true, members: [
+      { id: memberId, team_id: workspace, is_restricted: false, profile: { email: admin.email } },
+      { id: "USTUDIO", team_id: workspace, is_restricted: false, profile: { display_name: "Studio", email: "studio@example.test" } },
+    ] });
     if (req.url.endsWith("/conversations.members")) return json({ ok: true, members: [memberId] });
     if (req.url.endsWith("/conversations.info")) return json({ ok: true, channel: {
       id: input.channel, is_channel: true, is_private: false, is_shared: input.channel === shared,
@@ -1008,10 +1020,24 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
     t.assert.deepEqual(fileRequests, [file.id, "/files-pri/chart.png"]);
     t.assert.ok(JSON.stringify(prompts.at(-1)).includes(image), "read_file delivers the earlier image to the model");
 
+    // Only the workspace directory knows this colleague. They have never joined the conversation.
+    await mention(channel, "#e2e find colleague", `${slackBase}.000275`, rootTs);
+    await waitFor(() => posts.length === 4, { message: "internal directory lookup" });
+    t.assert.deepEqual(directoryOffered, [true]);
+    const output = prompts.at(-1).filter(m => m.role === "tool").flatMap(m => m.content)
+      .find(part => part.toolCallId === "directory-test")?.output;
+    const directory = typeof output.value === "string" ? JSON.parse(output.value) : output.value;
+    t.assert.deepEqual(directory.members, [{
+      source: "slack_workspace", name: "Studio", inWorkspace: true, slackDisplayName: "Studio",
+      slackUserId: "USTUDIO", email: "studio@example.test",
+    }]);
+    t.assert.ok(posts[3].text.includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
+
     // No public reply exists under this mention. A DM click must resume that thread and leave the reply in review.
     const root = `${slackBase}.000300`;
     await mention(shared, "#e2e schedule", root);
     const card = await waitFor(() => posts.find(p => JSON.stringify(p).includes("eve_input:")), { message: "DM approval" });
+    t.assert.deepEqual(directoryOffered, [true, false], "the Slack Connect turn has no directory tool");
     t.assert.equal(card.channel, memberId);
     t.assert.equal(card.thread_ts, undefined);
     const button = findApproval(typeof card.blocks === "string" ? JSON.parse(card.blocks) : card.blocks);

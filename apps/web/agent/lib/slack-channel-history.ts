@@ -1,5 +1,5 @@
 import { win32 } from "node:path";
-import { callSlackApi, type SlackApiResponse } from "eve/channels/slack";
+import type { callSlackApi, SlackApiResponse } from "eve/channels/slack";
 import type { SandboxSession } from "eve/sandbox";
 import { z } from "zod";
 
@@ -8,7 +8,7 @@ import { slackHistoryLimits } from "../../lib/slack-config";
 import { resolveSlackBotToken } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
 import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
-import { fetchSlack, slackWebhookContext } from "./slack-webhook";
+import { requestSlack, slackWebhookContext } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 import { CHAT_FILE_LIMIT } from "./whatsapp-files";
 
@@ -37,23 +37,6 @@ export const slackChannelFileInput = z.object({
 
 type Source = { botToken: string; slackTeamId: string; channelId: string; request?: typeof callSlackApi; nowMs?: number };
 type Message = CachedSlackMessage & { replies: number };
-
-async function requestSlack(source: Source, operation: string, body: Record<string, unknown>) {
-  const timeout = AbortSignal.timeout(operation === "users.info" ? 700 : 3_000);
-  return (source.request ?? callSlackApi)({
-    botToken: source.botToken, operation, body,
-    api: {
-      async fetch(input, init) {
-        const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout;
-        const response = await fetchSlack(input, { ...init, signal });
-        // Eve otherwise waits for Retry-After and retries, delaying delivery of the mention.
-        if (response.status !== 429) return response;
-        await response.body?.cancel();
-        return Response.json({ ok: false, error: "ratelimited" });
-      },
-    },
-  });
-}
 
 function truncatePlain(text: string, limit: number) {
   // Keep escape sequences intact even when the budget cuts through one.

@@ -13,29 +13,25 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Waka keeps a personal space for each member and a shared space for the team, and keeps each team apart from every other team.
+Each team has a separate shared space. Each member has a private space.
 
 Private to you (teammates and admins cannot open it):
 
 - Your chats and pending approvals. Everyone in a Slack channel sees posts and replies. In shared rooms, check if replies need DM review or post automatically.
-- Your private files.
-- Your private connected accounts.
-- Your personal memory, which Waka uses only in your one-to-one chats.
-- Your personal scheduled tasks.
+- Your private files, connected accounts, scheduled tasks and personal memory. Waka uses personal memory only in one-to-one chats.
 
 Shared with the whole team:
 
-- Team files, team skills and team connected accounts.
-- Team memory, which Waka can read in every internal team chat.
-- Team scheduled tasks.
+- Team files, skills, connected accounts, scheduled tasks and memory. Waka can read team memory in every internal chat.
 - Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.
 - The Members page: each member's name, email, role, join date and whether they linked WhatsApp, Telegram or iMessage (yes or no only, never the number or username).
+- In verified internal chats, the [directory](team-members-and-roles.md) can show colleagues’ names, emails and Slack IDs, including full Slack workspace members who haven’t joined Waka.
 
 ## Availability and prerequisites
 
 These rules apply in web chat, WhatsApp, Telegram, iMessage and Slack. Keeping files and memory between sessions needs storage set up on your installation.
 
-The hosted service at openwaka.com is covered by its Privacy Policy, linked from the site. If your organization runs its own installation, external analytics and telemetry exports are off by default until that installation's administrator configures them, and the administrator is responsible for your data under their own privacy notice.
+See the Privacy Policy on openwaka.com for the hosted service. If your organization runs Waka, its administrator is responsible for your data under its privacy notice. External analytics and telemetry exports are off until the administrator enables them.
 
 ## How to use it
 

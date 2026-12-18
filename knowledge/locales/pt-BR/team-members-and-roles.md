@@ -1,8 +1,8 @@
 ---
 id: team-members-and-roles
 title: Membros da equipe e funções
-summary: Como as pessoas entram numa equipe da Waka por convite por e-mail ou link de convite, o que admins e membros podem fazer e como mudar funções, remover pessoas e trocar de equipe.
-source: 75799c42520d
+summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
+source: c5710bd92685
 ---
 
 ## O que faz
@@ -12,25 +12,27 @@ Uma equipe é o grupo de pessoas que compartilha uma Waka: as habilidades, os ar
 - Admin: gerencia a equipe. Admins convidam e removem pessoas, mudam funções, editam as configurações da equipe, conectam o Slack, gerenciam as habilidades da equipe, as contas conectadas da equipe e os servidores MCP personalizados e, quando a cobrança está ativada, mudam o plano e compram créditos.
 - Membro: usa a Waka no chat na web e nos apps de mensagem que vinculou, vê a lista de membros e as configurações da equipe, adiciona as próprias contas conectadas privadas e gerencia as próprias tarefas agendadas.
 
-Quem cria uma equipe é o admin dela. Uma equipe sempre mantém pelo menos um admin. Em conversas internas verificadas da equipe, a Waka consegue informar se sua conta é Admin ou Membro e listar os admins atuais da equipe (nome e e-mail).
+Quem cria a equipe é admin. A equipe precisa de pelo menos um. Em conversas internas verificadas, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega.
+
+Busque por nome, e-mail ou nome de usuário do Slack. A busca inclui membros plenos do workspace conectado que nunca usaram a Waka. Em workspaces grandes, pode ser parcial. Ela não indica quem participa de um canal e fica indisponível no Slack Connect e em conversas com convidados ou participantes não verificados.
 
 ## Disponibilidade e pré-requisitos
 
-Tudo aqui acontece na área "Configurações" do console na web (a engrenagem ao lado do seu nome, no pé da barra lateral): a página "Membros" para pessoas e funções, a página "Equipe" para as configurações da equipe e a passagem do papel de admin, e "Perfil" para as suas equipes.
+Em "Configurações" (engrenagem ao lado do seu nome), use "Membros" para pessoas e funções, "Equipe" para ajustes e transferência de administração e "Perfil" para suas equipes.
 
-O envio dos convites por e-mail depende da instalação. Se o e-mail estiver configurado, cada pessoa convidada recebe um e-mail com o próprio link. Se não estiver, a Waka cria o convite mesmo assim, e o admin copia o link e envia em particular.
+Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin copia o link e o envia em particular.
 
 ## Como usar
 
-- Convidar por e-mail (admins): em "Membros", escolha "Convidar pessoas". Na aba "E-mail", cole até 20 endereços de uma vez, separados por vírgulas, espaços ou quebras de linha, e escolha "Administrador" ou "Membro". Cada endereço recebe o próprio convite.
-- Link de convite (admins): na aba "Link de convite", crie um link para a equipe toda. Qualquer pessoa com conta na Waka que abrir o link entra como membro. Gere um novo link se ele vazar (o link antigo para de funcionar na hora, e quem já entrou continua) ou desative o link. Remover um membro ou alguém sair da equipe desativa automaticamente o link de convite para que a pessoa não volte a entrar usando o link antigo.
-- Convites pendentes (admins): a aba "Convites" lista cada convite com a função, quem enviou e quando expira. Você pode copiar o link, revogar o convite ou reenviá-lo quando o e-mail estiver configurado. Se um admin sair, for removido ou deixar de ser admin, os convites pendentes enviados por ele são cancelados automaticamente; remover um membro ou alguém sair também cancela convites pendentes enviados para essa pessoa.
-- Aceitar: abra o link. Se você não estiver com login feito, entre ou crie uma conta nessa página, e você é adicionado ao voltar. Um convite por e-mail só funciona para o endereço convidado; se você estiver com outra conta, vai ser pedido que troque. Você também pode recusar um convite.
+- Em "Membros", admins escolhem "Convidar pessoas". Na aba "E-mail", cole até 20 endereços separados por vírgula, espaço ou quebra de linha. Escolha "Administrador" ou "Membro". Cada pessoa recebe seu convite.
+- Na aba "Link de convite", admins criam um link para qualquer pessoa com conta na Waka entrar como membro. Se vazar, gere outro ou desative-o. O antigo para de funcionar na hora, sem afetar quem já entrou. Se alguém sair ou for removido, o link é desativado.
+- A aba "Convites" mostra função, remetente e validade. Admins podem copiar links, revogar convites ou reenviá-los por e-mail se configurado. Convites pendentes expiram se o remetente sair ou perder a administração, ou se o destinatário sair ou for removido.
+- Abra o link e entre ou crie uma conta para aceitar. Use o endereço convidado se recebeu o convite por e-mail. Troque de conta se necessário. Você também pode recusar.
 - Mudar uma função (admins): escolha "Administrador" ou "Membro" na linha da pessoa em "Membros".
 - Remover alguém (admins): use o menu da linha e confirme. A pessoa perde o acesso à equipe, e as contas do WhatsApp, do Telegram ou do iMessage que ela vinculou para essa equipe são desvinculadas. Você pode convidá-la de novo depois.
 - Deixar de ser admin: na página "Equipe", na seção "Transferir administração", escolha "Transferir" e o novo administrador; você passa a ser membro.
 - Sair de uma equipe: em "Perfil", escolha "Sair da equipe". Você precisa de um novo convite para voltar, e os seus vínculos do WhatsApp, do Telegram ou do iMessage com essa equipe são removidos.
-- Várias equipes: você pode fazer parte de mais de uma equipe. Troque pelo menu de equipes no topo da barra lateral ou pela lista "Equipes" em "Perfil". Onde a instalação permite várias equipes (em openwaka.com permite), selecione "Criar equipe" nesse menu para criar uma equipe e administrá-la. A opção aparece enquanto você administra menos equipes que o limite da instalação (três por padrão). Equipes em que você participa como membro comum não contam. Cada equipe tem o próprio chat, arquivos, memória e configurações.
+- Troque de equipe pelo menu lateral ou pelo "Perfil". Onde várias equipes são permitidas (inclusive em openwaka.com), use "Criar equipe" para ser admin. A opção some ao atingir o limite de equipes que você administra (três por padrão). Outras associações não contam. Cada equipe tem seu chat, arquivos, memória e configurações.
 
 ## Limites
 
@@ -40,7 +42,7 @@ O envio dos convites por e-mail depende da instalação. Se o e-mail estiver con
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).
 - Você não pode mudar a própria função nem se remover na página "Membros"; use "Transferir administração" ou "Sair da equipe".
 - Quando o e-mail está configurado, uma equipe pode enviar até 50 e-mails de convite a cada 24 horas, contando os reenvios. O link de convite continua funcionando além disso.
-- Membros só do Slack: um membro pleno do workspace do Slack conectado à equipe que não tem uma conta correspondente na Waka vira membro da equipe na primeira vez que manda uma DM ou @menciona a Waka. Essas pessoas aparecem com um rótulo do Slack em "Membros", não conseguem entrar no console na web e não podem virar admins. Quando entram com uma conta cujo e-mail verificado bate com o perfil do Slack e se juntam à equipe, a Waka passa a usar essa conta no Slack.
+- Membros plenos do Slack sem conta correspondente entram na equipe ao enviar uma DM ou @mencionar a Waka pela primeira vez. Têm a marca Slack em "Membros", sem acesso ao console nem à função de admin. Ao entrarem na equipe com uma conta cujo e-mail verificado coincide com o perfil do Slack, a Waka usa essa conta.
 - Após a remoção ou saída da equipe, uma DM ou @menção no Slack não restaura o acesso. Peça um novo convite ao admin e aceite com uma conta que corresponda ao seu e-mail do Slack.
 
 ## Equívocos comuns

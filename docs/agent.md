@@ -27,6 +27,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | Tool | What it does | Available |
 | --- | --- | --- |
 | `manual` | Lists shipped manual topics or reads up to three by ID. Both actions report capabilities verified for the current audience. Account, server and skill names are hidden in externally shared rooms, rooms containing guests and rooms whose membership cannot be verified. Internal Slack rooms see team connections only. A failed lookup is marked unavailable. | Interactive chats. |
+| [`list_team_members`](../apps/web/agent/tools/team_members.ts) | Searches names, real email addresses, Slack handles and IDs. [Directory results](../apps/web/agent/lib/team-directory.ts) distinguish team members from other full Slack workspace members. Team members come first (50 results by default, 100 maximum). | Current members in verified internal chats only. Both discovery and execution check membership and audience. |
 | `search_files` | Recursively finds filenames or matching lines in one authorized team, member or read-only linked-member workspace. Answers already present in the conversation come directly from chat history. | Vercel sessions with workspace mounts. |
 | `bash` | Runs a shell command in the session sandbox, starting in the working directory below. | Every chat and scheduled run. |
 | `read_file`, `write_file`, `edit_file` | Read, write and edit files in the sandbox. Relative paths resolve from the working directory. `read_file` also opens images and PDFs. | Every chat and scheduled run. |

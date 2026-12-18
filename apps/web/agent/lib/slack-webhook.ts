@@ -1,3 +1,4 @@
+import { callSlackApi } from "eve/channels/slack";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
@@ -291,3 +292,25 @@ export const fetchSlack: typeof fetch = async (input, init) => {
 
   return response;
 };
+
+export async function requestSlack(
+  source: { botToken: string; request?: typeof callSlackApi; signal?: AbortSignal }, operation: string, body: Record<string, unknown>,
+) {
+  const timeout = AbortSignal.timeout(operation === "users.info" ? 700 : 3_000);
+  return (source.request ?? callSlackApi)({
+    botToken: source.botToken, operation, body,
+    api: {
+      async fetch(input, init) {
+        const signals = [timeout];
+        if (source.signal) signals.push(source.signal);
+        if (init?.signal) signals.push(init.signal);
+        const signal = AbortSignal.any(signals);
+        const response = await fetchSlack(input, { ...init, signal });
+        // Eve otherwise waits for Retry-After and retries, delaying the reply.
+        if (response.status !== 429) return response;
+        await response.body?.cancel();
+        return Response.json({ ok: false, error: "ratelimited" });
+      },
+    },
+  });
+}

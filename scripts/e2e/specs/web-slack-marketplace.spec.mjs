@@ -35,7 +35,7 @@ test("Slack Marketplace serves the install page and disclosures in every languag
 }, { timeout: 120_000 });
 
 test("Slack Marketplace continues through sign-in, team selection and Slack consent", async (t) => {
-  const fake = await startFakeSlack();
+  const fake = await startFakeSlack({ teamId: "TMARKETPLACE" });
   let web;
   try {
     web = await t.stack.startWeb("slack-marketplace", fake.env);

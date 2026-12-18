@@ -2,65 +2,61 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: a664e358208a
+source: 78145517b391
 ---
 
 ## O que faz
 
-A Waka mantém um espaço pessoal para cada membro e um espaço compartilhado para a equipe, e mantém cada equipe separada de todas as outras.
+Cada equipe tem um espaço separado. Cada membro tem um espaço privado.
 
 Privado para você (colegas e admins não conseguem abrir):
 
-- Suas conversas e aprovações pendentes em cada app. Todos no canal do Slack veem respostas publicadas. Em canais compartilhados, confira se as respostas são automáticas ou passam antes por revisão na DM.
-- Seus arquivos privados.
-- Suas contas conectadas privadas.
-- Sua memória pessoal, que a Waka usa só nos seus chats individuais.
-- Suas tarefas agendadas pessoais.
+- Conversas e aprovações pendentes. Todos no canal do Slack veem as publicações. Em canais compartilhados, confira se as respostas passam por revisão na DM ou saem automaticamente.
+- Arquivos privados, contas conectadas, tarefas agendadas e memória pessoal. A Waka só usa essa memória em chats individuais.
 
 Compartilhado com a equipe toda:
 
-- Arquivos da equipe, habilidades da equipe e contas conectadas da equipe.
-- A memória da equipe, que a Waka pode ler em todos os chats internos da equipe.
-- As tarefas agendadas da equipe.
-- Os Docs publicados com a Waka. Os membros da equipe podem ler um novo Doc mesmo enquanto a revisão no Slack está pendente. Qualquer pessoa com o link pode ler o Doc quando o autor ou um admin o torna público, inclusive quando quem fez o pedido escolhe o botão de publicação na revisão do Slack.
-- A página "Membros": nome, e-mail, função e data de entrada de cada membro, e se vinculou o WhatsApp, o Telegram ou o iMessage (só sim ou não, nunca o número ou o nome de usuário).
+- Arquivos, habilidades, contas conectadas, tarefas agendadas e memória da equipe. A Waka pode ler essa memória em todo chat interno.
+- Cada Doc começa restrito à equipe, mesmo durante a revisão no Slack. Se o autor ou um admin o tornar público, inclusive pelo botão no Slack, qualquer pessoa com o link poderá lê-lo.
+- Em "Membros", nome, e-mail, função, data de entrada e vínculos com WhatsApp, Telegram ou iMessage (só sim ou não, sem número ou nome de usuário).
+- Em conversas internas verificadas, o [diretório](team-members-and-roles.md) pode mostrar nomes, e-mails e IDs do Slack de colegas, inclusive membros plenos do workspace do Slack que ainda não entraram na Waka.
 
 ## Disponibilidade e pré-requisitos
 
-Essas regras valem no chat na web, no WhatsApp, no Telegram, no iMessage e no Slack. Guardar arquivos e memória entre sessões exige armazenamento configurado na sua instalação.
+Vale para web, WhatsApp, Telegram, iMessage e Slack. Manter arquivos e memória entre sessões exige armazenamento configurado.
 
-O serviço hospedado em openwaka.com segue a Política de Privacidade, com link no site. Se a sua organização roda a própria instalação, as exportações externas de análise e telemetria vêm desativadas por padrão até que o administrador da instalação as configure, e esse administrador é responsável pelos seus dados, conforme o aviso de privacidade dele.
+Consulte a Política de Privacidade em openwaka.com. Na instalação própria, o administrador responde pelos dados conforme o aviso de privacidade da organização. A exportação de análises e telemetria vem desativada até ele habilitá-la.
 
 ## Como usar
 
-- Para manter algo privado: peça para a Waka salvar nos seus arquivos privados ou na sua memória pessoal, ou conecte uma conta privada na página "Integrações".
-- Para compartilhar algo: peça para a Waka salvar nos arquivos da equipe ou na memória da equipe, publique como Doc ou peça para um admin adicionar uma conta da equipe.
-- Para apagar uma memória: "Esqueça o formato do meu relatório." Remover num chat remove em todo lugar onde essa memória vale.
-- Para remover outras coisas: cancele tarefas agendadas, exclua os Docs que você criou (admins podem excluir qualquer Doc), desconecte contas privadas em "Integrações" ou pelo chat (com sua confirmação) e desvincule o WhatsApp, o Telegram ou o iMessage em "Apps de mensagens".
-- Saia de uma equipe em "Perfil". Um admin também pode remover você em "Membros". Nos dois casos, seus vínculos de WhatsApp, Telegram e iMessage com essa equipe são removidos.
-- Para excluir uma equipe (só admins): na página "Equipe", escolha "Excluir equipe", digite o nome da equipe e conclua a verificação secundária. Isso desinstala o app do Slack conectado e limpa os membros só do Slack exclusivos dessa equipe.
-- Para excluir sua conta: em "Perfil", escolha "Excluir conta", revise o resumo do impacto e conclua a verificação secundária. Nas equipes que permanecem, seus dados privados (conversas, arquivos, memória, tarefas agendadas e contas conectadas) são excluídos junto com as revisões pendentes no Slack e seus Docs ainda não aprovados. Os outros Docs compartilhados, habilidades e conversas em grupo permanecem com sua autoria anonimizada. Equipes em que você é o único membro do console (equipes individuais ou em que você é o único admin com apenas membros só do Slack) são excluídas junto com a sua conta.
-- A exclusão é imediata e permanente. A verificação secundária usa um código de 6 dígitos por e-mail quando o e-mail está configurado (exceto contas só do WhatsApp), a senha da conta quando não há e-mail configurado e você tem senha, ou um login feito nos últimos 15 minutos nos demais casos (para excluir a conta, esse terceiro modo também exige digitar DELETE).
+- Peça à Waka que salve dados privados nos seus arquivos ou na memória pessoal. Conecte contas privadas em "Integrações".
+- Para compartilhar, use os arquivos ou a memória da equipe, publique um Doc ou peça a um admin para conectar uma conta da equipe.
+- Diga "Esqueça o formato do meu relatório". A remoção vale em todos os chats que usam essa memória.
+- Cancele tarefas ou exclua seus Docs (admins podem excluir qualquer Doc). Desconecte contas privadas em "Integrações" ou pelo chat com sua confirmação. Desvincule WhatsApp, Telegram ou iMessage em "Apps de mensagens".
+- Sair em "Perfil" ou ser removido por um admin em "Membros" desfaz os vínculos de WhatsApp, Telegram e iMessage com a equipe.
+- Só admins podem excluir equipes. Em "Equipe", escolha "Excluir equipe", digite o nome e faça a verificação secundária. Isso desinstala o app do Slack e remove os membros só do Slack exclusivos da equipe.
+- Em "Perfil", escolha "Excluir conta", confira o impacto e faça a verificação secundária. Nas equipes mantidas, a Waka apaga suas conversas, arquivos, memória, tarefas e conexões privadas, revisões pendentes no Slack e Docs sem aprovação. Outros Docs compartilhados, habilidades e chats em grupo ficam com autoria anônima. Equipes em que você é o único membro do console, mesmo com membros só do Slack, são excluídas com a conta.
+- A exclusão é imediata e permanente. Use o código de 6 dígitos enviado por e-mail, se configurado (exceto contas só do WhatsApp). Sem e-mail, use sua senha, se tiver. Nos demais casos, é preciso ter feito login nos últimos 15 minutos e, para excluir a conta, digite também DELETE.
 
 ## Limites
 
 - Após remoção, saída ou exclusão da conta, a equipe guarda o e-mail em minúsculas para impedir o retorno automático pelo Slack. A readmissão ou exclusão da equipe apaga o registro.
-- Se a sua conta recebeu créditos iniciais, após a exclusão da conta a Waka mantém uma marca irreversível do seu e-mail verificado ou do seu login, só para impedir que os créditos iniciais sejam resgatados de novo, e não o e-mail nem o ID de login em si.
-- Os admins da equipe gerenciam a equipe, não o seu espaço privado. Na Waka, eles não podem abrir seus arquivos privados, usar suas contas privadas, ler sua memória pessoal nem ler suas conversas.
-- Todos no canal do Slack podem ver o que você publica ali. A Waka pode consultar mensagens anteriores e threads do mesmo canal para entender o contexto. O histórico não vale como aprovação. Faça pedidos privados por DM.
+- Se recebeu créditos iniciais, após a exclusão a Waka guarda só uma marca irreversível do e-mail verificado ou login para evitar novo resgate. A marca não revela o e-mail ou ID de login.
+- Admins não têm acesso a seus arquivos, contas, memória ou conversas privadas.
+- Use DMs para pedidos privados. A Waka pode ler mensagens e threads anteriores do canal do Slack como contexto. O histórico nunca vale como aprovação.
 - A IA vê o nome de quem envia mensagens no Slack. Ela só vê o e-mail do perfil em mensagens diretas individuais e em conversas que a Waka confirmou serem internas.
 - Canais do Slack nunca usam memória pessoal. [Canais do Slack Connect](channel-slack.md) habilitados podem usar recursos da equipe, inclusive para ler e atualizar a memória da equipe.
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.
-- Quando uma conta do WhatsApp ou um número do iMessage é desvinculado ou levado para outra equipe, o histórico de conversa guardado é apagado, para que a próxima equipe nunca o veja. Desconectar o Slack apaga o acesso ao Slack guardado para o seu workspace.
-- Se você for o único admin de uma equipe que tem outros membros no console, a exclusão da conta fica bloqueada até você promover outro membro em "Membros" ou excluir essa equipe em "Equipe".
-- Excluir uma equipe (ou excluir uma conta que apagaria uma equipe individual) fica bloqueado enquanto houver uma assinatura Stripe pendente ou ativa — incluindo uma marcada para cancelar ao fim do período — ou uma fatura Pix de upgrade pendente; cancele a assinatura em "Cobrança" primeiro. Se não for possível verificar o status da cobrança (por exemplo, se a Stripe estiver temporariamente indisponível), a exclusão é recusada com aviso para tentar novamente mais tarde. Após a confirmação, as sessões de Checkout abertas são encerradas e as faturas de recarga em aberto são anuladas antes da última verificação das assinaturas.
-- Mensagens já enviadas para servidores externos do Slack, WhatsApp, Telegram ou iMessage, e qualquer telemetria encaminhada para serviços externos configurados pelo administrador da instalação, não podem ser apagadas retroativamente pela Waka.
-- Não mande senhas no chat. As contas são conectadas na página "Integrações" ou por um link privado de login no chat, e a Waka não salva senhas na memória.
+- Desvincular ou mover uma conta do WhatsApp ou um número do iMessage apaga o histórico salvo. Desconectar o Slack remove o acesso salvo ao workspace.
+- Se for o único admin e houver outros membros no console, antes de excluir a conta promova alguém em "Membros" ou exclua a equipe em "Equipe".
+- Se houver assinatura Stripe pendente ou ativa (mesmo com cancelamento ao fim do período) ou fatura Pix de upgrade em aberto, não será possível excluir a equipe nem uma conta cuja exclusão apagaria a equipe. Cancele primeiro em "Cobrança". Se a Stripe estiver indisponível, tente mais tarde. Após a confirmação, a Waka encerra sessões de Checkout e anula faturas de recarga em aberto antes de verificar novamente as assinaturas.
+- A Waka não pode apagar mensagens já enviadas ao Slack, WhatsApp, Telegram ou iMessage nem a telemetria já enviada a serviços externos configurados pelo operador.
+- Nunca envie senhas no chat. Conecte contas em "Integrações" ou por links privados no chat. A Waka nunca salva senhas na memória.
 
 ## Equívocos comuns
 
-- "Um admin consegue ver tudo." Não. Os direitos de admin cobrem só as configurações da equipe e os recursos compartilhados.
-- "Meu chat na web fica visível para a minha equipe." Não. A conversa de cada membro é privada. Só o que é salvo no espaço da equipe, na memória da equipe ou num Doc é compartilhado.
-- "Sair de uma equipe apaga o que coloquei nos arquivos da equipe." Não. Arquivos compartilhados e Docs ficam com a equipe.
-- "Dados de uma equipe podem aparecer em outra." Não. Cada equipe tem os próprios arquivos, memória, habilidades, conexões e conversas, mesmo que você faça parte de várias equipes.
+- "Admins veem tudo." Não. Só gerenciam configurações e recursos compartilhados da equipe.
+- "A equipe vê meu chat na web." Não. Só vê o que você salva no espaço ou na memória da equipe ou em um Doc compartilhado.
+- "Ao sair, apago meus arquivos da equipe." Não. Arquivos compartilhados e Docs ficam na equipe.
+- "Os dados passam de uma equipe para outra." Não. Mesmo se você participar de várias, cada uma tem seus arquivos, memória, habilidades, conexões e conversas.

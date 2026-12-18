@@ -117,6 +117,7 @@ test("memory follows a bound member across four chat channels and only reaches t
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();
+    await page.waitForURL(web.url + "/channels");
     const [{ id }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, owner.userId]);
     await t.query('INSERT INTO telegram_binding ("memberId","telegramUserId","boundAt") VALUES ($1,$2,now())', [id, String(sender)]);
     await t.query('INSERT INTO whatsapp_binding ("memberId","waUserId","boundAt","teamNumber") VALUES ($1,$2,now(),$3)', [id, wa, "15550000000"]);
@@ -147,6 +148,8 @@ test("memory follows a bound member across four chat channels and only reaches t
     function check(tag, slots, notes) {
       const input = first.get(tag);
       t.assert.ok(input, tag);
+      const directory = input.tools.some(tool => tool.name === "list_team_members");
+      t.assert.equal(directory, !["external", "guestListener", "error"].includes(tag), tag + " directory access");
       const actual = input.tools.map(t => t.name).filter(n => n?.endsWith("_memory")).sort();
       t.assert.deepEqual(actual, slots.flatMap(s => [s + "__remove_memory", s + "__save_memory"]).sort(), tag);
       const recall = input.prompt.filter(m => JSON.stringify(m.content).includes("# Persistent memories for "));

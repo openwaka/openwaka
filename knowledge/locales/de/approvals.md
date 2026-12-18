@@ -15,6 +15,7 @@ Bei Ablehnung entfällt die Aktion. Waka fragt vor:
 - Versand, Weiterleitung, Posts, Rundsendungen, Einladungen, Freigaben, Zahlungsanfragen, Steuerbelegen (NF-e, NFS-e), Löschen und Kalenderänderungen mit Gästen oder Meldungen in verbundenen Apps (Standard).
 - Änderungen an Tool-Rechten im Chat sowie beim Umbenennen, Teilen, Verlassen oder Trennen von Konten. Namen und Personen prüfen.
 - [API](custom-integrations.md)-Methoden auf Fragen und allen Schreibzugriffen in externen Slack-Kanälen. MCP fragt außer bei als schreibgeschützt markierten Tools.
+- Jede Änderung an den [Werbekonten](ad-campaigns.md) des Teams.
 - Im Pilotversuch einem Schritt, der etwas auf einer [Website](use-websites.md) ändert, und dem ersten Schritt auf einer Website, auf der Sie sich angemeldet haben.
 - Aufgabenplanung außer persönlichen Einzelaufgaben für diesen Chat binnen 7 Tagen ohne eigenes AIsa-Budget bei unter 5 aktiven Einzelaufgaben.
 - Änderungen im Chat an Auftrag, Zeitplan, Sichtbarkeit oder Slack-Kanal, Fortsetzen, AIsa-Budget aktivieren oder erhöhen. Pausieren, Umbenennen und Senken gehen direkt.

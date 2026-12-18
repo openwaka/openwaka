@@ -21,7 +21,8 @@ export const REVIEWED_CHANGES = {
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 
-type ConnectorPin = ReviewedChange | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+type ConnectorPin = ReviewedChange | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target"
+  | "ads-execute-target" | "ads-disconnect-target";
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {

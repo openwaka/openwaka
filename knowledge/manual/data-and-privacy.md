@@ -23,7 +23,7 @@ Private to you, even from admins:
 
 Shared with your team:
 
-- Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
+- Team webhooks, files, skills, connected and ad accounts, tasks, memory, workspace instructions and brand kit.
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - [Sites](sites.md) show their readers approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).

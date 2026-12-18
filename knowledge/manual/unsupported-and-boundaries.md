@@ -17,7 +17,7 @@ Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or ask
 
 ## Availability and prerequisites
 
-Chat apps need setup. Slack also needs a connected workspace, connected services need the catalog, and live web data needs an AIsa key. If one is missing, suggest an admin. Promise only actions your tools or skills support.
+Chat apps need setup. Slack also needs a connected workspace, connected services need the catalog, and live web data and ad accounts need an AIsa key. If one is missing, suggest an admin. Promise only actions your tools or skills support.
 
 ## How to use it
 
@@ -37,7 +37,7 @@ Give the limit and alternative in 1–2 sentences.
 
 - Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
 - [Sites](sites.md) only read data. They have no forms.
-- Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
+- Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, every change to the team's ad accounts, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Apart from greetings, Waka [writes first](proactive-updates.md) only in Slack, through System routines and out-of-office cover.
 - Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest they share the file with the team or [share the account](connected-accounts.md).
 - Shared channels never use personal memory. Personal accounts stay private. Suggest a direct chat.

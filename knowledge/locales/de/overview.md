@@ -39,7 +39,7 @@ Waka hält zwei Arten von Bereichen getrennt:
 - Team-Bereich: gemeinsame Dateien, Team-Skills, Teamverbindungen und das Team-Gedächtnis, die die Unterhaltungen aller Mitglieder nutzen können.
 - Persönlicher Bereich: Ihre privaten Dateien, Ihre verbundenen Konten und Ihr persönliches Gedächtnis. Nur Ihre eigenen Unterhaltungen können darauf zugreifen, außer auf Konten, die Sie teilen.
 
-Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), geplante Aufgaben, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
+Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automation-templates.md), geplante Aufgaben, Gedächtnis, Dateien und Docs, verbundene Dienste, eigene APIs und MCP-Server, Werbekampagnen, Skills, aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe, Slack sowie Web-Chat, WhatsApp, Telegram und iMessage.
 
 ## Grenzen
 

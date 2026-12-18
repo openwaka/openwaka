@@ -21,6 +21,7 @@ Decline to cancel. Waka asks before:
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, sharing, leaving or disconnecting accounts in chat. Check the names and people.
 - [Custom API](custom-integrations.md) methods set to Ask and all writes in external Slack channels.
+- Every change to the team's [ad accounts](ad-campaigns.md).
 - Custom MCP tools unless marked read-only.
 - In the pilot, [website](use-websites.md) changes, and the first step on a site you signed in to.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.

@@ -44,7 +44,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`read_slack_channel_history`](../apps/web/agent/tools/slack_channel_history.ts) | Reads earlier messages or a thread in the [current channel](channels.md#thread-behavior). | Interactive Slack channel turns only. |
 | `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs, and Slack turns started by a reply without a mention in a followed thread ([channels.md](channels.md#chats)). |
 | `report_problem` | Records that a scheduled task or its environment is broken (missing tool, expired account, unreachable source, unclear instruction) as an `agent.report` event with that category; the model's description stays in the session history. | Scheduled runs only. |
-| `aisa_search` | Finds AIsa data tools (web, finance, social, company, SEO, e-commerce). Free. | When `AISA_API_KEY` is set. |
+| `aisa_search` | Finds AIsa data and media generation tools (web, finance, social, company, SEO, e-commerce, image/video generation). Free. | When `AISA_API_KEY` is set. |
 | `aisa_get_schema` | Returns the argument schema of named AIsa tools. Free. | Same. |
 | `aisa_quote` | Quotes exact calls, free. A quote is required before running them in the same turn. | Same. |
 | `aisa_run` | Runs up to 20 quoted calls. Without an approved budget, a turn may spend up to [`WAKA_AISA_TURN_USD_LIMIT`](deploy/env.md#model-and-agent) (default $0.30) automatically; no single-call limit applies. An approved conversation budget replaces this limit. A model usage approval never covers a lookup. | Same. |
@@ -75,7 +75,7 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 | Skill | Source |
 | --- | --- |
 | `skill-creator` | Built in ([`skill-creator.ts`](../apps/web/agent/skills/skill-creator.ts)). Teaches the model to create, change, remove, install and export team skills. |
-| `aisa` | Built in ([`aisa.ts`](../apps/web/agent/skills/aisa.ts)). Guidance for outside data with the AIsa tools. |
+| `aisa` | Built in ([`aisa.ts`](../apps/web/agent/skills/aisa.ts)). Guidance for outside data lookups and image/video generation with the AIsa tools. |
 | Waka-provided packages | [`managed.ts`](../apps/web/agent/skills/managed.ts) loads enabled [repository packages](../skills). An enabled team skill with the same name takes precedence. |
 | Team skills | One per valid folder in the team's `/team/skills/` ([`team.ts`](../apps/web/agent/skills/team.ts), [`team-skills.ts`](../apps/web/agent/lib/team-skills.ts)). Read from storage each turn, so edits made in the console or by the agent apply on the next turn. Invalid folders and skills that are off (a `.disabled` file in the folder) are skipped. |
 

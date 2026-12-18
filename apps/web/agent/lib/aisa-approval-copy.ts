@@ -11,8 +11,13 @@ function shorten(text: string, limit: number) {
 }
 
 function lookupLabel(tool: string) {
-  const words = tool.toLowerCase().replace(/^(?:get|post|put|delete|patch|task)[_.:-]+/, "")
-    .split(/[_.:-]+/).filter(word => word && !providers.has(word) && !/^(?:labs|apis?|live|legacy|v\d+|fetch|get|handler|[a-f0-9]{6})$/.test(word));
+  const words = tool
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/^(?:get|post|put|delete|patch|task)[\s_.:-]+/, "")
+    .split(/[\s_.:-]+/)
+    .filter(word => word && !providers.has(word) && !/^(?:labs|apis?|live|legacy|v\d+|fetch|get|handler|[a-f0-9]{6})$/.test(word));
   const label = words.join(" ").replace(/^domain organic keywords$/, "organic keywords").replace(/^web markdown$/, "web page").replace(/\b(?:ai|seo)\b/g, word => word.toUpperCase());
   return label ? shorten(label[0].toUpperCase() + label.slice(1), 42) : "Data lookup";
 }
@@ -26,6 +31,15 @@ function displayValue(value: unknown) {
     return url ? url.host + (url.pathname === "/" ? "" : url.pathname) : "";
   }
   return text;
+}
+
+function contentText(value: unknown) {
+  if (!Array.isArray(value)) return "";
+  for (const item of value) {
+    const text = displayValue(record(item)?.text);
+    if (text) return text;
+  }
+  return "";
 }
 
 function listPreview(values: unknown, noun: string) {
@@ -46,7 +60,8 @@ export function aisaLookupSummary(call: { tool: string; arguments: Record<string
   const target = listPreview(value("targets"), "target")
     || field("domain", "target", "url", "site", "company", "ticker", "symbol", "asin", "username", "handle", "channel");
   const query = listPreview(value("keywords"), "keyword")
-    || field("keyword", "q", "query", "search_query", "topic", "prompt");
+    || field("keyword", "q", "query", "search_query", "topic", "prompt")
+    || contentText(value("content"));
   const region = field("location_name", "database", "country", "gl", "region", "location_code");
   const language = field("language_code", "hl");
   const details = [source, target, query, region, language].filter(Boolean).join(" · ");

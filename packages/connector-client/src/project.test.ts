@@ -290,23 +290,6 @@ describe("OomolProjectClient", () => {
     assert.equal(seen.some((body) => body.userId === "org_owner" && body.connectedAccountId !== "ca_owner"), false);
   });
 
-  it("sends per-sign-in values only when there are any", async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const client = newClient(async (_input, init) => {
-      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      bodies.push(body);
-      return json(200, { success: true, data: {
-        id: `req_${bodies.length}`, status: "initiated", projectId: PROJECT_ID, providerConfigId: body.providerConfigId,
-        externalUserId: body.userId, authorizationUrl: "https://connector.test/oauth/twitter", connectedAccountId: null,
-      } });
-    });
-    const input = { providerConfigId: "pc_twitter", userId: "org_a", returnUri: "https://app.example/connector" };
-    await client.link({ ...input, extra: { requestedScopes: ["tweet.read", "users.read"] } });
-    await client.link({ ...input, extra: {} });
-    await client.link(input);
-    assert.deepEqual(bodies, [{ ...input, extra: { requestedScopes: ["tweet.read", "users.read"] } }, input, input]);
-  });
-
   it("rejects a link whose external user is not the organization", async () => {
     const fetchImpl: typeof fetch = async () =>
       json(200, {

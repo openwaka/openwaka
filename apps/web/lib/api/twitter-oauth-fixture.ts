@@ -1,7 +1,7 @@
 import type { ServiceDetail } from "@waka/connector-client";
 
 /** OAuth fields from the hosted X service details on 2026-12-17, limited to what Waka reads. The recording excludes secrets and tokens. */
-export const TWITTER_REQUESTED_SCOPES = [
+const TWITTER_REQUESTED_SCOPES = [
   "users.read", "tweet.read", "space.read", "bookmark.read", "like.read", "tweet.write", "tweet.moderate.write", "media.write", "follows.read",
   "mute.read", "list.read", "follows.write", "like.write", "bookmark.write", "mute.write", "list.write", "dm.read", "dm.write", "offline.access",
 ] as const;

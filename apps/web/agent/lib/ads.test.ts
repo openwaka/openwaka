@@ -265,6 +265,18 @@ test("the catalog keeps connection-scoped ads operations and classifies them by 
   assert.deepEqual([check.effect, check.body?.status], ["validate", "PAUSED"]);
 });
 
+test("reads before the first connection create no AIsa profile", async () => {
+  resetAdsCachesForTests();
+  const member = makeSession(memberUserId, memberMemberId);
+  const listed = await run(tools.ads_list_connections, member, {}, "call-list-none");
+  assert.deepEqual(listed.connections, []);
+  assert.match(String(listed.hint), /No ad account is connected/);
+  await run(tools.ads_search_operations, member, { q: "campaign" }, "call-search-none");
+  await assert.rejects(() => run(tools.ads_execute, member, { operationId: "listCampaigns", connectionId: "adc_A1" }, "call-read-none"), /No ad account is connected/);
+  assert.equal(state.profilePosts, 0);
+  assert.equal(sent("POST", /^\/apis\/v1\/social\/profiles$/).length, 0);
+});
+
 test("each team gets one AIsa profile: found by name, created on first use, and the oldest duplicate wins", async () => {
   resetAdsCachesForTests();
   const dup = `org_dup_${randomUUID().slice(0, 6)}`;

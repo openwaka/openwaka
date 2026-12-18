@@ -84,7 +84,7 @@ import {
   SLACK_REFUSAL,
   slackTeamLocale,
 } from "../lib/slack-follow";
-import { linkifySlackMarkdown } from "../lib/slack-markdown";
+import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
 import { fetchSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook } from "../lib/slack-webhook";
@@ -582,9 +582,17 @@ const slack = slackChannel({
             return;
           }
           const linkedValue = linkifySlackMarkdown(data.value);
+          const tablePayload = buildSlackReplyPayload(linkedValue);
           await deliverFinalReply(
             "slack",
-            () => (linkedValue === data.value ? next() : next({ ...event, data: { ...data, value: linkedValue } })),
+            async () => {
+              if (tablePayload) {
+                await postCompletedSlackReply(ctx.channel, tablePayload);
+                await next({ ...event, data: { ...data, value: "" } });
+                return;
+              }
+              await (linkedValue === data.value ? next() : next({ ...event, data: { ...data, value: linkedValue } }));
+            },
             {
               userId: auth?.attributes.userId,
               post: (notice) => ctx.channel.thread.post({ text: notice }),
@@ -593,6 +601,7 @@ const slack = slackChannel({
           return;
         }
         const text = linkifySlackMarkdown(data.value);
+        const tablePayload = buildSlackReplyPayload(text);
         const threadId = slackContinuationToken(ctx.channel.slack);
         try {
           await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId, ctx.channel.state.installationTeamId);
@@ -601,7 +610,7 @@ const slack = slackChannel({
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, text));
+            await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, tablePayload ?? text));
           }
           await finishScheduledRun(segmentId, null);
         } catch (error) {

@@ -1446,3 +1446,101 @@ test("Composed Slack adapter deduplicates Eve and Waka agent session status call
   });
   assert.deepEqual(quietTimeline.filter(([op]) => op === "agents.sessions.setStatus"), []);
 });
+
+test("Slack content.completed normalizes bare @U user IDs and delivers compact tables as Block Kit table blocks", async (t) => {
+  const replyOrgId = randomUUID();
+  const replyUserId = randomUUID();
+  const replyEmail = `${replyUserId}@example.test`;
+  const replyTeamId = "T" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();
+  await db.insert(tables.user).values({ id: replyUserId, email: replyEmail, name: "Reply User", emailVerified: true });
+  await db.insert(tables.organization).values({ id: replyOrgId, name: replyOrgId, slug: replyOrgId });
+  const connection = await connect(replyOrgId, replyTeamId);
+  const member = await db
+    .insert(tables.member)
+    .values({ id: randomUUID(), organizationId: replyOrgId, userId: replyUserId, role: "admin", createdAt: new Date() })
+    .returning()
+    .then(([row]) => requireRow(row));
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.delete(tables.organization).where(eq(tables.organization.id, replyOrgId));
+    await db.delete(tables.user).where(eq(tables.user.id, replyUserId));
+    invalidateSlackConnections();
+  });
+
+  t.mock.method(globalThis, "fetch", async (input: Request | string | URL) => {
+    const operation = new URL(input instanceof Request ? input.url : input).pathname.split("/").at(-1);
+    if (operation === "conversations.info") {
+      return Response.json({ ok: true, channel: { id: "DDM11", is_im: true, user: "UREPLY1" } });
+    }
+    if (operation === "users.info") {
+      return Response.json({ ok: true, user: { id: "UREPLY1", team_id: replyTeamId, is_restricted: false, is_ultra_restricted: false, profile: { email: replyEmail } } });
+    }
+    return Response.json({ ok: true });
+  });
+
+  const adapter = Reflect.get(slack, "adapter") as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/slack"));
+  const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  const { SessionKey } = requireEve("#context/keys.js");
+  const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
+
+  const runReply = async (value: string) => {
+    const posts: unknown[] = [];
+    const view = emptySessionView();
+    const slackThreadId = slackContinuationToken({ channelId: "DDM11", threadTs: "1700.40" });
+    const auth = {
+      authenticator: "waka-slack",
+      principalType: "user",
+      principalId: replyUserId,
+      attributes: { orgId: replyOrgId, userId: replyUserId, memberId: member.id, slackUserId: "UREPLY1", slackTeamId: replyTeamId, slackThreadId },
+    };
+    const session = { id: randomUUID(), auth: { initiator: auth, current: auth }, turn: { id: "turn-1" } };
+    const context = new ContextContainer();
+    context.set(SessionKey, session);
+    const ctx = {
+      session,
+      view,
+      state: { channelId: "DDM11", threadTs: "1700.40", installationTeamId: replyTeamId, triggeringUserId: "UREPLY1", postedInThread: true },
+      slack: {
+        channelId: "DDM11",
+        threadTs: "1700.40",
+        teamId: replyTeamId,
+        request: async () => ({ ok: true }),
+      },
+      thread: {
+        async post(input: unknown) { posts.push(input); return { id: "m1" }; },
+        async postEphemeral() { return { id: "e1" }; },
+        async startTyping() {},
+      },
+    };
+    await contextStorage.run(context, () =>
+      adapter["content.completed"](
+        { type: "content.completed", data: { kind: "text", phase: "reply", runId: "r1", value }, scope: { turnId: "turn-1" } },
+        ctx,
+      ),
+    );
+    return posts;
+  };
+
+  // 1. Plain reply with bare @U ID wraps it as <@U...> before posting markdown.
+  const plainPosts = await runReply("Here is the pass. @U0C9FQPDK3L, tell me what to cross-check.");
+  assert.deepEqual(plainPosts, ["Here is the pass. <@U0C9FQPDK3L>, tell me what to cross-check."]);
+
+  // 2. Reply with a compact Markdown table sends Block Kit markdown + table blocks and normalizes @U mentions.
+  const tablePosts = await runReply([
+    "@U0C9FQPDK3L Cheapest nonstops:",
+    "",
+    "| Airline | Out | Back |",
+    "| --- | --- | --- |",
+    "| Frontier | $44 | $158 |",
+    "| Southwest | $174 | $210 |",
+    "",
+    "I'd pick Southwest.",
+  ].join("\n"));
+  assert.equal(tablePosts.length, 1);
+  const posted = tablePosts[0] as { blocks: { type: string }[]; text: string };
+  assert.ok(Array.isArray(posted.blocks));
+  assert.deepEqual(posted.blocks.map((b) => b.type), ["markdown", "table", "markdown"]);
+  assert.match(JSON.stringify(posted.blocks[0]), /<@U0C9FQPDK3L>/);
+  assert.match(posted.text, /<@U0C9FQPDK3L>/);
+});

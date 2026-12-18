@@ -1,10 +1,18 @@
 const FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})/;
 const REF_LINK_DEF_RE = /^[ ]{0,3}\[[^\]]+\]:[ \t]*(?:<[^\s>]+>|[^\s]+)/;
 const AUTOLINK_RE = /^<https?:\/\/[^\s<>]+>/i;
+const SLACK_TAG_RE = /^<(?:@[UW][A-Z0-9]{8,14}(?:\|[^>\r\n]+)?|#[CG][A-Z0-9]{8,14}(?:\|[^>\r\n]+)?|![a-zA-Z0-9^_.-]+(?:\|[^>\r\n]+)?)>/;
+const BARE_SLACK_USER_MENTION_RE = /^@([UW][A-Z0-9]{8,14})(?![A-Za-z0-9_])/;
+const MENTION_PREV_DISALLOWED_RE = /[A-Za-z0-9_.\-/<]/;
 const BARE_URL_START_RE = /^https?:\/\//i;
 const ASCII_WORD_RE = /[A-Za-z0-9_]/;
 const URL_STOP_RE = /[\s<>[\]{}"'`|\\^\u2000-\u206F\u3000-\u303F\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
 const TRAILING_PUNCT_RE = /[.,;:!?*_~]$/;
+const SLACK_MARKDOWN_BLOCK_MAX_CHARS = 12_000;
+const SLACK_TABLE_MAX_ROWS = 100;
+const SLACK_TABLE_MAX_COLS = 20;
+const SLACK_TABLE_MAX_CHARS = 10_000;
+const SLACK_MAX_BLOCKS = 50;
 
 function findClosingBackticks(text: string, start: number, tickLen: number): number {
   let i = start;
@@ -164,15 +172,14 @@ function scanBareUrl(text: string, start: number): string | null {
 }
 
 /**
- * Wrap bare `http(s)://` URLs in standard Markdown links (`[url](url)`) before
- * sending to Slack `markdown_text` / `markdown` blocks.
- *
- * Slack's native Markdown parser reliably renders `[label](url)` even directly
- * adjacent to CJK full-width punctuation (e.g. `：https://...，`), whereas bare
- * URLs touching CJK punctuation degrade to unclickable plain text.
+ * Prepare Markdown before sending to Slack `markdown_text` / `markdown` blocks:
+ * 1. Wrap bare `http(s)://` URLs in standard Markdown links (`[url](url)`) so
+ *    URLs touching CJK punctuation stay clickable.
+ * 2. Wrap bare Slack user IDs (`@U…` / `@W…`) in angle brackets (`<@U…>`) so
+ *    Slack renders clickable user mentions instead of raw IDs.
  */
 export function linkifySlackMarkdown(markdown: string): string {
-  if (!markdown || !/https?:\/\//i.test(markdown)) {
+  if (!markdown || (!/https?:\/\//i.test(markdown) && !/@[UW][A-Z0-9]{8,14}/.test(markdown))) {
     return markdown;
   }
 
@@ -236,7 +243,8 @@ export function linkifySlackMarkdown(markdown: string): string {
     }
 
     if (ch === "<") {
-      const autoMatch = AUTOLINK_RE.exec(markdown.slice(i));
+      const rest = markdown.slice(i);
+      const autoMatch = AUTOLINK_RE.exec(rest) ?? SLACK_TAG_RE.exec(rest);
       if (autoMatch) {
         out.push(autoMatch[0]);
         i += autoMatch[0].length;
@@ -245,6 +253,15 @@ export function linkifySlackMarkdown(markdown: string): string {
       out.push(ch);
       i += 1;
       continue;
+    }
+
+    if (ch === "@" && (i === 0 || !MENTION_PREV_DISALLOWED_RE.test(markdown[i - 1]!))) {
+      const mentionMatch = BARE_SLACK_USER_MENTION_RE.exec(markdown.slice(i));
+      if (mentionMatch && /\d/.test(mentionMatch[1]!)) {
+        out.push(`<@${mentionMatch[1]}>`);
+        i += mentionMatch[0].length;
+        continue;
+      }
     }
 
     if (
@@ -266,4 +283,163 @@ export function linkifySlackMarkdown(markdown: string): string {
   }
 
   return out.join("");
+}
+
+type TableAlign = "left" | "center" | "right";
+type ParsedTable = {
+  startLine: number;
+  endLine: number;
+  alignments: TableAlign[];
+  rows: string[][];
+};
+
+function splitTableRow(line: string): string[] | null {
+  if (!line.includes("|")) return null;
+  let trimmed = line.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+  if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
+
+  const cells: string[] = [];
+  let current = "";
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i]!;
+    if (ch === "\\" && trimmed[i + 1] === "|") {
+      current += "|";
+      i += 1;
+      continue;
+    }
+    if (ch === "|") {
+      cells.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current.trim());
+  return cells.length >= 2 ? cells : null;
+}
+
+function parseTableDelimiter(line: string, expectedCols: number): TableAlign[] | null {
+  const cells = splitTableRow(line);
+  if (!cells || cells.length !== expectedCols) return null;
+  const alignments: TableAlign[] = [];
+  for (const cell of cells) {
+    if (!/^:?-{3,}:?$/.test(cell)) return null;
+    if (cell.startsWith(":") && cell.endsWith(":")) alignments.push("center");
+    else if (cell.endsWith(":")) alignments.push("right");
+    else alignments.push("left");
+  }
+  return alignments;
+}
+
+function formatTableCellText(cell: string): string {
+  const cleaned = cell
+    .replace(/\[([^\]]+)\]\((?:<[^>]+>|[^)\s]+)\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || "—";
+}
+
+function findMarkdownTables(lines: string[]): ParsedTable[] {
+  const tables: ParsedTable[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const fenceMatch = FENCE_OPEN_RE.exec(lines[i]!);
+    if (fenceMatch) {
+      const fence = fenceMatch[1]!;
+      const info = lines[i]!.slice(fenceMatch[0].length);
+      if (fence[0] !== "`" || !info.includes("`")) {
+        const closeRe = new RegExp(`^[ ]{0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
+        i += 1;
+        while (i < lines.length && !closeRe.test(lines[i]!)) i += 1;
+        i += 1;
+        continue;
+      }
+    }
+
+    if (i + 2 < lines.length) {
+      const header = splitTableRow(lines[i]!);
+      if (header && header.length >= 2 && header.length <= SLACK_TABLE_MAX_COLS) {
+        const alignments = parseTableDelimiter(lines[i + 1]!, header.length);
+        if (alignments) {
+          const rows: string[][] = [header];
+          let j = i + 2;
+          while (j < lines.length) {
+            const nextLine = lines[j]!;
+            if (!nextLine.trim() || FENCE_OPEN_RE.test(nextLine)) break;
+            const bodyRow = splitTableRow(nextLine);
+            if (!bodyRow || bodyRow.length !== header.length) break;
+            rows.push(bodyRow);
+            j += 1;
+          }
+          if (rows.length >= 2) {
+            tables.push({ startLine: i, endLine: j, alignments, rows });
+            i = j;
+            continue;
+          }
+        }
+      }
+    }
+    i += 1;
+  }
+  return tables;
+}
+
+export type SlackReplyBlocksPayload = {
+  blocks: Record<string, unknown>[];
+  markdown: string;
+};
+
+/**
+ * Build a Slack Block Kit reply when the normalized Markdown contains a single
+ * compact GFM table, pairing `markdown` blocks with a native Slack `table` block.
+ * Returns `null` when no table is present or when Slack's block/table limits are
+ * exceeded, so callers fall back to plain `markdown_text`.
+ */
+export function buildSlackReplyPayload(markdown: string): SlackReplyBlocksPayload | null {
+  const normalized = linkifySlackMarkdown(markdown);
+  if (!normalized || !normalized.includes("|")) return null;
+
+  const lines = normalized.replace(/\r\n/g, "\n").split("\n");
+  const tables = findMarkdownTables(lines);
+  if (tables.length !== 1) return null;
+
+  const table = tables[0]!;
+  if (table.rows.length > SLACK_TABLE_MAX_ROWS) return null;
+
+  let totalTableChars = 0;
+  const slackRows = table.rows.map((row) =>
+    row.map((cell) => {
+      const text = formatTableCellText(cell);
+      totalTableChars += text.length;
+      return { type: "raw_text", text };
+    }),
+  );
+  if (totalTableChars > SLACK_TABLE_MAX_CHARS) return null;
+
+  const blocks: Record<string, unknown>[] = [];
+  const before = lines.slice(0, table.startLine).join("\n").trim();
+  const after = lines.slice(table.endLine).join("\n").trim();
+
+  if (before) {
+    if (before.length > SLACK_MARKDOWN_BLOCK_MAX_CHARS) return null;
+    blocks.push({ type: "markdown", text: before });
+  }
+  blocks.push({
+    type: "table",
+    column_settings: table.alignments.map((align) => ({ align, is_wrapped: true })),
+    rows: slackRows,
+  });
+  if (after) {
+    if (after.length > SLACK_MARKDOWN_BLOCK_MAX_CHARS) return null;
+    blocks.push({ type: "markdown", text: after });
+  }
+
+  if (blocks.length > SLACK_MAX_BLOCKS) return null;
+  return { blocks, markdown: normalized };
 }

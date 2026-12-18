@@ -215,7 +215,9 @@ const teams = teamsChannel({
       }
     },
     async "session.ended"({ data }, ctx) {
-      if (ctx.session.auth.current?.attributes.teamsFollow !== "true") await notify(ctx.session, await turnFailureNotice(data, true));
+      const auth = ctx.session.auth.current ?? ctx.session.auth.initiator;
+      if (!auth || auth.attributes.scheduledOccurrenceId || auth.attributes.teamsFollow === "true") return;
+      await notify({ id: ctx.session.id, auth: { current: auth } }, await turnFailureNotice(data, true));
     },
   },
 });

@@ -157,12 +157,17 @@ test("Teams admin binds only by private message and five failed attempts throttl
   const f = await fixture(t, false);
   const events = captureProductEvents(t);
   const { code } = await startTeamsBinding(f.orgId, f.userId);
+  f.profiles.set("guest-role", { id: "guest-role", tenantId: f.tenantId, role: "user", userRole: "guest" });
+  f.profiles.set("anon-role", { id: "anon-role", tenantId: f.tenantId, role: "user", userRole: "anonymous" });
+  await f.post({ from: { id: "guest-role" }, text: code });
+  await f.post({ from: { id: "anon-role" }, text: code });
+  assert.equal(await teamsConnectionForTenant(f.tenantId), null);
   await f.post({ ...f.mention, text: code });
   assert.equal(await teamsConnectionForTenant(f.tenantId), null);
   await f.post({ text: code });
   assert.equal((await teamsConnectionForTenant(f.tenantId))?.organizationId, f.orgId);
   assert.equal(f.deliveries.length, 0);
-  assert.match(f.posts[0].body.text, /connected/);
+  assert.match(f.posts.at(-1)!.body.text, /connected/);
   const event = await events.next();
   assert.equal(event.event, "waka_channel_connected");
   assert.equal(event.properties.channel, "teams");
@@ -180,8 +185,8 @@ test("Teams DMs match verified email, preserve native file parts and reject gues
   assert.equal(session.auth.current.attributes.memberId, f.memberId);
   assert.equal((f.deliveries[0].message as { type: string }[])[1].type, "file");
   assert.equal((await chatAudience(session.auth)).audience, "direct");
-  for (const [id, patch] of [["guest", { userPrincipalName: "x#EXT#@example.test" }], ["bot", { role: "bot" }],
-    ["external", { tenantId: "other" }]] as const) {
+  for (const [id, patch] of [["guest", { userPrincipalName: "x#EXT#@example.test" }], ["guest-role", { role: "user", userRole: "guest" }],
+    ["anon-role", { role: "user", userRole: "anonymous" }], ["bot", { role: "bot" }], ["external", { tenantId: "other" }]] as const) {
     f.profiles.set(id, { id, tenantId: f.tenantId, ...patch });
     await f.post({ from: { id } });
   }
@@ -241,7 +246,12 @@ test("Teams roster, turn memoization, fail-closed policy and channel memory are 
   f.mock.roster.push({ id: "guest", tenantId: f.tenantId, userPrincipalName: "x#ext#" });
   assert.equal((await chatAudience(session.auth)).audience, "guest");
   await assert.rejects(requireTeamAudience(session.auth));
-  for (const roster of [[], [{ id: botId, role: "bot" }], [{ id: "missing" }], [{ ...f.me, userPrincipalName: 5 }]]) {
+  for (const userRole of ["guest", "anonymous"]) {
+    f.mock.roster = [f.me, { id: "visitor", tenantId: f.tenantId, role: "user", userRole }];
+    assert.equal((await chatAudience(session.auth)).audience, "guest");
+    await assert.rejects(requireTeamAudience(session.auth));
+  }
+  for (const roster of [[], [{ id: botId, role: "bot" }], [{ id: "missing" }], [{ ...f.me, userPrincipalName: 5 }], [{ ...f.me, userRole: 5 }]]) {
     f.mock.roster = roster;
     assert.equal((await chatAudience(session.auth)).audience, "unknown");
   }
@@ -255,7 +265,7 @@ test("Teams roster, turn memoization, fail-closed policy and channel memory are 
   }
 });
 
-function lifecycle(delivery: Delivery) {
+function lifecycle(delivery: Delivery, auth: { current?: Principal; initiator?: Principal } = { current: delivery.options.auth }) {
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels/teams"));
   const { ContextContainer, contextStorage } = requireEve("#context/container.js");
   const { SessionKey } = requireEve("#context/keys.js");
@@ -263,7 +273,7 @@ function lifecycle(delivery: Delivery) {
   const adapter = Reflect.get(teams, "adapter");
   const context = new ContextContainer();
   const view = emptySessionView();
-  const session = { id: delivery.address, turn: { id: "turn" }, auth: { current: delivery.options.auth } };
+  const session = { id: delivery.address, turn: { id: "turn" }, auth };
   context.set(SessionKey, { sessionId: session.id, ...session });
   const state = { ...structuredClone(adapter.state), ...delivery.options.state };
   const ctx = { ...adapter.createAdapterContext({ session, state }), view };
@@ -504,11 +514,25 @@ test("Teams external policy separates automatic replies from scheduled previews 
 test("Teams failure and exhausted-credit notices only reach the requester", async t => {
   const f = await fixture(t);
   await f.post(f.mention);
-  const emit = lifecycle(f.deliveries[0]);
+  const delivery = f.deliveries[0];
+  const emit = lifecycle(delivery);
   await emit("turn.settled", { outcome: "failed", error: { code: "failed", message: "failed" } });
   assert.match(f.posts[0].body.text, /try again/i);
   process.env.WAKA_BILLING = "1";
   await emit("turn.settled", { outcome: "cancelled" });
   assert.match(f.posts[1].body.text, /credits/i);
+  const initiatorEnded = lifecycle(delivery, { initiator: delivery.options.auth });
+  await initiatorEnded("session.ended", { outcome: "failed", error: { code: "failed", message: "failed" } });
+  assert.equal(f.posts.length, 3);
+  assert.match(f.posts[2].body.text, /could not recover/i);
+  const scheduledEnded = lifecycle(delivery, {
+    initiator: { ...delivery.options.auth, attributes: { ...delivery.options.auth.attributes, scheduledOccurrenceId: "occ-1" } },
+  });
+  await scheduledEnded("session.ended", { outcome: "failed", error: { code: "failed", message: "failed" } });
+  const followEnded = lifecycle(delivery, {
+    initiator: { ...delivery.options.auth, attributes: { ...delivery.options.auth.attributes, teamsFollow: "true" } },
+  });
+  await followEnded("session.ended", { outcome: "failed", error: { code: "failed", message: "failed" } });
+  assert.equal(f.posts.length, 3);
   assert.ok(f.posts.every(post => post.path.includes(encodeURIComponent(f.dm))));
 });

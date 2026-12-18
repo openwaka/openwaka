@@ -7,7 +7,7 @@ import type { TeamsConnection } from "../../lib/teams-connection";
 import { callTeamsConnectorApi } from "./teams-connector";
 
 export type TeamsProfile = {
-  id: string; tenantId?: string; role?: string; name?: string; email?: string; userPrincipalName?: string; aadObjectId?: string;
+  id: string; tenantId?: string; role?: string; userRole?: string; name?: string; email?: string; userPrincipalName?: string; aadObjectId?: string;
 };
 const profiles = new Map<string, { profile: TeamsProfile; expires: number; installation: string }>();
 export const teamsMembersPath = (id: string) => `/v3/conversations/${encodeURIComponent(id)}/members`;
@@ -17,12 +17,13 @@ export function validTeamsProfile(value: unknown): value is TeamsProfile & { ten
   const profile = value as TeamsProfile;
   return typeof profile.id === "string" && !!profile.id.trim() &&
     typeof profile.tenantId === "string" && !!profile.tenantId.trim() &&
-    [profile.role, profile.email, profile.userPrincipalName, profile.name, profile.aadObjectId]
+    [profile.role, profile.userRole, profile.email, profile.userPrincipalName, profile.name, profile.aadObjectId]
       .every(value => value == null || typeof value === "string");
 }
 
 export function isGuest(profile: TeamsProfile) {
-  return /#ext#/i.test(profile.userPrincipalName ?? "") || profile.role?.toLowerCase() === "guest";
+  const roles = [profile.userRole, profile.role].map(value => value?.trim().toLowerCase());
+  return /#ext#/i.test(profile.userPrincipalName ?? "") || roles.includes("guest") || roles.includes("anonymous");
 }
 
 async function teamsProfile(connection: TeamsConnection, ref: TeamsThread, fresh = false) {

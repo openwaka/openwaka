@@ -22,7 +22,7 @@ import {
 } from "../lib/approval-ux";
 import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
@@ -143,8 +143,9 @@ const bridge = telegramChannel({
       const chatId = channel.telegram.chatId;
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
-        const notice = await currentTelegramLink(auth, chatId) && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: session.id });
-        if (notice) await channel.telegram.post(notice);
+        const scope = lowCreditScope(auth);
+        const notice = scope && await currentTelegramLink(auth, chatId) && await lowCreditNotice(data, scope, { sessionId: session.id });
+        if (notice) await channel.telegram.post(notice).catch(() => console.warn("Could not send the low-credit notice"));
         return;
       }
       const segmentId = auth?.attributes.scheduledSegmentId;

@@ -35,10 +35,9 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { fileLink } from "../lib/doc-export";
-import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
-import { memberScope } from "../lib/tool-support";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { webIntroduction } from "../lib/web-introduction";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
@@ -277,7 +276,7 @@ const bridge = chatSdkChannel({
         ? await webMemberById(auth.attributes.memberId) : null;
       const memberId = auth.attributes.memberId;
       const notice = (member && await creditNotice(data, member, { webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
-        (typeof memberId === "string" && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
+        (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
       const body = [text, notice].filter(Boolean).join("\n\n");
       if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
     },

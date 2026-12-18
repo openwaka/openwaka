@@ -49,7 +49,7 @@ import {
 } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember } from "../lib/telegram-sign-in";
 import { downloadLink, publishedDocPdf } from "../lib/doc-export";
-import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
@@ -656,9 +656,11 @@ const slack = slackChannel({
             state.wakaReviewId = undefined;
             const settled = await next();
             // Billing details stay out of shared channels.
-            const lowCredits = typeof segmentId !== "string" && ctx.channel.slack.channelId.startsWith("D")
-              ? await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: ctx.session.id }) : null;
-            if (lowCredits) await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(lowCredits));
+            const lowCredits = ctx.channel.slack.channelId.startsWith("D")
+              ? await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id }) : null;
+            if (lowCredits) {
+              await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(lowCredits)).catch(() => console.warn("Could not send the low-credit notice"));
+            }
             return settled;
           }
           if (auth && typeof segmentId === "string") {

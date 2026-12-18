@@ -525,6 +525,24 @@ it("sends 70% and 90% alerts again once automatic top-up cannot buy the next pac
   assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
 });
 
+it("drops a 70% or 90% alert when the same charge bought the last pack, and sends the pause notice once", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  assert.equal((await notify(org.organizationId, { alert: { level: 90, remainingMicros: "1000000" } })).status, 200);
+  assert.equal(calls.filter(call => call === "pay").length, 1);
+  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
+});
+
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {
   const org = await team();
   const { stripe, calls } = stubPayment(t, org, "auto_top_up");

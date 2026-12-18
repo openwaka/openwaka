@@ -9,7 +9,7 @@ import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
 import { whatsappBudgetSelection } from "../lib/batch-channel-controls";
-import { creditNotice, lowCreditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
@@ -89,8 +89,8 @@ function createBridge(settings: WhatsappSettings) {
         const auth = session.auth.current;
         if (data.outcome === "completed") {
           await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
-          const notice = channel.thread && await lowCreditNotice(data, memberScope({ current: auth }), { sessionId: session.id });
-          if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice });
+          const notice = channel.thread && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: session.id });
+          if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice }).catch(() => console.warn("Could not send the low-credit notice"));
           return;
         }
         if (!channel.thread) return;

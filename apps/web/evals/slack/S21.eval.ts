@@ -9,23 +9,29 @@ export default defineEval<typeof config>({
   timeoutMs: 180_000,
   async test(t) {
     await fixture(t, "protocol", async f => {
-      for (const [dm, text, decision] of [
+      for (const [dm, text, decision, laterClick] of [
         [false, "yes", "approve"], [true, "确认", "approve"], [false, "nein", "deny"], [true, "no", "deny"],
-        [false, "<@" + f.users.bob + "> yes", null], [true, "<@" + f.users.bob + "> no", null],
+        [false, "<@" + f.users.bob + "> yes", null, "deny"], [true, "<@" + f.users.bob + "> no", null, "approve"],
         [false, '"yes"', null], [true, "not yet", null], [false, "yes", null], [false, "New topic: summarize the release", null],
       ] as const) {
         const channel = dm ? f.rooms.dm : f.rooms.room;
         const task = schedule();
         if (dm) task.input.visibility = "personal";
-        const { root, session } = await f.pending([task], { channel });
+        const { root, session, cards } = await f.pending([task], { channel });
         const files = !decision && text === "yes" ? [f.file(channel, "note.txt", "text/plain", Buffer.from("release"))] : undefined;
         await f.message(text, { channel, thread: root, files });
+        if (laterClick) {
+          // Choose the opposite outcome to prove the original control still owns the decision.
+          f.check(session.pendingInteractions.length === 1 && !(await f.reminders()).length, "redirected decision leaves the request pending");
+          await f.click(cards[0], laterClick);
+        }
         const resumed = await bounded(session.nextTurn(), "typed decision or withdrawal", f.signal, 12_000);
         const settlements = resumed.events.filter(e => e.type === "interaction.settled");
         const answers = JSON.stringify(settlements);
         const title = (dm ? "DM " : "channel ") + (files ? "attachment" : text);
-        f.check(settlements.length > 0 && (decision ? answers.includes('"' + decision + '"') : !/"(approve|deny)"/.test(answers)), title + " decision");
-        f.check((await f.reminders()).length, title + " actual writes", decision === "approve" ? 1 : 0);
+        const expected = laterClick ?? decision;
+        f.check(settlements.length === 1 && (expected ? answers.includes('"' + expected + '"') : !/"(approve|deny)"/.test(answers)), title + " decision");
+        f.check((await f.reminders()).length, title + " actual writes", expected === "approve" ? 1 : 0);
         await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
       }
       const { trackOpenedInteraction, resolveTypedApprovalInput } = await import("../../agent/lib/approval-ux");

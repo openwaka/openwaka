@@ -20,6 +20,7 @@ import {
   extractChatSdkCardInteractionId,
   extractPlainMessageText,
   formatTelegramSettledApproval,
+  isRedirectedSlackDecision,
   localizeSlackApprovalCard,
   resolveTypedApprovalInput,
   stripSlackBotMention,
@@ -171,6 +172,10 @@ describe("approval-ux typed resolution", () => {
     assert.equal(stripSlackBotMention("<@U01BOT> <@U01PEER> yes", "U01BOT"), "<@U01PEER> yes");
     assert.equal(stripSlackBotMention("<@U01BOT> 同意", "U01BOT"), "同意");
     assert.equal(stripSlackBotMention("<@U01BOT|waka>   取消！", "U01BOT"), "取消！");
+    assert.equal(isRedirectedSlackDecision("<@W01PEER|colleague> sim"), true);
+    assert.equal(isRedirectedSlackDecision("<@U01PEER> 取消"), true);
+    assert.equal(isRedirectedSlackDecision("同意"), false);
+    assert.equal(isRedirectedSlackDecision("Summarize <@U01PEER>'s comments"), false);
   });
 });
 

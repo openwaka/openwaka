@@ -21,6 +21,7 @@ import { resolveSlackBotToken } from "../../lib/slack-connection";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import {
   clearTrackedInteractions,
+  isRedirectedSlackDecision,
   localizeSlackApprovalCard,
   resolveTypedApprovalInput,
   stripSlackBotMention,
@@ -873,6 +874,9 @@ slackAdapter.deliver = async (payload, ctx) => {
   if (payload.auth?.attributes?.slackFollow === "true" && (ctx.state.wakaPromptOrder?.length || ctx.state.wakaSignIns)) return;
   const base = await originalSlackDeliver(payload, ctx);
   if (!payload.answers?.length && !Array.isArray(payload.message) && payload.state?.wakaTypedText) {
+    // Forwarding a decision addressed to a colleague would withdraw the request in Eve.
+    if (ctx.state.wakaPendingApprovals && !ctx.state.wakaOpenOtherPrompts?.length &&
+        isRedirectedSlackDecision(payload.state.wakaTypedText)) return;
     const typed = resolveTypedApprovalInput(ctx.state, payload.state.wakaTypedText);
     if (typed.kind === "answer") {
       return { answers: [typed.answer], context: payload.context };

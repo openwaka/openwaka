@@ -122,9 +122,17 @@ export function extractPlainMessageText(message: unknown): string | null {
   return texts.join("\n");
 }
 
+const slackUserMention = /<@([A-Z0-9]+)(?:\|[^>]*)?>/gu;
+
 /** Strip Slack bot mentions (`<@U12345>` / `<@U12345|waka>`) before checking for standalone typed approvals. */
 export function stripSlackBotMention(text: string, botUserId: string): string {
-  return text.replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/gu, (tag, id) => id === botUserId ? "" : tag).trim();
+  return text.replace(slackUserMention, (tag, id) => id === botUserId ? "" : tag).trim();
+}
+
+/** After the verified bot mention is removed, a decision addressed to someone else leaves the card open. */
+export function isRedirectedSlackDecision(text: string): boolean {
+  const words = text.replace(slackUserMention, " ");
+  return words !== text && parseTypedApprovalDecision(words) !== null;
 }
 
 function matchDecisionOptionId(decision: ApprovalDecision, optionIds: readonly string[]): string | null {

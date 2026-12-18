@@ -1024,7 +1024,7 @@ const routes = slack.routes.map((route) => {
               let cancelled = false;
               if (target) {
                 const delivery = await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
-                const settled = await delivery.result({ signal: AbortSignal.timeout(5_000) });
+                const settled = await delivery.result({ signal: AbortSignal.timeout(15_000) });
                 cancelled = settled.outcome === "applied" || settled.outcome === "handled";
               }
               if (cancelled || dm) {

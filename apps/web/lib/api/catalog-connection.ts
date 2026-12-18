@@ -585,7 +585,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     // Refresh visibility immediately if the catalog's service IDs or auth types change.
     const authTypesKey = catalogCacheKey(catalog.map(({ service, authTypes }) => [service, authTypes]));
     const [connectableIds, rows, usage] = await Promise.all([
-      cachedCatalogValue("oomol-catalog-connectable-v2", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
+      cachedCatalogValue("oomol-catalog-connectable-v3", `${scope}:${authTypesKey}`, connectableInflight, () => computeConnectable(client, catalog, actor.organizationId)),
       db.query.connection.findMany({ where: accountWhere(actor) }),
       countServiceTurns(actor),
     ]);

@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: 351b8b6a1002
+source: 9f50303f3051
 ---
 
 ## O que faz
@@ -30,7 +30,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 - Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança.
 - Mensagens de voz, áudio e vídeo não são passados para a Waka. Mande texto, uma foto ou um documento.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio Telegram também valem.
-- Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Tarefas agendadas enviam apenas o resultado. Mensagens que você manda enquanto a Waka está trabalhando esperam a vez.
+- Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Tarefas agendadas enviam apenas o resultado. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
 
 ## Equívocos comuns

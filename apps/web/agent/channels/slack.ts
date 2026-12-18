@@ -6,6 +6,7 @@ import {
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
 import { call } from "eve/events";
+import type { SessionReader } from "eve/sessions";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
@@ -86,7 +87,7 @@ import {
 } from "../lib/slack-follow";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
-import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho } from "../lib/slack-thread-cache";
+import { claimPublicSlackRefusal, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity } from "../lib/slack-thread-cache";
 import { fetchSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook } from "../lib/slack-webhook";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
 import { isExternalSlackSender, memberScope, record, requireMember } from "../lib/tool-support";
@@ -167,28 +168,22 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
   "Answer when it's meant for you: a question or request to you, or a follow-up to something you said. Call `no_reply` " +
   "when people are talking to each other, and once your part is done, don't join their conversation again.";
 
-/**
- * Whether a session has a turn that has not settled or an interaction (approval, question, sign-in) that is still open.
- * Reads the recorded stream to its current tail without following it, so it changes nothing. A turn that starts after
- * this read is still steered by the message; that window is between this check and the message's delivery.
- */
-export async function sessionBusy(session: { stream(options?: { follow?: boolean }): AsyncIterable<{ type: string; data?: unknown }> }) {
-  const turns = new Set<string>();
+// Read only to the current tail. A new session can exist before its first turn.started.
+async function slackSessionState(session: SessionReader) {
+  let active = true;
   const interactions = new Set<string>();
   for await (const event of session.stream({ follow: false })) {
-    const data = (event.data ?? {}) as { turnId?: unknown; interactionId?: unknown };
-    const turn = typeof data.turnId === "string" ? data.turnId : "";
-    const interaction = typeof data.interactionId === "string" ? data.interactionId : "";
-    if (event.type === "turn.started") turns.add(turn);
-    else if (event.type === "turn.settled") turns.delete(turn);
-    else if (event.type === "interaction.opened") interactions.add(interaction);
-    else if (event.type === "interaction.settled") interactions.delete(interaction);
+    if (event.type === "turn.started") active = true;
+    else if (event.type === "turn.settled" || event.type === "session.ended") active = false;
+    else if (event.type === "interaction.opened") interactions.add(event.data.interactionId);
+    else if (event.type === "interaction.settled") interactions.delete(event.data.interactionId);
   }
-  return turns.size > 0 || interactions.size > 0;
+  if (interactions.size) return "waiting";
+  return active ? "active" : "idle";
 }
 
 /**
- * Replies without a mention in a thread Waka follows (it posted there within 7 days, see slack-follow.ts) reach the agent
+ * Replies in a followed thread or during the sender's initial mention reach the agent
  * as the sender's own member, quietly: no status until a tool runs, and nothing at all when the turn ends with
  * no_reply. Only senders who resolve to a full workspace member of the team without creating one get through; guests,
  * unknown senders, bots, top-level channel messages and unfollowed threads are dropped without a reply. Mentions and
@@ -202,19 +197,25 @@ async function followThread(ctx: SlackInboundMessageContext, message: SlackMessa
   const { channelId, threadTs } = ctx.slack;
   // A top-level message starts no conversation; an edit reaches only a thread that already has a session.
   if (!ctx.edit && (!message.threadTs || message.threadTs === message.ts)) return null;
-  if (!threadTs || !await followsSlackThread(connection, channelId, threadTs)) return null;
+  if (!threadTs) return null;
   const slackTeamId = message.installationTeamId ?? message.teamId;
   if (slackTeamId !== connection.slackTeamId) return null;
+  const activity = await slackThreadActivity(connection, channelId, threadTs, userId);
+  if (!activity) return null;
   const member = await resolveSlackMember(userId, slackTeamId, false, true);
   if (!member) return null;
   const policy = await resolveSlackChannelPolicy(member.orgId, connection.slackTeamId, channelId);
   if (policy.enabled && !policy.workspaceAllowExternal &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") return null;
-  // The sender's session in this thread (resolveSession is bound to the sender's member). A message from the person a
-  // running or paused turn serves steers that turn and withdraws its open approvals and questions, so chatter without a
-  // mention must not reach a session that is busy for them; a mention still does.
+  // The signed mention is cached before dispatch. Only its author's live member session
+  // can bridge the gap before the first post, without starting a seven-day follow.
   const session = await ctx.resolveSession();
-  if (session && await sessionBusy(session)) return null;
+  const state = session ? await slackSessionState(session) : "idle";
+  // Even without typed approval parsing, Eve can withdraw a waiting request on a
+  // same-person message. Only an explicit mention may redirect that conversation.
+  if (state === "waiting") return null;
+  // The first reply may have landed while resolving the member and reading the session.
+  if (activity === "mentioned" && state === "idle" && !await followsSlackThread(connection, channelId, threadTs)) return null;
   return {
     auth: memberAuth("waka-slack", member, {
       ...(slackTeamId && { slackTeamId }), slackUserId: userId, slackThreadId: slackContinuationToken({ channelId, threadTs }),
@@ -311,7 +312,7 @@ function internalSlackRoom(botToken: string, teamId: string, botUserId: string, 
 
 const slack = slackChannel({
   botName: "Waka",
-  turnPolicy: "queue",
+  turnPolicy: "steer",
   messageContext: { users: {
     name: true,
     email: true,
@@ -616,8 +617,12 @@ const slack = slackChannel({
           if (!scheduled && !externalTurn(ctx)) await next();
           return;
         }
-        if (!data.value.trim() || data.interrupted) {
-          // Non-empty reply payloads (including interrupted partial replies) can post via Eve's default handler, so verify live.
+        if (data.interrupted) {
+          // Eve posts any nonempty reply. Clear the status without publishing a cut-off answer.
+          if (!scheduled && !externalTurn(ctx)) await next({ ...event, data: { ...data, value: "" } });
+          return;
+        }
+        if (!data.value.trim()) {
           if (!scheduled && !await needsReview(ctx)) await next();
           return;
         }
@@ -768,7 +773,7 @@ const slack = slackChannel({
   }],
 });
 
-type SlackApprovalState = SlackChannelState & ApprovalUxState & {
+type SlackApprovalState = SlackChannelState & ApprovalUxState & SlackSignInState & {
   wakaTypedText?: string;
   wakaIsDm?: boolean;
 };
@@ -843,6 +848,8 @@ slackAdapter["interaction.opened"] = async (event, ctx) => {
 };
 const originalSlackDeliver = slackAdapter.deliver;
 slackAdapter.deliver = async (payload, ctx) => {
+  // A card can open after followThread reads the session but before Eve admits the message.
+  if (payload.auth?.attributes?.slackFollow === "true" && (ctx.state.wakaPromptOrder?.length || ctx.state.wakaSignIns)) return;
   const base = await originalSlackDeliver(payload, ctx);
   if (!payload.answers?.length && !Array.isArray(payload.message) && payload.state?.wakaTypedText) {
     const typed = resolveTypedApprovalInput(ctx.state, payload.state.wakaTypedText);

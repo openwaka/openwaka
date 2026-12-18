@@ -38,9 +38,9 @@ async function createBridge(settings: ImessageSettings) {
     adapters: { [provider.adapterName]: connection.adapter },
     state,
     routes: { [provider.adapterName]: "/eve/v1/imessage" },
-    // People send several bubbles in a row: handle each as it arrives, and Eve queues the turns (turnPolicy "queue").
+    // Deliver consecutive bubbles immediately so Eve can steer the running turn.
     concurrency: "concurrent",
-    turnPolicy: "queue",
+    turnPolicy: "steer",
     // A sent iMessage cannot grow: post the reply once when the turn completes.
     streaming: false,
     events: {
@@ -197,7 +197,7 @@ const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
   state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
-  turnPolicy: "queue",
+  turnPolicy: "steer",
 }).channel;
 
 function compiledAdapter(channel: ImessageChannel): Record<string, unknown> {

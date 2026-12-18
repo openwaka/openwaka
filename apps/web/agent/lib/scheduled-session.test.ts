@@ -12,6 +12,7 @@ import {
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
 import { telegramContinuationToken } from "eve/channels/telegram";
@@ -174,15 +175,89 @@ test("scheduledSessionAddress maps personal tasks to the conversation address an
   );
 });
 
-test("Telegram and Slack channels queue overlapping turns and route receive() to shared vs isolated sessions", async (t) => {
+test("interactive channels steer but each reminder queues behind running and paused turns", async (t) => {
+  t.mock.property(process, "env", {
+    ...process.env, TELEGRAM_BOT_TOKEN: "123456:test-telegram-token", BETTER_AUTH_SECRET: "test",
+    WHATSAPP_PHONE_NUMBER_ID: phoneNumberId, WHATSAPP_DISPLAY_NUMBER: "100",
+    WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test",
+    LINQ_API_KEY: "test", LINQ_WEBHOOK_SECRET: "test", LINQ_PHONE_NUMBER: "+14155550100",
+  });
+  // tsx loads the channels as CommonJS. Chat SDK exposes only its import condition.
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      try {
+        return next(specifier, context);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  t.after(() => hook.deregister());
+  const { reminderSender } = await import("../schedules/reminders");
+  const { default: web } = await import("../channels/web");
+  const { default: imessage, configuredImessage } = await import("../channels/imessage");
+  const { default: whatsapp, configuredWhatsapp } = await import("../channels/whatsapp");
+  for (const bridge of [await configuredImessage(), await configuredWhatsapp()]) {
+    assert.ok(bridge);
+    t.after(() => bridge.state.disconnect());
+    assert.equal(bridge.channel.turnPolicy, "steer");
+  }
+
+  // Exercise Eve's real to().send → receive → from().send path, stopping at the session inbox.
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
+  const { isSteeringDelivery } = requireEve("#kernel/admission.js");
+  const { principalOf } = requireEve("#kernel/principal.js");
+  const channels = { web, imessage, whatsapp, slack: slackChannel, telegram: telegramChannel };
+  const targets = Object.entries(channels).map(([name, definition]) => ({ ...definition, name, definition }));
+  const inbox = t.mock.fn(async ({ continuationToken }: {
+    continuationToken: string;
+    command: { turnPolicy: string; auth: unknown; idempotencyKey: string };
+  }) => ({
+    status: "accepted", sessionId: continuationToken,
+  }));
+  const send = reminderSender(createCrossChannelToFn({ dispatchContinuation: inbox }, targets));
+  const identity = { orgId, userId, memberId };
+  const base = { organizationId: orgId, chatRowId: "chat", userId, memberId };
+  const destinations = [
+    { ...base, platform: "web", threadId: webThreadId(memberId) },
+    { ...base, platform: "slack", threadId: slackThread },
+    { ...base, platform: "telegram", threadId: telegramThreadId(telegramUserId), telegramUserId },
+    { ...base, platform: "whatsapp", threadId: whatsappThreadId(phoneNumberId, waUserId), phoneNumberId, waUserId },
+    { ...base, platform: "imessage", threadId: "linq:meeting", handle: "+14155550101" },
+  ] as const;
+  for (const target of destinations) {
+    const { platform, threadId } = target;
+    const turnPolicy = channels[platform].turnPolicy;
+    assert.equal(turnPolicy, "steer", platform);
+    const authenticator = `waka-${platform}` as const;
+    const interactive = memberAuth(authenticator, identity);
+    const turn = { principal: principalOf(interactive) };
+    assert.equal(isSteeringDelivery({ auth: interactive, turnPolicy }, turn), true);
+    const occurrenceId = randomUUID();
+    const auth = memberAuth(authenticator, identity, {
+      scheduledOccurrenceId: occurrenceId, scheduledSegmentId: "segment", threadId,
+      webThreadId: threadId, telegramBoundAt: boundAt.toISOString(), slackTeamId,
+    });
+    await send({ target, occurrenceId, auth, text: "Check stock", title: "Stock" });
+    const { command } = inbox.mock.calls.at(-1)!.arguments[0];
+    assert.equal(command.idempotencyKey, occurrenceId, platform);
+    assert.equal(command.turnPolicy, "queue", platform);
+    assert.equal(isSteeringDelivery(command, turn), false, platform);
+    // A queued message from the same principal can still withdraw a waiting request.
+    assert.equal(isSteeringDelivery({ ...command, auth: interactive }, turn, { heldOnPerson: true }), true, platform);
+    assert.equal(isSteeringDelivery(command, turn, { heldOnPerson: true }), false, platform);
+  }
+  assert.equal(inbox.mock.callCount(), destinations.length);
+});
+
+test("Telegram and Slack route receive() to shared vs isolated sessions", async (t) => {
   t.mock.property(process, "env", {
     ...process.env,
     TELEGRAM_BOT_TOKEN: "123456:test-telegram-token",
     BETTER_AUTH_SECRET: "test-auth-secret",
   });
-
-  assert.equal(telegramChannel.turnPolicy, "queue");
-  assert.equal(slackChannel.turnPolicy, "queue");
 
   // Telegram receive()
   {

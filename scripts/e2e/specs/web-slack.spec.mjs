@@ -586,7 +586,9 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
   const modelRequests = [];
   const fullPrompts = [];
   const statuses = [];
+  const sessionStatuses = [];
   const ANSWER = "Answered without a mention.";
+  const firstReply = Promise.withResolvers();
   // One clock for inbound and outbound timestamps, in the order things happen, as Slack's are: a reply always sorts
   // after the message it answers, so thread history reaches the model in order.
   let lastMicros = 0;
@@ -609,6 +611,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       const answered = (id) => input.prompt.slice(lastUser + 1).some((message) => message.role === "tool" && message.content.some((part) => part.toolCallId === id));
       modelRequests.push(latest);
       fullPrompts.push(JSON.stringify(input.prompt));
+      if (latest.includes("#e2e draft request") && !latest.includes("include returns")) {
+        // No answer text yet. A steering delivery can supersede this generation.
+        await firstReply.promise;
+      }
       // #e2e follow fail: the turn shows a tool's status, then the model fails.
       if (latest.includes("#e2e follow fail") && answered("follow-fail")) return res.writeHead(500).end("model down");
       // Followed replies carry guidance; mentions and scheduled runs do not.
@@ -651,6 +657,10 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     if (operation === "users.list") return json({ ok: true, members: ["UFIRST", "USECOND"].map(id => ({ id, team_id: followTeam, is_restricted: false })) });
     if (operation === "conversations.info") return json({ ok: true, channel: { id: fields.channel, is_channel: true, is_shared: false, is_private: false } });
     if (operation === "conversations.replies" || operation === "conversations.history") return json({ ok: true, messages: [], has_more: false });
+    if (operation === "agents.sessions.setStatus") {
+      sessionStatuses.push(fields);
+      return json({ ok: true });
+    }
     if (operation === "assistant.threads.setStatus") {
       statuses.push(fields);
       return json({ ok: true });
@@ -823,6 +833,23 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await waitFor(() => posts((message) => message.thread_ts === otherRoot && (message.text === ANSWER || message.markdown_text === ANSWER))[0],
       { timeout: 50_000, message: "the unmentioned answer in the mentioned thread" });
 
+    // A mention starts a brand-new thread. Hold its model request until a second
+    // request sees both messages, which would deadlock if the follow-up queued.
+    const fresh = slackClock();
+    await receive({ type: "app_mention", channel, user: "UFIRST", text: "<@UBOT> #e2e draft request", ts: fresh });
+    await waitFor(() => modelRequests.some(input => input.includes("#e2e draft request")), { message: "the pending mention" });
+    t.assert.equal(posts(message => message.thread_ts === fresh).length, 0);
+    await say("UFIRST", "#e2e follow reply include returns", slackClock(), fresh);
+    const steered = await waitFor(() => fullPrompts.find(prompt => prompt.includes("include returns")),
+      { message: "a follow-up to steer the pending mention before its first reply" });
+    t.assert.ok(steered.includes("#e2e draft request") && steered.indexOf("#e2e draft request") < steered.indexOf("include returns"));
+    t.assert.ok(steered.includes("no Slack @mention of you"));
+    firstReply.resolve();
+    await waitFor(() => posts(message => message.thread_ts === fresh).length, { message: "the combined reply" });
+    await waitFor(() => sessionStatuses.findLast(entry => entry.thread_ts === fresh)?.status === "active",
+      { message: "the steered turn to clear its processing status" });
+    t.assert.deepEqual(posts(message => message.thread_ts === fresh).map(message => message.text ?? message.markdown_text), [ANSWER]);
+
     // A member's chatter while their own approval is open is held back, so the card stays and still works. Others in the
     // thread are still heard, and once the approval is settled the member is heard again.
     const approvalRoot = slackClock();
@@ -854,6 +881,9 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       { timeout: 50_000, message: "the requester's turn to finish" });
     await say("UFIRST", "#e2e follow reply thanks, one more thing", slackClock(), approvalRoot);
     await waitFor(() => modelRequests.find((request) => request.includes("one more thing")), { timeout: 50_000, message: "the requester heard again after the approval" });
+    t.assert.equal(posts(message => message.thread_ts === fresh).length, 1, "the interrupted generation posted no extra reply");
+    // Later turns can see the chatter in thread history, but never as their own input.
+    t.assert.equal(modelRequests.filter(request => request.split("</slack_thread_context>").at(-1).includes("sounds good")).length, 0);
 
     // A scheduled result posted in a thread Waka never spoke in makes that thread followed.
     const scheduledRoot = slackClock();
@@ -882,6 +912,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       { timeout: 20_000, message: "the other member's signed Stop confirmation" });
     t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Follow reminder"])).length, 1);
   } finally {
+    firstReply.resolve();
     await web?.stop();
     await eve?.stop();
     await fake.close();

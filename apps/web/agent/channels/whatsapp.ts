@@ -57,9 +57,9 @@ function createBridge(settings: WhatsappSettings) {
     userName: "Waka",
     adapters: { whatsapp },
     state,
-    // People send several messages in a row: handle each as it arrives and let Eve queue the turns.
+    // Deliver consecutive messages immediately so Eve can steer the running turn.
     concurrency: "concurrent",
-    turnPolicy: "queue",
+    turnPolicy: "steer",
     // WhatsApp cannot edit a sent message: post the reply once when the turn completes.
     streaming: false,
     async resolveInputAuth(event) {
@@ -215,7 +215,7 @@ const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
   state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
-  turnPolicy: "queue",
+  turnPolicy: "steer",
 }).channel;
 
 function compiledAdapter(channel: WhatsappChannel): Record<string, unknown> {

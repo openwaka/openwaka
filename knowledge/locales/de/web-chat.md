@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 407324b82932
+source: 46ab9b62545d
 ---
 
 ## Überblick
@@ -40,4 +40,4 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 ## Häufige Irrtümer
 
 - „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend.
-- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Nein. Beide Tabs zeigen dieselbe Unterhaltung, und Nachrichten, die gesendet werden, während Waka arbeitet, warten, bis sie an der Reihe sind.
+- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Beide Tabs zeigen dieselbe Unterhaltung. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

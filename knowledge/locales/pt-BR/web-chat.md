@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 407324b82932
+source: 46ab9b62545d
 ---
 
 ## O que faz
@@ -40,4 +40,4 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 ## Equívocos comuns
 
 - "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app tem a própria conversa; arquivos e memória são compartilhados entre eles.
-- "Duas abas do navegador me dão duas conversas." Não. As duas abas mostram a mesma conversa, e as mensagens enviadas enquanto a Waka está trabalhando esperam a vez.
+- "Duas abas do navegador me dão duas conversas." As duas abas mostram a mesma conversa. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.

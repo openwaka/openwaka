@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: e8bf81ddee0b
+source: 47176b25a9b6
 ---
 
 ## O que faz
@@ -31,7 +31,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - Uma conta do WhatsApp pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no WhatsApp. Responda `CONFIRMAR` em até cinco minutos ou `CANCELAR` para cancelar. O histórico antigo não acompanha a mudança. Desvincular também apaga esse histórico.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio WhatsApp também valem.
 - O WhatsApp só permite mensagens livres até 24 horas depois da sua última mensagem. Um resultado agendado que perde essa janela fica retido. Se houver um modelo de aviso aprovado configurado, você recebe um aviso, e o resultado chega depois que você responde.
-- Cada resposta é postada quando fica pronta, não aos poucos.
+- A Waka envia a resposta quando ela fica pronta. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
 - Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo.
 

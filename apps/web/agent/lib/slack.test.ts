@@ -10,7 +10,7 @@ import type { RouteHandlerArgs } from "eve/channels";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
 
 import { invalidateSlackConnections, resolveSlackBotToken } from "../../lib/slack-connection";
-import slack, { sessionBusy } from "../channels/slack";
+import slack from "../channels/slack";
 import {
   currentSlackReply,
   trackSlackReply,
@@ -925,24 +925,81 @@ test("Slack records streamed replies and thread files as posts, but not message 
   assert.ok(await readWakaSlackPost(connection.id, "CSTREAM", fileRoot));
 });
 
-test("Slack treats a session with an unsettled turn or an open interaction as busy", async () => {
-  const stream = (events: { type: string; data?: unknown }[]) => ({ async *stream() { yield* events; } });
-  assert.equal(await sessionBusy(stream([])), false);
-  const settledTurn = [{ type: "turn.started", data: { turnId: "t1" } }, { type: "turn.settled", data: { turnId: "t1", outcome: "completed" } }];
-  assert.equal(await sessionBusy(stream(settledTurn)), false);
-  assert.equal(await sessionBusy(stream([...settledTurn, { type: "turn.started", data: { turnId: "t2" } }])), true);
-  const paused = [...settledTurn, { type: "turn.started", data: { turnId: "t2" } }, { type: "interaction.opened", data: { interactionId: "i1" } },
-    { type: "turn.paused", data: { turnId: "t2", awaiting: [{ interactionId: "i1" }] } }];
-  assert.equal(await sessionBusy(stream(paused)), true);
-  const approved = [...paused, { type: "interaction.settled", data: { interactionId: "i1", outcome: "accepted" } }, { type: "turn.settled", data: { turnId: "t2", outcome: "completed" } }];
-  assert.equal(await sessionBusy(stream(approved)), false);
-  // A long history of finished turns and answered requests, then a new open request.
-  const long = Array.from({ length: 500 }, (_, index) => [
-    { type: "turn.started", data: { turnId: `l${index}` } }, { type: "interaction.opened", data: { interactionId: `q${index}` } },
-    { type: "interaction.settled", data: { interactionId: `q${index}`, outcome: "withdrawn" } }, { type: "turn.settled", data: { turnId: `l${index}`, outcome: "cancelled" } },
-  ]).flat();
-  assert.equal(await sessionBusy(stream(long)), false);
-  assert.equal(await sessionBusy(stream([...long, { type: "turn.started", data: { turnId: "n" } }, { type: "interaction.opened", data: { interactionId: "open" } }])), true);
+test("signed Slack follow-ups steer the sender's turn before and after the first post, but leave open requests alone", async t => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  const user = "UDETAIL";
+  const channel = "CDETAIL";
+  const root = slackTs(Date.now() - 2_000);
+  t.mock.method(globalThis, "fetch", async (input: Request | string | URL) => {
+    const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
+    if (operation === "users.info") return Response.json({ ok: true, user: { id: user, team_id: teamId, is_restricted: false } });
+    return Response.json({ ok: true, channel: { id: channel, is_channel: true }, messages: [] });
+  });
+  const events: { type: string; data: object }[] = [];
+  let sessionExists = false;
+  const sends: { auth: NonNullable<MemberAuth["current"]>; state: { quiet?: boolean; wakaTypedText?: string } }[] = [];
+  const pending: Promise<unknown>[] = [];
+  const routes = {
+    resolveSession: async () => sessionExists ? { async *stream() { yield* events; } } : undefined,
+    from: () => ({
+      send: async (_message: unknown, options: typeof sends[number]) => { sends.push(options); },
+    }),
+    waitUntil: (promise: Promise<unknown>) => pending.push(promise),
+  } as unknown as RouteHandlerArgs<SlackChannelState>;
+  let sequence = 1;
+  async function deliver(text: string, mention = false, sender = user) {
+    const body = eventBody({
+      type: mention ? "app_mention" : "message", channel, channel_type: "channel", user: sender, text,
+      ...(mention ? { ts: root } : { ts: slackTs(Date.now(), ++sequence), thread_ts: root }),
+    }, { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
+    assert.equal((await slackPostRoute.handler(slackRequest(body, { signedWith: secret }), routes)).status, 200);
+    await Promise.all(pending.splice(0));
+  }
+  await deliver("<@UBOT> Draft a report", true);
+  assert.equal(sends.length, 1);
+  assert.equal(await followsSlackThread(connection, channel, root), false);
+  await deliver("No session");
+  assert.equal(sends.length, 1, "a cached mention alone does not authorize delivery");
+  sessionExists = true;
+  await deliver("Start with sales");
+  assert.equal(sends.length, 2, "the session can accept details before its first turn.started");
+  events.push({ type: "turn.started", data: { turnId: "t1" } });
+  await deliver("Also include returns", false, "UOTHER");
+  assert.equal(sends.length, 2, "a mention does not open the thread to other senders");
+  await deliver("Include returns");
+  assert.equal(sends.length, 3);
+  assert.equal(sends[2].auth.attributes.slackFollow, "true");
+  assert.equal(sends[2].state.quiet, true);
+  assert.equal(sends[2].state.wakaTypedText, undefined);
+  // A request can open after the webhook has checked the session.
+  const adapter = Reflect.get(slack, "adapter");
+  for (const state of [{ wakaPromptOrder: ["pending"] }, { wakaSignIns: { pending: {} } }]) {
+    assert.equal(await adapter.deliver({ ...sends[2], message: "yes" }, { state }), undefined);
+  }
+  events.push({ type: "turn.settled", data: { turnId: "t1" } });
+  await deliver("No active turn");
+  assert.equal(sends.length, 3, "an old mention alone does not start following");
+  await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), ++sequence));
+  // Finished requests deep in the session history must not mask a live one.
+  for (let i = 0; i < 500; i++) {
+    const interactionId = String(i);
+    events.push({ type: "interaction.opened", data: { interactionId } }, { type: "interaction.settled", data: { interactionId } });
+  }
+  events.push({ type: "turn.started", data: { turnId: "t2" } });
+  await deliver("For this week");
+  assert.equal(sends.length, 4, "a running turn accepts a follow-up in a followed thread");
+  for (const kind of ["approval", "question", "sign-in"]) {
+    events.push({ type: "interaction.opened", data: { interactionId: kind, request: { kind } } });
+    await deliver("yes");
+    assert.equal(sends.length, 4, kind);
+    events.push({ type: "interaction.settled", data: { interactionId: kind } });
+  }
+  await deliver("And last week");
+  assert.equal(sends.length, 5);
 });
 
 test("Slack agent session helpers parse stop events, format titles, and log errors without throwing", async (t) => {

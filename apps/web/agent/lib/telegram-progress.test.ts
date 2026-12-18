@@ -89,6 +89,20 @@ test("one private draft follows tools and text, then retires before the final po
   assert.equal(drafts.length, 7);
 });
 
+test("an interrupted reply keeps its draft for the replacement text", async () => {
+  const { ctx, state, drafts, delta, completed } = fixture();
+  await handleTelegramTurnStarted(ctx, "en");
+  await delta("part", "Incomplete", "text");
+  await handleTelegramContentCompleted({
+    data: { partId: "part", kind: "text", phase: "reply", value: "Incomplete", interrupted: true },
+  }, ctx);
+  await delta("part", "Revised", "text");
+  assert.equal(drafts.at(-1)?.text, "Revised");
+  assert.equal(drafts.at(-1)?.draft_id, drafts[0].draft_id);
+  await completed("reply", "Revised");
+  assert.deepEqual(state, {});
+});
+
 test("narration retains one status line for the next tool and resets the text part", async () => {
   const { ctx, state, drafts, requested, delta, completed } = fixture();
   await handleTelegramTurnStarted(ctx, "en");

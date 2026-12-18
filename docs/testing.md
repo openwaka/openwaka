@@ -305,7 +305,7 @@ Real-model output varies, so the assertions are loose. Turn anything the check f
 
 ## iMessage checks
 
-`pnpm e2e web-imessage` runs the channel against a fake Linq API and AI Gateway: linking with a code and YES, two messages at once, a photo, a sent file, a typed approval, a scheduled delivery and unlinking. It also links a member and answers on Photon shared lines, against a fake Photon API. There is no real-model script like the WhatsApp one. `pnpm test` covers the channel with these files:
+`pnpm e2e web-imessage` runs the channel against a fake Linq API and AI Gateway: linking with a code and YES, a second message that steers a pending reply, a photo, a sent file, a typed approval, a scheduled delivery and unlinking. It also links a member and answers on Photon shared lines, against a fake Photon API. There is no real-model script like the WhatsApp one. `pnpm test` covers the channel with these files:
 
 | File | Covers |
 | --- | --- |

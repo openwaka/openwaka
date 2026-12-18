@@ -2,7 +2,7 @@
 id: link-imessage
 title: Vincular o iMessage
 summary: Vincule seu número em "Apps de mensagens" para conversar com a Waka no privado pelo Mensagens, responder aprovações digitando e receber arquivos.
-source: 03588497d208
+source: 6b0f2948bc76
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ Vincular o iMessage dá a você um chat privado e individual com a Waka da sua e
 - Não dá para entrar no console web com o iMessage.
 - A Waka ainda não abre fotos HEIC, o formato em que a câmera do iPhone costuma salvar. Mande uma captura de tela ou um JPEG.
 - Os arquivos que a Waka manda têm limite de 25 MB cada.
-- Cada resposta é postada quando fica pronta, não aos poucos. Mensagens que você manda enquanto a Waka está trabalhando esperam e depois recebem uma única resposta.
+- A Waka envia a resposta quando ela fica pronta. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas são curtas e evitam tabelas. Negrito e itálico aparecem no iMessage; por SMS, a resposta chega em texto simples. O SMS não tem criptografia de ponta a ponta.
 
 ## Equívocos comuns

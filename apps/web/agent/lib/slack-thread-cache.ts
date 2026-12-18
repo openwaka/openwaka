@@ -249,19 +249,21 @@ function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserI
 export async function followsSlackThread(
   app: SlackApp, channelId: string, threadTs: string, now = Date.now(),
 ): Promise<boolean> {
-  return matchesSlackThread(app, channelId, threadTs, now, false);
+  return await slackThreadActivity(app, channelId, threadTs, undefined, now) === "posted";
 }
 
 function mentionsWaka(app: SlackApp, text?: string) {
   return text?.includes(`<@${app.botUserId}>`) || text?.includes(`<@${app.botUserId}|`);
 }
 
-async function matchesSlackThread(app: SlackApp, channelId: string, threadTs: string, now: number, includeMentionedRoot: boolean) {
-  if (await readWakaSlackPost(app.id, channelId, threadTs, now)) return true;
+// Cache replies under a mentioned root immediately. For delivery, only the sender's own
+// mention is a candidate before Waka posts, and the channel must still verify their session.
+export async function slackThreadActivity(app: SlackApp, channelId: string, threadTs: string, sender?: string, now = Date.now()) {
+  if (await readWakaSlackPost(app.id, channelId, threadTs, now)) return "posted";
   const thread = await readSlackThreadCache(app.id, channelId, threadTs);
-  return !!thread?.messages.some(message =>
-    (includeMentionedRoot && message.ts === threadTs && mentionsWaka(app, message.text)) ||
-    (postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS));
+  if (thread?.messages.some(message => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS)) return "posted";
+  if (thread?.messages.some(message => (sender ? message.user === sender : message.ts === threadTs) && mentionsWaka(app, message.text))) return "mentioned";
+  return null;
 }
 
 export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): Promise<void> {
@@ -320,7 +322,7 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
   const isRoot = !msg.thread_ts || msg.thread_ts === msg.ts;
   if (event.channel_type !== "im" && !channel.startsWith("D") && event.type !== "app_mention" &&
       !mentionsWaka(app, msg.text) && !postedByWaka(msg, app)) {
-    if (isRoot || !await matchesSlackThread(app, channel, threadTs, Date.now(), true)) return;
+    if (isRoot || !await slackThreadActivity(app, channel, threadTs)) return;
   }
   await mutateThread(connectionId, channel, threadTs, (current) => ({
     rootSeen: (current?.rootSeen ?? false) || isRoot,

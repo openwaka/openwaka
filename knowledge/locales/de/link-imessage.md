@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: 03588497d208
+source: 6b0f2948bc76
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 - Mit iMessage können Sie sich nicht in der Web-Konsole anmelden.
 - Waka kann HEIC-Fotos noch nicht öffnen, das Format, in dem eine iPhone-Kamera meist speichert. Senden Sie stattdessen einen Screenshot oder ein JPEG.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.
-- Jede Antwort wird gepostet, wenn sie vollständig ist, nicht gestreamt. Nachrichten, die Sie senden, während Waka arbeitet, warten und erhalten dann eine gemeinsame Antwort.
+- Waka sendet die Antwort, sobald sie fertig ist. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
 - Antworten sind kurz und vermeiden Tabellen. Fett- und Kursivschrift erscheinen in iMessage, über SMS kommt eine Antwort als reiner Text an. SMS ist nicht Ende-zu-Ende-verschlüsselt.
 
 ## Häufige Irrtümer

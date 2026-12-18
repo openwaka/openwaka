@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 9a5813d23280
+source: b5374c360892
 ---
 
 ## O que faz
@@ -37,7 +37,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. **Rejeitar** descarta o rascunho e os novos Docs.
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
-- Só membros plenos do workspace que já estão na equipe podem iniciar uma conversa sem @menção numa thread acompanhada. A Waka ignora bots e mensagens sem menção fora de threads. Respostas sem menção não interrompem uma resposta ou aprovação pendente.
+- Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem menção fora de threads. Depois de mencionar a Waka, você pode mandar detalhes na mesma thread antes da primeira resposta. Enquanto ela aguarda sua aprovação, resposta ou login, só recebe suas mensagens na thread se você a mencionar.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
 - Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e publicações agendadas vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
 - Admins podem encerrar a revisão em um canal externo: toque em **Publicar e não perguntar mais aqui** no cartão de revisão ou peça à Waka por DM. As demais aprovações continuam valendo.
@@ -48,7 +48,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 ## Equívocos comuns
 
 - Um admin conecta o Slack para todos, sem código.
-- A Waka só responde a DMs, @menções e respostas em threads acompanhadas.
+- A Waka responde a DMs, @menções e respostas em threads das quais participa.
 - Cada pessoa mantém sua sessão e suas aprovações.
 - Desconectar mantém os membros só do Slack na equipe.
 - Se o Slack não avisar que a Waka entrou, a apresentação pode faltar. DMs e menções continuam funcionando.

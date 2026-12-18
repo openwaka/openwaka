@@ -46,7 +46,7 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 - You cannot sign in to the web console with iMessage.
 - Waka can't open HEIC photos yet, the format an iPhone camera usually saves. Send a screenshot or a JPEG instead.
 - Files Waka sends are limited to 25 MB each.
-- Each reply is posted when it is complete, not streamed. Messages you send while Waka is working wait, then share one reply.
+- Waka sends the reply when it’s complete. You can add details while Waka works. They can change the reply in progress.
 - Replies are short and avoid tables. Bold and italic show in iMessage; over SMS a reply is plain text. SMS is not end-to-end encrypted.
 
 ## Common misconceptions

@@ -1081,9 +1081,10 @@ test("Slack reasoning and narration content.completed events reuse turn.started 
   assert.equal(f.all("conversations.info").length, infoCallsBefore);
   assert.equal(f.all("users.list").length, usersListBefore);
 
-  // Interrupted replies and final replies still perform a live check and catch a room that became external mid-turn.
-  f.room.external = true;
+  // A cut-off generation never posts, even internally. The final reply still checks the live audience.
   await f.emit("content.completed", { kind: "text", phase: "reply", runId: "r1", value: "partial", interrupted: true });
+  assert.equal(f.posts.length + f.writes().length, 0);
+  f.room.external = true;
   await f.reply("Final team reply");
   await f.settle();
   assert.ok(f.all("conversations.info").length > infoCallsBefore);

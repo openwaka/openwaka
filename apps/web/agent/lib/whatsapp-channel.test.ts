@@ -130,7 +130,7 @@ function ids(...messages: { id: string }[]) {
   return messages.map((message) => message.id).sort();
 }
 
-test("a photo and a text that arrive together in a known chat start one turn each", async () => {
+test("a photo and a text that arrive together in a known chat each reach Eve", async () => {
   const member = await linkedMember();
   const hello = inbound(member, text("Hello"));
   await deliver(webhook(hello));
@@ -139,14 +139,14 @@ test("a photo and a text that arrive together in a known chat start one turn eac
   assert.deepEqual(turnsOf(member), ids(hello, ...together));
 });
 
-test("the first two messages of a new chat start one turn each", async () => {
+test("the first two messages of a new chat each reach Eve", async () => {
   const member = await linkedMember();
   const together = [inbound(member, text("Hi")), inbound(member, text("Are you there?"))];
   await Promise.all(together.map((message) => deliver(webhook(message))));
   assert.deepEqual(turnsOf(member), ids(...together));
 });
 
-test("a webhook that carries two photos starts one turn for each", async () => {
+test("a webhook that carries two photos delivers each to Eve", async () => {
   const member = await linkedMember();
   const photos = [inbound(member, photo("MEDIA-2")), inbound(member, photo("MEDIA-3"))];
   await deliver(webhook(...photos));
@@ -263,7 +263,7 @@ test("the reminder sweep removes expired fallback payloads even when no status a
   assert.deepEqual(await active.state.get("br-fallback:live"), { text: "live" });
 });
 
-test("a held scheduled result is sent once when two messages arrive together, and both start turns", async () => {
+test("a held scheduled result is sent once when two messages arrive together, and both reach Eve", async () => {
   const member = await linkedMember();
   const { active, auth, result, title } = await scheduledRun(member);
   // Meta refuses the result because the member's 24-hour window is closed: Waka holds it until they write again.

@@ -47,6 +47,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
   const sent = [];
   const uploads = [];
   const modelCalls = [];
+  const firstReply = Promise.withResolvers();
   // One server plays Linq (its API and the media it hosts) and the AI Gateway.
   const fake = createServer(async (req, res) => {
     const chunks = [];
@@ -65,14 +66,15 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
       const prompt = JSON.stringify(input.prompt);
       // What the member said last; the tool results of the same turn come after it.
       const said = JSON.stringify(input.prompt.findLast(({ role }) => role === "user"));
+      if (said.includes("Book the meeting room") && !said.includes("for Friday at 10")) await firstReply.promise;
       const file = workspaceFileCall(prompt);
       const schedule = said.includes("Schedule iMessage test") && !prompt.includes("imessage-task");
       const reply = said.includes("[Scheduled task") ? "Scheduled iMessage reply."
         : said.includes("Schedule iMessage test") ? "iMessage task saved."
         : said.includes("#e2e workspace file") ? "Workspace file delivered."
         : said.includes("What is on this receipt?") ? "One coffee, 12 reais."
-        : said.includes("Book the meeting room") ? "The meeting room is booked."
-        : said.includes("for Friday at 10") ? "Friday at 10 it is." : "Hello from iMessage.";
+        : said.includes("for Friday at 10") && prompt.includes("Book the meeting room") ? "Room booked for Friday at 10."
+        : "Hello from iMessage.";
       const output = file ? [file] : schedule ? [{
         type: "tool-call", toolCallId: "imessage-task", toolName: "schedule_task",
         input: JSON.stringify({ title: "iMessage test", instruction: "Run the iMessage test", kind: "interval", everyMinutes: 30 }),
@@ -190,15 +192,19 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     await unlink.waitFor();
     await t.screenshot(page, "linked", { caption: "After the member texts the code and replies YES, the iMessage card shows their number, Open chat and Unlink." });
 
-    // Two bubbles sent in a row reach Waka together, and each gets its answer.
-    const pair = await Promise.all([webhook(text("Book the meeting room")), webhook(text("for Friday at 10"))]);
-    t.assert.deepEqual(pair.map(({ status }) => status), [200, 200]);
-    await findReply("The meeting room is booked.");
-    await findReply("Friday at 10 it is.");
+    // The second bubble redirects the pending request before any answer is sent.
+    const beforeBooking = sent.length;
+    t.assert.equal((await webhook(text("Book the meeting room"))).status, 200);
+    await waitFor(() => modelCalls.some(call => JSON.stringify(call.prompt).includes("Book the meeting room")),
+      { timeout: 60_000, message: "the pending room request" });
+    t.assert.equal((await webhook(text("for Friday at 10"))).status, 200);
+    await findReply("Room booked for Friday at 10.");
+    firstReply.resolve();
 
     const media = { type: "media", id: randomUUID(), url: `${fakeOrigin}/media/receipt.png`, filename: "receipt.png", mime_type: "image/png", size_bytes: photo.length };
     t.assert.equal((await webhook(text("What is on this receipt?", { media: [media] }))).status, 200);
     await findReply("One coffee, 12 reais.");
+    t.assert.equal(sent.length - beforeBooking, 2, "one combined booking reply and one receipt reply");
     const photoTurn = JSON.stringify(modelCalls.find((call) => JSON.stringify(call.prompt).includes("What is on this receipt?")).prompt);
     t.assert.ok(photoTurn.includes(photo.toString("base64")), "the photo reaches the model");
     t.assert.ok(!photoTurn.includes("was not retrieved"));
@@ -244,6 +250,7 @@ test("iMessage through Linq links a member, answers, reads a file, approves and 
     t.assert.equal(modelCalls.length, before.model);
     t.assert.deepEqual(page.errors, []);
   } finally {
+    firstReply.resolve();
     await web?.stop();
     await new Promise((resolve) => fake.close(resolve));
   }

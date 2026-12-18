@@ -38,7 +38,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - One WhatsApp account belongs to one member at a time. To move it to another member, check both team names and the requesting email in WhatsApp. Reply `CONFIRM MOVE` within five minutes, or `CANCEL MOVE` to cancel. The previous conversation history stays behind. Unlinking also deletes that history.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. WhatsApp's own limits also apply.
 - WhatsApp only allows free-form messages within 24 hours of your last message. A scheduled result that misses this window is held. If an approved notice template is set up, you get a notice, and the result arrives after you reply.
-- Each reply is posted when it is complete, not streamed.
+- Waka sends the reply when it’s complete. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
 - If your admin changes the business number, message the new number or link again.
 

@@ -78,7 +78,7 @@ const bridge = telegramChannel({
       }
     },
   },
-  turnPolicy: "queue",
+  turnPolicy: "steer",
   async onMessage({ telegram }, message) {
     const intake = await telegramIntake(message);
     if (!intake) return null;

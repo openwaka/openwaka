@@ -6,7 +6,7 @@ import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as tex
 import { sql } from "drizzle-orm";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
 import { chatSdkChannel } from "eve/channels/chat-sdk";
-import { calls, openInteractions, reply, type InteractionRequest } from "eve/events";
+import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
 
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -156,9 +156,9 @@ const bridge = chatSdkChannel({
   userName: "Waka",
   adapters: { web },
   state,
-  // Keep each browser request's stream active and let Eve queue the turns for its session.
+  // Keep each request's stream open when a follow-up joins the same turn.
   concurrency: "concurrent",
-  turnPolicy: "queue",
+  turnPolicy: "steer",
   streaming: false,
   events: {
     "turn.started": quiet,
@@ -167,12 +167,15 @@ const bridge = chatSdkChannel({
       if (typeof attrs?.webMessageId !== "string" || typeof attrs.webThreadId !== "string") return;
       await state.connect();
       await state.set(`active:${attrs.webThreadId}`, {
-        messageId: attrs.webMessageId, sessionId: ctx.session.id, turnId: data.turnId,
+        sessionId: ctx.session.id, turnId: data.turnId,
+        receipts: deliveries(ctx.view, { turnId: data.turnId })
+          .filter(item => item.status === "consumed")
+          .map(item => `${ctx.session.id}:${item.deliveryId}`),
       }, RECEIPT_TTL);
     },
     async "delivery.settled"({ data }, ctx) {
       await state.connect();
-      await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, true, RECEIPT_TTL);
+      await state.set(`settled:${ctx.session.id}:${data.deliveryId}`, data.outcome, RECEIPT_TTL);
       // state-pg otherwise removes an expired key only when that exact key is read again.
       await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'web' AND expires_at <= now()
         AND (cache_key LIKE 'receipt:%' OR cache_key LIKE 'settled:%')`);
@@ -521,9 +524,15 @@ async function history(request: Request) {
   const watching = new Set(new URL(request.url).searchParams.getAll("watch"));
   // Read settlement before history so a just-finished delivery cannot hide a concurrently appended reply.
   const pending: string[] = [];
+  const handled: string[] = [];
   for (const id of watching) {
     const receipt = await state.get<string>(`receipt:${threadId}:${id}`);
-    if (receipt && !await state.get(`settled:${receipt}`)) pending.push(id);
+    if (!receipt) continue;
+    const outcome = await state.get<string>(`settled:${receipt}`);
+    if (!outcome) pending.push(id);
+    // A steered turn writes one reply under the latest message ID. Earlier
+    // deliveries still succeeded even though their IDs have no matching reply.
+    else if (outcome === "handled" || outcome === "awaiting-input") handled.push(id);
   }
   const settledSignIns = await loadWebSignInSettled(threadId).catch(() => new Map<string, ChatSignInSettled>());
   const uploads = await loadWebUploads(threadId).catch(() => new Map<string, WebUpload[]>());
@@ -535,7 +544,7 @@ async function history(request: Request) {
       messages.push(uiMessage(message, message.author.isMe ? settledSignIns.get(message.id) : undefined, files));
     }
   }
-  return Response.json(watching.size ? { messages, pending } : { messages });
+  return Response.json(watching.size ? { messages, pending, handled } : { messages });
 }
 
 function uiMessage(message: Message, settledSignIn?: ChatSignInSettled, files: WebUpload[] = []) {
@@ -574,8 +583,10 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const messageId = new URL(request.url).searchParams.get("messageId");
   if (!messageId) return new Response(null, { status: 400 });
   await state.connect();
-  const target = await state.get<{ messageId: string; sessionId: string; turnId: string }>(`active:${webThreadId(member.memberId)}`);
-  if (target?.messageId !== messageId) return new Response(null, { status: 409 });
+  const threadId = webThreadId(member.memberId);
+  const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
+  const target = await state.get<{ receipts: string[]; sessionId: string; turnId: string }>(`active:${threadId}`);
+  if (!receipt || !target?.receipts?.includes(receipt)) return new Response(null, { status: 409 });
   await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
   return new Response(null, { status: 202 });
 }

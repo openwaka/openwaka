@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 9a5813d23280
+source: b5374c360892
 ---
 
 ## Überblick
@@ -37,7 +37,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [persönliche Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
 - Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. **Ablehnen** löscht Entwurf und neue Docs.
 - Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf starten Sie die Verbindung erneut.
-- Nur reguläre Workspace-Mitglieder, die schon im Team sind, können ohne Erwähnung einen Dialog im verfolgten Thread starten. Bots und neue Kanalbeiträge ohne Erwähnung werden ignoriert. Eine laufende Antwort oder offene Freigabe bleibt bei Nachrichten ohne Erwähnung unberührt.
+- Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne Erwähnung werden ignoriert. Nach einer @Erwähnung können Sie vor der ersten Antwort im Thread Details ergänzen. Wenn Waka auf Ihre Freigabe, Antwort oder Anmeldung wartet, erreichen ihn Ihre Nachrichten im Thread nur mit @Erwähnung.
 - Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Sobald ein verifiziertes Webkonto mit gleicher Adresse im Team ist, nutzt Waka dieses.
 - Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen (Antworten und geplante Beiträge laufen standardmäßig über private Prüfung). Externe Kanäle nutzen nur Teamkonten und [eigene MCP-Server](custom-mcp-servers.md), die von einem Admin als **External** markiert wurden (standardmäßig deaktiviert), niemals persönliche Konten oder Verbinden/Trennen per Chat.
 - Admins können die Prüfung in einem externen Kanal beenden: auf der Prüfkarte **Posten und hier nicht mehr fragen** tippen oder Waka per Direktnachricht bitten. Andere Freigaben bleiben bestehen.
@@ -48,7 +48,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 ## Häufige Irrtümer
 
 - Ein Admin verbindet Slack für alle. Es gibt keinen Verknüpfungscode.
-- Waka antwortet nur auf Direktnachrichten, Erwähnungen und Antworten in verfolgten Threads.
+- Waka antwortet auf Direktnachrichten, Erwähnungen und Antworten in Threads, an denen er beteiligt ist.
 - Sitzungen und Freigaben bleiben persönlich.
 - Nach dem Trennen bleiben reine Slack-Mitglieder im Team.
 - Ohne Beitrittsmeldung kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.

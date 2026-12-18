@@ -46,4 +46,4 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 ## Common misconceptions
 
 - "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.
-- "Two browser tabs give me two conversations." No. Both tabs show the same conversation, and messages sent while Waka is working wait their turn.
+- "Two browser tabs give me two conversations." Both tabs share one conversation. You can add details while Waka works. They can change the reply in progress.

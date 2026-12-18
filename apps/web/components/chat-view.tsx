@@ -50,7 +50,7 @@ const PENDING_REFRESH_MS = 5_000;
 const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
 type InterruptedSend = { user: UIMessage; priorId?: string; since: number; confirmed: boolean };
-type ChatHistory = { messages: UIMessage[]; pending?: string[] };
+type ChatHistory = { messages: UIMessage[]; pending?: string[]; handled?: string[] };
 
 /** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
 export function ChatView({ chatApps }: { chatApps: ChatAppId[] }) {
@@ -197,7 +197,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const next: InterruptedSend[] = [];
     for (const send of interrupted) {
       const id = send.user.id;
-      if (history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)))) continue;
+      if (history?.handled?.includes(id) ||
+          history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)))) continue;
       if (history?.pending?.includes(id)) {
         next.push(send.confirmed ? send : { ...send, confirmed: true });
       } else if ((!history && send.confirmed) || Date.now() - send.since < PENDING_REFRESH_MS) {

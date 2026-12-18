@@ -42,8 +42,8 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 - DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. **Reject** discards the draft and new Docs.
 - Disconnect the workspace from its previous team before connecting. If approval expires or you cancel, start again.
-- Only full workspace members already on the team can start a turn without a mention, in followed threads. Waka ignores bots and unmentioned top-level posts.
-- While you have a reply or approval pending, unmentioned chatter won’t interrupt it. An @mention still reaches Waka.
+- Only full workspace members on the team can reply without a mention. Waka ignores bots and unmentioned top-level posts.
+- After you @mention Waka, you can add details in that thread before its first reply. While Waka waits for your approval, answer or sign-in, it ignores your replies without an @mention. A new @mention still reaches Waka.
 - Slack-only members cannot sign in to the web console and have no admin role. They have no personal memory but can use team and channel memory. Once a verified web account with the same email is on the team, Waka uses that account, including its personal memory.
 - Guests need a verified Slack email matching a team account. Other guests get no membership.
 - With Slack Connect permissions, admins can pause external rooms or allow team resources (replies and scheduled posts default to DM review). External rooms only use team accounts and [custom MCP servers](custom-mcp-servers.md) marked **External** (off by default), never personal accounts or chat connect/disconnect.
@@ -55,7 +55,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 ## Common misconceptions
 
 - One admin connects Slack for everyone.
-- Waka answers only DMs, @mentions and replies in followed threads.
+- Waka answers DMs, @mentions and replies in threads where it’s involved.
 - Each person keeps their own session and approvals.
 - Disconnecting leaves Slack-only members on the team.
 - A missing greeting can mean Slack did not report the join. DMs and mentions still work.

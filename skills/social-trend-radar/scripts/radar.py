@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Normalize saved AIsa social results, cluster them with model-written theme patterns, and emit an xlsx spec.
 
-  radar.py posts  RUN.json [RUN.json ...] --since YYYY-MM-DD --until YYYY-MM-DD [--collected YYYY-MM-DD] -o posts.json
-  radar.py report posts.json themes.json -o spec.json [--title TEXT]
+  radar.py posts  RUN.json [RUN.json ...] --since YYYY-MM-DD --until YYYY-MM-DD [--collected YYYY-MM-DD] [--match REGEX] -o posts.json
+  radar.py report posts.json themes.json -o spec.json [--title TEXT] [--match REGEX]
   python3 ../references/build_xlsx.py spec.json outputs/social-trend-radar.xlsx
 
 RUN.json is either an `aisa_run` result saved by Waka ({"calls": [{"tool", "ok", "costUsd", "data"}]})
@@ -127,7 +127,8 @@ def load_calls(path):
 def cmd_posts(args):
     collected = datetime.strptime(args.collected, "%Y-%m-%d").replace(tzinfo=timezone.utc) if args.collected \
         else datetime.now(timezone.utc)
-    rows, seen, spend, calls, failed, per_call = [], set(), 0.0, 0, [], []
+    topic_re = re.compile(args.match, re.I) if args.match else None
+    rows, seen, spend, calls, failed, per_call, off_topic = [], set(), 0.0, 0, [], [], 0
     for path in args.runs:
         for tool, ok, cost, data in load_calls(path):
             calls += 1
@@ -143,13 +144,19 @@ def cmd_posts(args):
                     continue
                 seen.add(key)
                 r["in_window"] = r["kind"] == "trend" or (bool(r["date"]) and args.since <= r["date"] <= args.until)
+                if topic_re and r["kind"] in ("post", "trend") and r["in_window"]:
+                    if not topic_re.search(f"{r['author']} | {r['text']}"):
+                        off_topic += 1
+                        continue
                 rows.append(r)
     meta = {"since": args.since, "until": args.until, "collected": collected.date().isoformat(),
-            "calls": calls, "failed_calls": failed, "spend_usd": round(spend, 6)}
+            "calls": calls, "failed_calls": failed, "spend_usd": round(spend, 6),
+            "off_topic_excluded": off_topic, "match_regex": args.match or ""}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "rows": rows}, f, ensure_ascii=False)
     posts = [r for r in rows if r["kind"] == "post" and r["in_window"]]
-    print(f"calls={calls} failed={failed or 0} spend=${spend:.4f} rows={len(rows)} in-window posts={len(posts)}")
+    print(f"calls={calls} failed={failed or 0} spend=${spend:.4f} rows={len(rows)} in-window posts={len(posts)}"
+          + (f" off-topic excluded={off_topic}" if topic_re else ""))
     print("returned per call: " + "; ".join(per_call))
     by = {}
     for r in posts:
@@ -167,6 +174,12 @@ def cmd_report(args):
         themes = [{"theme": t["theme"], "re": re.compile("|".join(t["patterns"]), re.I)} for t in json.load(f)]
     meta, rows = doc["meta"], doc["rows"]
     posts = [r for r in rows if r["kind"] in ("post", "trend") and r["in_window"]]
+    off_topic = int(meta.get("off_topic_excluded") or 0)
+    if args.match:
+        topic_re = re.compile(args.match, re.I)
+        kept = [r for r in posts if topic_re.search(f"{r['author']} | {r['text']}")]
+        off_topic += len(posts) - len(kept)
+        posts = kept
     for r in posts:
         r["theme"] = next((t["theme"] for t in themes if t["re"].search(f"{r['author']} | {r['text']}")), "Other")
     names = [t["theme"] for t in themes] + ["Other"]
@@ -213,6 +226,8 @@ def cmd_report(args):
     summary = [["Title", args.title or "Social trend radar"], ["Window", f"{meta['since']} to {meta['until']}"],
                ["Collected", meta["collected"]], ["Posts in window", {"formula": f"=COUNTA(Posts!A2:A{n})"}],
                ["Total engagement", {"formula": f"=SUM(Posts!K2:K{n})"}]]
+    if off_topic:
+        summary.append(["Off-topic posts excluded", off_topic])
     summary += [[f"{p} posts", {"formula": f'=COUNTIF(Posts!B2:B{n},"{p}")'}] for p in plats]
     summary += [["AIsa calls", meta["calls"]], ["Failed calls", ", ".join(meta["failed_calls"]) or "none"],
                 ["AIsa spend (USD)", meta["spend_usd"]],
@@ -231,12 +246,14 @@ def main():
     a.add_argument("--since", required=True)
     a.add_argument("--until", required=True)
     a.add_argument("--collected")
+    a.add_argument("--match", help="Optional case-insensitive regex to keep only on-topic posts (Topic mode)")
     a.add_argument("--top", type=int, default=15)
     a.add_argument("-o", "--out", required=True)
     b = sub.add_parser("report")
     b.add_argument("posts")
     b.add_argument("themes")
     b.add_argument("--title")
+    b.add_argument("--match", help="Optional case-insensitive regex to filter out off-topic posts before clustering")
     b.add_argument("-o", "--out", required=True)
     args = p.parse_args()
     (cmd_posts if args.cmd == "posts" else cmd_report)(args)

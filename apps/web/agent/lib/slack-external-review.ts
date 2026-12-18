@@ -425,7 +425,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
     ? (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink)
     : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId);
   // The why and who-to-ask go in small grey text under the destination so the card stays short.
-  const note = upgraded ? labels.note + (offer?.admins ? " " + labels.adminHint(offer.admins) : "") : "";
+  const note = upgraded ? labels.note + (offer?.admins ? (review.locale === "zh" ? "" : " ") + labels.adminHint(offer.admins) : "") : "";
   const label = upgraded ? labels.post(name) : labels.legacyPost;
   const postLabel = label.length <= 75 ? label : label.slice(0, 74).replace(/[\uD800-\uDBFF]$/, "") + "…";
   const notice = { type: "section", text: { type: "mrkdwn", text: warning } };

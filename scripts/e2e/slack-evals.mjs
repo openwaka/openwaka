@@ -27,8 +27,14 @@ async function isolate(blobs, live) {
   const docker = join(blobs, "docker-local");
   await writeFile(docker, `#!/bin/sh
 case "$1" in
+  pull)
+    if [ "$WAKA_SLACK_EVAL_OFFLINE" = 1 ]; then
+      echo "Slack baseline requires a cached image. Run docker pull $2 first." >&2
+      exit 1
+    fi ;;
   run)
     shift
+    if [ "$WAKA_SLACK_EVAL_OFFLINE" = 1 ]; then set -- --pull=never "$@"; fi
     for arg do
       case "$arg" in eve.sandbox.tag.sessionId=*) session=\${arg#*=} ;; esac
     done

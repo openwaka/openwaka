@@ -147,10 +147,13 @@ export function prepareAdsCall(op: AdsOperation, input: AdsCallInput): PreparedA
     if (!pathNames.includes(key)) throw new Error(`Unknown path parameter "${key}". This operation takes: ${pathNames.join(", ") || "none"}.`);
   }
   const path = op.path.replace(/\{([^}]+)\}/g, (_, name: string) => {
-    const value = input.pathParams?.[name];
-    if (value === undefined || !String(value).trim()) throw new Error(`Pass the path parameter "${name}".`);
-    pathParams[name] = String(value).trim();
-    return encodeURIComponent(pathParams[name]);
+    const raw = input.pathParams?.[name];
+    const value = raw === undefined ? "" : String(raw).trim();
+    if (!value) throw new Error(`Pass the path parameter "${name}".`);
+    // encodeURIComponent keeps dot segments, which URL parsing would resolve into another endpoint.
+    if (value === "." || value === "..") throw new Error(`The path parameter "${name}" cannot be "${value}".`);
+    pathParams[name] = value;
+    return encodeURIComponent(value);
   });
 
   const declared = new Map(op.params.filter((param) => param.in === "query" && param.name !== "connectionId").map((param) => [param.name, param]));

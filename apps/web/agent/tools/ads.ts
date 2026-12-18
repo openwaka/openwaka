@@ -63,6 +63,7 @@ const connectInput = z.object({
 const disconnectInput = z.object({ connectionId, language }).strict();
 
 const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka.";
+const DISCONNECT_DIRECT_ONLY = "A team admin disconnects ad accounts in a direct chat with Waka (web chat or a direct message), not in a shared channel.";
 
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
 type ExecuteResult =
@@ -432,6 +433,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
               const owner = await team(current.auth, abortSignal);
               if (!owner.userId || !callId) return { type: "denied", reason: "Disconnecting an ad account needs a team admin's own chat." };
               if (!await isTeamAdmin(owner)) return { type: "denied", reason: "Only a team admin can disconnect the team's ad accounts." };
+              if ((await chatAudience(current.auth)).audience !== "direct") return { type: "denied", reason: DISCONNECT_DIRECT_ONLY };
               const connection = await teamConnection(owner, input.connectionId, abortSignal);
               const locale = await approvalLocale(input.language, current.auth);
               prompts.set(callId, adsDisconnectPrompt(connection.platform, connectionName(connection), locale, current.auth.current?.authenticator));
@@ -450,6 +452,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if (!ctx.approval) throw new Error("Disconnecting an ad account needs the admin's confirmation.");
           const owner = await team(ctx.session.auth, ctx.abortSignal);
           if (!owner.userId || !await isTeamAdmin(owner)) throw new Error("Only a team admin can disconnect the team's ad accounts.");
+          if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
           const pinned = await consumeConnectorTarget("ads-disconnect-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
           if (pinned !== connection.id) throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");

@@ -224,7 +224,7 @@ One deployment key serves every team, so each team gets its own AIsa social prof
 - The profile is found by name. Only `ads_connect` creates it, so reads and searches by a team that never connected an ad account leave nothing at AIsa. If two exist (two instances created one at the same moment), every instance uses the oldest. AIsa's default profile is never used.
 - OpenWaka stores no table or column for it. The profile ID is cached in memory for 10 minutes.
 - Every connection the agent uses is read back from AIsa and must belong to the team's profile. Another team's connection is refused before anything is sent. The list shows only the team's connections, without disconnected ones.
-- The model passes only a connection ID (`adc_...`), never a profile ID or the platform's account owner. Inputs that the operation does not declare are refused.
+- The model passes only a connection ID (`adc_...`), never a profile ID or the platform's account owner. Inputs that the operation does not declare are refused, and so are `.` and `..` as path parameters; the final URL must keep the declared path.
 
 ### Tools
 
@@ -235,7 +235,7 @@ One deployment key serves every team, so each team gets its own AIsa social prof
 | `ads_get_operation` | Reads one operation's inputs and rules |
 | `ads_execute` | Runs one operation on one of the team's connections |
 | `ads_connect` | Team admins only: starts the sign-in for an ad platform, or checks one already started |
-| `ads_disconnect` | Team admins only: disconnects a connection after approval |
+| `ads_disconnect` | Team admins only, in a direct chat: disconnects a connection after approval |
 
 The operations come from the public AIsa Ads OpenAPI document (`/info/openapi/aisa-ads.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([ads-catalog.ts](../apps/web/agent/lib/ads-catalog.ts)). Only operations that take a `connectionId` are offered. Account-wide operations are left out, and connecting and disconnecting go through their own tools.
 

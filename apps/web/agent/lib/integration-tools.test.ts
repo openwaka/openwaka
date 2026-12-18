@@ -897,6 +897,12 @@ test("web_fetch and bash keep Eve's inline format, source truncation and command
   const web = webFetchTool(session).toModelOutput!;
   const page = { url: "https://example.test/", contentType: "text/plain", content: "page", truncated: false };
   assert.deepEqual(await web(page, ctx), { type: "text", value: "page" });
+  const scriptPage = { ...page, contentType: "text/html; charset=utf-8", content: "Notion\n" };
+  const empty = await web(scriptPage, ctx);
+  assert.equal(empty.type, "text");
+  assert.match(String(empty.value), /^Notion\n\n\[Almost no text came back.*not opened.*from memory/);
+  const article = { ...scriptPage, content: "Ambassadors run local events. ".repeat(10) };
+  assert.deepEqual(await web(article, ctx), { type: "text", value: article.content });
   const content = "web line\n".repeat(1_100);
   const rawPage = { ...page, content, truncated: true };
   const saved = record((await web(rawPage, ctx)).value)!;

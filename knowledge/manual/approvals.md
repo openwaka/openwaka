@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [ask_question]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
@@ -38,7 +38,7 @@ Approvals work in every chat app. Only the person who made the request can appro
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
 - iMessage: like WhatsApp, always a numbered list, no buttons.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
-- Slack: only the requester can approve their actions (including external participants where enabled). When replies need review, use the DM buttons to resume the thread; only the member who gets the preview can post or reject it. In [Slack Connect](channel-slack.md), replies and scheduled posts default to DM review unless set to automatic. Approving sends the draft and files to the thread and makes new Docs public to anyone with the link; **Reject** discards both. Buttons expire after 24 hours.
+- In Slack and [Teams](channel-teams.md), only the requester approves actions. Check private messages for review cards. [Slack Connect](channel-slack.md) and external Teams posts default to private review unless set to automatic. Posting shares the reply and files and makes new Docs public by link. You have 24 hours. Rejecting deletes new Docs in Slack and leaves them team-only in Teams.
 
 ## How to use it
 
@@ -53,7 +53,7 @@ A request does not expire on a timer. It stays open until you answer it or move 
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- For 2–20 outgoing actions on one connected account, one approval lists each item on its own line. For email, you can review the recipients, subjects and short message previews before sending. Tick the items to send on web or Slack, or tap the numbered buttons on Telegram. On WhatsApp and iMessage, reply with the numbers, ALL or NONE. Only selected items are sent. Waka reports skipped items and failures. Changing the list requires a new approval.
+- For 2–20 outgoing actions on one connected account, one approval lists each item on its own line. For email, you can review the recipients, subjects and short message previews before sending. Tick the items to send on the web, in Slack or in Teams, or tap the numbered buttons on Telegram. On WhatsApp and iMessage, reply with the numbers, ALL or NONE. Only selected items are sent. Waka reports skipped items and failures. Changing the list requires a new approval.
 - Approval is consent, not permission. An approved action still runs only with accounts and access you already have.
 
 ## Common misconceptions

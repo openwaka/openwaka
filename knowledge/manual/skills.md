@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: [skill-creator, docx, pdf, pptx, xlsx, ad-library-spy, amazon-category-report, b2b-lead-finder, ai-visibility-check, competitor-site-intel, influencer-outreach, keyword-niche-research, social-trend-radar, demand-signal-finder, voice-of-customer-miner, account-tracker, cn-content-research]
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/skills.md
 ---
 
@@ -42,7 +42,7 @@ Everyone can browse skills and download them as ZIP files on the Skills page. On
 
 ## How to use it
 
-Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command.
+Just ask for the work; Waka picks the matching skill. To ask for a specific skill, start your message with a slash and its name, for example "/xlsx clean up this sheet". In Slack, including direct messages, mention Waka first, then the slash command. In Teams channels and group chats, mention Waka before the command.
 
 Teams can add their own team skills, shared with every member. An admin can ask Waka in chat to create, change, remove or install one ("turn what we just did into a team skill"), or import a ZIP, folder or public GitHub repository on the Skills page.
 

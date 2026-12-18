@@ -33,6 +33,7 @@ export const relations = defineRelations(tables, (r) => ({
     connections: r.many.connection({ from: r.organization.id, to: r.connection.organizationId }),
     mcpServers: r.many.mcpServer({ from: r.organization.id, to: r.mcpServer.organizationId }),
     slackChannelPolicies: r.many.slackChannelPolicy({ from: r.organization.id, to: r.slackChannelPolicy.organizationId }),
+    teamsConnection: r.one.teamsConnection({ from: r.organization.id, to: r.teamsConnection.organizationId }),
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),

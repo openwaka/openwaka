@@ -26,13 +26,13 @@ import type { RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type ReminderItem } from "@/lib/state";
 
 /**
- * A task made in a private chat-app chat or Slack: only its creator can change the instruction; the web cannot
+ * A task made in a private chat-app chat, Slack or Teams: only its creator can change the instruction; the web cannot
  * retarget or run it now, and run records carry no body text (the server enforces the same in isPrivateChatTask).
  * A web chat task is the member's own console conversation, so it is managed like any console task.
  */
 export function isPrivateChat(item: Pick<ReminderItem, "chatId" | "chatType" | "channel">): boolean {
   if (item.chatId === null || item.channel === "web") return false;
-  return item.chatType !== "group" || item.channel === "slack";
+  return item.chatType !== "group" || item.channel === "slack" || item.channel === "teams";
 }
 
 /** Explain web limits on chat-app tasks without telling the creator it is someone else's chat or blocking instructions. */
@@ -100,6 +100,7 @@ export function useReminderCopy() {
   /** Show the original destination or the creator's WhatsApp conversation. Telegram and iMessage tasks always come from their chat. */
   const targetLabel = (item: Pick<ReminderItem, "chatId" | "mine" | "createdBy" | "channel">) => {
     if (item.channel === "web") return t("remindersChannelWeb");
+    if (item.channel === "teams") return "Microsoft Teams";
     if (item.channel === "slack") return t("remindersTargetSlack");
     if (item.channel === "telegram") return "Telegram";
     if (item.channel === "imessage") return "iMessage";

@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: a267face8a88
+source: 3a51303fee11
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ In der Web-Konsole chatten Sie im Browser mit Waka und richten alles drumherum e
 Hauptseiten:
 
 - Chat: Ihre private Web-Unterhaltung mit Waka für das aktuelle Team.
-- Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
+- Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack- und Microsoft-Teams-Verbindungen des Teams.
 - Geplante Aufgaben: Ihre Aufgaben und die Aufgaben des Teams, als Liste oder Kalender. Erstellen Sie eine Aufgabe mit Neue Aufgabe, oder Sie können eine bestehende Aufgabe bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen.
 - Integrationen: Verbinden Sie externe Dienste als private oder Teamkonten und sehen Sie die eigenen MCP-Server des Teams.
 - Docs: die Online-Docs, die Ihr Team mit Waka veröffentlicht hat. Suchen, filtern, öffnen, herunterladen oder teilen Sie sie.
@@ -29,7 +29,7 @@ Ein neues Team beginnt auf der Einrichtungsseite mit den ersten Schritten: eine 
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
+Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack oder Microsoft Teams dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage, Slack oder Microsoft Teams als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 
@@ -37,7 +37,7 @@ Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln 
 
 Was Mitglieder tun können und was Admins vorbehalten ist:
 
-- Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen den Slack-Workspace des Teams.
+- Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen Slack oder Microsoft Teams.
 - Geplante Aufgaben: Alle verwalten ihre eigenen persönlichen Aufgaben und können eine Team-Aufgabe pausieren. Andere Änderungen an einer Team-Aufgabe brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Integrationen: Alle können private Konten hinzufügen, die nur sie selbst nutzen können. Nur Admins fügen Teamkonten und eigene MCP-Server hinzu oder verwalten sie.
 - Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.
@@ -51,11 +51,11 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Alles, was Sie sehen, gilt für das aktuelle Team. Wenn Sie das Team wechseln, wechseln auch der angezeigte Chat, die Aufgaben, Docs, Skills, Mitglieder und die Abrechnung.
-- Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
+- Die Konsole kann WhatsApp, Telegram, iMessage, Slack oder Microsoft Teams nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
 - Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).
 
 ## Häufige Irrtümer
 
 - „Admins sehen eine andere Konsole.“ Admins sehen dieselben Seiten, mit zusätzlichen Bedienelementen wie Personen einladen, Team-Einstellungen und Tarifänderungen.
 - „Die Seite Docs enthält alle meine Dateien.“ Sie listet veröffentlichte Docs auf. Dateien, die Waka für Sie oder das Team aufbewahrt, erreichen Sie über Waka im Chat.
-- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Die Antwortsprache des Teams (oder Ihre eigene Spracheinstellung, falls das Team keine hat) gilt für Ergebnisse geplanter Aufgaben, die festen Slack-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji.
+- „Wenn ich die Sprache der Konsole ändere, ändern sich die Antworten von Waka.“ Das ändert die Sprache der Konsole. Im Chat antwortet Waka in der Sprache Ihrer letzten Nachricht. Die Antwortsprache des Teams (oder Ihre eigene Spracheinstellung, falls das Team keine hat) gilt für Ergebnisse geplanter Aufgaben, die festen Slack- und Teams-Nachrichten von Waka und Nachrichten ohne erkennbare Sprache, etwa nur ein Link, eine Datei oder ein Emoji.

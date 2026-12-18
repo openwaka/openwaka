@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Dados da web em tempo real e chamadas pagas da AIsa
 summary: A Waka busca na web por conta própria e usa chamadas pagas da AIsa para dados em tempo real (empresas, preços, redes sociais, finanças) e para gerar imagens ou vídeos, informando o preço antes.
-source: c19552df25f2
+source: ed79c766ee70
 ---
 
 ## O que faz
@@ -23,7 +23,7 @@ Consultas pequenas rodam sem interromper você. A Waka pede sua aprovação ante
 
 Escolha **Aprovar** para liberar só este lote, **Aprovar até US$1** (ou o valor indicado) para definir um orçamento total ou **Recusar**. Também dá para pedir um valor específico de até US$ 100, por exemplo “Use US$ 3 para esta pesquisa”. Confirme o valor no cartão.
 
-O orçamento vale só para você nesta conversa ou thread do Slack por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Tarefas agendadas têm orçamentos separados.
+O orçamento vale só para você nesta conversa ou thread do Slack ou do Teams por sete dias. Inclui gastos anteriores e consultas em andamento. Dentro desse orçamento, os limites padrão deixam de valer. Se o próximo lote passar do saldo, a Waka mostra quanto já foi usado e pede nova aprovação. Alterar o orçamento mantém os gastos anteriores. Tarefas agendadas têm orçamentos separados.
 
 ## Limites
 

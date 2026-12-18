@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 import { appBaseURL } from "../auth/origin";
-import { canLinkChat, isSlackPlaceholderEmail } from "../auth/placeholder-email";
+import { canLinkChat, isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import { ensureActiveOrganization, resolveRequestUserId } from "../auth/session-user";
 import { slackConfigured } from "../chat-apps";
 import {
@@ -128,7 +128,7 @@ async function channelConnectSummary(link: ConnectLink, token: string): Promise<
     },
   }).then((row) => row ?? null);
   if (!member) return null;
-  if ((link.service === "telegram" || link.service === "whatsapp") && (isSlackPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
+  if ((link.service === "telegram" || link.service === "whatsapp") && (isTeamPlaceholderEmail(member.user.email) || !canLinkChat(member.user))) return null;
   const configured = link.service === "telegram"
     ? Boolean(telegramBotToken())
     : link.service === "whatsapp"

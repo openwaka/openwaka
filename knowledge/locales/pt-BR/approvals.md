@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: d7915606ca27
+source: a0d996525775
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ As aprovações funcionam em todos os apps de mensagem. Só quem fez o pedido po
 - WhatsApp: o pedido chega com botões de resposta no idioma da conversa ou uma lista numerada; toque num botão, responda com o número ou com uma palavra curta de confirmação ou cancelamento.
 - iMessage: como no WhatsApp, mas sempre como lista numerada, sem botões.
 - Telegram: o pedido tem botões no idioma da conversa abaixo da mensagem. Só a sua conta vinculada, no seu chat privado com a Waka, pode tocar neles ou responder com uma palavra curta de confirmação ou cancelamento, e um botão de um pedido antigo não responde a um novo.
-- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Quando as respostas passam por revisão, use os botões na DM para continuar na thread original. Só o membro que recebe a prévia pode publicar ou rejeitar o conteúdo. No [Slack Connect](channel-slack.md), respostas e publicações agendadas passam pela DM por padrão, salvo no modo automático. Aprovar envia o rascunho e os arquivos à thread original e libera os novos Docs para qualquer pessoa com o link. **Rejeitar** exclui o rascunho e os novos Docs. Os botões expiram em 24 horas.
+- No Slack e no [Teams](channel-teams.md), só quem fez o pedido pode aprovar ações. Confira os cartões no privado. O [Slack Connect](channel-slack.md) e as publicações externas do Teams usam revisão privada por padrão, salvo envio automático. Publicar compartilha a resposta e os arquivos e torna os novos Docs públicos por link. O prazo é de 24 horas. A rejeição exclui os novos Docs no Slack e os mantém restritos à equipe no Teams.
 
 ## Como usar
 
@@ -47,7 +47,7 @@ Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir 
 - Tarefas agendadas rodam sem supervisão, então ações que exigem aprovação são recusadas (exceto consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa) e pedem que você as solicite no chat. Execuções que precisem de resposta param da mesma forma.
 - Uma execução agendada ainda pode cancelar a própria tarefa pessoal, ou adiar uma tarefa única (até 3 vezes em 7 dias, sem orçamento AIsa explícito), sem aprovação.
 - Se a solicitação ao conector incluir uma mensagem bruta codificada, cabeçalhos ou credenciais, a Waka para antes de mostrar a aprovação. Para enviar uma mensagem, informe os destinatários e o conteúdo em campos separados.
-- Para 2–20 ações de saída na mesma conta conectada, uma aprovação mostra cada item em uma linha. Para e-mails, você pode conferir os destinatários, os assuntos e um trecho de cada mensagem antes do envio. Marque os itens na web ou no Slack. No Telegram, toque nos botões numerados. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. Só os itens selecionados são enviados. A Waka informa quais foram ignorados e quais falharam. Alterar a lista exige nova aprovação.
+- Para 2–20 ações de saída na mesma conta conectada, uma aprovação mostra cada item em uma linha. Para e-mails, você pode conferir os destinatários, os assuntos e um trecho de cada mensagem antes do envio. Marque os itens na web, no Slack ou no Teams. No Telegram, toque nos botões numerados. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. Só os itens selecionados são enviados. A Waka informa quais foram ignorados e quais falharam. Alterar a lista exige nova aprovação.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
 
 ## Equívocos comuns

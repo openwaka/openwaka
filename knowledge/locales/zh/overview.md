@@ -1,15 +1,15 @@
 ---
 id: overview
 title: Waka 是什么
-summary: Waka 是团队共享的 AI 同事。每个成员在网页聊天、WhatsApp、Telegram、iMessage 或 Slack 里和它私下对话，它使用团队的技能、文件和已连接的应用。
-source: 8cae21a0e71c
+summary: 你可以在网页聊天、WhatsApp、Telegram、iMessage、Slack 或 Microsoft Teams 上使用 Waka。它能使用团队的技能、文件和已连接的应用。
+source: febf4a81a012
 ---
 
 ## 功能说明
 
 Waka 是整个团队共享的一位 AI 同事。每个团队有一个 Waka：技能、文件、文档和已连接的应用为团队设置一次，每个成员的对话都能用。管理员可以给团队的 Waka 换一个显示名称，默认是“Waka”。
 
-每个成员都单独和 Waka 对话。你的对话历史只属于你：不会被其他成员或其他团队看到，即使好几个人在同一个 Slack 话题里和 Waka 对话也是如此。
+即使多人在同一个 Slack 或 Teams 话题里提问，Waka 也会分开保存每个人的对话历史。发到话题里的消息，参与者都能看到。
 
 它可以回答问题、处理文件、发布文档、运行定时任务、记住长期有效的信息、按照团队技能做事，以及使用已连接的应用。
 
@@ -20,6 +20,7 @@ Waka 是整个团队共享的一位 AI 同事。每个团队有一个 Waka：技
 - 控制台里的网页聊天。登录后马上能用。
 - WhatsApp、Telegram 和 iMessage，在你所用的部署开通后可用。你在「聊天应用」页面关联自己的账号或号码。
 - Slack，在团队管理员接入你们的 Slack 工作区后可用。Waka 通过你的 Slack 资料认出你。
+- [Microsoft Teams](channel-teams.md)，管理员接入组织后，你可以私信 Waka，或在频道和群聊里 @Waka。
 
 能用哪些工具（网页数据、连接器、团队的 MCP 服务）取决于你所用的部署和团队设置了什么。
 
@@ -32,7 +33,7 @@ Waka 把两种空间分开：
 - 团队空间：共享文件、团队技能、团队连接和团队记忆，每个成员的对话都能用。
 - 个人空间：你的私有文件、个人连接和个人记忆，只有你自己的对话能用。
 
-以下每项都有单独的文章：定时任务，记忆，文件和文档，已连接的服务和 MCP 服务，技能，实时网页数据和付费 AIsa 调用，Slack，以及网页聊天、WhatsApp、Telegram 和 iMessage。
+以下每项都有单独的文章：定时任务，记忆，文件和文档，已连接的服务和 MCP 服务，技能，实时网页数据和付费 AIsa 调用，Slack、Microsoft Teams，以及网页聊天、WhatsApp、Telegram 和 iMessage。
 
 ## 限制和边界
 

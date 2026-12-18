@@ -749,7 +749,7 @@ function useOwnChatAppLinked(path: string | null): boolean | null {
   return path && linked?.path === path ? linked.linked : null;
 }
 
-const APP_NAMES: Record<ChatAppId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack" };
+const APP_NAMES: Record<ChatAppId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
 
 function listApps(apps: ChatAppId[], locale: Locale) {
   const names = apps.map((app) => APP_NAMES[app]);

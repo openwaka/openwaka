@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
 ---
 
@@ -35,7 +35,7 @@ A server that is turned off keeps its settings but Waka does not use it until it
 ## Limits and boundaries
 
 - Tools run without asking only when the server marks them as read-only. Every other tool waits for approval from the person who asked. In a scheduled run, such a tool is refused; ask for it in chat instead.
-- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized [Slack Connect channels](channel-slack.md), only enabled servers marked **External** by an admin are available.
+- Every member uses a server with the same credentials the admin entered or authorized. There are no per-member accounts on a custom MCP server. In authorized external [Teams](channel-teams.md) and [Slack Connect](channel-slack.md) channels, only enabled servers marked **External** by an admin are available.
 - The address must be secure (https) and public. Private and local network addresses are refused, and redirects are not followed.
 - Servers that need an app registered by hand in their developer console are not supported for OAuth.
 - Credentials cannot be viewed after saving. Editing the sign-in replaces them; pointing the server at a different host means entering them again, and changing an OAuth server's address means authorizing it again.

@@ -44,6 +44,7 @@ type ScheduledTarget = {
     | { platform: "telegram"; telegramUserId: string }
     | { platform: "imessage"; handle: string }
     | { platform: "slack" }
+    | { platform: "teams" }
     | { platform: "web" }
   ))
 );
@@ -96,7 +97,7 @@ async function resolveScheduledTarget(
       .then((row) => row ?? null)
     : null;
   if (reminder.chatId && (!chat || chat.organizationId !== reminder.organizationId ||
-      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "web" && chat.platform !== "imessage"))) {
+      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "teams" && chat.platform !== "web" && chat.platform !== "imessage"))) {
     return { ok: false, reason: "channel_not_connected" };
   }
   if (chat?.platform === "web") {
@@ -127,7 +128,7 @@ async function resolveScheduledTarget(
       threadId: chat.channelId, memberId: null, userId: null,
     } };
   }
-  if (chat?.platform === "telegram" || chat?.platform === "slack") {
+  if (chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "teams") {
     const { platform } = chat;
     if (platform === "telegram" && !process.env.TELEGRAM_BOT_TOKEN?.trim()) {
       return { ok: false, reason: "telegram_not_configured" };
@@ -146,12 +147,13 @@ async function resolveScheduledTarget(
         },
       })
       .then((row) => row ?? null);
-    const reason = platform === "slack" ? "slack_member_unavailable" : "telegram_not_linked";
+    const reason = platform === "teams" ? "teams_member_unavailable" : platform === "slack" ? "slack_member_unavailable" : "telegram_not_linked";
     if (!member) return { ok: false, reason };
     const target = {
       organizationId: reminder.organizationId, chatRowId: chat.id,
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
     };
+    if (platform === "teams") return { ok: true, target: { ...target, platform } };
     if (platform === "slack") {
       return member.user.emailVerified ? { ok: true, target: { ...target, platform } } : { ok: false, reason };
     }

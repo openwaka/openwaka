@@ -237,3 +237,17 @@ test("iMessage is healthy when the key works and the configured line belongs to 
   assert.deepEqual(events, [{ attributes: { platform: "imessage", ok: false, reason: "token_invalid" }, failed: true }]);
   assert.doesNotMatch(JSON.stringify(events), /linq-secret-key-value/);
 });
+
+test("Microsoft Teams health exercises native Bot Connector token acquisition only when fully configured", async () => {
+  const env = { TEAMS_APP_ID: "local", TEAMS_APP_PASSWORD: "local", TEAMS_TENANT_ID: "directory" };
+  const missing = await run({ ...env, TEAMS_TENANT_ID: " " }, () => assert.fail());
+  assert.deepEqual(missing.events, []);
+  const bad = await run(env, () => json({}, 401));
+  assert.deepEqual(bad.events, [{ attributes: { platform: "teams", ok: false, reason: "exception" }, failed: true }]);
+  const good = await run(env, (_url, init) => {
+    assert.equal(new URLSearchParams(String(init?.body)).get("scope"), "https://api.botframework.com/.default");
+    return json({ access_token: "test" });
+  });
+  assert.deepEqual(good.calls, ["https://login.microsoftonline.com/directory/oauth2/v2.0/token"]);
+  assert.deepEqual(good.events, [{ attributes: { platform: "teams", ok: true }, failed: false }]);
+});

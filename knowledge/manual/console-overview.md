@@ -18,7 +18,7 @@ The web console is where you chat with Waka in the browser and set up everything
 Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
-- Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
+- Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack and Microsoft Teams connections.
 - Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Create a task with New task, or edit, duplicate, pause, resume or cancel one.
 - Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers.
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
@@ -35,7 +35,7 @@ A new team starts on Setup, a checklist of first steps: link a chat app, connect
 
 ## Availability and prerequisites
 
-Everyone on a team can open every page; the difference is what they can change. Slack-only members cannot sign in to the console. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
+Everyone on a team can open every page; the difference is what they can change. Members who use only Slack or Teams cannot sign in to the console. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage, Slack or Microsoft Teams as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 
@@ -43,7 +43,7 @@ The team menu at the top of the sidebar shows the current team. Use it to switch
 
 What members can do, and what is reserved for admins:
 
-- Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
+- Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect Slack or Microsoft Teams.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add private accounts that only they can use. Only admins add or manage team accounts and custom MCP servers.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
@@ -57,11 +57,11 @@ What members can do, and what is reserved for admins:
 
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team. Switching team switches the chat, tasks, Docs, skills, members and billing shown.
-- The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
+- The console cannot set up WhatsApp, Telegram, iMessage, Slack or Microsoft Teams itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md) for verification methods, sole-admin rules and billing blocks.
 
 ## Common misconceptions
 
 - "Admins see a different console." Admins see the same pages, with extra controls such as Invite people, team settings and plan changes.
 - "The Docs page holds all my files." It lists published Docs. Files Waka keeps for you or the team are reached through Waka in chat.
-- "Changing the console language changes Waka's replies." It changes the console's language. In chat, Waka replies in the language of your latest message. The team reply language (or your own language setting, if the team has none) is used for scheduled task results, Waka's fixed Slack messages, and messages with no clear language, such as only a link, file or emoji.
+- "Changing the console language changes Waka's replies." It changes the console's language. In chat, Waka replies in the language of your latest message. The team reply language (or your own language setting, if the team has none) is used for scheduled task results, Waka's fixed Slack and Teams messages, and messages with no clear language, such as only a link, file or emoji.

@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar e atualizar Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: f1c0537a31a3
+source: 93953c494c4b
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Publicar e exportar funcionam em todos os apps de mensagem, para um membro da eq
 
 Um Doc novo fica visível só para os membros da equipe; qualquer outra pessoa precisa entrar com uma conta da equipe. Quem criou o Doc ou um admin da equipe pode ativar o compartilhamento público. Aí qualquer pessoa com o link pode ler e baixar o Doc sem entrar, inclusive as versões futuras. Desativar o compartilhamento público bloqueia novos acessos, mas não dá para recuperar cópias que já foram baixadas.
 
-Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
+Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack e no Teams abrem em openwaka.com. Os links públicos abrem em openwaka.ai sem usar a sua sessão, mesmo que você tenha entrado no site principal. Para gerenciar um Doc ou consultar versões anteriores, abra a página de Docs em openwaka.com.
 
 ## Como usar
 
@@ -34,11 +34,12 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
 - O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover).
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.
-- A exportação em PDF chega como arquivo no WhatsApp, no Telegram, no iMessage e no Slack, e como link de download no chat na web. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é.
+- A exportação em PDF chega como arquivo no WhatsApp, no Telegram, no iMessage e no Slack, e como link de download no chat na web e no Microsoft Teams. No Slack, listar, ler, atualizar ou exportar um Doc existente exige uma DM verificada, uma sala interna ou um canal habilitado do Slack Connect. Exportar PDF no Slack Connect exige respostas automáticas. Se um título corresponder a mais de um Doc, a Waka pergunta qual é.
 - No chat, a Waka só exporta Docs da equipe atual. Para baixar um Doc público de outra equipe, abra o link de leitura.
 
 ## Equívocos comuns
 
 - Canais habilitados do Slack Connect podem ler Docs da equipe. Participantes externos autorizados podem publicar Docs da equipe e atualizar Docs sem um membro como criador. Isso não dá acesso ao console. No modo de prévia ou em salas com convidados ou público não verificado, a Waka envia os links dos novos Docs por DM. Entre com a conta da equipe para ver a prévia. A aprovação na DM torna os Docs públicos para qualquer pessoa com o link e os compartilha na thread original. **Rejeitar** os exclui. Se a revisão expirar após 24 horas, a Waka excluirá os Docs na próxima revisão ou ao clicar no botão. Nos demais casos, use o app web para tornar os Docs públicos.
+- No [Teams](channel-teams.md), Docs existentes exigem acesso à equipe. Exportar PDFs também exige entrega direta. Aprovar a revisão privada torna os novos Docs públicos por link. Se você rejeitar ou esperar 24 horas, ficam restritos à equipe.
 - Renomear um Doc não muda o link.
 - Um Doc não é um arquivo da equipe nem um arquivo privado seu. Ele fica na página "Documentos".

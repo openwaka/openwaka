@@ -449,3 +449,51 @@ describe("packages/db deletion primitives", () => {
     }
   });
 });
+
+it("erases Teams placeholder accounts, installation state and channel and task memory on team deletion", async () => {
+  const orgId = await makeTestOrg();
+  const userId = await seedUser(randomUUID() + "@teams.invalid", "Teams");
+  const memberId = await seedMember(orgId, userId, "member");
+  const [connection] = await db.insert(tables.teamsConnection).values({
+    organizationId: orgId, tenantName: "Test", teamsTenantId: orgId, serviceUrl: "https://smba.trafficmanager.net/emea/",
+  }).returning();
+  const channelId = JSON.stringify({ tenantId: orgId, connectionId: connection.id, conversationId: "19:c", userId: "29:u",
+    conversationType: "channel", replyToActivityId: "1" });
+  const [chat] = await db.insert(tables.chat).values({
+    organizationId: orgId, platform: "teams", channelId, threadRootId: memberId, chatType: "group",
+  }).returning();
+  const key = { keyPrefix: "openwaka:teams-review", cacheKey: orgId + ":review" };
+  await db.insert(tables.chatStateCache).values({ ...key, value: "test" });
+  const keys = collectOrgMemoryKeys({ orgId, memberIds: [memberId], slackTeamIds: [], slackChannelIds: [], chats: [chat],
+    reminders: [{ id: "task", chatId: chat.id, visibility: "org" }] }, (_, scope) => scope.join("/"));
+  assert.ok(keys.includes([orgId, "teams", orgId, "19:c"].join("/")));
+  assert.ok(keys.includes([orgId, "task", "org", "teams", "public", chat.id].join("/")));
+  const snap = await loadOrgDeletionSnapshot(orgId);
+  await deleteOrganizationDatabaseRecords(orgId, { memberIds: [memberId], waUserIds: [], slackPlaceholderUserIds: snap!.slackPlaceholderUserIds });
+  assert.equal(await db.query.user.findFirst({ where: { id: userId } }), undefined);
+  assert.equal(await db.query.teamsConnection.findFirst({ where: { id: connection.id } }), undefined);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: key }), undefined);
+});
+
+it("account deletion clears personal Teams chats, reviews and cached threads and blocks re-joining a kept team", async t => {
+  const organizationId = await makeTestOrg();
+  t.after(() => dropTestOrgs([organizationId]));
+  const email = randomUUID() + "@example.test";
+  const userId = await seedUser(email, "Former member");
+  const memberId = await seedMember(organizationId, userId, "member");
+  const ref = { tenantId: randomUUID(), connectionId: randomUUID(), conversationId: "19:room", userId: "29:user" };
+  await db.insert(tables.chat).values([{
+    organizationId, platform: "teams", threadRootId: memberId, chatType: "group",
+    channelId: JSON.stringify({ ...ref, conversationType: "channel", replyToActivityId: "1" }),
+  }, {
+    organizationId, platform: "teams", threadRootId: memberId, chatType: "p2p",
+    channelId: JSON.stringify({ ...ref, conversationType: "personal", conversationId: "private" }),
+  }]);
+  const review = { keyPrefix: "openwaka:teams-review", cacheKey: organizationId + ":" + memberId + ":review" };
+  const thread = { keyPrefix: "openwaka:teams-thread", cacheKey: organizationId + ":" + JSON.stringify([ref.connectionId, ref.conversationId, "1"]) };
+  await db.insert(tables.chatStateCache).values([review, thread].map(key => ({ ...key, value: "cached" })));
+  await deleteUserDatabaseRecords({ userId, email, keptMemberships: [{ organizationId, memberId, waUserId: null }], waUserIds: [] });
+  assert.ok(await db.query.teamsAutoJoinBlock.findFirst({ where: { organizationId, teamsTenantId: ref.tenantId, teamsUserId: ref.userId } }));
+  assert.equal(await db.query.chat.findFirst({ where: { organizationId, platform: "teams", chatType: "p2p" } }), undefined);
+  for (const key of [thread, review]) assert.equal(await db.query.chatStateCache.findFirst({ where: key }), undefined);
+});

@@ -11,7 +11,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 ## Development and production instances
 
-- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Linq line or Photon project, Slack app, Stripe, Dub, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
+- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Linq line or Photon project, Slack app, Azure Bot, Stripe, Dub, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
 - Never copy a production value into a local `.env`. Automated tests and `pnpm e2e` refuse non-local databases and run against local fakes (see [Local development and tests](#local-development-and-tests)).
 - Telegram keeps one webhook per bot, so each environment needs its own bot.
 - Preview deployments use a separate Neon branch. The build ([vercel-build.mjs](../../scripts/vercel-build.mjs)) checks the environment and migrates only when `VERCEL_ENV` is `production` or `preview`, and for `preview` it requires `WAKA_PRODUCTION_DB_ENDPOINT` (the production Neon endpoint ID) and exits before migrating when it is missing or when `DATABASE_URL` or `DATABASE_URL_UNPOOLED` contains that endpoint ID. Give Preview its own provider credentials as well.
@@ -28,7 +28,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `BETTER_AUTH_URL` | Optional | Public origin of the app. Used for OAuth callbacks, webhook and chat reply links, and [search metadata](../observability.md#search-metadata). When unset, Production uses `VERCEL_PROJECT_PRODUCTION_URL` and Preview uses `VERCEL_BRANCH_URL`, with `VERCEL_URL` as a fallback. Without a configured origin, auth defaults to `http://localhost:$PORT` (port 3000 by default) and search metadata defaults to `https://openwaka.com`. Set the origin at build time for prerendered pages. Set it locally to a public HTTPS origin when a development Meta, Slack or Telegram app must reach the local server. |
+| `BETTER_AUTH_URL` | Optional | Public origin of the app. Used for OAuth callbacks, webhook and chat reply links, and [search metadata](../observability.md#search-metadata). When unset, Production uses `VERCEL_PROJECT_PRODUCTION_URL` and Preview uses `VERCEL_BRANCH_URL`, with `VERCEL_URL` as a fallback. Without a configured origin, auth defaults to `http://localhost:$PORT` (port 3000 by default) and search metadata defaults to `https://openwaka.com`. Set the origin at build time for prerendered pages. Set it locally to a public HTTPS origin when a development Meta, Slack, Teams or Telegram app must reach the local server. |
 | `WAKA_PARTNER_APPLICATION_URL` | Optional | The [partner page](../../apps/web/app/(landing)/[locale]/experts/page.tsx) links to the [OpenWaka channel](https://partners.dub.co/openwaka/channel) by default. To override it, supply an HTTPS program URL on `partners.dub.co` at build time. An explicitly empty or invalid value hides the route, navigation and sitemap entries. |
 | `DUB_API_KEY` | Optional | Server secret for [partner attribution](dub.md). Set at build and runtime. Use a staging key for testing. Without it the public application link still works, but the browser script, signup plugin and Stripe attribution are off. Connect the corresponding Stripe account in Dub before enabling. |
 | `DUB_REFERRAL_DOMAIN` | Optional | Dub short domain such as `go.example.com` for direct `?via=key` links. Allowlist the landing hostname in Dub and rebuild. Standard Dub redirects with `dub_id` work without this setting. |
@@ -118,6 +118,18 @@ Set all three variables to enable installation of the deployment's shared app. S
 | `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
+
+### Microsoft Teams
+
+Set all three Microsoft values for one SingleTenant Azure Bot and redeploy. The [Teams setup guide](self-host-on-vercel.md#microsoft-teams) covers the messaging endpoint and installation. [Configuration](../../apps/web/lib/teams-config.ts) trims whitespace and falls back to `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD` and `TEAMS_TENANT_ID` respectively.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MICROSOFT_APP_ID` | For Teams | Application (client) ID of the bot registration. Also identifies the app and bot in the downloaded package. |
+| `MICROSOFT_APP_PASSWORD` | For Teams | Client secret **value** from that registration. Keep it server-side and replace it before it expires. |
+| `MICROSOFT_TENANT_ID` | For Teams | Directory (tenant) ID used for bot authentication. |
+| `TEAMS_STORE_APP_ID` | Optional | Published Teams app ID. The connect dialog opens its store listing instead of offering a custom upload. |
+| `TEAMS_BOT_NAME` | Optional | Display name for the package, setup dialog and help messages. Defaults to Waka. Teams limits the package names to 30 and 100 characters. |
 
 ### Reminder cadence
 

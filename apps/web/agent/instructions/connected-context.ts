@@ -19,7 +19,7 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
   const room = await turnChatAudience(ctx);
   if (!room.teamAllowed || room.audience === "unknown" || room.audience === "external") return null;
 
-  const isExternalSender = isExternalSlackSender(ctx.session.auth);
+  const isExternalSender = isExternalSlackSender(ctx.session.auth) || principal.attributes.teamsExternalSender === "true";
   const personalOnly = Boolean(room.personalAccountsOnly);
   // Personal accounts and their labels/emails are injected only in 1:1 direct chats, never in shared channels.
   const includePersonal = !isExternalSender && Boolean(scope.userId) && room.audience === "direct";

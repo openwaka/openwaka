@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { readAiReadiness } from "@/lib/ai-readiness";
 import { resolveActiveOrganizationId } from "@/lib/auth/session-user";
 import { connectedChatApps } from "@/lib/chat-apps";
+import { readTeamsSettings } from "@/lib/teams-config";
 import { BotsView } from "@/components/bots-view";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function ChannelsPage() {
       showWhatsappRegions={whatsappRegionRestrictionEnabled()}
       whatsappConfigured={chatApps.includes("whatsapp")}
       telegramConfigured={chatApps.includes("telegram")}
+      teamsBotName={readTeamsSettings()?.botName ?? "Waka"}
       imessageConfigured={chatApps.includes("imessage")}
     />
   );

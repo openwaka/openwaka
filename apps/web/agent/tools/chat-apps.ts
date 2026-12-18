@@ -3,7 +3,7 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { canLinkChat, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { canLinkChat, isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
 import { type ChatAppChannel } from "../../lib/connect-link";
 import { telegramBotToken, telegramBotUsername } from "../../lib/telegram-bot";
@@ -66,7 +66,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       if (!displayNumber) {
         return { ok: false as const, status: "not_configured" as const, channel: "whatsapp" as const };
       }
-      if (isSlackPlaceholderEmail(member.user.email)) {
+      if (isTeamPlaceholderEmail(member.user.email)) {
         return {
           ok: false as const,
           status: "requires_web_account" as const,
@@ -113,7 +113,7 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
       if (!telegramBotToken(env)) {
         return { ok: false as const, status: "not_configured" as const, channel: "telegram" as const };
       }
-      if (isSlackPlaceholderEmail(member.user.email)) {
+      if (isTeamPlaceholderEmail(member.user.email)) {
         return {
           ok: false as const,
           status: "requires_web_account" as const,

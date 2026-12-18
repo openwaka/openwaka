@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 99748bce29fa
+source: d667b883eb50
 ---
 
 ## O que faz
@@ -25,7 +25,8 @@ Admins também podem mudar uma conta que conseguem ver entre privada e da equipe
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
 - A Waka usa suas contas privadas no seu próprio trabalho e as contas da equipe no trabalho compartilhado. Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
 - Chats diretos podem usar contas pessoais e da equipe. Salas internas verificadas usam só contas da equipe por padrão; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, só as contas pessoais de quem perguntou ficam disponíveis nas salas internas verificadas. [Canais do Slack Connect](channel-slack.md) habilitados não usam contas conectadas por padrão: só funcionam contas da equipe em que um admin ativou **Permitir em canais externos**, e desativar **Contas da equipe nos canais do Slack** também bloqueia essas contas nos canais externos. Canais externos, participantes externos e tarefas da equipe nunca usam contas pessoais. Salas não verificadas não têm acesso.
-- No Slack, consulte saldos e faturas. Use o chat da Waka na web para pagamentos, transferências, cobranças, reembolsos, saques, emissão de cartões e trocas de criptomoedas.
+- No [Teams](channel-teams.md), canais internos e grupos usam contas da equipe por padrão. Se o admin desativar essa opção, só as contas de quem fez o pedido ficam disponíveis ali. Canais externos precisam de acesso à equipe e de uma conta liberada para uso externo.
+- No Slack e no Teams, consulte saldos e faturas. Use o chat da Waka na web para pagamentos, transferências, cobranças, reembolsos, saques, emissão de cartões e trocas de criptomoedas.
 - Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar uma conta de terceiros pelo chat (a Waka pede sua confirmação antes; membros desconectam apenas as próprias contas privadas e admins desconectam contas da equipe). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
 
 Se o login de uma conta expirou, a Waka manda no chat um link para reconectá-la, ou você a reconecta na página "Integrações". Você reconecta suas contas privadas; um admin reconecta as contas da equipe. A conta mantém o nome e quem pode usá-la. Se já houver um login em andamento, termine esse em vez de começar outro; um login não concluído é abandonado depois de uma hora.

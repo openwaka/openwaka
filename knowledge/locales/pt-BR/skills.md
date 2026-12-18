@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: cee8c873c47f
+source: ed8c51de2982
 ---
 
 ## O que faz
@@ -36,7 +36,7 @@ Todo mundo pode ver as habilidades e baixá-las como arquivos ZIP na página "Ha
 
 ## Como usar
 
-É só pedir o trabalho; a Waka escolhe a habilidade certa. Para pedir uma habilidade específica, comece a mensagem com uma barra e o nome dela, por exemplo "/xlsx limpe esta planilha". No Slack, inclusive em mensagens diretas, mencione a Waka primeiro e depois use o comando com barra.
+É só pedir o trabalho; a Waka escolhe a habilidade certa. Para pedir uma habilidade específica, comece a mensagem com uma barra e o nome dela, por exemplo "/xlsx limpe esta planilha". No Slack, inclusive em mensagens diretas, mencione a Waka primeiro e depois use o comando com barra. Em canais e chats em grupo do Teams, mencione a Waka antes do comando.
 
 As equipes podem adicionar as próprias habilidades da equipe, compartilhadas com todos os membros. Um admin pode pedir à Waka no chat para criar, alterar, remover ou instalar uma ("transforme o que acabamos de fazer numa habilidade da equipe"), ou importar um ZIP, uma pasta ou um repositório público do GitHub na página "Habilidades".
 

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/auth-and-teams.md
 ---
 
@@ -15,7 +15,7 @@ ownerDoc: docs/auth-and-teams.md
 
 A team is the group of people who share one Waka: its skills, team files, team connections and team memory. Everyone on a team has one of two roles:
 
-- Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
+- Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack and Microsoft Teams, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
 
 Whoever creates a team is its admin. A team always keeps at least one admin. In verified team chats, Waka can tell you whether your account is an Admin or Member and list the current team admins (name and email).
@@ -40,14 +40,15 @@ Whether invitations are emailed depends on the installation. If email is set up,
 
 ## Limits and boundaries
 
-- A team can have up to 100 members. Slack-only members (below) do not count toward this limit.
+- A team can have up to 100 members. Slack-only and Teams-only members do not count toward this limit.
 - An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation or invite link.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).
 - You cannot change your own role or remove yourself on the Members page; use Transfer admin or Leave team.
 - When email is set up, a team can send up to 50 invitation emails in any 24 hours, resends included. The invite link keeps working past that.
 - Slack-only members: a full member of the team's connected Slack workspace who has no matching Waka account becomes a team member the first time they DM or @mention Waka. They are shown with a Slack label on Members, cannot sign in to the web console and cannot be made admins. Once they sign in with an account whose verified email matches their Slack profile and join the team, Waka uses that account in Slack.
-- After removal or departure, Slack DMs and mentions cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your Slack email.
+- [Microsoft Teams](channel-teams.md) works similarly for internal colleagues. Teams-only members have a Teams label, cannot sign in or become admins and stay on the team after disconnection.
+- After removal or departure, Slack or Teams DMs and mentions cannot restore membership. Ask an admin for a new invitation and accept it with an account matching your work email.
 
 ## Common misconceptions
 

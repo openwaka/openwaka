@@ -9,7 +9,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
 - use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
-- send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
+- send files to the current chat, create team-only Docs and make new Docs public after private review in [Slack](channels.md#replies-files-and-approvals) or [Microsoft Teams](channels.md#microsoft-teams), and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)).
@@ -48,7 +48,7 @@ On Vercel, each chat session runs its commands in its own [Vercel Sandbox](https
 | `/member` | The current member's private files | Read and write, only in that member's turns |
 | `/linked-member` | Another member's files | Read-only, only when the session carries a `linkedUserId`; no channel sets one today |
 
-Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Except for [enabled Slack Connect channels](channels.md#slack-connect-permissions), Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
+Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Except for [enabled Slack Connect channels](channels.md#slack-connect-permissions), Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. [Teams conversations](channels.md#microsoft-teams) without team access have the same restriction. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
 
 ## Who can install skills
 
@@ -66,14 +66,14 @@ Before an import is confirmed, the preview lists the files and flags scripts, ex
 | Connector accounts (OAuth tokens, API keys) | At OOMOL; OpenWaka stores only account identifiers ([integrations](integrations.md#what-is-stored)) | No |
 | Custom MCP headers and OAuth grants | Postgres, AES-256-GCM encrypted; the browser gets header names only ([mcp-server.ts](../packages/db/src/mcp-server.ts), [channel-secret.ts](../packages/db/src/channel-secret.ts)) | No, the transport adds them |
 | Slack bot tokens | Postgres, encrypted the same way ([slack-connection.ts](../apps/web/lib/slack-connection.ts)) | No |
-| Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
+| Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, Microsoft Teams bot, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
 | Model and AWS access on Vercel | Short-lived OIDC tokens, no stored keys | No |
 
 The instructions also tell the model never to save credentials or secrets to memory.
 
 ## Where data lives
 
-A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS), Slack or Microsoft Teams. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
 ## How is this different from OpenClaw's security problems?
 

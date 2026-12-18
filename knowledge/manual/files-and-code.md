@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [bash, search_files, read_file, write_file, edit_file, send_file, web_fetch]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -15,12 +15,12 @@ ownerDoc: docs/agent.md
 
 Waka keeps files in two places:
 
-- Team files are available in direct chats, verified internal Slack rooms, enabled [Slack Connect channels](channel-slack.md) and team tasks in those chats.
+- Team files are available in direct chats, verified internal Slack and Teams rooms, authorized external Teams conversations, enabled [Slack Connect channels](channel-slack.md) and team tasks in those chats.
 - Your private files belong to you. Only your own chats and your personal scheduled tasks can open them.
 
-Waka works in your private files by default (in the team files for an internal Slack room or a team task), and keeps drafts apart from finished work.
+Waka works in your private files by default (in the team files for an internal Slack or Teams room or a team task), and keeps drafts apart from finished work.
 
-In Slack Connect rooms without team access, rooms with guests and rooms Waka cannot verify, team and private files are unavailable. Waka can run scripts and create files in a temporary folder. For long reports, ask for a new Doc or a PDF. Review them in your Slack DM before sharing. Approving a Doc makes it public to anyone with the link.
+In Teams and Slack Connect rooms without team access, rooms with guests and rooms Waka cannot verify, team and private files are unavailable. Waka can run scripts and create files in a temporary folder. For long reports, ask for a new Doc or a PDF. Review them in your private chat before sharing. Approving a Doc makes it public to anyone with the link.
 
 Waka runs commands and code, such as Python scripts, in an isolated sandbox that sees the same files. It has tools for office documents, PDFs, images, audio and video, and text recognition (OCR) for English and Simplified Chinese. Waka can also look at images (PNG, JPEG, GIF, WebP) and PDFs, including ones you send from a chat app.
 
@@ -30,7 +30,7 @@ Waka can read public web pages and send finished files back to your chat.
 
 File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
+You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft Teams. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In
 
 - On openwaka.com, removing a member immediately stops their open chats from opening files.
 - On openwaka.com, Waka can find files by name and search inside common text files of up to about 250 KB each. For a large folder, narrow the search by subfolder, filename or file type.
-- Sent files can be up to 25 MB. In web chat you get a download link only you can open, and images and videos also show in the reply; WhatsApp, Telegram, iMessage and Slack receive an attachment. Files are never sent automatically.
+- Sent files can be up to 25 MB. In web chat you get a download link only you can open, and images and videos also show in the reply; WhatsApp, Telegram, iMessage and Slack receive an attachment. Files are never sent automatically. In Teams, sign in with the requesting Waka account to download files.
 - Web reading covers public HTTP and HTTPS pages only, not pages behind a sign-in. Long pages are cut off after about 50 KB.
 - Only team admins can change the team's skills, even though they are stored with the team files.
 

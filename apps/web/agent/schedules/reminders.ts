@@ -1,6 +1,8 @@
 import { defineSchedule } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
+import teams from "../channels/teams";
+import { teamsThreadTarget } from "../lib/teams-auth";
 import slack from "../channels/slack";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
@@ -21,6 +23,8 @@ export default defineSchedule({
         switch (target.platform) {
           case "web":
             return to(web, { threadId: target.threadId }).send(text, options);
+          case "teams":
+            return to(teams, { ...teamsThreadTarget(target.threadId), serviceUrl: String((auth.attributes as Record<string, string>).teamsServiceUrl) }).send(text, options);
           case "slack":
             return to(slack, slackThreadTarget(target.threadId)).send(text, options);
           case "imessage":

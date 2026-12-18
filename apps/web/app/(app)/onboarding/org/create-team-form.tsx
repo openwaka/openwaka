@@ -13,13 +13,13 @@ import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
 import { CONSOLE_HOME, loginHref, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
-import type { ChatAppId } from "@/lib/chat-apps";
+import type { SetupChatAppId } from "@/lib/chat-apps";
 import { markFirstVisit } from "@/lib/first-visit";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { browserTimeZone } from "@/lib/time-zone";
 
 /** Where a new team talks to Waka: a chat app this deployment offers, or web chat alone for now. */
-export type SetupApp = ChatAppId | "web";
+export type SetupApp = SetupChatAppId | "web";
 
 const APP_HINT: Record<SetupApp, TranslationKey> = {
   slack: "onboardingAppSlack",
@@ -28,13 +28,13 @@ const APP_HINT: Record<SetupApp, TranslationKey> = {
   imessage: "onboardingAppImessage",
   web: "onboardingAppWeb",
 };
-const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
+const APP_NAME: Record<SetupChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
 
 /**
  * Names the new team and asks where it will talk to Waka, among `apps` (Slack first). The choice only decides which
  * app the setup page opens with; nothing is stored for it.
  */
-export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
+export function CreateTeamForm({ apps }: { apps: SetupChatAppId[] }) {
   const { t } = useLocale();
   const router = useRouter();
   const installSlack = useSearchParams().get("next") === SLACK_INSTALL_PATH;

@@ -1,6 +1,6 @@
 "use client";
 
-import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { isSlackPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import type { Locale } from "@/lib/locale";
 
 import { useState } from "react";
@@ -318,14 +318,14 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
             </Badge>
           ) : null}
         </p>
-        <p className="truncate text-[13px] text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : visibleEmail(member.user.email)}</p>
+        <p className="truncate text-[13px] text-muted-foreground">{isSlackPlaceholderEmail(member.user.email) ? "Slack" : isTeamsPlaceholderEmail(member.user.email) ? "Teams" : visibleEmail(member.user.email)}</p>
       </div>
     </div>
   );
 
   const renderRole = (member: MemberRow) => {
     const role = asRole(member.role);
-    if (!isAdmin || member.userId === myUserId || isSlackPlaceholderEmail(member.user.email)) {
+    if (!isAdmin || member.userId === myUserId || isTeamPlaceholderEmail(member.user.email)) {
       return <span className="text-[13px] font-medium text-foreground">{t(roleKey(member.role))}</span>;
     }
     return (

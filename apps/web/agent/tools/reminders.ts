@@ -378,7 +378,7 @@ async function lookup(actor: ReminderActor & { teamOnly?: boolean }, id: string)
 function view(task: Task) {
   const schedule = scheduleFromColumns(task);
   const platform = task.chat?.platform;
-  const destination = platform === "slack" ? "Slack thread" : platform === "web" ? "creator's Web chat" :
+  const destination = platform === "teams" ? "Microsoft Teams conversation" : platform === "slack" ? "Slack thread" : platform === "web" ? "creator's Web chat" :
     `creator's ${platform === "telegram" ? reminderChannelNames.telegram : platform === "imessage" ? reminderChannelNames.imessage : reminderChannelNames.whatsapp} chat`;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,

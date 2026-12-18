@@ -2,6 +2,7 @@ import { defineTool, toolOutput } from "eve/tools";
 import { z } from "zod";
 
 import { shareChatFile } from "../../lib/api/chat-file";
+import { sendTeamsFile } from "../lib/teams-external-review";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
@@ -11,7 +12,7 @@ import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
 
 export default defineTool({
-  description: "Send a workspace file to the current chat. Web chat gives the member a download link only they can open. The file must be 25 MB or smaller.",
+  description: "Send a workspace file to the current chat. Web chat and Microsoft Teams give the member a download link only they can open. The file must be 25 MB or smaller.",
   inputSchema: z.object({ path: z.string().min(1) }),
   outputSchema: z.object({ sent: z.string(), filename: z.string().optional(), url: z.url().optional() }),
   toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
@@ -57,6 +58,10 @@ export default defineTool({
         }
         const adapter = new FileAdapter();
         await adapter.postMessage(adapter.encodeThreadId({ chatId }), { markdown: "", files: [upload] });
+        break;
+      }
+      case "waka-teams": {
+        await sendTeamsFile(ctx.session, ctx.session.turn.id, upload, directory);
         break;
       }
       case "waka-slack": {

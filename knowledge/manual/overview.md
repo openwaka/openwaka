@@ -1,13 +1,13 @@
 ---
 id: overview
 title: What Waka is
-summary: Waka is your team's shared AI coworker. Each member talks to it privately in web chat, WhatsApp, Telegram, iMessage or Slack, and it works with the team's skills, files and connected apps.
+summary: Chat with your team's Waka on the web, WhatsApp, Telegram, iMessage, Slack or Microsoft Teams. Waka works with your team's skills, files and connected apps.
 category: getting-started
 visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: README.md
 ---
 
@@ -15,7 +15,7 @@ ownerDoc: README.md
 
 Waka is an AI coworker that a whole team shares. There is one Waka per team: skills, files, Docs and connected apps are set up once for the team, and every member's conversations use them. Admins can give the team's agent a different display name; "Waka" is the default.
 
-Each member talks to Waka on their own. Your conversation history is yours: it does not cross to other members or to other teams, even when several people talk to Waka in the same Slack thread.
+Waka keeps each member’s conversation history separate, even in a shared Slack or Teams thread. Everyone in the conversation can see messages posted there.
 
 It can answer questions, work with files, publish Docs, run scheduled tasks, remember durable facts, follow team skills and use connected apps.
 
@@ -26,6 +26,7 @@ You can talk to Waka in five places:
 - Web chat in the console. It works as soon as you sign in.
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
+- [Microsoft Teams](channel-teams.md), once an admin connects your organization. Message Waka privately or mention it in a channel or group chat.
 
 Which tools are available (web data, connectors, team MCP servers) depends on what your installation and team have set up.
 
@@ -38,7 +39,7 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your personal connections and your personal memory, which only your own conversations can reach.
 
-Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, Microsoft Teams, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

@@ -2,12 +2,12 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: dee60bcaeb80
+source: 431a2709da38
 ---
 
 ## O que faz
 
-A Waka é uma colega de IA que você encontra no console web e, depois de configurada, no WhatsApp, no Telegram, no iMessage e no Slack. Este artigo leva você do primeiro login até o primeiro resultado.
+A Waka é uma colega de IA que você encontra no console web e, depois de configurada, no WhatsApp, no Telegram, no iMessage, no Slack e no Microsoft Teams. Este artigo leva você do primeiro login até o primeiro resultado.
 
 ## Disponibilidade e pré-requisitos
 
@@ -24,23 +24,23 @@ Se começar na página do Slack, clique em Adicionar ao Slack e entre na sua con
 3. Configure sua equipe. Uma equipe nova abre numa página de configuração com quatro passos: vincular o app de mensagens que você escolheu (Telegram e iMessage se vinculam ali mesmo), conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. Um passo aparece como "Concluído" quando já vale para você. "Deixar a Waka fazer" envia o que você escreveu como uma tarefa única: ela começa em um ou dois minutos, e o resultado chega no app de mensagens que você vinculou ou no chat da web. Todos os passos são opcionais; "Concluir configuração" abre o Chat.
 4. Convide seus colegas (admins). Na página "Membros", escolha "Convidar pessoas" para convidar por e-mail ou compartilhe o link de entrada na equipe.
 5. Comece a conversar. A página "Chat" abre depois da configuração e sempre que você entra. Numa conversa nova, a Waka começa com uma breve apresentação e algumas coisas que pode fazer pela sua equipe.
-6. Se quiser, use um app de mensagem. Em "Apps de mensagens", vincule sua conta do WhatsApp, do Telegram ou do iMessage ou, se você for admin, conecte o workspace do Slack da equipe com "Adicionar ao Slack".
+6. Se quiser, use um app de mensagem. Em "Apps de mensagens", vincule sua conta do WhatsApp, do Telegram ou do iMessage ou, se você for admin, conecte o workspace do Slack da equipe com "Adicionar ao Slack". Admins também podem [conectar o Microsoft Teams](channel-teams.md) aqui.
 7. Se quiser, conecte um serviço. Na página "Integrações", conecte uma conta de um serviço externo para a Waka poder ler e agir nele.
 8. Faça um pedido. Escreva o que precisa com palavras simples, por exemplo "Resuma esta página para mim" com um link, ou "Toda segunda às 9h, me mande a lista de tarefas em aberto". Antes de fazer algo que precisa do seu OK, a Waka pede sua aprovação.
 9. Encontre o resultado. A Waka responde no chat onde você pediu. Os arquivos que ela manda chegam como link de download privado no chat na web e como anexo nos apps de mensagem. Resultados agendados voltam para o chat onde você criou a tarefa.
 
 ## Limites
 
-- O WhatsApp, o Telegram, o iMessage e o Slack só aparecem depois de configurados para a sua instalação.
+- Em **Apps de mensagens**, veja se WhatsApp, Telegram, iMessage, Slack e Microsoft Teams estão disponíveis.
 - Se os códigos por e-mail estiverem ativados e o envio estiver indisponível, tente novamente quando o serviço voltar. Para vincular um provedor de login ou adicionar um e-mail, é preciso ter entrado nos últimos 15 minutos. Na primeira verificação de e-mail de uma conta existente, vincule novamente o WhatsApp, o Telegram e o iMessage em Apps de chat.
 - No login com senha não há como redefinir a senha, então guarde-a bem.
 - Um link de entrada na equipe sempre faz de você membro; só um convite pode fazer de você admin. Um convite só funciona para o endereço de e-mail para o qual foi enviado.
 - Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, quem se cadastra sem convite ou link de entrada vê "Peça um convite" em vez de criar uma equipe.
-- Uma equipe pode ter até 100 membros, sem contar quem usa a Waka só pelo Slack.
+- Uma equipe pode ter até 100 membros, sem contar quem usa a Waka só pelo Slack ou Teams.
 - Onde a cobrança está ativada (em openwaka.com está), a primeira equipe que você cria pode receber créditos iniciais: por padrão US$ 2,50 no começo, mais US$ 10 ao conectar o Slack, mais US$ 2,50 ao vincular um app de mensagem e mais US$ 10 quando alguém entra na equipe ou a equipe assina um plano. Veja [Créditos e cobrança](credits-and-billing.md). As próximas começam com saldo zero.
 
 ## Equívocos comuns
 
 - "Preciso de um app de mensagem para usar a Waka." Não. O chat na web funciona logo depois do login, sem configuração.
 - "Para entrar na equipe de um colega, preciso me cadastrar antes." Não. Abra o convite ou o link de entrada e entre ou crie sua conta nessa mesma página.
-- "Cada app de mensagem é uma Waka diferente." Não. Chat na web, WhatsApp, Telegram, iMessage e Slack levam todos à mesma Waka da equipe. Cada app mantém a própria conversa, enquanto arquivos e memória valem em todos.
+- "Cada app de mensagem é uma Waka diferente." Não. Chat na web, WhatsApp, Telegram, iMessage, Slack e Microsoft Teams levam todos à mesma Waka da equipe. Cada app mantém a própria conversa, enquanto arquivos e memória valem em todos.

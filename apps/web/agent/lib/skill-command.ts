@@ -35,7 +35,7 @@ function slackBody(text: string) {
 export async function applySkillCommand(
   message: MessageContent,
   orgId: unknown,
-  platform: "web" | "whatsapp" | "telegram" | "slack" | "imessage",
+  platform: "web" | "whatsapp" | "telegram" | "slack" | "teams" | "imessage",
   namesForOrg = availableSkillNames,
 ): Promise<MessageContent> {
   const first = typeof message === "string" ? { type: "text", text: message } as const : message[0];

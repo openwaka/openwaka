@@ -107,6 +107,7 @@ test("runtimeCapabilities exposes memberRole, teamAdmins (name + email), and cha
     ...process.env,
     // A developer's .env may set up a Linq line; this test expects none.
     LINQ_API_KEY: "",
+    MICROSOFT_APP_ID: "", TEAMS_APP_ID: "",
     TELEGRAM_BOT_TOKEN: "123456:fake-tg-token",
     WHATSAPP_PHONE_NUMBER_ID: "wa-phone-1",
     WHATSAPP_ACCESS_TOKEN: "wa-token-1",
@@ -124,6 +125,7 @@ test("runtimeCapabilities exposes memberRole, teamAdmins (name + email), and cha
   assert.deepEqual(adminCaps.teamAdmins, [{ name: "Tom Admin", email: `tom-${adminUserId.slice(0, 6)}@example.test` }]);
   assert.deepEqual(adminCaps.chatApps, {
     slack: { configured: true, connected: false },
+    teams: { configured: false, connected: false },
     telegram: { configured: true, linked: false },
     whatsapp: { configured: true, linked: false },
     imessage: { configured: false, linked: false },

@@ -1,9 +1,9 @@
-import type { ChatAppId } from "@/lib/chat-apps";
+import type { SetupChatAppId } from "@/lib/chat-apps";
 
 /** The member's setup progress as GET /api/orgs/{orgId}/setup returns it (`readSetupProgress` in lib/api/setup-api.ts). */
-export type SetupProgress = { apps: ChatAppId[]; linked: ChatAppId[]; tools: boolean; routine: boolean; teammates: boolean };
+export type SetupProgress = { apps: SetupChatAppId[]; linked: SetupChatAppId[]; tools: boolean; routine: boolean; teammates: boolean };
 
-export function isChatApp(value: unknown): value is ChatAppId {
+export function isChatApp(value: unknown): value is SetupChatAppId {
   return value === "slack" || value === "telegram" || value === "whatsapp" || value === "imessage";
 }
 

@@ -224,8 +224,9 @@ def cmd_report(args):
                        "rows": [[r.get("parent", ""), r["text"][:500], r["likes"], r["date"], r["url"]] for r in comments]})
     plats = sorted({r["platform"] for r in posts})
     summary = [["Title", args.title or "Social trend radar"], ["Window", f"{meta['since']} to {meta['until']}"],
-               ["Collected", meta["collected"]], ["Posts in window", {"formula": f"=COUNTA(Posts!A2:A{n})"}],
-               ["Total engagement", {"formula": f"=SUM(Posts!K2:K{n})"}]]
+               ["Collected", meta["collected"]],
+               ["Posts in window", {"formula": f"=COUNTA(Posts!A2:A{n})"} if posts else 0],
+               ["Total engagement", {"formula": f"=SUM(Posts!K2:K{n})"} if posts else 0]]
     if off_topic:
         summary.append(["Off-topic posts excluded", off_topic])
     summary += [[f"{p} posts", {"formula": f'=COUNTIF(Posts!B2:B{n},"{p}")'}] for p in plats]

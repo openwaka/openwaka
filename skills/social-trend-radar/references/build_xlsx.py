@@ -18,7 +18,7 @@ def _col_letter(index: int) -> str:
 def _xml_text(text: str) -> str:
     # Strip ASCII control characters forbidden in XML 1.0 (keep tab, LF, CR).
     cleaned = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
-    return escape(cleaned)
+    return escape(cleaned, {'"': "&quot;"})
 
 
 def _build_xlsx_stdlib(spec: dict, out_path: str) -> None:

@@ -221,6 +221,55 @@ class AdAndTrendSkillHelpersTest(unittest.TestCase):
             summary_kv = {summary[f"A{r}"][1]: summary[f"B{r}"][1] for r in range(2, 20) if f"A{r}" in summary}
             self.assertEqual(summary_kv["Off-topic posts excluded"], "1")
 
+            # Filtering out all posts must emit numeric 0 instead of =COUNTA(Posts!A2:A1)
+            empty_spec_path = tmp_path / "empty-spec.json"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(RADAR_SCRIPT),
+                    "report",
+                    str(posts_path),
+                    str(themes_path),
+                    "--match",
+                    "no_such_topic_xyz",
+                    "-o",
+                    str(empty_spec_path),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            empty_spec = json.loads(empty_spec_path.read_text(encoding="utf-8"))
+            empty_summary = {row[0]: row[1] for row in empty_spec["sheets"][2]["rows"]}
+            self.assertEqual(empty_summary["Posts in window"], 0)
+            self.assertEqual(empty_summary["Total engagement"], 0)
+            self.assertEqual(empty_summary["Off-topic posts excluded"], 2)
+
+    def test_build_xlsx_escapes_quotes_in_attributes(self) -> None:
+        spec = {
+            "sheets": [
+                {
+                    "name": 'Ads "US"',
+                    "headers": ["Spend"],
+                    "rows": [[12.5]],
+                    "formats": {"A": '"$"#,##0.00'},
+                }
+            ]
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            spec_path = tmp_path / "quoted.json"
+            xlsx_path = tmp_path / "quoted.xlsx"
+            spec_path.write_text(json.dumps(spec), encoding="utf-8")
+            subprocess.run([sys.executable, str(ADS_XLSX), str(spec_path), str(xlsx_path)], check=True)
+            with zipfile.ZipFile(xlsx_path) as book:
+                wb_xml = ElementTree.fromstring(book.read("xl/workbook.xml"))
+                styles_xml = ElementTree.fromstring(book.read("xl/styles.xml"))
+            sheet_names = [s.get("name") for s in wb_xml.findall("m:sheets/m:sheet", NS)]
+            self.assertEqual(sheet_names, ['Ads "US"'])
+            fmt_codes = [f.get("formatCode") for f in styles_xml.findall(".//m:numFmt", NS)]
+            self.assertIn('"$"#,##0.00', fmt_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

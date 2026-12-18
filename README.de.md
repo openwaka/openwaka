@@ -24,7 +24,7 @@ Wenn Sie mich nützlich finden, geben Sie mir bitte [**einen Stern ⭐**](https:
 ## Warum OpenWaka?
 
 - **Ein KI-Mitarbeiter pro Team, nicht ein Bot pro Person.** Skills, Docs, Dateien und verbundene Apps richten Sie einmal ein, und alle Unterhaltungen der Mitglieder nutzen sie.
-- **Private Unterhaltungen.** Jedes Mitglied spricht allein mit Waka. Der Verlauf gelangt nie zu anderen Mitgliedern oder Teams, auch nicht in einem gemeinsamen Slack-Thread.
+- **Private Unterhaltungen.** Jedes Mitglied spricht allein mit Waka. Der Verlauf gelangt nie zu anderen Mitgliedern oder Teams, auch nicht in einem gemeinsamen Slack- oder Teams-Thread.
 - **Fragt vorher, wenn sich etwas schwer rückgängig machen lässt.** Senden, Veröffentlichen, Löschen, Bezahlen und wiederkehrende Aufgaben warten im Chat auf die Freigabe eines Mitglieds ([was freigegeben werden muss](docs/security.md#actions-that-need-a-members-approval)).
 
 Vom Agenten bis zur Team-Konsole können Sie den Code einsehen, die Arbeitsweise von Waka ändern und [Ihre eigene Kopie](#auf-vercel-bereitstellen) auf Vercel bereitstellen.
@@ -35,13 +35,13 @@ Vom Agenten bis zur Team-Konsole können Sie den Code einsehen, die Arbeitsweise
 | **Quellcode** | Forken Sie das Repository und passen Sie Agent und Konsole an. | Einen Arbeitsbereich im gehosteten Dienst von Viktor einrichten. |
 | **Marktrecherche** | Verbinden Sie Ihre Vertriebsdaten mit [über 6.000 externen Daten-APIs](#mehr-als-6000-externe-daten-apis) zu Preisen, Anzeigen, Suchnachfrage und mehr. | Im Web recherchieren und verbundene Business-Apps nutzen. |
 | **Integrationen** | [Über 1.700 Apps](#mehr-als-1700-app-integrationen) über [OpenConnector](https://github.com/oomol-lab/open-connector), dazu jeder Remote-MCP-Server, den Ihr Team hinzufügt. | Über 9.800 Integrationen. |
-| **Chat** | Web, Slack, WhatsApp und Telegram | Web, Slack, Microsoft Teams, Discord und E-Mail |
+| **Chat** | Web, Slack, Microsoft Teams, WhatsApp und Telegram | Web, Slack, Microsoft Teams, Discord und E-Mail |
 
 <sub>Hosting und Modellnutzung kosten extra. Lassen Sie die Waka-Marke und die Urheberrechtshinweise im Frontend stehen. Für mehrere Teams in einer Bereitstellung brauchen Sie eine kommerzielle Lizenz. Angaben zu Viktor von viktor.com, Stand Dezember 2026; Produktnamen gehören ihren jeweiligen Inhabern.</sub>
 
 ## Für Teams in <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp und Telegram"> gebaut
 
-Erwähnen Sie Waka in einem Slack-Thread oder schreiben Sie in WhatsApp oder Telegram eine Direktnachricht. Waka liefert das Ergebnis in dieselbe Unterhaltung zurück.
+Erwähnen Sie Waka in Slack oder Microsoft Teams oder schreiben Sie in WhatsApp oder Telegram eine Direktnachricht. Waka liefert das Ergebnis in dieselbe Unterhaltung zurück.
 
 - **Gründer und Betriebsverantwortliche** bekommen vor dem Montagsmeeting eine wöchentliche Aufschlüsselung von Umsatz und Ausgaben.
 - **E-Commerce- und Support-Teams** prüfen Bestellungen, Rückgaberegeln und frühere Unterhaltungen, bevor sie antworten.
@@ -54,13 +54,13 @@ Erwähnen Sie Waka in einem Slack-Thread oder schreiben Sie in WhatsApp oder Tel
   <br><sub>Beispielunterhaltungen von der Startseite auf openwaka.com</sub>
 </p>
 
-| | Web-Chat | Slack | WhatsApp | Telegram |
-| --- | --- | --- | --- | --- |
-| Einrichtung | Keine | Ein Team-Admin klickt auf **Zu Slack hinzufügen** | Die Bereitstellung verbindet eine Meta-Cloud-API-Nummer | Die Bereitstellung fügt ein Bot-Token hinzu |
-| So kommen Mitglieder dazu | Anmeldung in der Konsole | Zuordnung über die bestätigte E-Mail-Adresse oder Aufnahme bei der ersten Nachricht als vollwertiges Workspace-Mitglied | Einmaliger Verknüpfungscode | Verknüpfungscode über `/start` |
-| Wo man fragt | In der eigenen Unterhaltung | Direktnachrichten, @-Erwähnungen in Kanälen und Antworten in Threads, denen Waka folgt | Privater Chat | Privater Chat |
-| Antworten | Als Stream | Erscheinen, wenn sie fertig sind | Erscheinen, wenn sie fertig sind | Live-Entwurf, dann die endgültige Nachricht |
-| Freigaben | Kontrollkästchen und Schaltflächen | Block-Kit-Schaltflächen | Antwort mit einer Nummer | Inline-Schaltflächen |
+| | Web-Chat | Slack | Microsoft Teams | WhatsApp | Telegram |
+| --- | --- | --- | --- | --- | --- |
+| Einrichtung | Keine | Ein Team-Admin klickt auf **Zu Slack hinzufügen** | Ein Admin installiert die App und sendet den Code im privaten Chat | Die Bereitstellung verbindet eine Meta-Cloud-API-Nummer | Die Bereitstellung fügt ein Bot-Token hinzu |
+| So kommen Mitglieder dazu | Anmeldung in der Konsole | Zuordnung über die bestätigte E-Mail-Adresse oder Aufnahme bei der ersten Nachricht als vollwertiges Workspace-Mitglied | Bestätigte E-Mail-Adresse oder automatische Aufnahme interner Mitglieder | Einmaliger Verknüpfungscode | Verknüpfungscode über `/start` |
+| Wo man fragt | In der eigenen Unterhaltung | Direktnachrichten, @-Erwähnungen in Kanälen und Antworten in Threads, denen Waka folgt | Direktchat, Erwähnungen in Kanälen und Gruppenchats sowie gefolgte Threads | Privater Chat | Privater Chat |
+| Antworten | Als Stream | Erscheinen, wenn sie fertig sind | Direkt oder nach privater Prüfung | Erscheinen, wenn sie fertig sind | Live-Entwurf, dann die endgültige Nachricht |
+| Freigaben | Kontrollkästchen und Schaltflächen | Block-Kit-Schaltflächen | Karten im privaten Chat | Antwort mit einer Nummer | Inline-Schaltflächen |
 
 Details, auch zu Dateien und geplanten Ergebnissen außerhalb des 24-Stunden-Fensters von WhatsApp: [Chat-Kanäle](docs/channels.md).
 
@@ -70,7 +70,7 @@ Wenn Sie OpenWaka selbst hosten, prüfen Sie vor dem Aktivieren von WhatsApp, ob
 
 ## Was kann OpenWaka für Sie tun?
 
-Beginnen Sie im [Web-Chat](docs/channels.md#web-chat) mit einer Datei oder einer Frage. Auf der Seite [Chat-Apps](docs/channels.md#chat-apps-page) können Mitglieder WhatsApp oder Telegram verknüpfen, und Admins können Slack für das Team verbinden.
+Beginnen Sie im [Web-Chat](docs/channels.md#web-chat) mit einer Datei oder einer Frage. Auf der Seite [Chat-Apps](docs/channels.md#chat-apps-page) können Mitglieder WhatsApp oder Telegram verknüpfen, und Admins können Slack und [Microsoft Teams](docs/deploy/self-host-on-vercel.md#microsoft-teams) für das Team verbinden.
 
 <table width="100%">
   <thead>
@@ -176,7 +176,7 @@ Vercel ist der einzige unterstützte Produktions-Host für die Open-Source-Versi
 2. **Speicher verbinden.** Fügen Sie Neon Postgres und Amazon S3 aus dem Vercel Marketplace hinzu, sobald Sie dazu aufgefordert werden. Sie liefern die Umgebungsvariablen für den Build.
 3. **Admin-Konto anlegen.** Der Build wendet die Datenbankmigrationen an. Öffnen Sie danach die Produktions-URL und registrieren Sie sich mit einem Passwort. Das erste Konto wird Team-Admin.
 4. **KI-Antworten aktivieren.** Ihr Vercel-Team muss über AI-Gateway-Guthaben verfügen. Bei einem neuen Konto hinterlegen Sie unter **AI Gateway** eine Zahlungskarte. Das Projekt authentifiziert sich über OIDC, deshalb können Sie `AI_GATEWAY_API_KEY` leer lassen.
-5. **Schicken Sie Ihre erste Nachricht** unter `/chat`. Außerdem können Sie Slack, Telegram oder [WhatsApp](#whatsapp-richtlinie-für-ki) verbinden und [E-Mail einrichten](docs/deploy/self-host-on-vercel.md#set-up-email), für Anmeldecodes und Einladungen.
+5. **Schicken Sie Ihre erste Nachricht** unter `/chat`. Außerdem können Sie Slack, Microsoft Teams, Telegram oder [WhatsApp](#whatsapp-richtlinie-für-ki) verbinden und [E-Mail einrichten](docs/deploy/self-host-on-vercel.md#set-up-email), für Anmeldecodes und Einladungen.
 
 [Vollständige Anleitung zur Bereitstellung](docs/deploy/self-host-on-vercel.md) · [Umgebungsvariablen](docs/deploy/env.md)
 

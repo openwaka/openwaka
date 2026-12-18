@@ -24,7 +24,7 @@ Se eu te ajudei, [**me dê uma estrela ⭐**](https://github.com/openwaka/openwa
 ## Por que escolher o OpenWaka?
 
 - **Uma funcionária de IA por equipe, não um bot por pessoa.** Habilidades, documentos, arquivos e apps conectados são configurados uma vez, e todas as conversas da equipe usam esses recursos.
-- **Conversas privadas.** Cada pessoa conversa com a Waka individualmente. O histórico não passa de uma pessoa para outra nem entre equipes, mesmo em uma conversa compartilhada no Slack.
+- **Conversas privadas.** Cada pessoa conversa com a Waka individualmente. O histórico não passa de uma pessoa para outra nem entre equipes, mesmo em uma conversa compartilhada no Slack ou no Teams.
 - **Pede aprovação antes do que é difícil desfazer.** Envios, publicações, exclusões, pagamentos e tarefas recorrentes esperam a aprovação de alguém da equipe no chat ([o que precisa de aprovação](docs/security.md#actions-that-need-a-members-approval)).
 
 Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao console da equipe. Dá para adaptar a Waka à rotina da sua empresa e [hospedar sua própria versão](#como-publicar-na-vercel) na Vercel.
@@ -35,13 +35,13 @@ Com o OpenWaka, você tem acesso ao código de ponta a ponta, do agente ao conso
 | **Código e personalização** | Faça um fork do repositório e personalize o agente e o console. | Configure o espaço de trabalho no serviço hospedado pelo Viktor. |
 | **Pesquisa de mercado** | Cruze suas vendas com dados de preços, anúncios e buscas de [mais de 6.000 APIs de dados externos](#mais-de-6000-apis-de-dados-externos). | Pesquise na web e consulte os apps conectados. |
 | **Integrações** | [Mais de 1.700 apps](#mais-de-1700-integrações-com-apps) pelo [OpenConnector](https://github.com/oomol-lab/open-connector), além de qualquer servidor MCP remoto que a equipe adicionar. | Mais de 9.800 integrações. |
-| **Onde conversar** | Navegador, Slack, WhatsApp, Telegram e iMessage | Navegador, Slack, Microsoft Teams, Discord e e-mail |
+| **Onde conversar** | Navegador, Slack, Microsoft Teams, WhatsApp, Telegram e iMessage | Navegador, Slack, Microsoft Teams, Discord e e-mail |
 
 <sub>A hospedagem e o uso dos modelos são cobrados à parte. Mantenha a marca Waka e os avisos de direitos autorais na interface. Para atender mais de uma equipe na mesma instalação, é preciso ter uma licença comercial. Informações do Viktor consultadas em viktor.com em dezembro de 2026; os nomes de produtos pertencem aos seus donos.</sub>
 
 ## Para quem usa <img src="docs/media/chat-apps.svg" width="84" height="24" align="absmiddle" alt="Slack, WhatsApp e Telegram">
 
-Mencione a Waka em uma conversa no Slack ou mande uma mensagem no privado pelo WhatsApp, Telegram ou iMessage. Ela entrega o resultado na mesma conversa.
+Mencione a Waka no Slack ou no Microsoft Teams ou mande uma mensagem no privado pelo WhatsApp, Telegram ou iMessage. Ela entrega o resultado na mesma conversa.
 
 - **Fundadores e líderes de operações** chegam à reunião de segunda com o resumo das receitas e despesas da semana anterior.
 - **Equipes de e-commerce e atendimento** conferem o pedido, a política de devolução e o histórico da conversa antes de responder ao cliente.
@@ -54,13 +54,13 @@ Mencione a Waka em uma conversa no Slack ou mande uma mensagem no privado pelo W
   <br><sub>Conversas de exemplo da página inicial do openwaka.com</sub>
 </p>
 
-| | Chat na web | Slack | WhatsApp | Telegram | iMessage |
-| --- | --- | --- | --- | --- | --- |
-| Configuração | Nenhuma | Um administrador da equipe clica em **Add to Slack** | A instalação conecta um número da API de Nuvem da Meta | A instalação adiciona o token de um bot | A instalação conecta uma linha da Linq ou da Photon |
-| Como as pessoas entram | Login no console | Pelo e-mail verificado, ou na primeira mensagem, se forem membros plenos do workspace | Código de vínculo de uso único | Código de vínculo com `/start` | Código de vínculo de uso único, depois SIM |
-| Onde pedir | Na própria conversa | Mensagens diretas, menções em canais e respostas em conversas que a Waka acompanha | Conversa privada | Conversa privada | Conversa privada |
-| Respostas | Em tempo real | Enviadas ao terminar | Enviadas ao terminar | Rascunho ao vivo, depois a mensagem final | Enviadas ao terminar |
-| Aprovações | Caixas de seleção e botões | Botões do Block Kit | Resposta com o número da opção | Botões na mensagem | Resposta com o número da opção |
+| | Chat na web | Slack | Microsoft Teams | WhatsApp | Telegram | iMessage |
+| --- | --- | --- | --- | --- | --- | --- |
+| Configuração | Nenhuma | Um administrador da equipe clica em **Add to Slack** | Um admin instala o app e envia o código no privado | A instalação conecta um número da API de Nuvem da Meta | A instalação adiciona o token de um bot | A instalação conecta uma linha da Linq ou da Photon |
+| Como as pessoas entram | Login no console | Pelo e-mail verificado, ou na primeira mensagem, se forem membros plenos do workspace | E-mail verificado ou entrada automática de colegas internos | Código de vínculo de uso único | Código de vínculo com `/start` | Código de vínculo de uso único, depois SIM |
+| Onde pedir | Na própria conversa | Mensagens diretas, menções em canais e respostas em conversas que a Waka acompanha | Chat privado, menções em canais e grupos e conversas acompanhadas | Conversa privada | Conversa privada | Conversa privada |
+| Respostas | Em tempo real | Enviadas ao terminar | Diretas ou com revisão em privado | Enviadas ao terminar | Rascunho ao vivo, depois a mensagem final | Enviadas ao terminar |
+| Aprovações | Caixas de seleção e botões | Botões do Block Kit | Cartões no chat privado | Resposta com o número da opção | Botões na mensagem | Resposta com o número da opção |
 
 Detalhes, incluindo arquivos e resultados agendados fora da janela de 24 horas do WhatsApp: [Canais](docs/channels.md).
 
@@ -70,7 +70,7 @@ Se você hospeda o OpenWaka, antes de ativar o WhatsApp, confira se os [Termos d
 
 ## O que a Waka pode fazer por você?
 
-Faça uma pergunta ou envie um arquivo pelo [chat na web](docs/channels.md#web-chat). Em [Apps de mensagens](docs/channels.md#chat-apps-page), cada pessoa pode vincular seu WhatsApp, Telegram ou iMessage. Quem administra a equipe pode conectar o Slack para todos.
+Faça uma pergunta ou envie um arquivo pelo [chat na web](docs/channels.md#web-chat). Em [Apps de mensagens](docs/channels.md#chat-apps-page), cada pessoa pode vincular seu WhatsApp, Telegram ou iMessage. Quem administra a equipe pode conectar o Slack e o [Microsoft Teams](docs/deploy/self-host-on-vercel.md#microsoft-teams) para todos.
 
 <table width="100%">
   <thead>
@@ -176,7 +176,7 @@ A Vercel é a única plataforma com suporte para produção. Você pode publicar
 2. **Conecte o banco e o armazenamento.** Quando a Vercel solicitar, adicione o Neon Postgres e o Amazon S3 pelo Vercel Marketplace. Eles fornecem as variáveis de ambiente para o build.
 3. **Crie a conta de administrador.** O build aplica as migrações do banco. Ao terminar, abra a URL de produção e cadastre-se com uma senha. A primeira pessoa a se cadastrar passa a administrar a equipe.
 4. **Ative as respostas da IA.** Confira se a equipe na Vercel tem créditos no AI Gateway. Se a conta for nova, cadastre um cartão em **AI Gateway**. O projeto usa OIDC para se autenticar, então você pode deixar `AI_GATEWAY_API_KEY` em branco.
-5. **Mande a primeira mensagem** em `/chat`. Se quiser, conecte o Slack, o Telegram, o iMessage ou o [WhatsApp](#política-do-whatsapp-para-ia) e [configure o envio de e-mails](docs/deploy/self-host-on-vercel.md#set-up-email) para os códigos de acesso e os convites.
+5. **Mande a primeira mensagem** em `/chat`. Se quiser, conecte o Slack, o Microsoft Teams, o Telegram, o iMessage ou o [WhatsApp](#política-do-whatsapp-para-ia) e [configure o envio de e-mails](docs/deploy/self-host-on-vercel.md#set-up-email) para os códigos de acesso e os convites.
 
 [Guia completo de instalação](docs/deploy/self-host-on-vercel.md) · [Variáveis de ambiente](docs/deploy/env.md)
 

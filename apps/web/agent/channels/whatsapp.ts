@@ -19,6 +19,8 @@ import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
 import { resolveWhatsappInputAuth, whatsappAuth } from "../lib/whatsapp-auth";
+import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
+import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
 
 async function reportFailure(failure: TurnFailure, thread: Thread | null, sessionEnded = false) {
@@ -28,7 +30,13 @@ async function reportFailure(failure: TurnFailure, thread: Thread | null, sessio
 }
 
 function createBridge(settings: WhatsappSettings) {
-  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: fetchFinalReply });
+  const state = createPostgresState({
+    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    autoCreateSchema: false,
+    keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
+  });
+  const brazil = createBrazilFallback(state, settings);
+  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
   // Eve handles unsupported edits by retiring approval cards and posting sign-in results as new messages.
   const editMessage = whatsapp.editMessage.bind(whatsapp);
   whatsapp.editMessage = async (...args) => {
@@ -41,11 +49,6 @@ function createBridge(settings: WhatsappSettings) {
       throw error;
     }
   };
-  const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
-    autoCreateSchema: false,
-    keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
-  });
   const scheduledDelivery = {
     state, phoneNumberId: settings.phoneNumberId, templateName: settings.scheduledTemplate,
     sendTemplate: whatsapp.sendTemplate.bind(whatsapp),
@@ -158,7 +161,7 @@ function createBridge(settings: WhatsappSettings) {
     } : localized.fallbackText,
   });
 
-  return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery };
+  return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery, brazil };
 }
 
 let current: { key: string; bridge: ReturnType<typeof createBridge> } | undefined;
@@ -240,7 +243,7 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
       },
     });
     // Only process delivery statuses after Chat SDK verifies the signed payload.
-    if (webhook && response.ok) await recordWindowClosedStatuses(await webhook.json(), active.scheduledDelivery);
+    if (webhook && response.ok) await recordWindowClosedStatuses(await webhook.json(), active.scheduledDelivery, active.brazil);
     return response;
   } finally {
     if (webhook && !webhook.bodyUsed) await webhook.body?.cancel();

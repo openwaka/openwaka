@@ -12,9 +12,11 @@ async function catalogFixture(t, user, team, page) {
     description: "Orders, analytics and customer activity",
     searchAliases: [],
     accounts: {
-      active: index < 2 ? index + 1 : 0,
+      active: index === 1 ? 4 : index === 0 ? 1 : 0,
       expired: index === 1 || index === 2 ? 1 : 0,
       reconnecting: index === 3 ? 1 : 0,
+      team: { active: index < 2 ? 1 : 0, expired: index === 2 ? 1 : 0, reconnecting: 0 },
+      personal: { active: index === 1 ? 3 : 0, expired: index === 1 ? 1 : 0, reconnecting: index === 3 ? 1 : 0 },
     },
     categoryIds: [index < 6 ? "data" : "cross_border_ecommerce"],
     usage: index < 4 ? 4 - index : 0,
@@ -34,23 +36,28 @@ async function assertCardLayout(t, page, cards) {
   const boxes = await cards.evaluateAll((links) => links.map((link) => {
     const [name, description] = link.querySelectorAll("[title]");
     const state = description.nextElementSibling;
+    const count = state?.querySelector("[title]");
     return {
       card: link.getBoundingClientRect().toJSON(),
       name: name.getBoundingClientRect().toJSON(),
       description: description.getBoundingClientRect().toJSON(),
       state: state?.getBoundingClientRect().toJSON(),
+      countClipped: count && count.scrollWidth > count.clientWidth,
     };
   }));
-  for (const { card, name, description, state } of boxes) {
+  for (const { card, name, description, state, countClipped } of boxes) {
     t.assert.ok(card.width >= 279, `card is usable at ${page.viewportSize().width}px: ${card.width}px`);
     t.assert.ok(name.bottom <= description.top, "the name has its own line");
     if (state) {
+      t.assert.ok(!countClipped, "the full active count fits");
       t.assert.ok(description.right + 7 <= state.left, "description and account state do not overlap");
       t.assert.ok(state.right <= card.right - 12, "account state stays inside its card");
       t.assert.ok(state.bottom <= card.bottom - 10, "account state stays inside its card vertically");
     }
   }
   t.assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no horizontal page overflow");
+  const tabRows = await page.getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect().top));
+  t.assert.equal(new Set(tabRows).size, 1, "the integration tabs fit on one line");
 }
 
 test("integrations layout: readable cards, accessible pagination and responsive filters", async (t) => {
@@ -67,7 +74,7 @@ test("integrations layout: readable cards, accessible pagination and responsive 
   t.assert.equal(await cards.count(), 12);
   t.assert.equal(await page.getByRole("heading", { name: "Popular", exact: true }).count(), 0, "the catalog has no duplicated Popular section");
   t.assert.equal(await page.getByRole("link", { name: /^E2E Shop/ }).count(), 1, "each service appears once");
-  await cards.filter({ hasText: "Google Analytics" }).getByText("2 Active").waitFor();
+  await cards.filter({ hasText: "Google Analytics" }).getByText("1 Team · 3 Personal").waitFor();
   await cards.filter({ hasText: "Linear" }).getByText("Sign-in expired", { exact: true }).waitFor();
   await cards.filter({ hasText: "PostHog" }).getByText("Reconnecting", { exact: true }).waitFor();
   t.assert.equal(await cards.getByText("OAuth", { exact: true }).count(), 0, "auth methods belong on the service page");
@@ -170,8 +177,25 @@ test("integrations layout: readable cards, accessible pagination and responsive 
   await page.waitForURL(/tab=connected/);
   // The URL changes on click, so the All panel can still be leaving when this runs: name the panel.
   const connectedPanel = page.getByRole("tabpanel", { name: "Connected" });
-  await connectedPanel.getByText("2 Active").waitFor();
-  await assertCardLayout(t, page, connectedPanel.getByRole("link"));
+  const teamSection = connectedPanel.getByRole("region", { name: "Team" });
+  const personalSection = connectedPanel.getByRole("region", { name: "Personal" });
+  await teamSection.getByRole("link", { name: /Google Analytics.*1 Team/ }).waitFor();
+  await personalSection.getByRole("link", { name: /Google Analytics.*3 Personal/ }).waitFor();
+  t.assert.equal(await teamSection.locator('a[href^="/connector/"]').count(), 3);
+  t.assert.equal(await personalSection.locator('a[href^="/connector/"]').count(), 2);
+  t.assert.match(await page.getByRole("tab", { name: /^Connected/ }).innerText(), /Connected\s*4/);
+  const connectedCards = connectedPanel.locator('a[href^="/connector/"]');
+  await assertCardLayout(t, page, connectedCards);
+  await t.screenshot(page, "connected-390-en", { caption: "Both service counts are visible above the cards on a phone." });
+  await teamSection.getByRole("link", { name: /^Personal\s*2/ }).click();
+  await page.waitForURL(/#connector-personal$/);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await assertCardLayout(t, page, connectedCards);
+  await t.screenshot(page, "connected-1440-en", { caption: "Google Analytics appears under Team and Personal. Only the personal card warns about an expired sign-in." });
+  await page.getByPlaceholder("Search integrations").fill("posthog");
+  await teamSection.waitFor({ state: "detached" });
+  await personalSection.getByText("Reconnecting", { exact: true }).waitFor();
+  await page.getByPlaceholder("Search integrations").fill("");
   await page.getByRole("link", { name: /^E2E Shop/ }).click();
   await page.waitForURL(/\/connector\/e2e_shop$/);
   await page.getByRole("button", { name: "Add account" }).waitFor();
@@ -187,7 +211,7 @@ test("integrations layout: Chinese account states fit at phone and desktop width
   await catalogFixture(t, user, team, page);
   await page.goto("/connector");
   const all = page.locator('section[aria-labelledby="connector-all"]');
-  await all.getByText("2 个可用", { exact: true }).waitFor({ timeout: 60_000 });
+  await all.getByText("1 团队 · 3 个人", { exact: true }).waitFor({ timeout: 60_000 });
   await all.getByText("登录已过期", { exact: true }).waitFor();
   await all.getByText("正在重新连接", { exact: true }).waitFor();
   const filters = page.getByRole("complementary", { name: "筛选" });

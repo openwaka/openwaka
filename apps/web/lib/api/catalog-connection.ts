@@ -135,7 +135,7 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   usage: number;
-  accounts: AccountCounts;
+  accounts: AccountCounts & Record<ConnectionScope, AccountCounts>;
 };
 
 export type CatalogList = {
@@ -557,19 +557,26 @@ function isAccountRow(row: { accountLabel: string | null }): boolean {
   return Boolean(row.accountLabel);
 }
 
+const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
+
+function emptyCatalogCounts(): CatalogListItem["accounts"] {
+  return { ...NO_ACCOUNTS, team: { ...NO_ACCOUNTS }, personal: { ...NO_ACCOUNTS } };
+}
+
 // Use the shared rule from @waka/db so a reconnect in progress does not appear as an expired login.
-function countAccounts(rows: readonly ConnectionRow[], now: Date): Map<string, AccountCounts> {
-  const counts = new Map<string, AccountCounts>();
+function countAccounts(rows: readonly ConnectionRow[], now: Date) {
+  const counts = new Map<string, CatalogListItem["accounts"]>();
   for (const row of rows) {
     if (!isAccountRow(row)) continue;
-    const entry = counts.get(row.provider) ?? { ...NO_ACCOUNTS };
-    entry[connectionAccountStatus(row, now)] += 1;
+    const entry = counts.get(row.provider) ?? emptyCatalogCounts();
+    const status = connectionAccountStatus(row, now);
+    const scope = row.ownerMemberId === null ? "team" : "personal";
+    entry[status] += 1;
+    entry[scope][status] += 1;
     counts.set(row.provider, entry);
   }
   return counts;
 }
-
-const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
 
 export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList | Failure> {
   const config = oomolTeamConfigFromEnv();
@@ -591,19 +598,13 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     ]);
     const connectable = new Set(connectableIds);
     const accounts = countAccounts(rows, new Date());
-    const accountsOf = (service: string) => accounts.get(service) ?? NO_ACCOUNTS;
-    // Keep a service in the Connected tab while its only account is reconnecting.
-    const connectedTo = (service: string) => {
-      const count = accountsOf(service);
-      return count.active + count.reconnecting + count.expired > 0;
-    };
-    // Show services with existing accounts even when new connections are unavailable.
-    const visible = catalog.filter((item) => connectable.has(item.service) || connectedTo(item.service));
+    // Any named account keeps its service visible, even during a reconnect or when new connections are unavailable.
+    const visible = catalog.filter((item) => connectable.has(item.service) || accounts.has(item.service));
     const categories = countCategories(visible);
     const services = visible
       .sort((left, right) =>
         (usage.get(right.service) ?? 0) - (usage.get(left.service) ?? 0) ||
-        Number(connectedTo(right.service)) - Number(connectedTo(left.service)) ||
+        Number(accounts.has(right.service)) - Number(accounts.has(left.service)) ||
         categoryRank(left.categories) - categoryRank(right.categories) ||
         left.displayName.localeCompare(right.displayName),
       )
@@ -615,7 +616,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
         searchAliases: item.searchAliases,
         categoryIds: item.categories.map((category) => category.id),
         usage: usage.get(item.service) ?? 0,
-        accounts: { ...accountsOf(item.service) },
+        accounts: accounts.get(item.service) ?? emptyCatalogCounts(),
       }));
     return { runtime: "ready", canManage, categories, services };
   } catch (error) {
@@ -626,7 +627,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
 async function toCard(
   client: CatalogTeamClient,
   summary: ServiceSummary,
-  accounts: AccountCounts,
+  { active, reconnecting, expired }: AccountCounts,
   usage: number,
   configs: ProviderConfigRow[] = [],
   organizationId = "",
@@ -660,7 +661,7 @@ async function toCard(
     clientConfigFields,
     categories: summary.categories,
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
-    accounts: { ...accounts },
+    accounts: { active, reconnecting, expired },
     usage,
   };
 }

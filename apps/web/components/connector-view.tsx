@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  ArrowDown,
   AtSign,
   Banknote,
   Code,
@@ -36,12 +37,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { fetchConnectorCatalog } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
-import { ServiceIcon } from "@/components/connector-shared";
+import { ServiceIcon, type CatalogCard, type ConnectionScope } from "@/components/connector-shared";
 import { McpServerList, useMcpServers } from "@/components/mcp-servers";
 
 type CatalogCategory = { id: string; displayName: string; count: number };
 type CatalogSort = "popular" | "name";
 type CatalogTab = "all" | "connected" | "mcp";
+type AccountCounts = CatalogCard["accounts"];
 
 /**
  * GET /api/orgs/:orgId/connectors: the whole visible catalog in one response, already in "popular" order.
@@ -55,7 +57,7 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   usage: number;
-  accounts: { active: number; reconnecting: number; expired: number };
+  accounts: AccountCounts & Partial<Record<ConnectionScope, AccountCounts>>;
 };
 
 type CatalogList = {
@@ -131,7 +133,6 @@ export function ConnectorView() {
 
   const initialLoading = !error && catalog === null;
   const trimmedQuery = query.trim();
-  const searching = trimmedQuery.length > 0;
   const categories = catalog?.categories ?? [];
   const catalogTotal = catalog ? catalog.services.length : null;
   const selectedCategory = category ? categories.find((item) => item.id === category) ?? null : null;
@@ -144,7 +145,7 @@ export function ConnectorView() {
     // "Popular" is the order the server sends.
     return sort === "name" ? filtered.sort(byName) : filtered;
   }, [catalog, category, sort, trimmedQuery]);
-  const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
+  const connected = React.useMemo(() => (catalog?.services ?? []).filter((item) => hasAccounts(item.accounts)).sort(byName), [catalog]);
   const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageServices = results.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -163,7 +164,6 @@ export function ConnectorView() {
     setPage(1);
     revealResults();
   };
-  const visibleConnected = searching ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
   const changePage = (next: number) => {
     setPage(next);
     revealResults();
@@ -201,7 +201,7 @@ export function ConnectorView() {
         <PageHeader title={t("connectorTitle")} />
       </div>
       <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <TabsList className="max-w-full flex-wrap group-data-[orientation=horizontal]/tabs:h-auto">
+        <TabsList className="max-w-full flex-wrap *:transition-colors group-data-[orientation=horizontal]/tabs:h-auto max-sm:w-full max-[24rem]:*:gap-1 max-[24rem]:*:px-1.5 max-[24rem]:*:text-[13px]">
           <TabsTrigger value="all">
             {t("connectorCategoryAll")}
             {initialLoading || catalogTotal === null ? null : <TabCount value={catalogTotal} />}
@@ -211,7 +211,8 @@ export function ConnectorView() {
             {initialLoading ? null : <TabCount value={connected.length} />}
           </TabsTrigger>
           <TabsTrigger value="mcp">
-            {t("mcpTab")}
+            <span className="max-sm:sr-only">{t("mcpTab")}</span>
+            <span aria-hidden className="sm:hidden">{t("mcpTabShort")}</span>
             {mcp.body ? <TabCount value={mcp.body.servers.length} /> : null}
           </TabsTrigger>
         </TabsList>
@@ -274,11 +275,7 @@ export function ConnectorView() {
             </TabsContent>
 
             <TabsContent value="connected">
-              {visibleConnected.length === 0 ? (
-                <EmptyGrid>{t(searching ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
-              ) : (
-                <ServiceGrid services={visibleConnected} />
-              )}
+              <ConnectedServices services={connected} query={trimmedQuery} />
             </TabsContent>
           </>
         )}
@@ -293,7 +290,7 @@ export function ConnectorView() {
 
 function TabCount({ value }: { value: number }) {
   return (
-    <span className="rounded-full bg-count px-[7px] py-px text-xs font-medium text-count-foreground tabular-nums [[data-active]_&]:bg-divider-subtle">
+    <span className="rounded-full bg-count px-[7px] py-px text-xs font-medium text-count-foreground tabular-nums max-[24rem]:px-1 [[data-active]_&]:bg-divider-subtle">
       {value}
     </span>
   );
@@ -502,7 +499,7 @@ function CatalogSection({ id, title, count, controls, children }: { id: string; 
     <section className="scroll-mt-12 space-y-3.5 md:scroll-mt-0" aria-labelledby={id}>
       <div className={cn("flex min-h-8 flex-wrap items-center justify-between gap-3", controls && "sticky top-12 z-10 bg-background py-3 md:top-0")}>
         <div className="flex min-w-0 items-center gap-2">
-          <h2 id={id} className="text-[20px] font-semibold tracking-[-0.01em] text-foreground">
+          <h2 id={id} className="scroll-mt-16 text-[20px] font-semibold tracking-[-0.01em] text-foreground md:scroll-mt-4">
             {title}
           </h2>
           {count === undefined ? null : (
@@ -550,18 +547,55 @@ const GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr)
 const CATALOG_LAYOUT = "flex flex-wrap items-start gap-8";
 const RESULTS_COLUMN = "min-w-0 flex-[999_1_572px]";
 
-function ServiceGrid({ services }: { services: CatalogListItem[] }) {
+export function ConnectedServices({ services, query }: { services: CatalogListItem[]; query: string }) {
+  const { t } = useLocale();
+  const visible = query ? services.filter((item) => matchesQuery(item, query)) : services;
+  if (!visible.length) return <EmptyGrid>{t(query ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>;
+
+  // A cached catalog from before scope counts cannot safely assign services to either section.
+  if (visible.some(({ accounts }) => !accounts.team || !accounts.personal)) return <ServiceGrid services={visible} />;
+
+  const team = visible.filter(({ accounts }) => hasAccounts(accounts.team));
+  const personal = visible.filter(({ accounts }) => hasAccounts(accounts.personal));
+  return (
+    <div className="space-y-8">
+      {team.length > 0 ? (
+        <CatalogSection
+          id="connector-team"
+          title={t("scopeTeam")}
+          count={team.length}
+          controls={personal.length > 0 ? (
+            <a href="#connector-personal" className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {t("connectorScopePersonal")}
+              <TabCount value={personal.length} />
+              <ArrowDown className="size-4" aria-hidden />
+            </a>
+          ) : null}
+        >
+          <ServiceGrid services={team} scope="team" />
+        </CatalogSection>
+      ) : null}
+      {personal.length > 0 ? (
+        <CatalogSection id="connector-personal" title={t("connectorScopePersonal")} count={personal.length}>
+          <ServiceGrid services={personal} scope="personal" />
+        </CatalogSection>
+      ) : null}
+    </div>
+  );
+}
+
+export function ServiceGrid({ services, scope }: { services: CatalogListItem[]; scope?: ConnectionScope }) {
   return (
     <div className={GRID_CLASS}>
       {services.map((service) => (
-        <ServiceCard key={service.service} service={service} />
+        <ServiceCard key={service.service} service={service} scope={scope} />
       ))}
     </div>
   );
 }
 
 /** Keep the service name on its own row; metadata and account state share the second. */
-function ServiceCard({ service }: { service: CatalogListItem }) {
+function ServiceCard({ service, scope }: { service: CatalogListItem; scope?: ConnectionScope }) {
   const description = service.description?.trim();
   return (
     <Link
@@ -573,30 +607,39 @@ function ServiceCard({ service }: { service: CatalogListItem }) {
         <span title={service.displayName} className="truncate text-[15px] font-medium text-foreground">{service.displayName}</span>
         <span className="flex min-w-0 items-center gap-2">
           <span title={description} className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{description}</span>
-          <AccountState accounts={service.accounts} />
+          <AccountState accounts={service.accounts} scope={scope} />
         </span>
       </span>
     </Link>
   );
 }
 
-function AccountState({ accounts }: { accounts: CatalogListItem["accounts"] }) {
+function AccountState({ accounts, scope }: { accounts: CatalogListItem["accounts"]; scope?: ConnectionScope }) {
   const { t } = useLocale();
-  if (accounts.active > 0) {
+  const { active, expired, reconnecting } = scope ? accounts[scope] ?? accounts : accounts;
+  if (active > 0) {
+    const team = scope === "personal" ? 0 : accounts.team?.active;
+    const personal = scope === "team" ? 0 : accounts.personal?.active;
+    const label = team === undefined || personal === undefined
+      ? t("connectorAccountsActive", { count: active })
+      : [
+          team > 0 && t("connectorAccountsTeam", { count: team }),
+          personal > 0 && t(personal === 1 ? "connectorAccountsPersonalOne" : "connectorAccountsPersonal", { count: personal }),
+        ].filter(Boolean).join(" · ");
     return (
-      <span className="flex shrink-0 items-center gap-1 text-[13px] font-medium whitespace-nowrap text-success">
-        <Check className="size-3.5" strokeWidth={1.7} aria-hidden />
-        {t("connectorAccountsActive", { count: accounts.active })}
-        {accounts.expired > 0 ? <span aria-label={t("connectorStatusExpired")} className="ml-0.5 size-1.5 rounded-full bg-warning-dot" /> : null}
+      <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-success">
+        <Check className="size-3.5 shrink-0" strokeWidth={1.7} aria-hidden />
+        <span className="truncate" title={label}>{label}</span>
+        {expired > 0 ? <span aria-label={t("connectorStatusExpired")} className="ml-0.5 size-1.5 shrink-0 rounded-full bg-warning-dot" /> : null}
       </span>
     );
   }
-  if (accounts.expired > 0) {
-    return <span className="shrink-0 text-[13px] font-medium whitespace-nowrap text-warning">{t("connectorStatusExpired")}</span>;
+  if (expired > 0) {
+    return <span className="truncate text-[13px] font-medium text-warning">{t("connectorStatusExpired")}</span>;
   }
   // Only a reconnect in progress: Sign-in expired here invited a second sign-in that failed the first.
-  if (accounts.reconnecting > 0) {
-    return <span className="shrink-0 text-[13px] font-medium whitespace-nowrap text-muted-foreground">{t("connectorStatusReconnecting")}</span>;
+  if (reconnecting > 0) {
+    return <span className="truncate text-[13px] font-medium text-muted-foreground">{t("connectorStatusReconnecting")}</span>;
   }
   return null;
 }
@@ -607,8 +650,8 @@ function searchText(item: CatalogListItem): string {
 }
 
 /** A service whose only account is being reconnected still counts as connected. */
-function isConnected(item: CatalogListItem): boolean {
-  return item.accounts.active + item.accounts.reconnecting + item.accounts.expired > 0;
+function hasAccounts(counts: AccountCounts | undefined): boolean {
+  return !!counts && counts.active + counts.reconnecting + counts.expired > 0;
 }
 
 function byName(left: CatalogListItem, right: CatalogListItem): number {

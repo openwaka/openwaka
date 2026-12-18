@@ -53,7 +53,7 @@ function random(seed) {
   };
 }
 
-export const SHOP = { name: "Northwind Outdoor", currency: "USD", timezone: "UTC" };
+const SHOP = { name: "Northwind Outdoor", currency: "USD", timezone: "UTC" };
 /** History starts this many days before today. */
 export const SHOP_HISTORY_DAYS = 120;
 // stopped: the product sold until that many days ago. A product with stopped: Infinity never sold.
@@ -99,6 +99,7 @@ export function shopOrders(fromDate, toDate, now = Date.now()) {
   return orders;
 }
 
+/** @public Eval cases outside this repo import it to compute their expected figures. */
 export function shopProducts() {
   return PRODUCTS.map(({ sku, title, price, inventory }) => ({ sku, title, price: price.toFixed(2), inventory_quantity: inventory }));
 }

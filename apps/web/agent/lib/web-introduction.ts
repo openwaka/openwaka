@@ -2,7 +2,13 @@ import { db } from "@waka/db";
 
 import { chatAppName, teamChatApps } from "../../lib/chat-apps";
 import { LANGUAGE_NAMES, type Locale } from "../../lib/locale";
-import { activeConnectedSummary, formatConnectedList, hasConnectedItems, sanitizeDisplayText } from "./connected-summary";
+import {
+  MAX_GREETING_ITEMS,
+  activeConnectedSummary,
+  formatConnectedListDetails,
+  hasConnectedItems,
+  sanitizeDisplayText,
+} from "./connected-summary";
 import type { WebMember } from "./web-member";
 
 const LOCALE_INTRO_COPY: Record<Locale, { role: string; chatAppsPage: string; languageGuidance: string }> = {
@@ -49,12 +55,20 @@ export async function webIntroduction(
   const memberName = sanitizeDisplayText(member.name, 80) || member.name;
   const wakaName = sanitizeDisplayText(team?.wakaName ?? "Waka", 60) || "Waka";
   const teamName = sanitizeDisplayText(team?.name ?? "team", 80) || "team";
-  const connectedList = formatConnectedList(connected, { includeScope: true });
+  const {
+    list: connectedList,
+    totalItems: connectedCount,
+    omittedCount: omittedConnectedCount,
+  } = formatConnectedListDetails(connected, { includeScope: true, maxItems: MAX_GREETING_ITEMS });
 
   const capabilityGuidance = hasConnectedItems(connected)
     ? [
         `Active integrations already connected and ready to use right now: ${connectedList}.`,
-        "Name these connected apps and accounts directly, and list three or four concrete things you can do with them right now (such as reports, checks, or recurring alerts), plus team files, skills, or web research if helpful. Do not invent any live figures from them, and do not claim access to any app not listed above.",
+        omittedConnectedCount > 0
+          ? "Highlight three or four of these connected apps (mentioning that more are connected, while staying within the word limit), and list three or four concrete things you can do with them right now (such as reports, checks, or recurring alerts), plus team files, skills, or web research if helpful. Do not invent any live figures from them, and do not claim access to any specific app not listed above."
+          : connectedCount > 3
+            ? "Highlight the most relevant connected apps above (staying within the word limit), and list three or four concrete things you can do with them right now (such as reports, checks, or recurring alerts), plus team files, skills, or web research if helpful. Do not invent any live figures from them, and do not claim access to any app not listed above."
+            : "Name these connected apps and accounts directly, and list three or four concrete things you can do with them right now (such as reports, checks, or recurring alerts), plus team files, skills, or web research if helpful. Do not invent any live figures from them, and do not claim access to any app not listed above.",
       ]
     : [
         "Connected external apps and MCP servers: none.",

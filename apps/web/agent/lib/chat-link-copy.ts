@@ -1,7 +1,7 @@
 import { db } from "@waka/db";
 
 import { isLocale, type Locale } from "../../lib/locale";
-import { formatConnectedList, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
+import { formatConnectedListForLocale, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
 
 /**
  * The language Waka speaks with a member, as in their conversations: the team's reply language when set, otherwise the
@@ -19,34 +19,17 @@ export async function memberLocale(member: { userId: string; organizationId: str
 /** A team name on one line. */
 export const teamName = (name: string) => name.trim().replace(/\s+/g, " ");
 
-const connectedFooter: Record<Locale, { format: (list: string) => string; separator: string; more: (count: number) => string }> = {
-  en: {
-    format: (list) => `Already connected and ready to use: ${list} — ask me to check data or run tasks with them right away.`,
-    separator: ", ",
-    more: (count) => `+${count} more`,
-  },
-  zh: {
-    format: (list) => `已连接可直接使用：${list}，现在就能直接让我查数据或执行任务。`,
-    separator: "、",
-    more: (count) => `等另外 ${count} 项`,
-  },
-  "pt-BR": {
-    format: (list) => `Já conectado e pronto para usar: ${list} — pode me pedir para consultar dados ou executar tarefas com eles agora mesmo.`,
-    separator: ", ",
-    more: (count) => `e mais ${count}`,
-  },
-  de: {
-    format: (list) => `Bereits verbunden und einsatzbereit: ${list} — fragen Sie mich direkt nach Daten oder Aufgaben dazu.`,
-    separator: ", ",
-    more: (count) => `und ${count} weitere`,
-  },
+const connectedFooter: Record<Locale, (list: string) => string> = {
+  en: (list) => `Already connected and ready to use: ${list} — ask me to check data or run tasks with them right away.`,
+  zh: (list) => `已连接可直接使用：${list}，现在就能直接让我查数据或执行任务。`,
+  "pt-BR": (list) => `Já conectado e pronto para usar: ${list} — pode me pedir para consultar dados ou executar tarefas com eles agora mesmo.`,
+  de: (list) => `Bereits verbunden und einsatzbereit: ${list} — fragen Sie mich direkt nach Daten oder Aufgaben dazu.`,
 };
 
 function connectedLine(locale: Locale, connected?: ConnectedSummary): string | null {
   if (!hasConnectedItems(connected)) return null;
-  const spec = connectedFooter[locale];
-  const list = formatConnectedList(connected!, { separator: spec.separator, moreLabel: spec.more });
-  return list ? spec.format(list) : null;
+  const list = formatConnectedListForLocale(connected!, locale);
+  return list ? connectedFooter[locale](list) : null;
 }
 
 /**

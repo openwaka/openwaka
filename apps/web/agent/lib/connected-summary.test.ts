@@ -8,8 +8,11 @@ import type { DynamicContext } from "eve/instructions";
 import { invalidateSlackConnections } from "../../lib/slack-connection";
 import { connectedContextInstruction } from "../instructions/connected-context";
 import {
+  MAX_GREETING_ITEMS,
+  MAX_PROMPT_ITEMS,
   activeConnectedSummary,
   formatConnectedList,
+  formatConnectedListForLocale,
   formatConnectedSummaryForPrompt,
   formatProviderName,
   sanitizeDisplayText,
@@ -79,6 +82,74 @@ test("formatProviderName, sanitizeDisplayText and formatConnectedList normalize 
   );
   assert.equal(list, 'Shopify ("Loja Sul", team), Gmail (personal), Orders MCP (MCP), +1 more');
   assert.equal(formatConnectedSummaryForPrompt({ accounts: [], mcpServers: [] }), null);
+});
+
+test("connected summaries group multiple accounts per service, cap greetings at 6 per locale, and warn when prompt exceeds 24 items", () => {
+  const manyShopifyAndOthers = {
+    accounts: [
+      ...Array.from({ length: 8 }, (_, index) => ({
+        provider: "shopify",
+        serviceName: "Shopify",
+        label: `Store ${index + 1}`,
+        scope: "team" as const,
+      })),
+      { provider: "meta_ads", serviceName: "Meta Ads", label: "Ads US", scope: "team" as const },
+      { provider: "facebook_ads", serviceName: "Meta Ads", label: "Ads EU", scope: "personal" as const },
+      { provider: "gmail", serviceName: "Gmail", label: "a@example.com", scope: "personal" as const },
+      { provider: "gmail", serviceName: "Gmail", label: "b@example.com", scope: "personal" as const },
+      { provider: "linear", serviceName: "Linear", label: "Eng", scope: "team" as const },
+      { provider: "notion", serviceName: "Notion", label: "Docs", scope: "team" as const },
+      { provider: "stripe", serviceName: "Stripe", label: "Billing", scope: "team" as const },
+      { provider: "github", serviceName: "GitHub", label: "Org", scope: "team" as const },
+    ],
+    mcpServers: ["Ops MCP", "BI MCP"],
+  };
+
+  // Grouping prevents 8 Shopify stores from crowding out other services, and greeting list caps at MAX_GREETING_ITEMS (6).
+  assert.equal(MAX_GREETING_ITEMS, 6);
+  assert.equal(
+    formatConnectedListForLocale(manyShopifyAndOthers, "en"),
+    "Shopify (8 accounts), Meta Ads (2 accounts), Gmail (2 accounts), Linear (Eng), Notion (Docs), Stripe (Billing), +3 more",
+  );
+  assert.equal(
+    formatConnectedListForLocale(manyShopifyAndOthers, "zh"),
+    "Shopify（8 个账号）、Meta Ads（2 个账号）、Gmail（2 个账号）、Linear (Eng)、Notion (Docs)、Stripe (Billing) 等另外 3 项",
+  );
+  assert.equal(
+    formatConnectedListForLocale(manyShopifyAndOthers, "pt-BR"),
+    "Shopify (8 contas), Meta Ads (2 contas), Gmail (2 contas), Linear (Eng), Notion (Docs), Stripe (Billing) e mais 3",
+  );
+  assert.equal(
+    formatConnectedListForLocale(manyShopifyAndOthers, "de"),
+    "Shopify (8 Konten), Meta Ads (2 Konten), Gmail (2 Konten), Linear (Eng), Notion (Docs), Stripe (Billing) und 3 weitere",
+  );
+
+  // Per-turn prompt includes scope breakdown for grouped services and shows all 9 distinct services/MCPs (well under MAX_PROMPT_ITEMS = 24).
+  assert.equal(MAX_PROMPT_ITEMS, 24);
+  const prompt9 = formatConnectedSummaryForPrompt(manyShopifyAndOthers);
+  assert.ok(prompt9);
+  assert.match(prompt9, /Shopify \(8 team accounts\)/);
+  assert.match(prompt9, /Meta Ads \(2 accounts: 1 team, 1 personal\)/);
+  assert.match(prompt9, /Gmail \(2 personal accounts\)/);
+  assert.match(prompt9, /Ops MCP \(MCP\), BI MCP \(MCP\)\./);
+  assert.doesNotMatch(prompt9, /\+\d+ more/);
+
+  // Above MAX_PROMPT_ITEMS (24), prompt truncates and explicitly warns not to assume unlisted services are unconnected.
+  const hugeSummary = {
+    accounts: Array.from({ length: 26 }, (_, index) => ({
+      provider: `app_${String(index + 1).padStart(2, "0")}`,
+      serviceName: `App ${String(index + 1).padStart(2, "0")}`,
+      label: `Acct ${index + 1}`,
+      scope: "team" as const,
+    })),
+    mcpServers: ["Zeta MCP", "Omega MCP"],
+  };
+  const prompt28 = formatConnectedSummaryForPrompt(hugeSummary);
+  assert.ok(prompt28);
+  assert.match(prompt28, /App 24 \("Acct 24", team\), \+4 more\./);
+  assert.doesNotMatch(prompt28, /App 25/);
+  assert.match(prompt28, /never assume an unlisted service is unconnected/);
+  assert.match(prompt28, /call manual or connector_search_actions to check the full list/);
 });
 
 test("activeConnectedSummary filters to active accounts, respects env gate, scope and enabled MCP servers", async (t) => {

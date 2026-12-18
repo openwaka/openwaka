@@ -1,9 +1,11 @@
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { listEnabledMcpServers } from "@waka/db";
 
+import type { Locale } from "../../lib/locale";
 import { chatConnectionAccounts } from "./connector-accounts";
 
-const MAX_DISPLAY_ITEMS = 8;
+export const MAX_GREETING_ITEMS = 6;
+export const MAX_PROMPT_ITEMS = 24;
 const MAX_LABEL_CHARS = 40;
 
 const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
@@ -124,6 +126,25 @@ export async function activeConnectedSummary(input: {
   return { accounts, mcpServers };
 }
 
+type ConnectedServiceGroup = {
+  serviceName: string;
+  accounts: ActiveConnectedAccount[];
+};
+
+function groupConnectedAccounts(accounts: ActiveConnectedAccount[]): ConnectedServiceGroup[] {
+  const groups = new Map<string, ConnectedServiceGroup>();
+  for (const account of accounts) {
+    const key = account.serviceName.toLowerCase();
+    const existing = groups.get(key);
+    if (existing) {
+      existing.accounts.push(account);
+    } else {
+      groups.set(key, { serviceName: account.serviceName, accounts: [account] });
+    }
+  }
+  return [...groups.values()];
+}
+
 function formatAccountEntry(account: ActiveConnectedAccount, includeScope: boolean): string {
   const sameAsService = !account.label || account.label.toLowerCase() === account.serviceName.toLowerCase();
   if (includeScope) {
@@ -134,29 +155,137 @@ function formatAccountEntry(account: ActiveConnectedAccount, includeScope: boole
   return sameAsService ? account.serviceName : `${account.serviceName} (${account.label})`;
 }
 
-/** Compact comma-separated list for greetings or prompts, capped to avoid oversized output. */
-export function formatConnectedList(
-  summary: ConnectedSummary,
-  options: { includeScope?: boolean; maxItems?: number; moreLabel?: (count: number) => string; separator?: string } = {},
+function formatServiceGroup(
+  group: ConnectedServiceGroup,
+  options: { includeScope: boolean; accountsLabel: (serviceName: string, count: number) => string },
 ): string {
-  const includeScope = options.includeScope ?? false;
-  const maxItems = options.maxItems ?? MAX_DISPLAY_ITEMS;
-  const separator = options.separator ?? ", ";
-  const moreLabel = options.moreLabel ?? ((count: number) => `+${count} more`);
+  if (group.accounts.length === 1) {
+    return formatAccountEntry(group.accounts[0]!, options.includeScope);
+  }
+  const count = group.accounts.length;
+  if (!options.includeScope) {
+    return options.accountsLabel(group.serviceName, count);
+  }
+  let teamCount = 0;
+  let personalCount = 0;
+  for (const account of group.accounts) {
+    if (account.scope === "team") teamCount += 1;
+    else personalCount += 1;
+  }
+  if (personalCount === 0) return `${group.serviceName} (${teamCount} team accounts)`;
+  if (teamCount === 0) return `${group.serviceName} (${personalCount} personal accounts)`;
+  return `${group.serviceName} (${count} accounts: ${teamCount} team, ${personalCount} personal)`;
+}
 
+export type FormatConnectedListOptions = {
+  includeScope?: boolean;
+  maxItems?: number;
+  separator?: string;
+  morePrefix?: string;
+  moreLabel?: (count: number) => string;
+  accountsLabel?: (serviceName: string, count: number) => string;
+};
+
+export type FormattedConnectedList = {
+  list: string;
+  totalItems: number;
+  omittedCount: number;
+};
+
+const LOCALE_CONNECTED_LIST: Record<
+  Locale,
+  {
+    separator: string;
+    morePrefix: string;
+    moreLabel: (count: number) => string;
+    accountsLabel: (serviceName: string, count: number) => string;
+  }
+> = {
+  en: {
+    separator: ", ",
+    morePrefix: ", ",
+    moreLabel: (count) => `+${count} more`,
+    accountsLabel: (serviceName, count) => `${serviceName} (${count} accounts)`,
+  },
+  zh: {
+    separator: "、",
+    morePrefix: " ",
+    moreLabel: (count) => `等另外 ${count} 项`,
+    accountsLabel: (serviceName, count) => `${serviceName}（${count} 个账号）`,
+  },
+  "pt-BR": {
+    separator: ", ",
+    morePrefix: " ",
+    moreLabel: (count) => `e mais ${count}`,
+    accountsLabel: (serviceName, count) => `${serviceName} (${count} contas)`,
+  },
+  de: {
+    separator: ", ",
+    morePrefix: " ",
+    moreLabel: (count) => `und ${count} weitere`,
+    accountsLabel: (serviceName, count) => `${serviceName} (${count} Konten)`,
+  },
+};
+
+/** Compact list grouped by service for greetings or prompts, capped to avoid oversized output. */
+export function formatConnectedListDetails(
+  summary: ConnectedSummary,
+  options: FormatConnectedListOptions = {},
+): FormattedConnectedList {
+  const includeScope = options.includeScope ?? false;
+  const maxItems = options.maxItems ?? MAX_GREETING_ITEMS;
+  const separator = options.separator ?? ", ";
+  const morePrefix = options.morePrefix ?? separator;
+  const moreLabel = options.moreLabel ?? ((count: number) => `+${count} more`);
+  const accountsLabel = options.accountsLabel ?? ((serviceName: string, count: number) => `${serviceName} (${count} accounts)`);
+
+  const groups = groupConnectedAccounts(summary.accounts);
   const items = [
-    ...summary.accounts.map((account) => formatAccountEntry(account, includeScope)),
+    ...groups.map((group) => formatServiceGroup(group, { includeScope, accountsLabel })),
     ...summary.mcpServers.map((name) => (includeScope ? `${name} (MCP)` : name)),
   ];
-  if (items.length === 0) return "";
-  if (items.length <= maxItems) return items.join(separator);
+  const totalItems = items.length;
+  if (totalItems === 0) return { list: "", totalItems: 0, omittedCount: 0 };
+  if (totalItems <= maxItems) return { list: items.join(separator), totalItems, omittedCount: 0 };
   const shown = items.slice(0, maxItems);
-  return `${shown.join(separator)}${separator}${moreLabel(items.length - maxItems)}`;
+  const omittedCount = totalItems - maxItems;
+  return {
+    list: `${shown.join(separator)}${morePrefix}${moreLabel(omittedCount)}`,
+    totalItems,
+    omittedCount,
+  };
+}
+
+/** Compact comma-separated list grouped by service for greetings or prompts, capped to avoid oversized output. */
+export function formatConnectedList(summary: ConnectedSummary, options: FormatConnectedListOptions = {}): string {
+  return formatConnectedListDetails(summary, options).list;
+}
+
+/** Localized greeting list grouped by service and capped at MAX_GREETING_ITEMS. */
+export function formatConnectedListForLocale(
+  summary: ConnectedSummary,
+  locale: Locale,
+  maxItems = MAX_GREETING_ITEMS,
+): string {
+  const spec = LOCALE_CONNECTED_LIST[locale];
+  return formatConnectedList(summary, {
+    maxItems,
+    separator: spec.separator,
+    morePrefix: spec.morePrefix,
+    moreLabel: spec.moreLabel,
+    accountsLabel: spec.accountsLabel,
+  });
 }
 
 /** One-line user-role prompt summary injected for every channel turn when active connections exist. */
 export function formatConnectedSummaryForPrompt(summary: ConnectedSummary): string | null {
-  const list = formatConnectedList(summary, { includeScope: true });
+  const { list, omittedCount } = formatConnectedListDetails(summary, {
+    includeScope: true,
+    maxItems: MAX_PROMPT_ITEMS,
+  });
   if (!list) return null;
-  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions or expired accounts, still call manual.`;
+  if (omittedCount > 0) {
+    return `Active integrations already connected and available in this chat: ${list}. Additional active integrations are omitted above for brevity — never assume an unlisted service is unconnected; call manual or connector_search_actions to check the full list. Use connected integrations directly when relevant instead of asking which account is connected or assuming nothing is connected.`;
+  }
+  return `Active integrations already connected and available in this chat: ${list}. Use them directly when relevant instead of asking which account is connected or assuming nothing is connected. For full capability/inventory questions, multiple accounts of the same service, or expired accounts, still call manual or connector_search_actions.`;
 }

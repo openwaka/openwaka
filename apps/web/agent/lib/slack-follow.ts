@@ -5,7 +5,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isLocale, type Locale } from "../../lib/locale";
 import { teamAudience } from "./chat-audience";
-import { activeConnectedSummary, emptyConnectedSummary, formatConnectedList, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
+import { activeConnectedSummary, emptyConnectedSummary, formatConnectedListForLocale, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
 import { readSlackRoom, verifiedSlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack } from "./slack-webhook";
@@ -189,39 +189,23 @@ export function parseSlackChannelJoinMessage(
   return { channel: event.channel, ts: event.ts };
 }
 
-const SLACK_CONNECTED_NOTE: Record<Locale, { format: (list: string) => string; separator: string; more: (count: number) => string }> = {
-  en: {
-    format: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
-    separator: ", ",
-    more: (count) => `+${count} more`,
-  },
-  zh: {
-    format: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,
-    separator: "、",
-    more: (count) => `等另外 ${count} 项`,
-  },
-  "pt-BR": {
-    format: (list) => `Já conectado para a equipe: ${list} — mencione @Waka aqui para usar agora mesmo.`,
-    separator: ", ",
-    more: (count) => `e mais ${count}`,
-  },
-  de: {
-    format: (list) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie @Waka hier, um sie direkt zu nutzen.`,
-    separator: ", ",
-    more: (count) => `und ${count} weitere`,
-  },
+const SLACK_CONNECTED_NOTE: Record<Locale, (list: string) => string> = {
+  en: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
+  zh: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,
+  "pt-BR": (list) => `Já conectado para a equipe: ${list} — mencione @Waka aqui para usar agora mesmo.`,
+  de: (list) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie @Waka hier, um sie direkt zu nutzen.`,
 };
 
 /** Build the Slack channel greeting, optionally naming active team tools already connected for verified internal channels. */
 function slackChannelGreeting(locale: Locale, connected?: ConnectedSummary): string {
   const base = SLACK_GREETING[locale];
   if (!hasConnectedItems(connected)) return base;
-  const spec = SLACK_CONNECTED_NOTE[locale];
-  const list = formatConnectedList(connected!, { separator: spec.separator, moreLabel: spec.more });
+  const list = formatConnectedListForLocale(connected!, locale);
   if (!list) return base;
+  const note = SLACK_CONNECTED_NOTE[locale](list);
   const split = base.lastIndexOf("\n\n");
-  if (split < 0) return `${base}\n\n${spec.format(list)}`;
-  return `${base.slice(0, split)}\n\n${spec.format(list)}${base.slice(split)}`;
+  if (split < 0) return `${base}\n\n${note}`;
+  return `${base.slice(0, split)}\n\n${note}${base.slice(split)}`;
 }
 
 async function internalChannelTeamConnections(app: SlackApp, channel: string): Promise<ConnectedSummary> {

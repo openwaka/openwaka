@@ -99,6 +99,63 @@ test("webIntroduction names active connected apps and MCP servers and omits expi
   assert.match(prompt, /strictly under 75 words/);
 });
 
+test("webIntroduction groups multiple accounts per service and caps greeting list when many integrations are connected", async (t) => {
+  const { orgId, userId } = await createTeam(t, { orgName: "Mega Corp" });
+  const providers = ["github", "gmail", "hubspot", "linear", "notion", "shopify", "stripe"];
+  await db.insert(tables.connection).values([
+    {
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Shop US",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-shopify-1",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+    {
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Shop EU",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-shopify-2",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+    ...providers
+      .filter((p) => p !== "shopify")
+      .map((provider, idx) => ({
+        organizationId: orgId,
+        provider,
+        accountLabel: `${provider}-main`,
+        connectedByUserId: userId,
+        connectedAccountId: `ca-${idx}`,
+        providerConfigId: `pc-${idx}`,
+        remoteUserId: orgId,
+        remoteProjectId: "proj",
+        status: "active" as const,
+      })),
+  ]);
+  await db.insert(tables.mcpServer).values({
+    organizationId: orgId,
+    name: "Warehouse MCP",
+    url: "https://mcp.example.test/wh",
+    enabled: true,
+  });
+
+  const prompt = await webIntroduction(
+    { orgId, userId, name: "Camila", locale: "en" },
+    { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "test-key" },
+  );
+
+  assert.match(prompt, /Shopify \(2 team accounts\)/);
+  assert.match(prompt, /\+2 more\./);
+  assert.match(prompt, /Highlight three or four of these connected apps \(mentioning that more are connected, while staying within the word limit\)/);
+});
+
 test("webIntroduction localizes role and avoids English coworker leakage in non-English locales", async (t) => {
   const { orgId, userId } = await createTeam(t, { orgName: "Studio Verde" });
   const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "test-key" };

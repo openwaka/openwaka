@@ -57,6 +57,7 @@ export type CatalogCard = {
 export type AccountRow = {
   id: string;
   scope: ConnectionScope;
+  allowExternalChannels?: boolean;
   canManage: boolean;
   label: string;
   /** reconnecting: a sign-in to reconnect it was started and is not finished. */
@@ -67,6 +68,7 @@ export type AccountRow = {
 
 export type ServiceAccountsBody = {
   canManage: boolean;
+  externalPermissionsEnabled?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;

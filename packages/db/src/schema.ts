@@ -114,6 +114,7 @@ export const connection = pgTable("connection", {
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
   ownerMemberId: text(),
   remoteUserId: text().notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.connectedByUserId],
@@ -131,6 +132,7 @@ export const connection = pgTable("connection", {
     name: "connection_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("connection_organizationId_provider_accountLabel_key").on(table.organizationId, table.provider, table.accountLabel),
+  check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
 ]);
 
 export const connectorRevocation = pgTable("connector_revocation", {
@@ -262,6 +264,7 @@ export const mcpServer = pgTable("mcp_server", {
   url: text().notNull(),
   headersCiphertext: text(),
   enabled: boolean().default(true).notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),

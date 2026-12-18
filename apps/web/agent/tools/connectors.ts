@@ -1,4 +1,4 @@
-import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -110,6 +110,11 @@ async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") 
   const { audience, teamAllowed, personalAccountsOnly } = await chatAudience(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
+  if (audience === "external") {
+    if (personalAccountsOnly) throw new Error("Team accounts are disabled in Slack channels.");
+    if (scope === "personal") throw new Error("Personal connections require a direct chat.");
+    return "external-team";
+  }
   if (personalAccountsOnly) {
     if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
     return "personal";
@@ -190,7 +195,16 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function accounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
     const { orgId, userId } = await requireMember(auth);
     const audience = await connectorAudience(auth, scope);
+    if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     return chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
+  }
+
+  async function requireExternalService(auth: MemberAuth, provider: string) {
+    const visible = await accounts(auth, provider, "team");
+    if (!visible.some((account) => account.status === "active")) {
+      throw new Error(`No ${provider} account is enabled for external Slack channels.`);
+    }
+    return visible;
   }
 
   async function isTeamAdmin(auth: MemberAuth): Promise<boolean> {
@@ -206,6 +220,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function resolveDisconnectTarget(auth: MemberAuth, input: z.infer<typeof disconnectInput>) {
     if (auth.current?.attributes.scheduledOccurrenceId) {
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
+    }
+    if ((await connectorAudience(auth, input.scope)) === "external-team") {
+      return { ok: false as const, reason: "Disconnecting accounts is unavailable in external Slack channels." };
     }
     const scope = await requireMember(auth);
     if (!scope.userId || !scope.memberId) {
@@ -312,7 +329,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     target: { service: string; scope: "personal" | "team"; connectionId?: string },
     chatLocale?: Locale,
   ) {
-    await connectorAudience(ctx.session.auth, target.scope);
+    if ((await connectorAudience(ctx.session.auth, target.scope)) === "external-team") {
+      throw new Error("Connecting accounts is unavailable in external Slack channels.");
+    }
     const blocked = chatConnectBlocked(ctx);
     if (blocked) throw new Error(blocked);
     const { orgId, userId, memberId } = await requireMember(ctx.session.auth);
@@ -423,9 +442,19 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
       toModelOutput: projectOutput,
       async execute(input, ctx) {
+        const audience = await connectorAudience(ctx.session.auth);
         const visible = await accounts(ctx.session.auth, input.service);
+        const activeExternalProviders = audience === "external-team"
+          ? new Set(visible.filter(({ status }) => status === "active").map(({ provider }) => provider))
+          : null;
+        if (activeExternalProviders && input.service && !activeExternalProviders.has(input.service)) {
+          return { actions: [] };
+        }
         const found = actionsFrom(await catalog("connector_search_actions", input, ctx.abortSignal));
-        return { actions: found.map((action) => {
+        const filtered = activeExternalProviders
+          ? found.filter((action) => activeExternalProviders.has(String(action.service)))
+          : found;
+        return { actions: filtered.map((action) => {
           const matches = visible.filter((account) => account.provider === action.service);
           return { ...action, connected: matches.some(({ status }) => status === "active"), accounts: accountViews(matches) };
         }) };
@@ -437,7 +466,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       toModelOutput: projectOutput,
       async execute(input, ctx) {
         await requireMember(ctx.session.auth);
-        await requireTeamAudience(ctx.session.auth);
+        const audience = await connectorAudience(ctx.session.auth);
+        if (audience === "external-team") await requireExternalService(ctx.session.auth, input.service);
         return { actions: actionsFrom(await catalog("connector_list_actions", input, ctx.abortSignal)) };
       },
     }),
@@ -447,8 +477,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       toModelOutput: projectOutput,
       async execute(input, ctx) {
         await requireMember(ctx.session.auth);
-        await requireTeamAudience(ctx.session.auth);
-        const { action } = await getAction(input.actionId, ctx.abortSignal);
+        const audience = await connectorAudience(ctx.session.auth);
+        const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
+        if (audience === "external-team") await requireExternalService(ctx.session.auth, provider);
         return { action };
       },
     }),
@@ -465,8 +496,21 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       approval: {
         async request({ session, toolInput, abortSignal, callId }) {
           const input = parseToolInput(execution, toolInput);
-          await connectorAudience(session.auth, input.scope);
-          const { action } = await getAction(input.actionId, abortSignal);
+          const audience = await connectorAudience(session.auth, input.scope);
+          const { action, provider } = await getAction(input.actionId, abortSignal);
+          if (audience === "external-team") {
+            const visible = await accounts(session.auth, provider, "team");
+            const active = visible.filter((item) => item.status === "active");
+            if (!active.length) return { type: "denied", reason: `No ${provider} account is enabled for external Slack channels.` };
+            const lower = input.account?.toLowerCase();
+            const exact = input.account ? active.filter((item) => item.label === input.account) : [];
+            const matched = lower && !exact.length
+              ? active.filter((item) => item.label.toLowerCase() === lower)
+              : input.account ? exact : active;
+            if (matched.length !== 1) {
+              return { type: "denied", reason: `Select an external-enabled account by name. Available accounts: ${JSON.stringify(accountViews(active))}` };
+            }
+          }
           const blocked = await slackMoneyError(session.auth, input.actionId, action, input.language);
           if (blocked) return { type: "denied", reason: blocked };
           if (!connectorNeedsApproval(action, input.actionId, input.input)) return "not-applicable";
@@ -503,6 +547,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         let account: ConnectionAccount;
         let signedIn = false;
         if (!visible.length) {
+          if (audience === "external-team") {
+            throw new Error(`No ${provider} account is enabled for external Slack channels.`);
+          }
           if (audience === "direct" && !input.scope && !chatConnectBlocked(ctx) && await isTeamAdmin(ctx.session.auth)) {
             return {
               ok: false,
@@ -520,7 +567,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           }
           account = matches[0];
           // Resumed after a sign-in this call started: the account is in the database now, but it was just connected.
-          if (account.status !== "expired" && !chatConnectBlocked(ctx)) {
+          if (audience !== "external-team" && account.status !== "expired" && !chatConnectBlocked(ctx)) {
             const keys = [
               { service: provider, scope: account.scope, callId: ctx.callId },
               { service: provider, scope: account.scope, connectionId: account.id, callId: ctx.callId },
@@ -530,6 +577,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             }
           }
           if (account.status === "expired") {
+            if (audience === "external-team") {
+              throw new Error(`This ${provider} account's sign-in expired. Ask a team admin to reconnect it on the Integrations page.`);
+            }
             account = await connectFromChat(ctx, { service: provider, scope: account.scope, connectionId: account.id }, input.language);
             signedIn = true;
           }
@@ -633,6 +683,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       inputSchema: connectInput,
       async execute(input, ctx) {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
+        if (audience === "external-team") {
+          throw new Error("Connecting accounts is unavailable in external Slack channels.");
+        }
         const visible = (await accounts(ctx.session.auth, input.service)).filter((account) => !input.scope || account.scope === input.scope);
         let account: ConnectionAccount;
         if (input.account) {
@@ -770,6 +823,29 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   };
 }
 
-export default defineDynamic(async (ctx) => memberScope(ctx.session.auth) && (await turnChatAudience(ctx)).teamAllowed
-  ? connectorTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) })
-  : null);
+export default defineDynamic(async (ctx) => {
+  const scope = memberScope(ctx.session.auth);
+  if (!scope) return null;
+  const room = await turnChatAudience(ctx);
+  if (!room.teamAllowed) return null;
+  const external = room.audience === "external";
+  if (external) {
+    if (room.personalAccountsOnly) return null;
+    const hasExternal = await ctx.memo(["external-connectors", scope.orgId, ctx.turn?.id ?? null], async () => {
+      const visible = await chatConnectionAccounts(scope.orgId, null, false, undefined, true);
+      return visible.some((account) => account.status === "active");
+    });
+    if (!hasExternal) return null;
+  }
+  const tools = connectorTools(process.env, ctx.session, {
+    scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId),
+  });
+  if (!tools || !external) return tools;
+  return {
+    connector_search_actions: tools.connector_search_actions,
+    connector_list_actions: tools.connector_list_actions,
+    connector_get_action: tools.connector_get_action,
+    connector_execute_action: tools.connector_execute_action,
+    connector_execute_batch: tools.connector_execute_batch,
+  };
+});

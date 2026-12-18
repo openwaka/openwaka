@@ -121,7 +121,7 @@ The setting is checked when the web server starts and during the Vercel build, l
 
 | Where | What |
 | --- | --- |
-| `Connection` table | One row per account: team, `ownerMemberId` (null for a Team account), account name, `provider` (the OOMOL service), `status`, who added it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for a Team account, the member id for a Private one. |
+| `Connection` table | One row per account: team, `ownerMemberId` (null for a Team account), `allowExternalChannels` (default `false`; team accounts only, enforced by a check constraint), account name, `provider` (the OOMOL service), `status`, who added it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for a Team account, the member id for a Private one. |
 | OOMOL | The credentials and tokens themselves. |
 | `ConnectorRevocation` table | When a `Connection` row is deleted or its authorization replaced, a database trigger records the remote identifiers (no credentials) so the OOMOL side can be revoked. Disconnecting from the console also asks OOMOL right away. |
 
@@ -145,7 +145,7 @@ Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remot
 Rules enforced in code:
 
 - Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier.
-- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal Slack rooms and enabled Slack Connect rooms default to `team` connections. Admins can switch them to the requester’s personal accounts only. Unverified rooms have no connector access. [Slack account and money movement restrictions](channels.md#chats) apply before approvals and execution. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
+- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal Slack rooms default to `team` connections; admins can switch them to the requester’s personal accounts only via `allowTeamAccountsInChannels`. Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. [Slack account and money movement restrictions](channels.md#chats) apply before approvals and execution. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
 - Outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). In a scheduled run it is denied, with a request to ask in chat.
 - If OOMOL reports the sign-in as expired, the account is marked expired; the next attempt sends the person a link to reconnect it. When email is configured, the call that marks it expired also emails the account's owner (a private account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
@@ -185,7 +185,7 @@ The code verifier and state live in an encrypted, `HttpOnly` cookie bound to the
 
 ### Storage and encryption
 
-The `McpServer` table holds one row per server: name, URL, `enabled`, the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens. A check constraint refuses a row with both.
+The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens. A check constraint refuses a row with both.
 
 Both columns are AES-256-GCM ciphertext. The key comes from `CHANNEL_SECRET_KEY`; if it is unset, the deployment falls back to `BETTER_AUTH_SECRET` and then to a key derived from the database secret ([channel-secret.ts](../packages/db/src/channel-secret.ts)). Changing the key makes existing credentials unreadable, so those servers must be re-entered. See [deploy/env.md](deploy/env.md).
 
@@ -197,7 +197,7 @@ Every connection, not only the one at save time, resolves DNS and refuses privat
 
 ### How tools reach a turn
 
-For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's enabled servers and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
+For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's enabled servers (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
 
 - Only the turn's own team's servers are used, and the member must still belong to the team.
 - A tool the server marks read-only runs without asking. Any other tool waits for the person's approval, and is denied in a scheduled run.

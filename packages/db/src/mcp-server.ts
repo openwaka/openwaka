@@ -55,6 +55,7 @@ const listSelect = {
   name: true,
   url: true,
   enabled: true,
+  allowExternalChannels: true,
   headersCiphertext: true,
   oauthCiphertext: true,
   createdAt: true,
@@ -73,13 +74,27 @@ export async function readMcpServer(organizationId: string, id: string): Promise
   return db.query.mcpServer.findFirst({ where: { organizationId, id }, columns: listSelect, with: withCreator }).then((row) => row ?? null);
 }
 
-export type EnabledMcpServer = { id: string; name: string; url: string; headersCiphertext: string | null; oauthCiphertext?: string | null };
+export type EnabledMcpServer = {
+  id: string;
+  name: string;
+  url: string;
+  allowExternalChannels: boolean;
+  headersCiphertext: string | null;
+  oauthCiphertext?: string | null;
+};
 
 /** Read by the agent each turn: enabled servers for this team, sorted by name for stable model ordering. */
-export async function listEnabledMcpServers(organizationId: string): Promise<EnabledMcpServer[]> {
+export async function listEnabledMcpServers(
+  organizationId: string,
+  options?: { externalOnly?: boolean },
+): Promise<EnabledMcpServer[]> {
   return db.query.mcpServer.findMany({
-    where: { organizationId, enabled: true },
-    columns: { id: true, name: true, url: true, headersCiphertext: true, oauthCiphertext: true },
+    where: {
+      organizationId,
+      enabled: true,
+      ...(options?.externalOnly ? { allowExternalChannels: true } : {}),
+    },
+    columns: { id: true, name: true, url: true, allowExternalChannels: true, headersCiphertext: true, oauthCiphertext: true },
     orderBy: { name: "asc", id: "asc" },
   });
 }
@@ -92,6 +107,7 @@ export async function createMcpServer(input: {
   createdByUserId: string;
   name: string;
   url: string;
+  allowExternalChannels?: boolean;
   headersCiphertext: string | null;
   oauthCiphertext?: string | null;
 }): Promise<McpServerWriteResult> {
@@ -108,7 +124,14 @@ export async function createMcpServer(input: {
 export async function updateMcpServer(
   organizationId: string,
   id: string,
-  patch: { name?: string; url?: string; enabled?: boolean; headersCiphertext?: string | null; oauthCiphertext?: string | null },
+  patch: {
+    name?: string;
+    url?: string;
+    enabled?: boolean;
+    allowExternalChannels?: boolean;
+    headersCiphertext?: string | null;
+    oauthCiphertext?: string | null;
+  },
 ): Promise<McpServerWriteResult> {
   try {
     const result = await db

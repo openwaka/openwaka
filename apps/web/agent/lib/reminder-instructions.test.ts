@@ -9,6 +9,7 @@ import type { DynamicContext } from "eve/instructions";
 
 import localTime from "../instructions/local-time";
 import reminders from "../instructions/reminders";
+import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -75,4 +76,23 @@ test("a scheduled run gets neither the reminder block nor the local time", async
   const run = session({ scheduledOccurrenceId: "occ-1" });
   assert.equal(await run(reminders, "turn-1", t0), null);
   assert.equal(await run(localTime, "turn-1", t0), null);
+});
+
+test("Slack channel and DM reminder instructions state exact delivery rules, channel name, and quiet confirmation", async (t) => {
+  const { makeContext, room } = await slackWorkspace(t);
+  room.name = "team-updates";
+
+  const channelResult = await dynamicEvaluate(reminders)(makeContext("C0123456789") as unknown as DynamicContext) as Result;
+  assert.ok(channelResult);
+  assert.match(channelResult.content, /This is a shared Slack channel \(#team-updates\)/);
+  assert.match(channelResult.content, /always deliver back to this exact Slack thread/);
+  assert.match(channelResult.content, /cannot move or retarget a task to another channel or DM/);
+  assert.match(channelResult.content, /do not volunteer that it is a team task or that personal tasks require a direct chat/);
+  assert.match(channelResult.content, /Never print bare Slack channel or user IDs/);
+
+  const dmResult = await dynamicEvaluate(reminders)(makeContext("D0123456789") as unknown as DynamicContext) as Result;
+  assert.ok(dmResult);
+  assert.match(dmResult.content, /This is a Slack DM: tasks created here always deliver back to this Slack DM/);
+  assert.match(dmResult.content, /cannot move a task to another channel or DM/);
+  assert.doesNotMatch(dmResult.content, /shared Slack channel/);
 });

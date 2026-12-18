@@ -310,8 +310,29 @@ function localizeSlackOpenBlock(node: unknown, locale: Locale): unknown {
   return out;
 }
 
-function escapeSlackMrkdwn(value: string): string {
+// Preserve only plain single-user (<@U...>/<@W...>) and single-channel (<#C...>/<#G...>) Slack tags
+// (no pipe label spoofing, no <!channel>/<!here>/<!everyone>/<!subteam...>, no <url|text> links).
+const SAFE_SLACK_ENTITY_TAG_RE = /<(?:@[UW][A-Z0-9]{6,14}|#[CG][A-Z0-9]{6,14})>/g;
+
+function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function escapeSlackMrkdwn(value: string): string {
+  let out = "";
+  let lastIndex = 0;
+  for (const match of value.matchAll(SAFE_SLACK_ENTITY_TAG_RE)) {
+    const index = match.index!;
+    out += escapeSlackTextChunk(value.slice(lastIndex, index)) + match[0];
+    lastIndex = index + match[0].length;
+  }
+  return out + escapeSlackTextChunk(value.slice(lastIndex));
+}
+
+function truncateSlackMrkdwn(value: string, max: number): string {
+  if (value.length <= max) return value;
+  const cut = value.slice(0, max - 1).replace(/(?:<[@#]?[^>\s]*|&[a-z#0-9]*)$/i, "");
+  return `${cut}…`;
 }
 
 function effectiveSlackOutcome(
@@ -336,7 +357,7 @@ function localizeSlackSettledControls(
   const plainLabel = localizeApprovalOutcome(outcome, locale, answeredBy);
   const icon = outcome === "accepted" ? ":white_check_mark:" : outcome === "declined" ? ":no_entry_sign:" : ":information_source:";
   const summaryLine = `${icon} *${label}*`;
-  const text = `${truncateText(escapeSlackMrkdwn(prompt), 2900)}\n${summaryLine}`;
+  const text = `${truncateSlackMrkdwn(escapeSlackMrkdwn(prompt), 2900)}\n${summaryLine}`;
   return {
     blocks: [{ type: "section", text: { type: "mrkdwn", text } }],
     text: plainLabel,
@@ -354,7 +375,7 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const shortHeading = (heading?.length ?? 0) <= 140;
   const title = shortHeading ? heading : { en: "Review this request", zh: "请核对这项操作", "pt-BR": "Confira esta solicitação", de: "Anfrage prüfen" }[locale];
   const details = (shortHeading ? detailLines : lines).join("\n");
-  const detailText = structured ? { type: "plain_text", text: details } : { type: "mrkdwn", text: truncateText(escapeSlackMrkdwn(details), 2900) };
+  const detailText = structured ? { type: "plain_text", text: details } : { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) };
   function buttons(elements: SlackBlock[]) {
     if (!offer) return elements;
     return elements.flatMap(button => button.value === "approve" ? [button, {
@@ -401,7 +422,8 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const structured = tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget";
-  if (locale === "en" && !structured) return parts;
+  const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
+  if (locale === "en" && !structured && !scheduledTask) return parts;
 
   if (card.interaction.status === "open" && card.interaction.answer === undefined) {
     const prompt = card.interaction.request.prompt;

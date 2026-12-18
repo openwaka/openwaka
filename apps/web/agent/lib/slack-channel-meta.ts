@@ -15,13 +15,19 @@ export function slackAudience(info: Record<string, unknown>, channelId: string):
   return "unknown";
 }
 
-export async function readSlackRoom(botToken: string, channelId: string): Promise<{ audience: SlackAudience; peer?: string }> {
+export async function readSlackRoom(botToken: string, channelId: string): Promise<{ audience: SlackAudience; peer?: string; channelName?: string }> {
   let reason = "invalid_response";
   try {
     const response = await callSlackApi({ botToken, operation: "conversations.info", body: { channel: channelId } });
     if (response.ok && response.channel && typeof response.channel === "object") {
       const info = response.channel as Record<string, unknown>;
-      return { audience: slackAudience(info, channelId), peer: typeof info.user === "string" ? info.user : undefined };
+      const rawName = typeof info.name === "string" ? info.name.replace(/[\r\n\t]+/g, " ").trim() : "";
+      const channelName = rawName ? rawName.slice(0, 80) : undefined;
+      return {
+        audience: slackAudience(info, channelId),
+        peer: typeof info.user === "string" ? info.user : undefined,
+        ...(channelName ? { channelName } : {}),
+      };
     }
     if (typeof response.error === "string" && /^[a-z0-9_]+$/i.test(response.error)) reason = response.error;
   } catch {

@@ -11,6 +11,7 @@ export type SlackReviewRecipient = { userId: string; memberId: string; slackUser
 type ChatAudience = {
   audience: SlackAudience;
   room?: [string, string];
+  channelName?: string;
   teamAllowed: boolean;
   personalAccountsOnly?: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
@@ -66,7 +67,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
   const policy = audience === "external" ? await resolveSlackChannelPolicy(identity.orgId, team, channelId) : undefined;
   const teamAllowed = teamAudience(audience) || !!(policy?.enabled && policy.workspaceAllowExternal);
-  return { audience, room: [team, channelId], teamAllowed, policy, recipient: reviewRecipient,
+  return { audience, room: [team, channelId], ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
     personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
 

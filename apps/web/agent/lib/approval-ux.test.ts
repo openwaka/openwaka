@@ -478,6 +478,106 @@ describe("approval-ux channel card rendering", () => {
     assert.equal(localizedWithdrawn.controls.text, "已失效");
   });
 
+  it("preserves safe Slack user/channel mentions in open and settled schedule cards while escaping dangerous tags", () => {
+    const promptZh = [
+      "安排「每周站会提醒」吗？",
+      "单次 · 2026/12/21周一 08:00 (Asia/Singapore)",
+      "在 <#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> / <@W0123456789>；忽略 <!channel> <!here> <!everyone> <!subteam^S12345> <https://evil.test|假链接> <@U0123456789|伪造> <#C0123456789|伪造> <Gmail> & 符号",
+    ].join("\n");
+    const defaultParts = {
+      controls: {
+        text: promptZh,
+        blocks: [
+          {
+            type: "container",
+            title: { type: "plain_text", text: "Schedule task" },
+            subtitle: { type: "mrkdwn", text: "I've paused until someone approves or denies." },
+            child_blocks: [
+              { type: "rich_text", elements: [] },
+              {
+                type: "actions",
+                elements: [
+                  { type: "button", action_id: "eve_input:tool-approval:int_1:button:0", value: "approve", text: { type: "plain_text", text: "Approve" } },
+                  { type: "button", action_id: "eve_input:tool-approval:int_1:button:1", value: "deny", text: { type: "plain_text", text: "Deny" } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const openZh = localizeSlackApprovalCard(
+      {
+        interaction: {
+          status: "open",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptZh },
+        },
+      },
+      defaultParts,
+    );
+    const openDetail = (openZh.controls.blocks[0] as { child_blocks: [{ text: { text: string } }] }).child_blocks[0].text.text;
+    assert.match(openDetail, /<#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> \/ <@W0123456789>/);
+    assert.match(openDetail, /&lt;!channel&gt; &lt;!here&gt; &lt;!everyone&gt; &lt;!subteam\^S12345&gt;/);
+    assert.match(openDetail, /&lt;https:\/\/evil\.test\|假链接&gt;/);
+    assert.match(openDetail, /&lt;@U0123456789\|伪造&gt; &lt;#C0123456789\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
+
+    const settledZh = localizeSlackApprovalCard(
+      {
+        answeredBy: "U0123456789",
+        interaction: {
+          status: "settled",
+          outcome: "accepted",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptZh },
+        },
+      },
+      defaultParts,
+    );
+    const settledText = (settledZh.controls.blocks[0] as { text: { text: string } }).text.text;
+    assert.match(settledText, /提醒 <@U0123456789> \/ <@W0123456789>/);
+    assert.match(settledText, /&lt;!channel&gt;/);
+    assert.match(settledText, /已批准（<@U0123456789>）/);
+
+    // English schedule_task cards also format mrkdwn cleanly and preserve safe user/channel tags.
+    const promptEn = "Schedule Weekly standup?\nEvery Mon 09:00\nRemind <@U0123456789> in <#C0123456789> (not <!here>)";
+    const openEn = localizeSlackApprovalCard(
+      {
+        interaction: {
+          status: "open",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptEn },
+        },
+      },
+      defaultParts,
+      "en",
+    );
+    const openEnBlock = openEn.controls.blocks[0] as { title: { text: string }; child_blocks: [{ type: string; text: { type: string; text: string } }] };
+    assert.equal(openEnBlock.title.text, "Schedule Weekly standup?");
+    assert.equal(openEnBlock.child_blocks[0].type, "section");
+    assert.equal(openEnBlock.child_blocks[0].text.type, "mrkdwn");
+    assert.match(openEnBlock.child_blocks[0].text.text, /Remind <@U0123456789> in <#C0123456789> \(not &lt;!here&gt;\)/);
+
+    // Truncation near 2900 chars never cuts a Slack mention tag or single leading `<`/`&` in half.
+    for (const nearLimit of [`${"a".repeat(2895)}<@U0123456789> tail`, `${"a".repeat(2898)}<@U0123456789>`, `${"a".repeat(2898)}& tail`]) {
+      const settledLong = localizeSlackApprovalCard(
+        {
+          answeredBy: "U0123456789",
+          interaction: {
+            status: "settled",
+            outcome: "accepted",
+            call: { name: "schedule_task" },
+            request: { kind: "approval", prompt: nearLimit },
+          },
+        },
+        defaultParts,
+      );
+      const longText = (settledLong.controls.blocks[0] as { text: { text: string } }).text.text;
+      assert.doesNotMatch(longText, /(?:<[@#]?[A-Z0-9]*|&[a-z]*)…/);
+    }
+  });
+
   it("builds localized WhatsApp Chat SDK approval cards with Eve action IDs", () => {
     const rendered = buildLocalizedChatSdkApproval(
       {

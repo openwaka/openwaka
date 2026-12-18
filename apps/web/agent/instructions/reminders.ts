@@ -8,16 +8,29 @@ import { memberScope } from "../lib/tool-support";
 export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   const attrs = ctx.session.auth.current?.attributes;
-  if (!scope || attrs?.scheduledOccurrenceId || !reminderChatOf(ctx.session.auth.current)) return null;
-  const { audience, teamAllowed, policy } = await turnChatAudience(ctx);
+  const chat = reminderChatOf(ctx.session.auth.current);
+  if (!scope || attrs?.scheduledOccurrenceId || !chat) return null;
+  const { audience, teamAllowed, policy, room, channelName } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
+  const slackChannelLabel = channelName ? `#${channelName}` : room?.[1] ? `<#${room[1]}>` : "this channel";
+  const slackGuidance = chat.platform !== "slack"
+    ? []
+    : audience === "direct"
+      ? [
+          "This is a Slack DM: tasks created here always deliver back to this Slack DM, and update_scheduled_task cannot move a task to another channel or DM. Never print bare Slack channel or user IDs (such as C... or U...) to the user.",
+        ]
+      : [
+          `This is a shared Slack channel (${slackChannelLabel}): tasks created here always deliver back to this exact Slack thread, and update_scheduled_task cannot move or retarget a task to another channel or DM (if the user wants delivery in another channel or DM, tell them to invite you and ask in that destination, and offer to cancel the old task here—never promise to move a task across channels). ` +
+            "schedule_task defaults to team (org) tasks here and asks for approval; personal tasks require a direct chat. When confirming a normal scheduled task in a channel, state the schedule and what you will send—do not volunteer that it is a team task or that personal tasks require a direct chat unless the user asks for a personal/private task or asks about visibility. " +
+            `Never print bare Slack channel or user IDs (such as C... or U...) in replies or task instructions: refer to this place as this thread or ${slackChannelLabel}, use people's display names for background context, and use Slack <@U...> or <#C...> tags only when Slack should render a clickable mention or actually ping someone on a scheduled run.`,
+        ];
   return defineInstructions({ content: [
     scope.userId ? `The user's time zone is ${timeZone}. Scheduled tasks use this time zone.`
       : `Use the workspace time zone (${timeZone}) for scheduled tasks.`,
     ...(!scope.userId && policy?.newPostsMode === "preview"
       ? ["Only workspace members can create tasks here while new posts require a DM preview. Explain this before offering a task."] : []),
-    ...(audience !== "direct" ? ["This is a shared Slack channel: schedule_task defaults to team (org) tasks here and asks for approval; personal tasks require a direct chat."] : []),
+    ...slackGuidance,
     "Call schedule_task as soon as the time, frequency and instruction are clear. Eve pauses to ask for the user's approval before saving a task, except a personal one-off follow-up for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active one-off tasks, which saves without asking. Report success after the tool has created it. A request to change the proposal needs a new call.",
     "When a scheduled task will run paid AIsa data lookups (such as site traffic, SEO, lead search, or social monitoring), first tell the user the expected per-run data cost based on the recent quote or estimate and propose a concrete per-run cap with a small buffer (for example, 'this run cost about $0.42, so I suggest a $0.50 per-run budget'), then pass aisaBudgetUsd to schedule_task so the user approves the cap once in the confirmation card. Without aisaBudgetUsd, scheduled runs stay on the deployment's automatic per-run limit and block calls above it.",
     "A personal task in conversation mode runs in this conversation's context. A task-mode task (every team task, and a personal task set to run separately) starts each run in a fresh session that sees only its instruction, its task memory and its recent run outcomes. Still write the instruction as what you should do each time, with the exact action, target or recipient, and scope, so it works even after a session resets. For a vague request, first ask what should happen. For a periodic check, specify what merits a notification and to stay silent otherwise.",

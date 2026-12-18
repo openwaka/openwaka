@@ -13,6 +13,7 @@ import {
   adsRequest,
   cachedAdsCatalog,
   CONNECTION_ID,
+  findOrgProfileId,
   listOrgConnections,
   loadAdsCatalog,
   orgProfileId,
@@ -61,6 +62,8 @@ const connectInput = z.object({
 }).strict();
 const disconnectInput = z.object({ connectionId, language }).strict();
 
+const NOT_CONNECTED = "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka.";
+
 type Team = { orgId: string; userId: string | null; memberId: string | null; profileId: string };
 type ExecuteResult =
   | { ok: true; operationId: string; effect: string; httpStatus: number; connectionId: string; platform: string; delivery?: "on" | "paused"; appliedDefaults?: Record<string, string>; result: unknown }
@@ -93,10 +96,33 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
   // Eve's prompt hook is synchronous. The request hook prepares each card first.
   const prompts = new Map<string, string>();
   const channel = session?.auth.current?.authenticator;
-  async function team(auth: MemberAuth, signal: AbortSignal): Promise<Team> {
+  async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
     const { teamAllowed, personalAccountsOnly } = await chatAudience(auth);
     if (!teamAllowed || personalAccountsOnly) throw new Error("The team's ad accounts are unavailable in this chat.");
+    return scope;
+  }
+
+  /** The team with its AIsa profile, or null before an admin connects the first ad account. */
+  async function findTeam(auth: MemberAuth, signal: AbortSignal): Promise<Team | null> {
+    const scope = await member(auth);
+    let profileId: string | null;
+    try {
+      profileId = await findOrgProfileId(config!, scope.orgId, signal);
+    } catch (error) {
+      readFailure(error);
+    }
+    return profileId ? { ...scope, profileId } : null;
+  }
+
+  async function team(auth: MemberAuth, signal: AbortSignal): Promise<Team> {
+    const found = await findTeam(auth, signal);
+    if (!found) throw new Error(NOT_CONNECTED);
+    return found;
+  }
+
+  async function connectingTeam(auth: MemberAuth, signal: AbortSignal): Promise<Team> {
+    const scope = await member(auth);
     try {
       return { ...scope, profileId: await orgProfileId(config!, scope.orgId, signal) };
     } catch (error) {
@@ -188,16 +214,16 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       inputSchema: z.object({ platform: z.string().regex(/^[a-z]{1,20}$/).optional() }).strict(),
       toModelOutput: output,
       async execute(input, ctx) {
-        const owner = await team(ctx.session.auth, ctx.abortSignal);
-        let connections: AdsConnection[];
+        const owner = await findTeam(ctx.session.auth, ctx.abortSignal);
+        let connections: AdsConnection[] = [];
         try {
-          connections = await listOrgConnections(config, owner.orgId, owner.profileId, ctx.abortSignal, input.platform);
+          if (owner) connections = await listOrgConnections(config, owner.orgId, owner.profileId, ctx.abortSignal, input.platform);
         } catch (error) {
           readFailure(error);
         }
         return {
           connections: connections.map(connectionView),
-          ...(!connections.length && { hint: "No ad account is connected for this team yet. A team admin can connect one with ads_connect in a direct chat with Waka." }),
+          ...(!connections.length && { hint: NOT_CONNECTED }),
         };
       },
     }),
@@ -212,7 +238,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       }).strict(),
       toModelOutput: externalOutput({ session, folder: "ads", inlineLimit: SEARCH_INLINE_RESULT_CHARS }),
       async execute(input, ctx) {
-        await team(ctx.session.auth, ctx.abortSignal);
+        await member(ctx.session.auth);
         let catalog;
         try {
           catalog = await loadAdsCatalog(config, ctx.abortSignal);
@@ -228,7 +254,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
       inputSchema: z.object({ operationId: z.string().trim().min(1).max(120) }).strict(),
       toModelOutput: output,
       async execute(input, ctx) {
-        await team(ctx.session.auth, ctx.abortSignal);
+        await member(ctx.session.auth);
         let catalog;
         try {
           catalog = await loadAdsCatalog(config, ctx.abortSignal);
@@ -346,7 +372,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if ((await chatAudience(auth)).audience !== "direct") {
             return { ok: false, status: "direct_chat_required", error: "The sign-in link is private. Ask the admin to message Waka directly (web chat or a direct message) to connect the ad account." };
           }
-          const owner = await team(auth, ctx.abortSignal);
+          const owner = await connectingTeam(auth, ctx.abortSignal);
           try {
             if (input.sessionId) {
               const { body } = await adsRequest(config, { method: "GET", path: `/apis/v1/ads/connect/sessions/${input.sessionId}`, orgId: owner.orgId, signal: ctx.abortSignal });

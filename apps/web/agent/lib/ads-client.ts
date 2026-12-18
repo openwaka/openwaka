@@ -240,23 +240,34 @@ async function pages<T>(config: AdsConfig, path: string, base: Record<string, st
 }
 
 const profiles = new Map<string, { id: string; expiresAt: number }>();
-const pendingProfiles = new Map<string, Promise<string>>();
+const pendingProfiles = new Map<string, Promise<string | null>>();
 
 function profileKey(config: AdsConfig, orgId: string) {
   return JSON.stringify([config.origin, createHash("sha256").update(config.apiKey).digest("hex").slice(0, 16), orgId]);
 }
 
-/** The team's AIsa profile id, created on first use. */
+/** The team's AIsa profile id, created on first use. Only connecting an ad account should create it. */
 export async function orgProfileId(config: AdsConfig, orgId: string, signal: AbortSignal): Promise<string> {
+  return (await resolveProfile(config, orgId, signal, true))!;
+}
+
+/** The team's AIsa profile id, or null when the team has never connected an ad account. */
+export function findOrgProfileId(config: AdsConfig, orgId: string, signal: AbortSignal): Promise<string | null> {
+  return resolveProfile(config, orgId, signal, false);
+}
+
+async function resolveProfile(config: AdsConfig, orgId: string, signal: AbortSignal, create: boolean): Promise<string | null> {
   const key = profileKey(config, orgId);
   const cached = profiles.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.id;
-  let pending = pendingProfiles.get(key);
+  const pendingKey = `${key}:${create}`;
+  let pending = pendingProfiles.get(pendingKey);
   if (!pending) {
     pending = (async () => {
       const name = adsProfileName(orgId);
       const list = () => pages(config, "/apis/v1/social/profiles", { limit: "100" }, parseProfile, orgId, signal);
       let found = pickProfile(await list(), name);
+      if (!found && !create) return null;
       if (!found) {
         let created: Profile | null = null;
         try {
@@ -274,8 +285,8 @@ export async function orgProfileId(config: AdsConfig, orgId: string, signal: Abo
       }
       profiles.set(key, { id: found.id, expiresAt: Date.now() + PROFILE_TTL_MS });
       return found.id;
-    })().finally(() => pendingProfiles.delete(key));
-    pendingProfiles.set(key, pending);
+    })().finally(() => pendingProfiles.delete(pendingKey));
+    pendingProfiles.set(pendingKey, pending);
   }
   return pending;
 }

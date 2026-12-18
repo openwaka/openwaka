@@ -38,7 +38,7 @@ A team admin connects each ad account once, in a direct chat with Waka: web chat
 - Budgets are in whole units of the ad account's currency: 50 means 50.00 in that currency, not cents. Dates without a time zone are read in the ad account's time zone.
 - Scheduled tasks can read ad data and send reports, but they cannot make changes. Ask for changes in chat.
 - Only team admins connect or disconnect ad accounts, and only in a direct chat, because the sign-in link is private. In a group chat Waka asks the admin to message it directly.
-- External participants in Slack Connect channels can see ad data where team accounts are allowed, but cannot ask for changes.
+- Waka does not work with ads in Slack Connect channels, even for your own team members there. Use a direct chat or an internal channel.
 - An approval must fit in one chat message. If a change has too many details for the chat app, Waka asks you to review it in web chat.
 - Disconnecting removes Waka's access only. Campaigns keep running on the ad platform; pause them first if they should stop.
 - If a change times out or the ad platform does not confirm it, Waka cannot tell whether it happened. It checks the current state before trying again and never repeats the change on its own.

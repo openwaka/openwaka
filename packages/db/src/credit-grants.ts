@@ -142,11 +142,15 @@ export async function grantStripeCredits(
   return rowCount === 1;
 }
 
-export async function readCreditBalance(organizationId: string, db: Database = database): Promise<bigint> {
-  const [row] = await db.execute<{ balance: string }>(sql`
+export function creditBalanceSql(organizationId: string | SQL) {
+  return sql`
     SELECT COALESCE(SUM("remainingMicros"), 0)::text AS balance
     FROM credit_grant WHERE "organizationId" = ${organizationId} AND ${ACTIVE}
-  `, "objects");
+  `;
+}
+
+export async function readCreditBalance(organizationId: string, db: Database = database): Promise<bigint> {
+  const [row] = await db.execute<{ balance: string }>(creditBalanceSql(organizationId), "objects");
   return BigInt(row!.balance);
 }
 

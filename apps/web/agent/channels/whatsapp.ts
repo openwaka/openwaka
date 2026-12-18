@@ -19,6 +19,7 @@ import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
 import { resolveWhatsappInputAuth, whatsappAuth } from "../lib/whatsapp-auth";
+import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
 
 async function reportFailure(failure: TurnFailure, thread: Thread | null, sessionEnded = false) {
@@ -28,7 +29,7 @@ async function reportFailure(failure: TurnFailure, thread: Thread | null, sessio
 }
 
 function createBridge(settings: WhatsappSettings) {
-  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: fetchFinalReply });
+  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply) });
   // Eve handles unsupported edits by retiring approval cards and posting sign-in results as new messages.
   const editMessage = whatsapp.editMessage.bind(whatsapp);
   whatsapp.editMessage = async (...args) => {

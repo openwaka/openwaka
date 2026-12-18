@@ -20,6 +20,7 @@ import { sessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
+import { logWhatsappFailedStatus } from "./whatsapp-delivery-diagnostics";
 
 const WINDOW_CLOSED = "whatsapp_window_closed";
 const REENGAGEMENT_CODE = 131047;
@@ -118,7 +119,9 @@ export async function recordWindowClosedStatuses(payload: unknown, delivery: Del
       if (record(value?.metadata)?.phone_number_id !== phoneNumberId) continue;
       for (const status of items(value?.statuses)) {
         const item = record(status);
-        if (item?.status !== "failed" || typeof item.id !== "string") continue;
+        if (item?.status !== "failed") continue;
+        logWhatsappFailedStatus(item);
+        if (typeof item.id !== "string") continue;
         const closed = items(item.errors).some((error) => record(error)?.code === REENGAGEMENT_CODE);
         if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
         // Any failed status for a notice means the member can no longer be expected to reply to it.

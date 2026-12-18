@@ -112,6 +112,19 @@ Run `pnpm evals proactivity --strict` with a development `AI_GATEWAY_API_KEY` to
 
 To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
 
+### Slack evals
+
+[Slack cases](../apps/web/evals/slack/) skip unless opted in. Run each mode in a separate local process. Protocol and live cases send signed events to the local Eve server. They use disposable PostgreSQL, local blobs, Docker without network access, and loopback Slack and connector services. Protocol uses scripted provider responses and needs no credentials. Live and prompt cases spend development Gateway credits, including any judge calls. Prompt cases use shipped instructions and in-memory tools without starting the Slack fixtures.
+
+```bash
+pnpm --filter @waka/web exec tsx --test evals/slack/assertions.test.ts
+WAKA_MEMBER_EVALS=1 WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=protocol pnpm --filter @waka/web evals slack --tag slack-protocol --max-concurrency 2
+WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=prompt pnpm --filter @waka/web evals slack --tag slack-prompt
+WAKA_MEMBER_EVALS=1 WAKA_SLACK_EVALS=1 WAKA_SLACK_EVAL_MODE=live pnpm --filter @waka/web evals slack/S09
+```
+
+For a live batch, use `slack --tag slack-live --max-concurrency 2` in place of the case ID. Inspect each case's logs and assertions in `apps/web/.eve/evals/`. Count a judge batch once. An interrupted stream can lack final usage, so a partial sum is a lower bound. The unlisted Slack history limit has a separate [process-isolated regression](../apps/web/agent/lib/slack-unlisted.test.ts).
+
 ### Member and connector evals
 
 Run the two member cases with a local PostgreSQL instance and development model credentials in the shell. The verbose log shows the fake's account, action arguments, HTTP result and the assistant's reply.

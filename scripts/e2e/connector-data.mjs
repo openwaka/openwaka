@@ -8,6 +8,7 @@ function action(actionId, description, properties, required, operationType = "re
 }
 
 export const dataActions = [
+  action("linear.list_issues", "List Linear tickets, issue counts and priorities.", {}, []),
   action("gmail.fetch_emails", "Search Gmail by customer name, sender or date. Returns message IDs and headers. Read the body with gmail.get_message.", { query: text }, ["query"]),
   action("gmail.get_message", "Read a full Gmail message by its ID. 读取邮件正文", { id: text }, ["id"]),
   action("gmail.send_email", "Send an email with optional base64 attachments.", {
@@ -160,6 +161,7 @@ export function executeDataAction(actionId, input, fault) {
   const invalid = (message) => failure(400, "invalid_input", message);
   const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   switch (actionId) {
+    case "linear.list_issues": return ok({ issues: [] });
     case "gmail.fetch_emails": {
       const yesterday = new Date();
       yesterday.setUTCDate(yesterday.getUTCDate() - 1);

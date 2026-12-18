@@ -95,8 +95,9 @@ const ACTIONS = [
 
 /** @typedef {{ actionId: string, userId: string, providerConfigId: string, connectedAccountId: string,
  * input: Record<string, unknown>, status?: number, errorCode?: string }} RecordedExecution */
-export async function startFakeConnector({ memberData = false } = {}) {
-  const state = { requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData };
+export async function startFakeConnector({ memberData = false, slack = false } = {}) {
+  const catalog = memberData ? (slack ? dataActions : dataActions.filter(action => action.service !== "linear")) : ACTIONS;
+  const state = { requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, catalog };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -144,15 +145,15 @@ export async function startFakeConnector({ memberData = false } = {}) {
       return state.executions;
     },
     /** Create a private synthetic account for one eval member. Each case controls its own fault. */
-    seedAccount(service, userId, fault = null) {
-      if (!memberData || !dataActions.some((action) => action.service === service)) throw new Error("Unknown fixture service");
+    seedAccount(service, userId, fault = null, outputs = {}) {
+      if (!memberData || !catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
       const oneAction = typeof fault === "string" && fault.startsWith("timeout:")
-        && dataActions.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
+        && catalog.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
       if (fault !== null && !oneAction && !["provider_error", "timeout", "expired"].includes(fault) &&
           !(service === "posthog" && fault === "empty_stale")) throw new Error("Unknown fixture fault");
       const providerConfigId = `pc_${service}`;
       const connectedAccountId = `acct_${++state.seq}`;
-      state.accounts.set(connectedAccountId, { service, userId, providerConfigId, fault });
+      state.accounts.set(connectedAccountId, { service, userId, providerConfigId, fault, outputs });
       return { providerConfigId, connectedAccountId };
     },
     /** IDs of remote accounts that still exist. */
@@ -166,11 +167,11 @@ export async function startFakeConnector({ memberData = false } = {}) {
 function handle(state, method, path, body, language) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? dataServices() : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? dataServices(state.slack) : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
     return ok(services, { meta: { totalCount: services.length } });
   }
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
-    const service = dataServices().find((item) => path === `/v1/providers/${item.service}`);
+    const service = dataServices(state.slack).find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
   }
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
@@ -181,7 +182,7 @@ function handle(state, method, path, body, language) {
   if (method === "GET" && path === `/v1/providers/${OAUTH_SERVICE.service}`) return ok({ ...OAUTH_SERVICE, oauthClientConfig: {
     ...OAUTH_SERVICE.oauthClientConfig, authorizationOptions: githubScopeOptions[language === "zh-CN" ? "zh" : "en"],
   } });
-  if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state.memberData) } };
+  if (method === "POST" && path === "/v1/mcp") return { payload: { jsonrpc: "2.0", id: body?.id ?? 1, result: mcp(body, state) } };
 
   const configs = `/v1/saas/projects/${FAKE_CONNECTOR_ENV.OOMOL_PROJECT_ID}/provider-configs`;
   if (method === "GET" && path === configs) return ok(state.configs);
@@ -231,7 +232,7 @@ function handle(state, method, path, body, language) {
       return { status: 404, payload: { success: false, errorCode: "connected_account_not_found", errorMessage: "unknown account" } };
     }
     if (state.memberData) {
-      const action = dataActions.find((item) => item.actionId === actionId && item.service === account.service);
+      const action = state.catalog.find((item) => item.actionId === actionId && item.service === account.service);
       if (!action || account.providerConfigId !== body.providerConfigId) return null;
       const input = body.input ?? {};
       const invalid = action.inputSchema.required.some((key) => typeof input[key] !== "string")
@@ -239,6 +240,7 @@ function handle(state, method, path, body, language) {
           (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
+        : Object.hasOwn(account.outputs ?? {}, actionId) ? { status: 200, ...ok({ output: account.outputs[actionId] }) }
         : executeDataAction(actionId, input, account.fault);
       state.executions.push({ actionId, userId: body.userId, providerConfigId: body.providerConfigId,
         connectedAccountId: body.connectedAccountId, input: invalid ? {} : recordedInput(actionId, input),
@@ -254,14 +256,13 @@ function handle(state, method, path, body, language) {
   return null;
 }
 
-function dataServices() {
-  return [ATTIO_SERVICE, ...[["gmail", "Gmail"], ["posthog", "PostHog"], ["shopify", "Shopify"], ["meta_ads", "Meta Ads"]].map(([service, displayName]) => ({
+function dataServices(slack) {
+  return [ATTIO_SERVICE, ...(slack ? [LINEAR_SERVICE] : []), ...[["gmail", "Gmail"], ["posthog", "PostHog"], ["shopify", "Shopify"], ["meta_ads", "Meta Ads"]].map(([service, displayName]) => ({
     ...DETAIL, service, displayName, searchAliases: [service], description: displayName,
   }))];
 }
 
-function mcp(body, memberData) {
-  const catalog = memberData ? dataActions : ACTIONS;
+function mcp(body, { memberData, catalog }) {
   const name = body?.params?.name;
   const args = body?.params?.arguments ?? {};
   if (body?.method !== "tools/call") return { isError: true, structuredContent: { errorCode: "invalid_input" } };

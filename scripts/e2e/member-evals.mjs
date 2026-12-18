@@ -8,7 +8,7 @@ import { createMigratedDatabase, dropDatabase, localDatabaseUrl } from "../local
 import { startFakeConnector } from "./fake-connector.mjs";
 
 /** Eve calls this before launching its local server and calls close after stopping it. */
-export async function startMemberEvals() {
+export async function startMemberEvals({ slack = false } = {}) {
   const url = localDatabaseUrl(process.env.DATABASE_URL, `waka_test_eval_${randomUUID().replaceAll("-", "")}`);
   const blobs = await mkdtemp(join(tmpdir(), "waka-eval-"));
   const pool = new pg.Pool({ connectionString: url });
@@ -25,7 +25,7 @@ export async function startMemberEvals() {
 
   try {
     await createMigratedDatabase(url);
-    connector = await startFakeConnector({ memberData: true });
+    connector = await startFakeConnector({ memberData: true, slack });
     Object.assign(process.env, connector.env, {
       DATABASE_URL: url, DATABASE_URL_UNPOOLED: url, WAKA_EVAL_TOKEN: randomUUID(),
       WAKA_LOCAL_BLOB_DIR: blobs, S3_BUCKET_NAME: "", WAKA_S3_BUCKET_NAME: "", WAKA_BILLING: "0",
@@ -38,7 +38,7 @@ export async function startMemberEvals() {
   }
 
   return {
-    close,
+    close, pool, connector, blobs,
     /**
      * Seed a distinct team, private member and accounts for every eval, including repeated cases.
      * @param {Record<string, string | null>} [services] Service to seed, mapped to its fault or null.

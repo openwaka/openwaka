@@ -2,14 +2,14 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: c5567777af67
+source: 816659516c43
 ---
 
 ## Überblick
 
 Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen oder in einem Thread antworten, dem er folgt. Waka liest den Thread und führt für jede Person eine eigene Sitzung.
 
-Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach älteren Beiträgen oder Threads im selben Kanal fragen. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
+Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach früheren Nachrichten und Threads im selben Kanal fragen, ebenso nach Bildern und Dateien, die dort geteilt wurden. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
 
 Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person, dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 

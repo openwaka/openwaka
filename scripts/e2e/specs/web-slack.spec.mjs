@@ -854,6 +854,9 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
   const workspace = "THISTORY";
   const shared = "CEXT";
   const earlier = `${slackBase - 10}.000100`;
+  const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const file = { id: "FCHART", name: "chart.png", mimetype: "image/png" };
+  const fileRequests = [];
   const reads = [];
   const prompts = [];
   const posts = [];
@@ -870,7 +873,15 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
       const last = input.prompt.at(-1);
       const lookup = last.role === "user" && JSON.stringify(last.content).includes("#e2e channel history");
       const schedule = last.role === "user" && JSON.stringify(last.content).includes("#e2e schedule");
-      const parts = schedule ? [{
+      const fileId = last.role === "user" && JSON.stringify(last.content).includes("#e2e earlier image") &&
+        JSON.stringify(input.prompt).match(/chart\.png \(id=(\w+), image\/png\)/)?.[1];
+      const filePath = last.role === "tool" && JSON.stringify(last.content).includes("download-chart") &&
+        JSON.stringify(last.content).match(/\/tmp\/waka-slack-files\/\w+\/chart\.png/)?.[0];
+      const parts = fileId ? [{
+        type: "tool-call", toolCallId: "download-chart", toolName: "read_slack_channel_file", input: JSON.stringify({ fileId }),
+      }] : filePath ? [{
+        type: "tool-call", toolCallId: "read-chart", toolName: "read_file", input: JSON.stringify({ filePath }),
+      }] : schedule ? [{
         type: "tool-call", toolCallId: "schedule-test", toolName: "schedule_task",
         input: JSON.stringify({ kind: "interval", everyMinutes: 60, visibility: "org", title: "Shared reminder", instruction: "Remind the thread." }),
       }] : lookup ? [{
@@ -878,7 +889,7 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
       }] : [
         { type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta: "Discussed." }, { type: "text-end", id: "reply" },
       ];
-      parts.push({ type: "finish", finishReason: { unified: lookup || schedule ? "tool-calls" : "stop" },
+      parts.push({ type: "finish", finishReason: { unified: parts[0].type === "tool-call" ? "tool-calls" : "stop" },
         usage: { inputTokens: { total: 10 }, outputTokens: { total: 5 } } });
       return res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map(p => "data: " + JSON.stringify(p) + "\n\n").join(""));
     }
@@ -893,7 +904,16 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
       reads.push([input.channel, input.latest]);
       const older = input.latest === earlier;
       return json({ ok: true, messages: [{ type: "message", user: memberId, ts: older ? `${slackBase - 20}.000100` : earlier,
-        text: older ? "Earlier proposal" : "Recent discussion" }], has_more: !older });
+        text: older ? "Earlier proposal" : "Recent discussion", files: older ? [] : [file] }], has_more: !older });
+    }
+    if (req.url.endsWith("/files.info")) {
+      fileRequests.push(input.file);
+      return json({ ok: true, file: { ...file, shares: { public: { [channel]: [{ ts: earlier }] } },
+        url_private: "https://files.slack.com/files-pri/chart.png" } });
+    }
+    if (req.url === "/files-pri/chart.png") {
+      fileRequests.push(req.url);
+      return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(image, "base64"));
     }
     if (req.url.endsWith("/conversations.replies")) return json({ ok: true, messages: [], has_more: false });
     if (req.url.endsWith("/conversations.open")) return json({ ok: false, error: "missing_scope" });
@@ -941,6 +961,12 @@ test("Slack channel history and DM approvals reach the original Eve thread", asy
     await waitFor(() => posts.length === 2, { message: "reply after reading an older page" });
     t.assert.deepEqual(reads, [[channel, rootTs], [channel, earlier]]);
     t.assert.ok(prompts.at(-1).some(message => message.role === "tool" && JSON.stringify(message.content).includes("Earlier proposal")));
+
+    t.assert.deepEqual(fileRequests, [], "text-only questions leave attachments untouched");
+    await mention(channel, "#e2e earlier image What is in the chart above?", `${slackBase}.000250`);
+    await waitFor(() => posts.length === 3, { timeout: 120_000, message: "reply after inspecting the earlier image" });
+    t.assert.deepEqual(fileRequests, [file.id, "/files-pri/chart.png"]);
+    t.assert.ok(JSON.stringify(prompts.at(-1)).includes(image), "read_file delivers the earlier image to the model");
 
     // No public reply exists under this mention. A DM click must resume that thread and leave the reply in review.
     const root = `${slackBase}.000300`;

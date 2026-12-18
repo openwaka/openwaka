@@ -106,6 +106,10 @@ test("a missing or expired session credential prevents the mount command", async
 });
 
 test("workspace path resolution preserves Eve attachment and skill paths", () => {
+  const attachment = "/tmp/waka-slack-files/FLOCAL/chart.png";
+  for (const directory of [SCRATCH_WORKSPACE, "/team/workspace", "/member/workspace", "/workspace"]) {
+    assert.equal(workspacePath(attachment, directory), attachment);
+  }
   assert.equal(workspacePath("outputs/a.txt", "/member/workspace"), "/member/workspace/outputs/a.txt");
   assert.equal(workspacePath("outputs/a.txt", "/team/workspace"), "/team/workspace/outputs/a.txt");
   assert.equal(workspacePath("/workspace/.eve/attachments/a/b.txt", "/member/workspace"), "/workspace/.eve/attachments/a/b.txt");

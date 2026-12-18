@@ -5,7 +5,7 @@ summary: Connecting Slack (team admins, Add to Slack) and using Waka there: DMs 
 category: chat-apps
 visibility: public
 status: shipped
-coversTools: [no_reply, connect_chat_app, read_slack_channel_history]
+coversTools: [no_reply, connect_chat_app, read_slack_channel_history, read_slack_channel_file]
 coversSkills: []
 coversChannels: [slack]
 ownerDoc: docs/channels.md
@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 Full members can DM Waka, @mention it in channels it has joined or reply in threads it follows. Waka reads the thread and keeps a separate session for each person.
 
-A new top-level @mention can include up to 20 messages from the past 24 hours (15 on unlisted multi-team apps, once per minute). Ask about earlier messages or threads in the same channel. Waka can tell you if Slack limits or denies access.
+A new top-level @mention can include up to 20 messages from the past 24 hours (15 on unlisted multi-team apps, once per minute). You can ask about earlier messages and threads in the same channel, including images and files shared there. Waka can tell you if Slack limits or denies access.
 
 Waka greets new channels with an overview of its capabilities and, in verified internal channels with team accounts on, any connected team tools. It uses the team reply language (or, on Auto, the inviter's, an admin's, then English). When another person joins, Waka adds a wave reaction. DM `help` for free instructions and links even at zero balance; greetings and reactions are free too. In channels, `help` runs as a normal message.
 

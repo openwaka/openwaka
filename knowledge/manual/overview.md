@@ -38,7 +38,7 @@ Waka keeps two kinds of space apart:
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
 - Personal space: your private files, your personal connections and your personal memory, which only your own conversations can reach.
 
-Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
+Each of these has its own article: scheduled tasks, memory, files and Docs, connected services and MCP servers, ad campaigns, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 
 ## Limits and boundaries
 

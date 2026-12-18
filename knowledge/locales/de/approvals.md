@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: d7915606ca27
+source: 6f5ad54111d3
 ---
 
 ## Überblick
@@ -13,6 +13,7 @@ Diese Aktionen warten auf Freigabe:
 
 - Verbundene Apps fragen vor dem Senden, Weiterleiten, Posten, Rundsenden, Einladen von Personen, Teilen von Zugriff, Anfordern von Zahlungen, Ausstellen von Steuerbelegen wie brasilianischen NF-e- oder NFS-e-Rechnungen oder vor zerstörerischen Aktionen. Auch Kalenderänderungen mit Teilnehmenden oder aktivierten Benachrichtigungen fragen nach.
 - Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
+- Jede Änderung an den [Werbekonten](ad-campaigns.md) des Teams.
 - Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
 - Das Erstellen einer geplanten Aufgabe. Die Ausnahme ist ein kurzes Nachfassen für diesen Chat: eine persönliche einmalige Aufgabe, die innerhalb von 7 Tagen fällig ist und kein eigenes AIsa-Datenbudget hat, solange Sie weniger als 5 aktive einmalige Aufgaben haben.
 - Das Ändern einer geplanten Aufgabe im Chat, um ihre Anweisung, ihren Zeitplan oder ihre Sichtbarkeit zu ändern, sie fortzusetzen oder ihr AIsa-Budget zu erhöhen oder zu aktivieren (Pausieren, Umbenennen oder Senken des Budgets braucht keine Freigabe).
@@ -22,13 +23,13 @@ Diese Aktionen warten auf Freigabe:
 
 Eine Anfrage fragt außerdem nach, bevor sie mehr als 1 US-Dollar an KI-Modellkosten verbraucht oder länger als 15 Minuten seit Ihrer letzten Nachricht arbeitet. Eine Unterhaltung fragt bei insgesamt 5 US-Dollar nach, danach jeweils beim doppelten Betrag. Installationen können diese Grenzen ändern. Geplante Ausführungen können nicht fragen und stoppen daher.
 
-Wenn Waka im Chat möchte, dass Sie zwischen konkreten Optionen wählen (zum Beispiel persönliches oder Teamkonto), kann er eine Auswahlkarte mit anklickbaren Optionen oder einer nummerierten Liste zeigen und auf Ihre Wahl warten.
+Wenn Waka im Chat möchte, dass Sie zwischen konkreten Optionen wählen, kann er eine Auswahlkarte mit anklickbaren Optionen oder einer nummerierten Liste zeigen und auf Ihre Wahl warten.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Freigaben funktionieren in jeder Chat-App. Nur die Person, die die Anfrage gestellt hat, kann sie freigeben oder ablehnen. Schaltflächen und Statusbezeichnungen folgen Ihrer Chat-Sprache. Haben Sie nur eine offene Freigabe, können Sie auch mit einem einzelnen Bestätigungs- oder Abbruchwort in Ihrer Sprache antworten (etwa ja, ok, abbrechen, 同意, 取消, sim oder não). Sind mehrere Freigaben gleichzeitig offen, tippen Sie auf die Schaltfläche der Karte, die Sie beantworten möchten.
 
-- Web-Chat: Die Anfrage erscheint am Ende der Antwort von Waka mit lokalisierten Schaltflächen, zum Beispiel Freigeben und Ablehnen. Sie können auch die Nummer oder Beschriftung der Option oder ein kurzes Bestätigungs- oder Abbruchwort tippen. Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Wenn die Verbindung abbricht, erscheinen die Schaltflächen wieder, sobald der Chat das nächste Mal nach der ausstehenden Anfrage sucht.
+- Web-Chat: Die Anfrage erscheint am Ende der Antwort von Waka mit lokalisierten Schaltflächen. Sie können auch die Nummer oder Beschriftung der Option oder ein kurzes Bestätigungs- oder Abbruchwort tippen. Die Schaltflächen werden gesperrt, sobald Sie gewählt haben oder die Unterhaltung weitergegangen ist. Wenn die Verbindung abbricht, erscheinen die Schaltflächen wieder, sobald der Chat das nächste Mal nach der ausstehenden Anfrage sucht.
 - WhatsApp: Die Anfrage kommt mit lokalisierten Antwortschaltflächen oder einer nummerierten Liste an. Tippen Sie auf eine Schaltfläche, antworten Sie mit der Nummer oder mit einem kurzen Bestätigungs- oder Abbruchwort.
 - iMessage: wie bei WhatsApp, aber immer als nummerierte Liste, ohne Schaltflächen.
 - Telegram: Die Anfrage hat lokalisierte Schaltflächen unter der Nachricht. Nur Ihr verknüpftes Konto in Ihrem privaten Chat mit Waka kann sie drücken oder mit einem kurzen Bestätigungs- oder Abbruchwort antworten, und eine Schaltfläche an einer alten Anfrage kann keine neue beantworten.

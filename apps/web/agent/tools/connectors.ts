@@ -29,7 +29,7 @@ import { connectorNeedsApproval, isMoneyMovingConnectorAction, outgoingConnector
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import type { Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
-import { isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
+import { isExternalSlackSender, sameMemberConnectorResponder, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
 const service = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/);
 /** The chat's language, so a sign-in message reads like the rest of the conversation (not the account setting). */
@@ -85,15 +85,6 @@ function disconnectPrompt(preview: DisconnectPreview): string {
   return `Disconnect ${preview.displayName} account "${preview.account}" (${preview.scope})?\nThis revokes Waka's access to this account.`;
 }
 
-function sameMemberConnectorResponder({ request, response }: {
-  request: { principal?: MemberAuth["current"] };
-  response: { principal: MemberAuth["current"] };
-}) {
-  if (sameInteractiveRequester(request.principal, response.principal)) {
-    return { status: "allowed" as const };
-  }
-  return { status: "rejected" as const, reason: "Only the person who requested this action can confirm it." };
-}
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
 const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);

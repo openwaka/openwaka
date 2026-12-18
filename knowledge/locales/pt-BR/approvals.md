@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: d7915606ca27
+source: 6f5ad54111d3
 ---
 
 ## O que faz
@@ -13,6 +13,7 @@ Estas ações esperam aprovação:
 
 - Num serviço conectado, enviar ou encaminhar mensagens e e-mails, publicar posts ou boletins, transmitir atualizações, notificar pessoas, postar comentários, solicitar pagamentos, emitir documentos fiscais (como NF-e ou NFS-e), convidar pessoas ou compartilhar acesso. Alterações no calendário com participantes ou notificações ativadas também pedem aprovação. Ações marcadas como destrutivas também pedem aprovação.
 - Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
+- Toda mudança nas [contas de anúncios](ad-campaigns.md) da equipe.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
 - Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
 - Atualizar uma tarefa agendada no chat para alterar instrução, agendamento, visibilidade, retomá-la ou aumentar/habilitar o orçamento AIsa (pausar, renomear ou reduzir o orçamento dispensa aprovação).
@@ -22,13 +23,13 @@ Estas ações esperam aprovação:
 
 Um pedido também pergunta antes de passar de US$ 1 de custo do modelo de IA ou de 15 minutos de trabalho desde a sua última mensagem. Uma conversa pergunta ao chegar a US$ 5 no total e depois ao dobro a cada vez. A instalação pode alterar esses limites. Execuções agendadas não podem perguntar, então param.
 
-Quando a Waka precisa que você escolha entre opções concretas em um chat interativo (por exemplo, quando um admin decide conectar uma integração como conta pessoal ou da equipe), ela também pode mostrar um cartão de escolha com botões ou lista numerada e aguardar a sua decisão.
+Quando a Waka precisa que você escolha entre opções concretas em um chat interativo, ela também pode mostrar um cartão de escolha com botões ou lista numerada e aguardar a sua decisão.
 
 ## Disponibilidade e pré-requisitos
 
 As aprovações funcionam em todos os apps de mensagem. Só quem fez o pedido pode aprovar ou recusar. Os botões e os rótulos de status seguem o idioma da conversa. Quando você tiver apenas uma aprovação aberta, também pode responder com uma palavra curta de confirmação ou cancelamento no seu idioma (como sim, confirmo, cancelar, não, yes ou 同意); quando houver mais de uma aprovação aberta ao mesmo tempo, toque no botão do cartão que deseja responder.
 
-- Chat na web: o pedido aparece no fim da resposta da Waka com botões no idioma da conversa, como "Aprovar" e "Recusar". Você também pode digitar o número, o nome da opção ou uma palavra curta de confirmação ou cancelamento. Os botões travam depois que você escolhe ou a conversa segue em frente. Se a conexão cair, os botões voltam na próxima vez que o chat verificar o pedido pendente.
+- Chat na web: o pedido aparece no fim da resposta da Waka com botões no idioma da conversa. Você também pode digitar o número, o nome da opção ou uma palavra curta de confirmação ou cancelamento. Os botões travam depois que você escolhe ou a conversa segue em frente. Se a conexão cair, os botões voltam na próxima vez que o chat verificar o pedido pendente.
 - WhatsApp: o pedido chega com botões de resposta no idioma da conversa ou uma lista numerada; toque num botão, responda com o número ou com uma palavra curta de confirmação ou cancelamento.
 - iMessage: como no WhatsApp, mas sempre como lista numerada, sem botões.
 - Telegram: o pedido tem botões no idioma da conversa abaixo da mensagem. Só a sua conta vinculada, no seu chat privado com a Waka, pode tocar neles ou responder com uma palavra curta de confirmação ou cancelamento, e um botão de um pedido antigo não responde a um novo.

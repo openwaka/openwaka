@@ -126,6 +126,16 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
       requester.attributes[key] === responder.attributes[key]);
 }
 
+export function sameMemberConnectorResponder({ request, response }: {
+  request: { principal?: MemberAuth["current"] };
+  response: { principal: MemberAuth["current"] };
+}) {
+  if (sameInteractiveRequester(request.principal, response.principal)) {
+    return { status: "allowed" as const };
+  }
+  return { status: "rejected" as const, reason: "Only the person who requested this action can confirm it." };
+}
+
 export function needsUserApproval(auth: MemberAuth) {
   if (auth.current?.attributes.scheduledOccurrenceId) {
     const channel = reminderChannelName(auth.current.authenticator);

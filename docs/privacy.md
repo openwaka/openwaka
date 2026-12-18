@@ -42,6 +42,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | Resend | Sign-in codes, invitations and scheduled-task notices by email | `RESEND_API_KEY` |
 | Google and AIsa sign-in | Optional OAuth sign-in | `GOOGLE_CLIENT_ID`, `AISA_OAUTH_CLIENT_ID` and their secrets |
 | AIsa data tools | Search and data calls the agent makes; receives the query | `AISA_API_KEY` |
+| AIsa Ads | Ad account requests the agent makes for a team (campaigns, budgets, creatives, reports); holds the team's ad platform sign-ins under a per-team AIsa profile and passes requests on to the ad platforms | `AISA_API_KEY` |
 | OOMOL connectors | Actions in third-party apps a member connected | `OOMOL_*` variables |
 | Custom MCP servers | Tools an admin added for the team; receive the tool calls | Added in the console |
 | Stripe | Subscriptions and payments | `WAKA_BILLING=1` with `STRIPE_SECRET_KEY` |

@@ -17,7 +17,7 @@ This is the list of things people often ask for that Waka does not do today. For
 
 ## Availability and prerequisites
 
-Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack must be set up for it, and Slack also needs an admin to connect the team's workspace. Connected services need the integration catalog, and live web data needs an AIsa key. If something is not set up, say it is not available here yet and suggest asking an admin. Never promise a feature you cannot see in your tools or skills.
+Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack must be set up for it, and Slack also needs an admin to connect the team's workspace. Connected services need the integration catalog, and live web data and ad accounts need an AIsa key. If something is not set up, say it is not available here yet and suggest asking an admin. Never promise a feature you cannot see in your tools or skills.
 
 ## How to use it
 
@@ -31,7 +31,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 
 ## Limits and boundaries
 
-- Approvals cannot be skipped. Outgoing and destructive actions in connected services, disconnecting a third-party connector from chat, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
+- Approvals cannot be skipped. Outgoing and destructive actions in connected services, disconnecting a third-party connector from chat, every change to the team's ad accounts, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
 - Waka cannot add credits, change billing or change team settings for people. Members ask an admin; admins use the console.

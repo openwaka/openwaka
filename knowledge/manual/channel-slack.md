@@ -48,7 +48,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear the thre
 - Slack-only members cannot sign in to the web console and have no admin role. They have no personal memory but can use team and channel memory. Once a verified web account with the same email is on the team, Waka uses that account, including its personal memory.
 - Guests need a verified Slack email matching a team account. Other guests get no membership.
 - With Slack Connect permissions, admins can pause external rooms or allow team resources (replies and scheduled posts default to DM review). External rooms only use team accounts and [custom MCP servers](custom-mcp-servers.md) marked **External** (off by default), never personal accounts or chat connect/disconnect.
-- Admins can end reviews in one external room: tap **Post and stop asking here** on a review card, or ask Waka in a DM. Email, scheduled tasks and paid lookups still need approval.
+- Admins can end reviews in one external room: tap **Post and stop asking here** on a review card, or ask Waka in a DM. Other approvals still apply.
 - **+ External** enables automatic replies; external users use permitted team tools/credits, approve actions, publish Docs, update team/channel memory and manage team tasks (no seat, console login or personal accounts).
 - Access notices are private by default. With public notices, the first refusal in a thread is public, then private for 10 minutes. Notices never extend following.
 - Waka posts its intro only when Waka joins a channel; when others join, Waka adds a wave reaction (bots, DMs, group DMs and paused external rooms are skipped). Failed greetings or reactions are not retried.

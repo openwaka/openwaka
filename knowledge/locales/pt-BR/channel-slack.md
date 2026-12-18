@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 816659516c43
+source: 5e6fcc266f0d
 ---
 
 ## O que faz
@@ -41,7 +41,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Só membros plenos do workspace que já estão na equipe podem iniciar uma conversa sem @menção numa thread acompanhada. A Waka ignora bots e mensagens sem menção fora de threads. Respostas sem menção não interrompem uma resposta ou aprovação pendente.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
 - Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e publicações agendadas vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
-- Admins podem encerrar a revisão em um canal externo: toque em **Publicar e não perguntar mais aqui** no cartão de revisão ou peça à Waka por DM. E-mails, tarefas agendadas e consultas pagas ainda pedem aprovação.
+- Admins podem encerrar a revisão em um canal externo: toque em **Publicar e não perguntar mais aqui** no cartão de revisão ou peça à Waka por DM. As demais aprovações continuam valendo.
 - Com **+ Externo**, a Waka responde automaticamente na thread; participantes externos usam ferramentas e créditos permitidos da equipe, aprovam ações, publicam Docs, atualizam a memória da equipe e do canal e gerenciam tarefas da equipe (sem vaga, acesso ao console nem contas pessoais).
 - Avisos de acesso são privados por padrão. Com avisos públicos, a primeira recusa na thread é pública e as demais são privadas por 10 minutos. Avisos não prolongam o acompanhamento.
 - A Waka envia sua mensagem de apresentação apenas quando ela mesma entra no canal. Quando outra pessoa entra em um canal em que a Waka está, ela adiciona uma reação de aceno ao aviso de entrada (bots, DMs, DMs em grupo e canais externos pausados são ignorados). Apresentações ou reações que falharem não são repetidas.

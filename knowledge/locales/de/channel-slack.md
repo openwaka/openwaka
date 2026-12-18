@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 816659516c43
+source: 5e6fcc266f0d
 ---
 
 ## Überblick
@@ -41,7 +41,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Nur reguläre Workspace-Mitglieder, die schon im Team sind, können ohne Erwähnung einen Dialog im verfolgten Thread starten. Bots und neue Kanalbeiträge ohne Erwähnung werden ignoriert. Eine laufende Antwort oder offene Freigabe bleibt bei Nachrichten ohne Erwähnung unberührt.
 - Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Sobald ein verifiziertes Webkonto mit gleicher Adresse im Team ist, nutzt Waka dieses.
 - Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen (Antworten und geplante Beiträge laufen standardmäßig über private Prüfung). Externe Kanäle nutzen nur Teamkonten und [eigene MCP-Server](custom-mcp-servers.md), die von einem Admin als **External** markiert wurden (standardmäßig deaktiviert), niemals persönliche Konten oder Verbinden/Trennen per Chat.
-- Admins können die Prüfung in einem externen Kanal beenden: auf der Prüfkarte **Posten und hier nicht mehr fragen** tippen oder Waka per Direktnachricht bitten. E-Mails, geplante Aufgaben und kostenpflichtige Abfragen brauchen weiter eine Freigabe.
+- Admins können die Prüfung in einem externen Kanal beenden: auf der Prüfkarte **Posten und hier nicht mehr fragen** tippen oder Waka per Direktnachricht bitten. Andere Freigaben bleiben bestehen.
 - Mit **+ Extern** antwortet Waka automatisch; Externe nutzen erlaubte Teamtools und Guthaben, bestätigen Aktionen, veröffentlichen Docs, aktualisieren Team- und Kanalgedächtnis und verwalten Teamaufgaben (weder Sitz noch Konsolenzugang oder persönliche Konten).
 - Zugriffshinweise sind standardmäßig privat. Bei öffentlichen Hinweisen ist nur die erste Ablehnung im Thread öffentlich, weitere sind 10 Minuten lang privat. Hinweise verlängern die Frist zum Folgen nicht.
 - Waka sendet seine Vorstellung nur, wenn er selbst einem Kanal beitritt. Tritt eine andere Person einem Kanal bei, in dem Waka ist, reagiert Waka stattdessen mit einem Winken auf die Beitrittsmeldung (Bots, Direktnachrichten, Gruppenchats und pausierte externe Kanäle werden übersprungen). Fehlgeschlagene Begrüßungen oder Reaktionen werden nicht wiederholt.

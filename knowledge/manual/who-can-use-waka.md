@@ -37,7 +37,7 @@ WhatsApp, Telegram and iMessage must be set up for your installation, and Slack 
 
 ## Limits and boundaries
 
-- Slack guests (single- and multi-channel) cannot use Waka unless their verified Slack email matches an account already on the team, in which case they use that account. Waka tells other guests that Slack guests can't use Waka yet.
+- Slack guests (single- and multi-channel) cannot use Waka unless their verified Slack email matches an account already on the team, in which case they use that account. Waka tells other guests that they need a verified Waka team account with the same email.
 - External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
 - Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For the next 10 minutes, only the sender sees each further notice in that thread.
 - Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.

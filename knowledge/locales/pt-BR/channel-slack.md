@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 878c2a22a4fc
+source: 9e4130757539
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Membros podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela es
 
 Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas. Apps de várias equipes sem aprovação no Marketplace podem ler até 15 mensagens uma vez por minuto. Você também pode perguntar sobre mensagens ou threads anteriores do mesmo canal. A Waka sabe quando o Slack limita ou nega a leitura.
 
-Ao entrar em um canal, a Waka se apresenta no idioma da equipe (inglês por padrão). Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
+Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (conectores, Docs, skills, memória, pesquisa e arquivos e tarefas agendadas). Ela usa o idioma de resposta da equipe; quando estiver em Automático, segue o idioma da conta de quem a convidou, depois o de um admin da equipe e, por fim, inglês. Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
 
 ## Disponibilidade e pré-requisitos
 

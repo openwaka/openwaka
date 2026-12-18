@@ -1,14 +1,16 @@
 import { db } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
 
+import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isLocale, type Locale } from "../../lib/locale";
+import { resolveSlackMember } from "./slack-member";
 import { fetchSlack } from "./slack-webhook";
 
 export { followsSlackThread, SLACK_FOLLOW_MS } from "./slack-thread-cache";
 export { SLACK_REFUSAL } from "./slack-refusal";
 
-type SlackApp = { id: string; organizationId: string; botUserId: string; appId: string; botToken: string };
+type SlackApp = { id: string; organizationId: string; slackTeamId: string; botUserId: string; appId: string; botToken: string };
 
 export function isSlackHelp(text: string | undefined, botUserId: string) {
   const command = text?.trim() ?? "";
@@ -30,28 +32,56 @@ export function slackHelp(locale: Locale, base = appBaseURL()) {
 
 export const SLACK_GREETING: Record<Locale, string> = {
   en: [
-    "Hi, I'm Waka, your team's AI assistant. I can answer questions, look things up, draft documents and set up scheduled tasks.",
-    "• Mention @Waka in any thread, or send me a direct message.",
-    "• I follow threads for 7 days after I reply and may answer there without another @mention.",
-    "• Slack guests can't use Waka yet.",
+    "Hi, I'm Waka, your team's AI coworker. Mention @Waka in this channel or send me a DM to get started.",
+    "",
+    "Here's what I can help with:",
+    "• *Connectors* — Connect tools like Gmail, Calendar, Drive, Notion, Linear or Shopify so I can work with your data (and ask before taking action).",
+    "• *Docs* — Draft, revise and share online documents with your team.",
+    "• *Skills* — Run and save repeatable team workflows so everyone gets consistent results.",
+    "• *Memory* — Remember your team's context, preferences and channel conventions over time.",
+    "• *Research & files* — Look up live information, analyze files you share, and create spreadsheets, slides or PDFs.",
+    "• *Scheduled tasks* — Deliver recurring digests, reports and reminders right to this channel or your DM.",
+    "",
+    "DM me `help` anytime for quick tips and links.",
   ].join("\n"),
   zh: [
-    "大家好，我是 Waka，团队的 AI 助手。我可以回答问题、查资料、起草文档，也能设置定时任务。",
-    "• 在任意 thread 里 @Waka，或者直接私信我。",
-    "• 每次回复后，我会关注该对话串 7 天，期间即使没有 @ 我，也可能回复。",
-    "• Slack 访客暂时不能使用 Waka。",
+    "大家好，我是 Waka，团队的 AI 同事。在这个频道里 @Waka，或者直接私信我就能开始使用。",
+    "",
+    "我可以帮大家做这些事：",
+    "• *工具连接（Connectors）* — 连接 Gmail、日历、云盘、Notion、Linear、Shopify 等工具，直接基于团队数据协作（重要操作会先请你确认）。",
+    "• *在线文档（Docs）* — 起草、修改并分享在线文档。",
+    "• *技能（Skills）* — 运行和沉淀团队常用工作流，让同类任务按统一标准复用。",
+    "• *记忆（Memory）* — 持续记住团队背景、偏好和频道约定，越用越懂你们。",
+    "• *调研与文件* — 查最新资料、分析你发的文件，并生成表格、PPT 或 PDF。",
+    "• *定时任务* — 按计划把汇总、报表和提醒自动发到本频道或私信。",
+    "",
+    "随时私信我发送 `help`，可查看快速指引和常用链接。",
   ].join("\n"),
   "pt-BR": [
-    "Olá, eu sou a Waka, a assistente de IA da equipe. Posso responder perguntas, pesquisar, redigir documentos e criar tarefas agendadas.",
-    "• Mencione @Waka em qualquer thread ou me envie uma mensagem direta.",
-    "• Acompanho a conversa por 7 dias após responder e posso responder sem outra @menção.",
-    "• Convidados do Slack ainda não podem usar a Waka.",
+    "Olá, eu sou a Waka, a colega de IA da equipe. Mencione @Waka neste canal ou me envie uma mensagem direta para começar.",
+    "",
+    "Veja como posso ajudar:",
+    "• *Conectores* — Conecte ferramentas como Gmail, Agenda, Drive, Notion, Linear ou Shopify para eu trabalhar com os dados da equipe (sempre pedindo confirmação antes de agir).",
+    "• *Docs* — Redija, revise e compartilhe documentos online com a equipe.",
+    "• *Skills* — Execute e salve fluxos de trabalho reutilizáveis para manter resultados consistentes.",
+    "• *Memória* — Guarde o contexto, as preferências e as convenções da equipe e do canal ao longo do tempo.",
+    "• *Pesquisa e arquivos* — Busque informações atualizadas, analise arquivos enviados e gere planilhas, apresentações ou PDFs.",
+    "• *Tarefas agendadas* — Envie resumos, relatórios e lembretes recorrentes direto neste canal ou por mensagem direta.",
+    "",
+    "Envie `help` por mensagem direta quando quiser ver dicas rápidas e links úteis.",
   ].join("\n"),
   de: [
-    "Hallo, ich bin Waka, der KI-Assistent Ihres Teams. Ich beantworte Fragen, recherchiere, entwerfe Dokumente und richte geplante Aufgaben ein.",
-    "• Erwähnen Sie @Waka in einem beliebigen Thread oder schreiben Sie mir eine Direktnachricht.",
-    "• Ich folge Threads nach meiner Antwort 7 Tage lang und kann auch ohne erneute @Erwähnung antworten.",
-    "• Slack-Gäste können Waka noch nicht nutzen.",
+    "Hallo, ich bin Waka, der KI-Kollege Ihres Teams. Erwähnen Sie @Waka in diesem Kanal oder schreiben Sie mir eine Direktnachricht, um loszulegen.",
+    "",
+    "Dabei kann ich unterstützen:",
+    "• *Konnektoren* — Verbinden Sie Tools wie Gmail, Kalender, Drive, Notion, Linear oder Shopify, damit ich mit Ihren Daten arbeiten kann (vor wichtigen Aktionen frage ich nach).",
+    "• *Docs* — Online-Dokumente entwerfen, überarbeiten und im Team teilen.",
+    "• *Skills* — Wiederkehrende Team-Workflows ausführen und speichern, damit Ergebnisse konsistent bleiben.",
+    "• *Gedächtnis* — Teamkontext, Vorlieben und Kanal-Regeln langfristig merken.",
+    "• *Recherche & Dateien* — Aktuelle Informationen nachschlagen, geteilte Dateien auswerten sowie Tabellen, Präsentationen oder PDFs erstellen.",
+    "• *Geplante Aufgaben* — Wiederkehrende Zusammenfassungen, Berichte und Erinnerungen direkt in diesen Kanal oder per Direktnachricht senden.",
+    "",
+    "Schreiben Sie mir jederzeit `help` per Direktnachricht für kurze Hinweise und Links.",
   ].join("\n"),
 };
 
@@ -61,7 +91,43 @@ export async function slackTeamLocale(organizationId: string): Promise<Locale> {
   return isLocale(team?.replyLanguage) ? team.replyLanguage : "en";
 }
 
-type JoinEvent = { type?: unknown; user?: unknown; channel?: unknown; channel_type?: unknown };
+/**
+ * Resolve the locale for Waka's channel greeting:
+ * 1. Explicit team reply language when set.
+ * 2. When Auto (unset), the inviter's Waka account locale (without auto-creating a member).
+ * 3. Otherwise the earliest team owner's, then admin's, Waka account locale.
+ * 4. English when none is set.
+ */
+async function slackGreetingLocale(
+  app: Pick<SlackApp, "organizationId" | "slackTeamId" | "botUserId">,
+  inviterSlackUserId?: string,
+): Promise<Locale> {
+  const team = await db.query.organization.findFirst({ where: { id: app.organizationId }, columns: { replyLanguage: true } });
+  if (isLocale(team?.replyLanguage)) return team.replyLanguage;
+
+  if (inviterSlackUserId && inviterSlackUserId !== app.botUserId && inviterSlackUserId !== "USLACKBOT") {
+    const inviter = await resolveSlackMember(inviterSlackUserId, app.slackTeamId, false).catch(() => null);
+    if (inviter?.orgId === app.organizationId) {
+      const user = await db.query.user.findFirst({ where: { id: inviter.userId }, columns: { locale: true } });
+      if (isLocale(user?.locale)) return user.locale;
+    }
+  }
+
+  const members = await db.query.member.findMany({
+    where: { organizationId: app.organizationId },
+    columns: { role: true },
+    with: { user: { columns: { locale: true } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const ownerLocale = members.find(({ role, user }) => role.split(",").includes("owner") && isLocale(user?.locale))?.user?.locale;
+  if (isLocale(ownerLocale)) return ownerLocale;
+  const adminLocale = members.find(({ role, user }) => isOrgAdminRole(role) && isLocale(user?.locale))?.user?.locale;
+  if (isLocale(adminLocale)) return adminLocale;
+
+  return "en";
+}
+
+type JoinEvent = { type?: unknown; user?: unknown; inviter?: unknown; channel?: unknown; channel_type?: unknown };
 type JoinMessageEvent = {
   type?: unknown;
   subtype?: unknown;
@@ -76,7 +142,7 @@ type JoinMessageEvent = {
 export const SLACK_CHANNEL_JOIN_REACTION = "wave";
 
 /** Whether a signed event is Waka joining a public or private channel. */
-export function isWakaChannelJoin(app: Pick<SlackApp, "botUserId">, payload: unknown): payload is { event: { channel: string } } {
+export function isWakaChannelJoin(app: Pick<SlackApp, "botUserId">, payload: unknown): payload is { event: { channel: string; inviter?: unknown } } {
   const envelope = payload as { type?: unknown; event?: JoinEvent } | null;
   const event = envelope?.event;
   return envelope?.type === "event_callback" && event?.type === "member_joined_channel" && event.user === app.botUserId &&
@@ -114,13 +180,14 @@ export function parseSlackChannelJoinMessage(
 
 /**
  * Post the greeting when Waka itself joins a public or private channel (member_joined_channel). The greeting is a
- * fixed text in the team's reply language (English when none is set), so it calls no model and charges no credits.
+ * fixed text resolved by slackGreetingLocale (team reply language, or Auto fallback to inviter -> owner/admin -> English),
+ * so it calls no model and charges no credits.
  * The caller skips Slack's redeliveries (x-slack-retry-num), so a retry after a slow first attempt does not post twice;
  * a first attempt that failed is not retried. Posting through fetchSlack records the greeting in the thread cache,
  * which makes its thread followed.
  */
-export async function greetJoinedChannel(app: SlackApp, channel: string): Promise<boolean> {
-  const locale = await slackTeamLocale(app.organizationId);
+export async function greetJoinedChannel(app: SlackApp, channel: string, inviterSlackUserId?: string): Promise<boolean> {
+  const locale = await slackGreetingLocale(app, inviterSlackUserId);
   const response = await callSlackApi({
     api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage",
     body: { channel, text: SLACK_GREETING[locale] },

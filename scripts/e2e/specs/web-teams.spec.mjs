@@ -61,6 +61,8 @@ test("Teams setup, private binding, shared status and admin controls", async t =
     await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
     await card.getByRole("button", { name: "Connect Microsoft Teams" }).waitFor();
     t.assert.deepEqual([...page.errors, ...mobile.errors], []);
+    // Close both live reload sockets before stopping the isolated Next server.
+    await Promise.all([page.close(), mobile.close()]);
   } finally {
     await web.stop();
   }

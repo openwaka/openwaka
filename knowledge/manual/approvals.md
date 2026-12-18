@@ -19,6 +19,7 @@ These actions wait for approval:
 
 - Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment, issuing fiscal documents such as Brazilian NF-e or NFS-e invoices, or running destructive actions. Calendar changes with participants or notifications enabled also ask.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
+- Every change to the team's [ad accounts](ad-campaigns.md).
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - Updating a scheduled task in chat to change its instruction, schedule, visibility, resume it, or raise/enable its AIsa budget (pausing, renaming, or lowering budget skips approval).
@@ -28,13 +29,13 @@ These actions wait for approval:
 
 A request also asks before passing US$1 of AI model cost or 15 minutes since your last message. A conversation asks at US$5, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
 
-When Waka needs you to pick between concrete options in chat (for example, personal vs. team account), it can show a choice prompt with clickable options or a numbered list and wait for your pick.
+When Waka needs you to pick between concrete options in chat, it can show a choice prompt with clickable options or a numbered list and wait for your pick.
 
 ## Availability and prerequisites
 
 Approvals work in every chat app. Only the person who made the request can approve or deny it. Buttons and status labels follow your chat language. When you have a single open approval, you can also reply with a standalone confirmation or cancellation word in your language (such as yes, ok, cancel, 同意, 取消, sim, or não); when more than one approval is open at the same time, tap the button on the card you want to answer.
 
-- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
+- Web chat: the request appears at the end of Waka's reply with localized buttons. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
 - iMessage: like WhatsApp, always a numbered list, no buttons.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.

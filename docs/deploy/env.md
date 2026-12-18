@@ -152,11 +152,12 @@ The four `FILE_*` variables are numbers; an invalid or negative value falls back
 | `OOMOL_ORGANIZATION_NAME` | Optional | OOMOL team to use. Unset uses the API key's default team. |
 | `OOMOL_CONNECTOR_BASE_URL` | Optional | Connector API origin. Default `https://connector.oomol.com`. |
 | `WAKA_CONNECTOR_OAUTH_APPS` | Optional | OAuth apps the deployment provides per connector service, as a JSON object keyed by service ID: `{"<service>": {"clientId": "…", "clientSecret": "…"}}`, with optional `scopes`, `extra` and `secretExtra`. Teams without their own app for that service connect through it. The build and the app start fail on a malformed value, naming the entry but no value. Unset keeps every service as before. See [Apps provided by the deployment](../integrations.md#apps-provided-by-the-deployment). |
-| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools. |
+| `AISA_API_KEY` | Optional | Enables the agent's AIsa data tools and [AIsa Ads](../integrations.md#aisa-ads), which lets teams manage their ad accounts from chat. |
 | `AISA_MCP_URL` | Optional | AIsa tools endpoint. Default `https://tools.aisa.one/mcp`. |
+| `AISA_API_URL` | Optional | AIsa Ads API origin. Default `https://api.aisa.one`. Must be HTTPS; plain HTTP is accepted only on a loopback host, for tests. An invalid value turns AIsa Ads off. |
 | `WAKA_PLATFORM_API_TOKEN` | Optional | Bearer token for the operator API under `/api/platform/*` (organizations, credit grants). Unset makes those routes return 404. |
 
-See [Integrations](../integrations.md) for how connectors and custom MCP servers are used.
+See [Integrations](../integrations.md) for how connectors, custom MCP servers and AIsa Ads are used.
 
 ## Billing
 

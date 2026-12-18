@@ -7,7 +7,7 @@ OpenWaka reaches outside services in two ways, both managed on the console's **I
 | [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for a Private account, an admin for a Team account | `connector_*` tools |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
-The built-in AIsa data tools are neither. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
+The built-in AIsa data tools are neither. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md). [AIsa Ads](#aisa-ads) uses the same key to manage the team's ad accounts, which team admins connect from chat rather than on the Integrations page.
 
 ## Connectors
 
@@ -151,6 +151,57 @@ Rules enforced in code:
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
 - Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.
+
+## AIsa Ads
+
+When the deployment sets `AISA_API_KEY`, members can manage the team's ad accounts on Meta (Facebook and Instagram), Google, TikTok, LinkedIn, Pinterest, Reddit and Microsoft Advertising through AIsa Ads, from chat ([ads.ts](../apps/web/agent/tools/ads.ts)). `AISA_API_URL` changes the API origin (default `https://api.aisa.one`; HTTPS, or plain HTTP on a loopback host for tests).
+
+### Team isolation
+
+One deployment key serves every team, so each team gets its own AIsa social profile named `waka-org-<organization id>` ([ads-client.ts](../apps/web/agent/lib/ads-client.ts)):
+
+- The profile is found by name and created on first use. If two exist (two instances created one at the same moment), every instance uses the oldest. AIsa's default profile is never used.
+- OpenWaka stores no table or column for it. The profile ID is cached in memory for 10 minutes.
+- Every connection the agent uses is read back from AIsa and must belong to the team's profile. Another team's connection is refused before anything is sent. The list shows only the team's connections, without disconnected ones.
+- The model passes only a connection ID (`adc_...`), never a profile ID or the platform's account owner. Inputs that the operation does not declare are refused.
+
+### Tools
+
+| Tool | Does |
+| --- | --- |
+| `ads_list_connections` | Lists the team's connected ad accounts |
+| `ads_search_operations` | Searches the AIsa Ads operations by keyword and shows whether each reads, writes or can spend |
+| `ads_get_operation` | Reads one operation's inputs and rules |
+| `ads_execute` | Runs one operation on one of the team's connections |
+| `ads_connect` | Team admins only: starts the sign-in for an ad platform, or checks one already started |
+| `ads_disconnect` | Team admins only: disconnects a connection after approval |
+
+The operations come from the public AIsa Ads OpenAPI document (`/info/openapi/aisa-ads.json`), fetched without the key and cached in memory for an hour; a stale copy is used while a refresh fails ([ads-catalog.ts](../apps/web/agent/lib/ads-catalog.ts)). Only operations that take a `connectionId` are offered. Account-wide operations are left out, and connecting and disconnecting go through their own tools.
+
+### Approvals and spend
+
+Each operation declares the scope it needs (`x-aisa-capabilities.required_scope`). That scope, not the model, decides what happens:
+
+| Scope | In a member's chat | In a scheduled run |
+| --- | --- | --- |
+| `ads:read` | Runs | Runs |
+| `ads:write` | Waits for the requester's approval | Refused |
+| `ads:spend`, or a status change that turns delivery on | Waits for approval, then sends `X-Aisa-Confirm: spend` | Refused |
+
+- Campaigns, ad sets and ads are created paused unless the member asked to start delivery (`startDelivery`). A status that turns delivery on without it is refused before any approval opens.
+- A spend operation with `validateOnly: true` only checks the request. It runs without approval or the confirmation header.
+- The approval shows the platform and connection, the operation, budgets and bids with the ad account's currency, the schedule with the ad account's time zone, the status and whether delivery starts. It is written in the person's language (English, Chinese, Portuguese or German). If it does not fit the chat's message limit, it is refused with a pointer to web chat.
+- Approving pins the exact request (operation, path, query, body, effect and connection) to the call ([connector-approval-target.ts](../apps/web/lib/connector-approval-target.ts)). A different request after approval is refused and nothing is sent. A withdrawn or declined approval clears its pin ([ads-approval.ts](../apps/web/agent/hooks/ads-approval.ts)), and pins expire after 7 days.
+- Only the member who asked can approve. Slack Connect guests can read ad data but cannot request changes, and changes always need a member's own chat.
+- AIsa's `409 confirmation_required` answer is returned to the model as "nothing was sent". OpenWaka never adds the confirmation header on its own.
+- `outcome_unknown`, a server error or a timeout on a change is reported as unknown and never retried. OpenWaka sends no idempotency key, so the model checks the current state with a read first.
+- Money amounts are whole units of the ad account's currency (50 means 50.00), and dates without an offset are in the ad account's time zone. The tool descriptions tell the model this; AIsa validates the values.
+
+### Connecting and disconnecting
+
+Only team admins connect or disconnect ad accounts, and only in a direct chat (web chat, a Slack DM, Telegram, WhatsApp or iMessage), because the sign-in link is private. In a group chat the tool tells the admin to message Waka directly. `ads_connect` starts AIsa's hosted sign-in under the team's profile without a redirect URL, and the agent checks the sign-in session when the admin says they finished; the resulting connection must belong to the team's profile. Disconnecting asks the admin to approve first. Campaigns keep running on the ad platform after a disconnect.
+
+The tools exist only when `AISA_API_KEY` is set, for a member's turn or a team scheduled run in a chat with team access; Slack rooms limited to personal accounts do not get them. Scheduled runs get no `ads_connect` or `ads_disconnect`. Results are marked untrusted, and large ones are offloaded to the sandbox (`drafts/ads/`). AIsa's error text is cut to one line and stripped of the key.
 
 ## Custom MCP servers
 

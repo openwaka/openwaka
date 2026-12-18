@@ -2,7 +2,7 @@
 id: aisa-web-data
 title: Aktuelle Webdaten und kostenpflichtige AIsa-Aufrufe
 summary: Waka sucht selbst im Web und nutzt kostenpflichtige AIsa-Aufrufe für Live-Daten zu Unternehmen, Preisen, Social Media und Finanzen und zum Erstellen von Bildern und Videos, mit Preis vorab.
-source: c19552df25f2
+source: 37903eaac0d7
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Waka kann selbst im öffentlichen Web suchen und öffentliche Seiten lesen. Für
 
 ## Verfügbarkeit und Voraussetzungen
 
-AIsa ist eingebaut: Niemand muss ein Konto verbinden. Es funktioniert nur, wenn für die Installation ein AIsa-Schlüssel eingerichtet ist. Ohne ihn kann Waka weiterhin im Web suchen und einen öffentlichen Link lesen, den Sie senden, aber die Daten- und Erstellungsdienste von AIsa nicht nutzen.
+AIsa ist eingebaut: Niemand muss ein Konto verbinden. Es funktioniert nur, wenn für die Installation ein AIsa-Schlüssel eingerichtet ist. Ohne ihn kann Waka weiterhin im Web suchen und einen öffentlichen Link lesen, den Sie senden, aber die Daten- und Erstellungsdienste von AIsa nicht nutzen. Die Verwaltung der Werbekonten des Teams nutzt denselben Schlüssel, aber ein Team-Admin verbindet jedes Werbekonto zuerst; siehe [Werbekampagnen](ad-campaigns.md).
 
 Einen Datendienst finden, lesen, was er braucht, und eine Kostenschätzung einholen ist kostenlos. Eine Abfrage auszuführen kostet pro Aufruf. Wo die Abrechnung aktiviert ist, werden die Kosten vom gemeinsamen Guthaben des Teams abgezogen.
 

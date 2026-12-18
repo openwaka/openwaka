@@ -170,6 +170,8 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 
 `pnpm e2e web-manual` exercises the interactive manual through the Web composer and signed Slack events. It uses two organizations, distinct personal/team resources and an isolated connection-table failure. `web-follow-up` checks the manual is absent during a scheduled run.
 
+`pnpm e2e web-ads` drives [AIsa Ads](integrations.md#aisa-ads) in web chat against a fake of the AIsa Ads API inside the spec: another team's ad connection is refused without a card, and a new campaign waits for the requester's approval card, then is created paused with the spend confirmation header.
+
 ### Fakes
 
 | Fake | File | Stands in for | How a spec uses it |

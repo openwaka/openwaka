@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: a267face8a88
+source: 67afe8a76b69
 ---
 
 ## Überblick
@@ -14,7 +14,7 @@ Hauptseiten:
 - Chat: Ihre private Web-Unterhaltung mit Waka für das aktuelle Team.
 - Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
 - Geplante Aufgaben: Ihre Aufgaben und die Aufgaben des Teams, als Liste oder Kalender. Erstellen Sie eine Aufgabe mit Neue Aufgabe, oder Sie können eine bestehende Aufgabe bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen.
-- Integrationen: Verbinden Sie externe Dienste als private oder Teamkonten und sehen Sie die eigenen MCP-Server des Teams.
+- Integrationen: Verbinden Sie externe Dienste als private oder Teamkonten und sehen Sie die eigenen MCP-Server des Teams. Werbekonten für AIsa Ads werden stattdessen im Chat verbunden; siehe [Werbekampagnen](ad-campaigns.md).
 - Docs: die Online-Docs, die Ihr Team mit Waka veröffentlicht hat. Suchen, filtern, öffnen, herunterladen oder teilen Sie sie.
 - Skills: Durchsuchen Sie die integrierten Skills und die Team-Skills und laden Sie sie herunter.
 

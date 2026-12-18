@@ -25,7 +25,7 @@ Private to you (teammates and admins cannot open it):
 
 Shared with the whole team:
 
-- Team files, team skills and team connected accounts.
+- Team files, team skills, team connected accounts and ad accounts.
 - Team memory, which Waka can read in every internal team chat.
 - Team scheduled tasks.
 - Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.

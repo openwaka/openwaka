@@ -20,7 +20,7 @@ Main pages:
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
 - Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Create a task with New task, or edit, duplicate, pause, resume or cancel one.
-- Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers.
+- Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers. Ad accounts for AIsa Ads are connected in chat instead; see [Ad campaigns](ad-campaigns.md).
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
 - Skills: browse the built-in and team skills and download them.
 

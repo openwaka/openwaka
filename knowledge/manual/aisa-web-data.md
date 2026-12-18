@@ -17,7 +17,7 @@ Waka can search the public web and read public pages on its own. For deeper or s
 
 ## Availability and prerequisites
 
-AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services.
+AIsa is built in: nobody has to connect an account. It only works if the installation has an AIsa key configured. Without one, Waka can still search the web and read a public link you send, but it cannot use AIsa's data or generation services. Managing the team's ad accounts uses the same key, but a team admin connects each ad account first; see [Ad campaigns](ad-campaigns.md).
 
 Finding a data service, reading what it needs and getting a price quote are free. Running a lookup is paid per call. Where billing is turned on, the cost is taken from the team's shared credit balance.
 

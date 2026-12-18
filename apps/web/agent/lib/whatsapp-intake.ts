@@ -16,6 +16,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { consumeWhatsappConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
 import { linkedWelcome, memberLocale } from "./chat-link-copy";
+import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
 
 /**
  * What the WhatsApp channel does with an inbound message, decided before any model call:
@@ -85,8 +86,12 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin) };
     }
     if (outcome.status === "linked") {
-      const locale = await memberLocale(outcome) ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
-      return { kind: "reply", reason, text: linkedWelcome[locale](outcome.organizationName) };
+      const [locale, connected] = await Promise.all([
+        memberLocale(outcome),
+        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
+      ]);
+      const resolvedLocale = locale ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
+      return { kind: "reply", reason, text: linkedWelcome[resolvedLocale](outcome.organizationName, connected) };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;

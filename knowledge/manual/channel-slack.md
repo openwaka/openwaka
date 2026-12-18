@@ -17,7 +17,7 @@ Full members can DM Waka, @mention it in channels it has joined or reply in thre
 
 A new top-level @mention can include up to 20 messages from the past 24 hours (15 on unlisted multi-team apps, once per minute). Ask about earlier messages or threads in the same channel. Waka can tell you if Slack limits or denies access.
 
-Waka greets new channels with a brief overview of what it can do (connectors, Docs, skills, memory, research and files, and scheduled tasks). It uses the team reply language; when that is set to Auto, it follows the inviter's account language, then a team admin's, and otherwise English. When another person joins a channel Waka is already in, Waka reacts to their join notice with a wave. Send `help` in a direct message for instructions and links without using credits, even at zero balance; greetings and join reactions are free too. In channels, `help` goes to Waka like any other message so it can use the conversation context.
+Waka greets new channels with an overview of its capabilities and, in verified internal channels with team accounts on, any connected team tools. It uses the team reply language (or, on Auto, the inviter's, an admin's, then English). When another person joins, Waka adds a wave reaction. DM `help` for free instructions and links even at zero balance; greetings and reactions are free too. In channels, `help` runs as a normal message.
 
 ## Availability and prerequisites
 

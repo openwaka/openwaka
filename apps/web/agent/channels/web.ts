@@ -12,9 +12,8 @@ import type { Delivery } from "eve/sessions";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
-import { chatAppName, teamChatApps } from "../../lib/chat-apps";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import { LANGUAGE_NAMES, type Locale } from "../../lib/locale";
+import type { Locale } from "../../lib/locale";
 import {
   WEB_CHAT_INTRO,
   chatSignInMarkdown,
@@ -40,6 +39,7 @@ import { creditNotice } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
+import { webIntroduction } from "../lib/web-introduction";
 import { webMemberById, webMemberOf, type WebMember } from "../lib/web-member";
 import { webUploadContent, webUploadRefs, type WebUpload } from "../lib/web-uploads";
 import { deliveryTurnEvents, settleWebScheduledRun } from "../lib/web-scheduled";
@@ -309,7 +309,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
-  const delivery = await bridge.send(intro ? await introduction(member) : await applySkillCommand(content, member.orgId, "web"), {
+  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...batch, ...budget }),
   });
@@ -395,25 +395,6 @@ async function claimIntroduction(threadId: string) {
     if (earlier.text.trim() !== WEB_CHAT_INTRO) return false;
   }
   return state.setIfNotExists(`intro:${threadId}`, true);
-}
-
-/** What the model reads instead of the hidden first message. The member never sees it. */
-async function introduction(member: WebMember) {
-  const team = await db.query.organization
-    .findFirst({
-      where: { id: member.orgId },
-      columns: { name: true, wakaName: true },
-      with: { slackConnection: { columns: { id: true } } },
-    })
-    .then((row) => row ?? null);
-  const chatApps = teamChatApps(Boolean(team?.slackConnection));
-  return [
-    `${member.name} has opened web chat with you for the first time. They did not write this message and will not see it, so start the conversation yourself.`,
-    `In ${LANGUAGE_NAMES[member.locale]} and under 90 words, introduce yourself as ${team?.wakaName ?? "Waka"}, the ${team?.name ?? "team"} team's AI coworker, and greet them by name.`,
-    "Then list three or four concrete things you can do for the team, taken from the tools, skills and connections you actually have here, such as following the team's skills, working with team files, using connected apps and services, or researching on the web. Claim nothing you cannot do.",
-    chatApps.length ? `End with one line saying they can also chat with you in ${chatApps.map(chatAppName).join(" or ")} (see the Chat apps page).` : "",
-    "No headings and no closing question.",
-  ].filter(Boolean).join("\n");
 }
 
 /**

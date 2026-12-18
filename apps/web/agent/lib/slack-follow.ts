@@ -4,13 +4,24 @@ import { callSlackApi } from "eve/channels/slack";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isLocale, type Locale } from "../../lib/locale";
+import { teamAudience } from "./chat-audience";
+import { activeConnectedSummary, emptyConnectedSummary, formatConnectedList, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
+import { readSlackRoom, verifiedSlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack } from "./slack-webhook";
 
 export { followsSlackThread, SLACK_FOLLOW_MS } from "./slack-thread-cache";
 export { SLACK_REFUSAL } from "./slack-refusal";
 
-type SlackApp = { id: string; organizationId: string; slackTeamId: string; botUserId: string; appId: string; botToken: string };
+type SlackApp = {
+  id: string;
+  organizationId: string;
+  slackTeamId: string;
+  botUserId: string;
+  appId: string;
+  botToken: string;
+  allowTeamAccountsInChannels?: boolean;
+};
 
 export function isSlackHelp(text: string | undefined, botUserId: string) {
   const command = text?.trim() ?? "";
@@ -178,19 +189,83 @@ export function parseSlackChannelJoinMessage(
   return { channel: event.channel, ts: event.ts };
 }
 
+const SLACK_CONNECTED_NOTE: Record<Locale, { format: (list: string) => string; separator: string; more: (count: number) => string }> = {
+  en: {
+    format: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
+    separator: ", ",
+    more: (count) => `+${count} more`,
+  },
+  zh: {
+    format: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,
+    separator: "、",
+    more: (count) => `等另外 ${count} 项`,
+  },
+  "pt-BR": {
+    format: (list) => `Já conectado para a equipe: ${list} — mencione @Waka aqui para usar agora mesmo.`,
+    separator: ", ",
+    more: (count) => `e mais ${count}`,
+  },
+  de: {
+    format: (list) => `Bereits für Ihr Team verbunden: ${list} — erwähnen Sie @Waka hier, um sie direkt zu nutzen.`,
+    separator: ", ",
+    more: (count) => `und ${count} weitere`,
+  },
+};
+
+/** Build the Slack channel greeting, optionally naming active team tools already connected for verified internal channels. */
+function slackChannelGreeting(locale: Locale, connected?: ConnectedSummary): string {
+  const base = SLACK_GREETING[locale];
+  if (!hasConnectedItems(connected)) return base;
+  const spec = SLACK_CONNECTED_NOTE[locale];
+  const list = formatConnectedList(connected!, { separator: spec.separator, moreLabel: spec.more });
+  if (!list) return base;
+  const split = base.lastIndexOf("\n\n");
+  if (split < 0) return `${base}\n\n${spec.format(list)}`;
+  return `${base.slice(0, split)}\n\n${spec.format(list)}${base.slice(split)}`;
+}
+
+async function internalChannelTeamConnections(app: SlackApp, channel: string): Promise<ConnectedSummary> {
+  if (app.allowTeamAccountsInChannels === false) return emptyConnectedSummary();
+  const teamConnected = await activeConnectedSummary({
+    orgId: app.organizationId,
+    userId: null,
+    includeMcp: true,
+  }).catch(() => emptyConnectedSummary());
+  if (!hasConnectedItems(teamConnected)) return emptyConnectedSummary();
+  // Only expose connected team tool names in verified internal channels; never leak them in external/guest/unverified rooms.
+  try {
+    const room = await readSlackRoom(app.botToken, channel);
+    const audience = await verifiedSlackAudience(
+      room.audience,
+      app.botToken,
+      app.slackTeamId,
+      channel,
+      [app.botUserId],
+      AbortSignal.timeout(3_000),
+    );
+    return teamAudience(audience) ? teamConnected : emptyConnectedSummary();
+  } catch {
+    return emptyConnectedSummary();
+  }
+}
+
 /**
  * Post the greeting when Waka itself joins a public or private channel (member_joined_channel). The greeting is a
  * fixed text resolved by slackGreetingLocale (team reply language, or Auto fallback to inviter -> owner/admin -> English),
- * so it calls no model and charges no credits.
+ * so it calls no model and charges no credits. In verified internal channels with team accounts enabled, it also names
+ * active team integrations already connected.
  * The caller skips Slack's redeliveries (x-slack-retry-num), so a retry after a slow first attempt does not post twice;
  * a first attempt that failed is not retried. Posting through fetchSlack records the greeting in the thread cache,
  * which makes its thread followed.
  */
 export async function greetJoinedChannel(app: SlackApp, channel: string, inviterSlackUserId?: string): Promise<boolean> {
-  const locale = await slackGreetingLocale(app, inviterSlackUserId);
+  const [locale, connected] = await Promise.all([
+    slackGreetingLocale(app, inviterSlackUserId),
+    internalChannelTeamConnections(app, channel),
+  ]);
   const response = await callSlackApi({
     api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage",
-    body: { channel, text: SLACK_GREETING[locale] },
+    body: { channel, text: slackChannelGreeting(locale, connected) },
   });
   if (!response.ok) console.warn("Could not post the Slack channel greeting", { error: response.error });
   return response.ok === true;

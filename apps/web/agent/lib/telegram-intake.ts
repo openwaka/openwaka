@@ -6,6 +6,7 @@ import { consumeTelegramConnectCallback, deliverChatConnectCallback } from "../.
 import { appBaseURL } from "../../lib/auth/origin";
 import { acceptLanguageLocale, type Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
+import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
 
 type Intake = { reply: string } | {
   member: NonNullable<Awaited<ReturnType<typeof telegramMemberOf>>>;
@@ -84,8 +85,11 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (pending) {
       await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);
     }
-    const locale = await memberLocale(outcome) ?? senderLocale;
-    return { reply: linkedWelcome[locale](teamName(outcome.organizationName)) };
+    const [locale, connected] = await Promise.all([
+      memberLocale(outcome),
+      activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
+    ]);
+    return { reply: linkedWelcome[locale ?? senderLocale](teamName(outcome.organizationName), connected) };
   }
 
   const member = await telegramMemberOf(userId);

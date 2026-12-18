@@ -559,6 +559,103 @@ test("Slack greets a channel Waka joins once, in the team's reply language, and 
   assert.deepEqual(posts.slice(1).map((fields) => [fields.channel, fields.text]), [["GPRIVATE", SLACK_GREETING.en]]);
 });
 
+test("Slack channel greeting lists active team tools only in verified internal channels when team accounts are enabled", async (t) => {
+  const previousKey = process.env.OOMOL_PERSONAL_API_KEY;
+  process.env.OOMOL_PERSONAL_API_KEY = "test-key";
+  const connection = await connect();
+  const userId = randomUUID();
+  const memberId = randomUUID();
+  await db.insert(tables.user).values({ id: userId, name: "Owner", email: `${userId}@example.com`, emailVerified: true });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "owner" });
+  await db.insert(tables.connection).values([
+    {
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Team Store",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-slack-shopify",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+    {
+      organizationId: orgId,
+      provider: "gmail",
+      accountLabel: "Private Mail",
+      ownerMemberId: memberId,
+      connectedByUserId: userId,
+      connectedAccountId: "ca-slack-gmail",
+      providerConfigId: "pc-gmail",
+      remoteUserId: userId,
+      remoteProjectId: "proj",
+      status: "active",
+    },
+  ]);
+  await db.insert(tables.mcpServer).values({
+    organizationId: orgId,
+    name: "Ops MCP",
+    url: "https://mcp.example.test/ops",
+    enabled: true,
+  });
+  await db.update(tables.organization).set({ replyLanguage: "en" }).where(eq(tables.organization.id, orgId));
+  t.after(async () => {
+    if (previousKey === undefined) delete process.env.OOMOL_PERSONAL_API_KEY;
+    else process.env.OOMOL_PERSONAL_API_KEY = previousKey;
+    await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+    await db.delete(tables.mcpServer).where(eq(tables.mcpServer.organizationId, orgId));
+    await db.delete(tables.member).where(eq(tables.member.id, memberId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
+    invalidateSlackConnections();
+  });
+
+  const posts: Record<string, string>[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const fields = Object.fromEntries(new URLSearchParams(String(init?.body ?? "")));
+    if (url.pathname === "/api/conversations.info") {
+      const channel = fields.channel ?? url.searchParams.get("channel") ?? "";
+      if (channel === "CEXT") {
+        return Response.json({ ok: true, channel: { id: channel, is_channel: true, is_private: false, is_shared: true, is_ext_shared: true } });
+      }
+      return Response.json({ ok: true, channel: { id: channel, is_channel: true, is_private: false, is_shared: false, is_ext_shared: false } });
+    }
+    if (url.pathname === "/api/conversations.members") {
+      return Response.json({ ok: true, members: ["UBOT", "UINTERNAL"] });
+    }
+    if (url.pathname === "/api/users.list") {
+      return Response.json({
+        ok: true,
+        members: [{ id: "UINTERNAL", team_id: teamId, deleted: false, is_bot: false, is_restricted: false, is_ultra_restricted: false }],
+      });
+    }
+    assert.equal(url.pathname, "/api/chat.postMessage");
+    const ts = slackTs(Date.now(), posts.length + 1);
+    posts.push({ ...fields, ts });
+    return Response.json({ ok: true, channel: fields.channel, ts, message: { text: fields.text, user: "UBOT", app_id: appId } });
+  });
+  const joined = (channel: string) =>
+    eventBody({ type: "member_joined_channel", user: "UBOT", channel, channel_type: "C", team: teamId }, { event_id: randomUUID() });
+
+  // Verified internal channel includes active team connector + MCP, never personal account.
+  assert.equal((await post(joined("CINT"), { signedWith: secret })).status, 200);
+  const internalText = posts.at(-1)?.text ?? "";
+  assert.match(internalText, /Already connected for your team: Shopify \(Team Store\), Ops MCP/);
+  assert.doesNotMatch(internalText, /Private Mail/);
+
+  // External Slack Connect channel omits connected team tools.
+  assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+
+  // Turning off allowTeamAccountsInChannels omits connected team tools in the channel greeting.
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
+  invalidateSlackConnections();
+  assert.equal((await post(joined("COFF"), { signedWith: secret })).status, 200);
+  assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
+});
+
 test("Slack channel greeting falls back from Auto reply language to inviter, then owner/admin, then English without creating members", async (t) => {
   const fallbackOrg = randomUUID();
   const fallbackTeam = "T" + randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase();

@@ -13,6 +13,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import type { Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
+import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
 
 /**
  * Short-lived values kept beside the chat state: a pending link, failed attempts, the last notice to a stranger; and
@@ -121,7 +122,11 @@ export async function imessageIntake(input: {
     if (outcome.status === "linked") {
       captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent" });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
-      return { kind: "reply", reason: "linked", text: linkedWelcome[await memberLocale(outcome) ?? localeOf(handle)](outcome.organizationName) };
+      const [locale, connected] = await Promise.all([
+        memberLocale(outcome),
+        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),
+      ]);
+      return { kind: "reply", reason: "linked", text: linkedWelcome[locale ?? localeOf(handle)](outcome.organizationName, connected) };
     }
     if (outcome.status === "needs_confirmation") {
       await store.set(confirmKey, codeHash, CONFIRM_TTL_MS);

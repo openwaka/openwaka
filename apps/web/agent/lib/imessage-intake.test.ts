@@ -229,4 +229,30 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.equal((await sender.say("hi", { threadId: "linq:moved" })).kind, "turn");
     assert.equal((await imessageMemberOf(handle))?.threadId, "linq:moved");
   });
+
+  it("lists active connected tools in the iMessage welcome after YES confirmation", async (t) => {
+    await db.insert(tables.connection).values({
+      organizationId: first.orgId,
+      provider: "shopify",
+      accountLabel: "First Shop Main",
+      connectedByUserId: first.userId,
+      connectedAccountId: "ca-imsg-shopify",
+      providerConfigId: "pc-shopify",
+      remoteUserId: first.orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    });
+    t.after(async () => {
+      await db.delete(tables.connection).where(eq(tables.connection.organizationId, first.orgId));
+    });
+    const handle = phone();
+    const sender = chat(handle);
+    const envWithConnectors: NodeJS.ProcessEnv = { ...ENV, OOMOL_PERSONAL_API_KEY: "test-key" };
+    await sender.say((await startImessageBinding(first.memberId)).code, { env: envWithConnectors });
+    const confirmed = await sender.say("yes", { env: envWithConnectors });
+    assert.equal(confirmed.kind, "reply");
+    assert.equal(confirmed.reason, "linked");
+    assert.match(confirmed.text, /Already connected and ready to use: Shopify \(First Shop Main\)/);
+    assert.doesNotMatch(confirmed.text, /Connect your team's tools in Waka/);
+  });
 });

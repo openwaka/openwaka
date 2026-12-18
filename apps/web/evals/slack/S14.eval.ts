@@ -3,6 +3,7 @@ import type config from "../evals.config";
 import { fixture } from "./fixture";
 import type { Fields } from "./assertions";
 import { envelope } from "./events";
+import { until } from "./observe";
 
 export default defineEval<typeof config>({
   description: "Out-of-order message edits and stale hydration preserve the newest quoted price.",
@@ -12,6 +13,7 @@ export default defineEval<typeof config>({
     await fixture(t, "protocol", async f => {
       const channel = f.rooms.room, root = f.ts(90_000);
       const first = await f.message("We need 120 seats at $45 each.", { ts: root });
+      await f.settled(await until("initial mention", () => f.models[0], f.signal));
       for (const [age, seats] of [[10_000, 180], [20_000, 150]]) {
         const ts = f.ts(age);
         await f.send(envelope(f, { type: "message", subtype: "message_changed", channel, event_ts: ts,

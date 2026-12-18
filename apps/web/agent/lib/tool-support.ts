@@ -6,6 +6,7 @@ import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
 import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
+import { verifyTeamsActor } from "./teams-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { verifyWebScheduledRun } from "./web-scheduled";
@@ -59,6 +60,10 @@ export async function requireMember(auth: MemberAuth) {
   if (!scope) throw new Error("A current workspace identity is required.");
   if (isExternalSlackSender(auth)) {
     if (!await verifiedExternalSlackRoom(auth)) throw new Error("External Slack access is no longer available.");
+    return scope;
+  }
+  if (auth.current?.authenticator === "waka-teams") {
+    await verifyTeamsActor(auth, false);
     return scope;
   }
   const attrs = auth.current?.attributes;
@@ -116,6 +121,8 @@ export function sameInteractiveRequester(requester: MemberAuth["current"], respo
   if (!requester || !responder || requester.principalId !== responder.principalId ||
       requester.authenticator !== responder.authenticator || requester.issuer !== responder.issuer ||
       requester.attributes.scheduledOccurrenceId || responder.attributes.scheduledOccurrenceId) return false;
+  if (requester.authenticator === "waka-teams" && (!requester.attributes.teamsThreadId ||
+      requester.attributes.teamsThreadId !== responder.attributes.teamsThreadId)) return false;
   if (requester.principalType === "user" && responder.principalType === "user") {
     return typeof requester.attributes.memberId === "string" && requester.attributes.memberId === responder.attributes.memberId;
   }

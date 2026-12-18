@@ -18,7 +18,13 @@ import type { StateAdapter } from "chat";
 import { emailLocale } from "../../lib/locale";
 import { sessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
-import { record } from "./tool-support";
+import { record, type MemberAuth } from "./tool-support";
+import { requireScheduledTeamsAudience } from "./chat-audience";
+import { deliverFinalReply } from "./final-reply";
+import { verifyTeamsActor } from "./teams-auth";
+import { hasTeamsReview, reviewTeamsReply } from "./teams-external-review";
+import { postTeams } from "./teams-connector";
+import { recordTeamsPost } from "./teams-thread-cache";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 
 const WINDOW_CLOSED = "whatsapp_window_closed";
@@ -322,4 +328,24 @@ function resultPart(text: string, options: { messageId?: string; failureNotice?:
 
 function resultOf(parts: unknown) {
   return readParts(parts).find((part) => part.type === "data-whatsapp-scheduled-result")?.data;
+}
+
+/** Reauthorize at delivery even if a scheduled Teams session was admitted while the audience was internal. */
+export async function recordScheduledTeamsReply(session: { id: string; auth: MemberAuth }, turnId: string, text: string) {
+  const segmentId = session.auth.current?.attributes.scheduledSegmentId;
+  if (typeof segmentId !== "string") throw new Error("teams_member_unavailable");
+  try {
+    const recipient = await requireScheduledTeamsAudience(session.auth);
+    if (recipient || await hasTeamsReview(session, turnId)) {
+      await reviewTeamsReply(session, turnId, text);
+    } else if (text) {
+      const { connection, ref } = await verifyTeamsActor(session.auth, false);
+      const posted = await deliverFinalReply("teams", () => postTeams(connection.serviceUrl, ref.conversationId, text, ref.replyToActivityId));
+      await recordTeamsPost(connection, ref, posted.id, text);
+    }
+    await finishScheduledRun(segmentId, null);
+  } catch (error) {
+    const reason = error instanceof Error && /^teams_[a-z_]+$/.test(error.message) ? error.message : "teams_send_failed";
+    await finishScheduledRun(segmentId, reason);
+  }
 }

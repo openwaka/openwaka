@@ -1,5 +1,8 @@
 import { db } from "@waka/db";
 
+import { verifyTeamsActor } from "./teams-auth";
+import { readTeamsRoom } from "./teams-channel-meta";
+import { resolveTeamsChannelPolicy } from "../../lib/teams-channel-policy";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
@@ -8,8 +11,11 @@ import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
 export type SlackReviewRecipient = { userId: string; memberId: string; slackUserId: string };
+export type Audience = SlackAudience | "guest";
 type ChatAudience = {
-  audience: SlackAudience;
+  audience: Audience;
+  teamsPolicy?: Awaited<ReturnType<typeof resolveTeamsChannelPolicy>>;
+  teamsRecipient?: { memberId: string; userId: string; orgId: string };
   room?: [string, string];
   teamAllowed: boolean;
   personalAccountsOnly?: boolean;
@@ -70,6 +76,33 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
 
+async function teamsRoom(auth: MemberAuth): Promise<ChatAudience> {
+  const { ref, connection, member } = await verifyTeamsActor(auth);
+  const audience = await readTeamsRoom(connection, ref, member);
+  const teamsPolicy = audience === "external" && ref.conversationType !== "personal"
+    ? await resolveTeamsChannelPolicy(member.orgId, ref.tenantId, ref.conversationId) : undefined;
+  // A federated sender still needs a verified Waka membership and explicit permission for this conversation.
+  const externalAccess = teamsPolicy?.enabled && teamsPolicy.workspaceAllowExternal &&
+    (!member.external || teamsPolicy.allowExternalPrompt);
+  return { audience, room: [ref.tenantId, ref.conversationId], teamsPolicy, teamsRecipient: member,
+    teamAllowed: teamAudience(audience) || !!externalAccess,
+    personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
+}
+
+export function teamsNeedsReview(room: ChatAudience, scheduled = false) {
+  return !room.teamAllowed || (room.audience === "external" &&
+    (scheduled ? room.teamsPolicy?.scheduledMode : room.teamsPolicy?.replyMode) !== "auto");
+}
+
+export async function requireScheduledTeamsAudience(auth: MemberAuth, room?: ChatAudience) {
+  const current = room ?? await chatAudience(auth);
+  if (!current.teamsRecipient || !current.teamAllowed ||
+      (auth.current?.attributes.scheduledVisibility !== "org" && current.audience !== "direct")) {
+    throw new Error("teams_task_audience_unavailable");
+  }
+  if (teamsNeedsReview(current, true)) return current.teamsRecipient;
+}
+
 const TURN_CACHE_TTL_MS = 10 * 60_000;
 const MAX_TURN_CACHE_ENTRIES = 512;
 
@@ -82,6 +115,15 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
     attrs.orgId ?? null,
     attrs.memberId ?? null,
     attrs.userId ?? null,
+    attrs.organizationId ?? null,
+    attrs.teamsThreadId ?? null,
+    attrs.teamsTenantId ?? null,
+    attrs.teamsUserId ?? null,
+    attrs.teamsConversationId ?? null,
+    attrs.teamsConversationType ?? null,
+    attrs.teamsReplyToId ?? null,
+    attrs.teamsServiceUrl ?? null,
+    attrs.scheduledSegmentId ?? null,
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,
@@ -134,11 +176,11 @@ function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
-function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
+function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
-    pending = slackRoom(auth, new AbortController().signal).catch(() => {
-      console.warn("Slack audience lookup failed; falling back to restricted mode");
+    pending = (auth.current?.authenticator === "waka-teams" ? teamsRoom(auth) : slackRoom(auth, new AbortController().signal)).catch(() => {
+      console.warn("Chat audience lookup failed; falling back to restricted mode");
       return unknown;
     }).finally(() => {
       if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
@@ -151,7 +193,7 @@ function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: Abor
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  if (principal.authenticator !== "waka-slack") {
+  if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const key = principalCacheKey(principal);
@@ -160,18 +202,18 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     let cache = signalReads.get(readScope);
     if (!cache) signalReads.set(readScope, cache = new Map());
     let result = cache.get(key);
-    if (!result) cache.set(key, result = readSlackRoomOnce(auth, key, readScope));
+    if (!result) cache.set(key, result = readRoomOnce(auth, key, readScope));
     return result;
   }
   if (readScope && typeof readScope.id === "string" && readScope.id) {
     const turnKey = `${readScope.id}\0${key}`;
     const cached = readTurnCache(turnKey);
     if (cached) return cached;
-    const result = readSlackRoomOnce(auth, key);
+    const result = readRoomOnce(auth, key);
     writeTurnCache(turnKey, result);
     return result;
   }
-  return readSlackRoomOnce(auth, key);
+  return readRoomOnce(auth, key);
 }
 
 type TurnAudienceContext = {
@@ -181,14 +223,14 @@ type TurnAudienceContext = {
 };
 
 /**
- * Resolve Slack room audience once per turn for `defineDynamic` assembly.
+ * Resolve Slack or Teams room audience once per turn for `defineDynamic` assembly.
  * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
  * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
- * and MCP definitions share a single Slack directory lookup and keep the prompt prefix stable.
+ * and MCP definitions share one directory lookup and keep the prompt prefix stable.
  */
 export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
   const principal = ctx.session.auth.current;
-  if (!principal || principal.authenticator !== "waka-slack" || !ctx.turn?.id || !ctx.memo) {
+  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !ctx.memo) {
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
@@ -198,7 +240,7 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
   );
 }
 
-export function teamAudience(audience: SlackAudience) {
+export function teamAudience(audience: Audience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
 }
 

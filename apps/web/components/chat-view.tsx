@@ -690,7 +690,7 @@ function ChatAppsHint({ chatApps }: { chatApps: ChatAppId[] }) {
   if (chatApps.includes("telegram") && telegramLinked === null) return null;
   if (chatApps.includes("imessage") && imessageLinked === null) return null;
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp");
-  const unlinked = chatApps.filter((app) =>
+  const unlinked = chatApps.filter(app => app !== "teams").filter((app) =>
     app === "whatsapp" ? whatsapp?.phase !== "connected" : app === "telegram" ? telegramLinked === false : app === "imessage" ? imessageLinked === false : true,
   );
   if (unlinked.length === 0) return null;
@@ -749,7 +749,7 @@ function useOwnChatAppLinked(path: string | null): boolean | null {
   return path && linked?.path === path ? linked.linked : null;
 }
 
-const APP_NAMES: Record<ChatAppId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack" };
+const APP_NAMES: Record<ChatAppId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
 
 function listApps(apps: ChatAppId[], locale: Locale) {
   const names = apps.map((app) => APP_NAMES[app]);

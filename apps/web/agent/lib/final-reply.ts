@@ -12,7 +12,7 @@ const notices = {
   de: "Entschuldigung, meine Antwort konnte nicht zugestellt werden. Bitte fragen Sie erneut.",
 } satisfies Record<Locale, string>;
 
-type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
+type Channel = "whatsapp" | "telegram" | "slack" | "teams" | "imessage";
 type Failure = number | "network";
 type Delivery = { channel: Channel; failure?: Failure };
 type Notice = { userId: unknown; post: (text: string) => Promise<unknown> };
@@ -77,6 +77,7 @@ function isReplyRequest(channel: Channel, input: Parameters<typeof fetch>[0], in
   if (init?.method !== "POST") return false;
   const { pathname, hostname } = new URL(input instanceof Request ? input.url : input);
   if (channel === "whatsapp") return pathname.endsWith("/messages");
+  if (channel === "teams") return /\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(pathname);
   if (channel === "telegram") return pathname.endsWith("/sendMessage");
   return pathname.endsWith("/chat.postMessage") || pathname.endsWith("/files.getUploadURLExternal") ||
     pathname.endsWith("/files.completeUploadExternal") || hostname === "files.slack.com";

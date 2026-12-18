@@ -18,7 +18,7 @@ import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { readSlackConnection } from "@/lib/api/real-client";
 import { soonOnceAt } from "@/lib/api/reminder-view-model";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
-import type { ChatAppId } from "@/lib/chat-apps";
+import type { SetupChatAppId } from "@/lib/chat-apps";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { isChatApp, parseSetupProgress, type SetupProgress } from "@/lib/setup-progress";
@@ -28,7 +28,7 @@ import { useDemo, type ReminderTarget } from "@/lib/state";
 
 type Progress = SetupProgress;
 
-const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
+const APP_NAME: Record<SetupChatAppId, string> = { slack: "Slack", telegram: "Telegram", whatsapp: "WhatsApp", imessage: "iMessage" };
 
 /**
  * The setup page a new team lands on (`/setup?app=<chat app or web>`): link the chat app chosen at team creation,
@@ -140,7 +140,7 @@ function StepLink({ href, label }: { href: string; label: string }) {
 }
 
 /** Step 1: the chosen app's own link card (Telegram, iMessage), a link to its dialog or to Slack, or to Chat apps. */
-function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatAppId | null; progress: Progress; onChange(): void }) {
+function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: SetupChatAppId | null; progress: Progress; onChange(): void }) {
   const { t } = useLocale();
   const [slackInstall, setSlackInstall] = React.useState<string | null>(null);
 
@@ -183,7 +183,7 @@ function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatA
  * "Let Waka do it": a one-off task that runs right away, so the result arrives where the member will use Waka (their
  * linked chat app, else web chat) like any scheduled result.
  */
-function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; onScheduled(): void }) {
+function TryOneThing({ preferred, onScheduled }: { preferred: SetupChatAppId | null; onScheduled(): void }) {
   const { t } = useLocale();
   const { state, addReminder } = useDemo();
   const zone = useMemberTimeZone();

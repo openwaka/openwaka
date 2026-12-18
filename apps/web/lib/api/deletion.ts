@@ -29,7 +29,7 @@ import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { getAuth } from "../auth/auth";
 import { sendNotice } from "../notification-emails";
 import { sendDeletionCodeEmail } from "../auth/deletion-code-email";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "../auth/placeholder-email";
 import { resolveRequestUserId } from "../auth/session-user";
 import { PIX_UPGRADE } from "../billing/pix-upgrades";
 import { findCurrentSubscription, getStripeConnection, stripeRequest } from "../billing/stripe";
@@ -37,6 +37,7 @@ import { invoiceTopUpSource, openPurchaseInvoices, teamBillingLockKey } from "..
 import { isFreshAuthSession } from "../auth/session-freshness";
 import { emailSenderFromEnv, hasResendKey, type EmailSender } from "../email";
 import { emailLocale, requestLocale, type Locale } from "../locale";
+import { invalidateTeamsConnections } from "../teams-connection";
 import { invalidateSlackConnections } from "../slack-connection";
 import { workspaceBlobStore } from "./blob-runtime";
 import { memberUploadPartsPrefix } from "./chat-upload";
@@ -348,7 +349,7 @@ export async function getAccountDeletionPreview(
 
   for (const m of memberships) {
     const others = m.allMembers.filter((peer) => peer.userId !== user.id);
-    const otherRealMembers = others.filter((peer) => !isSlackPlaceholderEmail(peer.email));
+    const otherRealMembers = others.filter((peer) => !isTeamPlaceholderEmail(peer.email));
     const otherRealAdmins = otherRealMembers.filter((peer) => isOrgAdminRole(peer.role));
     const slackPlaceholderCount = others.length - otherRealMembers.length;
 
@@ -357,7 +358,7 @@ export async function getAccountDeletionPreview(
       orgsToDelete.push({ id: m.organizationId, name: m.orgName, hasSlack: m.hasSlack, slackPlaceholderCount: 0 });
     } else if (isOrgAdminRole(m.role) && otherRealAdmins.length === 0) {
       if (otherRealMembers.length === 0) {
-        // Category C: sole admin + only @slack.invalid placeholder members -> delete with account.
+        // Category C: sole admin + only Slack and Teams placeholder members -> delete with account.
         orgsToDelete.push({ id: m.organizationId, name: m.orgName, hasSlack: m.hasSlack, slackPlaceholderCount });
       } else {
         // Category D: sole admin + other real console members -> hard block.
@@ -806,13 +807,14 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
     }
   }
 
-  // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive @slack.invalid users).
+  // Step 5: Delete DB records atomically (cascades + connection_revoke trigger + org-exclusive Slack and Teams users).
   const memberIds = snapshot.members.map((m) => m.id);
   const res = await deleteOrganizationDatabaseRecords(orgId, {
     memberIds,
     waUserIds: snapshot.waUserIds,
     slackPlaceholderUserIds: snapshot.slackPlaceholderUserIds,
   });
+  invalidateTeamsConnections();
 
   // Best-effort drain of OOMOL revocations enqueued by the connection DELETE trigger.
   await drainConnectorRevocationsForSubjects([orgId, ...memberIds]).catch(() => {});

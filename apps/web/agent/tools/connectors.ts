@@ -96,7 +96,7 @@ function sameMemberConnectorResponder({ request, response }: {
 }
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
-const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
+const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account: string; error: string; httpStatus?: number; detail?: string };
@@ -106,17 +106,21 @@ function accountViews(accounts: ConnectionAccount[]) {
   return accounts.map(({ label, scope, status }) => ({ name: label, scope, status }));
 }
 
+function roomPlatform(auth: MemberAuth) {
+  return auth.current?.authenticator === "waka-teams" ? "Microsoft Teams" : "Slack";
+}
+
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
   const { audience, teamAllowed, personalAccountsOnly } = await chatAudience(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
   if (audience === "external") {
-    if (personalAccountsOnly) throw new Error("Team accounts are disabled in Slack channels.");
+    if (personalAccountsOnly) throw new Error(`Team accounts are disabled in ${roomPlatform(auth)} channels.`);
     if (scope === "personal") throw new Error("Personal connections require a direct chat.");
     return "external-team";
   }
   if (personalAccountsOnly) {
-    if (scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
+    if (scope === "team") throw new Error(`Team accounts are disabled in ${roomPlatform(auth)} channels.`);
     return "personal";
   }
   if (scope === "personal") throw new Error("Personal connections require a direct chat.");
@@ -167,8 +171,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     return { action, provider: action.service };
   }
 
-  async function slackMoneyError(auth: MemberAuth, id: string, action: Record<string, unknown>, language?: Locale) {
-    if (auth.current?.authenticator !== "waka-slack") return;
+  async function channelMoneyError(auth: MemberAuth, id: string, action: Record<string, unknown>, language?: Locale) {
+    if (auth.current?.authenticator !== "waka-slack" && auth.current?.authenticator !== "waka-teams") return;
     const blocked = [id, action.actionId, action.name, action.displayName].some(label =>
       typeof label === "string" && isMoneyMovingConnectorAction({
         service: String(action.service), action: label,
@@ -181,7 +185,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       "pt-BR": "O Slack não permite movimentar dinheiro. Use o chat da Waka na web.",
       de: "Geldbewegungen sind in Slack gesperrt. Verwenden Sie den Waka-Webchat.",
     };
-    return messages[await approvalLocale(language, auth)];
+    return messages[await approvalLocale(language, auth)].replace("Slack", roomPlatform(auth));
   }
 
   function actionsFrom(payload: Record<string, unknown>) {
@@ -202,7 +206,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function requireExternalService(auth: MemberAuth, provider: string) {
     const visible = await accounts(auth, provider, "team");
     if (!visible.some((account) => account.status === "active")) {
-      throw new Error(`No ${provider} account is enabled for external Slack channels.`);
+      throw new Error(`No ${provider} account is enabled for external ${roomPlatform(auth)} channels.`);
     }
     return visible;
   }
@@ -222,7 +226,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
     if ((await connectorAudience(auth, input.scope)) === "external-team") {
-      return { ok: false as const, reason: "Disconnecting accounts is unavailable in external Slack channels." };
+      return { ok: false as const, reason: `Disconnecting accounts is unavailable in external ${roomPlatform(auth)} channels.` };
     }
     const scope = await requireMember(auth);
     if (!scope.userId || !scope.memberId) {
@@ -330,7 +334,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     chatLocale?: Locale,
   ) {
     if ((await connectorAudience(ctx.session.auth, target.scope)) === "external-team") {
-      throw new Error("Connecting accounts is unavailable in external Slack channels.");
+      throw new Error(`Connecting accounts is unavailable in external ${roomPlatform(ctx.session.auth)} channels.`);
     }
     const blocked = chatConnectBlocked(ctx);
     if (blocked) throw new Error(blocked);
@@ -424,7 +428,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       if (!action) {
         const found = await getAction(item.actionId, ctx.abortSignal);
         if (found.provider !== input.service) throw new Error("Every batch item must use the selected service.");
-        const blocked = await slackMoneyError(ctx.session.auth, item.actionId, found.action, input.language);
+        const blocked = await channelMoneyError(ctx.session.auth, item.actionId, found.action, input.language);
         if (blocked) throw new Error(blocked);
         action = found.action;
         actions.set(item.actionId, action);
@@ -501,7 +505,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (audience === "external-team") {
             const visible = await accounts(session.auth, provider, "team");
             const active = visible.filter((item) => item.status === "active");
-            if (!active.length) return { type: "denied", reason: `No ${provider} account is enabled for external Slack channels.` };
+            if (!active.length) return { type: "denied", reason: `No ${provider} account is enabled for external ${roomPlatform(session.auth)} channels.` };
             const lower = input.account?.toLowerCase();
             const exact = input.account ? active.filter((item) => item.label === input.account) : [];
             const matched = lower && !exact.length
@@ -511,7 +515,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               return { type: "denied", reason: `Select an external-enabled account by name. Available accounts: ${JSON.stringify(accountViews(active))}` };
             }
           }
-          const blocked = await slackMoneyError(session.auth, input.actionId, action, input.language);
+          const blocked = await channelMoneyError(session.auth, input.actionId, action, input.language);
           if (blocked) return { type: "denied", reason: blocked };
           if (!connectorNeedsApproval(action, input.actionId, input.input)) return "not-applicable";
           const decision = needsUserApproval(session.auth);
@@ -529,7 +533,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       async execute(input, ctx): Promise<ActionResult | FailedResult> {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         const { action, provider } = await getAction(input.actionId, ctx.abortSignal);
-        const blocked = await slackMoneyError(ctx.session.auth, input.actionId, action, input.language);
+        const blocked = await channelMoneyError(ctx.session.auth, input.actionId, action, input.language);
         if (blocked) throw new Error(blocked);
         const operationType = action.operationType;
         if (operationType !== "read" && operationType !== "write" && operationType !== "destructive") {
@@ -548,7 +552,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         let signedIn = false;
         if (!visible.length) {
           if (audience === "external-team") {
-            throw new Error(`No ${provider} account is enabled for external Slack channels.`);
+            throw new Error(`No ${provider} account is enabled for external ${roomPlatform(ctx.session.auth)} channels.`);
           }
           if (audience === "direct" && !input.scope && !chatConnectBlocked(ctx) && await isTeamAdmin(ctx.session.auth)) {
             return {
@@ -684,7 +688,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       async execute(input, ctx) {
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         if (audience === "external-team") {
-          throw new Error("Connecting accounts is unavailable in external Slack channels.");
+          throw new Error(`Connecting accounts is unavailable in external ${roomPlatform(ctx.session.auth)} channels.`);
         }
         const visible = (await accounts(ctx.session.auth, input.service)).filter((account) => !input.scope || account.scope === input.scope);
         let account: ConnectionAccount;

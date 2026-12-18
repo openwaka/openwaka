@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { db, requireRow, starterClaimHashes, tables, transaction, type Database } from "@waka/db";
+import { db, removeTeamsMemberState, requireRow, starterClaimHashes, tables, transaction, type Database } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions } from "better-auth";
 import { APIError } from "better-auth/api";
@@ -83,7 +83,7 @@ async function runInAuthTransaction<T>(
   return result;
 }
 
-async function changedMember(result: unknown): Promise<{ organizationId: string; userId: string } | null> {
+async function changedMember(result: unknown): Promise<{ organizationId: string; userId: string; memberId?: string } | null> {
   let payload: unknown = result;
   if (payload && typeof payload === "object" && "response" in payload && !(payload instanceof Response)) {
     payload = (payload as { response?: unknown }).response;
@@ -97,7 +97,8 @@ async function changedMember(result: unknown): Promise<{ organizationId: string;
   if (!record || typeof record !== "object" || !("organizationId" in record) || !("userId" in record) ||
       typeof record.organizationId !== "string" || !record.organizationId ||
       typeof record.userId !== "string" || !record.userId) return null;
-  return { organizationId: record.organizationId, userId: record.userId };
+  return { organizationId: record.organizationId, userId: record.userId,
+    memberId: "id" in record && typeof record.id === "string" ? record.id : undefined };
 }
 
 function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
@@ -129,6 +130,7 @@ function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
       changed = { organizationId, email };
       const block = tables.slackAutoJoinBlock;
       if (change === "remove") {
+        if (member.memberId) await removeTeamsMemberState(tx, organizationId, member.memberId);
         await tx.insert(block).values({ organizationId, email }).onConflictDoUpdate({
           target: [block.organizationId, block.email], set: { revokedAt: sql`now()` },
         });

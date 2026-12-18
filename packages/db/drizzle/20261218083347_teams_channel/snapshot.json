@@ -1,0 +1,1210 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "52b80d20-f449-4195-801e-d34521240b91",
+  "prevIds": [
+    "1455b682-50e0-44f5-9c14-7ac24eb85353"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_auto_join_block"
+      ],
+      "writes": [
+        "s|tbl|public.teams_auto_join_block",
+        "n|tbl|public.teams_auto_join_block",
+        "e|tbl|public.teams_auto_join_block",
+        "n|rel|public.teams_auto_join_block",
+        "n|type|public.teams_auto_join_block",
+        "n|rel|public.teams_auto_join_block_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_bind_code"
+      ],
+      "writes": [
+        "s|tbl|public.teams_bind_code",
+        "n|tbl|public.teams_bind_code",
+        "e|tbl|public.teams_bind_code",
+        "n|rel|public.teams_bind_code",
+        "n|type|public.teams_bind_code",
+        "n|rel|public.teams_bind_code_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_channel_policy"
+      ],
+      "writes": [
+        "s|tbl|public.teams_channel_policy",
+        "n|tbl|public.teams_channel_policy",
+        "e|tbl|public.teams_channel_policy",
+        "n|rel|public.teams_channel_policy",
+        "n|type|public.teams_channel_policy",
+        "n|rel|public.teams_channel_policy_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_connection"
+      ],
+      "writes": [
+        "s|tbl|public.teams_connection",
+        "n|tbl|public.teams_connection",
+        "e|tbl|public.teams_connection",
+        "n|rel|public.teams_connection",
+        "n|type|public.teams_connection",
+        "n|rel|public.teams_connection_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "teams_bind_code",
+        "teams_bind_code_codeHash_key"
+      ],
+      "writes": [
+        "s|idx|public.teams_bind_code_codeHash_key",
+        "n|idx|public.teams_bind_code_codeHash_key",
+        "e|idx|public.teams_bind_code_codeHash_key",
+        "n|rel|public.teams_bind_code_codeHash_key"
+      ],
+      "reads": [
+        "n|tbl|public.teams_bind_code",
+        "n|sch|public",
+        "n|col|public.teams_bind_code.codeHash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "teams_channel_policy",
+        "teams_channel_policy_org_conversation_key"
+      ],
+      "writes": [
+        "s|idx|public.teams_channel_policy_org_conversation_key",
+        "n|idx|public.teams_channel_policy_org_conversation_key",
+        "e|idx|public.teams_channel_policy_org_conversation_key",
+        "n|rel|public.teams_channel_policy_org_conversation_key"
+      ],
+      "reads": [
+        "n|tbl|public.teams_channel_policy",
+        "n|sch|public",
+        "n|col|public.teams_channel_policy.organization_id",
+        "n|col|public.teams_channel_policy.teams_tenant_id",
+        "n|col|public.teams_channel_policy.teams_conversation_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "teams_connection",
+        "teams_connection_organizationId_key"
+      ],
+      "writes": [
+        "s|idx|public.teams_connection_organizationId_key",
+        "n|idx|public.teams_connection_organizationId_key",
+        "e|idx|public.teams_connection_organizationId_key",
+        "n|rel|public.teams_connection_organizationId_key"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|col|public.teams_connection.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "teams_connection",
+        "teams_connection_teamsTenantId_key"
+      ],
+      "writes": [
+        "s|idx|public.teams_connection_teamsTenantId_key",
+        "n|idx|public.teams_connection_teamsTenantId_key",
+        "e|idx|public.teams_connection_teamsTenantId_key",
+        "n|rel|public.teams_connection_teamsTenantId_key"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|col|public.teams_connection.teamsTenantId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_auto_join_block"
+      ],
+      "writes": [
+        "s|fk|public.teams_auto_join_block.teams_auto_join_block_organizationId_organization_id_fkey",
+        "n|fk|public.teams_auto_join_block.teams_auto_join_block_organizationId_organization_id_fkey",
+        "e|fk|public.teams_auto_join_block.teams_auto_join_block_organizationId_organization_id_fkey",
+        "n|con|public.teams_auto_join_block.teams_auto_join_block_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_auto_join_block",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.teams_auto_join_block.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_bind_code"
+      ],
+      "writes": [
+        "s|fk|public.teams_bind_code.teams_bind_code_organizationId_organization_id_fkey",
+        "n|fk|public.teams_bind_code.teams_bind_code_organizationId_organization_id_fkey",
+        "e|fk|public.teams_bind_code.teams_bind_code_organizationId_organization_id_fkey",
+        "n|con|public.teams_bind_code.teams_bind_code_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_bind_code",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.teams_bind_code.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_bind_code"
+      ],
+      "writes": [
+        "s|fk|public.teams_bind_code.teams_bind_code_createdById_user_id_fkey",
+        "n|fk|public.teams_bind_code.teams_bind_code_createdById_user_id_fkey",
+        "e|fk|public.teams_bind_code.teams_bind_code_createdById_user_id_fkey",
+        "n|con|public.teams_bind_code.teams_bind_code_createdById_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_bind_code",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.teams_bind_code.createdById",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_channel_policy"
+      ],
+      "writes": [
+        "s|fk|public.teams_channel_policy.teams_channel_policy_organization_id_organization_id_fkey",
+        "n|fk|public.teams_channel_policy.teams_channel_policy_organization_id_organization_id_fkey",
+        "e|fk|public.teams_channel_policy.teams_channel_policy_organization_id_organization_id_fkey",
+        "n|con|public.teams_channel_policy.teams_channel_policy_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_channel_policy",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.teams_channel_policy.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_channel_policy"
+      ],
+      "writes": [
+        "s|fk|public.teams_channel_policy.teams_channel_policy_updated_by_id_user_id_fkey",
+        "n|fk|public.teams_channel_policy.teams_channel_policy_updated_by_id_user_id_fkey",
+        "e|fk|public.teams_channel_policy.teams_channel_policy_updated_by_id_user_id_fkey",
+        "n|con|public.teams_channel_policy.teams_channel_policy_updated_by_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_channel_policy",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.teams_channel_policy.updated_by_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_connection"
+      ],
+      "writes": [
+        "s|fk|public.teams_connection.teams_connection_organizationId_organization_id_fkey",
+        "n|fk|public.teams_connection.teams_connection_organizationId_organization_id_fkey",
+        "e|fk|public.teams_connection.teams_connection_organizationId_organization_id_fkey",
+        "n|con|public.teams_connection.teams_connection_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.teams_connection.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "teams_connection"
+      ],
+      "writes": [
+        "s|fk|public.teams_connection.teams_connection_createdById_user_id_fkey",
+        "n|fk|public.teams_connection.teams_connection_createdById_user_id_fkey",
+        "e|fk|public.teams_connection.teams_connection_createdById_user_id_fkey",
+        "n|con|public.teams_connection.teams_connection_createdById_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.teams_connection",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.teams_connection.createdById",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_auto_join_block",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_bind_code",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_channel_policy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "teams_connection",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "teamsTenantId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "teamsUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "createdById",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "codeHash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "expiresAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "consumedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "organization_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_tenant_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_conversation_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "allow_external_prompt",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "reply_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'preview'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "scheduled_mode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'preview'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "updated_by_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "created_at",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "updated_at",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teamsTenantId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "tenantName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "serviceUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "botId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "allow_team_accounts_in_channels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "allow_external_channels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "createdById",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "teams_bind_code_codeHash_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "codeHash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_org_conversation_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "teams_tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "teams_conversation_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teams_connection_organizationId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teams_connection_teamsTenantId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "teamsTenantId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "teams_auto_join_block_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "teams_bind_code_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "teams_bind_code_createdById_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdById"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_updated_by_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updated_by_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teams_connection_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teams_connection_createdById_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdById"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_auto_join_block",
+        "name": "teams_auto_join_block_pkey",
+        "columns": [
+          "organizationId",
+          "teamsTenantId",
+          "teamsUserId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_bind_code",
+        "name": "teams_bind_code_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_connection",
+        "name": "teams_connection_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_reply_mode",
+        "value": "\"reply_mode\" IN ('preview', 'auto')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_scheduled_mode",
+        "value": "\"scheduled_mode\" IN ('preview', 'auto')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "teams_channel_policy",
+        "name": "teams_channel_policy_external_auto",
+        "value": "NOT \"allow_external_prompt\" OR \"reply_mode\" = 'auto'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

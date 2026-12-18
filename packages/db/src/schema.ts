@@ -557,6 +557,63 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   check("slack_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.threadReplyMode} = 'auto'`),
 ]);
 
+export const teamsConnection = pgTable("teams_connection", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  teamsTenantId: text().notNull(),
+  tenantName: text().notNull(),
+  serviceUrl: text().notNull(),
+  botId: text(),
+  allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
+  allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
+  createdById: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("teams_connection_organizationId_key").on(table.organizationId),
+  uniqueIndex("teams_connection_teamsTenantId_key").on(table.teamsTenantId),
+]);
+
+export const teamsBindCode = pgTable("teams_bind_code", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  createdById: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+  codeHash: text().notNull(),
+  expiresAt: timestamp({ precision: 3 }).notNull(),
+  consumedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("teams_bind_code_codeHash_key").on(table.codeHash),
+]);
+
+// A removal survives a disconnect and the deletion of the original membership.
+export const teamsAutoJoinBlock = pgTable("teams_auto_join_block", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  teamsTenantId: text().notNull(),
+  teamsUserId: text().notNull(),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.organizationId, table.teamsTenantId, table.teamsUserId] }),
+]);
+
+export const teamsChannelPolicy = pgTable("teams_channel_policy", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  teamsTenantId: text("teams_tenant_id").notNull(),
+  teamsConversationId: text("teams_conversation_id").notNull(),
+  allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
+  replyMode: text("reply_mode").notNull().default("preview"),
+  scheduledMode: text("scheduled_mode").notNull().default("preview"),
+  updatedById: text("updated_by_id").references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("teams_channel_policy_org_conversation_key").on(table.organizationId, table.teamsTenantId, table.teamsConversationId),
+  check("teams_channel_policy_reply_mode", sql`${table.replyMode} IN ('preview', 'auto')`),
+  check("teams_channel_policy_scheduled_mode", sql`${table.scheduledMode} IN ('preview', 'auto')`),
+  check("teams_channel_policy_external_auto", sql`NOT ${table.allowExternalPrompt} OR ${table.replyMode} = 'auto'`),
+]);
+
 // Retains keyed HMAC-SHA256 digests of verified real identities (email / OAuth) that have claimed the
 // one-time starter credit grant across user and organization deletion, without storing plaintext identifiers.
 export const starterCreditClaim = pgTable("starter_credit_claim", {

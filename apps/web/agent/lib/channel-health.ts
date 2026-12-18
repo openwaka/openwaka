@@ -4,6 +4,8 @@ import { appBaseURL } from "../../lib/auth/origin";
 import { logEvent, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, recordChannelHealth } from "../../lib/event-metrics";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken } from "../../lib/telegram-bot";
+import { teamsConfigured } from "../../lib/teams-config";
+import { probeTeamsToken } from "./teams-connector";
 import { imessageProvider } from "./imessage-provider";
 
 /** The Graph API version the WhatsApp adapter (@chat-adapter/whatsapp) calls by default. */
@@ -137,6 +139,8 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
   } else if (imessageProvidersConflict(env)) {
     checks.push(report("imessage", { ok: false, reason: "provider_conflict" }));
   }
+
+  if (teamsConfigured(env)) checks.push(guarded(() => probeTeamsToken(env, fetchFn)).then(health => report("teams", health)));
 
   const telegram = telegramBotToken(env);
   if (telegram) {

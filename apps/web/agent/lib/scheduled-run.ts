@@ -13,7 +13,9 @@ import {
 import { and, eq } from "drizzle-orm";
 import { formatAisaUsd } from "../tools/aisa";
 import { reminderChannelNames } from "./identity";
-import { requireScheduledSlackAudience } from "./chat-audience";
+import { teamsAuth, teamsInstallation, teamsThreadTarget } from "./teams-auth";
+import { teamsConfigured } from "../../lib/teams-config";
+import { requireScheduledSlackAudience, requireScheduledTeamsAudience } from "./chat-audience";
 import { checkSlackScheduledMember } from "./slack-auth";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
@@ -54,6 +56,7 @@ export function scheduledSessionAddress(
   const memberId = String(attrs!.memberId);
   switch (platform) {
     case "web":
+    case "teams": // Teams already includes the member and installation in its session key.
       return address;
     case "whatsapp":
     case "slack":
@@ -152,6 +155,12 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
           throw new Error("imessage_not_linked");
         }
         auth = memberAuth("waka-imessage", memberIdentity, { ...extra, imessageHandle: target.handle, imessageThreadId: target.threadId });
+      } else if (target.platform === "teams") {
+        if (!teamsConfigured()) throw new Error("teams_not_configured");
+        const ref = teamsThreadTarget(target.threadId);
+        const connection = await teamsInstallation(target.organizationId, ref);
+        auth = teamsAuth(connection, ref, memberIdentity, extra);
+        await requireScheduledTeamsAudience({ current: auth });
       } else if (target.platform === "slack") {
         const slackTeamId = target.memberId === null ? target.slackTeamId
           : await checkSlackScheduledMember(target.organizationId, target.userId, target.memberId);
@@ -165,7 +174,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
       }
       await send({ occurrenceId, target, title: job.title, text: scheduledTriggerText(job), auth });
     } catch (error) {
-      const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage)_[a-z_]+$/.test(error.message) ? error.message : null;
+      const reason = error instanceof Error && /^(whatsapp|telegram|slack|teams|imessage)_[a-z_]+$/.test(error.message) ? error.message : null;
       // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
       if (reason) {
         await db

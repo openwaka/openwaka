@@ -1,4 +1,5 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export * from "./teams-binding";
 export * as tables from "./schema";
 export {
   billingEnabled,

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 
 import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, webThreadId } from "./chat";
+import { clearTeamsState, removeTeamsMemberState, teamsThreadTarget } from "./teams-binding";
+import { isTeamPlaceholderEmail } from "./placeholder-email";
 import { poolSlots } from "./pool-slots";
 import { purgeImessageChatState } from "./imessage-binding";
 import { db as database, transaction, type Database } from "./client";
@@ -9,17 +11,12 @@ import type { ObjectStore } from "./object-store";
 import * as tables from "./schema";
 import { starterClaimHashes } from "./starter-claim";
 
-const SLACK_PLACEHOLDER_SUFFIX = "@slack.invalid";
 const DELETE_BATCH_SIZE = 1000;
 const TASK_AUDIENCES = ["direct", "public", "private", "group", "external"] as const;
 const MEMORY_APP_ROOT = "openwaka";
 const MEMORY_NODE_ID = "__root__";
 
 export type EveMemorySlot = "organization" | "personal" | "channel" | "task";
-
-function isSlackPlaceholderEmail(email: string): boolean {
-  return email.toLowerCase().endsWith(SLACK_PLACEHOLDER_SUFFIX);
-}
 
 /**
  * Acquire a sorted set of PostgreSQL session advisory locks on a single connection so concurrent
@@ -243,6 +240,10 @@ export function collectOrgMemoryKeys(
   }
   const slackChannels = new Set<string>(input.slackChannelIds);
   for (const chat of input.chats) {
+    if (chat.platform === "teams") {
+      const { tenantId, conversationId } = teamsThreadTarget(chat.channelId);
+      keys.add(resolveKey("channel", [orgId, "teams", tenantId, conversationId]));
+    }
     if (chat.platform !== "slack") continue;
     const ch = slackChannelFromChat(chat.channelId);
     if (ch) slackChannels.add(ch);
@@ -259,7 +260,7 @@ export function collectOrgMemoryKeys(
       ? (chatById.has(reminder.chatId) ? [chatById.get(reminder.chatId)!] : [])
       : whatsappChats;
     for (const chat of targets) {
-      const audiences = chat.platform === "slack" ? TASK_AUDIENCES : (["direct"] as const);
+      const audiences = chat.platform === "slack" || chat.platform === "teams" ? TASK_AUDIENCES : (["direct"] as const);
       for (const visibility of ["personal", "org"] as const) {
         for (const audience of audiences) {
           keys.add(resolveKey("task", [orgId, reminder.id, visibility, chat.platform, audience, chat.id]));
@@ -289,7 +290,7 @@ export function collectMemberMemoryKeys(
       ? (chatById.has(reminder.chatId) ? [chatById.get(reminder.chatId)!] : [])
       : whatsappChats;
     for (const chat of targets) {
-      const audiences = chat.platform === "slack" ? TASK_AUDIENCES : (["direct"] as const);
+      const audiences = chat.platform === "slack" || chat.platform === "teams" ? TASK_AUDIENCES : (["direct"] as const);
       for (const audience of audiences) {
         keys.add(resolveKey("task", [input.orgId, reminder.id, "personal", chat.platform, audience, chat.id]));
       }
@@ -369,7 +370,7 @@ export async function loadOrgDeletionSnapshot(
   }
 
   const slackPlaceholderUserIds = members
-    .filter((m) => isSlackPlaceholderEmail(m.user.email))
+    .filter((m) => isTeamPlaceholderEmail(m.user.email))
     .map((m) => m.userId);
 
   return {
@@ -449,7 +450,7 @@ async function deleteChatStateForMembers(
  * - clears `chat_state_*` for its members and WhatsApp links
  * - clears `session.activeOrganizationId` references
  * - deletes the `organization` row (cascading members, chats, messages, reminders, docs, connections -> `connector_revocation` trigger, mcp_servers, slack_connection, subscriptions, credit_grants)
- * - deletes `@slack.invalid` placeholder users that have no remaining membership in any other organization
+ * - deletes Slack and Teams placeholder users that have no remaining membership in any other organization
  */
 export async function deleteOrganizationDatabaseRecords(
   orgId: string,
@@ -461,6 +462,7 @@ export async function deleteOrganizationDatabaseRecords(
 ): Promise<{ deleted: boolean }> {
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
+    await clearTeamsState(tx, orgId);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
@@ -477,7 +479,7 @@ export async function deleteOrganizationDatabaseRecords(
       await tx.execute(sql`
         DELETE FROM "user" u
         WHERE u.id IN (${sql.join(input.slackPlaceholderUserIds.map((id) => sql`${id}`), sql`, `)})
-          AND lower(u.email) LIKE ${`%${SLACK_PLACEHOLDER_SUFFIX}`}
+          AND (lower(u.email) LIKE '%@slack.invalid' OR lower(u.email) LIKE '%@teams.invalid')
           AND NOT EXISTS (SELECT 1 FROM "member" m WHERE m."userId" = u.id)
       `);
     }
@@ -533,6 +535,7 @@ async function deleteMemberOrgDatabaseRecords(
       and(eq(tables.chat.platform, "web"), eq(tables.chat.channelId, webThread)),
     ),
   );
+  await removeTeamsMemberState(tx, input.organizationId, input.memberId);
   await keepChargeRows(tx, input.organizationId, privateChats);
   await tx.delete(tables.chat).where(privateChats);
   await tx

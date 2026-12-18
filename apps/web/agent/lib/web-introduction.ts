@@ -44,13 +44,13 @@ export async function webIntroduction(
       .findFirst({
         where: { id: member.orgId },
         columns: { name: true, wakaName: true },
-        with: { slackConnection: { columns: { id: true } } },
+        with: { teamsConnection: { columns: { id: true } }, slackConnection: { columns: { id: true } } },
       })
       .then((row) => row ?? null),
     activeConnectedSummary({ orgId: member.orgId, userId: member.userId, env }),
   ]);
 
-  const chatApps = teamChatApps(Boolean(team?.slackConnection), env);
+  const chatApps = teamChatApps(Boolean(team?.slackConnection), env, Boolean(team?.teamsConnection));
   const localeCopy = LOCALE_INTRO_COPY[member.locale];
   const memberName = sanitizeDisplayText(member.name, 80) || member.name;
   const wakaName = sanitizeDisplayText(team?.wakaName ?? "Waka", 60) || "Waka";

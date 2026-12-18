@@ -1,6 +1,6 @@
 import { db, isCurrentImessageLink, listConnectionAccounts, listEnabledMcpServers, readImessageSettings } from "@waka/db";
 
-import { configuredChatApps, slackConfigured, type ChatAppId } from "../chat-apps";
+import { configuredChatApps, slackConfigured, type SetupChatAppId } from "../chat-apps";
 import type { OrgActor } from "./org-context";
 
 /**
@@ -29,7 +29,7 @@ export async function readSetupProgress(actor: OrgActor) {
     db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId, status: "active", kind: { ne: "once" } }, columns: { id: true } }),
     db.query.member.findFirst({ where: { organizationId, userId: { ne: userId } }, columns: { id: true } }),
   ]);
-  const apps: ChatAppId[] = [...(slackConfigured() ? ["slack" as const] : []), ...configuredChatApps()];
+  const apps: SetupChatAppId[] = [...(slackConfigured() ? ["slack" as const] : []), ...configuredChatApps()];
   const linked = apps.filter((app) => {
     switch (app) {
       case "slack": return Boolean(slack);

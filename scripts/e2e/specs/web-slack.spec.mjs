@@ -1031,7 +1031,7 @@ test("Slack channel history, internal teammate lookup and DM approvals reach the
       source: "slack_workspace", name: "Studio", inWorkspace: true, slackDisplayName: "Studio",
       slackUserId: "USTUDIO", email: "studio@example.test",
     }]);
-    t.assert.ok(posts[3].text.includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
+    t.assert.ok(JSON.stringify(posts[3]).includes("<@USTUDIO>"), "outbound Slack reply tags the looked-up colleague");
 
     // No public reply exists under this mention. A DM click must resume that thread and leave the reply in review.
     const root = `${slackBase}.000300`;

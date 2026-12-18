@@ -26,6 +26,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | Custom MCP tool | Every tool, unless its server marks it read-only and not destructive | [mcp.ts](../apps/web/agent/connections/mcp.ts) |
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
+| Published Docs | Every deletion and every update to a publicly shared Doc. Only the requester can answer. Deletion also requires an internal chat and [management rights](architecture.md#published-docs). | [docs.ts](../apps/web/agent/tools/docs.ts) |
 | Session spending | The session pauses at `WAKA_SESSION_USD_LIMIT` (default $5) until the member continues | [agent.md](agent.md#entry-point) |
 | Turn spending and duration | A turn pauses after `WAKA_TURN_USD_LIMIT` (default $1) or `WAKA_TURN_MINUTES_LIMIT` (default 15 minutes) until the member continues | [agent.md](agent.md#entry-point) |
 

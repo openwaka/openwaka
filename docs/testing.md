@@ -296,7 +296,7 @@ It creates a `waka_e2e_eve_*` database, starts a mock Meta Graph API and `next d
 | Unlinked sender | One sign-in and link reply, no model call |
 | Same webhook delivered twice | One turn, one reply, one turn's worth of model calls |
 | Two texts that arrive together | Each text is answered, in one reply or two; no more than one reply per text |
-| With `--fake-model` | `#e2e send-file` makes the agent write `outputs/report.txt` and send it as a document. The local OTLP collector receives the hosted search query and sources and excludes chat and file content. |
+| With `--fake-model` | `#e2e send-file` makes the agent write `outputs/report.txt` and send it as a document. The local OTLP collector receives the hosted search query and sources and excludes chat and file content. `#e2e delete-doc` checks that a public Doc survives until the requester approves the link warning and becomes inaccessible afterwards. |
 | Spend | Total reported model cost under $1 |
 
 It prints `PASS` or `FAIL` and exits 1 on failure (2 when the key is missing). On failure it keeps the temporary directory with `web.log` and `model-calls.jsonl`. Model calls are counted by [`count-model-calls.mjs`](../scripts/e2e/count-model-calls.mjs), a `node --import` preload for the web process.

@@ -1,11 +1,11 @@
 ---
 id: online-docs
 title: Online Docs
-summary: Waka can publish, find, and update formatted online Docs with charts, code blocks, images, downloadable attachments, version history, and PDF export.
+summary: Waka can publish, find, update and delete online Docs with charts, code blocks, images, downloadable attachments, version history and PDF export.
 category: workspace
 visibility: public
 status: shipped
-coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf]
+coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf, delete_doc]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/architecture.md
@@ -31,12 +31,14 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - "Find the onboarding Doc and add a section on security." Waka finds the Doc, reads its current Markdown into a workspace draft, edits it, and publishes a new version at the same link. If the Doc is shared publicly, Waka asks you to approve before publishing the update.
 - "Include the CSV data as a downloadable attachment." Waka can bundle workspace files with the published version so readers can download them directly from the Doc.
 - "Send me the onboarding Doc as a PDF." Name the Doc by its link or title. You can also ask for a specific version.
+- "Delete the onboarding Doc." Only its creator or a team admin can ask. Check the title before you confirm. Waka warns you if a public link will stop working. Only you can answer.
 - On the Docs page, search Docs, filter by sharing or creator, and sort by created or updated date.
 - Open a Doc to copy its link, download it as HTML or PDF, or browse its version history.
 - If you created the Doc or are an admin, you can also share it, rename it (the link stays the same), restore an earlier version or delete it. Restoring adds the old content as a new version and keeps all history; on a public Doc, the restored content is public straight away. Deleting removes every version and the link stops working at once. It cannot be undone.
 
 ## Limits and boundaries
 
+- Scheduled tasks cannot delete Docs. In Slack, request deletion in a verified direct message or internal channel. Deletion is unavailable in Slack Connect, unverified rooms and conversations awaiting private review.
 - For Docs created by members, only the creator or a team admin can publish a new version. Updating a Doc that is currently shared publicly waits for the requesting member's approval because anyone with the link sees the new version immediately.
 - Markdown source can be up to 2 MB. Images can be HTTPS links or up to 32 local static PNG, JPEG, or WebP files (10 MB combined, up to 20 million pixels each, no animation). A version can bundle up to 16 downloadable file attachments (10 MB combined; unchanged updates reuse the previous version's attachments unless replaced or cleared).
 - Publishing unchanged source, images, and attachments does not create a duplicate version.

@@ -69,6 +69,10 @@ function fakeModelResponse({ prompt }) {
     ];
     reason = "tool-calls";
     inputTokens = 108_755; // Gateway reports usage across the in-generation search loop.
+  } else if (text.includes("#e2e delete-doc ") && !calls.length) {
+    const docId = text.match(/#e2e delete-doc ([\da-f-]+)/)?.[1];
+    chunks = [step("tool-call", { toolCallId: "delete-doc", toolName: "delete_doc", input: JSON.stringify({ docId }) })];
+    reason = "tool-calls";
   } else if (text.includes("#e2e send-file") && calls.length < 2) {
     const name = calls.length === 0 ? "write_file" : "send_file";
     const input = name === "write_file"

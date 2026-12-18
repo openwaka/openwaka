@@ -10,6 +10,7 @@ import {
   isValidDocAttachmentName,
   listDocs,
   publishDoc,
+  readDoc,
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
@@ -18,6 +19,7 @@ import {
   type BlobStore,
   type DocAttachment,
 } from "@waka/db";
+import { defineState } from "eve/context";
 import type { SandboxSession } from "eve/sandbox";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
@@ -31,7 +33,8 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
 import type { Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
-import { chatAudience, requireTeamAudience, slackNeedsReview, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
@@ -128,7 +131,7 @@ function sameDocMemberResponder({ request, response }: {
   if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
-  return { status: "rejected" as const, reason: "Only the person who requested this Doc update can answer." };
+  return { status: "rejected" as const, reason: "Only the person who requested this Doc action can answer." };
 }
 
 function formatPublicDocUpdatePrompt(target: {
@@ -285,7 +288,7 @@ async function docReader(session: ToolContext["session"]) {
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
-      "Find published Docs in this team by title. Use the permanent document ID when reading or updating a Doc; titles are not unique. Sharing, rename, version restore, and deletion live on the Doc's web page.",
+      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Sharing, rename and version restore live on the Doc's web page.",
     inputSchema: z
       .object({
         query: z.string().max(200).optional(),
@@ -664,6 +667,106 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
   });
 }
 
+const deleteInputSchema = z.object({ docId: z.string().trim().min(1).max(128) }).strict();
+type DeleteTarget = { docId: string; title: string; visibility: string; locale: Locale };
+
+// Eve rechecks the request after the user answers, possibly in another process.
+// Keep the original title and sharing state so a stale approval cannot break a newly public link.
+const deleteTargets = defineState<{ turnId: string; calls: Record<string, DeleteTarget> }>(
+  "waka.docs.deleteTargets", () => ({ turnId: "", calls: {} }),
+);
+
+function formatDeleteDocPrompt(target: DeleteTarget) {
+  const title = target.title.replace(/[\s\u0085\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+  const shared = target.visibility === "public";
+  switch (target.locale) {
+    case "zh":
+      return `永久删除文档「${title}」及其所有版本？\n文档 ID：${target.docId}` +
+        (shared ? "\n此文档已公开分享，删除后公开链接会立即失效。" : "");
+    case "pt-BR":
+      return `Excluir permanentemente o documento “${title}” e todas as versões?\nID: ${target.docId}` +
+        (shared ? "\nEste documento é público. O link público deixará de funcionar imediatamente após a exclusão." : "");
+    case "de":
+      return `Dokument „${title}“ und alle Versionen endgültig löschen?\nDokument-ID: ${target.docId}` +
+        (shared ? "\nDieses Dokument ist öffentlich freigegeben. Der öffentliche Link wird beim Löschen sofort ungültig." : "");
+    case "en":
+      return `Permanently delete Doc “${title}” and all its versions?\nDoc ID: ${target.docId}` +
+        (shared ? "\nThis Doc is publicly shared. Deleting it will immediately invalidate its public share link." : "");
+  }
+}
+
+async function deletionActor(session: ToolContext["session"]) {
+  const { auth } = session;
+  if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth) ||
+      !teamAudience(await requireTeamAudience(auth)) || await hasSlackReview(session, session.turn?.id)) {
+    throw new Error("Doc deletion requires an interactive internal team chat.");
+  }
+  const { orgId, userId } = await requireMember(auth);
+  if (!userId) throw new Error("A current workspace member is required.");
+  return { organizationId: orgId, userId };
+}
+
+function deletionError(error: unknown) {
+  if (!(error instanceof DocError)) return null;
+  if (error.code === "not_found") return new Error("The Doc could not be found in this team.");
+  if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can delete this Doc.");
+  if (error.code === "visibility_conflict" || error.code === "version_conflict") {
+    return new Error("The Doc's title or sharing changed. Request deletion again for a new confirmation.");
+  }
+  return error;
+}
+
+export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  return defineTool({
+    description: "Permanently delete a published Doc and all versions after the requester confirms. Use the docId from /p/{id} or list_docs. If several Docs match, ask which one.",
+    inputSchema: deleteInputSchema,
+    availableInSubagents: false,
+    approval: {
+      async request({ callId, session, toolInput }) {
+        try {
+          const { docId } = parseToolInput(deleteInputSchema, toolInput);
+          const actor = await deletionActor(session);
+          const { doc, canManage } = await readDoc({ ...actor, docId });
+          if (!canManage) throw new DocError("forbidden");
+          const locale = inferApprovalLocale(doc.title, await memberLocale(actor.userId));
+          const turnId = session.turn.id;
+          deleteTargets.update(previous => {
+            const calls = previous.turnId === turnId ? previous.calls : {};
+            if (Object.hasOwn(calls, callId)) return previous;
+            return { turnId, calls: { ...calls, [callId]: { docId, title: doc.title, visibility: doc.visibility, locale } } };
+          });
+          return needsUserApproval(session.auth);
+        } catch (error) {
+          const reason = deletionError(error)?.message ?? (error instanceof Error ? error.message : "Could not verify Doc deletion.");
+          return { type: "denied", reason };
+        }
+      },
+      response: sameDocMemberResponder,
+      prompt({ callId, input }) {
+        const target = deleteTargets.get().calls[callId];
+        if (target?.docId !== input.docId.trim()) throw new Error("Doc deletion details are unavailable.");
+        return formatDeleteDocPrompt(target);
+      },
+    },
+    async execute({ docId }, ctx) {
+      const actor = await deletionActor(ctx.session);
+      if (!sameInteractiveRequester(ctx.session.auth.current, ctx.approval?.responder)) {
+        throw new Error("Deleting a Doc requires the requester's approval.");
+      }
+      const { turnId, calls } = deleteTargets.get();
+      const target = calls[ctx.callId];
+      if (turnId !== ctx.session.turn.id || target?.docId !== docId) throw new Error("Doc deletion details are unavailable.");
+      const store = blobs();
+      try {
+        const result = await deleteDoc(actor, docId, store, target);
+        return { docId, title: target.title, visibility: target.visibility, ...result };
+      } catch (error) {
+        throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
+      }
+    },
+  });
+}
+
 export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pdf = exportDocPdf, origin = authBaseURL()) {
   return defineTool({
     description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If the title is ambiguous, ask which Doc they mean.",
@@ -732,12 +835,13 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools() {
+export function docTools(allowDelete = false) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
+    ...(allowDelete && { delete_doc: deleteDocTool() }),
   };
 }
 
@@ -754,7 +858,12 @@ export default defineDynamic(async (ctx) => {
     };
   }
   if (external) return null;
-  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) return docTools();
+  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
+    const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
+    const allowDelete = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
+      requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
+    return docTools(allowDelete);
+  }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }
     : null;

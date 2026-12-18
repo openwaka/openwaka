@@ -438,8 +438,13 @@ export async function restoreDoc(actor: DocActor, docId: string, version: number
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
   return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, assets: source.assets, attachments: source.attachments, forceVersion: true }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
 }
-export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore) {
-  await transaction(async tx => { await managed(tx, actor, docId); await tx.delete(tables.doc).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row)); });
+export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string }) {
+  await transaction(async tx => {
+    const doc = await managed(tx, actor, docId);
+    if (confirmed && doc.visibility !== confirmed.visibility) throw new DocError("visibility_conflict");
+    if (confirmed && doc.title !== confirmed.title) throw new DocError("version_conflict");
+    await tx.delete(tables.doc).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row));
+  });
   try {
     let keys: string[] = [];
     for await (const object of blobs.objects().list(prefix(actor.organizationId, docId))) {

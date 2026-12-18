@@ -256,6 +256,26 @@ try {
       && isDeepStrictEqual(JSON.parse(span.attributes["waka.web_search"] ?? "null"), [summary])));
     check("agent traces export no chat text, unrelated tool payloads or signed URL token",
       spans.some((span) => span.name === "execute_tool write_file") && !contentLeaked);
+
+    const docId = randomUUID();
+    const client = new pg.Client({ connectionString: databaseUrl });
+    await client.connect();
+    try {
+      await client.query('INSERT INTO doc (id, "organizationId", "createdByUserId", title, visibility) VALUES ($1, $2, $3, $4, $5)',
+        [docId, member.organizationId, member.userId, "Launch notes", "public"]);
+      await client.query('INSERT INTO doc_version (id, "docId", number, size, sha256, "sourceSha256") VALUES ($1, $2, 1, 1, $3, $3)',
+        [randomUUID(), docId, "0".repeat(64)]);
+      const exists = async () => (await client.query("SELECT id FROM doc WHERE id = $1", [docId])).rowCount === 1;
+      await post(webhook, body(LINKED, `#e2e delete-doc ${docId}`));
+      await waitFor(() => graph.prompts().some(prompt => prompt.includes("Launch notes") && prompt.includes("public share link")),
+        60_000, "the public Doc deletion warning");
+      check("the public Doc still exists while waiting for approval", await exists());
+      await post(webhook, body(LINKED, "Approve"));
+      await waitFor(async () => !await exists(), 60_000, "the approved Doc deletion");
+      check("Eve resumes the approved deletion and revokes public access", (await fetch(`${origin}/api/docs/${docId}`)).status === 404);
+    } finally {
+      await client.end();
+    }
   }
 
   const all = modelCalls();
@@ -370,6 +390,7 @@ async function startMockGraph() {
     replies: () => requests
       .filter((r) => r.method === "POST" && r.auth && r.json?.type === "text" && r.json.status !== "read")
       .map((r) => ({ to: r.json.to, text: r.json.text?.body ?? "" })),
+    prompts: () => requests.filter(r => r.auth && r.json?.type === "interactive").map(r => r.json.interactive.body.text),
     files: () => requests.filter((r) => r.auth && r.json?.type === "document").map((r) => r.json),
     uploaded: () => requests.filter((r) => r.auth && r.path?.endsWith("/media")).map((r) => r.text),
     close: () => new Promise((done) => server.close(done)),

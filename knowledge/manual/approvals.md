@@ -13,7 +13,7 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Before certain actions, Waka pauses and asks you to approve. The action does not start until you answer, and it never runs if you deny it. Waka decides when to ask from fixed rules, so it cannot be talked out of asking.
+Waka waits for your approval before certain actions. If you decline, the action never runs. You cannot skip these checks.
 
 These actions wait for approval:
 
@@ -23,12 +23,13 @@ These actions wait for approval:
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - Updating a scheduled task in chat to change its instruction, schedule, visibility, resume it, or raise/enable its AIsa budget (pausing, renaming, or lowering budget skips approval).
 - Cancelling a scheduled task for good. The approval names the task and its next run.
-- Updating a publicly shared online Doc (shows the Doc and version; the public link updates immediately).
+- Updating a public Doc. Waka shows the Doc and version. The link updates immediately.
+- Deleting any [online Doc](online-docs.md). Waka names it and warns if its public link will stop working immediately.
 - Paid data over US$0.30 per request by default, or above an approved chat or task budget. Approve one batch, set a seven-day conversation budget, or deny. Budget changes in chat always require approval.
 
 A request also asks before passing US$1 of AI model cost or 15 minutes since your last message. A conversation asks at US$5, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
 
-When Waka needs you to pick between concrete options in chat (for example, personal vs. team account), it can show a choice prompt with clickable options or a numbered list and wait for your pick.
+Waka can also offer buttons or a numbered list for choices such as which account to use.
 
 ## Availability and prerequisites
 

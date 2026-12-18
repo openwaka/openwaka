@@ -17,7 +17,7 @@ import teamSkills from "../skills/team";
 import { aisaTools } from "../tools/aisa";
 import { bashTool } from "../tools/bash";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
-import dynamicDocs, { docTools } from "../tools/docs";
+import dynamicDocs, { deleteDocTool, docTools } from "../tools/docs";
 import { reminderTools } from "../tools/reminders";
 import searchFiles from "../tools/search_files";
 import sendFile from "../tools/send_file";
@@ -39,6 +39,20 @@ import { searchWorkspaceFiles } from "./workspace-search";
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
 after(() => db.$client.end());
+
+async function assertNoDocDeletion(ctx: DynamicContext) {
+  const tools = await dynamicEvaluate(dynamicDocs)(ctx);
+  assert.equal(tools?.delete_doc, undefined);
+  const tool = deleteDocTool();
+  const approval = tool.approval;
+  assert.ok(approval && typeof approval === "object");
+  const input = { docId: randomUUID() };
+  const decision = await approval.request({ ...ctx, toolInput: input } as never);
+  assert.equal(typeof decision === "object" && decision.type, "denied");
+  await assert.rejects(async () => tool.execute(input, {
+    ...ctx, approval: { responder: ctx.session.auth.current },
+  } as unknown as ToolContext), /internal team chat|unavailable in this chat|current workspace member/);
+}
 
 test("Slack file, skill, MCP and reminder tools enforce the room audience at use time", async t => {
   const { orgId, userId, memberId, directory, makeContext, room } = await slackWorkspace(t);
@@ -188,7 +202,7 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
   process.env.VERCEL = "1";
   for (const channel of ["DDIRECT", "CPUBLIC", "CPRIVATE", "GGROUP"]) {
     const ctx = makeContext(channel);
-    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
     assert.ok(await dynamicEvaluate(searchFiles)(ctx));
     const reminderPrompt = await dynamicEvaluate(reminderInstructions)(ctx);
     assert.ok(reminderPrompt);
@@ -200,6 +214,7 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
     room[flag] = true;
     const ctx = makeContext("CPUBLIC");
     assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc"]);
+    await assertNoDocDeletion(ctx as unknown as DynamicContext);
     assert.equal(await dynamicEvaluate(searchFiles)(ctx), null);
     assert.equal(await dynamicEvaluate(reminderInstructions)(ctx), null);
     const { content } = await dynamicEvaluate(externalSlack)(ctx);
@@ -217,6 +232,13 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
   const web = makeContext("CPUBLIC");
   web.session.auth.current.authenticator = "waka-web";
   assert.equal(await dynamicEvaluate(externalSlack)(web), null);
+  assert.ok((await dynamicEvaluate(dynamicDocs)(web)).delete_doc);
+  const attrs = web.session.auth.current.attributes;
+  Object.assign(attrs, { scheduledOccurrenceId: "scheduled" });
+  await assertNoDocDeletion(web as unknown as DynamicContext);
+  Reflect.deleteProperty(attrs, "scheduledOccurrenceId");
+  Object.assign(attrs, { memberId: randomUUID() });
+  await assertNoDocDeletion(web as unknown as DynamicContext);
 });
 
 test("a recovered Slack audience lookup does not expose Doc exports or workspace search mid-review", async t => {
@@ -228,6 +250,7 @@ test("a recovered Slack audience lookup does not expose Doc exports or workspace
   await markExternalSlackTurn(orgId, ctx.session.id, ctx.turn.id, userId);
   assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc"]);
   assert.equal(await dynamicEvaluate(searchFiles)(ctx), null);
+  await assertNoDocDeletion(ctx as unknown as DynamicContext);
   await assert.rejects(docs.export_doc_pdf.execute({ doc: "Team" }, ctx), /Team resources are unavailable/);
   await assert.rejects(search.execute({}, ctx), /Team resources are unavailable/);
 });
@@ -344,6 +367,8 @@ test("verified external participants use team capabilities and host credits with
   assert.match(instructions, /shared Slack channel/);
   const docs = await dynamicEvaluate(dynamicDocs)(dyn);
   assert.ok(docs.publish_doc);
+  await assertNoDocDeletion(dyn);
+  await assertNoDocDeletion(makeContext("CPUBLIC") as unknown as DynamicContext);
   assert.deepEqual((await docs.list_docs.execute({}, ctx)).items, []);
   const connectors = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!;
   await db.insert(tables.connection).values({ organizationId: orgId, provider: "gmail", accountLabel: "Private",
@@ -374,6 +399,7 @@ test("verified external participants use team capabilities and host credits with
   assert.match(preview, /reviews it and any files in a DM/);
   assert.doesNotMatch(preview, /workspace search are unavailable/);
   assert.ok((await dynamicEvaluate(dynamicDocs)(internal)).list_docs);
+  await assertNoDocDeletion(internal as unknown as DynamicContext);
   assert.equal((await memoryGrant("organization", internal.session.auth, internal.abortSignal))?.writable, true);
 });
 
@@ -422,7 +448,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
     teamMcpConnections(freshEvalCtx("mcp")),
     reminderTools(freshEvalCtx("reminders")),
   ]);
-  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
   assert.ok(step1[1]);
   assert.equal(step1[2], null);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
@@ -431,7 +457,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
   // durable ctx.memo returns the exact same audience with zero extra Slack API calls.
   room.unavailable = true;
   const step2Docs = await dynamicEvaluate(dynamicDocs)(freshEvalCtx("docs"));
-  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf"]);
+  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
 
   // Live security checks (readScope omitted) never reuse turn cache and immediately see the room change.

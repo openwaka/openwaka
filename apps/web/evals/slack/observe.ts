@@ -41,7 +41,7 @@ export type Tool = { toolName: string; input: Fields };
 export type Model = { input: string; latest: string; tools: string[]; output: Fields[]; active: Active; ms: number; live: boolean };
 export type Script = (call: Model, index: number) => string | Tool[];
 export function scripted(result: string | Tool[]) {
-  const parts: Fields[] = typeof result === "string" ? [
+  const parts: Fields[] = result === "" ? [] : typeof result === "string" ? [
     { type: "text-start", id: "answer" }, { type: "text-delta", id: "answer", delta: result }, { type: "text-end", id: "answer" },
   ] : result.map(({ toolName, input }) => ({ type: "tool-call", toolCallId: randomUUID(), toolName, input: JSON.stringify(input) }));
   parts.push({ type: "finish", finishReason: { unified: typeof result === "string" ? "stop" : "tool-calls" },

@@ -110,7 +110,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       }
       row.status = "connected";
       row.connectedAccountId ??= `acct_${++state.seq}`;
-      state.accounts.set(row.connectedAccountId, { providerConfigId: row.providerConfigId, userId: row.externalUserId });
+      state.accounts.set(row.connectedAccountId, { service: state.configs.find(item => item.id === row.providerConfigId)?.service, providerConfigId: row.providerConfigId, userId: row.externalUserId });
       res.writeHead(302, { location: row.returnUri }).end();
       return;
     }
@@ -119,7 +119,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       if (!row || url.searchParams.get("code") !== "e2e+code" || url.searchParams.get("realmId") !== "e2e/tenant") return send(res, 400, { error: "invalid_callback" });
       row.status = "connected";
       row.connectedAccountId ??= `acct_${++state.seq}`;
-      state.accounts.set(row.connectedAccountId, { providerConfigId: row.providerConfigId, userId: row.externalUserId });
+      state.accounts.set(row.connectedAccountId, { service: state.configs.find(item => item.id === row.providerConfigId)?.service, providerConfigId: row.providerConfigId, userId: row.externalUserId });
       res.writeHead(302, { location: row.returnUri }).end();
       return;
     }

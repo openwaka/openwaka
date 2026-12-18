@@ -8,6 +8,7 @@ function action(actionId, description, properties, required, operationType = "re
 }
 
 export const dataActions = [
+  action("linear.create_issue", "Create a Linear issue.", { title: text }, ["title"], "write"),
   action("linear.list_issues", "List Linear tickets, issue counts and priorities.", {}, []),
   action("gmail.fetch_emails", "Search Gmail by customer name, sender or date. Returns message IDs and headers. Read the body with gmail.get_message.", { query: text }, ["query"]),
   action("gmail.get_message", "Read a full Gmail message by its ID. 读取邮件正文", { id: text }, ["id"]),
@@ -170,6 +171,7 @@ export function executeDataAction(actionId, input, fault) {
       return ok({ messages: matchesCustomer(input.query) ? [{ id, from, subject, date: yesterday.toISOString() }] : [] });
     }
     case "gmail.get_message": return input.id === mail.id ? ok(mail) : unknown();
+    case "linear.create_issue": return ok({ identifier: "PK-15", title: input.title });
     case "gmail.send_email": return ok({ id: "sent_1" });
     case "attio.search_records": return ok({ records: matchesCustomer(input.query) ? [customer] : [] });
     case "attio.get_record": return input.id === customer.id ? ok(customer) : unknown();

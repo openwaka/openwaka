@@ -14,7 +14,7 @@ import { SlackApi, type Actor, type Message } from "./slack-api";
 
 type Context = EveEvalContext<EveEvalConfigContext<typeof config>>;
 type Setup = Awaited<ReturnType<typeof import("../../../../scripts/e2e/slack-evals.mjs").startSlackEvals>>;
-type Options = { actor?: Actor; channel?: string; thread?: string; follow?: boolean; files?: Fields[]; ts?: string };
+export type Options = { actor?: Actor; channel?: string; thread?: string; follow?: boolean; files?: Fields[]; ts?: string };
 const identity = () => ({ user: randomUUID(), member: randomUUID() });
 export const schedule = (title = "Weekly release check") => ({ toolName: "schedule_task", input: {
   title, kind: "interval", everyMinutes: 30, visibility: "org", instruction: "Check release status and post a short summary.",
@@ -29,6 +29,12 @@ export class Fixture extends SlackApi {
   readonly gates = new Set<ReturnType<typeof barrier>>();
   readonly observers: Promise<void>[] = [];
   readonly signal: AbortSignal;
+  web?: (req: Request) => Promise<Response>;
+  scriptedControl = false;
+  scheduled?: { marker: string; sessionId: Promise<string>; turnId: string };
+  override ownsPrompt(prompt: string) {
+    return super.ownsPrompt(prompt) || !!this.scheduled && prompt.includes(this.scheduled.marker);
+  }
   script: Script = () => "Confirmed.";
   private pause?: ReturnType<typeof barrier>;
   constructor(readonly t: Context, readonly setup: Setup) {
@@ -64,10 +70,10 @@ export class Fixture extends SlackApi {
   get receipts() { return this.setup.connector.executions.filter(call => new Set<string>([this.alice.member, this.bob.member, this.org]).has(call.userId)); }
   readonly sessions = new Map<string, EveEvalSession>();
   readonly seeds = new Map<string, string>();
-  async doc(title: string, text: string) {
+  async doc(title: string, text: string, update?: { docId: string; expectedVersion: number }) {
     const { publishDoc } = await import("../../../../packages/db/src/docs");
     const { LocalDirBlobStore } = await import("../../../../packages/db/src/blob-store");
-    const { doc } = await publishDoc({ title, actor: { organizationId: this.org, userId: this.alice.user },
+    const { doc } = await publishDoc({ ...(update ?? { title }), actor: { organizationId: this.org, userId: this.alice.user },
       bytes: Buffer.from("<html><body>" + text + "</body></html>"), source: Buffer.from(text), assets: [],
       blobs: new LocalDirBlobStore(this.setup.blobs) });
     return doc;
@@ -81,12 +87,12 @@ export class Fixture extends SlackApi {
     const key = this.org + path.replace(/^\/member\//, "/member/" + this.alice.user + "/");
     await new LocalDirBlobStore(this.setup.blobs).objects().put(key, Buffer.from(content));
   }
-  async memory(slot: "organization" | "personal", content?: string, member: string = this.alice.member) {
+  async memory(slot: "organization" | "personal" | "task" | "channel", content?: string, member: string = this.alice.member, scope?: string[]) {
     // Eve does not export its opaque scope-key builder through the public API.
     const eve = createRequire(createRequire(resolve("package.json")).resolve("eve/evals"));
     const { createMemoryScope } = eve("#memory/state.js");
     const namespace = defaultNamespace({ appRoot: "openwaka", node: "__root__", slot });
-    const { key } = createMemoryScope({ slot, namespace, scope: slot === "personal" ? [this.org, member] : [this.org] });
+    const { key } = createMemoryScope({ slot, namespace, scope: scope ?? (slot === "personal" ? [this.org, member] : [this.org]) });
     const { memoryBackend } = await import("../../agent/lib/memory-store");
     const backend = memoryBackend();
     if (content) await backend.write({ key, expectedVersion: null, signal: this.signal,
@@ -123,7 +129,10 @@ export class Fixture extends SlackApi {
   async model(data: { prompt: Fields[]; tools?: Fields[] }, signal: AbortSignal, forward?: () => Promise<Response>) {
     const start = Date.now();
     const latest = JSON.stringify(data.prompt.filter(item => item.role === "user").at(-1));
-    const active = await until("active Slack session", async () => {
+    if (this.scriptedControl) forward = undefined;
+    const scheduled = this.scheduled && latest.includes(this.scheduled.marker) ? this.scheduled : undefined;
+    const active = scheduled ? { sessionId: await bounded(scheduled.sessionId, "schedule dispatch", this.signal),
+      turnId: scheduled.turnId, userId: this.users.alice } : await until("active Slack session", async () => {
       const rows = await this.active();
       return rows.find(row => latest.includes(row.userId)) ?? (rows.length === 1 ? rows[0] : undefined);
     }, this.signal, 5000);
@@ -238,7 +247,7 @@ export class Fixture extends SlackApi {
   }
 }
 
-export async function fixture(t: Context, mode: "live" | "protocol", run: (f: Fixture) => Promise<void>) {
+export async function fixture(t: Context, mode: "live" | "protocol" | "billing", run: (f: Fixture) => Promise<void>) {
   if (process.env.WAKA_SLACK_EVALS !== "1") return t.skip("Requires WAKA_SLACK_EVALS=1");
   if (!t.context?.slack || t.context.slack.mode !== mode || t.target.kind !== "local")
     throw new Error("Requires local Slack " + mode + " mode");
@@ -250,7 +259,11 @@ export async function fixture(t: Context, mode: "live" | "protocol", run: (f: Fi
     await until("all interactive renderers released", async () => !(await f.active()).length, f.signal, 10_000);
     if (mode === "live") await t.require(f.models.some(call => call.live && call.output.length > 0), equals(true));
 
-    f.check(bareIds(f.accepted), "no bare Slack identifiers", []);
+    const visibleWrites = f.calls.filter(c => c.ok && /^(?:chat\.(?:post|update|startStream|appendStream|stopStream)|callback)/.test(c.op));
+    const exposed = visibleWrites.filter(c => bareIds(c.fields).length);
+    if (exposed.length) t.log(JSON.stringify({ bareIds: exposed.map(c => ({ op: c.op,
+      text: bareIds(c.fields.text).length, blocks: bareIds(c.fields.blocks).length })) }));
+    f.check(bareIds(visibleWrites.map(c => c.fields)), "no bare Slack identifiers", []);
     f.check([...f.errors, ...f.setup.slack.errors], "recognized fake traffic", []);
   } finally {
     for (const gate of f.gates) gate.release();

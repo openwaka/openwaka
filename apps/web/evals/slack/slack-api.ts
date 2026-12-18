@@ -30,9 +30,13 @@ export class SlackApi {
   readonly calls: Call[] = [];
   readonly callbacks = new Map<string, Message>();
   readonly downloads: { id: string; hash: string }[] = [];
+  readonly rosters = new Map<string, string[]>();
   readonly files = new Map<string, { info: FileInfo; bytes: Buffer }>();
+  readonly downloadResponses = new Map<string, { status?: number; location?: string; type?: string; length?: number }>();
   readonly faults = new Map<string, Fault[]>();
   readonly errors: string[] = [];
+  afterStore?: (message: Message) => Promise<void>;
+  cursor?: (op: string) => string | undefined;
   before?: (op: string, fields: Fields) => Promise<void>;
   private clock = 0;
   private historical = 0;
@@ -82,7 +86,7 @@ export class SlackApi {
     const op = path.startsWith("/files-pri/") ? "download" : path.startsWith("/upload/") ? "upload" :
       path.startsWith("/callback/") ? "callback" : path.slice(5);
     const type = req.headers["content-type"] ?? "";
-    const fields: Fields = op === "upload" ? {} : type.includes("json") ? JSON.parse(bytes.toString()) :
+    const fields: Fields = op === "upload" || type.includes("multipart/") ? {} : type.includes("json") ? JSON.parse(bytes.toString()) :
       Object.fromEntries([...url.searchParams, ...new URLSearchParams(bytes.toString())]);
     for (const key of ["blocks", "attachments", "files", "chunks"]) {
       if (typeof fields[key] === "string") fields[key] = JSON.parse(fields[key]);
@@ -108,12 +112,12 @@ export class SlackApi {
     const meta = this.channels.get(channel);
     const limit = Number(fields.limit || 100), offset = Number(fields.cursor || 0);
     const page = (values: unknown[], key: string) => ok({ [key]: values.slice(offset, offset + limit),
-      has_more: offset + limit < values.length, response_metadata: { next_cursor: offset + limit < values.length ? String(offset + limit) : "" } });
+      has_more: offset + limit < values.length, response_metadata: { next_cursor: this.cursor?.(op) ?? (offset + limit < values.length ? String(offset + limit) : "") } });
     switch (op) {
       case "auth.test": return ok({ team_id: this.team, user_id: this.users.bot });
       case "users.info": return this.profiles.has(user) ? ok({ user: this.profiles.get(user) }) : fail("user_not_found");
       case "users.lookupByEmail": {
-        const profile = [...this.profiles.values()].find(p => record(p.profile).email === fields.email);
+        const profile = [...this.profiles.values()].find(p => record(p.profile).email === String(fields.email).toLowerCase());
         return profile ? ok({ user: profile }) : fail("users_not_found");
       }
       case "users.list": return page([...this.profiles.values()], "members");
@@ -121,7 +125,7 @@ export class SlackApi {
       case "users.conversations": return page([...this.channels.values()].filter(c => !c.is_im), "channels");
       case "conversations.info": return meta ? ok({ channel: meta }) : fail("channel_not_found");
       case "conversations.open": return ok({ channel: { id: this.dm(String(fields.users)) } });
-      case "conversations.members": return page([this.users.alice, this.users.bob, this.users.bot,
+      case "conversations.members": return page(this.rosters.get(channel) ?? [this.users.alice, this.users.bob, this.users.bot,
         ...(channel === this.rooms.guest ? [this.users.guest] : channel === this.rooms.connect ? [this.users.priya] : [])], "members");
       case "conversations.history":
       case "conversations.replies": {
@@ -134,6 +138,14 @@ export class SlackApi {
           ...m, type: "message", reply_count: this.messages.filter(other => other.channel === channel && other.thread_ts === m.ts).length,
         })), "messages");
       }
+      case "files.delete": {
+        const id = String(fields.file);
+        if (!this.files.delete(id)) return fail("file_not_found");
+        for (const m of this.messages.slice()) {
+          if (Array.isArray(m.files) && m.files.some(item => item.id === id)) this.messages.splice(this.messages.indexOf(m), 1);
+        }
+        return ok();
+      }
       case "files.info": {
         const item = this.files.get(String(fields.file));
         return item ? ok({ file: item.info }) : fail("file_not_found");
@@ -143,8 +155,25 @@ export class SlackApi {
         this.downloads.push({ id: file.info.id, hash: digest(file.bytes) });
         call.ok = true;
         call.status = 200;
-        res.writeHead(200, { "content-type": file.info.mimetype }).end(file.bytes);
+        {
+          const variant = this.downloadResponses.get(file.info.id);
+          call.status = variant?.status ?? 200;
+          if (variant?.location) res.setHeader("location", variant.location);
+          if (variant?.length) res.setHeader("content-length", variant.length);
+          res.writeHead(call.status, { "content-type": variant?.type ?? file.info.mimetype });
+          if (variant?.length === 0) res.write(file.bytes.subarray(0, 1));
+          res.end(variant?.length === 0 ? file.bytes.subarray(1) : file.bytes);
+        }
         return;
+      case "files.upload": {
+        const form = await new Response(new Uint8Array(bytes), { headers: { "content-type": type } }).formData();
+        const part = form.get("file") ?? form.get("content");
+        const dest = String(form.get("channels") ?? form.get("channel_id"));
+        const info = this.file(dest, String(form.get("filename")), "text/markdown",
+          part instanceof Blob ? Buffer.from(await part.arrayBuffer()) : Buffer.from(String(part)));
+        this.store({ files: [info], thread_ts: form.get("thread_ts"), text: form.get("initial_comment") ?? "" }, dest);
+        return ok({ file: info });
+      }
       case "files.getUploadURLExternal": {
         const staged = this.file("", String(fields.filename), "application/octet-stream", Buffer.alloc(0));
         staged.channels = [];
@@ -152,7 +181,8 @@ export class SlackApi {
       }
       case "upload": {
         if (!file) return fail("file_not_found");
-        const part = type.includes("multipart/") ? (await new Response(new Uint8Array(bytes), { headers: { "content-type": type } }).formData()).get("file") : null;
+        const form = type.includes("multipart/") ? await new Response(new Uint8Array(bytes), { headers: { "content-type": type } }).formData() : null;
+        const part = form?.get("body") ?? form?.get("file");
         file.bytes = part instanceof Blob ? Buffer.from(await part.arrayBuffer()) : bytes;
         file.info.size = file.bytes.length;
         return ok();
@@ -186,6 +216,7 @@ export class SlackApi {
         let msg = this.messages.find(m => m.channel === channel && m.ts === fields.ts);
         if (op.startsWith("chat.post") || op === "chat.startStream") {
           msg = this.store(fields, channel, op === "chat.postEphemeral");
+          await this.afterStore?.(msg);
         } else {
           if (!msg) return fail("message_not_found");
           if (op === "chat.delete") this.messages.splice(this.messages.indexOf(msg), 1);

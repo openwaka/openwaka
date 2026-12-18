@@ -36,13 +36,14 @@ export function signed(payload: Fields, options: { stale?: boolean; bad?: boolea
     "x-slack-request-timestamp": time, "x-slack-signature": "v0=" + (options.bad ? "0".repeat(64) : mac) } };
 }
 
-export async function dispatch(t: EveEvalContext, tasks: Map<string, Promise<unknown>[]>, request: ReturnType<typeof signed>, retry = false) {
+export async function dispatch(t: EveEvalContext, tasks: Map<string, Promise<unknown>[]>, request: ReturnType<typeof signed>, retry = false, onAck?: () => void) {
   const key = randomUUID(), work: Promise<unknown>[] = [];
   tasks.set(key, work);
   try {
     const response = await t.target.fetch("/eve/v1/slack", { ...request, method: "POST", signal: t.abortSignal,
       headers: { ...request.headers, "x-eval-dispatch": key, ...(retry && { "x-slack-retry-num": "1" }) } });
     const text = await response.text();
+    onAck?.();
     await bounded(Promise.all(work), "webhook background dispatch", t.abortSignal, 45_000);
     return { status: response.status, text, tasks: work.length };
   } finally {

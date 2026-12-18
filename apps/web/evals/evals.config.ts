@@ -21,6 +21,11 @@ export default defineEvalConfig({
     return { ...await startMemberEvals(), slack: undefined };
   },
   teardown: async (fixtures) => fixtures?.close(),
-  targetAuth: ({ kind }) => kind === "local" && localMemberEvalsEnabled(process.env)
-    ? { bearer: () => process.env.WAKA_EVAL_TOKEN! } : undefined,
+  targetAuth: ({ kind, url }) => {
+    if (kind !== "local" || !localMemberEvalsEnabled(process.env)) return;
+    if (process.env.WAKA_SLACK_EVALS === "1" && process.env.WAKA_SLACK_EVAL_MODE === "live") {
+      process.env.EVE_BASE_URL = url.origin;
+    }
+    return { bearer: () => process.env.WAKA_EVAL_TOKEN! };
+  },
 });

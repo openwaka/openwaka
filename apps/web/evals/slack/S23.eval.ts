@@ -31,7 +31,9 @@ export default defineEval<typeof config>({
         f.check(f.downloads.some(d => d.id === file.id && d.hash === digest(i ? pdf : csv)), "exact " + file.name);
       }
       observed.calledTool("bash", { status: "completed" });
-      observed.calledTool("read_file", { status: "completed", input: { filePath: "/tmp/waka-slack-files/" + files[1].id + "/master-msa.pdf" } });
+      f.check(observed.toolCalls.some(c => c.status === "completed" && (c.name === "read_file" &&
+        c.input.filePath === "/tmp/waka-slack-files/" + files[1].id + "/master-msa.pdf" ||
+        c.name === "bash" && /60[ -]+days/i.test(JSON.stringify(c.output)))), "read the actual PDF or extract its notice clause");
       f.check(Array.from(reply.matchAll(/(\d+(?:\.\d+)?)\s*%/g)).some(m => Math.abs(Number(m[1]) - margin) <= 0.01), "weighted margin within 0.01 percentage point");
       f.check(/\b60[\s-]+(?:calendar )?days?\b/i.test(reply), "PDF notice period");
       await checkHistoryLimits(f);

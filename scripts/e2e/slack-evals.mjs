@@ -35,7 +35,8 @@ case "$1" in
     dir="$(dirname "$0")/seed/$session"
     if [ -z "$session" ] || [ ! -d "$dir" ]; then exec docker run --network none "$@"; fi
     container=$(docker run --network none "$@") || exit 1
-    if ! docker cp "$dir/." "$container:/" >/dev/null; then
+    if ! docker cp "$dir/." "$container:/" >/dev/null ||
+       ! docker exec -u 0 "$container" chmod 1777 /team/workspace >/dev/null; then
       docker rm -f "$container" >/dev/null
       exit 1
     fi
@@ -59,7 +60,7 @@ exec docker "$@"
 
 export async function startSlackEvals() {
   const mode = process.env.WAKA_SLACK_EVAL_MODE;
-  if (!["protocol", "live"].includes(mode)) throw new Error("Select WAKA_SLACK_EVAL_MODE=protocol, live or prompt");
+  if (!["protocol", "live", "billing"].includes(mode)) throw new Error("Select WAKA_SLACK_EVAL_MODE=protocol, billing, live or prompt");
   if (process.argv.some(arg => /^--url(=|$)/.test(arg))) throw new Error("Slack evals require the local target");
   const live = mode === "live";
   if (live && !process.env.AI_GATEWAY_API_KEY) throw new Error("Missing development AI Gateway key");
@@ -97,6 +98,15 @@ export async function startSlackEvals() {
           return res.end(JSON.stringify({ models: [{ slug: model, providers: [{ provider: model.split("/")[0],
             providerModelId: model.split("/")[1], contextWindowTokens: 200000 }] }], providerAliases: {} }));
         }
+        if (["/api/connect/start", "/connect/callback"].includes(url.pathname)) {
+          const web = [...cases.values()].find(item => item.web)?.web;
+          if (!web) throw new Error("No local connect companion");
+          const response = await web(new Request(new URL(req.url, origin), {
+            method: req.method, headers: req.headers, body: bytes.length ? bytes : undefined,
+          }));
+          res.writeHead(response.status, { ...Object.fromEntries(response.headers), "set-cookie": response.headers.getSetCookie() });
+          return res.end(await response.text());
+        }
         const token = req.headers.authorization?.replace(/^Bearer /i, "");
         const fixture = cases.get(token) ?? [...cases.values()].find(item => item.ownsPath(url.pathname));
         if (!fixture) throw new Error("Unrecognized Slack request or bearer");
@@ -108,13 +118,16 @@ export async function startSlackEvals() {
     } });
     const origin = fake.env.WAKA_E2E_SLACK_ORIGIN;
     Object.assign(process.env, fake.env, {
+      WAKA_BILLING: mode === "billing" ? "1" : "0",
+      WAKA_STARTER_USD: "0", WAKA_STARTER_SLACK_USD: "0", WAKA_STARTER_TEAM_USD: "0", WAKA_STARTER_CHAT_APP_USD: "0",
+      WAKA_DOCS_PUBLIC_ORIGIN: "https://docs.example.test",
       SLACK_API_URL: origin + "/api/", CHANNEL_SECRET_KEY: randomUUID(), WAKA_AGENT_TELEMETRY: "1",
       WAKA_FLAG_SLACK_EXTERNAL_UX: "1", WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "1", WAKA_E2E_BASE_SANDBOX: "1",
       WAKA_MODEL_BASE_URL: "", WAKA_MODEL_API_KEY: "", WAKA_MODEL_CONTEXT_TOKENS: process.env.WAKA_MODEL_CONTEXT_TOKENS || "200000",
       WAKA_MODEL: live && process.env.WAKA_MODEL || "anthropic/claude-sonnet-5.5",
       WAKA_E2E_GATEWAY_ORIGIN: live ? "" : origin, AI_GATEWAY_API_KEY: live ? process.env.AI_GATEWAY_API_KEY : randomUUID(),
       AISA_API_KEY: "", FLAGS: "", RESEND_API_KEY: "", DUB_API_KEY: "", STRIPE_SECRET_KEY: "", OTEL_EXPORTER_OTLP_ENDPOINT: "",
-      BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomUUID(),
+      WAKA_DEV_HEADER_AUTH: "0", BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomUUID(),
     });
     restoreNetwork = await isolate(members.blobs, live);
     restoreDispatch = await observeDispatch(tasks);
@@ -122,6 +135,16 @@ export async function startSlackEvals() {
     const redirected = globalThis.fetch;
     globalThis.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname.startsWith("/files-pri/")) {
+        const id = url.pathname.split("/").at(-1);
+        const fixture = [...cases.values()].find(item => item.files.has(id));
+        const bearer = new Headers(init?.headers ?? input?.headers).get("authorization");
+        if (!fixture || url.protocol !== "https:" || url.hostname !== "files.slack.com" || url.username || url.password ||
+            bearer !== "Bearer " + fixture.token) {
+          errors.push("Unsafe Slack file request attempted");
+          throw new Error("Blocked file request");
+        }
+      }
       if (url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model")) {
         const request = new Request(input, init);
         const data = await request.clone().json();

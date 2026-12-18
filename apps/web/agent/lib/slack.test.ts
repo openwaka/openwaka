@@ -649,9 +649,8 @@ test("Slack channel greeting lists active team tools only in verified internal c
   assert.equal((await post(joined("CEXT"), { signedWith: secret })).status, 200);
   assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
 
-  // Turning off allowTeamAccountsInChannels omits connected team tools in the channel greeting.
+  // Turning off allowTeamAccountsInChannels omits connected team tools immediately without waiting for the 60s connection cache to expire.
   await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
-  invalidateSlackConnections();
   assert.equal((await post(joined("COFF"), { signedWith: secret })).status, 200);
   assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
 });

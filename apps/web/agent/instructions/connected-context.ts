@@ -7,8 +7,9 @@ import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 /**
  * Per-turn user-role snapshot of active connected apps and MCP servers visible in this chat.
  * Placed in user role (like local-time.ts) so the system prompt prefix keeps its prompt cache.
- * Respects channel audience isolation: skips external/unverified rooms, never leaks personal
- * accounts in shared rooms, and hides team integrations when team accounts in channels are off.
+ * Respects channel audience isolation: skips external/unverified rooms, never injects personal
+ * accounts into shared rooms (even when team accounts in channels are off; those rooms keep
+ * only enabled team MCP servers while explicit personal-account tool calls stay handled on demand).
  */
 export async function connectedContextInstruction(ctx: DynamicContext) {
   const principal = ctx.session.auth.current;
@@ -20,7 +21,8 @@ export async function connectedContextInstruction(ctx: DynamicContext) {
 
   const isExternalSender = isExternalSlackSender(ctx.session.auth);
   const personalOnly = Boolean(room.personalAccountsOnly);
-  const includePersonal = !isExternalSender && Boolean(scope.userId) && (room.audience === "direct" || personalOnly);
+  // Personal accounts and their labels/emails are injected only in 1:1 direct chats, never in shared channels.
+  const includePersonal = !isExternalSender && Boolean(scope.userId) && room.audience === "direct";
 
   const summary = await ctx.memo(
     ["connected-context", ctx.turn?.id ?? null, scope.orgId, includePersonal ? scope.userId : null, personalOnly],

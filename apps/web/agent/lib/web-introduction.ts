@@ -8,7 +8,7 @@ import type { WebMember } from "./web-member";
 const LOCALE_INTRO_COPY: Record<Locale, { role: string; chatAppsPage: string; languageGuidance: string }> = {
   en: {
     role: "AI coworker",
-    chatAppsPage: "Chat apps",
+    chatAppsPage: "the Chat apps page",
     languageGuidance: "Write in natural, concise English.",
   },
   zh: {
@@ -58,12 +58,12 @@ export async function webIntroduction(
       ]
     : [
         "Connected external apps and MCP servers: none.",
-        "List three or four concrete, actionable things you can do right now without connected apps (such as web research, summarizing or analyzing uploaded files and documents, drafting deliverables or Docs, or setting up recurring reminders and team skills). Keep every item immediately actionable rather than conditional on future integrations, and do not claim access to email, stores, ads, CRM, Slack, or any unconnected app.",
+        "Briefly note that no external apps are connected yet (they can connect apps anytime), then list three or four concrete, immediately actionable things you can do right now (such as web research, summarizing or analyzing uploaded files and documents, drafting deliverables or Docs, or setting up recurring reminders and team skills). Keep every item immediately actionable rather than conditional on future integrations, and do not claim access to email, stores, ads, CRM, Slack, or any unconnected app.",
       ];
 
   return [
     `${memberName} has opened web chat with you for the first time. They did not write this message and will not see it, so start the conversation yourself.`,
-    `In ${LANGUAGE_NAMES[member.locale]} and strictly under 80 words (never exceed 85 words), greet ${memberName} by name and introduce yourself as ${wakaName}, the ${teamName} team's "${localeCopy.role}". ${localeCopy.languageGuidance}`,
+    `In ${LANGUAGE_NAMES[member.locale]} and strictly under 75 words (never exceed 80 words), greet ${memberName} by name and introduce yourself as ${wakaName}, the ${teamName} team's "${localeCopy.role}". ${localeCopy.languageGuidance}`,
     ...capabilityGuidance,
     chatApps.length ? `End with one short line saying they can also chat with you in ${chatApps.map(chatAppName).join(" or ")} (see ${localeCopy.chatAppsPage}).` : "",
     "No headings and no closing question.",

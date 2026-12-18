@@ -96,7 +96,7 @@ test("webIntroduction names active connected apps and MCP servers and omits expi
   assert.match(prompt, /Inventory MCP \(MCP\)/);
   assert.doesNotMatch(prompt, /Old Stripe/);
   assert.match(prompt, /Do not invent any live figures/);
-  assert.match(prompt, /strictly under 80 words/);
+  assert.match(prompt, /strictly under 75 words/);
 });
 
 test("webIntroduction localizes role and avoids English coworker leakage in non-English locales", async (t) => {
@@ -104,7 +104,7 @@ test("webIntroduction localizes role and avoids English coworker leakage in non-
   const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "test-key" };
 
   const expected: Record<Locale, { role: string; chatApps: string }> = {
-    en: { role: "AI coworker", chatApps: "Chat apps" },
+    en: { role: "AI coworker", chatApps: "the Chat apps page" },
     zh: { role: "AI 同事", chatApps: "聊天应用" },
     "pt-BR": { role: "colega de IA", chatApps: "Apps de mensagens" },
     de: { role: "KI-Kollege", chatApps: "Chat-Apps" },
@@ -113,6 +113,7 @@ test("webIntroduction localizes role and avoids English coworker leakage in non-
   for (const [locale, copy] of Object.entries(expected) as [Locale, { role: string; chatApps: string }][]) {
     const prompt = await webIntroduction({ orgId, userId, name: "Camila", locale }, env);
     assert.match(prompt, /Connected external apps and MCP servers: none\./);
+    assert.match(prompt, /Briefly note that no external apps are connected yet/);
     assert.ok(prompt.includes(`"${copy.role}"`), `${locale} prompt should include localized role ${copy.role}`);
     assert.match(prompt, /immediately actionable rather than conditional/);
     assert.match(prompt, /No headings and no closing question\./);

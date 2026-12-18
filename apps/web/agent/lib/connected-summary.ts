@@ -80,7 +80,7 @@ export function hasConnectedItems(summary: ConnectedSummary | undefined): boolea
  * Load active (`status === "active"`) connector accounts and enabled MCP servers visible in the given scope.
  * - Pass `userId` for 1:1 chats (team + member's personal accounts).
  * - Pass `userId: null` for shared channels (team accounts only; never leaks personal accounts).
- * - Pass `personalOnly: true` when team accounts in channels are disabled (personal accounts only; no team MCP).
+ * - Pass `personalOnly: true` to exclude team connector accounts (returns requester personal accounts when `userId` is set, or no connector accounts when `userId` is `null`; `includeMcp` defaults to `!personalOnly`).
  */
 export async function activeConnectedSummary(input: {
   orgId: string;

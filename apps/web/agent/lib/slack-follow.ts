@@ -241,7 +241,7 @@ async function internalChannelTeamConnections(app: SlackApp, channel: string): P
       app.slackTeamId,
       channel,
       [app.botUserId],
-      AbortSignal.timeout(3_000),
+      AbortSignal.timeout(1_500),
     );
     return teamAudience(audience) ? teamConnected : emptyConnectedSummary();
   } catch {

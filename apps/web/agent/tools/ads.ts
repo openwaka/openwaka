@@ -81,6 +81,11 @@ function connectionView(connection: AdsConnection) {
   };
 }
 
+/** Ad accounts have no External switch like connected accounts and custom MCP servers, so Slack Connect channels get none. */
+function adsAudience(room: Awaited<ReturnType<typeof chatAudience>>) {
+  return room.teamAllowed && !room.personalAccountsOnly && room.audience !== "external";
+}
+
 function readFailure(error: unknown): never {
   if (error instanceof AdsApiError) throw new Error(`AIsa Ads: ${error.message} (${error.code}). ${CALL_FAILED}`);
   throw error;
@@ -99,8 +104,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
   const channel = session?.auth.current?.authenticator;
   async function member(auth: MemberAuth) {
     const scope = await requireMember(auth);
-    const { teamAllowed, personalAccountsOnly } = await chatAudience(auth);
-    if (!teamAllowed || personalAccountsOnly) throw new Error("The team's ad accounts are unavailable in this chat.");
+    if (!adsAudience(await chatAudience(auth))) throw new Error("The team's ad accounts are unavailable in this chat.");
     return scope;
   }
 
@@ -175,7 +179,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
   function changeBlocked(auth: MemberAuth) {
     const decision = needsUserApproval(auth);
     if (typeof decision === "object") return decision.reason;
-    if (isExternalSlackSender(auth)) return "Ad changes can be requested only by a team member. Guests in this channel can read ad data.";
+    if (isExternalSlackSender(auth)) return "Ad changes can be requested only by a team member.";
     if (auth.current?.principalType !== "user") return "Ad changes need a team member's own chat.";
     return null;
   }
@@ -477,7 +481,6 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
 
 export default defineDynamic(async (ctx) => {
   if (!adsConfigFromEnv(process.env) || !memberScope(ctx.session.auth)) return null;
-  const { teamAllowed, personalAccountsOnly } = await turnChatAudience(ctx);
-  if (!teamAllowed || personalAccountsOnly) return null;
+  if (!adsAudience(await turnChatAudience(ctx))) return null;
   return adsTools(process.env, ctx.session, { scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId) });
 });

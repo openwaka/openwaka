@@ -2,7 +2,7 @@
 id: ad-campaigns
 title: Campanhas de anúncios
 summary: Admins da equipe conectam contas de anúncios da Meta, Google, TikTok e outras pelo chat; membros veem relatórios e montam campanhas, criadas pausadas, com aprovação antes de cada mudança.
-source: 83dd3e0f0215
+source: 5f67494dc8e0
 ---
 
 ## O que faz
@@ -32,7 +32,7 @@ Um admin da equipe conecta cada conta de anúncios uma vez, em um chat direto co
 - Os orçamentos são em unidades inteiras da moeda da conta de anúncios: 50 significa 50,00 nessa moeda, não centavos. Datas sem fuso horário são lidas no fuso horário da conta de anúncios.
 - Tarefas agendadas podem ler dados de anúncios e enviar relatórios, mas não podem fazer mudanças. Peça as mudanças no chat.
 - Só admins da equipe conectam ou desconectam contas de anúncios, e só em um chat direto, porque o link de login é privado. Em um chat em grupo, a Waka pede ao admin que fale com ela diretamente.
-- Participantes externos em canais do Slack Connect podem ver dados de anúncios onde contas da equipe são permitidas, mas não podem pedir mudanças.
+- A Waka não trabalha com anúncios em canais do Slack Connect, nem para membros da sua equipe. Use um chat direto ou um canal interno.
 - Uma aprovação precisa caber em uma mensagem do chat. Se uma mudança tiver detalhes demais para o app de chat, a Waka pede que você revise no chat na web.
 - Desconectar remove só o acesso da Waka. As campanhas continuam rodando na plataforma de anúncios; pause-as antes se elas precisarem parar.
 - Se uma mudança passar do tempo limite ou a plataforma de anúncios não confirmar, a Waka não consegue saber se ela aconteceu. Ela verifica o estado atual antes de tentar de novo e nunca repete a mudança por conta própria.

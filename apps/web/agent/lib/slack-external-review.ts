@@ -10,18 +10,25 @@ import { docsPublicOrigin } from "../../lib/docs-origin";
 import { docReaderPath } from "../../lib/doc-path";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
 import type { Locale } from "../../lib/locale";
-import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { isOrgAdminRole } from "../../lib/api/org-role";
+import { appBaseURL } from "../../lib/auth/origin";
+import { resolveSlackChannelPolicy, saveSlackChannelPolicies } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import type { SlackReviewRecipient } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { readSlackRoom } from "./slack-channel-meta";
 import { linkifySlackMarkdown } from "./slack-markdown";
+import { teamAdminsForOrg } from "./runtime-capabilities";
 import { resolveSlackMember } from "./slack-member";
 import { fetchSlack, slackWebhookContext } from "./slack-webhook";
 import { memberScope, record, type MemberAuth } from "./tool-support";
 
 export const SLACK_EXT_REVIEW_POST_ACTION_ID = "waka_ext_review_post";
 export const SLACK_EXT_REVIEW_REJECT_ACTION_ID = "waka_ext_review_reject";
+export const SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID = "waka_ext_review_post_auto";
+export const SLACK_EXT_REVIEW_ACTION_IDS = new Set([
+  SLACK_EXT_REVIEW_POST_ACTION_ID, SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID, SLACK_EXT_REVIEW_REJECT_ACTION_ID,
+]);
 
 type Context = ChannelEventContext<SlackEventContext>;
 type FileRef = { key: string; filename: string };
@@ -50,52 +57,84 @@ const copy = {
     legacyDocWarning: (channel: string) => `Approval makes these Docs public. Anyone with the link can view them. Waka will post the links in <#${channel}>.`,
     legacyPost: "Post here",
     warning: (channel: string, link?: string) =>
-      `Posts in <#${channel}>${link ? ` as a reply in <${link}|this thread>` : ""} once you approve.\n` +
-      "External channel replies require preview by default to help prevent sharing internal data. Admins can adjust this in <https://openwaka.com/channels|Chat apps>.",
+      `Posts in <#${channel}>${link ? ` as a reply in <${link}|this thread>` : ""} once you approve.`,
+    note: "External channels need a review by default, so internal info isn't shared by mistake.",
     docWarning: "Approval makes these Docs public. Anyone with the link can view them.",
     post: (name?: string) => name ? `Post to #${name}` : "Post to thread", reject: "Reject",
     failed: "I couldn't send the review to your DM. Nothing was posted. Please try again.",
     retry: "I couldn't post the draft. You can retry from the review card.",
     partial: "Only part of the draft was posted. Check the thread before sending anything else.",
+    adminHint: (admins: string) => `To post directly, ask an admin (${admins}).`,
+    postAuto: "Post and stop asking here",
+    autoConfirmTitle: "Post directly from now on?",
+    autoConfirm: (channel?: string) => `Waka will post replies and new messages in ${channel ? "#" + channel : "this channel"} without asking you first. Email, scheduled tasks and paid lookups still need approval. You can switch back any time by telling Waka.`,
+    autoConfirmYes: "Post directly", autoConfirmNo: "Cancel",
+    autoOn: (channel: string, settings?: string) => `Posted. From now on Waka replies in <#${channel}> directly. To review replies first again, tell Waka in a DM, or change it in ${settings ? `<${settings}|Chat apps>` : "Chat apps"}.`,
+    autoFailed: "Posted, but the channel setting didn't change. Waka will keep asking you first. Try again from Chat apps.",
+    autoNotAdmin: "Posted. Only team admins can turn on direct posting, so Waka will keep asking you first here.",
   },
   zh: {
     legacyWarning: (channel: string) => `<#${channel}> 的原消息串中可能有外部人员，请确认后再发送。`,
     legacyDocWarning: (channel: string) => `确认后，这些文档将公开，任何有链接的人都能查看。Waka 会把链接发到 <#${channel}> 的原消息串。`,
     legacyPost: "发送到群里",
     warning: (channel: string, link?: string) =>
-      `确认后将以回复形式发送到 <#${channel}> 的${link ? `<${link}|原消息串>` : "原消息串"}。\n` +
-      "外部频道默认先由你私聊预览再发送，以防误发内部信息。管理员可在 <https://openwaka.com/channels|聊天应用> 调整。",
+      `确认后将以回复形式发送到 <#${channel}> 的${link ? `<${link}|原消息串>` : "原消息串"}。`,
+    note: "外部频道默认先确认，以防误发内部信息。",
     docWarning: "确认后，这些文档将公开，任何有链接的人都能查看。",
     post: (name?: string) => name ? `发送到 #${name}` : "发送到群里", reject: "拒绝",
     failed: "无法私信你审核草稿，群里没有发送任何内容。请重试。",
     retry: "草稿发送失败，请在审核卡片上重试。",
     partial: "草稿只发送了一部分。请先查看原消息串，再决定是否补发。",
+    adminHint: (admins: string) => `想直接发送，请找管理员（${admins}）开启。`,
+    postAuto: "发送，以后这个群直接发",
+    autoConfirmTitle: "以后直接发送？",
+    autoConfirm: (channel?: string) => `以后 Waka 在${channel ? " #" + channel + " " : "这个频道"}的回复和新消息都会直接发出，不再先给你确认。发邮件、定时任务、付费查询仍需批准。随时可以跟 Waka 说改回来。`,
+    autoConfirmYes: "直接发送", autoConfirmNo: "取消",
+    autoOn: (channel: string, settings?: string) => `已发送。以后 Waka 在 <#${channel}> 会直接回复。想改回先确认，私聊 Waka 说一声，或在${settings ? ` <${settings}|聊天应用> ` : "聊天应用里"}修改。`,
+    autoFailed: "已发送，但频道设置没有改成功，Waka 仍会先给你确认。请在聊天应用里再试一次。",
+    autoNotAdmin: "已发送。只有团队管理员能改成直接发送，所以这里 Waka 仍会先给你确认。",
   },
   "pt-BR": {
     legacyWarning: (channel: string) => `A conversa em <#${channel}> pode incluir pessoas externas. Revise antes de publicar.`,
     legacyDocWarning: (channel: string) => `Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los. A Waka publicará os links em <#${channel}>.`,
     legacyPost: "Publicar aqui",
     warning: (channel: string, link?: string) =>
-      `Ao aprovar, a Waka publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.\n` +
-      "Por padrão, respostas em canais externos passam por prévia para evitar compartilhar dados internos. Admins podem ajustar em <https://openwaka.com/channels|Apps de mensagem>.",
+      `Ao aprovar, a Waka publica a resposta em <#${channel}>${link ? ` <${link}|nesta conversa>` : ""}.`,
+    note: "Canais externos passam por revisão por padrão, para evitar compartilhar dados internos.",
     docWarning: "Ao aprovar, você torna estes documentos públicos. Qualquer pessoa com o link poderá vê-los.",
     post: (name?: string) => name ? `Publicar em #${name}` : "Publicar no canal", reject: "Rejeitar",
     failed: "Não consegui enviar a prévia por mensagem direta. Nada foi publicado. Tente de novo.",
     retry: "Não consegui publicar o rascunho. Tente novamente pelo cartão de revisão.",
     partial: "Só parte do rascunho foi publicada. Confira a conversa antes de enviar mais conteúdo.",
+    adminHint: (admins: string) => `Para publicar direto, peça a um admin (${admins}).`,
+    postAuto: "Publicar e não perguntar mais aqui",
+    autoConfirmTitle: "Publicar direto daqui em diante?",
+    autoConfirm: (channel?: string) => `A Waka vai publicar respostas e novas mensagens ${channel ? "em #" + channel : "neste canal"} sem perguntar antes. E-mails, tarefas agendadas e consultas pagas ainda precisam de aprovação. Você pode voltar atrás a qualquer momento falando com a Waka.`,
+    autoConfirmYes: "Publicar direto", autoConfirmNo: "Cancelar",
+    autoOn: (channel: string, settings?: string) => `Publicado. Daqui em diante a Waka responde direto em <#${channel}>. Para voltar a revisar antes, peça à Waka por mensagem direta ou altere em ${settings ? `<${settings}|Apps de mensagem>` : "Apps de mensagem"}.`,
+    autoFailed: "Publicado, mas a configuração do canal não mudou. A Waka continuará perguntando antes. Tente de novo em Apps de mensagem.",
+    autoNotAdmin: "Publicado. Só admins da equipe podem ativar a publicação direta, então a Waka continuará perguntando antes aqui.",
   },
   de: {
     legacyWarning: (channel: string) => `Der Thread in <#${channel}> kann externe Personen enthalten. Prüfen Sie den Entwurf vor dem Veröffentlichen.`,
     legacyDocWarning: (channel: string) => `Mit der Freigabe werden diese Dokumente öffentlich. Jeder mit dem Link kann sie ansehen. Waka veröffentlicht die Links in <#${channel}>.`,
     legacyPost: "Hier veröffentlichen",
     warning: (channel: string, link?: string) =>
-      `Wird nach Ihrer Freigabe in <#${channel}>${link ? ` als Antwort in <${link}|diesem Thread>` : ""} veröffentlicht.\n` +
-      "Antworten in externen Kanälen laufen standardmäßig über eine Vorschau, damit keine internen Daten geteilt werden. Admins können das unter <https://openwaka.com/channels|Chat-Apps> anpassen.",
+      `Wird nach Ihrer Freigabe in <#${channel}>${link ? ` als Antwort in <${link}|diesem Thread>` : ""} veröffentlicht.`,
+    note: "Externe Kanäle werden standardmäßig vorher geprüft, damit keine internen Daten geteilt werden.",
     docWarning: "Mit der Freigabe werden diese Dokumente öffentlich. Jeder mit dem Link kann sie ansehen.",
     post: (name?: string) => name ? `In #${name} veröffentlichen` : "Im Thread veröffentlichen", reject: "Ablehnen",
     failed: "Ich konnte den Entwurf nicht zur Prüfung per Direktnachricht senden. Es wurde nichts veröffentlicht. Bitte versuchen Sie es erneut.",
     retry: "Ich konnte den Entwurf nicht veröffentlichen. Sie können es über die Vorschaukarte erneut versuchen.",
     partial: "Nur ein Teil des Entwurfs wurde veröffentlicht. Prüfen Sie den Thread, bevor Sie weitere Inhalte senden.",
+    adminHint: (admins: string) => `Für direktes Posten einen Admin fragen (${admins}).`,
+    postAuto: "Posten und hier nicht mehr fragen",
+    autoConfirmTitle: "Ab jetzt direkt posten?",
+    autoConfirm: (channel?: string) => `Waka postet Antworten und neue Nachrichten ${channel ? "in #" + channel : "in diesem Kanal"} ohne vorherige Rückfrage. E-Mails, geplante Aufgaben und kostenpflichtige Abfragen brauchen weiter eine Freigabe. Sie können das jederzeit bei Waka zurückstellen.`,
+    autoConfirmYes: "Direkt posten", autoConfirmNo: "Abbrechen",
+    autoOn: (channel: string, settings?: string) => `Gepostet. Ab jetzt antwortet Waka in <#${channel}> direkt. Um Antworten wieder vorher zu prüfen, sagen Sie es Waka per Direktnachricht oder ändern Sie es unter ${settings ? `<${settings}|Chat-Apps>` : "Chat-Apps"}.`,
+    autoFailed: "Gepostet, aber die Kanaleinstellung wurde nicht geändert. Waka fragt weiterhin vorher. Versuchen Sie es unter Chat-Apps erneut.",
+    autoNotAdmin: "Gepostet. Nur Team-Admins können direktes Posten einschalten, daher fragt Waka hier weiterhin vorher.",
   },
 };
 
@@ -325,20 +364,83 @@ async function reviewDestination(review: Review, api: SlackApiOptions) {
   };
 }
 
+const SLACK_CHANNEL_ID = /^[CG][A-Z0-9]+$/;
+
+async function isTeamAdmin(review: Review) {
+  const member = await db.query.member.findFirst({
+    where: { id: review.memberId, organizationId: review.orgId, userId: review.userId }, columns: { role: true },
+  });
+  return isOrgAdminRole(member?.role);
+}
+
+// The channel setting only skips review in Slack Connect rooms; guest and unverified rooms are always reviewed.
+// Admins can switch the channel to direct posting from the card; others learn whom to ask. Never blocks the review.
+async function directPostingOffer(review: Review, botToken: string): Promise<{ admin?: true; admins?: string } | undefined> {
+  try {
+    if (!SLACK_CHANNEL_ID.test(review.channelId)) return;
+    const policy = await resolveSlackChannelPolicy(review.orgId, review.teamId, review.channelId);
+    if (!policy.enabled || !policy.workspaceAllowExternal) return;
+    if ((await readSlackRoom(botToken, review.channelId)).audience !== "external") return;
+    if (await isTeamAdmin(review)) return { admin: true };
+    const names = (await teamAdminsForOrg(review.orgId)).map(admin => admin.name.trim()).filter(Boolean);
+    if (!names.length) return;
+    return { admins: names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "") };
+  } catch {
+    console.warn("Slack direct posting offer unavailable");
+  }
+}
+
+async function enableDirectPosting(review: Review, api: SlackApiOptions) {
+  const labels = copy[review.locale];
+  let text = labels.autoFailed;
+  try {
+    const policy = await resolveSlackChannelPolicy(review.orgId, review.teamId, review.channelId);
+    if (!await isTeamAdmin(review)) text = labels.autoNotAdmin;
+    else if (policy.enabled && SLACK_CHANNEL_ID.test(review.channelId)) {
+      const saved = await saveSlackChannelPolicies(review.orgId, review.userId, {
+        slackTeamId: review.teamId,
+        updates: [{ channelId: review.channelId, threadReplyMode: "auto", newPostsMode: "auto" }],
+      });
+      if (saved) {
+        const base = appBaseURL()?.replace(/\/+$/, "");
+        text = labels.autoOn(review.channelId, base ? `${base}/channels` : undefined);
+      }
+    }
+  } catch {
+    console.warn("Slack direct posting update failed");
+  }
+  const { postSlackMessage } = await import("@chat-adapter/slack/api");
+  await postSlackMessage({ ...api, channel: review.dmChannelId, text })
+    .catch(() => console.warn("Slack direct posting notice failed"));
+}
+
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
   const { deleteSlackMessage, postSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
   const upgraded = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } }) ||
     await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
   const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
+  const offer = upgraded && !review.channelId.startsWith("D") ? await directPostingOffer(review, typeof api.token === "string" ? api.token : await api.token()) : undefined;
   const warning = upgraded
     ? (review.docs.length ? labels.docWarning + " " : "") + labels.warning(review.channelId, permalink)
     : (review.docs.length ? labels.legacyDocWarning : labels.legacyWarning)(review.channelId);
+  // The why and who-to-ask go in small grey text under the destination so the card stays short.
+  const note = upgraded ? labels.note + (offer?.admins ? " " + labels.adminHint(offer.admins) : "") : "";
   const label = upgraded ? labels.post(name) : labels.legacyPost;
   const postLabel = label.length <= 75 ? label : label.slice(0, 74).replace(/[\uD800-\uDBFF]$/, "") + "…";
   const notice = { type: "section", text: { type: "mrkdwn", text: warning } };
+  const hint = note ? [{ type: "context", elements: [{ type: "mrkdwn", text: note }] }] : [];
   const controls = { type: "actions", elements: [
     { type: "button", action_id: SLACK_EXT_REVIEW_POST_ACTION_ID, style: "primary", text: { type: "plain_text", text: postLabel }, value: id },
+    ...(offer?.admin ? [{
+      type: "button", action_id: SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID, text: { type: "plain_text", text: labels.postAuto }, value: id,
+      confirm: {
+        title: { type: "plain_text", text: labels.autoConfirmTitle },
+        text: { type: "plain_text", text: labels.autoConfirm(name) },
+        confirm: { type: "plain_text", text: labels.autoConfirmYes },
+        deny: { type: "plain_text", text: labels.autoConfirmNo },
+      },
+    }] : []),
     { type: "button", action_id: SLACK_EXT_REVIEW_REJECT_ACTION_ID, style: "danger", text: { type: "plain_text", text: labels.reject }, value: id },
   ] };
   async function post(blocks: object[]) {
@@ -376,10 +478,10 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
       for (const [index, text] of parts.slice(1).entries()) {
         await post([
           { type: "markdown", text },
-          ...(index === parts.length - 2 ? [notice, controls] : []),
+          ...(index === parts.length - 2 ? [notice, ...hint, controls] : []),
         ]);
       }
-      if (parts.length === 1) await post([notice, controls]);
+      if (parts.length === 1) await post([notice, ...hint, controls]);
       return true;
     }
     if (review.files.length) {
@@ -398,7 +500,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
       for (const file of review.files) {
         review.previews.push(await upload(api, review.orgId, file, review.dmChannelId));
       }
-      await post([notice, controls]);
+      await post([notice, ...hint, controls]);
       return true;
     }
     return false;
@@ -415,7 +517,7 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
   for (const [index, text] of parts.entries()) {
     await post([
       ...(text ? [{ type: "markdown", text }] : []),
-      ...(index === parts.length - 1 ? [notice, controls] : []),
+      ...(index === parts.length - 1 ? [notice, ...hint, controls] : []),
     ]);
   }
   return true;
@@ -506,8 +608,9 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   const review: Review = JSON.parse(pending.value);
   review.docs ??= []; // Cards issued before Doc review still have up to 24 hours to run.
   if (review.connectionId !== connection.id || review.teamId !== team || review.slackUserId !== requester) return;
+  const posting = action === SLACK_EXT_REVIEW_POST_ACTION_ID || action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID;
   const policy = await resolveSlackChannelPolicy(review.orgId, team, review.channelId);
-  if (action === SLACK_EXT_REVIEW_POST_ACTION_ID && policy.enabled && !policy.workspaceAllowExternal) {
+  if (posting && policy.enabled && !policy.workspaceAllowExternal) {
     const room = await readSlackRoom(connection.botToken, review.channelId);
     if (room.audience === "external" || room.audience === "unknown") return;
   }
@@ -520,7 +623,8 @@ export async function handleSlackReviewAction(id: string, action: string, reques
     RETURNING value, expires_at::text AS expires
   `, "objects");
   if (!claimed) return;
-  if (action === SLACK_EXT_REVIEW_POST_ACTION_ID) {
+  let posted = false;
+  if (posting) {
     const { postSlackMessage } = await import("@chat-adapter/slack/api");
     const actor = { organizationId: review.orgId, userId: review.userId };
     const published: DocRef[] = [];
@@ -538,6 +642,7 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         await upload(api, review.orgId, file, review.channelId, review.threadTs);
         delivered = true;
       }
+      posted = true;
     } catch {
       if (!delivered) {
         for (const doc of published) {
@@ -554,5 +659,6 @@ export async function handleSlackReviewAction(id: string, action: string, reques
       }
     }
   }
-  await cleanup(review, api, action === SLACK_EXT_REVIEW_POST_ACTION_ID);
+  await cleanup(review, api, posting);
+  if (posted && action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID) await enableDirectPosting(review, api);
 }

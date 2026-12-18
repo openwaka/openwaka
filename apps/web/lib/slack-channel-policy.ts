@@ -1,4 +1,5 @@
-import { db } from "@waka/db";
+import { db, tables } from "@waka/db";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { isSlackExternalPermissionsEnabled } from "./feature-flags";
@@ -14,6 +15,8 @@ export type SlackChannelPolicyValue = z.infer<typeof slackChannelPolicySchema>;
 export const DEFAULT_SLACK_CHANNEL_POLICY: SlackChannelPolicyValue = {
   allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview",
 };
+
+export type SlackChannelPolicyUpdate = Partial<SlackChannelPolicyValue> & { channelId: string };
 
 export const slackChannelPatchSchema = z.strictObject({
   allowExternalChannels: z.boolean().optional(),
@@ -43,4 +46,42 @@ export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: stri
     console.warn("Slack channel policy unavailable, using review defaults");
     return defaults();
   }
+}
+
+/**
+ * Save channel settings for the organization's Slack workspace. Fields an update leaves out keep their saved value
+ * (or the default). Returns null when Slack is not connected, or is connected to a different workspace than expected.
+ */
+export async function saveSlackChannelPolicies(
+  organizationId: string, userId: string | null,
+  { allowExternalChannels, updates = [], slackTeamId }: {
+    allowExternalChannels?: boolean; updates?: SlackChannelPolicyUpdate[]; slackTeamId?: string;
+  },
+) {
+  return db.transaction(async tx => {
+    // Serialize with disconnect so a late update cannot leave orphaned policies.
+    const connection = tables.slackConnection;
+    const [row] = await tx.select({ slackTeamId: connection.slackTeamId, allow: connection.allowExternalChannels })
+      .from(connection).where(eq(connection.organizationId, organizationId)).for("update");
+    if (!row || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
+    if (allowExternalChannels !== undefined && allowExternalChannels !== row.allow) {
+      await tx.update(connection).set({ allowExternalChannels, updatedAt: connection.updatedAt })
+        .where(eq(connection.organizationId, organizationId));
+    }
+    const table = tables.slackChannelPolicy;
+    const policies: Record<string, SlackChannelPolicyValue> = {};
+    for (const { channelId, ...update } of updates) {
+      const [saved] = await tx.select({
+        allowExternalPrompt: table.allowExternalPrompt, threadReplyMode: table.threadReplyMode, newPostsMode: table.newPostsMode,
+      }).from(table).where(and(eq(table.organizationId, organizationId), eq(table.slackChannelId, channelId)));
+      const current = saved ? normalizeSlackChannelPolicy(saved) : DEFAULT_SLACK_CHANNEL_POLICY;
+      const defined = Object.fromEntries(Object.entries(update).filter(([, value]) => value !== undefined));
+      const policy = normalizeSlackChannelPolicy({ ...current, ...defined });
+      const set = { ...policy, updatedByUserId: userId, slackTeamId: row.slackTeamId };
+      await tx.insert(table).values({ ...set, organizationId, slackChannelId: channelId })
+        .onConflictDoUpdate({ target: [table.organizationId, table.slackChannelId], set });
+      policies[channelId] = policy;
+    }
+    return { allowExternalChannels: allowExternalChannels ?? row.allow, policies };
+  });
 }

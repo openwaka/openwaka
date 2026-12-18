@@ -57,7 +57,7 @@ import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { verifySlackScheduledRun } from "../lib/slack-auth";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
-  SLACK_EXT_REVIEW_POST_ACTION_ID, SLACK_EXT_REVIEW_REJECT_ACTION_ID,
+  SLACK_EXT_REVIEW_ACTION_IDS,
 } from "../lib/slack-external-review";
 import {
   currentSlackReply,
@@ -837,7 +837,7 @@ const routes = slack.routes.map((route) => {
         let routedBody = body;
         if (form && payload?.type === "block_actions") {
           const action = payload.actions?.[0];
-          if (action?.action_id === SLACK_EXT_REVIEW_POST_ACTION_ID || action?.action_id === SLACK_EXT_REVIEW_REJECT_ACTION_ID) {
+          if (action?.action_id && SLACK_EXT_REVIEW_ACTION_IDS.has(action.action_id)) {
             if (slackWebhookContext.getStore()?.connection && action.value && userId && teamId) {
               args.waitUntil(handleSlackReviewAction(action.value, action.action_id, userId, teamId)
                 .catch(() => console.warn("Slack review action failed")));

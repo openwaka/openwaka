@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   authMarks,
@@ -25,7 +26,12 @@ import {
   type ConnectionScope,
   type ServiceAccountsBody,
 } from "@/components/connector-shared";
-import { disconnectConnectorAccount, renameConnectorAccount, saveConnectorAccountScope } from "@/lib/api/real-client";
+import {
+  disconnectConnectorAccount,
+  renameConnectorAccount,
+  saveConnectorAccountExternalAccess,
+  saveConnectorAccountScope,
+} from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { useDemo } from "@/lib/state";
@@ -220,6 +226,9 @@ export function ConnectorServiceView({ service }: { service: string }) {
                       {account.scope === "personal" ? <LockKeyhole aria-hidden className="size-3.5" /> : <Users aria-hidden className="size-3.5" />}
                       {t(account.scope === "personal" ? "scopePrivate" : "scopeTeam")}
                     </span>
+                    {body.externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
+                      <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+                    ) : null}
                     <span>{formatDay(account.addedAt, locale)}</span>
                   </div>
                 </div>
@@ -279,6 +288,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const [reconnecting, setReconnecting] = React.useState(false);
   const [scopeDraft, setScopeDraft] = React.useState<ConnectionScope | null>(null);
   const [savingScope, setSavingScope] = React.useState(false);
+  const [savingExternal, setSavingExternal] = React.useState(false);
   useOauthReturn(service, body?.service.displayName ?? null, reload);
 
   const crumbs = [
@@ -314,6 +324,19 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
     setSavingScope(true);
     const res = await saveConnectorAccountScope(organizationId, service, account.id, scopeValue, account.scope);
     setSavingScope(false);
+    if (res.status !== 200) {
+      toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
+      reload();
+      return;
+    }
+    toast.success(t("connectorToastSaved"));
+    reload();
+  };
+  const toggleExternalAccess = async (allowExternalChannels: boolean) => {
+    if (!organizationId || !canChangeScope || account.scope !== "team" || savingExternal) return;
+    setSavingExternal(true);
+    const res = await saveConnectorAccountExternalAccess(organizationId, service, account.id, allowExternalChannels);
+    setSavingExternal(false);
     if (res.status !== 200) {
       toast.error(t("connectorErrorSave"), { description: t(errorCopyKey(typeof res.body?.error === "string" ? res.body.error : { status: res.status })) });
       reload();
@@ -372,6 +395,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
           <div className="flex min-w-0 items-center gap-2.5">
             <h1 className="truncate text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{account.label}</h1>
             <StatusBadge status={account.status} />
+            {body.externalPermissionsEnabled && account.scope === "team" && account.allowExternalChannels ? (
+              <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+            ) : null}
           </div>
           <p className="text-sm text-muted-foreground">{card.displayName}</p>
         </div>
@@ -406,6 +432,24 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
               </> : null}
             </div> : null}
           </form>
+          {body.externalPermissionsEnabled && account.scope === "team" ? (
+            <div className={PANEL}>
+              <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0 space-y-1">
+                  <label htmlFor="connector-allow-external" className="block text-sm font-medium text-foreground">
+                    {t("connectorExternalChannelsLabel")}
+                  </label>
+                  <p className="text-[13px] text-muted-foreground">{t("connectorExternalChannelsHint")}</p>
+                </div>
+                <Switch
+                  id="connector-allow-external"
+                  checked={Boolean(account.allowExternalChannels)}
+                  disabled={!canChangeScope || savingExternal || scopeChanged}
+                  onCheckedChange={(checked) => void toggleExternalAccess(checked)}
+                />
+              </div>
+            </div>
+          ) : null}
           <dl className={PANEL}>
             {row(
               t("connectorAccessAddedBy"),

@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private Konten und Teamkonten
 summary: Verbundene Konten sind privat für ein Mitglied oder mit dem Team geteilt. Ein Dienst kann mehrere benannte Konten haben, und Sie können sie im Chat verbinden oder trennen.
-source: 3bb4feb01af0
+source: 99748bce29fa
 ---
 
 ## Überblick
@@ -18,13 +18,13 @@ Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen N
 
 Konten werden auf der Seite Integrationen der Web-Konsole verwaltet, in der Liste Konten jedes Dienstes. Die Liste zeigt für jedes Konto den Geltungsbereich, wer es hinzugefügt hat und seinen Status: Aktiv, Verbindung wird erneuert oder Anmeldung abgelaufen.
 
-Admins können ein Konto, das sie sehen können, auch zwischen privat und Team umstellen: Ein Admin kann sein eigenes privates Konto in ein Teamkonto umwandeln oder ein Teamkonto in sein eigenes privates Konto. Ein Admin kann das private Konto eines anderen Mitglieds nicht umwandeln, weil Admins es nicht sehen können. Um denselben Dienst mit dem Team zu teilen, fügt ein Admin ein eigenes Teamkonto hinzu.
+Admins können ein Konto, das sie sehen können, auch zwischen privat und Team umstellen: Ein Admin kann sein eigenes privates Konto in ein Teamkonto umwandeln oder ein Teamkonto in sein eigenes privates Konto (beim Wechsel zu privat wird der Zugriff für externe Kanäle automatisch ausgeschaltet). Ein Admin kann das private Konto eines anderen Mitglieds nicht umwandeln, weil Admins es nicht sehen können. Um denselben Dienst mit dem Team zu teilen, fügt ein Admin ein eigenes Teamkonto hinzu. Sind für das Team externe Slack-Connect-Berechtigungen aktiviert, können Admins auf dem Tab **Zugriff** eines Teamkontos unter Integrationen **In externen Kanälen erlauben** einschalten (standardmäßig aus); freigegebene Konten zeigen das Abzeichen **External**.
 
 ## Verwendung
 
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
 - Waka nutzt Ihre privaten Konten für Ihre eigene Arbeit und Teamkonten für gemeinsame Arbeit. Passt mehr als ein Konto und ist die Wahl wichtig, fragt Waka, welches er nutzen soll.
-- Direktchats können persönliche Konten und Teamkonten nutzen. Verifizierte interne Slack-Räume und freigegebene [Slack-Connect-Kanäle](channel-slack.md) verwenden standardmäßig nur Teamkonten. Deaktivieren Admins „Teamkonten in Slack-Kanälen“ unter „Chat-Apps“, sind dort nur persönliche Konten der fragenden Person verfügbar. Externe und Teamaufgaben haben dann keinen Kontozugriff. Unverifizierte Räume haben keinen Zugriff.
+- Direktchats können persönliche Konten und Teamkonten nutzen. Verifizierte interne Slack-Räume verwenden standardmäßig nur Teamkonten; deaktivieren Admins **Teamkonten in Slack-Kanälen** unter Chat-Apps, sind in verifizierten internen Räumen nur persönliche Konten der fragenden Person verfügbar. Freigegebene [Slack-Connect-Kanäle](channel-slack.md) nutzen standardmäßig keine verbundenen Konten; sie können nur Teamkonten verwenden, für die ein Admin **In externen Kanälen erlauben** eingeschaltet hat, und das Deaktivieren von **Teamkonten in Slack-Kanälen** sperrt diese Konten dort ebenfalls. Externe Kanäle, externe Teilnehmende und Teamaufgaben nutzen niemals persönliche Konten. Unverifizierte Räume haben keinen Zugriff.
 - In Slack können Sie Kontostände und Rechnungen abfragen. Nutzen Sie den Waka-Webchat für Zahlungen, Überweisungen, Abbuchungen, Erstattungen, Auszahlungen, Kartenausstellung und Kryptotausch.
 - Zum Umbenennen, erneuten Verbinden oder Trennen öffnen Sie das Konto auf der Seite Integrationen. Sie können Waka auch im Chat bitten, ein Drittanbieter-Konto zu trennen (Waka bittet Sie zuerst um Bestätigung. Mitglieder trennen ihre eigenen privaten Konten, Admins trennen Teamkonten). Das Trennen widerruft den Zugriff und entfernt das Konto. Um es wieder zu nutzen, fügen Sie es erneut hinzu. Beim Umbenennen funktioniert das Konto unter dem neuen Namen weiter.
 

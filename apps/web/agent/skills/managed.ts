@@ -10,13 +10,16 @@ export default defineDynamic(async (ctx) => {
   if (!ctx.session.auth.current?.attributes.orgId || !ctx.turn) return null;
   const { audience, teamAllowed, personalAccountsOnly } = await turnChatAudience(ctx);
   const includeTeam = teamAllowed;
+  const externalOnly = audience === "external";
   const { orgId, userId: memberUserId } = sessionIdentity({ current: ctx.session.auth.current });
-  const userId = audience === "direct" || personalAccountsOnly ? memberUserId : null;
-  const available = await ctx.memo([orgId, userId, includeTeam, ctx.turn.id], async () => {
+  const userId = !externalOnly && (audience === "direct" || personalAccountsOnly) ? memberUserId : null;
+  const available = await ctx.memo([orgId, userId, includeTeam, externalOnly, Boolean(personalAccountsOnly), ctx.turn.id], async () => {
     const { managed } = await availableSkills(orgId, undefined, includeTeam);
     const packages = managed.map(name => managedPackage(name)!);
-    const accounts = includeTeam && packages.some((pkg) => pkg.connectors.length) ? await chatConnectionAccounts(orgId, userId, personalAccountsOnly) : [];
-    return packages.map((pkg) => ({ name: pkg.name, guidance: includeTeam ? connectorGuidance(pkg.connectors, accounts) : "" }));
+    const accounts = includeTeam && packages.some((pkg) => pkg.connectors.length)
+      ? await chatConnectionAccounts(orgId, userId, Boolean(personalAccountsOnly), undefined, externalOnly)
+      : [];
+    return packages.map((pkg) => ({ name: pkg.name, guidance: includeTeam ? connectorGuidance(pkg.connectors, accounts, externalOnly) : "" }));
   });
   return Object.fromEntries(available.map(({ name, guidance }) => {
     const pkg = managedPackage(name)!;

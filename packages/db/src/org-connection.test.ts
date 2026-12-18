@@ -255,3 +255,27 @@ describe("markConnectionExpired", () => {
     assert.equal(await markConnectionExpired({ id: row.id, connectedAccountId: row.connectedAccountId! }), false);
   });
 });
+
+describe("allowExternalChannels", () => {
+  it("defaults to false, surfaces team opt-in in listConnectionAccounts, and refuses personal rows at the DB constraint", async () => {
+    const organizationId = await org();
+    const member = await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId: owner, role: "admin" }).returning().then(([row]) => requireRow(row));
+    const teamRow = await account(organizationId, "shopify", "Partner Store");
+    const personalRow = await account(organizationId, "gmail", "My Gmail", { ownerMemberId: member.id, remoteUserId: member.id });
+
+    const initial = await listConnectionAccounts(organizationId, undefined, owner);
+    assert.deepEqual(
+      initial.map((item) => [item.label, item.scope, item.allowExternalChannels]),
+      [["My Gmail", "personal", false], ["Partner Store", "team", false]],
+    );
+
+    await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, teamRow.id));
+    const afterOptIn = await listConnectionAccounts(organizationId, undefined, owner);
+    assert.equal(afterOptIn.find((item) => item.id === teamRow.id)?.allowExternalChannels, true);
+
+    await assert.rejects(
+      () => db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, personalRow.id)),
+      (err) => hasDatabaseError(err, "23514"),
+    );
+  });
+});

@@ -1,0 +1,111 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1455b682-50e0-44f5-9c14-7ac24eb85353",
+  "prevIds": [
+    "2744589b-ef31-421b-a0c6-3421a574560d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "connection",
+        "allowExternalChannels"
+      ],
+      "writes": [
+        "s|col|public.connection.allowExternalChannels",
+        "n|col|public.connection.allowExternalChannels",
+        "e|col|public.connection.allowExternalChannels"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "mcp_server",
+        "allowExternalChannels"
+      ],
+      "writes": [
+        "s|col|public.mcp_server.allowExternalChannels",
+        "n|col|public.mcp_server.allowExternalChannels",
+        "e|col|public.mcp_server.allowExternalChannels"
+      ],
+      "reads": [
+        "n|tbl|public.mcp_server",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "connection"
+      ],
+      "writes": [
+        "s|ck|public.connection.connection_external_team_only_check",
+        "n|ck|public.connection.connection_external_team_only_check",
+        "e|ck|public.connection.connection_external_team_only_check",
+        "n|con|public.connection.connection_external_team_only_check"
+      ],
+      "reads": [
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.connection.ownerMemberId",
+        "n|col|public.connection.allowExternalChannels"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection",
+        "name": "allowExternalChannels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "mcp_server",
+        "name": "allowExternalChannels",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "connection",
+        "name": "connection_external_team_only_check",
+        "value": "((\"ownerMemberId\" IS NULL) OR (NOT \"allowExternalChannels\"))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

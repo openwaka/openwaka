@@ -86,10 +86,12 @@ export async function teamMcpConnections(ctx: McpContext) {
   const scope = memberScope(auth);
   if (!scope || (auth.initiator && memberScope({ current: auth.initiator })?.orgId !== scope.orgId)) return null;
 
-  if (!(await turnChatAudience(ctx)).teamAllowed) return null;
-  const servers = await ctx.memo([scope.orgId, scope.memberId, ctx.turn?.id ?? null], async () => {
+  const room = await turnChatAudience(ctx);
+  if (!room.teamAllowed) return null;
+  const externalOnly = room.audience === "external";
+  const servers = await ctx.memo([scope.orgId, scope.memberId, externalOnly, ctx.turn?.id ?? null], async () => {
     await requireMember(auth);
-    return (await listEnabledMcpServers(scope.orgId)).map(({ id, name, url, oauthCiphertext }) => ({
+    return (await listEnabledMcpServers(scope.orgId, { externalOnly })).map(({ id, name, url, oauthCiphertext }) => ({
       id, name, url, usesOAuth: Boolean(oauthCiphertext),
     }));
   });
@@ -112,7 +114,14 @@ export async function teamMcpConnections(ctx: McpContext) {
         auth: usesOAuth ? {
           evict() { rejected = accessToken; },
           async getToken() {
-            await requireTeamAudience(auth);
+            const audience = await requireTeamAudience(auth);
+            if (audience === "external") {
+              const allowed = await db.query.mcpServer.findFirst({
+                where: { id, organizationId: scope.orgId, url, enabled: true, allowExternalChannels: true },
+                columns: { id: true },
+              });
+              if (!allowed) throw new McpOAuthError("not_authorized", "The MCP server is unavailable.");
+            }
             accessToken = await freshMcpAccessToken({
               rejected,
               options: { allowPrivateNetwork: mcpAllowPrivateNetwork() },
@@ -127,12 +136,18 @@ export async function teamMcpConnections(ctx: McpContext) {
           },
         } : undefined,
         async headers({ session }) {
-          await requireTeamAudience(session.auth);
+          const audience = await requireTeamAudience(session.auth);
           const member = await requireMember(session.auth);
           if (member.orgId !== scope.orgId) throw new Error("The MCP server is unavailable.");
           const server = await db.query.mcpServer
             .findFirst({
-              where: { id, organizationId: scope.orgId, url, enabled: true },
+              where: {
+                id,
+                organizationId: scope.orgId,
+                url,
+                enabled: true,
+                ...(audience === "external" ? { allowExternalChannels: true } : {}),
+              },
               columns: { headersCiphertext: true, oauthCiphertext: true },
             })
             .then((row) => row ?? null);

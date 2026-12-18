@@ -12,6 +12,9 @@ import {
 type Connection = NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>;
 export const slackWebhookContext = new AsyncLocalStorage<{
   connection?: Connection;
+  channelId?: string;
+  channelType?: string;
+  allowSenderEmail?: Promise<boolean>;
   typedText?: string;
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { batchInteraction: string; batchSelection: string };
@@ -28,10 +31,11 @@ type Payload = {
   api_app_id?: string;
   team_id?: string;
   team?: { id?: string };
+  channel?: { id?: string };
   user?: { id?: string };
   authorizations?: { is_bot?: boolean; team_id?: string }[];
   event_time?: number;
-  event?: { type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
+  event?: { type?: string; channel?: string; channel_type?: string; user?: string; message?: { user?: string }; tokens?: { bot?: string[] } };
 };
 
 export function slackWebhookPayload(body: string, contentType: string | null) {
@@ -66,7 +70,12 @@ export async function verifySlackWebhook(request: Request, body: string) {
   if (!connection || connection.appId !== payload.api_app_id) return true;
 
   const scope = slackWebhookContext.getStore();
-  if (scope) scope.connection = connection;
+  if (scope) {
+    scope.connection = connection;
+    const channel = form ? payload.channel?.id : payload.event?.channel;
+    scope.channelId = typeof channel === "string" ? channel : undefined;
+    scope.channelType = payload.event?.channel_type;
+  }
   const revokedBots = payload.event?.tokens?.bot;
   const revoked = payload.event?.type === "tokens_revoked" && Array.isArray(revokedBots) && revokedBots.includes(connection.botUserId);
   if (!form && payload.type === "event_callback" && (payload.event?.type === "app_uninstalled" || revoked) &&

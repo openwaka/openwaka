@@ -1291,7 +1291,7 @@ test("Slack help is exact, localized and links to this installation", () => {
   }
 });
 
-test("signed Slack mentions add channel context only for new roots and still deliver when history fails", async t => {
+test("signed Slack mentions name thread participants, limit channel context to roots and tolerate lookup failures", async t => {
   const connection = await connect();
   t.after(async () => {
     await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
@@ -1301,11 +1301,39 @@ test("signed Slack mentions add channel context only for new roots and still del
   const user = "UASK";
   const root = slackTs(Date.now() - 5_000);
   const reads: Record<string, string>[] = [];
+  let room = "internal";
+  let profileReads = 0;
+  let audienceChecks = 0;
+  let limitedReads = 0;
+  let dmReads = 0;
   const helpPosts: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: Request | string | URL, init?: RequestInit) => {
     const operation = String(input instanceof Request ? input.url : input).split("/").at(-1);
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
-    if (operation === "users.info") return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: false, profile: {} } });
+    if (operation === "users.info") {
+      profileReads++;
+      // Eve's optional name lookup runs before Waka verifies this new DM sender.
+      if (fields.user === "UDIRECT" && ++dmReads === 1) return Response.json({ ok: false, error: "user_not_found" });
+      if (fields.user === "ULIMITED") {
+        limitedReads++;
+        return Response.json({ ok: false, error: "ratelimited" }, { status: 429, headers: { "retry-after": "30" } });
+      }
+      const profile = fields.user === user
+        ? { display_name: "Amber", real_name: "Amber Reviewer", email: "reviewer@example.test" }
+        : { display_name: "Blue", real_name: "Blue Author", email: "author@example.test" };
+      return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: false, profile } });
+    }
+    if (operation === "conversations.info") return Response.json(room === "unknown"
+      ? { ok: false, error: "missing_scope" }
+      : { ok: true, channel: { id: fields.channel, is_channel: true, is_private: false, is_shared: room === "external" } });
+    if (operation === "conversations.members") {
+      audienceChecks++;
+      return Response.json({ ok: true, members: [user, "UFOLLOWUP"] });
+    }
+    if (operation === "users.list") return Response.json({ ok: true, members: [
+      { id: user, team_id: teamId, is_restricted: false },
+      { id: "UFOLLOWUP", team_id: teamId, is_restricted: room === "guest" },
+    ] });
     if (operation === "chat.postMessage") helpPosts.push(fields.text);
     if (operation === "conversations.history") {
       reads.push(fields);
@@ -1316,12 +1344,12 @@ test("signed Slack mentions add channel context only for new roots and still del
     return Response.json({ ok: true, messages: [], channel, ts: root });
   });
   const pending: Promise<unknown>[] = [];
-  const sends: { context?: string[]; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const sends: { message: string; context?: string[]; auth: NonNullable<MemberAuth["current"]> }[] = [];
   const routes = {
     resolveSession: async () => ({ async *stream() {} }),
     from: () => ({
-      send: async (_message: unknown, options: typeof sends[number]) => {
-        sends.push(options);
+      send: async (message: string, options: Omit<typeof sends[number], "message">) => {
+        sends.push({ ...options, message });
         return { result: async () => ({ outcome: "completed" }) };
       },
       respond: never, cancel: never,
@@ -1338,15 +1366,29 @@ test("signed Slack mentions add channel context only for new roots and still del
   assert.match(sends[0].context?.join("") ?? "", /<slack_channel_context>[\s\S]*Earlier discussion/);
   assert.equal(reads[0].channel, channel);
   assert.equal(reads[0].latest, root);
-  await deliver({ ...mention, ts: slackTs(Date.now(), 2), thread_ts: root });
-  await deliver({ type: "message", channel_type: "im", channel: "DDIRECT", user, text: "Hello", ts: slackTs(Date.now(), 3) });
+  const names = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n";
+  const sender = names + "email: reviewer@example.test\n</sender>";
+  assert.ok(sends[0].message.includes(sender));
+  await deliver({ type: "message", channel, channel_type: "channel", user: "ULIMITED", text: "Check the notes",
+    ts: slackTs(Date.now() - 2_000), thread_ts: root });
+  await deliver({ ...mention, user: "UFOLLOWUP", text: "<@UBOT> What did Amber ask?", ts: slackTs(Date.now(), 2), thread_ts: root });
+  const [history, current] = sends[1].message.split("</slack_thread_context>");
+  assert.ok(history.includes(sender));
+  assert.ok(history.includes("<sender>\ntype: user\nid: ULIMITED\n</sender>"));
+  assert.equal(limitedReads, 1);
+  assert.ok(current.includes("<sender>\ntype: user\nid: UFOLLOWUP\ndisplay_name: Blue\nreal_name: Blue Author\nemail: author@example.test\n</sender>"));
+  assert.equal(audienceChecks, 2, "one audience check per mention, shared by all thread participants");
+  await deliver({ type: "message", channel_type: "im", channel: "DDIRECT", user: "UDIRECT", text: "Hello", ts: slackTs(Date.now(), 3) });
   assert.equal(sends.length, 3, "thread reply and DM");
+  assert.equal(dmReads, 2, "a failed name lookup does not replace sender verification");
+  assert.ok(sends[2].message.includes("<sender>\ntype: user\nid: UDIRECT\n</sender>"));
   const edited = slackTs(Date.now(), 4);
   await deliver({ type: "message", subtype: "message_changed", channel, channel_type: "channel", hidden: true, ts: edited, event_ts: edited,
     message: { type: "message", user, text: "<@UBOT> Updated question", ts: root, edited: { user, ts: edited } },
     previous_message: { type: "message", user, text: mention.text, ts: root },
   });
   assert.equal(sends.length, 4, "edit");
+  assert.ok(sends[3].message.includes(sender));
   await recordWakaSlackPost(connection.id, channel, root, slackTs(Date.now(), 5));
   await deliver({ type: "message", channel_type: "channel", user, channel, text: "And then?", ts: slackTs(Date.now(), 6), thread_ts: root });
   assert.equal(sends.length, 5);
@@ -1372,7 +1414,27 @@ test("signed Slack mentions add channel context only for new roots and still del
   assert.equal(helpPosts.length, 1);
   assert.equal(sends.length, 8);
   assert.equal(reads.length, 3);
+  assert.equal(limitedReads, 1, "failed profile lookups are cached across replies");
   for (const send of sends.slice(1)) assert.doesNotMatch(send.context?.join("") ?? "", /slack_channel_context/);
+
+  // Re-evaluate the same thread with warm profiles when its audience changes.
+  const before = profileReads;
+  for (room of ["external", "unknown", "guest"]) {
+    const sent: number = sends.length;
+    await deliver({ ...mention, ts: slackTs(Date.now(), sent + 10), thread_ts: root });
+    assert.equal(sends.length, sent + 1, room);
+    const [history, current] = sends.at(-1)!.message.split("</slack_thread_context>");
+    assert.ok(history.includes("display_name: Blue\nreal_name: Blue Author\n</sender>"), room);
+    assert.ok(current.includes(names + "</sender>"), room);
+    assert.doesNotMatch(history + current, /email:|@example\.test/, room);
+  }
+  const dm = { type: "message", channel_type: "im", channel: "DASK", user, text: "Hello", ts: slackTs(Date.now(), 25) };
+  await deliver(dm);
+  assert.ok(sends.at(-1)!.message.includes(sender));
+  await deliver({ ...dm, text: "Follow up", thread_ts: dm.ts, ts: slackTs(Date.now(), 26) });
+  const [dmHistory, dmCurrent] = sends.at(-1)!.message.split("</slack_thread_context>");
+  assert.ok(dmHistory.includes(sender) && dmCurrent.includes(sender));
+  assert.equal(profileReads, before, "cached profiles are filtered for each delivery");
 });
 
 test("signed Slack Connect mentions use isolated seatless sessions, respect pauses and requester identity, and refuse non-human senders", async t => {
@@ -1403,6 +1465,7 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
     if (operation === "users.info") return Response.json({ ok: true, user: {
       id, team_id: id === "UGUEST" ? teamId : "TPARTNER", is_restricted: id === "UGUEST" || id === "UFOREIGNGUEST",
       is_bot: id === "UROBOT", deleted: id === "UGONE", is_stranger: id === "USTRANGER",
+      profile: { display_name: "Visitor", real_name: "Partner Visitor", email: "visitor@example.test" },
     } });
     if (operation === "conversations.info") return Response.json({ ok: true, channel: { id: channel, is_ext_shared: shared } });
     if (operation === "conversations.history") {
@@ -1415,12 +1478,14 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   });
   const pending: Promise<unknown>[] = [];
   const sends: { address: string; auth: NonNullable<MemberAuth["current"]> }[] = [];
+  const messages: string[] = [];
   const contexts: string[] = [];
   const answers: typeof sends = [];
   const routes = {
     resolveSession: async () => undefined,
     from: (address: string) => ({
-      send: async (_message: unknown, { auth, context }: { auth: NonNullable<MemberAuth["current"]>; context?: string[] }) => {
+      send: async (message: string, { auth, context }: { auth: NonNullable<MemberAuth["current"]>; context?: string[] }) => {
+        messages.push(message);
         contexts.push(...context ?? []);
         sends.push({ address, auth });
         return { result: async () => ({ outcome: "completed" }) };
@@ -1464,6 +1529,8 @@ test("signed Slack Connect mentions use isolated seatless sessions, respect paus
   await deliver("UOTHER");
   await deliver("UVISITOR");
   assert.equal(sends.length, 3);
+  assert.ok(messages[0].includes("<sender>\ntype: user\nid: UVISITOR\ndisplay_name: Visitor\nreal_name: Partner Visitor\n</sender>"));
+  assert.doesNotMatch(messages.join(""), /email:|@example\.test/);
   assert.notEqual(sends[0].address, sends[1].address);
   assert.deepEqual(sends[0].auth, { authenticator: "waka-slack", principalType: "service", principalId: orgId,
     attributes: { orgId, slackTeamId: teamId, slackUserId: "UVISITOR", slackThreadId: channel + ":" + root, slackExternalSender: "true" } });

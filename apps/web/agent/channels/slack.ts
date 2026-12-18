@@ -1,7 +1,7 @@
-import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
+import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, teamDocReader } from "@waka/db";
 import {
-  postCompletedSlackReply, slackChannel, slackContinuationToken,
+  postCompletedSlackReply, slackChannel, slackContinuationToken, type SlackUserInfo,
   type SlackChannelState, type SlackEventContext, type SlackHandle, type SlackThread, type SlackInboundMessageContext, type SlackMentionResult, type SlackMessage, type SlackRenderHandler,
 } from "eve/channels/slack";
 import type { ChannelEventContext, RouteHandlerArgs } from "eve/channels";
@@ -12,7 +12,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { readSlackRoom } from "../lib/slack-channel-meta";
+import { readSlackRoom, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
@@ -281,9 +281,55 @@ async function needsReview(ctx: ChannelEventContext<SlackEventContext>, turnId?:
   return state.wakaExternal;
 }
 
+// A custom Eve resolver bypasses its profile cache. Share raw lookups across requests, never room permissions.
+const senderProfiles = new Map<string, { profile: Promise<SlackUserInfo | undefined>; expiresAt: number }>();
+
+function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
+  const cached = senderProfiles.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.profile;
+  const entry = {
+    expiresAt: Date.now() + 60 * 60_000,
+    profile: lookup().catch(() => {
+      entry.expiresAt = Date.now() + 60_000;
+      return undefined;
+    }),
+  };
+  senderProfiles.delete(key);
+  if (senderProfiles.size >= 1_000) senderProfiles.delete(senderProfiles.keys().next().value!);
+  senderProfiles.set(key, entry);
+  return entry.profile;
+}
+
+function internalSlackRoom(botToken: string, teamId: string, botUserId: string, channelId: string) {
+  // Preserve names if room verification stalls past Eve's two-second user lookup budget.
+  const signal = AbortSignal.timeout(1_500);
+  const verified = readSlackRoom(botToken, channelId)
+    .then(room => verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId], signal))
+    .then(teamAudience).catch(() => false);
+  return Promise.race([verified, new Promise<boolean>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }))]);
+}
+
 const slack = slackChannel({
   botName: "Waka",
   turnPolicy: "queue",
+  messageContext: { users: {
+    name: true,
+    email: true,
+    async resolve({ teamId, userId }, lookup) {
+      const scope = slackWebhookContext.getStore();
+      const connection = scope?.connection;
+      if (!connection || connection.slackTeamId !== teamId) {
+        const { displayName, realName } = await lookup();
+        return { displayName, realName };
+      }
+      const channel = scope.channelId;
+      const allowEmail = channel && (channel.startsWith("D") || scope.channelType === "im" ||
+        (scope.allowSenderEmail ??= internalSlackRoom(connection.botToken, teamId, connection.botUserId, channel)));
+      const profile = await senderProfile(JSON.stringify([connection.botTokenSealed, userId]), lookup);
+      if (!profile || await allowEmail) return profile;
+      return { displayName: profile.displayName, realName: profile.realName };
+    },
+  } },
   threadContext: { since: "thread-root" },
   api: { fetch: fetchSlack },
   credentials: {

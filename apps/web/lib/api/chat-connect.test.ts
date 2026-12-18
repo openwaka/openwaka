@@ -13,7 +13,7 @@ import { setSessionResolverForTests } from "../auth/session-user";
 import { sealConnectLink, type ConnectLink } from "../connect-link";
 import { CatalogTeamFixture } from "./catalog-team-fixture";
 import { setOomolProjectClientForTests, setOomolTeamClientForTests } from "./catalog-connection";
-import { twitterDetail, TWITTER_REQUESTED_SCOPES } from "./twitter-oauth-fixture";
+import { twitterDetail } from "./twitter-oauth-fixture";
 import { GET as connectIcon } from "../../app/(app)/connect/[token]/icon/route";
 import {
   connectsDirectly,
@@ -537,7 +537,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     }
   });
 
-  it("signs in to X from a chat link with the deployment's app and its default requested scopes", async () => {
+  it("signs in to X from a chat link with the deployment's app", async () => {
     setOomolTeamClientForTests({
       async listServices() { return { services: [twitterDetail()], totalCount: 1 }; },
       async getService() { return twitterDetail(); },
@@ -556,7 +556,7 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
       assert.match(response.headers.get("location") ?? "", /^https:/);
       const started = fixture.recorded.find((call) => call.path === "/v1/saas/connected-accounts/link");
       assert.equal(started?.body?.returnUri, "http://localhost:3000/connect/callback");
-      assert.deepEqual(started?.body?.extra, { requestedScopes: [...TWITTER_REQUESTED_SCOPES] });
+      assert.equal(started?.body && "extra" in started.body, false, "the connector applies the default requested scopes");
     } finally {
       delete process.env.WAKA_CONNECTOR_OAUTH_APPS;
     }

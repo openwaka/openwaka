@@ -61,7 +61,6 @@ import {
   appClientConfigFields,
   canConfigureOAuth,
   connectModes,
-  connectOnlyDefaults,
   normalizeOAuthFields,
   oauthClientReady,
   readClientConfigFields,
@@ -243,7 +242,7 @@ type CatalogProjectClient = {
   createCustomOAuthConfig(input: { service: string; slug: string; client: CustomOAuthClient }): Promise<{ id: string }>;
   deleteProviderConfig(id: string): Promise<void>;
   ensureProviderConfig(input: { service: string; authType: "oauth2" | "api_key" | "custom_credential" }): Promise<{ id: string }>;
-  link(input: { providerConfigId: string; userId: string; returnUri: string; extra?: Record<string, string | string[]> }): Promise<SaasConnectionRequest>;
+  link(input: { providerConfigId: string; userId: string; returnUri: string }): Promise<SaasConnectionRequest>;
   getConnectionRequest(id: string, expected: ConnectionExpect): Promise<SaasConnectionRequest>;
   connectApiKey(input: {
     providerConfigId: string;
@@ -1091,12 +1090,10 @@ export async function startCatalogOAuth(
   if (!row) return { ok: false, status: 409, error: "connection_changed" };
   try {
     const ensured = configId ? { id: configId } : await project.ensureProviderConfig({ service, authType: "oauth2" });
-    const extra = connectOnlyDefaults(detail);
     const started = await project.link({
       providerConfigId: ensured.id,
       userId: row.remoteUserId,
       returnUri: origin.uri,
-      ...(Object.keys(extra).length ? { extra } : {}),
     });
     const stored = await recordOauthRequest(row.id, attemptId, {
       connectionRequestId: started.id,

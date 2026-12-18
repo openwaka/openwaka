@@ -35,7 +35,7 @@ import {
   type CatalogList,
 } from "./catalog-connection";
 import { shopifyDetail, SHOPIFY_REQUESTED_SCOPES } from "./shopify-oauth-fixture";
-import { twitterDetail, TWITTER_REQUESTED_SCOPES } from "./twitter-oauth-fixture";
+import { twitterDetail } from "./twitter-oauth-fixture";
 import { POST as saveApiKey } from "../../app/api/orgs/[orgId]/connectors/[service]/api-key/route";
 import { POST as saveCustom } from "../../app/api/orgs/[orgId]/connectors/[service]/custom/route";
 import { GET as accountsRoute } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/route";
@@ -561,7 +561,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const links = fixture.recorded.filter((call) => call.path.endsWith("/link"));
       assert.deepEqual(links.map((call) => call.body?.providerConfigId), [shared?.id, shared?.id]);
       assert.notEqual(links[0]?.body?.userId, links[1]?.body?.userId, "each team authorizes as itself");
-      assert.equal(links.some((call) => call.body && "extra" in call.body), false, "no per-sign-in values without connect-only fields");
+      assert.equal(links.some((call) => call.body && "extra" in call.body), false, "a sign-in never sends per-sign-in values");
 
       fixture.markConnected(teamA.connectionRequestId, `bling-team-${randomUUID()}`);
       const connected = await listServiceAccounts(actor(), "bling");
@@ -748,14 +748,13 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
   });
 
-  it("lists X, connects it through the deployment's or the team's app, and sends the default requested scopes with each sign-in", async () => {
+  it("lists X and connects it through the deployment's or the team's app, leaving the requested scopes to the connector's default", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
     bindService(twitterDetail());
     const self = { organizationId: orgA, userId: member, role: "member" };
     const callback = new URL("/api/connector-oauth/callback", process.env.BETTER_AUTH_URL).href;
     const lastLink = () => fixture.recorded.filter((call) => call.path.endsWith("/link")).at(-1)?.body;
-    const requestedScopes = [...TWITTER_REQUESTED_SCOPES];
     try {
       const catalog = await listConnectorCatalog(actor());
       assert.ok(!("ok" in catalog));
@@ -777,14 +776,14 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.match(deployment?.slug ?? "", /^waka-deployment-[0-9a-f]{40}$/);
       const created = fixture.recorded.find((call) => call.method === "POST" && call.path.endsWith("/provider-configs"));
       assert.deepEqual(created?.body?.oauth, { clientConfigSource: "custom", ...DEPLOYMENT_APP, redirectUri: callback });
-      assert.deepEqual([lastLink()?.providerConfigId, lastLink()?.extra], [deployment?.id, { requestedScopes }]);
+      assert.deepEqual([lastLink()?.providerConfigId, "extra" in (lastLink() ?? {})], [deployment?.id, false]);
 
       assert.deepEqual(await saveOAuthApplication(actor(), "twitter", { clientId: "twitter-team-client", clientSecret: "twitter-team-fixture", scopes: [] }), { ok: true });
       const own = (await fixture.projectClient().listProviderConfigs()).find((config) => config.id !== deployment?.id);
       assert.ok(own);
       const viaTeam = await startCatalogOAuth(actor(), "twitter", { scope: "team" });
       assert.ok(viaTeam.ok);
-      assert.deepEqual([lastLink()?.providerConfigId, lastLink()?.extra], [own.id, { requestedScopes }]);
+      assert.deepEqual([lastLink()?.providerConfigId, "extra" in (lastLink() ?? {})], [own.id, false]);
     } finally { setDeploymentApps(null); await fixture.close(); await resetOrg(orgA); }
   });
 

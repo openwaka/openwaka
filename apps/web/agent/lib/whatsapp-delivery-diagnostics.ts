@@ -2,6 +2,7 @@ import { whatsappSenderCountry } from "@waka/db";
 
 import { logEvent } from "../../lib/event-log";
 import { record } from "./tool-support";
+import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
 
 const MAX_DETAIL_LENGTH = 100;
 const EMAIL_PATTERN = /\b[^\s@]+@[^\s@]+\.[^\s@]+\b/g;
@@ -103,27 +104,39 @@ export function inspectWhatsappSendResponse(requestBody: unknown, responseBody: 
   });
 }
 
-function isWhatsappMessagesPost(input: Parameters<typeof fetch>[0], init: RequestInit | undefined): boolean {
+async function messagesPost(input: Parameters<typeof fetch>[0], init: RequestInit | undefined, phoneNumberId?: string) {
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-  if (method !== "POST") return false;
+  if (method !== "POST") return;
   try {
-    const { pathname } = new URL(input instanceof Request ? input.url : input);
-    return pathname.endsWith("/messages");
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!url.pathname.endsWith(phoneNumberId ? `/${phoneNumberId}/messages` : "/messages")) return;
+    const raw = init?.body ?? (input instanceof Request ? await input.clone().text() : null);
+    const body = typeof raw === "string" ? record(JSON.parse(raw)) : null;
+    if (body && typeof body.to === "string") return { url, body };
   } catch {
-    return false;
+    // Let the underlying fetch handle invalid requests.
   }
 }
 
-/** Wrap the WhatsApp adapter fetch to inspect HTTP 200 POST /messages responses for wa_id mismatches. */
-export function wrapWhatsappFetch(baseFetch: typeof fetch): typeof fetch {
+/** Inspect Meta's response against the recipient actually sent to Graph. */
+export function wrapWhatsappFetch(baseFetch: typeof fetch, brazil?: ReturnType<typeof createBrazilFallback>): typeof fetch {
   return async (input, init) => {
+    const post = await messagesPost(input, init, brazil?.phoneNumberId);
+    if (!post) return baseFetch(input, init);
+    const fallback = await brazil?.prepareSend(post.url, post.body).catch(() => {
+      console.warn("WhatsApp Brazil route lookup failed");
+    });
+    const body = fallback?.bodyJson ?? post.body;
+    if (body.to !== post.body.to) init = { ...init, body: JSON.stringify(body) };
     const response = await baseFetch(input, init);
-    if (response.ok && isWhatsappMessagesPost(input, init)) {
+    if (response.ok) {
       try {
-        const body = await response.clone().json().catch(() => null);
-        inspectWhatsappSendResponse(init?.body, body);
+        const result = await response.clone().json();
+        inspectWhatsappSendResponse(body, result);
+        await fallback?.accepted(result);
       } catch {
-        // Diagnostics must never affect message delivery.
+        // A cache or diagnostics error must never turn an accepted send into a second send.
+        console.warn("WhatsApp send response tracking failed");
       }
     }
     return response;

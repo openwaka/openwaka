@@ -20,6 +20,7 @@ import { sessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
+import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
 import { logWhatsappFailedStatus } from "./whatsapp-delivery-diagnostics";
 
 const WINDOW_CLOSED = "whatsapp_window_closed";
@@ -111,7 +112,9 @@ export async function notifyWhatsappScheduledFailure(
   });
 }
 
-export async function recordWindowClosedStatuses(payload: unknown, delivery: Delivery) {
+export async function recordWindowClosedStatuses(
+  payload: unknown, delivery: Delivery, brazil?: ReturnType<typeof createBrazilFallback>,
+) {
   const { phoneNumberId, state } = delivery;
   for (const entry of items(record(payload)?.entry)) {
     for (const change of items(record(entry)?.changes)) {
@@ -119,17 +122,39 @@ export async function recordWindowClosedStatuses(payload: unknown, delivery: Del
       if (record(value?.metadata)?.phone_number_id !== phoneNumberId) continue;
       for (const status of items(value?.statuses)) {
         const item = record(status);
-        if (item?.status !== "failed") continue;
-        logWhatsappFailedStatus(item);
-        if (typeof item.id !== "string") continue;
+        if (item?.status === "failed") logWhatsappFailedStatus(item);
+        if (typeof item?.id !== "string" || !item.id) continue;
+        const retry = await brazil?.handleStatus(item.id, item);
+        if (retry) {
+          // A retried template notice can still reach the member. Wait for its own status.
+          if (retry !== "duplicate") await trackScheduledRetry(item.id, retry.retryId, delivery);
+          continue;
+        }
+        if (item.status !== "failed") continue;
         const closed = items(item.errors).some((error) => record(error)?.code === REENGAGEMENT_CODE);
         if (closed) await state.set(`scheduled-window-closed:${item.id}`, true, RESULT_TTL);
         // Any failed status for a notice means the member can no longer be expected to reply to it.
         if (!closed && delivery.templateName) await state.set(`scheduled-notice-failed:${item.id}`, true, RESULT_TTL);
         const ref = await state.get<ScheduledSend>(`scheduled-message:${item.id}`);
-        if (ref && (closed || (typeof ref !== "string" && "notice" in ref))) await rejectScheduledSend(item.id, ref, delivery);
+        if (ref && (closed || (typeof ref !== "string" && "notice" in ref))) {
+          const original = await state.get<string>(`br-scheduled-original:${item.id}`);
+          await rejectScheduledSend(original ?? item.id, ref, delivery);
+        }
       }
     }
+  }
+}
+
+async function trackScheduledRetry(original: string, retry: string, delivery: Delivery) {
+  const { state } = delivery;
+  const ref = await state.get<ScheduledSend>(`scheduled-message:${original}`);
+  if (!ref) return;
+  // The run's stored parts still name the first send. Keep that ID for handleClosedWindow's SQL guard.
+  await state.set(`br-scheduled-original:${retry}`, original, RESULT_TTL);
+  await state.set(`scheduled-message:${retry}`, ref, RESULT_TTL);
+  if (await state.get(`scheduled-window-closed:${retry}`) ||
+      (typeof ref !== "string" && "notice" in ref && await state.get(`scheduled-notice-failed:${retry}`))) {
+    await rejectScheduledSend(original, ref, delivery);
   }
 }
 
@@ -230,6 +255,9 @@ function resultCutoff(now = new Date()) {
 }
 
 export async function expireWhatsappScheduledResults(now = new Date()) {
+  // StateAdapter expires keys on read. A missing status webhook would otherwise leave its payload on disk.
+  await db.execute(sql`DELETE FROM chat_state_cache
+    WHERE key_prefix LIKE 'whatsapp:%' AND cache_key LIKE 'br-%' AND expires_at <= now()`);
   await db
     .update(tables.message)
     .set({ parts: [], error: WINDOW_CLOSED })

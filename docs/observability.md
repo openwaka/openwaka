@@ -104,6 +104,8 @@ These six events accept only their listed dimensions and reason codes. Missing o
 
 `platform` is `web`, `whatsapp`, `telegram`, `imessage` or `slack`; `trigger` is `message` or `scheduled`. Other cancelled turns log nothing. Web chat replies stream in the HTTP response and have no separate send to fail. Failure ratio: `turn.failed / (turn.failed + turn.completed)`.
 
+For [Brazilian mobile numbers](channels.md#replies-files-and-approvals), `channel.send_failed` with `meta_131026` still records the failed attempt even if a retry succeeds. The console logs `WhatsApp Brazil ninth-digit fallback accepted` when Meta accepts the retry and warns on rejection or transport failure. These diagnostics omit phone numbers and message content. Only a subsequent status confirms the route.
+
 ### Channel health
 
 The schedule runs on the [reminder cadence](scheduled-tasks.md) (every minute outside Vercel and on Vercel Pro or Enterprise, every 15 minutes otherwise) and logs one `channel.health` and records the [alert metrics](#alert-metrics) per configured channel; unconfigured channels record nothing. Each request times out after 10 seconds; a timeout or network error is `reason: exception` and never fails the schedule.

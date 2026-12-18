@@ -12,6 +12,8 @@ import type { RouteHandlerArgs } from "eve/channels";
 import type { TeamsChannelState } from "eve/channels/teams";
 import type { ToolContext } from "eve/tools";
 
+import { readAiReadiness, recordAiReadiness } from "../../lib/ai-readiness";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { teamChatApps, teamsConfigured } from "../../lib/chat-apps";
 import { disconnectTeamsConnection, teamsConnectionForTenant } from "../../lib/teams-connection";
 import teams, { deliverTeamsReply } from "../channels/teams";
@@ -153,6 +155,7 @@ test("Teams configuration, unconfigured 503, native RS256 verification and servi
 
 test("Teams admin binds only by private message and five failed attempts throttle the sender", async t => {
   const f = await fixture(t, false);
+  const events = captureProductEvents(t);
   const { code } = await startTeamsBinding(f.orgId, f.userId);
   await f.post({ ...f.mention, text: code });
   assert.equal(await teamsConnectionForTenant(f.tenantId), null);
@@ -160,6 +163,10 @@ test("Teams admin binds only by private message and five failed attempts throttl
   assert.equal((await teamsConnectionForTenant(f.tenantId))?.organizationId, f.orgId);
   assert.equal(f.deliveries.length, 0);
   assert.match(f.posts[0].body.text, /connected/);
+  const event = await events.next();
+  assert.equal(event.event, "waka_channel_connected");
+  assert.equal(event.properties.channel, "teams");
+  assert.equal(event.distinct_id, f.userId);
   for (let i = 0; i < 6; i++) await f.post({ text: code });
   assert.match(f.posts.at(-1)!.body.text, /15 minutes/);
 });
@@ -294,7 +301,10 @@ test("Teams follows only posted threads for seven days, caps history, suppresses
   assert.match(quiet.options.context.join(" "), /A real answer/);
   const follow = lifecycle(quiet);
   await follow("turn.started");
+  process.env.WAKA_MODEL = randomUUID();
+  await recordAiReadiness("model_unavailable");
   await follow("turn.settled", { outcome: "completed", noReply: true });
+  assert.equal((await readAiReadiness()).error, null);
   assert.equal(f.posts.length, 1);
   const connection = (await teamsConnectionForTenant(f.tenantId))!;
   const ref = teamsThreadTarget(quiet.options.auth.attributes.teamsThreadId);

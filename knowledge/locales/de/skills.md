@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: cee8c873c47f
+source: ed8c51de2982
 ---
 
 ## Überblick
@@ -36,7 +36,7 @@ Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunte
 
 ## Verwendung
 
-Bitten Sie einfach um die Arbeit. Waka wählt den passenden Skill. Wenn Sie einen bestimmten Skill verlangen möchten, beginnen Sie Ihre Nachricht mit einem Schrägstrich und seinem Namen, zum Beispiel „/xlsx bereinige diese Tabelle“. Erwähnen Sie in Slack, auch in Direktnachrichten, zuerst Waka und dann den Slash-Befehl.
+Bitten Sie einfach um die Arbeit. Waka wählt den passenden Skill. Wenn Sie einen bestimmten Skill verlangen möchten, beginnen Sie Ihre Nachricht mit einem Schrägstrich und seinem Namen, zum Beispiel „/xlsx bereinige diese Tabelle“. Erwähnen Sie in Slack, auch in Direktnachrichten, zuerst Waka und dann den Slash-Befehl. Erwähnen Sie Waka in Teams-Kanälen und Gruppenchats vor dem Befehl.
 
 Teams können eigene Team-Skills hinzufügen, die alle Mitglieder gemeinsam nutzen. Ein Admin kann Waka im Chat bitten, einen zu erstellen, zu ändern, zu entfernen oder zu installieren („mach aus dem, was wir gerade getan haben, einen Team-Skill“), oder auf der Seite Skills ein ZIP, einen Ordner oder ein öffentliches GitHub-Repository importieren.
 

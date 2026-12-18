@@ -9,8 +9,8 @@ import { useLocale } from "@/lib/i18n";
 
 /** Where self-hosting admins set each chat app up. */
 const SETUP_GUIDE = "https://github.com/openwaka/openwaka/blob/main/docs/deploy/self-host-on-vercel.md";
-const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack" };
-const NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack" };
+const SETUP_ANCHORS: Record<BrandChannelId, string> = { whatsapp: "connect-whatsapp", telegram: "telegram", imessage: "imessage", slack: "slack", teams: "microsoft-teams" };
+const NAMES: Record<BrandChannelId, string> = { whatsapp: "WhatsApp", telegram: "Telegram", imessage: "iMessage", slack: "Slack", teams: "Microsoft Teams" };
 
 /** One chat app on the Chat apps page: logo, name, a one-line status and the action, the same for every app. */
 export function ChannelCard({

@@ -42,7 +42,7 @@ export function privateChatNoteKey(item: Pick<ReminderItem, "mine">): Translatio
 
 /** The logo of where a task delivers: the chat-app brand mark, or a plain chat icon for web chat. */
 export function TaskChannelLogo({ channel, className }: { channel: DeliveryChannel; className?: string }) {
-  if (channel === "web" || channel === "teams") return <MessageSquare aria-hidden strokeWidth={1.9} className={cn("text-muted-foreground", className)} />;
+  if (channel === "web") return <MessageSquare aria-hidden strokeWidth={1.9} className={cn("text-muted-foreground", className)} />;
   return <ChannelLogo id={channel} className={className} />;
 }
 

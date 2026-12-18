@@ -3,12 +3,12 @@ import { z } from "zod";
 
 const postMode = z.enum(["preview", "auto"]);
 const schema = z.object({ allowExternalPrompt: z.boolean(), replyMode: postMode, scheduledMode: postMode });
-export type TeamsChannelPolicyValue = z.infer<typeof schema>;
-export const DEFAULT_TEAMS_CHANNEL_POLICY: TeamsChannelPolicyValue = {
+type TeamsChannelPolicyValue = z.infer<typeof schema>;
+const DEFAULT_TEAMS_CHANNEL_POLICY: TeamsChannelPolicyValue = {
   allowExternalPrompt: false, replyMode: "preview", scheduledMode: "preview",
 };
 
-export function normalizeTeamsChannelPolicy(input: unknown): TeamsChannelPolicyValue {
+function normalizeTeamsChannelPolicy(input: unknown): TeamsChannelPolicyValue {
   const value = schema.parse(input);
   return value.allowExternalPrompt ? { ...value, replyMode: "auto" } : value;
 }

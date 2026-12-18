@@ -4,7 +4,7 @@ import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { db, hasDatabaseError, transaction, type Database } from "./client";
 import { member, teamsAutoJoinBlock, teamsBindCode, teamsChannelPolicy, teamsConnection } from "./schema";
 
-export const TEAMS_BIND_TTL_MS = 10 * 60_000;
+const TEAMS_BIND_TTL_MS = 10 * 60_000;
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const hash = (code: string) => createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
 

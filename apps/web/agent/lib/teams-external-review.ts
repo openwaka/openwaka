@@ -54,7 +54,7 @@ async function takeLinks(session: Session, turnId: string): Promise<Link[]> {
   return row ? JSON.parse(row.value) : [];
 }
 
-export function teamsCard(body: NonNullable<TeamsAttachment["content"]>[], actions: NonNullable<TeamsAttachment["content"]>[]): TeamsMessageBody {
+function teamsCard(body: NonNullable<TeamsAttachment["content"]>[], actions: NonNullable<TeamsAttachment["content"]>[]): TeamsMessageBody {
   return { attachments: [{ contentType: "application/vnd.microsoft.card.adaptive",
     content: { type: "AdaptiveCard", version: "1.5", body, actions } }] };
 }

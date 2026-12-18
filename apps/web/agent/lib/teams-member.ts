@@ -25,7 +25,7 @@ export function isGuest(profile: TeamsProfile) {
   return /#ext#/i.test(profile.userPrincipalName ?? "") || profile.role?.toLowerCase() === "guest";
 }
 
-export async function teamsProfile(connection: TeamsConnection, ref: TeamsThread, fresh = false) {
+async function teamsProfile(connection: TeamsConnection, ref: TeamsThread, fresh = false) {
   if (ref.connectionId !== connection.id || ref.tenantId !== connection.teamsTenantId ||
       !ref.userId.trim() || ref.userId === connection.botId) return null;
   const key = JSON.stringify([ref.tenantId, ref.userId]);

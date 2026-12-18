@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 
 import type { TeamsConnection } from "../../lib/teams-connection";
 
-export const TEAMS_FOLLOW_MS = 7 * 24 * 60 * 60_000;
+const TEAMS_FOLLOW_MS = 7 * 24 * 60 * 60_000;
 type Thread = Pick<TeamsThread, "conversationId" | "replyToActivityId">;
 type Entry = { id: string; sender: string; text: string };
 

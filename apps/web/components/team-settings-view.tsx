@@ -33,7 +33,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { authClient } from "@/lib/auth/client";
-import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -356,7 +356,7 @@ export function TeamSettingsView() {
   const wakaValue = wakaDraft ?? team.wakaName ?? "";
   const language = isReplyLanguage(team.replyLanguage) ? team.replyLanguage : AUTO;
   const languageLabel = (value: string) => (value === AUTO ? t("teamReplyLanguageAuto") : (isReplyLanguage(value) ? LOCALE_LABELS[value] : value));
-  const others = team.members.filter((member) => member.userId !== myUserId && !isSlackPlaceholderEmail(member.user.email));
+  const others = team.members.filter((member) => member.userId !== myUserId && !isTeamPlaceholderEmail(member.user.email));
   const transferTarget = others.find((member) => member.id === transferTo) ?? null;
   const memberLabel = (member: TeamMember) => member.user.name || visibleEmail(member.user.email);
 

@@ -2,14 +2,14 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: Wie Personen einem Waka-Team per E-Mail-Einladung oder Einladungslink beitreten, was Admins und Mitglieder jeweils tun können und wie Sie Rollen ändern, Personen entfernen und das Team wechseln.
-source: 75799c42520d
+source: b89d097331f3
 ---
 
 ## Überblick
 
 Ein Team ist die Gruppe von Personen, die sich einen Waka teilen: seine Skills, Team-Dateien, Teamverbindungen und das Team-Gedächtnis. Alle in einem Team haben eine von zwei Rollen:
 
-- Admin: verwaltet das Team. Admins laden Personen ein und entfernen sie, ändern Rollen, bearbeiten die Team-Einstellungen, verbinden Slack, verwalten Team-Skills, verbundene Teamkonten und eigene MCP-Server und ändern, wenn die Abrechnung aktiv ist, den Tarif und laden Guthaben auf.
+- Admin: verwaltet das Team. Admins laden Personen ein und entfernen sie, ändern Rollen, bearbeiten die Team-Einstellungen, verbinden Slack und Microsoft Teams, verwalten Team-Skills, verbundene Teamkonten und eigene MCP-Server und ändern, wenn die Abrechnung aktiv ist, den Tarif und laden Guthaben auf.
 - Mitglied: nutzt Waka im Web-Chat und in den Chat-Apps, die es verknüpft, sieht die Mitgliederliste und die Team-Einstellungen, fügt eigene private verbundene Konten hinzu und verwaltet die eigenen geplanten Aufgaben.
 
 Wer ein Team erstellt, ist dessen Admin. Ein Team behält immer mindestens einen Admin. In verifizierten Team-Chats kann Waka Ihnen sagen, ob Ihr Konto Admin oder Mitglied ist, und die aktuellen Team-Admins auflisten (Name und E-Mail-Adresse).
@@ -34,14 +34,15 @@ Ob Einladungen per E-Mail verschickt werden, hängt von der Installation ab. Ist
 
 ## Grenzen
 
-- Ein Team kann bis zu 100 Mitglieder haben. Nur-Slack-Mitglieder (siehe unten) zählen nicht zu diesem Limit.
+- Ein Team kann bis zu 100 Mitglieder haben. Mitglieder, die nur Slack oder Microsoft Teams nutzen, zählen nicht zu diesem Limit.
 - Eine Installation, die Ihre Organisation betreibt, hat ein Team, sofern der Betreiber nicht mehrere Teams aktiviert. Dort erscheint Team erstellen nicht, und Personen treten dem einen Team per Einladung oder Einladungslink bei.
 - Ein Einladungslink fügt Personen immer als Mitglieder hinzu. Nur eine E-Mail-Einladung kann jemanden direkt zum Admin machen.
 - Der letzte Admin kann das Team nicht verlassen, nicht entfernt und nicht zum Mitglied gemacht werden. Übergeben Sie zuerst die Admin-Rolle. Das Löschen Ihres Waka-Kontos unter Profil folgt derselben Regel für alleinige Admins, wenn andere Konsolen-Mitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).
 - Auf der Seite Mitglieder können Sie weder Ihre eigene Rolle ändern noch sich selbst entfernen. Nutzen Sie Admin-Rolle übertragen oder Team verlassen.
 - Ist E-Mail eingerichtet, kann ein Team innerhalb von 24 Stunden bis zu 50 Einladungs-E-Mails senden, erneutes Versenden eingeschlossen. Der Einladungslink funktioniert darüber hinaus weiter.
 - Nur-Slack-Mitglieder: Ein vollwertiges Mitglied des verbundenen Slack-Workspaces des Teams, das kein passendes Waka-Konto hat, wird mit der ersten Direktnachricht oder @-Erwähnung an Waka Teammitglied. Es wird unter Mitglieder mit einem Slack-Label angezeigt, kann sich nicht in der Web-Konsole anmelden und kann nicht zum Admin gemacht werden. Sobald es sich mit einem Konto anmeldet, dessen verifizierte E-Mail-Adresse zu seinem Slack-Profil passt, und dem Team beitritt, nutzt Waka dieses Konto in Slack.
-- Nach einer Entfernung oder einem Austritt können Slack-Direktnachrichten und Erwähnungen die Mitgliedschaft nicht wiederherstellen. Bitten Sie einen Admin um eine neue Einladung und nehmen Sie sie mit einem Konto an, das zu Ihrer Slack-E-Mail-Adresse passt.
+- Für interne Mitglieder in [Microsoft Teams](channel-teams.md) gilt Ähnliches. Reine Teams-Mitglieder tragen die Kennzeichnung Teams, können sich nicht anmelden oder Admin werden und bleiben nach dem Trennen im Team.
+- Nach einer Entfernung oder einem Austritt können Slack- oder Teams-Direktnachrichten und Erwähnungen die Mitgliedschaft nicht wiederherstellen. Bitten Sie einen Admin um eine neue Einladung und nehmen Sie sie mit einem Konto an, das zu Ihrer geschäftlichen E-Mail-Adresse passt.
 
 ## Häufige Irrtümer
 

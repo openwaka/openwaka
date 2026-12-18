@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/architecture.md
 ---
 
@@ -23,7 +23,7 @@ Publishing and exporting work in every chat app, for a signed-in or linked team 
 
 A new Doc is visible to team members only; anyone else is asked to sign in with a team account. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
 
-On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public links open on openwaka.ai without a session, even if you are signed in on the main site. To manage a Doc or browse older versions, open it from the Docs page on openwaka.com.
+On hosted OpenWaka, team links and previews in Slack or Teams open on openwaka.com. Public links open on openwaka.ai without a session, even if you are signed in on the main site. To manage a Doc or browse older versions, open it from the Docs page on openwaka.com.
 
 ## How to use it
 
@@ -40,11 +40,12 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - For Docs created by members, only the creator or a team admin can publish a new version. Updating a Doc that is currently shared publicly waits for the requesting member's approval because anyone with the link sees the new version immediately.
 - Markdown source can be up to 2 MB. Images can be HTTPS links or up to 32 local static PNG, JPEG, or WebP files (10 MB combined, up to 20 million pixels each, no animation). A version can bundle up to 16 downloadable file attachments (10 MB combined; unchanged updates reuse the previous version's attachments unless replaced or cleared).
 - Publishing unchanged source, images, and attachments does not create a duplicate version.
-- A PDF export arrives as a file in WhatsApp, Telegram, iMessage and Slack, and as a download link in web chat. In Slack, listing, reading, updating, or exporting an existing Doc requires a verified DM, an internal room or an enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. If a title matches more than one Doc, Waka asks which one.
+- A PDF export arrives as a file in WhatsApp, Telegram, iMessage and Slack, and as a download link in web chat and Microsoft Teams. In Slack, listing, reading, updating, or exporting an existing Doc requires a verified DM, an internal room or an enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. If a title matches more than one Doc, Waka asks which one.
 - Chat exports use the current team. To download a public Doc from another team, open its reader link.
 
 ## Common misconceptions
 
 - Enabled Slack Connect channels can read team Docs. Authorized external participants can publish team Docs and revise Docs without a member creator. They receive no console access. In preview mode and in guest or unverified Slack rooms, Waka sends new Doc links by DM. Sign in with your team account to preview them. Approving the Slack review makes the Docs public to anyone with the link and shares them in the original thread. **Reject** deletes them. If the review expires after 24 hours, Waka discards the Docs on the next review or button press. Elsewhere, use the web app to make Docs public.
+- In [Teams](channel-teams.md), existing Docs need team access. Exporting a PDF also requires direct delivery. Approving a private review makes new Docs public by link. Rejecting or waiting 24 hours leaves them team-only.
 - Renaming a Doc does not change its link.
 - A Doc is not a file in your team or private files. It lives on the Docs page.

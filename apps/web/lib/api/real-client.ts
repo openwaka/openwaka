@@ -5,6 +5,7 @@
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { TeamsSettings } from "../teams-connection-view";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -103,6 +104,12 @@ export function readTelegramLink(orgId: string) { return getJson(`/api/orgs/${or
 export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/telegram`, "POST"); }
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
+
+const teamsPath = (orgId: string) => `/api/orgs/${encodeURIComponent(orgId)}/channels/teams`;
+export function readTeamsConnection(orgId: string) { return getJson(teamsPath(orgId)); }
+export function issueTeamsBindCode(orgId: string) { return sendJson(teamsPath(orgId), "POST"); }
+export function updateTeamsSettings(orgId: string, settings: Partial<TeamsSettings>) { return sendJson(teamsPath(orgId), "PATCH", settings); }
+export function disconnectTeamsConnection(orgId: string) { return sendJson(teamsPath(orgId), "DELETE"); }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 

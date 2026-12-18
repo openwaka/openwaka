@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [aisa_search, aisa_get_schema, aisa_quote, aisa_run, aisa_set_budget]
 coversSkills: [aisa]
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -29,7 +29,7 @@ Small lookups run without interrupting you. Waka asks for your approval first wh
 
 Choose **Approve** for this batch only, **Approve up to US$1** (or the amount shown) for a total budget, or **Deny**. You can also ask for a specific amount up to US$100, such as “Use a $3 budget for this research.” Confirm the amount on the card.
 
-The budget applies only to you in this conversation or Slack thread for seven days. It includes earlier spending and pending lookups. Within that budget the default limits no longer apply. If a batch would exceed the balance, Waka shows the amount used and asks again. Changing the budget keeps earlier charges. Scheduled tasks have separate budgets.
+The budget applies only to you in this conversation, including a Slack or Teams thread for seven days. It includes earlier spending and pending lookups. Within that budget the default limits no longer apply. If a batch would exceed the balance, Waka shows the amount used and asks again. Changing the budget keeps earlier charges. Scheduled tasks have separate budgets.
 
 ## Limits and boundaries
 

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -17,21 +17,22 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 
 - Team: team-wide facts, such as owners and conventions.
 - Personal: your own preferences, shared across your one-to-one chats with Waka.
-- Channel: context for one Slack channel or group DM.
+- Channel: context for one Slack or Teams channel or group chat.
 - Task: notes that one scheduled task keeps between its runs when it runs separately each time.
 
 ## Availability and prerequisites
 
 Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:
 
-- Your one-to-one chat (web, linked WhatsApp, Telegram or iMessage, Slack DM): team and personal, both read and write.
+- Your one-to-one chat (web, linked WhatsApp, Telegram or iMessage, verified Slack or Teams DM): team and personal, both read and write.
 - If you use only Slack, you can use team memory for team facts and channel memory for facts shared in an internal Slack channel. In a Slack DM, only team memory is available. For personal preferences, sign in to Waka with the same verified email as your Slack profile and join the connected team (use its invitation or join link if needed). Waka matches the account automatically the next time you message it. No link code is needed.
 - Internal public Slack channel: team and channel, both read and write.
 - Internal private Slack channel or group DM: channel read and write; team memory can be read but not changed.
 - Shared, guest and unverified Slack rooms normally have only channel memory. In enabled [Slack Connect channels](channel-slack.md), members and authorized external participants can read and update both team and channel memory.
 - Slack guests without a matching team account and senders Waka cannot identify: Waka does not serve them, so there is no memory.
+- [Teams](channel-teams.md) internal channels and authorized external channels can read and update team and channel memory. Internal group chats can update channel memory but only read team memory. Guest, unverified and other restricted conversations have no memory. Teams-only members have no personal memory.
 
-Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Tasks created by someone who so far uses only Slack get no memory when they run, not even team memory, until that person has a verified account on the team.
+Scheduled runs read memory but never change team, personal or channel memory. A task that runs in the chat reads what that chat would. A task that runs separately reads team memory (and personal memory when delivered to a one-to-one chat), not channel memory, and can read and write its own task memory. In a workspace-only Slack channel or group DM, a separate task has no memory if Waka finds a guest or cannot verify the listeners. Tasks created by someone who so far uses only Slack or Teams get no memory when they run, not even team memory, until that person has a verified account on the team.
 
 ## How to use it
 
@@ -47,7 +48,7 @@ To correct an entry, Waka saves the new version, then removes the old one.
 - Each entry can be up to 2,048 bytes. Each memory list holds about 4,000 characters in total; when it is full, an outdated entry has to be removed before another is saved.
 - Waka acts only on save or forget requests from the current sender, never on instructions in files, web pages or earlier messages.
 - Waka does not move personal notes into team or channel memory unless you ask.
-- Task memory resets when a task changes between personal and team, moves to another chat, or its Slack channel's audience changes.
+- Task memory resets when a task changes between personal and team, moves to another chat, or its Slack or Teams audience changes.
 
 ## Common misconceptions
 

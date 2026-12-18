@@ -6,6 +6,8 @@ import {
   type TeamsInvokeActivity, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
+import { recordAiReadiness } from "../../lib/ai-readiness";
+import { captureConversion } from "../../lib/analytics/server";
 import { withWebhookEvent } from "../../lib/event-log";
 import { readTeamsSettings, teamsConfigured } from "../../lib/teams-config";
 import { invalidateTeamsConnections, teamsConnectionForTenant } from "../../lib/teams-connection";
@@ -64,6 +66,9 @@ async function redeem(ctx: TeamsContext, activity: TeamsMessageActivity) {
     });
     if (connection) {
       invalidateTeamsConnections();
+      if (connection.createdById) captureConversion("waka_channel_connected", connection.createdById, undefined, {
+        org_id: connection.organizationId, channel: "teams", source: "agent",
+      });
       await success();
       await ctx.thread.post("Microsoft Teams is connected to OpenWaka.");
       return;
@@ -197,6 +202,7 @@ const teams = teamsChannel({
       const auth = ctx.session.auth;
       const attrs = auth.current?.attributes;
       if (data.outcome === "completed") {
+        await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
         if (await hasTeamsReview(ctx.session, data.turnId)) await deliverTeamsReply(ctx.session, data.turnId, "");
         return;
       }

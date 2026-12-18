@@ -7,13 +7,13 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/auth-and-teams.md
 ---
 
 ## What it does
 
-Waka is an AI teammate you reach in the web console and, once set up, in WhatsApp, Telegram, iMessage and Slack. This article takes you from your first sign-in to your first result.
+Waka is an AI teammate you reach in the web console and, once set up, in WhatsApp, Telegram, iMessage, Slack and Microsoft Teams. This article takes you from your first sign-in to your first result.
 
 ## Availability and prerequisites
 
@@ -30,23 +30,23 @@ If you start on the Slack page, choose Add to Slack and sign in. Pick a team you
 3. Set up your team. A new team opens on a setup page with four steps: link the chat app you chose (Telegram and iMessage link right on the page), connect a tool and have Waka do one thing, make it a routine, and invite your teammates. A step shows Done once it is true for you. Let Waka do it sends what you typed as a one-off task: it starts in a minute or two, and the result arrives in your linked chat app, or in web chat. Every step is optional; Finish setup opens Chat.
 4. Invite your teammates (admins). On the Members page, choose Invite people to invite by email or share the team join link.
 5. Start chatting. The Chat page opens after setup and every time you sign in. In a new conversation Waka opens with a short self-introduction and a few things it can do for your team.
-6. Optionally, use a chat app. On Chat apps, link your own WhatsApp, Telegram or iMessage account, or, if you are an admin, connect your team's Slack workspace with Add to Slack.
+6. Optionally, use a chat app. On Chat apps, link your own WhatsApp, Telegram or iMessage account, or, if you are an admin, connect your team's Slack workspace with Add to Slack. Admins can also [connect Microsoft Teams](channel-teams.md) here.
 7. Optionally, connect a service. On the Integrations page, connect an account at an outside service so Waka can read and act in it.
 8. Ask for something. Write your request in plain words, for example "Summarize this page for me" with a link, or "Every Monday at 9, send me a list of open tasks". Before it does something that needs your OK, Waka asks you to approve.
 9. Find your result. Waka answers in the chat where you asked. Files it sends arrive as a private download link in web chat and as attachments in chat apps. Scheduled results come back to the chat where you set them up.
 
 ## Limits and boundaries
 
-- WhatsApp, Telegram, iMessage and Slack appear only once they are set up for your installation.
+- Chat apps shows whether WhatsApp, Telegram, iMessage, Slack and Microsoft Teams are available.
 - If email codes are enabled and mail is unavailable, retry when delivery resumes. Linking a sign-in provider or adding an email requires signing in within the last 15 minutes. The first time an existing account verifies its email, reconnect its WhatsApp, Telegram and iMessage accounts in Chat apps.
 - With password sign-in there is no password reset, so keep your password safe.
 - A team join link always makes you a member; only an invitation can make you an admin. An invitation works only for the email address it was sent to.
 - An installation your organization runs has one team unless its operator turns on several teams. There, signing up without an invitation or join link shows Ask for an invitation instead of creating a team.
-- A team can have up to 100 members, not counting people who use Waka only through Slack.
+- A team can have up to 100 members, not counting people who use Waka only through Slack or Teams.
 - Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$10 more after connecting Slack, US$2.50 more after linking a chat app, and US$10 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
 
 ## Common misconceptions
 
 - "I need a chat app to use Waka." No. Web chat works right after sign-in, with no setup.
 - "Joining a colleague's team means I have to sign up first." No. Open their invitation or join link and sign in or create your account on that page.
-- "Each chat app is a separate Waka." No. Web chat, WhatsApp, Telegram, iMessage and Slack all reach the same team's Waka; each app keeps its own conversation, while files and memory carry across.
+- "Each chat app is a separate Waka." No. Web chat, WhatsApp, Telegram, iMessage, Slack and Microsoft Teams all reach the same team's Waka; each app keeps its own conversation, while files and memory carry across.

@@ -1,15 +1,15 @@
 ---
 id: overview
 title: O que é a Waka
-summary: A Waka é a colega de IA da sua equipe. Cada membro fala com ela no privado pelo chat na web, WhatsApp, Telegram, iMessage ou Slack, e ela usa as habilidades, arquivos e apps da equipe.
-source: 8cae21a0e71c
+summary: Converse com a Waka na web, no WhatsApp, Telegram, iMessage, Slack ou Microsoft Teams. Ela usa as habilidades, os arquivos e os apps da equipe.
+source: febf4a81a012
 ---
 
 ## O que faz
 
 A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: habilidades, arquivos, Docs e apps conectados são configurados uma vez para a equipe, e as conversas de todos os membros usam esses recursos. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
 
-Cada membro fala com a Waka individualmente. O seu histórico de conversa é seu: ele não passa para outros membros nem para outras equipes, mesmo quando várias pessoas falam com a Waka na mesma thread do Slack.
+A Waka separa o histórico de cada pessoa, mesmo numa conversa compartilhada do Slack ou do Teams. Todos os participantes veem as mensagens publicadas ali.
 
 Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar tarefas agendadas, lembrar fatos duradouros, seguir as habilidades da equipe e usar os apps conectados.
 
@@ -20,6 +20,7 @@ Você pode falar com a Waka em cinco lugares:
 - Chat na web, no console. Funciona assim que você entra.
 - WhatsApp, Telegram e iMessage, depois que estiverem configurados na sua instalação. Você vincula a sua própria conta ou número na página "Apps de mensagens".
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
+- [Microsoft Teams](channel-teams.md), após um admin conectar sua organização. Escreva à Waka no privado ou mencione-a em canais e chats em grupo.
 
 As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
 
@@ -32,7 +33,7 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Espaço pessoal: seus arquivos privados, suas conexões pessoais e sua memória pessoal, que só as suas conversas alcançam.
 
-Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, Microsoft Teams e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 

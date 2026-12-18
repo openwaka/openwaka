@@ -2,7 +2,9 @@ import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { test } from "node:test";
 import { OomolProjectClient, OomolTeamClient, organizationOAuthConfigSlug } from "@waka/connector-client";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
@@ -1377,4 +1379,53 @@ test("AIsa verifies a pinned conversation offer, accounts for actuals and serial
   await assert.rejects(duplicate.execute(), /repeat/);
   await (await step([130_000])).execute();
   await assert.rejects((await step([140_000])).execute(), /Paused for safety/);
+});
+
+test("connector_execute_action declares approval.response so Eve injects ctx.approval on resume", async () => {
+  const tools = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!;
+  const approval = tools.connector_execute_action.approval;
+  assert.ok(approval && typeof approval === "object" && "response" in approval && typeof approval.response === "function");
+
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { responsePolicyRequestIds } = requireEve("#harness/hitl/approvals.js") as {
+    responsePolicyRequestIds: (map: Map<string, unknown>, requests: { interactionId: string; call: { toolName: string } }[]) => string[];
+  };
+  const ids = responsePolicyRequestIds(
+    new Map([["connector_execute_action", tools.connector_execute_action]]),
+    [{ interactionId: "int_delete_1", call: { toolName: "connector_execute_action" } }],
+  );
+  assert.deepEqual(ids, ["int_delete_1"]);
+
+  const requester = memberAuth("waka-slack", { orgId: "org_1", userId: "user_1", memberId: "member_1" }, { slackTeamId: "T1", slackUserId: "U1", slackThreadId: "D1:1" });
+  const teammate = memberAuth("waka-slack", { orgId: "org_1", userId: "user_2", memberId: "member_2" }, { slackTeamId: "T1", slackUserId: "U2", slackThreadId: "D1:1" });
+  assert.equal((await approval.response({ request: { principal: requester }, response: { principal: requester, decision: "approve" } } as never)).status, "allowed");
+  assert.equal((await approval.response({ request: { principal: requester }, response: { principal: teammate, decision: "approve" } } as never)).status, "rejected");
+
+  const externalRequester = {
+    authenticator: "waka-slack",
+    principalType: "service" as const,
+    principalId: "org_1",
+    attributes: { orgId: "org_1", slackExternalSender: "true", slackTeamId: "T1", slackUserId: "UEXT1", slackThreadId: "CEXT:1" },
+  };
+  const otherExternal = { ...externalRequester, attributes: { ...externalRequester.attributes, slackUserId: "UEXT2" } };
+  assert.equal((await approval.response({ request: { principal: externalRequester }, response: { principal: externalRequester, decision: "approve" } } as never)).status, "allowed");
+  assert.equal((await approval.response({ request: { principal: externalRequester }, response: { principal: otherExternal, decision: "approve" } } as never)).status, "rejected");
+});
+
+test("every tool that checks ctx.approval defines an approval.response policy", () => {
+  const dir = join(import.meta.dirname, "../tools");
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith(".ts")) continue;
+    const source = readFileSync(join(dir, name), "utf8");
+    if (!/\bctx\.approval\b/.test(source)) continue;
+    // Match each defineTool({ ... }) block that reads ctx.approval and require an approval.response handler.
+    const toolStarts = [...source.matchAll(/defineTool\s*\(\s*\{/g)].map(m => m.index!);
+    assert.ok(toolStarts.length > 0, `${name} reads ctx.approval without defineTool`);
+    for (let i = 0; i < toolStarts.length; i++) {
+      const chunk = source.slice(toolStarts[i], toolStarts[i + 1] ?? source.length);
+      if (!/\bctx\.approval\b/.test(chunk)) continue;
+      assert.match(chunk, /\bapproval\s*:/, `${name} reads ctx.approval without an approval block`);
+      assert.match(chunk, /\bresponse\s*(?::|\()/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
+    }
+  }
 });

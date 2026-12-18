@@ -503,6 +503,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           }
           return decision;
         },
+        response: sameMemberConnectorResponder,
         prompt: ({ input, callId }) => approvalPrompts.get(callId) ?? singlePrompt(input, channel),
       },
       async execute(input, ctx): Promise<ActionResult | FailedResult> {

@@ -51,6 +51,9 @@ describe("isMetaPixelExcludedUrl", () => {
 
   it("excludes secret token-bearing, document, and OAuth callback URLs", () => {
     for (const [pathname, search] of [
+      ["/", "?gclid=google"],
+      ["/zh/pricing", "?utm_source=google&gbraid=click"],
+      ["/", "?wbraid=click"],
       ["/experts", "?dub_id=partnerClick"],
       ["/pricing", "?utm_source=demo&via=partner"],
       ["/invite/inv_secret_123", ""],

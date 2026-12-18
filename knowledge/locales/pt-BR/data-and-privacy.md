@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 78145517b391
+source: 23c9e5910536
 ---
 
 ## O que faz
@@ -26,6 +26,8 @@ Compartilhado com a equipe toda:
 Vale para web, WhatsApp, Telegram, iMessage e Slack. Manter arquivos e memória entre sessões exige armazenamento configurado.
 
 Consulte a Política de Privacidade em openwaka.com. Na instalação própria, o administrador responde pelos dados conforme o aviso de privacidade da organização. A exportação de análises e telemetria vem desativada até ele habilitá-la.
+
+Se você chegar por um anúncio do Google, pode recusar a medição de anúncios e continuar usando a Waka. Se permitir, a Waka pode associar seu cadastro, nova assinatura e compras manuais de créditos ao anúncio por até 90 dias.
 
 ## Como usar
 

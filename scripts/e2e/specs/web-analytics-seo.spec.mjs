@@ -191,6 +191,31 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
 
+test("web: a Google ad click reaches only an opted-in server sign-up", async (t) => {
+  const page = await visitorPage(t);
+  const events = t.posthog.events;
+  const prompt = page.getByRole("complementary", { name: "Google Ads" });
+  await page.goto("/?gclid=declined-click");
+  await prompt.getByRole("button", { name: "Decline" }).click();
+  await page.locator('section[aria-labelledby="landing-hero"] a[href="/login"]').click();
+  await page.waitForURL("**/login");
+  t.assert.ok(!await page.evaluate(() => document.referrer.includes("declined-click")));
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_google_click"));
+  await page.goto("/?gclid=accepted-click&utm_source=google");
+  await prompt.waitFor();
+  await t.screenshot(page, "ad-permission", { locator: prompt, caption: "Only visitors arriving through a Google ad see the optional measurement prompt." });
+  await prompt.getByRole("button", { name: "Allow" }).click();
+  await page.locator('section[aria-labelledby="landing-hero"] a[href="/login"]').click();
+  await page.waitForURL("**/login");
+  const email = await t.signInInBrowser(page);
+  const signup = await t.waitFor(() => events.find(e => e.event === "waka_signed_up" && e.properties.$set?.email === email), { message: "server sign-up" });
+  t.assert.equal(signup.properties.gclid, "accepted-click");
+  t.assert.equal(signup.properties.method, "email_otp");
+  t.assert.ok(!JSON.stringify(events).includes("declined-click"));
+  t.assert.deepEqual(events.filter(e => JSON.stringify(e).includes("accepted-click")).map(e => e.event), ["waka_signed_up"]);
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_google_click"));
+}, { timeout: 120_000 });
+
 test("web: a revoked session resets analytics when returning to the public landing page", async (t) => {
   const user = await t.user("Revoked analytics visitor");
   await t.team(user);

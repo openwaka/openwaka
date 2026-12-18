@@ -198,6 +198,7 @@ See [Observability](../observability.md).
 | `OTEL_METRICS_EXPORTER` | Optional | `none` turns alert metrics off. |
 | `OTEL_RESOURCE_ATTRIBUTES` | Optional | Extra resource attributes for traces, read by the OpenTelemetry SDK. |
 | `POSTHOG_KEY`, `POSTHOG_HOST` | Optional | Server-side PostHog project key and ingestion host. Both are required; either missing disables server events. |
+| `WAKA_GOOGLE_ADS_ATTRIBUTION` | Optional | Set to `1` with both server PostHog variables at build time and runtime to offer [Google Ads attribution](../observability.md#google-ads-attribution) on the public site. Redeploy after changing it. |
 | `NEXT_PUBLIC_POSTHOG_KEY`, `NEXT_PUBLIC_POSTHOG_HOST` | Optional | Browser PostHog key and host. Both are required. Inlined at build time: redeploy after changing them. |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Optional | Numeric Meta Pixel ID for ad attribution (`PageView`). Omitted on Docs (`/p/*`), 404 pages, and token-bearing routes. Inlined at build time: redeploy after changing it. |
 | `GOOGLE_SITE_VERIFICATION` | Optional | Google Search Console HTML-tag verification token, rendered as `<meta name="google-site-verification">`. |

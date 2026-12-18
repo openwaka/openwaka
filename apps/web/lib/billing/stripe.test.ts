@@ -9,6 +9,8 @@ import Stripe from "stripe";
 
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
 import { getAuth, resetAuthForTests } from "../auth/auth";
+import { signupAttribution } from "../analytics/attribution";
+import { consentedClick } from "../analytics/google-click";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { mintSignInCode } from "../auth/sign-in-code";
 import { authorizeStripeReference } from "../auth/stripe";
@@ -654,13 +656,54 @@ describe("subscription invoice credits", () => {
     const grants = await db.query.creditGrant.findMany({ where: { stripeInvoiceId: data.id } });
     assert.equal(grants.length, 1);
     assert.equal(grants[0].amountMicros, BigInt(20_000_000));
-    const [first, second] = [await product.next(), await product.next()];
+    const first = await product.next();
+    await product.none();
     assert.deepEqual([first.event, first.distinct_id], ["waka_payment_received", adminId]);
-    assert.deepEqual(ownProperties(first), { source: "stripe", product: "waka", org_id: teamId, kind: "subscription_started", amount: 20, currency: "usd" });
-    // PostHog keeps one of two events with the same ID and time, so a redelivered webhook counts once.
+    assert.deepEqual(ownProperties(first), {
+      source: "stripe", product: "waka", org_id: teamId, kind: "subscription_started", amount: 20, currency: "usd",
+      transaction_id: data.id, value: 20, currency_code: "USD",
+    });
     assert.match(first.uuid!, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
-    assert.deepEqual([second.uuid, second.timestamp], [first.uuid, first.timestamp]);
     assert.equal(new Date(first.timestamp!).getTime(), (monthEnd + 60) * 1_000);
+  });
+
+  it("joins only the initiating member's ad click to initial subscriptions and manual top-ups", async (t) => {
+    t.mock.property(process, "env", { ...process.env, WAKA_GOOGLE_ADS_ATTRIBUTION: "1" });
+    const product = captureProductEvents(t);
+    const clicked = Date.now() - 60_000;
+    const created = Math.floor(Date.now() / 1000);
+    await signupAttribution(memberId, consentedClick({ key: "wbraid", id: "buyer-click" }, clicked), new Date());
+    await signupAttribution(adminId, consentedClick({ key: "gclid", id: "admin-click" }, clicked), new Date());
+    const parent = invoice().parent!;
+    parent.subscription_details!.metadata = { userId: memberId, referenceId: teamId };
+    const metadata = { waka_kind: "top_up", organizationId: teamId, waka_buyer_id: memberId };
+    for (const data of [
+      invoice({ parent, created, amount_paid: 2999 }),
+      invoice({ billing_reason: "manual", created, amount_paid: 2999, metadata }),
+    ]) {
+      await Promise.all([capturePayment(data), capturePayment(data)]);
+      const event = await product.next();
+      assert.equal(event.distinct_id, memberId);
+      assert.equal(event.properties.transaction_id, data.id);
+      assert.equal(event.properties.value, 29.99);
+      assert.equal(event.properties.wbraid, "buyer-click");
+      assert.equal(event.properties.gclid, undefined);
+      assert.equal(event.properties.click_time, new Date(clicked).toISOString());
+      await product.none();
+    }
+    for (const data of [
+      invoice({ parent, billing_reason: "subscription_cycle" }),
+      invoice({ parent, billing_reason: "subscription_update" }),
+      invoice({ metadata: { ...metadata, waka_kind: "auto_top_up" } }),
+      invoice({ metadata: { ...metadata, waka_buyer_id: "not-a-member" } }),
+      invoice({ parent, created: created - 120 }),
+    ]) {
+      await capturePayment({ ...data, created: data.created ?? created, amount_paid: 100 });
+      const event = await product.next();
+      assert.equal(event.properties.wbraid, undefined);
+      assert.equal(event.properties.gclid, undefined);
+    }
+    await product.none();
   });
 
   it("records no payment for a free, unpaid or unrelated invoice, and names each kind", async (t) => {

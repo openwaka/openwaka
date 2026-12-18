@@ -213,7 +213,7 @@ export async function tryVoidInvoice(stripe: Stripe, invoiceId: string) {
 
 export async function chargeTopUp(
   stripe: Stripe,
-  input: { organizationId: string; subscriptionId: string; customerId: string; pack: TopUpPack; source: TopUpSource; reminder?: boolean; requestId?: string; draft?: Stripe.Invoice; budget?: { limit: bigint; spent: bigint } },
+  input: { organizationId: string; subscriptionId: string; customerId: string; pack: TopUpPack; source: TopUpSource; buyerId?: string; reminder?: boolean; requestId?: string; draft?: Stripe.Invoice; budget?: { limit: bigint; spent: bigint } },
   db: Database = database,
   sub?: Stripe.Subscription & { currency: BillingCurrency },
 ): Promise<TopUpResult> {
@@ -235,6 +235,7 @@ export async function chargeTopUp(
     } : { collection_method: "charge_automatically", default_payment_method: method }),
     metadata: {
       waka_kind: source, organizationId, amountMicros: pack.amountMicros,
+      ...(input.buyerId && { waka_buyer_id: input.buyerId }),
       ...(input.requestId && { waka_request_id: input.requestId, waka_price_id: pack.priceId }),
       ...(input.budget && { periodLimitMicros: input.budget.limit.toString(), priorSpendMicros: input.budget.spent.toString() }),
     },

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PostHog } from "posthog-node";
 
 import { afterResponse } from "../after-response";
@@ -16,9 +17,15 @@ type Conversion =
   | "waka_connector_disconnected"
   | "waka_payment_received";
 
+/** Keep the original invoice UUID format for compatibility with events already in PostHog. */
+export function conversionId(event: Conversion, id: string) {
+  const hex = createHash("sha256").update(`${event}:${id}`).digest("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 /**
  * Capture a committed conversion without delaying the caller: after the response in Next.js, in the background in the Eve
- * agent and in scripts. Signup also sets the profile email. `extra` holds internal IDs, fixed names and amounts only, never
+ * agent and in scripts. Signup also sets the profile email. `extra` holds IDs, fixed names, amounts and consented click data, never
  * names, emails, URLs or text a person typed. PostHog drops a repeat with the same `uuid` and `timestamp`.
  */
 export function captureConversion(

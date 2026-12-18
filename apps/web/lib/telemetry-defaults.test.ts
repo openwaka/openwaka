@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { agentTraceConfig } from "../agent/lib/agent-trace";
-import { analyticsConfig } from "./analytics/config";
+import { analyticsConfig, googleAdsEnabled } from "./analytics/config";
 import { metaPixelId } from "./analytics/meta-pixel";
 import { eventLogsEnabled } from "./event-log";
 import { eventMetricsEnabled } from "./event-metrics";
@@ -36,6 +36,13 @@ function telemetrySwitches(env: Env) {
 }
 
 const allOff = (env: Env) => Object.fromEntries(Object.keys(telemetrySwitches(env)).map((name) => [name, false]));
+
+test("Google Ads attribution needs an explicit opt-in and server analytics", () => {
+  const config = { POSTHOG_KEY: "phc_test", POSTHOG_HOST: "http://posthog.test" };
+  assert.equal(googleAdsEnabled(config), false);
+  assert.equal(googleAdsEnabled({ WAKA_GOOGLE_ADS_ATTRIBUTION: "1" }), false);
+  assert.equal(googleAdsEnabled({ ...config, WAKA_GOOGLE_ADS_ATTRIBUTION: "1" }), true);
+});
 
 test("every telemetry export is off when no variable is set", () => {
   assert.deepEqual(telemetrySwitches({}), allOff({}));
@@ -138,7 +145,7 @@ test("docs/privacy.md names every switch variable", () => {
     "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "VERCEL_OTEL_ENDPOINTS", "OTEL_SDK_DISABLED",
     "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS", "WAKA_TRACE_CONTENT",
     "POSTHOG_KEY", "POSTHOG_HOST", "NEXT_PUBLIC_POSTHOG_KEY", "NEXT_PUBLIC_POSTHOG_HOST",
-    "NEXT_PUBLIC_META_PIXEL_ID", "WAKA_SPEED_INSIGHTS", "WAKA_AGENT_TELEMETRY", "NEXT_TELEMETRY_DISABLED", "EVE_TELEMETRY_DISABLED",
+    "WAKA_GOOGLE_ADS_ATTRIBUTION", "NEXT_PUBLIC_META_PIXEL_ID", "WAKA_SPEED_INSIGHTS", "WAKA_AGENT_TELEMETRY", "NEXT_TELEMETRY_DISABLED", "EVE_TELEMETRY_DISABLED",
   ];
   assert.deepEqual(variables.filter((name) => !doc.includes(`\`${name}`)), []);
 });

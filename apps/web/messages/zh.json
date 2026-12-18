@@ -1408,6 +1408,12 @@
       "description": "了解 Waka 合作伙伴计划。按新客户的 Team 月费和充值总额测算佣金，查看邮件报备流程与结算规则。"
     }
   },
+  "GoogleAdsConsent": {
+    "text": "是否允许 Waka 用 Cookie 保存这次广告点击，并在 90 天内通过 PostHog 将你的注册和购买关联到 Google Ads？",
+    "privacy": "隐私政策",
+    "decline": "拒绝",
+    "allow": "允许"
+  },
   "LanguageBar": {
     "text": "这个页面有简体中文版。",
     "action": "切换到简体中文",

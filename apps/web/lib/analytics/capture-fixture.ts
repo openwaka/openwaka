@@ -8,7 +8,7 @@ export type SentEvent = { event: string; distinct_id: string; uuid?: string; tim
  * Turn product analytics on for one test and collect what the real SDK sends. Other requests pass to the fetch already in
  * place, so call this after a test's own fetch mock. `next()` waits for the next event; `none()` checks that nothing is left.
  */
-export function captureProductEvents(t: Pick<TestContext, "after">, respond: () => Response | Promise<Response> = () => Response.json({ status: 1 })) {
+export function captureProductEvents(t: Pick<TestContext, "after">, respond: () => Response | Promise<Response> = () => Response.json({ status: 1, results: {} })) {
   const host = "https://posthog.test";
   const saved = { fetch: globalThis.fetch, key: process.env.POSTHOG_KEY, host: process.env.POSTHOG_HOST };
   const queue: SentEvent[] = [];

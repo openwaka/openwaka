@@ -35,7 +35,8 @@ function safeUrl(value: string, referrer: boolean): string {
 /** The SDK also adds initial URLs inside $set / $set_once. Scrub them before transport. */
 export function sanitizeAnalyticsProperties(properties: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => {
-    if (/title|search_keyword/i.test(key)) return [];
+    // PostHog also creates $initial_* and $session_entry_* copies outside the scrubbed URL.
+    if (/title|search_keyword|(?:^|[_$])(?:gclid|gbraid|wbraid)$/i.test(key)) return [];
     if (typeof value === "string") {
       if (/url|href|referrer/i.test(key)) return [[key, safeUrl(value, /referrer/i.test(key))]];
       if (/pathname/i.test(key)) return [[key, analyticsPath(value)]];

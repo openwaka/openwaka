@@ -47,7 +47,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 17, 2026",
+    updated: "Last updated: December 18, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -117,7 +117,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "subprocessors",
         heading: "6. Service Providers & Sub-processors",
         paragraphs: [
-          "We share data only with vetted infrastructure and service providers strictly necessary to run the hosted service, under contractual confidentiality and data protection obligations. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
+          "We work with vetted service providers under contractual confidentiality and data protection obligations to operate the hosted service and measure its use. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
         ],
         table: {
           headers: ["Provider", "Role"],
@@ -131,7 +131,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
             ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
-            ["PostHog", "Agent operation traces (OpenTelemetry) used to monitor reliability, cost and quality of the hosted service."],
+            ["PostHog", "Agent operation traces and product analytics, including account ID, email, sign-up method and payment details (invoice ID, amount, currency and type)."],
+            ["Google Ads via PostHog", "If you allow it, a first-party cookie saves the ad click ID and landing time. For up to 90 days from that visit, we can match your sign-up, new subscription and manual top-ups to the ad and send these conversions to Google Ads. Declining does not affect access."],
           ],
         },
         bullets: [
@@ -206,7 +207,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 17 日",
+    updated: "最后更新：2026 年 12 月 18 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -275,7 +276,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. 基础设施与子处理方",
-        paragraphs: ["我们仅在运行托管服务所必需的范围内，与受保密和数据保护条款约束的服务商协作。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
+        paragraphs: ["我们与受保密和数据保护条款约束的服务商协作，运行托管服务并衡量使用情况。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
         table: {
           headers: ["服务商", "职责"],
           rows: [
@@ -288,7 +289,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
             ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
-            ["PostHog", "接收 Agent 运行追踪（OpenTelemetry），用于监控托管服务的稳定性、成本与质量。"],
+            ["PostHog", "接收 Agent 运行追踪和产品分析数据，包括账号 ID、邮箱、注册方式和支付信息（账单号、金额、币种和类型）。"],
+            ["通过 PostHog 对接 Google Ads", "经你允许后，我们用第一方 Cookie 保存广告点击 ID 和到访时间。在到访后的 90 天内，我们可以将你的注册、开通订阅和手动充值关联到这次点击，并向 Google Ads 回传转化。拒绝不影响使用。"],
           ],
         },
         bullets: ["组织如需为团队使用托管服务签署数据处理协议（DPA），可发信至 privacy@aisa.one 申请。"],
@@ -359,7 +361,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 17 de dezembro de 2026",
+    updated: "Última atualização: 18 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -428,7 +430,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. Provedores e subprocessadores",
-        paragraphs: ["Compartilhamos dados apenas com provedores essenciais para operar o serviço hospedado, sob obrigações contratuais de confidencialidade e proteção de dados. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
+        paragraphs: ["Trabalhamos com provedores sujeitos a obrigações contratuais de confidencialidade e proteção de dados para operar o serviço hospedado e medir seu uso. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
         table: {
           headers: ["Provedor", "Função"],
           rows: [
@@ -441,7 +443,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
             ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],
-            ["PostHog", "Rastros de execução do agente (OpenTelemetry) para monitorar estabilidade, custo e qualidade do serviço hospedado."],
+            ["PostHog", "Rastros de execução do agente e análise de uso, incluindo ID da conta, e-mail, método de cadastro e dados de pagamento (ID da fatura, valor, moeda e tipo)."],
+            ["Google Ads via PostHog", "Com sua permissão, um cookie próprio salva o ID do clique no anúncio e o horário da visita. Por até 90 dias após a visita, podemos associar seu cadastro, nova assinatura e recargas manuais ao anúncio e enviar essas conversões ao Google Ads. Recusar não afeta seu acesso."],
           ],
         },
         bullets: [

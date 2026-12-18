@@ -29,9 +29,11 @@ Shared with the whole team:
 
 ## Availability and prerequisites
 
-These rules apply in web chat, WhatsApp, Telegram, iMessage and Slack. Keeping files and memory between sessions needs storage set up on your installation.
+These rules cover web chat, WhatsApp, Telegram, iMessage and Slack. Files and memory need storage.
 
-See the Privacy Policy on openwaka.com for the hosted service. If your organization runs Waka, its administrator is responsible for your data under its privacy notice. External analytics and telemetry exports are off until the administrator enables them.
+See the Privacy Policy at openwaka.com. If you self-host, your admin manages data under your organization’s privacy notice. External analytics and telemetry exports default to off.
+
+Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google ad click for up to 90 days.
 
 ## How to use it
 

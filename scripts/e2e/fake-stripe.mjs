@@ -90,7 +90,7 @@ export async function startFakeStripe({ webUrl }) {
     const invoice = {
       id: id("in"), object: "invoice", currency, customer: subscription.customer,
       status, created: unix(), status_transitions: { paid_at: status === "paid" ? unix() : null }, billing_reason: reason, subtotal: cents, subtotal_excluding_tax: cents, total: cents,
-      amount_remaining: status === "paid" ? 0 : cents,
+      amount_paid: status === "paid" ? cents : 0, amount_remaining: status === "paid" ? 0 : cents,
       parent: { type: "subscription_details", quote_details: null, subscription_details: { subscription: subscription.id, metadata: subscription.metadata } },
       lines: list(data),
     };

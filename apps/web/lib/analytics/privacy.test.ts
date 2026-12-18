@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { consentedClick, GOOGLE_CLICK_SECONDS, landingClick, readClick } from "./google-click";
 import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
 
 test("analytics removes OAuth parameters, invite tokens, document names, and titles", () => {
@@ -58,4 +59,26 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/pages"), "/pages");
   assert.equal(analyticsPath("/p/2f6c1d4e-0000-4000-8000-000000000000?version=2"), "/p/[id]");
   assert.deepEqual(sanitizeAnalyticsProperties({ href: "javascript:secret", $current_url: "invalid" }), { href: "", $current_url: "" });
+});
+
+test("Google click IDs are allowed only in consented server conversions", () => {
+  const now = Date.now();
+  for (const key of ["gclid", "gbraid", "wbraid"] as const) {
+    const click = landingClick(new URLSearchParams(`utm_medium=cpc&${key}=Ab_1-2`));
+    assert.ok(click);
+    const value = consentedClick(click, now);
+    assert.deepEqual(readClick(value, new Date(now)), { [key]: "Ab_1-2", click_time: new Date(now).toISOString() });
+    assert.equal(readClick(value, new Date(now - 1)), undefined);
+    assert.equal(readClick(value, new Date(now + GOOGLE_CLICK_SECONDS * 1000)), undefined);
+    assert.deepEqual(sanitizeAnalyticsProperties({
+      [key]: "private", [`$session_entry_${key}`]: "private", $set_once: { [`$initial_${key}`]: "private" }, utm_source: "google",
+    }), { $set_once: {}, utm_source: "google" });
+  }
+  assert.equal(landingClick(new URLSearchParams("gbraid=b&gclid=a"))?.id, "a");
+  for (const query of ["gclid=x&gclid=y", "gclid=", "gbraid=bad%20id", "wbraid=" + "a".repeat(513), "via=test"]) {
+    assert.equal(landingClick(new URLSearchParams(query)), undefined);
+  }
+  for (const value of ["", "bad", `${now}.user_id.x`, `${now}.gclid.<tag>`, `${now}.gbraid.a.b`]) {
+    assert.equal(readClick(value, new Date(now)), undefined);
+  }
 });

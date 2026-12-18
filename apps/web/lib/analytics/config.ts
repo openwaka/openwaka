@@ -7,3 +7,8 @@ export function analyticsConfig(key: string | undefined, host: string | undefine
   const h = host?.trim();
   return k && h ? { key: k, host: h } : null;
 }
+
+/** The public layout reads this at build time. Auth and billing check again on the server. */
+export function googleAdsEnabled(env: Record<string, string | undefined> = process.env) {
+  return env.WAKA_GOOGLE_ADS_ATTRIBUTION === "1" && !!analyticsConfig(env.POSTHOG_KEY, env.POSTHOG_HOST);
+}

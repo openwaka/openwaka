@@ -14,6 +14,7 @@ import { sql } from "drizzle-orm";
 
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
 
+import { googleAdsEnabled } from "../analytics/config";
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findTeamTrial } from "../billing/team-trial";
@@ -349,7 +350,7 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
       if (!pack) return json({ error: "invalid_top_up_amount" }, 400);
       const result = await chargeTopUp(stripe, {
         organizationId, subscriptionId: sub.stripeSubscriptionId, customerId: org.stripeCustomerId,
-        pack, source: "top_up", requestId: idempotencyKey, draft: prior,
+        pack, source: "top_up", buyerId: googleAdsEnabled() ? ctx.actor.userId : undefined, requestId: idempotencyKey, draft: prior,
       }, db, live);
       if (result.status !== "paid") return json(result);
       credited = result.credited;

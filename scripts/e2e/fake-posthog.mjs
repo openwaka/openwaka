@@ -25,7 +25,7 @@ export async function startFakePosthog() {
         requests.push({ path: url.pathname, body });
         events.push(...(Array.isArray(body) ? body : body.batch ?? [body]).filter((event) => event.event));
       }
-      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ status: 1, featureFlags: {}, featureFlagPayloads: {}, supportedCompression: [] }));
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ status: 1, results: {}, featureFlags: {}, featureFlagPayloads: {}, supportedCompression: [] }));
     } catch (error) {
       console.error(`Fake PostHog could not parse ${url.pathname}: ${error.message}`);
       res.writeHead(400).end();
@@ -37,7 +37,7 @@ export async function startFakePosthog() {
     events,
     requests,
     origin,
-    env: { POSTHOG_KEY: "phc_e2e", POSTHOG_HOST: origin, NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e", NEXT_PUBLIC_POSTHOG_HOST: origin, GOOGLE_SITE_VERIFICATION: "e2e-google-verification" },
+    env: { WAKA_GOOGLE_ADS_ATTRIBUTION: "1", POSTHOG_KEY: "phc_e2e", POSTHOG_HOST: origin, NEXT_PUBLIC_POSTHOG_KEY: "phc_e2e", NEXT_PUBLIC_POSTHOG_HOST: origin, GOOGLE_SITE_VERIFICATION: "e2e-google-verification" },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

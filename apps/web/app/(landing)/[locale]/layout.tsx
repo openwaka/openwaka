@@ -1,4 +1,6 @@
 import "@/components/landing/editorial.css";
+import { GoogleAdsConsent } from "@/components/landing/google-ads-consent";
+import { googleAdsEnabled } from "@/lib/analytics/config";
 import { DubReferralScript } from "@/components/landing/dub-referral-script";
 import type { Metadata } from "next";
 import { hasLocale, NextIntlClientProvider } from "next-intl";
@@ -7,7 +9,7 @@ import { notFound } from "next/navigation";
 import { LanguageSuggestion, type LanguageOffer } from "@/components/landing/language-suggestion";
 import { ROOT_METADATA } from "@/components/html-document";
 import { RootDocument } from "@/components/root-document";
-import { routing } from "@/i18n/routing";
+import { localePrefix, routing } from "@/i18n/routing";
 import { htmlLanguage, type Locale } from "@/lib/locale";
 
 /**
@@ -21,7 +23,8 @@ export function generateStaticParams(): { locale: Locale }[] {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export const metadata: Metadata = ROOT_METADATA;
+// Same-origin navigation must not carry a landing URL with a click ID into a subsequent page's referrer.
+export const metadata: Metadata = { ...ROOT_METADATA, referrer: "strict-origin" };
 
 export default async function LandingLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -34,6 +37,9 @@ export default async function LandingLayout({ children, params }: { children: Re
     <RootDocument lang={htmlLanguage(locale)}>
       {/* Client components here get their copy as props; the provider only carries the locale for i18n/navigation.ts. */}
       <NextIntlClientProvider messages={null}>
+        {googleAdsEnabled() && (
+          <GoogleAdsConsent copy={(await getMessages({ locale })).GoogleAdsConsent} privacyHref={`${localePrefix(locale)}/privacy`} />
+        )}
         <DubReferralScript />
         <LanguageSuggestion locale={locale} offers={offers} />
         {children}

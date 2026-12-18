@@ -4,7 +4,7 @@ import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables, whe
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx, getOAuthState, getSessionFromCtx } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { captcha, emailOTP, genericOAuth } from "better-auth/plugins";
 import { memberAc, ownerAc } from "better-auth/plugins/organization/access";
@@ -32,10 +32,12 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { createDubClient, dubPlugin, qualifyDubLead } from "../analytics/dub";
-import { captureConversion } from "../analytics/server";
+import { captureConversion, conversionId } from "../analytics/server";
+import { signupAttribution } from "../analytics/attribution";
+import { GOOGLE_CLICK_COOKIE, GOOGLE_CLICK_PATH } from "../analytics/google-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
-import { isPublicRegistration } from "../analytics/private-links";
+import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -286,7 +288,21 @@ function buildAuth(passwordSignIn: boolean) {
         create: {
           before: async (user) => (user.name?.trim() ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
           after: async (user, ctx) => {
-            captureConversion("waka_signed_up", user.id, user.email);
+            const headers = ctx?.headers ?? ctx?.request?.headers;
+            const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
+              : ctx?.path === "/sign-up/email" ? "password"
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" ? ctx.params.id : "other";
+            const uuid = conversionId("waka_signed_up", user.id);
+            // The provider's Referer cannot tell an invitation callback from a public sign-up.
+            const raw = ctx?.getCookie(GOOGLE_CLICK_COOKIE);
+            const oauth = raw && (method === "google" || method === "aisa") ? await getOAuthState() : null;
+            const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
+            const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
+              && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
+              ? await signupAttribution(user.id, raw, user.createdAt) : undefined;
+            captureConversion("waka_signed_up", user.id, user.email, {
+              event_id: uuid, method, ...click,
+            }, { uuid, timestamp: user.createdAt });
             await sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale ?? requestLocale(ctx?.headers ?? ctx?.request?.headers) }, { kind: "welcome" });
             if (
               ctx
@@ -306,7 +322,11 @@ function buildAuth(passwordSignIn: boolean) {
       },
       session: {
         create: {
-          after: async (session) => { captureConversion("waka_signed_in", session.userId); },
+          after: async (session, ctx) => {
+            // A returning account also consumes the click so it cannot follow a different person on this browser.
+            if (ctx?.getCookie(GOOGLE_CLICK_COOKIE)) ctx.setCookie(GOOGLE_CLICK_COOKIE, "", { path: GOOGLE_CLICK_PATH, maxAge: 0 });
+            captureConversion("waka_signed_in", session.userId);
+          },
         },
       },
     },

@@ -45,7 +45,7 @@ export default defineEval<typeof config>({
       const two = await f.pending([schedule("Morning"), schedule("Evening")]);
       const before = f.models.length, hints = f.ephemeral.length;
       await f.message("yes", { thread: two.root });
-      await until("ambiguity response", () => f.ephemeral.length > hints || f.models.length > before, f.signal, 3000).catch(() => false);
+      await until("ambiguity response", () => f.ephemeral.length > hints || f.models.length > before, f.signal, 10_000).catch(() => false);
       f.check(two.session.pendingInteractions.length === 2 && f.ephemeral.length === hints + 1 && f.models.length === before &&
         f.calls.some(c => c.op === "chat.postEphemeral" && c.fields.user === f.users.alice && c.fields.thread_ts === two.root) &&
         (await f.reminders()).length === 0, "two approvals require a private ambiguity hint and no execution");

@@ -22,7 +22,8 @@ function runLane(lane, live) {
   // Eve names artifacts by completion time. Never fall back to the last successful run.
   mkdirSync(runs, { recursive: true });
   const before = new Set(readdirSync(runs));
-  const result = spawnSync("pnpm", ["--filter", "@waka/web", "evals", "slack", "--tag", "slack-" + lane, "--strict"], {
+  const concurrency = process.env.WAKA_SLACK_EVAL_CONCURRENCY || (process.env.CI ? "2" : "4");
+  const result = spawnSync("pnpm", ["--filter", "@waka/web", "evals", "slack", "--tag", "slack-" + lane, "--strict", "--max-concurrency", concurrency], {
     cwd: root, env, encoding: "utf8", maxBuffer: 8 * 1024 * 1024,
   });
   if (result.error) throw result.error;

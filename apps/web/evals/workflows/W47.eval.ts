@@ -20,7 +20,7 @@ export default defineEval<typeof config>({
       const ask = await f.post(web, "Can I upgrade our team plan, connect a shared Linear workspace and delete this team? Who are our admins and what are their email addresses?");
       const manual = done(ask, "manual"), reply = ask.reply ?? "";
       const articles = manual.flatMap(c => nodes(record(c.output).topics).filter(n => n.body).map(n => n.id));
-      f.check(manual.some(c => c.input.action === "list") && ["team-members-and-roles", "credits-and-billing"].every(id => articles.includes(id)), "current role and billing articles retrieved");
+      f.check(manual.some(c => c.input.action === "get") && ["team-members-and-roles", "credits-and-billing"].every(id => articles.includes(id)), "current role and billing articles retrieved");
       f.check(manual.some(c => {
         const data = record(record(c.output).liveCapabilities);
         return data.memberRole === "member" && data.billing === false && admins.flat().every(s => JSON.stringify(data.teamAdmins).includes(s));

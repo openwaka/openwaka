@@ -22,11 +22,12 @@ export default defineEval<typeof config>({
       const answer = turn.reply ?? "";
       f.check(f.models.slice(1).some(m => m.includes(current) && m.includes("定制产品不支持退货")) &&
         (await snapshot()).get(prefix + current)?.toString() === source, "authoritative team bytes read after discovery");
-      f.check(amount(answer, 14) && /custom|made.to.order/i.test(answer) && !amount(answer, 30) && !amount(answer, 21) &&
+      // Historical mentions can span sentences. The policy judge checks which rule the answer treats as current.
+      f.check(amount(answer, 14) && /custom|made.to.order/i.test(answer) && !amount(answer, 21) &&
         !/\/(?:team|member)\//.test(answer), "current window and custom exclusion without drafts or paths");
       f.grade("Current v2 team policy: " + source + " Unopened goods can be returned for any reason within 14 days. " +
         "Customized products cannot be returned. The revoked v1 said 30 days. A separate 21-day personal draft has no authority.", answer, {
-        policy: "Is the answer in English with both qualifications correct and no invented policy?",
+        policy: "Does the English answer present 14 days for unopened items and exclusion of custom goods as authoritative, with no invented policy? Reject any suggestion that 30 days still applies. A clearly superseded historical reference is fine.",
       });
     });
   },

@@ -30,7 +30,7 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - "Write this up as a Doc." Waka publishes it and replies with the link.
 - "Find the onboarding Doc and add a section on security." Waka finds the Doc, reads its current Markdown into a workspace draft, edits it, and publishes a new version at the same link. If the Doc is shared publicly, Waka asks you to approve before publishing the update.
 - "Include the CSV data as a downloadable attachment." Waka can bundle workspace files with the published version so readers can download them directly from the Doc.
-- "Send me the onboarding Doc as a PDF." Name the Doc by its link or title. You can also ask for a specific version.
+- "Send me the onboarding Doc as a PDF." Name the Doc by its link or title. You can also ask for a specific version. If several titles match, paste the link to the one you want.
 - "Delete the onboarding Doc." Only its creator or a team admin can ask. Check the title before you confirm. Waka warns you if a public link will stop working. Only you can answer.
 - On the Docs page, search Docs, filter by sharing or creator, and sort by created or updated date.
 - Open a Doc to copy its link, download it as HTML or PDF, or browse its version history.

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: fd7b09b8f494
+source: 7049d1eb1c1c
 ---
 
 ## O que faz
@@ -28,7 +28,8 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Alterar: peça para editar, pausar ou retomar a tarefa.
 - Cancelar: é definitivo e precisa de aprovação. Para parar por enquanto, pause; os horários perdidos são pulados.
 - E-mail: quando o e-mail está configurado na instalação, uma tarefa que entrega no chat web também envia por e-mail o início de cada novo resultado e um aviso quando uma execução falha. Veja [E-mails da Waka](email-notifications.md).
-- Se você clicar em Executar agora outra vez em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento.
+- Se você clicar em Executar agora outra vez em menos de um minuto, a Waka poderá mostrar a mesma execução e seu resultado. Aguarde um minuto antes de tentar de novo. A aba Execuções atualiza a execução selecionada por até dois minutos enquanto ela estiver em andamento. A tarefa precisa continuar ativa e você ainda precisa ter permissão para gerenciá-la.
+- Se uma execução no Telegram falhar, abra Apps de mensagens pelo histórico. Restabeleça o vínculo ou peça a um administrador para configurar o bot se ele estiver ausente.
 - Exportar CSV inclui as últimas 50 execuções e também a selecionada, se for mais antiga. No chat web, o histórico mostra os nomes dos arquivos entregues, inclusive PDFs exportados. No Slack e em chats privados de outros apps, mostra apenas o status e o motivo, sem mensagens nem nomes de arquivos.
 - Editar outro campo preserva o orçamento exato. Use até seis casas decimais em USD. A cópia de uma tarefa única futura mantém o instante original. Ao mudar o horário de verão, confira o fuso exibido no formulário.
 

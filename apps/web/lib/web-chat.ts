@@ -25,6 +25,24 @@ export function narrationEnd(partId: string) {
 const NARRATION_END = /<!--waka-narration:([^>]*?)-->/g;
 const TEXT_START = /<!--waka-text:[^>]*?-->(?:\n\n)?/g;
 
+/** A rejected send can return automatically only if it cannot displace a newer draft. */
+export function canRestoreDraft(text: string, attachments: number, skipped: number) {
+  return !text && attachments === 0 && skipped === 0;
+}
+
+/** A 409 can precede delivery consumption. Never retry an uncertain transport outcome. */
+export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch) {
+  const url = `/eve/v1/web?messageId=${encodeURIComponent(messageId)}`;
+  for (const delay of [0, 150, 300, 500, 750, 1000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (!isCurrent()) return false;
+    const response = await send(url, { method: "DELETE" });
+    if (response.ok) return true;
+    if (response.status !== 409) throw new Error(String(response.status));
+  }
+  throw new Error("Stop unavailable");
+}
+
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(text: string): string {
   if (!text.includes("<!--waka-text:")) return text;

@@ -138,6 +138,7 @@ Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` 
 
 ## Interaction Choices
 
+- Keep a failed message together with its attachments. If the composer already contains a new draft, show the failed one separately above it and enable Restore when the composer is empty.
 - A tooltip adds text to what the pointer is on; for anything with actions, use a popover opened by click.
 - Reversible actions run immediately and offer "Undo". Irreversible actions confirm in place, for example disconnecting an integration. Consequential, bulk or must-stop actions use a dialog (AlertDialog), for example cancelling a scheduled task or deleting a team.
 - A short form that needs no reference to the rest of the page: dialog. A long form that needs the page for reference: drawer (the integration details on a narrow screen are a bottom sheet). A form that is the main task: its own page.

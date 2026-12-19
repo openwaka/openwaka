@@ -54,12 +54,12 @@ A request does not expire on a timer. It stays open until you answer it or move 
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- For 2–20 outgoing actions on one account, review each line. Emails show recipients, subjects and previews. Select items on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. If sign-in expires, remaining items stop. List changes require fresh approval.
+- Check recipients and subjects. The full body appears when it fits. For a marked excerpt, ask for full text before approving. For 2–20 actions on one account, select on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need fresh approval.
 - Approval only works with access you already have.
 
 ## Common misconceptions
 
-- "Waka asks before every change." Only the actions listed above ask. Other actions, such as writing files or saving a draft in a connected service, run without a prompt.
+- Saving a draft or writing a file needs no approval. Sending a saved draft does.
 - "A teammate can approve my request." Only the person who asked can answer it.
 - "I can tell Waka to skip the approval." The rules are fixed; asking in chat does not turn them off.
 - "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.

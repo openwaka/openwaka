@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: ba021fdf1d66
+source: a4129905a81d
 ---
 
 ## Überblick
@@ -48,12 +48,12 @@ Ohne Antwort oder neue Nachricht bleibt die Anfrage offen. Es gibt kein Zeitlimi
 - Geplante Aufgaben stoppen bei Rückfragen oder nötiger Freigabe. Fordern Sie die Aktion im Chat an. Bezahlte AIsa-Abfragen im vorab genehmigten Aufgabenbudget sind ausgenommen.
 - Ein geplanter Lauf kann seine eigene persönliche Aufgabe weiterhin ohne Freigabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen, ohne ausdrückliches AIsa-Budget).
 - Waka lehnt rohe codierte Nachrichten, Header oder Zugangsdaten in Freigabevorschauen ab. Geben Sie Empfänger und Inhalt ausdrücklich an.
-- Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. In Web und Slack ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe.
+- Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. In Web und Slack ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe. Bei Einzel- und Sammelversand sehen Sie den ganzen Text, sofern er passt. Ist ein Auszug gekennzeichnet, fragen Sie vor der Freigabe bei Bedarf nach dem vollständigen Text.
 - Ihre bestehenden Zugriffsrechte gelten auch nach der Freigabe.
 
 ## Häufige Irrtümer
 
-- „Waka fragt vor jeder Änderung.“ Nur die oben aufgeführten Aktionen fragen nach. Andere Aktionen, etwa Dateien schreiben oder einen Entwurf in einem verbundenen Dienst speichern, laufen ohne Rückfrage.
+- Entwürfe speichern und Dateien schreiben geht ohne Freigabe. Der Versand eines Entwurfs erfordert eine Freigabe.
 - „Ein Kollege kann meine Anfrage freigeben.“ Nur die Person, die gefragt hat, kann sie beantworten.
 - „Ich kann Waka sagen, dass er die Freigabe überspringen soll.“ Die Regeln sind fest. Eine Bitte im Chat schaltet sie nicht ab.
 - „Meine geplante Aufgabe wartet, bis ich freigebe.“ Sie wird stattdessen abgelehnt. Fordern Sie die Aktion im Chat an.

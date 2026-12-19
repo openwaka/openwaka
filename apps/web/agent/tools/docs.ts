@@ -779,7 +779,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
 
 export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pdf = exportDocPdf, origin = authBaseURL()) {
   return defineTool({
-    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If the title is ambiguous, ask which Doc they mean.",
+    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If multiple titles match, ask which Doc they want and suggest pasting its reader link. Never choose by order or title similarity.",
     inputSchema: z.object({ doc: z.string().trim().min(1).max(1000), version: z.number().int().min(1).max(999_999_999).optional() }).strict(),
     outputSchema: docPdfDelivery,
     endsTurn: true,
@@ -803,7 +803,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
         docId = doc;
       } else {
         const { items } = await listDocs(reader, { query: doc, limit: 2 });
-        if (items.length > 1) throw new Error("More than one Doc matches this title. Ask which Doc to export.");
+        if (items.length > 1) throw new Error("More than one Doc matches this title. Ask which Doc to export or request its reader link.");
         if (!items[0]) throw new DocError("not_found");
         docId = items[0].id;
       }

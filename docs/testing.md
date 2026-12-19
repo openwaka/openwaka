@@ -112,6 +112,17 @@ Run `pnpm evals proactivity --strict` with a development `AI_GATEWAY_API_KEY` to
 
 To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/evals/) and default-export `defineEval({ async test(t) { … } })` from `eve/evals`, or an array of cases. Use `t.send()` for the first turn and `first.session.send()` for a follow-up. Assert on each turn and call `t.succeeded()`. Run `evals:list` to see its path-derived ID, then pass the ID to `pnpm evals`.
 
+### Parallel offline CI
+
+[CI](../.github/workflows/ci.yml) runs 100 offline cases in two parallel jobs with independent PostgreSQL services and a cached Eve image. Each job runs its suites sequentially in its own checkout. No Gateway credentials are required.
+
+| Required job | First suite | Second suite | Total |
+| --- | --- | --- | --- |
+| `slack-baseline` | Slack (22) | User cases (26) | 48 |
+| `everyday-baseline` | Everyday (26) | Workflows (26) | 52 |
+
+The second job also installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires both jobs and the test matrix to succeed on code changes and all three to skip on docs-only changes. [The script test](../scripts/ci-baselines.test.mjs) exercises the actual gate.
+
 ### Slack evals
 
 The [versioned baseline](../apps/web/evals/slack/baseline.json) records verdicts and hard gates for S01–S50. The [runner](../scripts/run-slack-baseline.mjs) compares each strict run's new `summary.json` with those records.
@@ -147,14 +158,14 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 50 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 23 core and three credit cases offline after the Slack and user-case suites in CI. It requires local PostgreSQL and the same cached Eve Docker image. All 26 cases and at least 595 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 23 core and three credit cases offline before the workflows suite in CI. It requires local PostgreSQL and the same cached Eve Docker image. All 26 cases and at least 595 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
 
 ### Workflow evals
 
-The [workflow manifest](../apps/web/evals/workflows/baseline.json) covers 50 cases in order. The [composition check](../apps/web/evals/workflows/baseline.test.ts) checks files, tags, 44 everyday workflows, six safeguards and named gates per case. The 26 offline cases have 557 deterministic gates. The other 24 require 490 deterministic gates and 30 individual semantic scores.
+The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers 50 cases in order. The [composition check](../apps/web/evals/workflows/baseline.test.ts) checks files, tags, 44 everyday workflows, six safeguards and named gates per case. The 26 offline cases have 557 deterministic gates. The other 24 require 490 deterministic gates and 30 individual semantic scores.
 
 - Prepare the Office image as described under [Everyday evals](#everyday-evals) without Gateway credentials. Run `node apps/web/scripts/build-docs-runtime.mjs` for the pinned reader scripts. The chart case uses local Firefox and sends the rendered image to the same judge batch as the report text. It saves the PNG by digest under `apps/web/.eve/workflow-charts/`.
 - Run `vercel env run --environment development --project openwaka -- pnpm evals:workflows:live W07 W34 W41` for the paid pilot. Each case uses 1–11 agent calls and one judge batch with `anthropic/claude-sonnet-5.5`. Every named deterministic gate and every individual judge probability of at least 0.90 must pass. Verify actual usage, duration, cleanup and budget before expanding. Append distinct remaining IDs to avoid paying twice. Omitting IDs runs all 24. Combine only disjoint receipts from the same revision and model.

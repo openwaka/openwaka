@@ -71,6 +71,11 @@ test("Telegram confirms the destination before moving the link and resuming the 
   await t.test("moving the link during staging prevents the document upload", async t => {
     const current = telegramAuth((await telegramMemberOf(sender))!, sender);
     t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "123456:test" });
+    const original = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) =>
+      String(args[0]).endsWith("/getMe") ? Response.json({ ok: true, result: { username: "TeamBot" } }) : original(...args));
+    assert.deepEqual(await send("/confirm_move@OtherBot"), { reply: "That command is addressed to a different bot." });
+    assert.equal((await telegramMemberOf(sender))?.memberId, first);
     const { TelegramAdapter } = await import("@chat-adapter/telegram");
     const post = t.mock.method(TelegramAdapter.prototype, "postMessage", async () => { throw new Error("Unexpected upload"); });
     const path = "/workspace/report.txt";
@@ -79,7 +84,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
       getSandbox: async () => ({
         run: async () => ({ exitCode: 0, stdout: path }),
         readFile: async () => {
-          assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination"), welcome: { orgId: second, userId: second } });
+          assert.deepEqual(await send("/confirm_move@tEAMbOT"), { reply: linkedWelcome.en("Destination"), welcome: { orgId: second, userId: second } });
           return new Response("private").body;
         },
       }),
@@ -88,7 +93,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
     assert.equal(post.mock.callCount(), 0);
   });
   assert.equal((await telegramMemberOf(sender))?.memberId, second);
-  await send("/confirm_move");
+  assert.deepEqual(await send("/cancel_move"), { reply: "There is no pending move for this Telegram account." });
   assert.deepEqual(deliveries, [{ outcome: "connected", connection: second }]);
   const moved = await events.next();
   assert.deepEqual([moved.distinct_id, moved.properties.change_kind], [second, "relink"]);

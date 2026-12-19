@@ -13,7 +13,7 @@ import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
 
 export default defineTool({
-  description: "Send a workspace file to the current chat. Save permitted deliverables in outputs/ and use the path relative to the working directory. Web chat gives the member a download link only they can open. The file must be 25 MB or smaller.",
+  description: "Send a workspace file to the current chat. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed. The file must be 25 MB or smaller.",
   inputSchema: z.object({ path: z.string().min(1) }),
   outputSchema: z.object({ sent: z.string(), filename: z.string().optional(), url: z.url().optional() }),
   toModelOutput: (output) => toolOutput.json({ sent: output.sent }),

@@ -1,3 +1,4 @@
+import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
@@ -23,7 +24,7 @@ import { sessionIdentity } from "./identity";
 import { record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../tools/connectors";
-import { teamMcpConnections } from "../connections/mcp";
+import { redactResponse, teamMcpConnections } from "../connections/mcp";
 import { bashTool } from "../tools/bash";
 import { webFetchTool } from "../tools/web_fetch";
 
@@ -271,7 +272,7 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.ok(card.includes(item.input.to));
       assert.ok(card.includes("Quote " + index));
     }
-    assert.ok(card.length <= 1024, "the six entries fit the WhatsApp interactive card");
+    assert.ok(items.every(item => card.includes(item.input.text)), "Web keeps each complete message");
     assert.equal(selectors.length, start);
     await assert.rejects(async () => batch.execute(input, ctx), /requires approval/);
     assert.deepEqual(await answer("six", "approve"), { status: "allowed" });
@@ -294,7 +295,12 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.equal((await selection("1,7")).status, "rejected");
       assert.equal((await selection("1,3,5")).status, "allowed");
       assert.equal((await selection("ALL")).status, "rejected");
+      const count = (id: string, size: number) => approvedBatchCount(String(principal.attributes.orgId), principal.principalId, ctx.session.id, id, size);
+      assert.equal(await count("subset", 6), 3);
+      assert.equal(await count("subset", 4), undefined);
+      assert.equal(await count("other", 6), undefined);
       const result = await run("subset");
+      assert.equal(await count("subset", 6), undefined);
       assert.ok("results" in result);
       assert.deepEqual(result.results.map(item => item.status ?? "sent"), ["sent","declined","sent","declined","sent","declined"]);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [items[0].input, items[2].input, items[4].input]);
@@ -1613,5 +1619,33 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
       assert.match(chunk, /\bapproval\s*:/, `${name} reads ctx.approval without an approval block`);
       assert.match(chunk, /\bresponse\s*(?::|\()/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
     }
+  }
+});
+
+test("MCP rate limits carry safe guidance and preserve the provider retry delay", async () => {
+  const response = await redactResponse(new Response("private-value", {
+    status: 429, headers: { "retry-after": "120", "content-length": "13" },
+  }), []);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "120");
+  assert.equal(response.headers.has("content-length"), false);
+  const message = await response.text();
+  assert.match(message, /rate limit/i);
+  assert.doesNotMatch(message, /private-value/);
+});
+
+test("MCP redaction dispatches complete SSE events across split line endings only", async () => {
+  for (const eol of ["\r", "\r\n", "\n"]) {
+    const input = ["id: a", 'data: {"text":', 'data: "private-value"}', "", "data: incomplete", ""].join(eol);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const char of input) controller.enqueue(new TextEncoder().encode(char));
+        controller.close();
+      },
+    });
+    const response = await redactResponse(new Response(stream, { headers: { "content-type": "text/event-stream" } }), ["private-value"]);
+    const text = await response.text();
+    assert.match(text, /^id: a\ndata: \{"text":".+"\}\n\n$/);
+    assert.doesNotMatch(text, /private-value|incomplete/);
   }
 });

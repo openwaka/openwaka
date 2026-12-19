@@ -34,7 +34,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 ## Limits and boundaries
 
 - Private chats only. Waka ignores Telegram group messages.
-- One Telegram account belongs to one member at a time. To move it to another member, check both team names and the requesting email in Telegram. Reply `/confirm_move` within five minutes, or `/cancel_move` to cancel. The previous conversation history stays behind.
+- One Telegram account belongs to one member at a time. To move it to another member, check both team names and the requesting email in Telegram. Reply `/confirm_move` within five minutes, or `/cancel_move` to cancel. The previous conversation history stays behind. Both commands also work with this bot’s @username. If no move is pending, Waka tells you. If the confirmation expired, start linking again.
 - Voice notes, audio and video are not passed to Waka; send text, a photo or a document instead.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. Telegram's own limits also apply.
 - A draft shows what Waka is doing and then the reply as it’s written. The final message replaces the draft. Scheduled tasks send only their result. You can add details while Waka works. They can change the reply in progress.

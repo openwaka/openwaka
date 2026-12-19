@@ -45,12 +45,12 @@ const signedIn = (actor: OrgActor) => async (): Promise<OrgContextResult> => ({ 
 async function authorize(id: string, override: { state?: string; actor?: OrgActor; cookie?: (value: string) => string } = {}): Promise<Response> {
   const started = await startMcpOAuth(asAdmin, id, env);
   assert.ok(started.ok, JSON.stringify(started));
-  const cookieValue = started.cookie.split(";")[0]!.split("=").slice(1).join("=");
+  const cookieValue = started.cookie.split(";")[0]!;
   const location = (await fetch(started.authorizationUrl, { redirect: "manual" })).headers.get("location")!;
   const back = new URL(location);
   assert.equal(back.origin + back.pathname, "http://localhost:3000/api/mcp-oauth/callback");
   if (override.state) back.searchParams.set("state", override.state);
-  const cookie = override.cookie ? override.cookie(cookieValue) : `${MCP_OAUTH_COOKIE}=${cookieValue}`;
+  const cookie = override.cookie ? override.cookie(cookieValue) : cookieValue;
   return completeMcpOAuth(new Request(back, { headers: { cookie } }), env, signedIn(override.actor ?? asAdmin));
 }
 
@@ -79,7 +79,7 @@ describe("mcp oauth", () => {
     const done = await authorize(id);
     assert.equal(done.status, 302);
     assert.equal(done.headers.get("location"), "http://localhost:3000/connector/callback");
-    assert.match(done.headers.get("set-cookie") ?? "", new RegExp(`${MCP_OAUTH_COOKIE}=; Path=/api/mcp-oauth/callback; Max-Age=0`));
+    assert.match(done.headers.get("set-cookie") ?? "", new RegExp(`${MCP_OAUTH_COOKIE}_[a-zA-Z0-9_-]{32}=; Path=/api/mcp-oauth/callback; Max-Age=0`));
     assert.equal((await serverView(id)).auth.authorized, true);
 
     const tested = await testMcpServer(asMember, { id, manual: true });
@@ -101,10 +101,34 @@ describe("mcp oauth", () => {
     const id = added.ok ? added.server.id : "";
     await authorize(id, { state: "forged-state" });
     await authorize(id, { actor: { organizationId: orgId, userId: otherAdmin, role: "admin" } });
-    await authorize(id, { cookie: () => `${MCP_OAUTH_COOKIE}=garbage` });
+    await authorize(id, { cookie: value => value.split("=")[0] + "=garbage" });
     assert.equal((await serverView(id)).auth.authorized, false);
     for (let i = 0; i < 3; i++) assert.equal((await events.next()).event, "waka_connection_started");
     await events.none();
+  });
+
+  it("binds parallel authorizations to the latest flow for each server and its locked URL", async () => {
+    const open = async (name: string) => {
+      const added = await addMcpServer(asAdmin, { name, url: fake.url, auth: { type: "oauth" } });
+      assert.ok(added.ok);
+      const id = added.server.id;
+      const result = await startMcpOAuth(asAdmin, id, env);
+      assert.ok(result.ok);
+      const back = (await fetch(result.authorizationUrl, { redirect: "manual" })).headers.get("location")!;
+      return { id, cookie: result.cookie.split(";")[0], back };
+    };
+    const a = await open("First tab"), b = await open("Second tab");
+    const finish = (back: string) => completeMcpOAuth(new Request(back, { headers: { cookie: [a.cookie, b.cookie].join("; ") } }), env, signedIn(asAdmin));
+    const response = await finish(a.back);
+    assert.ok(response.headers.get("set-cookie")?.startsWith(a.cookie.split("=")[0] + "="));
+    assert.equal((await serverView(a.id)).auth.authorized, true);
+    await db.update(tables.mcpServer).set({ url: fake.url + "?new" }).where(eq(tables.mcpServer.id, b.id));
+    await finish(b.back);
+    assert.equal((await serverView(b.id)).auth.authorized, false);
+    const c = await open("Reopened");
+    assert.ok((await startMcpOAuth(asAdmin, c.id, env)).ok);
+    await completeMcpOAuth(new Request(c.back, { headers: { cookie: c.cookie } }), env, signedIn(asAdmin));
+    assert.equal((await serverView(c.id)).auth.authorized, false);
   });
 
   it("drops the grant when the URL changes", async () => {

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { webUploadContent, webUploadRefs } from "../../agent/lib/web-uploads";
-import { POST } from "../../app/api/orgs/[orgId]/uploads/route";
+import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
@@ -351,6 +351,34 @@ test("staging parts live outside sandbox /member mount, sweep legacy parts, enfo
   const inboxKey = `${fileScopePrefix({ kind: "user", organizationId: orgId, userId })}workspace/inbox/${parsed.hash}/${parsed.filename}`;
   await objects.put(inboxKey, Buffer.from("tampered-bytes"));
   assert.equal((await read(normal.url)).status, 404);
+  const retry = await part({ upload: randomUUID(), part: "0", parts: "1", name: "ok.png" }, PNG);
+  assert.equal(retry.status, 409);
+  assert.equal((await retry.json()).error, "conflict");
+  assert.equal(Buffer.from((await objects.get(inboxKey))!.bytes).toString(), "tampered-bytes");
+});
+
+test("multipart cleanup is scoped to the authenticated member and exact upload", async t => {
+  const { orgId, userId, colleagueId } = await team(t);
+  const objects = workspaceBlobStore().objects();
+  const id = randomUUID();
+  const remove = (upload: string) => DELETE(new Request("https://waka.test/uploads?upload=" + upload, { method: "DELETE" }),
+    { params: Promise.resolve({ orgId }) });
+  const own = memberUploadPartsPrefix(orgId, userId);
+  const keys = [own + id + "/0", own + randomUUID() + "/0", memberUploadPartsPrefix(orgId, colleagueId) + id + "/0"];
+  for (const key of keys) await objects.put(key, PNG);
+  assert.equal((await remove("../" + id)).status, 400);
+  assert.equal((await remove(id)).status, 204);
+  assert.equal((await remove(id)).status, 204);
+  assert.deepEqual(await Promise.all(keys.map(async key => !!await objects.head(key))), [false, true, true]);
+});
+
+test("a full path budget is rejected before creating any inbox markers", async t => {
+  const { orgId, userId, part } = await team(t);
+  process.env.FILE_MAX_PATHS = "3";
+  const result = await part({ upload: randomUUID(), part: "0", parts: "1", name: "new.png" }, PNG);
+  assert.equal(result.status, 507);
+  const prefix = fileScopePrefix({ kind: "user", organizationId: orgId, userId });
+  for await (const item of workspaceBlobStore().objects().list(prefix)) assert.fail(item.key);
 });
 
 test("non-blocking advisory lock returns 503 upload_busy under contention and uploadChatFile retries only on explicit upload_busy", async (t) => {

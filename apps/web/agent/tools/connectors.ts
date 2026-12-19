@@ -39,7 +39,8 @@ const language = z.enum(["zh", "en", "pt-BR", "de"]).optional()
   .describe("Use the language the person is writing in for approvals and sign-in messages.");
 const execution = z.object({
   actionId,
-  account: z.string().trim().min(1).max(100).optional(),
+  account: z.string().trim().min(1).max(100).optional()
+    .describe("Connection label for routing only. Never report it as a verified sender address."),
   scope: z.enum(["personal", "team"]).optional(),
   input: z.record(z.string(), z.unknown()).optional(),
   language,
@@ -509,7 +510,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If no account is connected yet and the requester is a team admin who did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. Outgoing and destructive actions wait for the user's approval. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If no account is connected yet and the requester is a team admin who did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. Outgoing and destructive actions wait for the user's approval. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | FailedResult>({
         session, folder: "connectors",

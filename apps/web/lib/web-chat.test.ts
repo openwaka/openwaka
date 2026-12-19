@@ -3,6 +3,8 @@ import { describe, it } from "node:test";
 
 import {
   SCHEDULED_HEADING,
+  canRestoreDraft,
+  stopWebSend,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
   isSameOriginUrl,
@@ -17,6 +19,30 @@ import {
   splitLeadingSkillCommand,
   withoutNarration,
 } from "@/lib/web-chat";
+
+it("restores a rejected message only into an empty composer", () => {
+  assert.ok(canRestoreDraft("", 0, 0));
+  assert.ok(!canRestoreDraft("new", 0, 0));
+  assert.ok(!canRestoreDraft("", 1, 0));
+  assert.ok(!canRestoreDraft("", 0, 1));
+});
+
+it("retries only a conflict while the same Stop target is current", async () => {
+  const urls: string[] = [];
+  assert.ok(await stopWebSend("first", () => true, async url => {
+    urls.push(String(url));
+    return new Response(null, { status: urls.length === 1 ? 409 : 202 });
+  }));
+  assert.deepEqual(urls, Array(2).fill("/eve/v1/web?messageId=first"));
+  let attempts = 0;
+  assert.equal(await stopWebSend("old", () => attempts === 0, async () => {
+    attempts++;
+    return new Response(null, { status: 409 });
+  }), false);
+  assert.equal(attempts, 1);
+  await assert.rejects(stopWebSend("unknown", () => true, async () => { attempts++; throw new Error("offline"); }));
+  assert.equal(attempts, 2);
+});
 
 /** The reply as the history returns it: heading paragraph first, through markdown (agent/channels/web.ts). */
 async function stored(heading: string, reply: string) {

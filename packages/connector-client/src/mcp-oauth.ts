@@ -40,7 +40,7 @@ export type McpOAuthState = {
   /** The grant in use. */
   grant?: McpOAuthGrant & { tokens: McpOAuthTokens };
   /** An authorization that has started but not come back yet; the callback turns it into grant. */
-  pending?: McpOAuthGrant;
+  pending?: McpOAuthGrant & { state?: string; serverUrl?: string };
 };
 
 export type McpOAuthErrorCode =
@@ -87,7 +87,12 @@ export function readMcpOAuthState(raw: unknown): McpOAuthState {
     };
   }
   const pending = readGrant(state.pending);
-  if (pending) out.pending = pending;
+  const flow = record(state.pending);
+  if (pending) out.pending = {
+    ...pending,
+    ...(typeof flow?.state === "string" && { state: flow.state }),
+    ...(typeof flow?.serverUrl === "string" && { serverUrl: flow.serverUrl }),
+  };
   return out;
 }
 
@@ -184,7 +189,7 @@ export async function beginMcpAuthorization(input: {
     codeVerifier: started.codeVerifier,
     next: {
       ...input.current,
-      pending: { authorizationServer: info.authorizationServerUrl, ...(metadata ? { metadata } : {}), resource, ...(scope ? { scope } : {}), client },
+      pending: { state: input.state, serverUrl: input.serverUrl, authorizationServer: info.authorizationServerUrl, ...(metadata ? { metadata } : {}), resource, ...(scope ? { scope } : {}), client },
     },
   };
 }
@@ -263,7 +268,8 @@ export async function finishMcpAuthorization(input: {
     throw oauthFailure(error, "token_failed", "The authorization server did not issue tokens.", options.signal);
   }
   const { pending: _done, ...rest } = input.current;
-  return { ...rest, grant: { ...pending, tokens: toTokens(tokens, input.now ?? Date.now()) } };
+  const { state: _state, serverUrl: _url, ...grant } = pending;
+  return { ...rest, grant: { ...grant, tokens: toTokens(tokens, input.now ?? Date.now()) } };
 }
 
 /**

@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar, atualizar e excluir Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: 20d00fbba78e
+source: 9b4fb872a281
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 - "Transforme isso num Doc." A Waka publica e responde com o link.
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega o Markdown atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
 - "Inclua os dados CSV como anexo para download." A Waka pode empacotar arquivos do espaço de trabalho na versão publicada para que os leitores façam o download direto no Doc.
-- "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica.
+- "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
 - "Exclua o Doc de onboarding." Só quem criou o Doc ou um admin da equipe pode pedir a exclusão. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
 - Na página "Documentos", busque Docs, filtre por compartilhamento ou por criador e ordene pela data de criação ou de atualização.
 - Abra um Doc para copiar o link, baixar em HTML ou PDF ou ver o histórico de versões.

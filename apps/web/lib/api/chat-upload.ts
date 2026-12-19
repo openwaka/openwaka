@@ -107,7 +107,7 @@ function partKey(orgId: string, userId: string, uploadId: string, part: number) 
 
 export class ChatUploadError extends Error {
   constructor(
-    readonly code: "invalid_input" | "too_large" | "missing_parts" | "quota_exceeded" | "too_many_uploads" | "upload_busy",
+    readonly code: "invalid_input" | "too_large" | "missing_parts" | "quota_exceeded" | "too_many_uploads" | "upload_busy" | "conflict",
     message: string,
   ) {
     super(message);
@@ -133,6 +133,13 @@ async function guardAndSweepUploadQuota(input: {
   const legacyPartsPrefix = scopePrefix + LEGACY_CHAT_UPLOAD_PARTS_DIR;
   const partsPrefix = memberUploadPartsPrefix(orgId, userId);
 
+  // Recursive mkdir adds one marker per missing parent. Any descendant implies a directory.
+  const missingParents = new Set<string>();
+  if (targetKey.startsWith(scopePrefix)) {
+    for (let i = targetKey.indexOf("/", scopePrefix.length); i >= 0; i = targetKey.indexOf("/", i + 1)) {
+      missingParents.add(targetKey.slice(0, i + 1));
+    }
+  }
   let scopeBytes = 0;
   let scopePaths = 0;
   let existingTargetSize: number | null = null;
@@ -146,6 +153,7 @@ async function guardAndSweepUploadQuota(input: {
         continue;
       }
     }
+    for (const dir of missingParents) if (item.key.startsWith(dir)) missingParents.delete(dir);
     scopeBytes += item.size;
     scopePaths += 1;
     if (item.key === targetKey) {
@@ -181,7 +189,7 @@ async function guardAndSweepUploadQuota(input: {
   }
 
   const deltaBytes = existingTargetSize === null ? incomingBytes : Math.max(0, incomingBytes - existingTargetSize);
-  const addPaths = existingTargetSize === null ? 1 : 0;
+  const addPaths = missingParents.size + (existingTargetSize === null ? 1 : 0);
 
   if ((addPaths > 0 && scopePaths + addPaths > limits.maxPaths) || (deltaBytes > 0 && scopeBytes + deltaBytes > limits.quotaScope)) {
     throw new ChatUploadError("quota_exceeded", "Your files are using all of the storage available. Delete some files and try again.");
@@ -240,6 +248,13 @@ async function withChatUploadLock<T>(orgId: string, work: () => Promise<T>): Pro
     await sleep(Math.min(remainingMs, baseMs + jitterMs));
   }
   throw new ChatUploadError("upload_busy", "Another upload is in progress. Please try again.");
+}
+
+/** Only staging keys are cancellable. A final part that already committed stays in the inbox. */
+export async function cancelChatUpload(orgId: string, userId: string, uploadId: string) {
+  if (!UPLOAD_ID.test(uploadId)) throw new ChatUploadError("invalid_input", "Invalid upload ID.");
+  const keys = Array.from({ length: CHAT_UPLOAD_MAX_PARTS - 1 }, (_, part) => partKey(orgId, userId, uploadId, part));
+  await withChatUploadLock(orgId, () => workspaceBlobStore().objects().deleteMany(keys));
 }
 
 /**
@@ -319,13 +334,18 @@ export async function receiveChatUploadPart(input: {
     });
     const mediaType = uploadMediaType(data, input.type);
     const fs = memberFiles(orgId, userId);
-    await fs.mkdir(posix.dirname(path), { recursive: true });
-    // "stale" means this exact file is already there: the path is named by its content.
     try {
-      await fs.putBytes(path, data, { expected: { id: null, sha256: null }, contentType: mediaType });
+      await fs.mkdir(posix.dirname(path), { recursive: true });
+      const result = await fs.putBytes(path, data, { expected: { id: null, sha256: null }, contentType: mediaType });
+      if (result.status === "stale") {
+        const saved = await readChatUpload(orgId, userId, hash, filename);
+        if (!saved || !data.equals(saved.bytes)) {
+          throw new ChatUploadError("conflict", "The saved file changed. Rename your file and attach it again.");
+        }
+      }
     } catch (error) {
       if (error instanceof Error && error.message === "file_too_large") throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
-      if (error instanceof Error && /quota_exceeded$/.test(error.message)) {
+      if (error instanceof Error && (error.message === "path_limit_exceeded" || /quota_exceeded$/.test(error.message))) {
         throw new ChatUploadError("quota_exceeded", "Your files are using all of the storage available. Delete some files and try again.");
       }
       throw error;

@@ -5,7 +5,6 @@ import {
   listMcpServers,
   normalizeMcpServerName,
   openMcpHeaders,
-  openMcpOAuth,
   readMcpServer,
   sealMcpHeaders,
   sealMcpOAuth,
@@ -13,11 +12,12 @@ import {
   type McpServerRecord,
 } from "@waka/db";
 import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
-import { McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
+import { McpOAuthError, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
 import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
+import { mcpReady } from "../mcp-oauth-lock";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -131,18 +131,6 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     const url = checkUrl(fields.url);
     if (!url.ok) return url;
     patch.url = url.url;
-    // Reusing saved credentials after changing the hostname could send another admin's token to a new address; require auth again.
-    // An OAuth grant belongs to one server URL, so any URL change drops it and the server needs authorizing again.
-    if (!("auth" in fields)) {
-      const stored = await readMcpServer(actor.organizationId, id);
-      if (!stored) return fail(404, "not_found");
-      if (stored.headersCiphertext && originOf(stored.url) !== originOf(url.url)) return fail(400, "auth_required");
-      if (stored.oauthCiphertext && stored.url !== url.url) {
-        const sealed = sealOAuth({});
-        if (!sealed.ok) return sealed;
-        patch.oauthCiphertext = sealed.ciphertext;
-      }
-    }
   }
   if ("enabled" in fields) {
     if (typeof fields.enabled !== "boolean") return fail(400, "invalid_input");
@@ -160,7 +148,10 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   }
   if (Object.keys(patch).length === 0) return fail(400, "invalid_input");
   const updated = await updateMcpServer(actor.organizationId, id, patch);
-  if (!updated.ok) return updated.error === "name_taken" ? fail(409, "name_taken") : fail(404, "not_found");
+  if (!updated.ok) {
+    const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
+    return fail(statuses[updated.error], updated.error);
+  }
   if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
     kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
   });
@@ -243,10 +234,10 @@ async function probe(actor: OrgActor, url: string, headers: Record<string, strin
 /** Test a saved OAuth server with a usable access token; if the server refuses it, refresh once and test again. */
 async function probeOAuth(actor: OrgActor, id: string, url: string): Promise<McpTestResult> {
   try {
-    const token = await mcpOAuthToken(actor.organizationId, id);
+    const token = await mcpOAuthToken(actor.organizationId, id, undefined, url);
     const first = await probe(actor, url, { Authorization: `Bearer ${token}` });
     if (first.ok || first.error !== "unauthorized") return first;
-    const fresh = await mcpOAuthToken(actor.organizationId, id, token);
+    const fresh = await mcpOAuthToken(actor.organizationId, id, token, url);
     return fresh === token ? first : await probe(actor, url, { Authorization: `Bearer ${fresh}` });
   } catch (error) {
     if (error instanceof McpOAuthError) return { ok: false, error: error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}` };
@@ -305,8 +296,7 @@ export function authSummary(headers: Readonly<Record<string, string>>): { type: 
 function view(row: McpServerRecord, canManage: boolean): McpServerView {
   let auth: McpServerView["auth"];
   if (row.oauthCiphertext) {
-    const state = readOAuth(row.oauthCiphertext);
-    auth = { type: "oauth", headerNames: [], authorized: Boolean(state?.grant) };
+    auth = { type: "oauth", headerNames: [], authorized: mcpReady(row) };
   } else {
     try {
       auth = authSummary(openMcpHeaders(row.headersCiphertext));
@@ -366,14 +356,6 @@ function sealCredentials(raw: unknown): { ok: true; headersCiphertext: string | 
   if (!headers) return fail(400, "invalid_auth");
   const sealed = seal(headers);
   return sealed.ok ? { ok: true, headersCiphertext: sealed.ciphertext, oauthCiphertext: null } : sealed;
-}
-
-function readOAuth(ciphertext: string): McpOAuthState | null {
-  try {
-    return readMcpOAuthState(openMcpOAuth(ciphertext));
-  } catch {
-    return null;
-  }
 }
 
 function originOf(url: string): string {

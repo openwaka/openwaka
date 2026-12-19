@@ -68,7 +68,7 @@ Each tick ([`pollDueReminders`](../packages/db/src/reminder-run.ts)):
 
 A start that throws before the run begins is retried on later ticks and recorded as `failed` (`execute_failed`) after five attempts. A dispatch that cannot be confirmed is left with an unknown outcome and never re-sent.
 
-A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start. The run endpoint returns HTTP 201 on creation or 200 on reuse with the occurrence ID, status, `reused` and `deferred`. The Runs tab selects this ID and polls only an unfinished selection (or the latest run without a selection) for up to two minutes per visit. Detail requests with `?run=<id>` can include a selected occurrence outside the recent window, restricted to the same visible task.
+A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Under the task row lock, manual runs recheck visibility, the actor’s permission, channel eligibility and active status before creating or reusing an occurrence. Only creation records a new run request. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start. The run endpoint returns HTTP 201 on creation or 200 on reuse with the occurrence ID, status, `reused` and `deferred`. The Runs tab selects this ID and polls only an unfinished selection (or the latest run without a selection) for up to two minutes per visit. Detail requests with `?run=<id>` can include a selected occurrence outside the recent window, restricted to the same visible task.
 
 ## How a run executes
 
@@ -106,7 +106,7 @@ The reply goes back to the chat the task belongs to, after the recipient is chec
 | --- | --- | --- |
 | Web chat | The creator's private web chat history. An open chat page rereads it when the tab regains focus and every 30 seconds while visible and not streaming; otherwise it shows on the next load | The creator still belongs to the team and owns the destination thread |
 | WhatsApp | The creator's private chat with the business number | The business number is the one the chat was made on, the creator is still the member linked to that WhatsApp account, and the sender qualifies for [WhatsApp AI chat](channels.md#ai-region-allow-list) through their region or deployment settings |
-| Telegram | The creator's private chat | The bot token is set and the Telegram account is still linked to the creator |
+| Telegram | The creator's private chat | The bot token is set and the Telegram account is still linked to the creator. Run details distinguish missing bot configuration from an unlinked account and link to Chat apps for recovery. |
 | iMessage | The creator's 1:1 chat with the deployment's iMessage line | iMessage is configured, and the creator's number or Apple ID is still linked to them through the same chat and line. Changing the line or the provider moves the link to a new chat, so earlier tasks stop with `imessage_not_linked` |
 | Slack | The thread or DM where the task was created | The current installation verifies the member creator or the external channel authorizes a team-owned task with auto-send |
 

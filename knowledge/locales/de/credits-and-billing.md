@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: So funktioniert das vorausbezahlte Team-Guthaben von Waka: was es verbraucht, wo Sie das Guthaben sehen, die Tarife Kostenlos und Team, wer die Abrechnung nutzen kann und was bei null passiert.
-source: 3463f11e447e
+source: 374ac0159e21
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freige
 
 ## Verfügbarkeit und Voraussetzungen
 
-Die Abrechnung gibt es nur, wenn die Installation sie aktiviert. Beim gehosteten Dienst auf openwaka.com ist sie aktiviert. Ist sie aus, wird nichts gemessen, es gibt keine Seite Abrechnung und es wird kein Guthaben angezeigt. Tarife, Aufladen und Rechnungen brauchen außerdem eingerichtete Online-Zahlungen (Stripe). Ohne sie zeigt die Seite Abrechnung nur das Guthaben, und Guthaben fügt die Person hinzu, die die Installation betreibt.
+Auf openwaka.com ist die Abrechnung aktiv. Ist sie aus, wird die Nutzung des Arbeitsbereichs nicht gemessen. Sie müssen nichts aufladen. Die Seite Abrechnung und das Guthaben sind ausgeblendet. Andere Dienste können weiterhin Gebühren verlangen. Tarife, Aufladen und Rechnungen erfordern Onlinezahlungen (Stripe). Ohne Stripe sehen Sie nur den Kontostand und der Betreiber fügt Guthaben hinzu.
 
 So sehen Sie Ihr Guthaben:
 

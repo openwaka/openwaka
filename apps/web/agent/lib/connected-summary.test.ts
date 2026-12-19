@@ -228,6 +228,7 @@ test("activeConnectedSummary filters to active accounts, respects env gate, scop
   ]);
   await db.insert(tables.mcpServer).values([
     { organizationId: orgId, name: "Warehouse MCP", url: "https://mcp.example.test/warehouse", enabled: true },
+    { organizationId: orgId, name: "Unauthorized MCP", url: "https://mcp.example.test/pending", enabled: true, oauthCiphertext: "unreadable" },
     { organizationId: orgId, name: "Disabled MCP", url: "https://mcp.example.test/disabled", enabled: false },
   ]);
   t.after(async () => {

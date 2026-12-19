@@ -103,6 +103,8 @@ describe("channel presentation", () => {
     assert.equal(plainReasonKey("stale_socket"), "remindersReasonGeneric");
     assert.equal(plainReasonKey("whatsapp_not_linked"), "remindersReasonWhatsappNotLinked");
     assert.equal(plainReasonKey("whatsapp_not_paired"), "remindersReasonWhatsappNotPaired");
+    assert.equal(plainReasonKey("telegram_not_linked"), "remindersReasonTelegramNotLinked");
+    assert.equal(plainReasonKey("telegram_not_configured"), "remindersReasonTelegramNotConfigured");
     assert.equal(plainReasonKey("imessage_not_linked"), "remindersReasonImessageNotLinked");
     assert.equal(plainReasonKey("imessage_not_configured"), "remindersReasonImessageNotConfigured");
     assert.equal(plainReasonKey("imessage_send_failed http=500"), "remindersReasonImessageSendFailed");

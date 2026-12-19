@@ -4,6 +4,7 @@ import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
   APPROVAL_COPY,
   inferApprovalLocale,
+  numberedApprovalText,
   localizeApprovalOptionLabel,
   localizeApprovalOutcome,
   parseTypedApprovalDecision,
@@ -511,13 +512,7 @@ export function buildLocalizedChatSdkApproval(
     style: "default", value: "approve",
   });
   const fallbackText = buttons.length > 0
-    ? [
-        interaction.request.prompt,
-        "",
-        ...buttons.map((option, index) => `${index + 1}. ${option.label}`),
-        "",
-        APPROVAL_COPY[locale].replyWithNumberHint,
-      ].join("\n")
+    ? numberedApprovalText(interaction.request.prompt, buttons.map(button => button.label), locale)
     : interaction.request.prompt;
 
   return {

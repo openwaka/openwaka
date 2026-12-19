@@ -1,4 +1,5 @@
-import { db, isCurrentImessageLink, isCurrentWhatsappLink, listConnectionAccounts, listEnabledMcpServers, readImessageSettings, readWhatsappSettings } from "@waka/db";
+import { listReadyMcpServers } from "../mcp-oauth-lock";
+import { db, isCurrentImessageLink, isCurrentWhatsappLink, listConnectionAccounts, readImessageSettings, readWhatsappSettings } from "@waka/db";
 
 import { configuredChatApps, slackConfigured, type ChatAppId } from "../chat-apps";
 import type { OrgActor } from "./org-context";
@@ -25,7 +26,7 @@ export async function readSetupProgress(actor: OrgActor) {
     }),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     listConnectionAccounts(organizationId, undefined, userId),
-    listEnabledMcpServers(organizationId),
+    listReadyMcpServers(organizationId),
     db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId, status: "active", kind: { ne: "once" } }, columns: { id: true } }),
     db.query.member.findFirst({ where: { organizationId, userId: { ne: userId } }, columns: { id: true } }),
   ]);

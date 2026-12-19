@@ -6,7 +6,7 @@ const ASK_QUESTION_DESCRIPTION = [
   "Ask the user a question and wait for the answer. Use this only when you cannot make good progress without the user's input: to choose between materially different approaches, fill in a missing requirement, or confirm something risky or irreversible. Do not ask for information you can find with your other tools, and do not ask the user to confirm routine steps.",
   "",
   "Usage:",
-  "- Ask one focused question in the user's language with the context needed to answer it.",
+  "- Ask one focused question in the user's language with the context needed to answer it. For ambiguous email recipients, show each full address with its name.",
   "- For a decision, offer 2-3 mutually exclusive options in the user's language. Keep option labels plain unless one option is genuinely recommended over the others; for neutral user-intent choices (such as personal vs team account), do not add any recommendation tag, and never mix English \"(Recommended)\" into a non-English label.",
   "- Do not add an \"Other\" option; the user can always type their own answer.",
   "- The result's `answer` is the chosen option's label or the user's own words.",

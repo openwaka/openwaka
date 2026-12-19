@@ -1,6 +1,6 @@
 # Billing
 
-Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, nothing is metered and the Billing page does not exist.
+Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, workspace usage is unmetered, no top-up is needed and the Billing page does not exist. Third-party services can still charge separately.
 
 ## Switching billing on
 

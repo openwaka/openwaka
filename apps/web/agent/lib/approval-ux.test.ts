@@ -217,13 +217,32 @@ describe("connector approval text", () => {
   });
 
   it("shortens the body by Unicode character and preserves copy recipients", () => {
-    const long = "📧".repeat(81);
+    const long = "📧".repeat(1200);
     const nested = { ...item, input: { message: { toRecipients: [{ emailAddress: { address: "nina@example.test" } }],
       bccRecipients: [{ emailAddress: { address: "copy@example.test" } }], subject: "Quote", body: { content: long } } } };
     const prompt = singlePrompt(nested);
-    assert.ok(prompt.includes("📧".repeat(80) + "…"));
+    assert.match(prompt, /📧… \(preview\)/);
+    assert.ok(prompt.length <= 1024 && prompt.length > 1000 && prompt.isWellFormed());
     assert.ok(!prompt.includes(long));
     assert.match(prompt, /Bcc: copy@example\.test/);
+  });
+
+  it("keeps the complete body when possible and reserves both localized numbered choices", () => {
+    for (const language of ["en", "zh", "pt-BR", "de"] as const) {
+      const body = "📧".repeat(180);
+      const short = { ...item, language, input: { ...item.input, body } };
+      for (const channel of ["waka-imessage", "waka-whatsapp", "waka-web", "waka-slack"]) {
+        assert.ok(singlePrompt(short, channel).includes(body));
+      }
+      const long = { ...short, input: { ...short.input, body: body.repeat(10) } };
+      const prompt = singlePrompt(long, "waka-imessage");
+      const { fallbackText } = buildLocalizedChatSdkApproval({ interactionId: "review", request: {
+        prompt, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }],
+      } }, "input", language);
+      assert.ok(fallbackText.length <= 3000 && fallbackText.length >= 2999);
+      assert.ok(fallbackText.includes("1. ") && fallbackText.includes("2. ") && fallbackText.includes("…"));
+      assert.ok(singlePrompt(long, "waka-web").includes(long.input.body));
+    }
   });
 
   it("keeps each phrase on one list row and fits all destinations on the selected channel", () => {
@@ -237,7 +256,7 @@ describe("connector approval text", () => {
     assert.ok(batchDe.startsWith("6 E-Mails über das Postfach Sales senden?\n\n"));
     assert.equal(inferApprovalLocale(batchDe, "en"), "de");
     assert.equal(webBatchCard("<!--waka-batch:de2-->\n" + batchDe)?.rows.length, 6);
-    items.forEach(({ input }, i) => assert.equal(web[i+2], "- " + input.to + " — Desk lamps — " + input.body.replace("\n", " ").slice(0,80) + "…"));
+    items.forEach(({ input }, i) => assert.equal(web[i+2], "- " + input.to + " — Desk lamps — " + input.body.replace("\n", " ")));
     for (const channel of ["waka-whatsapp", "waka-slack", "waka-telegram"]) {
       assert.deepEqual(batchPrompt(batch, channel).split("\n").slice(1), web.slice(2).map(line => line.replace(/^- /, "• ")));
     }

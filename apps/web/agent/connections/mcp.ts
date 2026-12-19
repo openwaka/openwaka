@@ -1,8 +1,8 @@
-import { lockMcpOAuth } from "../../lib/mcp-oauth-lock";
+import { listReadyMcpServers, lockMcpOAuth } from "../../lib/mcp-oauth-lock";
 import { requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
-import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
-import { listEnabledMcpServers, openMcpHeaders, db } from "@waka/db";
+import { freshMcpAccessToken } from "@waka/connector-client/mcp-oauth";
+import { openMcpHeaders, db } from "@waka/db";
 import { defineDynamic, defineMcpClientConnection } from "eve/connections";
 import { toolOutput } from "eve/tools";
 
@@ -44,7 +44,18 @@ function redact(value: JsonValue, secrets: readonly string[]): JsonValue {
 
 // Eve surfaces protocol and tool errors before toModelOutput. Redact at the transport
 // boundary so echoed credentials are removed from errors, tool metadata, and results.
-async function redactResponse(response: Response, secrets: readonly string[]): Promise<Response> {
+export async function redactResponse(response: Response, secrets: readonly string[]): Promise<Response> {
+  // Eve exposes transport errors directly to the model. Keep the status and retry policy,
+  // but give the tool a safe explanation even when the service supplied an empty body.
+  if (response.status === 429) {
+    await response.body?.cancel().catch(() => undefined);
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    headers.set("content-type", "text/plain");
+    return new Response("Service rate limit reached. Stop this lookup and wait for a requested retry after the service delay. Explain the unavailable data without technical codes.", {
+      status: response.status, headers,
+    });
+  }
   if (!response.body || !secrets.length) return response;
 
   const redactJson = (text: string) => {
@@ -63,17 +74,22 @@ async function redactResponse(response: Response, secrets: readonly string[]): P
 
   // Streamable HTTP can carry each JSON-RPC envelope as an SSE event.
   let pending = "";
+  let afterCR = false;
   const body = response.body.pipeThrough(new TextDecoderStream()).pipeThrough(new TransformStream<string, string>({
     transform(chunk, controller) {
-      pending += chunk;
-      const events = pending.split(/(\r?\n\r?\n)/);
+      // CR ends a line immediately. A following LF belongs to that same break, even in the next chunk.
+      if (afterCR && chunk.startsWith("\n")) chunk = chunk.slice(1);
+      afterCR = chunk.endsWith("\r");
+      pending += chunk.replace(/\r\n?/g, "\n");
+      const events = pending.split("\n\n");
       pending = events.pop()!;
-      for (let i = 0; i < events.length; i += 2) {
-        const lines = events[i]!.split(/\r?\n/);
-        const data = lines.filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart());
-        const fields = lines.filter((line) => !line.startsWith("data:"));
-        if (data.length) fields.push("data: " + redactJson(data.join("\n")));
-        controller.enqueue(fields.join("\n") + events[i + 1]);
+      for (const event of events) {
+        const lines = event.split("\n");
+        const data = lines.filter(line => line === "data" || line.startsWith("data:"));
+        const fields = lines.filter(line => line !== "data" && !line.startsWith("data:"))
+          .map(line => redactMcpSecrets(line, secrets));
+        if (data.length) fields.push("data: " + redactJson(data.map(line => line.slice(5).replace(/^ /, "")).join("\n")));
+        controller.enqueue(fields.join("\n") + "\n\n");
       }
     },
   })).pipeThrough(new TextEncoderStream());
@@ -92,7 +108,7 @@ export async function teamMcpConnections(ctx: McpContext) {
   const externalOnly = room.audience === "external";
   const servers = await ctx.memo([scope.orgId, scope.memberId, externalOnly, ctx.turn?.id ?? null], async () => {
     await requireMember(auth);
-    return (await listEnabledMcpServers(scope.orgId, { externalOnly })).map(({ id, name, url, oauthCiphertext }) => ({
+    return (await listReadyMcpServers(scope.orgId, { externalOnly })).map(({ id, name, url, oauthCiphertext }) => ({
       id, name, url, usesOAuth: Boolean(oauthCiphertext),
     }));
   });
@@ -116,17 +132,10 @@ export async function teamMcpConnections(ctx: McpContext) {
           evict() { rejected = accessToken; },
           async getToken() {
             const audience = await requireTeamAudience(auth);
-            if (audience === "external") {
-              const allowed = await db.query.mcpServer.findFirst({
-                where: { id, organizationId: scope.orgId, url, enabled: true, allowExternalChannels: true },
-                columns: { id: true },
-              });
-              if (!allowed) throw new McpOAuthError("not_authorized", "The MCP server is unavailable.");
-            }
             accessToken = await freshMcpAccessToken({
               rejected,
               options: { allowPrivateNetwork: mcpAllowPrivateNetwork() },
-              lock: (refresh) => lockMcpOAuth(scope.orgId, id, refresh, "agent"),
+              lock: (refresh) => lockMcpOAuth(scope.orgId, id, refresh, "agent", { url, externalOnly: audience === "external" }),
             });
             rejected = undefined;
             return { token: accessToken };

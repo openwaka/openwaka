@@ -134,6 +134,9 @@ describe("setup progress", () => {
       assert.equal((await progress()).body.tools, true);
       await db.delete(tables.connection).where(eq(tables.connection.id, accountId));
 
+      await createMcpServer({ organizationId: orgId, createdByUserId: alice, name: "Pending",
+        url: "https://mcp.example.test", headersCiphertext: null, oauthCiphertext: "unreadable" });
+      assert.equal((await progress()).body.tools, false);
       const server = await createMcpServer({ organizationId: orgId, createdByUserId: alice, name: "Shop", url: "https://mcp.example.test", headersCiphertext: null });
       assert.ok(server.ok);
       assert.equal((await progress()).body.tools, true);

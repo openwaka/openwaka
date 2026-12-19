@@ -92,7 +92,7 @@ The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a tea
 
 Markdown files render as documents, other text files as code, and binary files are download-only. A skill that is off has an Off badge in the tree and a band on its page; members see the same, read-only.
 
-**Off and on.** The "More actions" menu on a skill's page turns it off or on at once (`PATCH /api/orgs/{orgId}/skills/{name}` with `{ enabled }`), which writes or removes the [`.disabled` marker](#off). The toast offers Undo, and the band on a skill that is off has a Turn on button. The change applies from the agent's next turn.
+**Off and on.** The "More actions" menu on a skill's page turns it off or on at once (`PATCH /api/orgs/{orgId}/skills/{name}` with `{ enabled }`), which writes or removes the [`.disabled` marker](#off). If creating the marker would exceed the workspace path limit, the API returns 413, keeps the skill enabled and emits no change event. On success the toast offers Undo, and the band on a skill that is off has a Turn on button. The change applies from the agent's next turn.
 
 **Delete.** "Delete skill" in the same menu asks for confirmation, then removes the folder and every file in it (`DELETE /api/orgs/{orgId}/skills/{name}`) and returns to the Skills home. It cannot be undone.
 

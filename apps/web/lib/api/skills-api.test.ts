@@ -252,6 +252,12 @@ describe("skills api", () => {
       assert.equal(await errorOf(response), "not_found");
     }
 
+    const limit = t.mock.property(process, "env", { ...process.env, FILE_MAX_PATHS: "1" });
+    const full = await patch(name, { enabled: false });
+    limit.mock.restore();
+    assert.equal(full.status, 413);
+    assert.equal(await errorOf(full), "path_limit_exceeded");
+    assert.equal(await has(`skills/${name}/${SKILL_DISABLED_FILE}`), false);
     await events.none();
     let previous = true;
     const marker = `skills/${name}/${SKILL_DISABLED_FILE}`;

@@ -1,7 +1,7 @@
 import { readParts } from "./message-parts";
 import { runOf, summarizeTurn } from "./turn-outcome";
 import * as tables from "./schema";
-import { transaction, db, requireRow } from "./client";
+import { transaction, db, requireRow, type Database } from "./client";
 import { sql } from "drizzle-orm";
 
 import type { ReminderContextMode, ReminderRow } from "./reminder";
@@ -62,14 +62,14 @@ export async function reminderChannelError(input: {
   organizationId: string;
   creatorUserId: string | null;
   chatId: string | null;
-}): Promise<"channel_not_connected" | null> {
+}, connection: Pick<Database, "query"> = db): Promise<"channel_not_connected" | null> {
   if (input.chatId) {
-    const chat = await db.query.chat.findFirst({ where: { id: input.chatId, organizationId: input.organizationId }, columns: { platform: true } }).then((row) => row ?? null);
+    const chat = await connection.query.chat.findFirst({ where: { id: input.chatId, organizationId: input.organizationId }, columns: { platform: true } }).then((row) => row ?? null);
     return chat?.platform === "whatsapp" || chat?.platform === "telegram" || chat?.platform === "slack" || chat?.platform === "web" || chat?.platform === "imessage"
       ? null : "channel_not_connected";
   }
   const linked = input.creatorUserId
-    ? await db.query.whatsappBinding
+    ? await connection.query.whatsappBinding
       .findFirst({
         where: {
           waUserId: { isNotNull: true },
@@ -276,21 +276,28 @@ export function assertLockedReminderUpdateAllowed(
 
 export async function runReminderNow(actor: ReminderActor, existing: ManagedReminder | null) {
   if (!existing) return { ok: false as const, error: "not_found" as const };
-  if (!canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
-  if (isPrivateChatTask(existing)) return { ok: false as const, error: "private_chat_task" as const };
-  if (existing.status !== "active") return { ok: false as const, error: "not_runnable" as const };
-  const channelError = await reminderChannelError({
-    organizationId: actor.organizationId,
-    creatorUserId: existing.createdByUserId,
-    chatId: existing.chatId,
-  });
-  if (channelError) return { ok: false as const, error: channelError };
-  const result = await transaction(async (tx) => {
-    // Serialize manual requests for this task while allowing scheduled inserts to reference it.
-    const rows = await tx.execute<{ id: string }>(sql`
+  return transaction(async (tx) => {
+    // Wait for edits first, then evaluate both reuse and insertion against current permissions.
+    await tx.execute(sql`
       SELECT id FROM reminder WHERE id = ${existing.id} FOR NO KEY UPDATE
-    `, "objects");
-    if (rows.length === 0) return null;
+    `);
+    const requester = actor.userId === null ? actor : await tx.query.member.findFirst({
+      where: { organizationId: actor.organizationId, userId: actor.userId },
+      columns: { organizationId: true, userId: true, role: true },
+    });
+    if (!requester) return { ok: false as const, error: "not_found" as const };
+    const current = await tx.query.reminder.findFirst({
+      where: { id: existing.id, ...visibleReminderWhere(requester) },
+      with: { chat: { columns: destinationSelect } },
+    });
+    if (!current) return { ok: false as const, error: "not_found" as const };
+    if (!canManageReminder(requester, current)) return { ok: false as const, error: "forbidden" as const };
+    if (isPrivateChatTask(current)) return { ok: false as const, error: "private_chat_task" as const };
+    if (current.status !== "active") return { ok: false as const, error: "not_runnable" as const };
+    const channelError = await reminderChannelError({
+      organizationId: actor.organizationId, creatorUserId: current.createdByUserId, chatId: current.chatId,
+    }, tx);
+    if (channelError) return { ok: false as const, error: channelError };
     const now = Date.now();
     const recent = new Date(now - 60_000);
     const prior = await tx.query.reminderOccurrence
@@ -310,8 +317,8 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
         columns: { role: true, status: true, error: true, parts: true },
       }) : [];
       const turn = messages.length ? summarizeTurn(messages.map((row) => ({ ...row, parts: readParts(row.parts) }))) : null;
-      const { status } = runOf(prior, turn, existing.executionMode);
-      return { occurrenceId: prior.id, deferred: prior.status === "pending", reused: true, status };
+      const { status } = runOf(prior, turn, current.executionMode);
+      return { ok: true as const, occurrenceId: prior.id, deferred: prior.status === "pending", reused: true, status };
     }
     // Scheduled slots land on a minute boundary, so keep a manual run separate even at that instant.
     const scheduledAt = new Date(now % 60_000 === 0 ? now - 1 : now);
@@ -320,8 +327,6 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
       .values({ reminderId: existing.id, scheduledAt, trigger: "manual", triggeredByUserId: actor.userId })
       .returning()
       .then(([row]) => requireRow(row));
-    return { occurrenceId: occurrence.id, deferred: true, reused: false, status: "pending" as const };
+    return { ok: true as const, occurrenceId: occurrence.id, deferred: true, reused: false, status: "pending" as const };
   });
-  if (!result) return { ok: false as const, error: "not_found" as const };
-  return { ok: true as const, ...result };
 }

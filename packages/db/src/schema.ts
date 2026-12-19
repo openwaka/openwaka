@@ -515,6 +515,8 @@ export const teamsConnection = pgTable("teams_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
   teamsTenantId: text().notNull(),
+  // Optional file consent belongs to this installation and the exact Graph application.
+  graphFilesAppId: text(),
   createdById: text().references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   // OAuth establishes ownership before a verified Bot Connector activity supplies these.

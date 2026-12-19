@@ -23,7 +23,7 @@ const source = z.object({
 const offer = z.object({ attrs: source, botId: id, serviceUrl: id, text: z.string(), activityId: id });
 const submission = z.object({ urls: z.array(z.string().max(2048)).min(1).max(CHAT_UPLOAD_MAX_FILES) });
 
-export async function createTeamsUpload(input: {
+export async function reserveTeamsUpload(input: {
   attrs: Record<string, unknown>; botId: string; serviceUrl: string; text: string; activityId: string;
 }) {
   const settings = readTeamsSettings();
@@ -35,9 +35,17 @@ export async function createTeamsUpload(input: {
     attrs.teamsUserId, item.activityId])));
   await db.delete(cache).where(and(eq(cache.keyPrefix, keyPrefix), lte(cache.expiresAt, new Date())));
   const [created] = await db.insert(cache).values({
-    keyPrefix, cacheKey, value: sealChannelSecret(JSON.stringify(item)), expiresAt: new Date(Date.now() + 15 * 60_000),
+    keyPrefix, cacheKey, value: "", expiresAt: new Date(Date.now() + 15 * 60_000),
   }).onConflictDoNothing().returning({ key: cache.cacheKey });
-  return created ? new URL("/teams/upload/" + encodeURIComponent(attrs.orgId + "." + cacheKey), settings.appOrigin).href : null;
+  if (!created) return null;
+  // Claim the activity before attempting Graph. Only a fallback can open a
+  // usable upload ticket, so retries cannot start both delivery paths.
+  return async () => {
+    const [issued] = await db.update(cache).set({ value: sealChannelSecret(JSON.stringify(item)) }).where(and(
+      eq(cache.keyPrefix, keyPrefix), eq(cache.cacheKey, cacheKey), gt(cache.expiresAt, new Date()),
+    )).returning({ key: cache.cacheKey });
+    return issued ? new URL("/teams/upload/" + encodeURIComponent(attrs.orgId + "." + cacheKey), settings.appOrigin).href : null;
+  };
 }
 
 const headers = { "cache-control": "private, no-store" };

@@ -13,13 +13,13 @@ const serviceUrl = "https://smba.trafficmanager.net/emea/";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 // Only the local fake Entra endpoint receives the client assertion.
-async function fileCredentials() {
+async function fileCredentials(prefix) {
   const dir = await mkdtemp(join(tmpdir(), "teams-file-cert-"));
   try {
     const key = join(dir, "key.pem"), cert = join(dir, "cert.pem");
     execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
       "-subj", "/CN=Teams File E2E", "-keyout", key, "-out", cert], { stdio: "ignore" });
-    return { TEAMS_FILE_CERTIFICATE: await readFile(cert, "utf8"), TEAMS_FILE_PRIVATE_KEY: await readFile(key, "utf8") };
+    return { [prefix + "_CERTIFICATE"]: await readFile(cert, "utf8"), [prefix + "_PRIVATE_KEY"]: await readFile(key, "utf8") };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -29,7 +29,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
   const colleague = await t.member(admin, team, "Pilot colleague");
-  const tenant = randomUUID(), appId = randomUUID();
+  const tenant = randomUUID(), appId = randomUUID(), graphAppId = randomUUID();
   const from = { id: "sender", aadObjectId: randomUUID(), name: "Pilot admin" };
   const bot = { id: "28:" + appId, name: "Waka" };
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
@@ -49,6 +49,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     content: { downloadUrl: sharepoint + downloadPath, tenantId: tenant, fileType: "txt", uniqueId: randomUUID() } };
   const expiredPath = "/personal/pilot/expired?tempauth=" + signatureMarker;
   const documentText = "Shelf C has forty blue crates.";
+  const graphDocumentText = "The Graph stock sheet counts 52 amber crates.";
+  const graphShare = sharepoint + "/:t:/s/pilot/" + randomUUID();
+  const deniedShare = sharepoint + "/:t:/s/pilot/" + randomUUID();
+  const graphDownloadPath = "/download/graph?tempauth=" + signatureMarker;
+  const sharePath = url => "/v1.0/shares/u!" + Buffer.from(url).toString("base64url") + "/driveItem";
+  const graphRequests = [];
   const fileRequests = [];
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwt = audience => {
@@ -57,8 +63,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       encode({ iss: "https://api.botframework.com", aud: audience, serviceurl: serviceUrl, iat: now, exp: now + 300 });
     return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
   };
-  await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById") VALUES ($1,$2,$3,$4)',
-    [randomUUID(), team.id, tenant, admin.userId]);
+  await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId") VALUES ($1,$2,$3,$4,$5)',
+    [randomUUID(), team.id, tenant, admin.userId, graphAppId]);
   const posts = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -73,12 +79,37 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     if (path === "/botframework.com/oauth2/v2.0/token") return json({ access_token: "local-token", expires_in: 3600 });
     if (path === `/${tenant}/oauth2/v2.0/token`) {
       const form = new URLSearchParams(body);
-      fileRequests.push("file-token");
+      const graph = form.get("scope") === "https://graph.microsoft.com/.default";
+      if (graph) graphRequests.push("token");
+      else fileRequests.push("file-token");
       if (req.method !== "POST" || req.headers["x-e2e-host"] !== "login.microsoftonline.com" ||
-          form.get("grant_type") !== "client_credentials" || form.get("client_id") !== appId ||
-          form.get("scope") !== sharepoint + "/.default" || !form.get("client_assertion") ||
+          form.get("grant_type") !== "client_credentials" || form.get("client_id") !== (graph ? graphAppId : appId) ||
+          (!graph && form.get("scope") !== sharepoint + "/.default") || !form.get("client_assertion") ||
           form.get("client_assertion_type") !== "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") return json({}, 400);
-      return json({ token_type: "Bearer", access_token: "local-sharepoint-token", expires_in: 3600 });
+      return json({ token_type: "Bearer", access_token: graph ? "local-graph-token" : "local-sharepoint-token", expires_in: 3600 });
+    }
+    if (req.headers["x-e2e-host"] === "graph.microsoft.com") {
+      if (req.method !== "GET" || req.headers.authorization !== "Bearer local-graph-token") return json({}, 401);
+      const { pathname } = new URL(path, "https://graph.microsoft.com");
+      graphRequests.push(pathname);
+      for (const [url, id] of [[graphShare, "item1"], [deniedShare, "item2"]]) {
+        if (pathname === sharePath(url)) return json({
+          id, name: "stock.txt", webUrl: url, file: { mimeType: "text/plain" }, parentReference: { driveId: "drive1" },
+        });
+        if (pathname === "/v1.0/drives/drive1/items/" + id + "/permissions") return json({ value: [
+          { roles: ["read"], link: { scope: id === "item1" ? "organization" : "anonymous", type: "view", webUrl: url } },
+        ] });
+      }
+      if (pathname === "/v1.0/drives/drive1/items/item1/content") {
+        return res.writeHead(302, { location: sharepoint + graphDownloadPath }).end();
+      }
+      return json({}, 404);
+    }
+    if (path === graphDownloadPath) {
+      graphRequests.push("download");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "pilot-my.sharepoint.com" ||
+          req.headers.authorization) return json({}, 403);
+      return res.writeHead(200, { "content-type": "text/plain" }).end(graphDocumentText);
     }
     if (path === "/upload?sig=" + signatureMarker) {
       if (req.method !== "PUT" || req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 403);
@@ -113,8 +144,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
       const quiet = !quietToolCalled && input.includes(chatter);
       if (quiet) quietToolCalled = true;
-      const stockPath = input.includes("Inspect the stock file") && !fullPrompt.includes("read-stock") &&
-        !fullPrompt.includes(documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
+      const graphStock = input.includes("Inspect the Graph stock file");
+      const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
+      const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
+        !fullPrompt.includes(graphStock ? graphDocumentText : documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
       const delivery = input.match(/prepare (personal|shared) export/)?.[1];
       const filePath = "/workspace/" + delivery + ".txt";
       const write = delivery && !fullPrompt.includes("create-" + delivery);
@@ -123,7 +156,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         const frames = [
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
-          stockPath ? { type: "tool-call", toolCallId: "read-stock", toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
+          stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory." }) },
@@ -135,7 +168,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const delta = delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
-        input.includes(png) ? "Image received" :
+        input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
@@ -167,7 +200,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   try {
     const { PORT, WAKA_NEXT_DIST_DIR, ...local } = t.stack.env;
     web = await t.stack.startWeb("teams-messages", {
-      ...local, ...await fileCredentials(), BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
+      ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
       WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
     }, { cleanEnv: true });
@@ -327,7 +360,19 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const response = await getFile(colleague);
     t.assert.equal(response.status, 200);
     t.assert.equal(await response.text(), documentText);
-    const sharedAttachment = { contentType: "reference", name: "stock.txt", contentUrl: document.content.downloadUrl };
+    const graphAttachment = { contentType: "reference", name: "stock.txt", contentUrl: graphShare };
+    const graphStart = prompts.length;
+    t.assert.deepEqual(graphRequests, [], "messages without room references made no Graph requests");
+    t.assert.equal(await send("<at>Waka</at> Inspect the Graph stock file", {
+      id: "graph-file", conversation: room, entities, attachments: [graphAttachment],
+    }), 200);
+    t.assert.equal((await posted("Graph stock received")).path, "/emea/v3/conversations/room/activities/graph-file");
+    t.assert.ok(prompts.slice(graphStart).some(call => call.fullPrompt.includes(graphDocumentText)),
+      "the model read the bytes returned by the preauthenticated redirect");
+    t.assert.deepEqual(graphRequests, ["token", sharePath(graphShare), "/v1.0/drives/drive1/items/item1/permissions",
+      "/v1.0/drives/drive1/items/item1/content", "download"]);
+    const beforeDenied = graphRequests.length;
+    const sharedAttachment = { ...graphAttachment, contentUrl: deniedShare };
     const roomRequest = { id: "request-file", conversation: room, entities, attachments: [sharedAttachment] };
     const questionText = "<at>Waka</at> Inspect the stock file";
     const initial = prompts.length;
@@ -336,6 +381,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const cards = () => posts.filter(p => p.path.endsWith("/room/activities/request-file") && p.attachments?.length);
     const offer = await waitFor(() => cards()[0], { message: "shared attachment upload card" });
     t.assert.equal(cards().length, 1);
+    t.assert.deepEqual(graphRequests.slice(beforeDenied).filter(step => step !== "token"),
+      [sharePath(deniedShare), "/v1.0/drives/drive1/items/item2/permissions"],
+      "a share without the required permission falls back before any content request");
     t.assert.equal(prompts.length, initial);
     const uploadUrl = new URL(offer.attachments[0].content.buttons[0].value);
     const endpoint = web.url + "/eve/v1/teams-upload?ticket=" + uploadUrl.pathname.split("/").at(-1);

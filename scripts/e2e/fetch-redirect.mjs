@@ -45,7 +45,7 @@ function targetFor(url) {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
   }
-  if (["login.botframework.com", "login.microsoftonline.com", "smba.trafficmanager.net", "pilot-my.sharepoint.com"].includes(host)) {
+  if (["login.botframework.com", "login.microsoftonline.com", "graph.microsoft.com", "smba.trafficmanager.net", "pilot-my.sharepoint.com"].includes(host)) {
     if (!teams) throw new Error("e2e Teams requires a local fake");
     return teams;
   }

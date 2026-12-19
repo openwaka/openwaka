@@ -19,7 +19,7 @@ export function isTeamsFile(file: TeamsAttachment) {
   return type === downloadInfo || type.startsWith("image/");
 }
 
-async function readFile(response: Response, remaining: number) {
+export async function readTeamsFile(response: Response, remaining: number) {
   if (response.status !== 200 || !response.body || Number(response.headers.get("content-length")) > remaining) {
     await response.body?.cancel();
     return;
@@ -61,7 +61,7 @@ async function download(file: TeamsAttachment, tenant: string, credentials: Team
   const url = file.content?.downloadUrl;
   const fileTenant = file.content?.tenantId ?? tenant;
   if (typeof url !== "string" || typeof fileTenant !== "string") return;
-  return readFile(await teamsFileRequest(url, fileTenant, { method: "GET", signal }), remaining);
+  return readTeamsFile(await teamsFileRequest(url, fileTenant, { method: "GET", signal }), remaining);
 }
 
 // Only admitted personal activities reach this function. Never put raw

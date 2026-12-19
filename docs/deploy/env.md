@@ -119,6 +119,9 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
 | `TEAMS_FILE_CERTIFICATE` | For Teams SharePoint reads and personal OneDrive delivery | PEM certificate registered on the Teams bot application for [file authentication](../channels.md#files-in-private-teams-chats). |
 | `TEAMS_FILE_PRIVATE_KEY` | For Teams SharePoint reads and personal OneDrive delivery | Matching PEM private key. Keep the existing `TEAMS_APP_PASSWORD` for sign-in and Bot Connector. |
+| `TEAMS_GRAPH_APP_ID` | For optional shared Teams file reads | Client ID of the dedicated Entra application with the Microsoft Graph application permission `Files.Read.All`. |
+| `TEAMS_GRAPH_CERTIFICATE` | For shared Teams file reads | PEM certificate registered on the dedicated Graph application. |
+| `TEAMS_GRAPH_PRIVATE_KEY` | For shared Teams file reads | Matching PEM private key. |
 
 ### Slack
 

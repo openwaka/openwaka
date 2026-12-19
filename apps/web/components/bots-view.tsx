@@ -43,7 +43,9 @@ import { parseSlackConnection, slackResultNotice, type SlackConnection, type Sla
 import { useDemo } from "@/lib/state";
 
 function teamsLoginError(result: string | null): TranslationKey | undefined {
-  if (!result || result === "connected") return;
+  if (!result || result === "connected" || result === "files_enabled") return;
+  if (result === "files_denied") return "teamsFileReadDenied";
+  if (result === "files_failed") return "teamsFileReadFailed";
   if (result === "conflict") return "teamsConflict";
   if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
   if (result === "denied") return "teamsCancelled";

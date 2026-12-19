@@ -7,9 +7,13 @@ test("Teams setup shows the connection, restricts package access and disconnects
   const member = await t.member(admin, team, "Alex Chen");
   const path = `/api/orgs/${team.id}/channels/teams`;
   const origin = "https://localhost";
+  const graphAppId = randomUUID();
+  const consentPath = "/api/teams/files/consent";
   const web = await t.stack.startWeb("teams-install", {
     BETTER_AUTH_URL: origin, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
     WAKA_FLAG_TEAMS_CHANNEL: team.id,
+    TEAMS_GRAPH_APP_ID: graphAppId, TEAMS_GRAPH_CERTIFICATE: "local-test-certificate",
+    TEAMS_GRAPH_PRIVATE_KEY: "local-test-private-key",
   });
   const pages = [];
   try {
@@ -59,6 +63,42 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "teams-connected", { caption: "A seeded link shows the organization ID, installer and package download." });
+    const consentButton = card(page).getByRole("button", { name: "Review Microsoft permission" });
+    await consentButton.waitFor();
+    await card(page).getByText(/all files in your Microsoft 365 tenant/).waitFor();
+    await card(page).getByText(/web upload link/).waitFor();
+    await t.screenshot(page, "teams-files-off", { locator: card(page), caption: "Before consent, the administrator sees the tenant-wide permission and the web upload alternative." });
+    // Inspect the real consent redirect locally. The simulated refusal returns to the same page.
+    let consentRedirect;
+    await page.route("**" + consentPath, async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), origin }, maxRedirects: 0 });
+      consentRedirect = response.headers().location;
+      await route.fulfill({ status: 303, headers: { location: web.url + "/channels?teams=files_denied" } });
+    }, { times: 1 });
+    await consentButton.click();
+    await page.getByRole("alert").filter({ hasText: "Microsoft file permission was declined." }).waitFor();
+    const consentUrl = new URL(consentRedirect);
+    t.assert.equal(consentUrl.hostname, "login.microsoftonline.com");
+    t.assert.ok(consentUrl.pathname.includes(tenant));
+    t.assert.equal(consentUrl.searchParams.get("client_id"), graphAppId);
+    await consentButton.waitFor();
+    await t.query('UPDATE teams_connection SET "graphFilesAppId" = $1 WHERE "organizationId" = $2', [graphAppId, team.id]);
+    await page.goto(web.url + "/channels?teams=files_enabled");
+    const disableReading = card(page).getByRole("button", { name: "Turn off in Waka" });
+    await disableReading.waitFor();
+    await card(page).getByText(/remove the grant in Microsoft Entra/).waitFor();
+    await t.screenshot(page, "teams-files-on", { locator: card(page), caption: "With a seeded grant, the administrator can stop direct reading in Waka and see where to revoke Microsoft's permission." });
+    await page.route("**" + consentPath, route => route.abort("failed"), { times: 1 });
+    await disableReading.click();
+    await card(page).getByRole("alert").waitFor();
+    await disableReading.waitFor();
+    await page.route("**" + consentPath, async route => {
+      const response = await route.fetch({ headers: { ...route.request().headers(), origin } });
+      await route.fulfill({ response });
+    }, { times: 1 });
+    await disableReading.click();
+    await consentButton.waitFor();
+    t.assert.equal((await t.query('SELECT "graphFilesAppId" FROM teams_connection WHERE "organizationId" = $1', [team.id]))[0].graphFilesAppId, null);
     for (const [locale, download] of [
       ["zh", "下载 Teams 应用包 (.zip)"],
       ["pt-BR", "Baixar pacote do Teams (.zip)"],
@@ -67,6 +107,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       const mobile = await signedIn(admin, locale, 390);
       await mobile.goto(web.url + "/channels");
       await card(mobile).getByRole("link", { name: download }).waitFor({ timeout: 10000 });
+      await card(mobile).getByText(/Files\.Read\.All/).waitFor();
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await mobile.getByText("WhatsApp", { exact: true }).first().waitFor();
       await t.screenshot(mobile, "teams-mobile-" + locale, { caption: "Organization link and download at 390 px (" + locale + ")." });

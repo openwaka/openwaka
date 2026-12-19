@@ -9,7 +9,12 @@ import { eq, inArray } from "drizzle-orm";
 
 import { receiveChatUploadPart } from "../../lib/api/chat-upload";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
-import { createTeamsUpload, teamsUpload } from "./teams-upload";
+import { reserveTeamsUpload, teamsUpload } from "./teams-upload";
+
+async function createTeamsUpload(input: Parameters<typeof reserveTeamsUpload>[0]) {
+  const issue = await reserveTeamsUpload(input);
+  return issue ? issue() : null;
+}
 
 after(async () => { await db.$client.end(); });
 

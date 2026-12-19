@@ -4,7 +4,7 @@ import type { TeamsAttachment, TeamsHandle } from "eve/channels/teams";
 import { isLocale, type Locale } from "../../lib/locale";
 import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
 import { isTeamsFile } from "./teams-files";
-import { createTeamsUpload } from "./teams-upload";
+
 import { requireMember, type MemberAuth } from "./tool-support";
 
 const copy = {
@@ -30,11 +30,9 @@ export function teamsUploadCard(locale: unknown, url: string): TeamsAttachment {
 }
 
 export async function offerTeamsUpload(target: TeamsHandle, auth: NonNullable<MemberAuth["current"]>,
-  botId: string, activityId: string, text: string) {
+  botId: string, url: string) {
   const attrs = auth.attributes;
   if (typeof attrs.orgId !== "string") return;
-  const url = await createTeamsUpload({ attrs, botId, serviceUrl: target.serviceUrl, activityId, text });
-  if (!url) return;
   const org = await db.query.organization.findFirst({ where: { id: attrs.orgId }, columns: { replyLanguage: true } });
   if (!org) return;
   const allowed = async () => {

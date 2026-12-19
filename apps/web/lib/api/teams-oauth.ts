@@ -63,7 +63,7 @@ function random() {
 }
 
 // Match the console's first-membership fallback for a fresh login without an active team.
-async function sameTeam(request: Request, orgId: string, userId: string) {
+export async function sameTeamsOrganization(request: Request, orgId: string, userId: string) {
   const { body } = await resolveMeContext(request);
   return "orgId" in body && body.orgId === orgId && body.userId === userId;
 }
@@ -77,7 +77,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
     async start(request: Request, orgId: string) {
       const ctx = await requireOrgAdmin(request, orgId);
       if (!ctx.ok) return Response.json({ error: ctx.error }, { status: ctx.status });
-      if (!await sameTeam(request, orgId, ctx.actor.userId) || !await teamsEnabled(orgId)) return done("forbidden");
+      if (!await sameTeamsOrganization(request, orgId, ctx.actor.userId) || !await teamsEnabled(orgId)) return done("forbidden");
       const state = random();
       const nonce = random();
       const verifier = random();
@@ -110,7 +110,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
       if (!code || params.has("error")) return done("denied");
       const ctx = await requireOrgAdmin(request, pending.orgId);
       if (!ctx.ok || ctx.actor.userId !== pending.userId ||
-          !await sameTeam(request, pending.orgId, pending.userId)) return done("forbidden");
+          !await sameTeamsOrganization(request, pending.orgId, pending.userId)) return done("forbidden");
       try {
         const response = await fetch(organizations + "/token", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),

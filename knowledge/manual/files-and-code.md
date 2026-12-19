@@ -30,7 +30,7 @@ Waka can read public web pages and send finished files back to your chat.
 
 File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [private Teams pilot chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and follow the upload prompt. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
+You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [private Teams pilot chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
 
 ## How to use it
 

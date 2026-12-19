@@ -1,8 +1,8 @@
 import { db, tables, transaction, type Database } from "@waka/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
-import { readTeamsSettings, teamsEnabled } from "../teams-config";
+import { readTeamsGraphSettings, readTeamsSettings, teamsEnabled } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -53,15 +53,38 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
   return result;
 }
 
+export async function setTeamsFileAccess(
+  actor: OrgActor, connectionId: string,
+  grant: { tenantId: string; appId: string; revision: Date } | null,
+) {
+  if (grant && (!await teamsEnabled(actor.organizationId) || readTeamsGraphSettings()?.appId !== grant.appId)) return "forbidden";
+  return transaction(async tx => {
+    if (!await admin(tx, actor)) return "forbidden";
+    // Advance even on a repeated disable so an outstanding consent cannot undo it.
+    const [row] = await tx.update(connection).set({
+      graphFilesAppId: grant?.appId ?? null,
+      updatedAt: sql`greatest(now(), ${connection.updatedAt} + interval '1 millisecond')`,
+    }).where(and(
+      eq(connection.id, connectionId), eq(connection.organizationId, actor.organizationId),
+      grant ? eq(connection.teamsTenantId, grant.tenantId) : undefined,
+      grant ? eq(connection.updatedAt, grant.revision) : undefined,
+    )).returning({ id: connection.id });
+    return row ? "ok" : "stale";
+  });
+}
+
 export async function teamsStatus(organizationId: string, canManage: boolean) {
   const configured = !!readTeamsSettings() && await teamsEnabled(organizationId);
+  const graph = readTeamsGraphSettings();
   const [row] = await db.select({
-    id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
+    graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
     createdBy: tables.user.name,
   }).from(connection).leftJoin(tables.user, eq(connection.createdById, tables.user.id))
     .where(eq(connection.organizationId, organizationId));
   return {
     configured, connected: !!row, canManage,
+    fileReadConfigured: configured && !!graph,
+    fileReadEnabled: !!graph && graph.appId === row?.graphFilesAppId,
     connectedAt: row?.createdAt.toISOString() ?? null,
     connectionId: canManage ? row?.id ?? null : null,
     tenantId: canManage ? row?.tenantId ?? null : null,

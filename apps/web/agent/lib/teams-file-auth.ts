@@ -27,7 +27,7 @@ function fileTarget(url: string) {
   return { parsed, path };
 }
 
-async function accessToken(endpoint: string, scope: string, app: string, cert: string, key: string, signal: AbortSignal) {
+export async function certificateToken(endpoint: string, scope: string, app: string, cert: string, key: string, signal: AbortSignal) {
   const thumbprint = createHash("sha256").update(new X509Certificate(cert).raw).digest("base64url");
   const now = Math.floor(Date.now() / 1000);
   const assertion = await new SignJWT({})
@@ -51,7 +51,7 @@ async function accessToken(endpoint: string, scope: string, app: string, cert: s
   if (typeof token?.access_token !== "string" || !/^[A-Za-z0-9._~+/-]+=*$/.test(token.access_token)) {
     throw new Error("Teams file authentication failed");
   }
-  return token.access_token as string;
+  return { value: token.access_token as string, lifetime: Number(token.expires_in) };
 }
 
 // The fetch URL serializer escapes some characters in signed file URLs. Node's
@@ -104,7 +104,7 @@ export async function teamsFileRequest(url: string, tenantId: string, init: File
   if (app && cert && key) {
     try {
       const endpoint = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`;
-      headers.set("Authorization", "Bearer " + await accessToken(endpoint, parsed.origin + "/.default", app, cert, key, init.signal));
+      headers.set("Authorization", "Bearer " + (await certificateToken(endpoint, parsed.origin + "/.default", app, cert, key, init.signal)).value);
     } catch {
       if (!canUseTempAuth(parsed, init)) throw new Error("Teams file authentication failed");
     }

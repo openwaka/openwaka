@@ -1,14 +1,31 @@
 // Signed Bot Connector requests to a real local Eve service. Microsoft and model endpoints stay on loopback.
+import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, waitFor } from "../harness.mjs";
 
 const model = "anthropic/claude-sonnet-5.5";
 const serviceUrl = "https://smba.trafficmanager.net/emea/";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-test("Teams: signed private chat, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
+// Only the local fake Entra endpoint receives the client assertion.
+async function fileCredentials() {
+  const dir = await mkdtemp(join(tmpdir(), "teams-file-cert-"));
+  try {
+    const key = join(dir, "key.pem"), cert = join(dir, "cert.pem");
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+      "-subj", "/CN=Teams File E2E", "-keyout", key, "-out", cert], { stdio: "ignore" });
+    return { TEAMS_FILE_CERTIFICATE: await readFile(cert, "utf8"), TEAMS_FILE_PRIVATE_KEY: await readFile(key, "utf8") };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("Teams: signed private chat and attachments, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
   const colleague = await t.member(admin, team, "Pilot colleague");
@@ -22,6 +39,17 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
   const chatter = "Alex, lunch is on the table.";
   const question = "Waka, which shelf should I check?";
   const groupQuestion = "Waka, when is the group count?";
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const imagePath = "/emea/v3/attachments/pasted/views/original";
+  const image = { contentType: "image/*", name: "pasted.png", contentUrl: new URL(imagePath, serviceUrl).href };
+  const sharepoint = "https://pilot-my.sharepoint.com";
+  const signatureMarker = "e2e-signature-" + randomUUID();
+  const downloadPath = "/personal/pilot/_layouts/15/download.aspx?tempauth=" + signatureMarker;
+  const document = { contentType: "application/vnd.microsoft.teams.file.download.info", name: "stock.txt",
+    content: { downloadUrl: sharepoint + downloadPath, tenantId: tenant, fileType: "txt", uniqueId: randomUUID() } };
+  const expiredPath = "/personal/pilot/expired?tempauth=" + signatureMarker;
+  const documentText = "Shelf C has forty blue crates.";
+  const fileRequests = [];
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwt = audience => {
     const now = Math.floor(Date.now() / 1000);
@@ -43,6 +71,31 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
     if (path === "/v1/.well-known/openidconfiguration") return json({ jwks_uri: "https://login.botframework.com/keys" });
     if (path === "/keys") return json({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "fixture" }] });
     if (path === "/botframework.com/oauth2/v2.0/token") return json({ access_token: "local-token", expires_in: 3600 });
+    if (path === `/${tenant}/oauth2/v2.0/token`) {
+      const form = new URLSearchParams(body);
+      fileRequests.push("file-token");
+      if (req.method !== "POST" || req.headers["x-e2e-host"] !== "login.microsoftonline.com" ||
+          form.get("grant_type") !== "client_credentials" || form.get("client_id") !== appId ||
+          form.get("scope") !== sharepoint + "/.default" || !form.get("client_assertion") ||
+          form.get("client_assertion_type") !== "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") return json({}, 400);
+      return json({ token_type: "Bearer", access_token: "local-sharepoint-token", expires_in: 3600 });
+    }
+    if (path === expiredPath) {
+      fileRequests.push("expired");
+      return json({ message: signatureMarker }, 403);
+    }
+    if (path === downloadPath) {
+      fileRequests.push("document");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "pilot-my.sharepoint.com" ||
+          req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 401);
+      return res.writeHead(200, { "content-type": "text/plain" }).end(documentText);
+    }
+    if (path === imagePath) {
+      fileRequests.push("image");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "smba.trafficmanager.net" ||
+          req.headers.authorization !== "Bearer local-token") return json({}, 401);
+      return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(png, "base64"));
+    }
     if (path === "/v1/models/catalog") return json({
       models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200000 }] }],
       providerAliases: {},
@@ -55,8 +108,11 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
       const quiet = !quietToolCalled && input.includes(chatter);
       if (quiet) quietToolCalled = true;
-      if (schedule || quiet) {
+      const stockPath = input.includes("Inspect the stock file") && !fullPrompt.includes("read-stock") &&
+        !fullPrompt.includes(documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
+      if (schedule || quiet || stockPath) {
         const frames = [
+          stockPath ? { type: "tool-call", toolCallId: "read-stock", toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory." }) },
@@ -67,7 +123,9 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
+      const delta = input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+        input.includes(png) ? "Image received" :
+        input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
         input.includes("group test") ? "Group reply" : "Room reply";
@@ -98,7 +156,7 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
   try {
     const { PORT, WAKA_NEXT_DIST_DIR, ...local } = t.stack.env;
     web = await t.stack.startWeb("teams-messages", {
-      ...local, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
+      ...local, ...await fileCredentials(), BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
       WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
     }, { cleanEnv: true });
@@ -113,7 +171,7 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
       return response.status;
     };
     const posted = text => waitFor(() => posts.find(item => item.text === text), { timeout: 50_000, message: text });
-    t.assert.equal(await send("ignored", {}, randomUUID()), 401);
+    t.assert.equal(await send("ignored", { attachments: [image, document] }, randomUUID()), 401);
     t.assert.equal(await send("ignored", { serviceUrl: "https://smba.trafficmanager.net/amer/" }), 401);
     t.assert.equal(await send("ignored", { conversation: { id: "other", tenantId: randomUUID(), conversationType: "personal" } }), 200);
     t.assert.equal(await send("help"), 200);
@@ -151,7 +209,7 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
     t.assert.equal(prompts.length, beforeFollow + 2, "only the two replies under the followed root reached the model");
 
     const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
-    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities }), 200);
+    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [image, document] }), 200);
     t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
     await waitForFollowed(2);
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
@@ -175,6 +233,22 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
     t.assert.equal(tick.status, 200);
     t.assert.equal((await posted("Inventory ready")).path, "/emea/v3/conversations/room/activities/schedule");
+    t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
+    const directPath = "/emea/v3/conversations/direct/activities";
+    t.assert.equal(await send("", { attachments: [image] }), 200);
+    t.assert.equal((await posted("Image received")).path, directPath);
+    t.assert.deepEqual(fileRequests, ["image"]);
+    t.assert.equal(await send("Inspect the stock file", { attachments: [document] }), 200);
+    t.assert.equal((await posted("Stock file received")).path, directPath);
+    t.assert.deepEqual(fileRequests, ["image", "file-token", "document"]);
+    const documentPrompt = prompts.findLast(call => call.input.includes("Inspect the stock file"));
+    t.assert.ok(documentPrompt.fullPrompt.includes(documentText), "the model received the document contents");
+    t.assert.ok(prompts.some(call => call.input.includes(png)), "the model received the pasted image bytes");
+
+    const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
+    t.assert.equal(await send("", { attachments: [expired] }), 200);
+    t.assert.equal((await posted("Please attach the file again.")).path, directPath);
+    t.assert.equal(fileRequests.filter(name => name === "expired").length, 1);
     const beforeChange = prompts.length;
     await send("<at>Waka</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
     await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });
@@ -184,6 +258,11 @@ test("Teams: signed private chat, room mentions and follow-ups, duplicate delive
     t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
       "the bystander turn posts nothing in the followed thread");
     t.assert.ok(!posts.some(p => p.path.endsWith("/activities/other-root")), "an unrelated thread stays silent");
+    t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
+    for (const name of ["teams-messages", "teams-messages-eve"]) {
+      const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");
+      t.assert.ok(!log.includes(signatureMarker), "the signed URL stays out of the " + name + " log");
+    }
   } finally {
     await web?.stop();
     fake.closeAllConnections();

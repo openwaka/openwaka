@@ -7,7 +7,8 @@ import { buildTeamsAppPackage, buildTeamsManifestJson } from "./teams-manifest";
 
 const options = { appId: randomUUID(), appOrigin: "https://app.example.test/", docsOrigin: "https://docs.example.test" };
 
-test("Teams manifest uses the app identity, supported scopes and public hostnames", () => {
+test("Teams manifest uses the app identity, supported scopes and public hostnames", t => {
+  const clock = t.mock.method(Date, "now", () => Date.UTC(2027, 0, 15) - 1);
   const manifest = buildTeamsManifestJson(options);
   assert.equal(manifest.id, options.appId);
   assert.equal(manifest.manifestVersion, "1.25");
@@ -17,8 +18,14 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
     { name: "ChatMessage.Read.Chat", type: "Application" },
   ]);
   assert.match(manifest.description.full, /without a mention/);
+  clock.mock.mockImplementation(() => Date.UTC(2027, 0, 15));
+  const upgraded = buildTeamsManifestJson(options);
+  assert.notEqual(upgraded.version, manifest.version);
+  assert.deepEqual(upgraded.authorization.permissions.resourceSpecific, [
+    ...manifest.authorization.permissions.resourceSpecific, { name: "File.ReadSelected.User", type: "Application" },
+  ]);
   assert.deepEqual(manifest.name, { short: "Waka", full: "Waka" });
-  assert.deepEqual(manifest.bots, [{ botId: options.appId, scopes: ["personal", "team", "groupChat"], supportsFiles: false, isNotificationOnly: false }]);
+  assert.deepEqual(manifest.bots, [{ botId: options.appId, scopes: ["personal", "team", "groupChat"], supportsFiles: true, isNotificationOnly: false }]);
   assert.deepEqual(manifest.permissions, ["identity", "messageTeamMembers"]);
   assert.deepEqual(manifest.validDomains, ["app.example.test", "docs.example.test"]);
   assert.equal(manifest.developer.privacyUrl, "https://app.example.test/privacy");

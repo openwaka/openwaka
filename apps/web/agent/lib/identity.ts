@@ -1,5 +1,7 @@
 import { readImessageSettings, readWhatsappSettings, telegramThreadId, webThreadId, whatsappThreadId, type ChatType } from "@waka/db";
 
+import { teamsDestination } from "./teams-scheduled";
+
 /** Who an Eve session acts for. Set by chat channels and scheduled runs. */
 export type SessionIdentity = { orgId: string; userId: string | null; memberId: string | null };
 
@@ -24,6 +26,12 @@ export function reminderChatOf(auth: { authenticator: string; attributes: Record
       return typeof telegramUserId === "string"
         ? { platform: "telegram", channelId: telegramThreadId(telegramUserId), chatType: "p2p" }
         : null;
+    case "waka-teams": {
+      const target = teamsDestination(auth.attributes);
+      return target && typeof memberId === "string"
+        ? { platform: "teams", channelId: target.channelId, chatType: target.chatType }
+        : null;
+    }
     case "waka-slack":
       return typeof slackThreadId === "string"
         ? { platform: "slack", channelId: slackThreadId, chatType: slackThreadId.startsWith("D") ? "p2p" : "group" }

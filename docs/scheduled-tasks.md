@@ -161,7 +161,11 @@ Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/remi
 
 ## Internal Teams delivery
 
-The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. Users cannot create Teams tasks yet. The inbound route returns 404. The [scheduler](../apps/web/agent/schedules/reminders.ts) and receiver use the same [destination checks](../apps/web/agent/lib/teams-scheduled.ts). A room-memory entry cannot serve as a task destination.
+The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. The inbound route returns 404. The internal [task tools](../apps/web/agent/tools/reminders.ts) can create tasks from verified Teams sessions, but users cannot yet start those sessions. The console displays existing Teams tasks and keeps the original destination fixed. Run details omit sent content. Only the creator can change the instruction. Manual runs and changing a shared destination to personal are blocked.
+
+[Scheduling permissions](../apps/web/agent/lib/chat-audience.ts) recheck the installation, creator and roster for the proposal and again at execution. A direct chat defaults to personal visibility, a group chat or channel to team visibility. Shared tasks require approval and run in isolated sessions. The tool returns a human-readable destination instead of routing data.
+
+The [scheduler](../apps/web/agent/schedules/reminders.ts) and receiver use the same [destination checks](../apps/web/agent/lib/teams-scheduled.ts). A room-memory entry cannot serve as a task destination.
 
 - A task's chat stores the member ID as its thread root. Its channel ID is a canonical JSON object containing the installation, tenant, Teams sender and directory IDs, conversation type, room and reply anchor. A private chat has no anchor. Group chats and channels require the original anchor. Service URLs come from the active installation.
 - A personal run requires the creator's private conversation. Conversation mode uses the member's existing Eve address. Task mode isolates each occurrence. Team runs always use an isolated service principal with no personal grants. A task cannot be redirected to another room by editing a run.

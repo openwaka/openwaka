@@ -599,6 +599,7 @@
   "remindersFieldTarget": "Senden an",
   "remindersTargetWhatsappP2p": "Privater WhatsApp-Chat",
   "remindersTargetSlack": "Slack-Thread",
+  "remindersTeamsGroupNote": "Die Aufgabe bleibt im ursprünglichen Teams-Chat. Nur die Person, die sie erstellt hat, kann die Anweisung ändern. Hier können Sie die Aufgabe weder manuell starten noch das Ziel ändern. Der Verlauf blendet gesendete Inhalte aus.",
   "connectWhatsappHint": "Senden Sie einen Verknüpfungscode von WhatsApp an die Teamnummer.",
   "membersChatAppWhatsapp": "WhatsApp verknüpft",
   "membersChatAppTelegram": "Telegram verknüpft",

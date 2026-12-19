@@ -37,6 +37,7 @@ export type InfoDocument = {
   related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/channels"; label: string }[];
 };
 
+export const LEGAL_ENTITY = "AIPAY INC.";
 export const SUPPORT_EMAIL = "developer@aisa.one";
 export const PRIVACY_EMAIL = "privacy@aisa.one";
 export const AISA_CONTACT_URL = "https://aisa.one/contact";

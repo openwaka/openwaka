@@ -18,6 +18,7 @@ import {
   MIN_INTERVAL_MINUTES,
   cadenceOf,
   defaultOnceAt,
+  duplicateOnceAt,
   scheduleFromForm,
   scheduleRunsPerDay,
   weekdayLabel,
@@ -128,11 +129,13 @@ function ReminderFormBody({
     const schedule = source?.schedule ?? null;
     const zone = editing?.timeZone ?? userTimeZone;
     const onceAt = schedule?.kind === "once" && schedule.at ? schedule.at : null;
+    const copy = onceAt && mode.kind === "duplicate" ? duplicateOnceAt(onceAt, mode.item.timeZone, zone) : null;
     return {
       title: mode.kind === "duplicate" && source ? t("remindersCopyTitle", { title: source.title }).slice(0, 60) : (source?.title ?? ""),
       instruction: source?.instruction ?? "",
       cadence: source ? cadenceOf(schedule) : ("daily" as ScheduleCadence),
-      at: onceAt && (editing || Date.parse(onceAt) > Date.now()) ? onceAt : defaultOnceAt(zone),
+      at: copy?.at ?? onceAt ?? defaultOnceAt(zone),
+      onceTimeZone: copy?.timeZone ?? zone,
       time: schedule?.time ?? "09:00",
       weekdays: schedule?.kind === "weekly" && schedule.weekdays?.length ? schedule.weekdays : [1],
       dayOfMonth: schedule?.dayOfMonth ?? 1,
@@ -161,7 +164,7 @@ function ReminderFormBody({
   const [errors, setErrors] = React.useState<FormErrors>({});
   const [saving, setSaving] = React.useState(false);
 
-  const formTimeZone = editing?.timeZone ?? userTimeZone;
+  const formTimeZone = cadence === "once" ? initial.onceTimeZone : editing?.timeZone ?? userTimeZone;
   const draftSchedule = scheduleFromForm({ cadence, at, time, weekdays, dayOfMonth, everyMinutes, intervalStart });
   const runsPerDay = scheduleRunsPerDay(draftSchedule);
   const highFrequency = runsPerDay > HIGH_FREQUENCY_RUNS_PER_DAY;
@@ -208,7 +211,9 @@ function ReminderFormBody({
     const draft = {
       title: title.trim(),
       instruction: instruction.trim(),
-      schedule: draftSchedule,
+      schedule: !editing && cadence === "once" && formTimeZone === "UTC"
+        ? { ...draftSchedule, at: at + "Z" }
+        : draftSchedule,
       ...reminderFormSubmissionMeta(mode),
       ...(showAisaBudget && parsedBudget.micros !== editing?.aisaBudgetMicros ? { aisaBudgetMicros: parsedBudget.micros } : {}),
       platform: editing ? undefined : platform,

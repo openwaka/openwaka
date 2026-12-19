@@ -14,7 +14,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { readSlackConnection } from "@/lib/api/real-client";
 import { soonOnceAt } from "@/lib/api/reminder-view-model";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
@@ -186,7 +185,6 @@ function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatA
 function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; onScheduled(): void }) {
   const { t } = useLocale();
   const { state, addReminder } = useDemo();
-  const zone = useMemberTimeZone();
   const targets = state.reminderTargets;
   const [instruction, setInstruction] = React.useState(() => t("setupTryDefault"));
   const [picked, setPicked] = React.useState<ReminderTarget | null>(null);
@@ -204,7 +202,7 @@ function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; 
     const title = Array.from(text).slice(0, 60).join("");
     const written = await addReminder({
       title, instruction: text, chatId: null, visibility: "personal", contextMode: "task",
-      schedule: { kind: "once", at: soonOnceAt(zone) }, platform: target,
+      schedule: { kind: "once", at: soonOnceAt() }, platform: target,
     });
     setBusy(false);
     setResult(written.error ? { ok: false, error: written.error } : { ok: true, target });

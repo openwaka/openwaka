@@ -27,6 +27,7 @@ import {
   type RunStatus,
   webThreadId,
 } from "@waka/db";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { telegramBotToken } from "../telegram-bot";
@@ -408,8 +409,16 @@ export async function createReminderForOrg(
   if (!title) return { ok: false as const, error: "title_required" as const };
   const instruction = textField(body.instruction, INSTRUCTION_MAX);
   if (!instruction) return { ok: false as const, error: "instruction_required" as const };
-  const timeZone = await memberTimeZone(actor.organizationId, actor.userId);
-  const parsed = parseScheduleInput(asScheduleInput(body.schedule), timeZone, now, {
+  let timeZone = await memberTimeZone(actor.organizationId, actor.userId);
+  let schedule = asScheduleInput(body.schedule);
+  if (schedule.kind === "once" && typeof schedule.at === "string" && schedule.at.endsWith("Z")) {
+    const utc = parseLocalDateTime(schedule.at.slice(0, -1));
+    if (!utc) return { ok: false as const, error: "schedule_at_invalid" as const };
+    const local = onceAtInZone(wallToInstant(utc, "UTC"), timeZone);
+    schedule = { ...schedule, at: local.at };
+    timeZone = local.timeZone;
+  }
+  const parsed = parseScheduleInput(schedule, timeZone, now, {
     minIntervalMinutes: minIntervalMinutesForEnv(),
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };

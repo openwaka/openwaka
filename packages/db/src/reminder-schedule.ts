@@ -136,6 +136,16 @@ export function localNow(now: Date, timeZone: string): LocalDateTime {
   return formatLocalDateTime(wallClock(now, timeZone));
 }
 
+/** Represent an absolute minute as a one-off wall time. Use UTC for the later
+ * occurrence when the preferred zone maps the same wall time to the earlier occurrence. */
+export function onceAtInZone(instant: Date, preferredZone: string): { at: string; timeZone: string } {
+  const wall = wallClock(instant, preferredZone);
+  if (wallToInstant(wall, preferredZone).getTime() === Math.floor(instant.getTime() / 60_000) * 60_000) {
+    return { at: formatLocalDateTime(wall), timeZone: preferredZone };
+  }
+  return { at: localNow(instant, "UTC"), timeZone: "UTC" };
+}
+
 /** Convert HH:MM to minutes since midnight. */
 function parseClock(value: unknown): number | null {
   if (typeof value !== "string") return null;

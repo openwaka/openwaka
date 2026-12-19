@@ -193,6 +193,9 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
     response: { principal: peerSession.auth.current },
   });
   assert.equal(wrongResponder.status, "rejected");
+  const denied = await events.next();
+  assert.deepEqual([denied.event, denied.distinct_id, denied.properties.reason],
+    ["waka_approval_action_failed", peerUserId, "wrong_requester"]);
   const approve = async (session: typeof miaSession, callId: string) => {
     const response = await approval.response({
       session, request: { principal: session.auth.current, callId },

@@ -74,11 +74,14 @@ describe("setup progress", () => {
       for (const [from, zone] of [["2026-11-01T05:15Z", "America/New_York"], ["2026-11-01T06:15Z", "UTC"]] as const) {
         const now = new Date(from);
         const result = await createReminderForOrg({ organizationId: orgId, userId: alice }, {
-          title: "Check the forecast", instruction: "Check tomorrow's forecast", platform: "web", setupTemplate: "edited",
+          title: "Check the forecast", instruction: "Check tomorrow's forecast", platform: "web", entryPoint: "setup", setupTemplate: "edited",
           schedule: { kind: "once", at: soonOnceAt(now) },
         }, now);
         assert.ok(result.ok);
-        const started = await events.next();
+        const pair = [await events.next(), await events.next()];
+        const created = pair.find(event => event.event === "waka_scheduled_task_created");
+        assert.equal(created?.properties.entry_point, "setup");
+        const started = pair.find(event => event.event === "waka_setup_try_started")!;
         assert.equal(started.event, "waka_setup_try_started");
         assert.equal(started.distinct_id, alice);
         assert.equal(started.properties.edited, true);

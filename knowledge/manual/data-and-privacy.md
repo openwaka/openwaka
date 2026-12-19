@@ -13,32 +13,34 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Each team has a separate shared space. Each member has a private space.
+Each team has shared space and each member has private space.
 
 Private to you (teammates and admins cannot open it):
 
-- Your chats and pending approvals. Everyone in a Slack channel sees posts and replies. In shared rooms, check if replies need DM review or post automatically.
-- Your private files, connected accounts, scheduled tasks and personal memory. Waka uses personal memory only in one-to-one chats.
+- Chats and approvals. Slack channel posts and replies are visible to the room. Check whether replies need DM review.
+- Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with the whole team:
 
-- Team files, skills, connected accounts, scheduled tasks and memory. Waka can read team memory in every internal chat.
+- Team files, skills, accounts, tasks and memory.
 - Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.
-- The Members page: each member's name, email, role, join date and whether they linked WhatsApp, Telegram or iMessage (yes or no only, never the number or username).
+- Members lists names, emails, roles, join dates and link status for WhatsApp, Telegram and iMessage, never numbers or usernames.
 - In verified internal chats, the [directory](team-members-and-roles.md) can show colleagues’ names, emails and Slack IDs, including full Slack workspace members who haven’t joined Waka.
 
 ## Availability and prerequisites
 
-These rules cover web chat, WhatsApp, Telegram, iMessage and Slack. Files and memory need storage.
+Applies across chats. Files and memory require storage.
 
-See the Privacy Policy at openwaka.com. If you self-host, your admin manages data under your organization’s privacy notice. External analytics and telemetry exports default to off.
+See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their own notice. Analytics and telemetry exports default to off.
+
+Product analytics tracks feature use, approvals, delivery and billing steps by team, independently of agent tracing. Events include categories, counts and durations but exclude chat text, filenames and credentials.
 
 Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google ad click for up to 90 days.
 
 ## How to use it
 
-- Keep something private: ask Waka to save it in your private files or personal memory, or connect a private account on the Integrations page.
-- Share something: ask Waka to save it in the team files or team memory, publish it as a Doc, or have an admin add a team account.
+- For privacy, use private files, personal memory or a private account on Integrations.
+- To share, use team files or memory, publish a Doc or ask an admin to add a team account.
 - Forget a memory: "Forget my report format." Removing it in one chat removes it everywhere that memory applies.
 - Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
@@ -50,7 +52,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
-- Team admins manage the team, not your private space; they cannot open your private files, accounts, personal memory, or conversations.
+- Admins cannot open your private files, accounts, memory or chats.
 - Use DMs for private requests. Waka can read earlier Slack channel messages and threads for context. History never grants approval.
 - The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.

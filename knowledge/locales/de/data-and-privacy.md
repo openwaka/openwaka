@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 44ab80ad499e
+source: d8bba8e5033d
 ---
 
 ## Überblick
@@ -26,6 +26,8 @@ Mit dem ganzen Team geteilt:
 Gilt für Web-Chat, WhatsApp, Telegram, iMessage und Slack. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
 
 Für den gehosteten Dienst gilt die Datenschutzerklärung auf openwaka.com. Bei Eigenbetrieb gilt die Ihres Betreibers. Er verantwortet Ihre Daten und muss externe Analyse- und Telemetrieexporte erst aktivieren.
+
+Bei aktivierter Produktanalyse erfasst Waka pro Team die Nutzung von Funktionen, Freigaben, Zustellergebnisse und Zahlungsschritte. Diese Ereignisse enthalten Kategorien, Anzahlen und Zeitangaben, aber keine Chattexte, Dateinamen oder Zugangsdaten. Das Abschalten der Agentenprotokollierung allein deaktiviert die Produktanalyse nicht.
 
 Wenn Sie über eine Google-Anzeige kommen, können Sie die Erfolgsmessung ablehnen und Waka weiter nutzen. Wenn Sie zustimmen, kann Waka Ihre Registrierung, Ihr neues Abo und Ihre manuellen Guthabenkäufe bis zu 90 Tage lang dieser Anzeige zuordnen.
 

@@ -1,4 +1,5 @@
 // Scheduled tasks: internal memory tasks stay hidden from task pages and direct operations.
+import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 const daily = { kind: "weekly", time: "09:00", weekdays: [1, 2, 3, 4, 5, 6, 7] };
@@ -140,7 +141,7 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   const initial = await t.api(owner, `/api/orgs/${team.id}/reminders`);
   t.assert.equal(initial.minIntervalMinutes, 10);
 
-  const page = await t.page(owner);
+  const page = await visitorPage(t, owner);
   await page.goto("/reminders");
   await page.getByRole("button", { name: "New task", exact: true }).first().click();
   const dialog = page.getByRole("dialog");

@@ -69,6 +69,16 @@ Keep duplicate prevention simple: an interrupted turn, send, or tool call is mar
 
 Trace the unexpected behavior to the code that performs the action. Try removing or narrowing the rule that caused it. Before adding state or a protocol marker, identify a concrete case the simpler fix gets wrong. Reuse an existing regression test when it can cover the failure and the behavior that should still work.
 
+## Product analytics checklist
+
+For every PR that adds or changes a user-facing feature, include these checks in the implementation and review.
+
+- [ ] State the product question and the action, outcome or abandonment signal that answers it. Identify existing events that already cover it. Explain any unobservable outcome.
+- [ ] If coverage is missing, add the necessary events in the same PR. Choose one producer per fact. Record browser actions on interaction, server outcomes after commit and confirmed delivery separately from generation.
+- [ ] Register each event in [observability](docs/observability.md#product-event-catalog) and the [typed catalog](apps/web/lib/analytics/catalog). Define the actor, team, trigger, allowed values, counting unit, retry identity and failure states. Keep product metrics independent of agent tracing.
+- [ ] Send only allowlisted categories, flags, counts and timing. No content, filenames, search text, credentials, raw URLs or provider errors. Check the privacy notice and user manual when the data collected or user experience changes.
+- [ ] Attach evidence from a local collector for the actual SDK payload, including a normal action, rejected or repeated actions, disabled capture and team switching where relevant. Analytics failure must not change business behavior.
+
 ## UI walkthroughs
 
 - Before requesting review of a PR that changes frontend behavior, produce an HTML change demo with captioned screenshots and recordings from e2e tests covering the change (see [Reports](docs/testing.md#reports)). Publish it and comment its URL on the PR with `scripts/e2e/publish-report.mjs`; a local file alone is insufficient.

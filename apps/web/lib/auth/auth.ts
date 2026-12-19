@@ -448,7 +448,7 @@ function buildAuth(passwordSignIn: boolean) {
           },
           beforeCreateInvitation: async ({ invitation }) => assertOrgRole(invitation.role),
           afterCreateInvitation: async ({ inviter, organization }) => {
-            captureConversion("waka_member_invited", inviter.id, undefined, { org_id: organization.id, method: "email" });
+            await queueAfterTransactionHook(async () => captureConversion("waka_member_invited", inviter.id, undefined, { org_id: organization.id, method: "email" }));
           },
           beforeAcceptInvitation: async ({ invitation }) => {
             const database = currentAuthTransaction();

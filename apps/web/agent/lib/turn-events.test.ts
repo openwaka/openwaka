@@ -97,3 +97,40 @@ test("product settlement uses the persisted turn and reply when traces and alert
   assert.doesNotMatch(JSON.stringify(event), /never disclose|schedule-id/);
   await events.none();
 });
+
+test("an approval is resolved by its decision and resumed only when the cleared call starts", async t => {
+  const events = captureProductEvents(t);
+  const interactionId = "approval_1";
+  const callId = "send_1";
+  const turnId = "turn_1";
+  const opened = { type: "interaction.opened", data: {
+    interactionId, subject: { callId }, request: { kind: "approval", prompt: "Send private payload?" },
+  } } as const;
+  const decision = { type: "interaction.settled", data: { interactionId, outcome: "accepted" } } as const;
+  const started = { type: "call.started", data: { callId, clearedBy: { interactionId } } } as const;
+  const facts = [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d1" } } },
+    { type: "call.requested", data: { callId, owner: { turnId }, capability: { kind: "tool", name: "send" } } },
+    opened, decision, started,
+  ] as const;
+  const ctx = (line: number) => ({
+    session: { id: "session", auth: { current: caller } }, now: new Date(line * 1000),
+    view: foldEvents(emptySessionView(), facts.slice(0, line + 1).map((event, n) => ({
+      ...event, meta: { position: { line: n, index: 0 }, at: new Date(n * 1000).toISOString(), endOfLine: true },
+    }))),
+  }) as never;
+  await productHook.events["interaction.opened"]!(opened, ctx(2));
+  assert.equal((await events.next()).event, "waka_approval_requested");
+  await productHook.events["interaction.settled"]!(decision, ctx(3));
+  const resolved = await events.next();
+  assert.equal(resolved.event, "waka_approval_resolved");
+  assert.equal(resolved.properties.decision, "accepted");
+  assert.equal(resolved.properties.wait_ms, 1000);
+  await events.none();
+  await productHook.events["call.started"]!(started, ctx(4));
+  const resumed = await events.next();
+  assert.equal(resumed.event, "waka_action_resumed");
+  assert.equal(resumed.properties.resume_reason, "approval");
+  assert.doesNotMatch(JSON.stringify([resumed, resolved]), /private payload/);
+  await events.none();
+});

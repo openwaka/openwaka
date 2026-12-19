@@ -97,8 +97,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [seenStarters] = React.useState(() => new Set<string>());
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
-  const [request, setRequest] = React.useState<{ id: string; started: number } | null>(null);
-  const finishedReply = React.useRef<{ user: string; reply: string } | null>(null);
+  const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
   const seenReply = React.useRef<string | null>(null);
   const seenApproval = React.useRef(new Set<string>());
   const [stopping, setStopping] = React.useState(false);
@@ -119,7 +118,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (isAbort || !user) return;
       const priorId = sent[index - 1]?.id;
       const last = sent.at(-1);
-      if (last?.role === "assistant" && textOf(last)) finishedReply.current = { user: user.id, reply: last.id };
+      if (last?.role === "assistant" && textOf(last)) {
+        setRequest(current => current?.id === user.id ? { ...current, reply: last.id } : current);
+      }
       if (isError && !isDisconnect && !timeout) {
         if (last?.role === "assistant" && textOf(last)) setSendFailed(true);
         else rejectSend(user, priorId, last?.role === "assistant" ? last.id : undefined);
@@ -292,7 +293,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const liveUser = messages.findLast(message => message.role === "user");
   const replyId = request && (visible.find(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(request.id)))?.id ??
     (streaming && liveUser?.id === request.id && last?.role === "assistant" ? last.id :
-      finishedReply.current?.user === request.id ? finishedReply.current.reply : null));
+      request.reply ?? null));
   React.useEffect(() => {
     const element = replyElement.current?.querySelector("p, pre, li, table, h1, h2, h3, fieldset, [role=group]") ?? replyElement.current;
     if (!element || !request || !replyId || seenReply.current === request.id) return;
@@ -300,7 +301,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (seenReply.current === request.id) return;
       seenReply.current = request.id;
       trackProductEvent("waka_reply_first_visible", {
-        org_id: orgId, elapsed_ms: Date.now() - request.started, streaming, reply_kind: "text",
+        org_id: orgId, elapsed_ms: Math.round(performance.now() - request.started), streaming, reply_kind: "text",
       });
     });
   }, [orgId, request, replyId, streaming]);
@@ -346,13 +347,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     setSendFailed(false);
     setStopFailed(false);
     const id = generateId();
-    setRequest({ id, started: Date.now() });
+    setRequest({ id, started: performance.now() });
     const parts: UIMessage["parts"] = [...files];
     if (text) parts.push({ type: "text", text: choice?.label ?? text });
     void sendMessage({ id, parts, metadata: choice?.budget });
   }
 
-  function selectPromptOption(messageId: string, option: ChatPromptOption) {
+  const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
     if (busy || submittingOptionRef.current) return;
     submittingOptionRef.current = true;
     setSendFailed(false);
@@ -362,11 +363,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
       : option.budget;
     const id = generateId();
-    setRequest({ id, started: Date.now() });
+    setRequest({ id, started: performance.now() });
     void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
-  }
+  }, [busy, sendMessage]);
 
   async function stopTurn() {
     const messageId = pending?.user.id ?? messages.findLast(message => message.role === "user")?.id;

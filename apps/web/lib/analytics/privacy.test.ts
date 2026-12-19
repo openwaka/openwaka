@@ -133,3 +133,31 @@ test("product analytics strips unregistered data and uses event-local team group
   captureProductEvent("waka_turn_finished", actor, props);
   await sink.none();
 });
+
+test("product events have unique schemas, production callers and documented names", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const { catalogs, productEvents } = await import("./product-events");
+  const web = fileURLToPath(new URL("../../", import.meta.url));
+  const docs = readFileSync(join(web, "../../docs/observability.md"), "utf8");
+  const registered = new Set(Object.keys(productEvents));
+  const schemas = catalogs.flatMap(catalog => Object.keys(catalog));
+  assert.equal(registered.size, schemas.length, "a later schema must not shadow an earlier event");
+  const used = new Set<string>();
+  for (const directory of ["app", "components", "hooks", "agent", "lib"]) {
+    const root = join(web, directory);
+    for (const file of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (!/\.[jt]sx?$/.test(file) || /\.test\.|fixture|analytics\/catalog\//.test(file)) continue;
+      const text = readFileSync(join(root, file), "utf8");
+      for (const [, name] of text.matchAll(/(?:captureProductEvent|trackProductEvent|captureAggregateEvent|captureConversion|\.capture)\(\s*["'](waka_[a-z0-9_]+)["']/g)) {
+        assert.ok(docs.includes("| `" + name + "` |"), "missing event documentation for " + name);
+        used.add(name);
+      }
+    }
+  }
+  for (const name of registered) {
+    assert.ok(docs.includes("| `" + name + "` |"), name);
+    assert.ok(used.has(name), "no event producer for " + name);
+  }
+});

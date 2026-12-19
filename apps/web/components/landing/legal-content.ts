@@ -48,7 +48,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 18, 2026",
+    updated: "Last updated: December 19, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -118,6 +118,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "subprocessors",
         heading: "6. Service Providers & Sub-processors",
         paragraphs: [
+          "We also measure product use by team to understand where setup fails and whether results reach users. These events can include team and account IDs, sign-in and invitation steps, feature use, connection and approval outcomes, file categories, task and delivery status, timing, usage limits and checkout stages. We exclude message text, filenames, search terms and credentials from these product events. Product analytics can run independently of agent traces.",
           "We work with vetted service providers under contractual confidentiality and data protection obligations to operate the hosted service and measure its use. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
         ],
         table: {
@@ -208,7 +209,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 18 日",
+    updated: "最后更新：2026 年 12 月 19 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -277,7 +278,9 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. 基础设施与子处理方",
-        paragraphs: ["我们与受保密和数据保护条款约束的服务商协作，运行托管服务并衡量使用情况。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
+        paragraphs: [
+          "我们也按团队统计产品使用情况，了解设置在哪里失败、结果是否送达。这些事件可能包含团队和账号标识、登录和邀请步骤、功能使用、连接和审批结果、文件类别、任务和投递状态、耗时、用量限制及结账步骤。这些产品事件不含消息正文、文件名、搜索词或凭据。产品分析可以独立于 Agent 追踪运行。",
+          "我们与受保密和数据保护条款约束的服务商协作，运行托管服务并衡量使用情况。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
         table: {
           headers: ["服务商", "职责"],
           rows: [
@@ -362,7 +365,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 18 de dezembro de 2026",
+    updated: "Última atualização: 19 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -431,7 +434,9 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. Provedores e subprocessadores",
-        paragraphs: ["Trabalhamos com provedores sujeitos a obrigações contratuais de confidencialidade e proteção de dados para operar o serviço hospedado e medir seu uso. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
+        paragraphs: [
+          "Também medimos o uso do produto por equipe para entender onde a configuração falha e se os resultados chegam às pessoas. Esses eventos podem incluir IDs de equipe e conta, etapas de login e convite, uso de recursos, resultados de conexões e aprovações, categorias de arquivos, estado de tarefas e entregas, duração, limites de uso e etapas de pagamento. Esses eventos de produto não incluem o texto das mensagens, nomes de arquivos, termos de busca nem credenciais. A análise do produto pode funcionar independentemente dos rastros do agente.",
+          "Trabalhamos com provedores sujeitos a obrigações contratuais de confidencialidade e proteção de dados para operar o serviço hospedado e medir seu uso. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
         table: {
           headers: ["Provedor", "Função"],
           rows: [

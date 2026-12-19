@@ -1,3 +1,4 @@
+import { visitorPage } from "../analytics-page.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -103,13 +104,14 @@ test("web chat approves a scheduled task and shows its background result on the 
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-schedule", {
       ...stackEnv,
+      WAKA_AGENT_TRACES_ENDPOINT: "",
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
       WAKA_BILLING: "1",
     }, { cleanEnv: true });
-    const page = await t.page(owner);
+    const page = await visitorPage(t, owner);
     await page.goto(web.url + "/chat");
     const input = page.getByRole("textbox", { name: "Message Waka" });
     const replies = page.locator(".is-assistant");
@@ -228,6 +230,21 @@ test("web chat approves a scheduled task and shows its background result on the 
     await row.getByText("Failing", { exact: true }).waitFor();
     t.assert.equal(await row.getByText("Completed", { exact: true }).count(), 0);
     await t.screenshot(page, "one-time-task-failure", { caption: "一次性提醒的结果是失败时，任务列表显示失败徽标和原因。" });
+    // Product events must survive a deployment without agent trace export.
+    const observed = name => t.posthog.events.filter(e => e.event === name && e.properties.org_id === team.id);
+    await waitFor(() => observed("waka_credit_blocked").length, { message: "low credit cancellation" });
+    const outcomes = observed("waka_turn_finished");
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "message" && e.properties.outcome === "completed"));
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "scheduled" && e.properties.reply_kind === "no_reply"));
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "scheduled" && e.properties.outcome === "failed"));
+    t.assert.ok(outcomes.every(e => e.properties.$groups.team === team.id && e.properties.channel === "web"));
+    t.assert.equal(new Set(outcomes.map(e => e.uuid)).size, outcomes.length);
+    t.assert.ok(observed("waka_approval_requested").length);
+    t.assert.ok(observed("waka_approval_resolved").some(e => e.properties.decision === "accepted"));
+    t.assert.ok(observed("waka_reply_first_visible").length);
+    for (const value of [title, result, draft, owner.email, "Check mock inventory."]) {
+      t.assert.ok(!JSON.stringify(outcomes).includes(value));
+    }
   } finally {
     await web?.stop();
     gateway.closeAllConnections();

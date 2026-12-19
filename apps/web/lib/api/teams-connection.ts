@@ -1,6 +1,7 @@
 import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
+import { captureConversion } from "../analytics/server";
 import { readTeamsSettings, teamsEnabled } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
@@ -17,7 +18,7 @@ async function admin(tx: Pick<Database, "select">, actor: OrgActor) {
 
 export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise<"connected" | "conflict" | "forbidden"> {
   if (!await teamsEnabled(actor.organizationId)) return "forbidden";
-  return transaction(async tx => {
+  const result = await transaction(async tx => {
     if (!await admin(tx, actor)) return "forbidden";
     // A new login must never replace an existing team or tenant binding.
     const [created] = await tx.insert(connection).values({
@@ -25,10 +26,14 @@ export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise
     }).onConflictDoNothing().returning({ id: connection.id });
     return created ? "connected" : "conflict";
   });
+  if (result === "connected") captureConversion("waka_channel_connected", actor.userId, undefined, {
+    org_id: actor.organizationId, channel: "teams",
+  });
+  return result;
 }
 
 export async function disconnectTeams(actor: OrgActor, connectionId: string) {
-  return transaction(async tx => {
+  const result = await transaction(async tx => {
     if (!await admin(tx, actor)) return "forbidden";
     const [removed] = await tx.delete(connection).where(and(
       eq(connection.organizationId, actor.organizationId), eq(connection.id, connectionId),
@@ -40,6 +45,10 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
     ));
     return "removed";
   });
+  if (result === "removed") captureConversion("waka_channel_disconnected", actor.userId, undefined, {
+    org_id: actor.organizationId, channel: "teams",
+  });
+  return result;
 }
 
 export async function teamsStatus(organizationId: string, canManage: boolean) {

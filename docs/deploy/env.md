@@ -116,7 +116,7 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. |
 | `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
-| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange. |
+| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
 
 ### Slack
 

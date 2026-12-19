@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { bindTeams, disconnectTeams, teamsStatus } from "./teams-connection";
 import { teamsInstallation, authorizedTeamsTenant } from "./teams-oauth";
 
@@ -59,6 +60,7 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
     id: randomUUID(), userId, organizationId, role: "admin",
   })));
 
+  const events = captureProductEvents(t);
   const actors = [first, second].map(organizationId => ({ organizationId, userId, tenantId }));
   const results = await Promise.all(actors.map(bindTeams));
   assert.deepEqual([...results].sort(), ["conflict", "connected"]);
@@ -88,6 +90,12 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
   assert.notEqual(initial.connectionId, current.connectionId);
   await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.userId, userId));
   assert.equal(await disconnectTeams(actor, current.connectionId), "forbidden");
+  for (const expected of ["waka_channel_connected", "waka_channel_disconnected", "waka_channel_connected"]) {
+    const event = await events.next();
+    assert.deepEqual([event.event, event.distinct_id], [expected, userId]);
+    assert.deepEqual(ownProperties(event), { source: "web", product: "waka", org_id: orgId, channel: "teams" });
+  }
+  await events.none();
   await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
   assert.equal((await teamsStatus(orgId, true)).connected, false);
   assert.equal(await bindTeams(actor), "forbidden");

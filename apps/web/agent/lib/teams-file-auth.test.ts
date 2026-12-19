@@ -65,7 +65,7 @@ test("certificate signs a short Entra assertion for the bot and the exact ShareP
     files++;
     assert.equal(url, file);
     const headers = new Headers(options.headers);
-    assert.equal(headers.get("authorization"), "Bearer test-token");
+    assert.equal(headers.get("authorization"), tokenStatus === 200 ? "Bearer test-token" : null);
     assert.equal(headers.get("host"), null);
     if (options.method === "PUT") {
       assert.equal(headers.get("content-range"), "bytes 0-0/1");
@@ -86,10 +86,18 @@ test("certificate signs a short Entra assertion for the bot and the exact ShareP
   }
   fileStatus = 302;
   await assert.rejects(teamsFileRequest(file, tenant, init), /^Error: Teams file request failed$/);
-  tokenStatus = 401;
-  await assert.rejects(teamsFileRequest(file, tenant, init), /^Error: Teams file authentication failed$/);
-  assert.equal(tokens, 6);
-  assert.equal(files, 5);
+  fileStatus = 200;
+  tokenStatus = 400; // Entra cannot issue a token in a tenant without the bot service principal.
+  let now = Date.UTC(2027, 2, 1) - 1;
+  t.mock.method(Date, "now", () => now);
+  assert.equal(await (await teamsFileRequest(file, tenant, init)).text(), "file");
+  const failure = /^Error: Teams file authentication failed$/;
+  await assert.rejects(teamsFileRequest(`https://${host}/unsigned`, tenant, init), failure);
+  await assert.rejects(teamsFileRequest(file, tenant, { ...init, method: "PUT" }), failure);
+  now++;
+  await assert.rejects(teamsFileRequest(file, tenant, init), failure);
+  assert.equal(tokens, 9);
+  assert.equal(files, 6);
 });
 
 test("temporary signed GET ends at midnight UTC and drops caller credentials", async t => {

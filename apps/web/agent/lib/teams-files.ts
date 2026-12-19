@@ -9,9 +9,14 @@ import { teamsFileRequest } from "./teams-file-auth";
 const downloadInfo = "application/vnd.microsoft.teams.file.download.info";
 const imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
+function attachmentType(file: TeamsAttachment) {
+  return file.contentType.split(";", 1)[0].trim().toLowerCase();
+}
+
 export function isTeamsFile(file: TeamsAttachment) {
   // Teams commonly sends an HTML copy of the message alongside its files.
-  return file.contentType === downloadInfo || file.contentType.startsWith("image/");
+  const type = attachmentType(file);
+  return type === downloadInfo || type.startsWith("image/");
 }
 
 async function readFile(response: Response, remaining: number) {
@@ -39,7 +44,8 @@ async function readFile(response: Response, remaining: number) {
 // SharePoint credentials or the image URL in an HTML rendering of the message.
 async function inlineImage(file: TeamsAttachment, credentials: TeamsChannelCredentials, maxBytes: number, signal: AbortSignal) {
   const url = file.contentUrl && URL.parse(file.contentUrl);
-  if (!url || !imageTypes.has(file.contentType) || url.origin !== "https://smba.trafficmanager.net" ||
+  const type = attachmentType(file);
+  if (!url || (type !== "image/*" && !imageTypes.has(type)) || url.origin !== "https://smba.trafficmanager.net" ||
       url.username || url.password || url.hash || !/\/v3\/attachments\/[^/]+\/views\/original$/.test(url.pathname)) return;
   const channel = teamsChannel({
     credentials, files: { enabled: true, uploadPolicy: { maxBytes } },
@@ -51,7 +57,7 @@ async function inlineImage(file: TeamsAttachment, credentials: TeamsChannelCrede
 }
 
 async function download(file: TeamsAttachment, tenant: string, credentials: TeamsChannelCredentials, remaining: number, signal: AbortSignal) {
-  if (file.contentType !== downloadInfo) return inlineImage(file, credentials, remaining, signal);
+  if (attachmentType(file) !== downloadInfo) return inlineImage(file, credentials, remaining, signal);
   const url = file.content?.downloadUrl;
   const fileTenant = file.content?.tenantId ?? tenant;
   if (typeof url !== "string" || typeof fileTenant !== "string") return;

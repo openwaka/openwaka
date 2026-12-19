@@ -82,6 +82,11 @@ function rawRequest(hostname: string, path: string, init: FileRequest, headers: 
   });
 }
 
+function canUseTempAuth(url: URL, init: FileRequest) {
+  return init.method === "GET" && !init.signal.aborted && Date.now() < fallbackDeadline &&
+    [...url.searchParams].some(([name, value]) => name.toLowerCase() === "tempauth" && value.trim() !== "");
+}
+
 export async function teamsFileRequest(url: string, tenantId: string, init: FileRequest): Promise<Response> {
   const { parsed, path } = fileTarget(url);
   if (!uuid.test(tenantId)) throw new Error("Invalid Teams file tenant");
@@ -101,13 +106,10 @@ export async function teamsFileRequest(url: string, tenantId: string, init: File
       const endpoint = `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`;
       headers.set("Authorization", "Bearer " + await accessToken(endpoint, parsed.origin + "/.default", app, cert, key, init.signal));
     } catch {
-      throw new Error("Teams file authentication failed");
+      if (!canUseTempAuth(parsed, init)) throw new Error("Teams file authentication failed");
     }
-  } else {
-    const hasTempAuth = [...parsed.searchParams].some(([name, value]) => name.toLowerCase() === "tempauth" && value.trim() !== "");
-    if (init.method !== "GET" || Date.now() >= fallbackDeadline || !hasTempAuth) {
-      throw new Error("Teams file credential unavailable");
-    }
+  } else if (!canUseTempAuth(parsed, init)) {
+    throw new Error("Teams file credential unavailable");
   }
 
   try {

@@ -41,7 +41,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const groupQuestion = "Waka, when is the group count?";
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const imagePath = "/emea/v3/attachments/pasted/views/original";
-  const image = { contentType: "image/png", name: "pasted.png", contentUrl: new URL(imagePath, serviceUrl).href };
+  const image = { contentType: "image/*", name: "pasted.png", contentUrl: new URL(imagePath, serviceUrl).href };
   const sharepoint = "https://pilot-my.sharepoint.com";
   const signatureMarker = "e2e-signature-" + randomUUID();
   const downloadPath = "/personal/pilot/_layouts/15/download.aspx?tempauth=" + signatureMarker;
@@ -124,7 +124,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const delta = input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
-        input.includes(png) || /\.eve\/attachments\/[^"]*pasted\.png/.test(input) ? "Image received" :
+        input.includes(png) ? "Image received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :

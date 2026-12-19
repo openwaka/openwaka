@@ -46,10 +46,11 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
   const [progress, setProgress] = React.useState<Progress | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const latestRequest = React.useRef(0);
+  const latestRequest = React.useRef<symbol | null>(null);
   const refresh = React.useCallback(async () => {
     if (!organizationId) return;
-    const request = ++latestRequest.current;
+    const request = Symbol();
+    latestRequest.current = request;
     try {
       const response = await fetch(`/api/orgs/${organizationId}/setup`, { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
@@ -71,7 +72,7 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => {
-      latestRequest.current++;
+      latestRequest.current = null;
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };

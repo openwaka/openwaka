@@ -81,6 +81,14 @@ export type WhatsappBindingView = {
   pendingUntil: Date | null;
 };
 
+/** Whether the member linked a WhatsApp account through the deployment's currently configured number. */
+export function isCurrentWhatsappLink(
+  row: { waUserId: string | null; teamNumber: string | null } | null | undefined,
+  currentNumber: string | null,
+): boolean {
+  return Boolean(row?.waUserId) && currentNumber !== null && row?.teamNumber === currentNumber;
+}
+
 /**
  * The member's link as the workbench shows it. `currentNumber` is the team number members link to now (the paired
  * device's, or the Cloud display number): a link made through another number, or through none known, is not linked
@@ -95,7 +103,7 @@ export async function whatsappBindingView(memberId: string, currentNumber: strin
     })
     .then((row) => row ?? null);
   const pendingUntil = row?.codeExpiresAt && row.codeExpiresAt > now ? row.codeExpiresAt : null;
-  const linked = Boolean(row?.waUserId) && (currentNumber === null || row?.teamNumber === currentNumber);
+  const linked = currentNumber === null ? Boolean(row?.waUserId) : isCurrentWhatsappLink(row, currentNumber);
   return {
     linked,
     aiChatAvailable: linked && row?.waUserId ? whatsappSenderAiChatAvailable(row.waUserId, { organizationId: row.member.organizationId }) : null,

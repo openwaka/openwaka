@@ -169,6 +169,7 @@ export {
 } from "./whatsapp";
 export {
   confirmWhatsappTeamNumber,
+  isCurrentWhatsappLink,
   consumeWhatsappBindCode,
   resolveWhatsappMove,
   deleteWhatsappBinding,

@@ -35,17 +35,25 @@ const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegra
  * team's real state (GET /api/orgs/{orgId}/setup), read again when the window regains focus.
  */
 export function SetupView() {
+  const { organizationId } = useDemo();
+  return <TeamSetup key={organizationId} organizationId={organizationId} />;
+}
+
+function TeamSetup({ organizationId }: { organizationId: string | null }) {
   const { t } = useLocale();
-  const { organizationId, reloadWorkbench } = useDemo();
+  const { reloadWorkbench } = useDemo();
   const chosen = useSearchParams().get("app");
   const [progress, setProgress] = React.useState<Progress | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
+  const latestRequest = React.useRef(0);
   const refresh = React.useCallback(async () => {
     if (!organizationId) return;
+    const request = ++latestRequest.current;
     try {
       const response = await fetch(`/api/orgs/${organizationId}/setup`, { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
+      if (request !== latestRequest.current) return;
       const next = response.ok ? parseSetupProgress(body) : null;
       if (next) {
         setProgress(next);
@@ -54,7 +62,7 @@ export function SetupView() {
         setError(typeof body?.error === "string" ? body.error : "request_failed");
       }
     } catch {
-      setError("request_failed");
+      if (request === latestRequest.current) setError("request_failed");
     }
   }, [organizationId]);
 
@@ -63,6 +71,7 @@ export function SetupView() {
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => {
+      latestRequest.current++;
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };

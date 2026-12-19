@@ -1,5 +1,5 @@
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, isCurrentImessageLink, listEnabledMcpServers, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, isCurrentImessageLink, isCurrentWhatsappLink, listEnabledMcpServers, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -98,7 +98,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     }).then((row) => row ?? null),
   ]);
   const whatsappDisplayNumber = readWhatsappSettings()?.displayNumber ?? null;
-  const whatsappLinked = Boolean(member.whatsappBinding?.waUserId) && (!whatsappDisplayNumber || member.whatsappBinding?.teamNumber === whatsappDisplayNumber);
+  const whatsappLinked = isCurrentWhatsappLink(member.whatsappBinding, whatsappDisplayNumber);
   return {
     channel, audience, chatType: chat?.chatType, accountStatus: slackOnly ? "slack_only_unlinked" : "linked_member",
     memberRole, teamAdmins,

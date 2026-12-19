@@ -5,7 +5,7 @@ import { db, deleteOrganizationDatabaseRecords, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { disconnectTeams } from "../../lib/api/teams-connection";
-import { followsTeamsThread, recordTeamsPost, rememberTeamsMessage, teamsChannelContext } from "./teams-history";
+import { followsTeamsThread, isTeamsShared, markTeamsShared, recordTeamsPost, rememberTeamsMessage, teamsChannelContext } from "./teams-history";
 
 after(async () => { await db.$client.end(); });
 
@@ -71,12 +71,17 @@ test("Teams history keeps at most 20 distinct recent activities and isolates the
   assert.match(bounded, /&lt;\/teams_channel_context&gt;/);
   assert.equal(bounded.match(/<\/teams_channel_context>/g)?.length, 1);
 
+  await markTeamsShared(room);
+  assert.ok(await isTeamsShared(room));
+  assert.equal(await isTeamsShared({ ...room, room: "other" }), false);
   await recordTeamsPost(room, "thread");
   assert.equal(await followsTeamsThread(room, "thread"), true);
   assert.equal(await disconnectTeams({ organizationId: orgId, userId }, room.connectionId), "removed");
   assert.equal(await db.$count(tables.chatStateCache, prefix), 0);
   const replacement = { ...room, connectionId: randomUUID() };
   await db.insert(tables.teamsConnection).values({ id: replacement.connectionId, teamsTenantId: tenant, organizationId: orgId });
+  await markTeamsShared(room);
+  assert.equal(await isTeamsShared(replacement), false);
   await rememberTeamsMessage(room, message(2));
   await recordTeamsPost(room, "old");
   assert.equal(await db.$count(tables.chatStateCache, prefix), 0);

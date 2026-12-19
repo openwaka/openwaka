@@ -24,10 +24,10 @@ export function teamsHandle(channel: ReturnType<typeof teamsChannel>, state: Par
   return adapter.createAdapterContext({ state: { ...adapter.state, ...state } }).teams;
 }
 
-export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof readTeamsSettings>>, state: Partial<TeamsChannelState>, signal: AbortSignal) {
+export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof readTeamsSettings>>, state: Partial<TeamsChannelState>, signal: AbortSignal, fetcher: typeof fetch = fetch) {
   const channel = teamsChannel({
     credentials: { appId: settings.appId, appPassword: settings.appPassword },
-    api: { fetch: (url, options) => fetch(url, { ...options, signal, redirect: "error" }) },
+    api: { fetch: (url, options) => fetcher(url, { ...options, signal, redirect: "error" }) },
   });
   return teamsHandle(channel, state);
 }
@@ -41,6 +41,7 @@ const conversation = z.object({
 // Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
 export async function verifiedTeamsConversation(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
   const settings = readTeamsSettings();
+  if (attrs.teamsExternalFingerprint !== undefined) return;
   const id = conversation.safeParse(attrs).data;
   if (!settings || !id || !await teamsEnabled(orgId)) return;
   const scope = id.teamsConversationType;

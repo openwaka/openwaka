@@ -14,6 +14,7 @@ import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
 import { matchesTeamsThread, teamsRetryCheck } from "./teams-directory";
+import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
 
 const copy = {
@@ -27,7 +28,7 @@ const owner = z.object({
   orgId: z.string(), userId: z.string(), memberId: z.string(), teamsTenantId: z.string(),
   teamsConnectionId: z.string(), teamsUserId: z.string(), teamsAadObjectId: z.string(),
   teamsConversationId: z.string(), teamsConversationType: z.string(), teamsReplyToId: z.string(),
-  teamsAddress: z.string(),
+  teamsAddress: z.string(), teamsExternalFingerprint: z.string().min(1).optional(),
 });
 type Owner = z.infer<typeof owner>;
 const ticket = z.object({
@@ -54,7 +55,9 @@ async function current(id: Owner, botId?: string) {
     }, columns: { id: true } }),
     db.query.member.findFirst({ where: { id: id.memberId, organizationId: id.orgId, userId: id.userId }, columns: { id: true } }),
   ]);
-  return !!installation && !!member;
+  if (!installation || !member) return false;
+  if (!id.teamsExternalFingerprint) return true;
+  return !!await externalRoom(id, new AbortController().signal).catch(() => undefined);
 }
 
 function loginLink(request: InteractionRequest, id: Owner) {
@@ -175,7 +178,7 @@ export const teamsInteractionEvents = {
     if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) return;
     const { orgId, userId } = item.owner;
     const allowed = async (value: string) => {
-      if (await current(item.owner, item.botId) && await matchesTeamsThread(orgId, userId, item.owner, ctx.channel)) return true;
+      if (await current(item.owner, item.botId) && (item.owner.teamsExternalFingerprint || await matchesTeamsThread(orgId, userId, item.owner, ctx.channel))) return true;
       // A private message may already have claimed the card during Retry-After.
       await db.delete(cache).where(and(recordKey(item), eq(cache.value, value)));
       return false;

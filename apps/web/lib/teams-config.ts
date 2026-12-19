@@ -27,3 +27,7 @@ export function readTeamsSettings() {
   if (!appId || !appPassword || !appOrigin) return null;
   return { appId, appPassword, appOrigin };
 }
+
+export function teamsExternalEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env) {
+  return evaluateBooleanFlag("teams-external-permissions", false, { team: { id: orgId } }, env);
+}

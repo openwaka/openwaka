@@ -138,7 +138,7 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 
 ## Microsoft Teams
 
-The Teams pilot is off by default. It supports private messages with [files](../channels.md#files-in-private-teams-chats), internal mentions and [follow-ups in verified internal conversations](../channels.md#channel-context-and-follow-ups). Real tenant installation and client behavior still require verification before rollout.
+The Teams pilot is off by default. It supports private messages with [files](../channels.md#files-in-private-teams-chats), internal mentions and [follow-ups in verified internal conversations](../channels.md#channel-context-and-follow-ups). To pilot [reviewed text replies in external rooms](../channels.md#external-teams-text-preview), enable the external permissions flag separately for the same team. Real tenant installation and client behavior still require verification before rollout.
 
 1. Use a Microsoft Entra application for accounts in organizational directories. Register the web redirect URI `/api/teams/oauth/callback` on your configured HTTPS origin. Use the same application ID for the Teams bot.
 2. Set `groupMembershipClaims` to `DirectoryRole` in the Entra application manifest. The [sign-in checks](../channels.md#microsoft-teams-installation) require a Global Administrator role in the ID token. Connecting the Teams bot requires no Microsoft Graph file permissions.

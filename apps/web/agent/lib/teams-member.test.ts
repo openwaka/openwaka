@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
+import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import { admitTeamsMessage, teamsExternalFingerprint, teamsRoster, teamsSender } from "./teams-member";
 import { recordTeamsPost } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
 
@@ -128,4 +130,79 @@ test("Teams verifies the sender and audience before matching or creating a membe
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
   await message(admin, "private", "personal");
   assert.equal(messages.length, 4);
+});
+
+test("external mentions require a known audience and an existing internal member throughout review", async t => {
+  const orgId = randomUUID(), connectionId = randomUUID(), tenant = randomUUID(), userId = randomUUID();
+  const email = userId + "@example.test", botId = "bot", room = "shared";
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: orgId, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: orgId });
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email, emailVerified: true });
+  await db.insert(tables.member).values({ id: userId, userId, organizationId: orgId, role: "member" });
+  await db.insert(tables.teamsConnection).values({ id: connectionId, teamsTenantId: tenant, organizationId: orgId });
+  const person = { id: "alice", tenantId: tenant, aadObjectId: "aad-a", userRole: "user", email, userPrincipalName: email };
+  const guest = { id: "guest", tenantId: tenant, aadObjectId: "aad-g", userRole: "guest" };
+  let roster: unknown = [person, guest];
+  let sender = person;
+  const target = { conversationType: "channel", replyToActivityId: "root",
+    request: async (path: string) => ({ ok: true, body: path.endsWith("/members") ? roster : sender }),
+  } as unknown as TeamsHandle;
+  const activity = { type: "message", scope: "channel", text: "draft", id: "root", tenantId: tenant,
+    conversation: { id: room }, isBotMentioned: true, attachments: [], mentions: [], recipient: { id: botId },
+    from: person, raw: {}, channelData: {}, serviceUrl: "https://smba.trafficmanager.net/emea/",
+  } satisfies TeamsMessageActivity;
+  const admit = (changes: Partial<TeamsMessageActivity> = {}) =>
+    admitTeamsMessage({ ...activity, ...changes }, target, async () => {});
+  const fingerprint = (user = userId) => teamsExternalFingerprint(target, room, tenant, botId, person, connectionId, orgId, user);
+  const admitted = await admit();
+  const first = admitted?.auth.attributes.teamsExternalFingerprint;
+  assert.match(first!, /^[a-f0-9]{64}$/);
+  assert.equal(admitted?.context, undefined);
+  assert.equal(await fingerprint(), first);
+  assert.equal(await fingerprint(randomUUID()), null);
+  roster = [guest, person];
+  assert.equal(await fingerprint(), first);
+  roster = [person, { ...guest, aadObjectId: "replacement" }];
+  assert.notEqual(await fingerprint(), first);
+  for (const other of [
+    { ...guest, tenantId: "other", userRole: "user" },
+    { ...guest, userRole: "member", userPrincipalName: "other#EXT#@test" },
+    { id: "anonymous", role: "anonymous" },
+  ]) {
+    roster = [person, other];
+    assert.ok(await fingerprint());
+  }
+  roster = [person, guest];
+  assert.equal(await admit({ text: " help " }), null);
+  assert.equal(await admit({ attachments: [{ contentType: "image/png" }] }), null);
+  assert.equal(await admit({ isBotMentioned: false }), null);
+  assert.equal(await admit({ raw: { from: { ...person, tenantId: "elsewhere" } } }), null);
+  sender = { ...person, email: "new@example.test", userPrincipalName: "new@example.test" };
+  assert.equal(await fingerprint(), null);
+  assert.equal(await admit(), null);
+  sender = person;
+  for (const invalid of [null, [guest], [person, { id: "unknown" }], [person, person, guest],
+    [{ ...person, aadObjectId: "wrong" }, guest], [{ ...person, userRole: "guest" }, guest]]) {
+    roster = invalid;
+    assert.equal(await fingerprint(), null);
+    assert.equal(await admit(), null);
+  }
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), 1);
+  roster = [person];
+  assert.equal(await fingerprint(), null);
+  assert.equal((await admit())?.auth.attributes.teamsExternalFingerprint, undefined);
+  for (const name of ["type", "membershipType"]) {
+    assert.ok((await admit({ raw: { channelData: { channel: { [name]: "shared" } } } }))?.auth.attributes.teamsExternalFingerprint);
+  }
+  assert.ok(await fingerprint());
+  assert.equal(await teamsSender(activity, target, tenant), null);
+  assert.equal(await teamsRoster(target, room, tenant, botId), null);
+  assert.ok((await admit())?.auth.attributes.teamsExternalFingerprint);
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "0";
+  assert.equal(await admit(), null);
 });

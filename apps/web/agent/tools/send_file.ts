@@ -21,6 +21,7 @@ export default defineTool({
     const metadata = ctx.channel?.metadata;
     const auth = ctx.session.auth.current;
     const teams = auth?.authenticator === "waka-teams" ? auth.attributes : undefined;
+    if (teams?.teamsExternalFingerprint) throw new Error("External Teams drafts are text only.");
     if (teams?.scheduledOccurrenceId || teams?.scheduledSegmentId) throw new Error("Scheduled Teams file delivery is unavailable.");
     const identity = await requireMember(ctx.session.auth);
     const directory = await workspaceDirectory(ctx);

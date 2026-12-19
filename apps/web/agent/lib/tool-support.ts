@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
+import { externalRoom } from "./teams-external";
 import { teamsRun } from "./teams-scheduled";
 import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
@@ -114,6 +115,9 @@ export async function requireMember(auth: MemberAuth) {
     const member = scope.userId && await db.query.member.findFirst({ where: { organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member || member.id !== scope.memberId) throw new Error("A current workspace member is required.");
     if (auth.current?.authenticator === "waka-teams") {
+      if (attrs?.teamsExternalFingerprint !== undefined && !await externalRoom(attrs, new AbortController().signal)) {
+        throw new Error("The external Teams audience could not be verified.");
+      }
       if (typeof attrs?.teamsConnectionId !== "string" || typeof attrs.teamsTenantId !== "string" ||
           !await teamsEnabled(scope.orgId) || !await db.query.teamsConnection.findFirst({
             where: { id: attrs.teamsConnectionId, teamsTenantId: attrs.teamsTenantId, organizationId: scope.orgId },

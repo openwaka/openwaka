@@ -6,11 +6,12 @@ import { z } from "zod";
 
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
-import { teamsEnabled } from "../../lib/teams-config";
-import { followsTeamsThread, rememberTeamsMessage, teamsChannelContext } from "./teams-history";
+import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
+import { followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
+const identifier = z.string().min(1).refine(value => value.trim() === value);
 const profile = z.object({
-  id: z.string().min(1), tenantId: z.string().min(1), aadObjectId: z.string().min(1),
+  id: identifier, tenantId: identifier, aadObjectId: identifier,
   role: z.string().nullish(), userRole: z.string().nullish(), name: z.string().nullish(),
   email: z.string().nullish(), userPrincipalName: z.string().nullish(),
 });
@@ -23,13 +24,21 @@ const refusal = {
   de: "Ich konnte Ihren Teamzugriff nicht bestätigen. Wenden Sie sich an einen Teamadministrator.",
 };
 
-function internal(person: Profile, tenant: string) {
-  const role = person.userRole?.trim().toLowerCase();
-  return person.tenantId === tenant && person.role?.toLowerCase() !== "bot" &&
-    !/^(guest|anonymous|external)$/i.test(person.role?.trim() ?? "") &&
-    (role === "user" || role === "member" || role === "owner" || role === "admin" ||
-      (!role && !!person.userPrincipalName?.trim())) &&
-    !/#ext#/i.test(person.userPrincipalName ?? "");
+// Anonymous participants may lack Entra identifiers. They must still have a
+// stable Connector id and explicit external evidence to enter a review audience.
+const participant = profile.extend({ tenantId: identifier.nullish(), aadObjectId: identifier.nullish() });
+type Participant = z.infer<typeof participant>;
+
+function kind(person: Participant, tenant: string) {
+  const roles = [person.role, person.userRole].map(value => value?.trim().toLowerCase()).filter((value): value is string => !!value);
+  if (roles.includes("bot")) return null;
+  if ((!person.aadObjectId || !person.tenantId) && !roles.includes("anonymous")) return null;
+  if (roles.some(role => role === "guest" || role === "external" || role === "anonymous") ||
+      /#ext#/i.test(person.userPrincipalName ?? "") || /#ext#/i.test(person.email ?? "") ||
+      (person.tenantId && person.tenantId !== tenant)) return "external";
+  if (person.tenantId !== tenant || !person.aadObjectId ||
+      roles.some(role => !["user", "member", "owner", "admin"].includes(role))) return null;
+  return person.userRole?.trim() || person.userPrincipalName?.trim() ? "internal" : null;
 }
 
 async function readMembers(target: TeamsHandle, room: string, suffix = "") {
@@ -39,25 +48,96 @@ async function readMembers(target: TeamsHandle, room: string, suffix = "") {
   return response.ok ? response.body : null;
 }
 
-/** A room is eligible only when every human in its current roster is verifiably internal. */
-export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string) {
-  const roster = await readMembers(target, room);
+async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string) {
+  const roster = await readMembers(target, room.room);
   if (!Array.isArray(roster)) return null;
-  const humans = z.array(profile).safeParse(roster.filter(person => person?.id !== botId));
-  return humans.success && humans.data.every(person => internal(person, tenant)) ? humans.data : null;
+  const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));
+  if (!parsed.success || !parsed.data.length) return null;
+  const internal: Profile[] = [];
+  const ids = new Set<string>();
+  const directoryIds = new Set<string>();
+  const identities: string[] = [];
+  for (const person of parsed.data) {
+    const type = kind(person, tenant);
+    const directoryId = person.aadObjectId && JSON.stringify([person.tenantId, person.aadObjectId]);
+    if (!type || ids.has(person.id) || (directoryId && directoryIds.has(directoryId))) return null;
+    ids.add(person.id);
+    if (directoryId) directoryIds.add(directoryId);
+    if (type === "internal") internal.push(profile.parse(person));
+    identities.push(JSON.stringify([person.id, person.tenantId, person.aadObjectId, type, person.userRole, person.role,
+      person.email?.toLowerCase(), person.userPrincipalName?.toLowerCase()]));
+  }
+  const shared = await isTeamsShared(room);
+  const fingerprint = (shared || internal.length !== identities.length)
+    ? createHash("sha256").update(JSON.stringify([shared, identities.sort()])).digest("hex") : null;
+  return { internal, fingerprint };
 }
 
-export async function teamsSender(activity: Pick<TeamsMessageActivity, "conversation" | "scope" | "from" | "recipient">, target: TeamsHandle, tenant: string) {
-  const room = activity.conversation.id.split(";messageid=")[0];
-  if (!room || !activity.from.aadObjectId) return null;
-  const result = profile.safeParse(await readMembers(target, room, "/" + encodeURIComponent(activity.from.id)));
-  if (!result.success || result.data.id !== activity.from.id || result.data.aadObjectId !== activity.from.aadObjectId ||
-      !internal(result.data, tenant)) return null;
-  if (activity.scope !== "personal") {
-    const humans = await teamsRoster(target, room, tenant, activity.recipient.id);
-    if (!humans?.some(person => person.id === activity.from.id)) return null;
+async function installedRoom(tenant: string, room: string) {
+  const link = await db.query.teamsConnection.findFirst({
+    where: { teamsTenantId: tenant }, columns: { id: true, organizationId: true },
+  });
+  return link && { room, orgId: link.organizationId, connectionId: link.id };
+}
+
+/** A room is eligible only when every human in its current roster is verifiably internal. */
+export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string) {
+  const link = await installedRoom(tenant, room);
+  const result = link && await audience(target, link, tenant, botId);
+  return result && !result.fingerprint ? result.internal : null;
+}
+
+type SenderActivity = Pick<TeamsMessageActivity, "conversation" | "scope" | "from" | "recipient"> &
+  Partial<Pick<TeamsMessageActivity, "raw">>;
+
+async function senderProfile(target: TeamsHandle, room: string, tenant: string, from: SenderActivity["from"]) {
+  if (!room || !from.id || !from.aadObjectId) return null;
+  const result = profile.safeParse(await readMembers(target, room, "/" + encodeURIComponent(from.id)));
+  return result.success && result.data.id === from.id && result.data.aadObjectId === from.aadObjectId &&
+    kind(result.data, tenant) === "internal" ? result.data : null;
+}
+
+const inboundAccount = z.object({
+  tenantId: z.string().optional(), role: z.string().optional(), userRole: z.string().optional(),
+});
+
+async function verifySender(activity: SenderActivity, target: TeamsHandle, tenant: string, room: TeamsRoom) {
+  const from = inboundAccount.safeParse(activity.raw?.from ?? activity.from);
+  if (!from.success || (from.data.tenantId !== undefined && from.data.tenantId !== tenant) ||
+      [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
+  const person = await senderProfile(target, room.room, tenant, activity.from);
+  if (!person) return null;
+  if (activity.scope === "personal") return { person, fingerprint: null };
+  if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
+  const result = await audience(target, room, tenant, activity.recipient.id);
+  if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
+  return { person, fingerprint: result.fingerprint };
+}
+
+export async function teamsSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
+  const room = await installedRoom(tenant, activity.conversation.id.split(";messageid=")[0]!);
+  if (!room) return null;
+  if (teamsSharedChannel(activity.raw)) {
+    await markTeamsShared(room);
+    return null;
   }
-  return result.data;
+  const result = await verifySender(activity, target, tenant, room);
+  return result && !result.fingerprint ? result.person : null;
+}
+
+export async function teamsExternalFingerprint(target: TeamsHandle, room: string, tenant: string, botId: string,
+  from: { id: string; aadObjectId: string }, installation: string, orgId: string, userId: string): Promise<string | null> {
+  const scope = target.conversationType;
+  if (scope !== "channel" && scope !== "groupChat") return null;
+  const result = await verifySender({ from, scope, conversation: { id: room }, recipient: { id: botId } },
+    target, tenant, { room, orgId, connectionId: installation }).catch(() => null);
+  if (!result?.fingerprint) return null;
+  const [link, member] = await Promise.all([
+    db.query.teamsConnection.findFirst({ where: { id: installation, organizationId: orgId, teamsTenantId: tenant, botId }, columns: { id: true } }),
+    db.query.member.findFirst({ where: { userId, organizationId: orgId }, columns: { id: true },
+      with: { user: { columns: { email: true, emailVerified: true } } } }),
+  ]);
+  return link && member && teamsProfileMatchesUser(result.person, member.user) ? result.fingerprint : null;
 }
 
 export function teamsProfileMatchesUser(person: Profile, user: { email: string; emailVerified: boolean }) {
@@ -156,24 +236,33 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
+  const room = { orgId: link.organizationId, connectionId: link.id, room: activity.conversation.id.split(";messageid=")[0]! };
+  if (teamsSharedChannel(activity.raw)) {
+    await markTeamsShared(room);
+    if (activity.scope !== "channel") return null;
+  }
   const follow = activity.scope !== "personal" && !activity.isBotMentioned;
   const timestamp = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : Date.now();
   // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
   if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;
-  const room = { orgId: link.organizationId, connectionId: link.id, room: activity.conversation.id.split(";messageid=")[0]! };
   const root = activity.scope === "channel" ? target.replyToActivityId : "";
   const topLevel = activity.scope === "channel" && root === activity.id && !activity.replyToId;
   // Unaddressed top-level posts supply background only. Other messages outside
   // an active thread need neither a directory lookup nor a membership write.
   if (follow && !topLevel && (root == null || !await followsTeamsThread(room, root))) return null;
-  const person = await teamsSender(activity, target, link.teamsTenantId).catch(() => null);
+  const verified = await verifySender(activity, target, link.teamsTenantId, room).catch(() => null);
+  const fingerprint = verified?.fingerprint;
+  const person = verified?.person;
+  if (fingerprint && (follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
+      activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
   const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
     .catch(() => console.warn("Could not cache Teams channel context"));
   if (follow && topLevel) {
     if (person) await remember();
     return null;
   }
-  const member = person && await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !follow);
+  const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !follow && !fingerprint);
   if (!member) {
     if (!follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
@@ -182,7 +271,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     return null;
   }
   let context: string | undefined;
-  if (topLevel && timestamp >= link.createdAt.getTime()) {
+  if (!fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
     context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
     await remember();
   }
@@ -194,6 +283,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
         orgId: link.organizationId, userId: member.userId, memberId: member.id,
         teamsTenantId: link.teamsTenantId, teamsAadObjectId: person.aadObjectId,
         teamsConversationId: activity.conversation.id, teamsConversationType: activity.scope,
+        ...(fingerprint && { teamsExternalFingerprint: fingerprint }),
         teamsReplyToId: target.replyToActivityId ?? "",
       },
     },

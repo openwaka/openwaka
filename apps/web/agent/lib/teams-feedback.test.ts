@@ -56,6 +56,10 @@ test("Teams greets only a verified room once and answers exact help without mode
     } as unknown as Parameters<typeof route.handler>[1]);
     await Promise.all(pending);
   }
+  const share = { membersAdded: [], channelData: { tenant: { id: tenant }, eventType: "channelShared", channel: { id: "shared" } } };
+  await event("general", share);
+  await event("shared");
+  assert.equal(posts.length, 0, "a later local-only roster does not erase the shared channel event");
   await event("rejected", {}, true);
   await event("dm");
   await event("someone", { membersAdded: [from] });

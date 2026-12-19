@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { db, openChannelSecret, sealChannelSecret, tables, transaction, type Database } from "@waka/db";
 import { and, desc, eq, gt, inArray, like, lt, lte, ne, sql } from "drizzle-orm";
 
+import { z } from "zod";
+
 export type TeamsRoom = { orgId: string; connectionId: string; room: string };
 type Message = { id: string; text: string; timestamp: number };
 
@@ -39,6 +41,36 @@ async function write(room: TeamsRoom, change: (tx: Database) => Promise<void>) {
     await tx.delete(cache).where(and(eq(cache.keyPrefix, prefix(room)), lte(cache.expiresAt, sql`now()`)));
     await change(tx);
   });
+}
+
+const sharedChannelData = z.object({
+  channelData: z.object({ eventType: z.string().optional(), channel: z.object({
+    type: z.string().optional(), membershipType: z.string().optional(),
+  }).optional() }),
+});
+
+export function teamsSharedChannel(raw: unknown) {
+  const data = sharedChannelData.safeParse(raw).data?.channelData;
+  return data?.eventType === "channelShared" || data?.channel?.type?.toLowerCase() === "shared" ||
+    data?.channel?.membershipType?.toLowerCase() === "shared";
+}
+
+function sharedKey(room: TeamsRoom) {
+  return "shared:" + digest(room.connectionId, room.room);
+}
+
+// Connector rosters can be entirely local even in a shared channel. Keep this
+// fact for the installation lifetime, including when later activities omit it.
+export async function markTeamsShared(room: TeamsRoom) {
+  await write(room, async tx => {
+    await tx.insert(cache).values({ keyPrefix: prefix(room), cacheKey: sharedKey(room), value: "1" }).onConflictDoNothing();
+  });
+}
+
+export async function isTeamsShared(room: TeamsRoom) {
+  const [row] = await db.select({ key: cache.cacheKey }).from(cache)
+    .where(and(eq(cache.keyPrefix, prefix(room)), eq(cache.cacheKey, sharedKey(room))));
+  return !!row;
 }
 
 export async function recordTeamsPost(room: TeamsRoom, root: string): Promise<void> {

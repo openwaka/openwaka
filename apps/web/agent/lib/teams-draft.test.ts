@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test, type TestContext } from "node:test";
+import { db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
+import type { TeamsChannelContext, TeamsMessageActivity } from "eve/channels/teams";
+
+import { readTeamsSettings } from "../../lib/teams-config";
+import { installedTeamsHandle } from "./teams-directory";
+import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
+import { teamsExternalFingerprint } from "./teams-member";
+import { connectorFetch } from "./teams-messaging";
+
+after(async () => { await db.$client.end(); });
+
+async function fixture(t: TestContext) {
+  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID(), tenantId = randomUUID();
+  const connection = randomUUID(), room = "room-" + randomUUID(), dm = "direct-" + randomUUID(), botId = "bot";
+  const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const email = userId + "@example.test";
+  const from = { id: "sender", aadObjectId: randomUUID(), tenantId, userRole: "member", email, userPrincipalName: email };
+  const guest = { id: "guest", aadObjectId: randomUUID(), tenantId, userRole: "guest" };
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: orgId,
+    WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: orgId, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+    BETTER_AUTH_URL: "https://example.test" });
+  await db.insert(tables.user).values({ id: userId, email, emailVerified: true, name: "Planner", locale: "zh" });
+  await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await db.insert(tables.teamsConnection).values({ id: connection, organizationId: orgId, teamsTenantId: tenantId, botId, serviceUrl });
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + orgId));
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  const cards: { id: string; value?: { wakaDraft: string; decision: string }; preview: string }[] = [];
+  const statuses: string[] = [], publicPosts: string[] = [];
+  const controls = { noDm: false, limit: false, failSecond: false };
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (pathname.endsWith("/members/sender")) return Response.json(from);
+    if (pathname.endsWith("/members")) return Response.json([from, guest]);
+    if (pathname.endsWith("/v3/conversations")) return Response.json({ id: dm }, { status: controls.noDm ? 403 : 200 });
+    const body = JSON.parse(String(init.body));
+    if (pathname.includes("/" + dm + "/") && init.method === "PUT") {
+      statuses.push(body.text);
+    } else if (pathname.endsWith("/" + dm + "/activities")) {
+      const content = body.attachments[0].content;
+      const id = randomUUID();
+      cards.push({ id, value: content.actions[0]?.data, preview: content.body[1].inlines[0].text });
+      return Response.json({ id });
+    } else {
+      assert.ok(pathname.endsWith("/" + room + "/activities/root"));
+      publicPosts.push(body.text);
+      if (controls.limit) {
+        controls.limit = false;
+        guest.id = "changed";
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+      if (controls.failSecond && publicPosts.length === 2) return new Response(null, { status: 502 });
+    }
+    return Response.json({ id: randomUUID() });
+  });
+  const handle = (personal: boolean) => installedTeamsHandle(readTeamsSettings()!, { tenantId, serviceUrl,
+    conversationType: personal ? "personal" : "channel", conversationId: personal ? dm : room,
+    replyToActivityId: personal ? null : "root", bot: { id: botId }, triggeringUser: from }, new AbortController().signal, connectorFetch);
+  const teams = handle(false), direct = handle(true);
+  const fingerprint = await teamsExternalFingerprint(teams, room, tenantId, botId, from, connection, orgId, userId);
+  assert.ok(fingerprint);
+  const attrs = { orgId, userId, memberId, teamsConnectionId: connection, teamsAddress: randomUUID(), teamsTenantId: tenantId,
+    teamsUserId: from.id, teamsAadObjectId: from.aadObjectId, teamsConversationType: "channel",
+    teamsConversationId: room, teamsReplyToId: "root", teamsExternalFingerprint: fingerprint };
+  const auth = { principalType: "user", principalId: userId, authenticator: "waka-teams", attributes: attrs };
+  const ctx = { teams, state: { bot: { id: botId } }, thread: { post: teams.sendActivity } } as TeamsChannelContext;
+  const review = (text: string) => reviewTeamsDraft(auth, ctx, text, "session:turn");
+  const activity = { id: randomUUID(), raw: { channelId: "msteams", from }, scope: "personal",
+    conversation: { id: dm, conversationType: "personal" }, recipient: { id: botId }, from, tenantId, serviceUrl } as unknown as TeamsMessageActivity;
+  function click(change: Partial<TeamsMessageActivity> = {}) {
+    const card = cards.at(-1)!;
+    return submitTeamsDraft({ ...activity, value: card.value, replyToId: card.id, ...change }, direct);
+  }
+  return { cards, statuses, publicPosts, controls, review, activity, direct, click, from, orgId };
+}
+
+test("Only the requester's bound private card can post a draft, once", async t => {
+  const f = await fixture(t);
+  await f.review("未公开草稿");
+  assert.deepEqual(f.cards.map(card => card.preview), ["未公开草稿"]);
+  await f.click({ from: { ...f.from, aadObjectId: "someone-else" } });
+  await f.click({ replyToId: "another-card" });
+  await f.click({ recipient: { id: "other-bot" } });
+  await f.click({ conversation: { ...f.activity.conversation, id: "other-dm" } });
+  assert.deepEqual(f.publicPosts, []);
+  const row = await db.query.chatStateCache.findFirst({ where: { keyPrefix: "openwaka:teams-draft:" + f.orgId } });
+  assert.ok(row && !row.value.includes("未公开草稿"));
+  await Promise.all([f.click(), f.click()]);
+  await f.review("未公开草稿");
+  assert.deepEqual(f.publicPosts, ["未公开草稿"]);
+  assert.equal(f.cards.length, 1);
+  assert.deepEqual(f.statuses, ["回复已发布。"]);
+});
+
+test("A blocked DM leaves a content-free room hint and a personal message recovers the draft once", async t => {
+  const f = await fixture(t);
+  f.controls.noDm = true;
+  await f.review("confidential preview");
+  assert.equal(f.cards.length, 0);
+  assert.equal(f.publicPosts.length, 1);
+  assert.match(f.publicPosts[0]!, /打开私聊/);
+  assert.doesNotMatch(f.publicPosts[0]!, /confidential|wakaDraft/);
+  await Promise.all([retryTeamsDraft(f.activity, f.direct), retryTeamsDraft(f.activity, f.direct)]);
+  assert.equal(f.cards.length, 1);
+  await f.click({ value: { ...f.cards[0]?.value, decision: "reject" } });
+  await f.click();
+  assert.equal(f.publicPosts.length, 1);
+  assert.deepEqual(f.statuses, ["草稿已放弃。"]);
+});
+
+test("The approved post rechecks the room after a Connector 429", async t => {
+  const f = await fixture(t);
+  await f.review("private review");
+  f.controls.limit = true;
+  await f.click();
+  await f.click();
+  assert.equal(f.publicPosts.length, 1);
+  assert.match(f.statuses[0]!, /无法确认/);
+});
+
+test("A partially delivered draft is never replayed", async t => {
+  const f = await fixture(t);
+  const text = "字".repeat(6001);
+  await f.review(text);
+  assert.equal(f.cards.map(card => card.preview).join(""), text);
+  assert.ok(f.cards.slice(0, -1).every(card => !card.value));
+  f.controls.failSecond = true;
+  await f.click();
+  await f.click();
+  assert.deepEqual(f.publicPosts.map(part => part.length), [6000, 1]);
+  assert.match(f.statuses[0]!, /无法确认/);
+});
+
+test("An expired external draft cannot be posted", async t => {
+  const f = await fixture(t);
+  await f.review("expired");
+  await db.update(tables.chatStateCache).set({ expiresAt: new Date(0) })
+    .where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + f.orgId));
+  await f.click();
+  assert.deepEqual(f.publicPosts, []);
+});
+
+test("Disabling external permission invalidates a private approval", async t => {
+  const f = await fixture(t);
+  await f.review("private");
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "off";
+  await f.click();
+  process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = f.orgId;
+  await f.click();
+  assert.deepEqual(f.publicPosts, []);
+});

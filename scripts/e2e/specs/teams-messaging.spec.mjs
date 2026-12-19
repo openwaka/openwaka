@@ -35,6 +35,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
   const bystander = { id: "colleague", aadObjectId: randomUUID(), name: "Pilot colleague" };
   const teammate = { ...bystander, email: colleague.email, userPrincipalName: colleague.email, tenantId: tenant, userRole: "user" };
+  const visitor = { id: "guest", aadObjectId: randomUUID(), name: "Pilot guest", tenantId: tenant, userRole: "guest" };
+  const reviewQuestion = "What should our partners count?";
+  const draftAnswer = "Please count the red boxes, then report the total.";
   const contextLine = "The inventory count is 37.";
   const chatter = "Alex, lunch is on the table.";
   const question = "Waka, which shelf should I check?";
@@ -171,7 +174,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
-        input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
+        input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
         input.includes("group test") ? "Group reply" : "Room reply";
       const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
         { type: "finish", finishReason: { unified: "stop" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -180,12 +183,17 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     }
     if (req.headers.authorization !== "Bearer local-token") return json({}, 401);
     if (path.endsWith("/members/sender")) return json(member);
+    if (path.endsWith("/members/guest")) return json(visitor);
     if (path.endsWith("/members/colleague")) return json(teammate);
     if (path.endsWith("/members")) {
       requests.push({ path, guest });
-      return json(guest ? [member, teammate, { ...member, id: "guest", userRole: "guest" }] : [member, teammate]);
+      return json(guest ? [member, teammate, visitor] : [member, teammate]);
     }
-    if (path === "/emea/v3/conversations") return json({ id: "direct" });
+    if (path === "/emea/v3/conversations") {
+      const { members, isGroup } = JSON.parse(body);
+      if (isGroup || members?.length !== 1 || members[0].id !== from.id) return json({}, 400);
+      return json({ id: "direct" });
+    }
     if (path.includes("/activities")) {
       const activity = JSON.parse(body);
       const id = randomUUID();
@@ -201,7 +209,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const { PORT, WAKA_NEXT_DIST_DIR, ...local } = t.stack.env;
     web = await t.stack.startWeb("teams-messages", {
       ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
-      WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
+      WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id,
+      WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
       WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
     }, { cleanEnv: true });
     const route = web.url + "/eve/v1/teams";
@@ -443,6 +452,32 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
       "the bystander turn posts nothing in the followed thread");
     t.assert.ok(!posts.some(p => p.path.endsWith("/activities/other-root")), "an unrelated thread stays silent");
+    const externalRoom = { ...room, id: "partner-channel" };
+    const externalPath = "/emea/v3/conversations/partner-channel/activities/partner-root";
+    const partnerThread = { conversation: externalRoom, replyToId: "partner-root", entities };
+    const beforeReview = prompts.length;
+    t.assert.equal(await send("<at>Waka</at> guest question", { ...partnerThread, from: visitor }), 200);
+    const beforeDraft = posts.length;
+    t.assert.equal(await send("<at>Waka</at> " + reviewQuestion, { ...partnerThread, id: "partner-child" }), 200);
+    const preview = await waitFor(() => posts.slice(beforeDraft).find(p =>
+      p.attachments?.some(a => a.contentType === "application/vnd.microsoft.card.adaptive" &&
+        a.content?.actions?.some(action => action.data?.decision === "post"))),
+    { message: "private Teams draft for the requester", timeout: 50_000 });
+    t.assert.equal(preview.path, directPath);
+    const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;
+    t.assert.ok(JSON.stringify(draftCard.body).includes(draftAnswer), "the requester sees the draft before posting");
+    t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);
+    t.assert.equal(prompts.length, beforeReview + 1, "only the member's mention reached the model");
+    t.assert.ok(prompts[beforeReview].input.includes(reviewQuestion));
+    const postAction = draftCard.actions.find(a => a.type === "Action.Submit" && a.data?.decision === "post");
+    t.assert.ok(postAction);
+    const submit = { value: postAction.data, replyToId: preview.id };
+    t.assert.equal(await send("", submit), 200);
+    t.assert.equal((await posted(draftAnswer)).path, externalPath);
+    t.assert.equal(await send("", submit), 200);
+    t.assert.equal(posts.filter(p => p.text === draftAnswer).length, 1, "duplicate approval posts the draft only once");
+    t.assert.equal(prompts.length, beforeReview + 1, "approval never regenerates the draft");
+
     t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
     for (const name of ["teams-messages", "teams-messages-eve"]) {
       const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");

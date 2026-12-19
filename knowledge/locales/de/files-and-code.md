@@ -2,7 +2,7 @@
 id: files-and-code
 title: Dateien, Code und Medien
 summary: Waka arbeitet mit Dateien im gemeinsamen Teambereich und in Ihrem privaten Bereich, führt Code aus, verarbeitet Dokumente und Medien, liest öffentliche Webseiten und sendet Dateien in den Chat.
-source: e4211c3f1de5
+source: cac9b0b93365
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 Dateitools und das Lesen von Webseiten funktionieren in jeder Chat-App. Damit Dateien zwischen Sitzungen erhalten bleiben, muss auf Ihrer Installation Workspace-Speicher eingerichtet sein. Ohne ihn existieren Dateien nur für die Sitzung.
 
-Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage und Slack senden. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
+Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in [privaten Chats im Teams-Pilotprojekt](channel-teams.md) senden. In Teams kann Waka Dateien empfangen, aber keine zurücksenden. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
 
 ## Verwendung
 

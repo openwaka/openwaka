@@ -16,7 +16,7 @@ Check every change at the cheapest level that can catch its failures. Fakes answ
 | `pnpm build` | Production build of `apps/web` |
 | `node scripts/e2e/whatsapp-eve.mjs` | WhatsApp webhook to the Eve agent with a real model ([WhatsApp and Eve check](#whatsapp-and-eve-check)) |
 
-Needs: Node 26, pnpm, and a Postgres on this machine (any setup). Point `DATABASE_URL` in the root `.env` at it, for example `postgresql://waka:waka@localhost:5432/waka`; the scripts use only its user, password and port. `pnpm dev:all` creates `.env` from `.env.example` ([self-hosting](deploy/self-host-on-vercel.md#run-locally)).
+Use Node 26, pnpm and a local Postgres. The Teams file tests also use the OpenSSL CLI to generate a temporary test certificate. Point `DATABASE_URL` in the root `.env` at it, for example `postgresql://waka:waka@localhost:5432/waka`; the scripts use only its user, password and port. `pnpm dev:all` creates `.env` from `.env.example` ([self-hosting](deploy/self-host-on-vercel.md#run-locally)).
 
 For changes to the public site, run `pnpm e2e web-landing web-product-pages web-playbooks web-analytics-seo`. Check the meeting crop, localized navigation and video dialog at mobile and desktop widths. Exercise the Team picker with a pointer and the keyboard, compare the credit label, price and billing destination, and verify the integration filters and prefilled chat link. Run `pnpm e2e web-stripe-pix --grep "the pricing selection"` to verify preselection and fallback in the fake local billing catalog.
 

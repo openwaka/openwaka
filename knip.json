@@ -1,5 +1,6 @@
 {
   "$schema": "./node_modules/knip/schema.json",
+  "ignoreBinaries": ["openssl"],
   "workspaces": {
     ".": {
       "project": ["scripts/**/*.{js,cjs,mjs,ts,cts,mts,tsx}"],

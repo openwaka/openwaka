@@ -11,11 +11,18 @@ test("Teams setup shows the connection, restricts package access and disconnects
     BETTER_AUTH_URL: origin, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
     WAKA_FLAG_TEAMS_CHANNEL: team.id,
   });
+  const pages = [];
   try {
     // This local server models an HTTPS deployment behind a TLS terminator.
     const signedIn = async (user, locale, width) => {
       await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
       const page = await t.page(user, { locale, viewport: { width, height: 880 } });
+      pages.push(page);
+      // Better Auth checks the public origin when persisting the browser time zone.
+      await page.route("**/api/auth/update-user", async route => {
+        const response = await route.fetch({ headers: { ...route.request().headers(), origin } });
+        await route.fulfill({ response });
+      });
       for (const pair of user.cookies) {
         const index = pair.indexOf("=");
         await page.context().addCookies([{
@@ -76,6 +83,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor();
     t.assert.equal((await t.query('SELECT id FROM teams_connection WHERE "organizationId" = $1', [team.id])).length, 0);
   } finally {
+    await Promise.all(pages.map(page => page.close()));
     await web.stop();
   }
 }, { timeout: 180_000 });

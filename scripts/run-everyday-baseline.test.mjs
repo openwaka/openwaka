@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import floors from "../apps/web/evals/everyday/protocol.json" with { type: "json" };
+import baseline from "../apps/web/evals/everyday/baseline.json" with { type: "json" };
 import { plan, freshRun, childIssues, inference, checkResults } from "./run-everyday-baseline.mjs";
+import { checkCeiling } from "./e2e/fake-everyday.mjs";
 
+const floors = Object.fromEntries(baseline.scenarios.filter(s => s.mode === "protocol").map(s => [s.id, s.deterministic]));
 const core = "E01 E02 E03 E04 E09 E10 E11 E16 E17 E18 E23 E24 E25 E29 E30 E31 E35 E36 E37 E41 E44 E46 E47".split(" ");
 const credit = ["E12", "E42", "E43"];
 const offline = () => [JSON.stringify({ everyday: { external: 0, liveModels: 0, transcriptions: 0 } })];
@@ -103,15 +105,64 @@ test("protocol requires a single zero-traffic record with no model or judge", ()
   }
 });
 
+test("refused agent attempts cannot consume the judge slot or contaminate the next case", () => {
+  const counters = { liveModels: 10, tracked: 10, blocked: 0 };
+  const f = { requests: Array(10), setup: { userCases: { counters } } };
+  function attempt() {
+    counters.liveModels++;
+    checkCeiling(f);
+    counters.tracked++;
+    f.requests.push({});
+  }
+  attempt();
+  assert.throws(attempt, /ceiling/);
+  assert.equal(f.limited, true);
+  assert.equal(f.requests.length, 11);
+  assert.equal(counters.blocked, 1);
+  f.requests = [];
+  attempt();
+  assert.equal(counters.liveModels - counters.blocked, counters.tracked);
+});
+
 test("live accounting requires 1–11 measured requests, one judge and complete costs", () => {
   const call = { input: 12, output: 2, usd: "0.01", ms: 200 };
   const usage = { model: "dev", requests: [call], judge: { ...call, usd: 0.02 } };
   const verify = extra => inference([JSON.stringify({ ...usage, ...extra })], true);
   assert.deepEqual(verify({}), { model: "dev", agentCalls: 1, judgeCalls: 1, costUsd: 0.03 });
   assert.equal(verify({ requests: Array(11).fill(call) }).agentCalls, 11);
+  assert.throws(() => verify({ requests: [call, { ms: 123 }, call] }), /Incomplete/);
   for (const change of [{ judge: undefined }, { judge: [call, call] }, { requests: [] }, { requests: Array(12).fill(call) },
     { judge: { ...call, usd: null } }, { judge: { ...call, input: 0 } }, { model: "" }])
     assert.throws(() => verify(change));
   for (const field of [{ usd: "" }, { usd: -1 }, { usd: "NaN" }, { input: undefined }, { output: 0 }, { ms: -1 }])
     assert.throws(() => verify({ requests: [{ ...call, ...field }] }));
+});
+
+test("live subsets require complete assessment evidence matching the gate names and the 0.90 cutoff", () => {
+  const scenario = baseline.scenarios.find(s => s.id === "E08");
+  const summary = fixture(["E08"]);
+  const [row] = summary.evals;
+  const judges = ["setup", "unsupported"].map(name => ({
+    key: "judge." + name, name: "equals [judge." + name + "]", severity: "gate", passed: true,
+  }));
+  row.assertions = [...Array.from({ length: scenario.deterministic }, (_, i) =>
+    ({ name: "check " + i, passed: true, severity: "gate" })), ...judges];
+  const call = { usd: "0.010002", input: 15, output: 20, ms: 80 };
+  const usage = JSON.stringify({ model: "anthropic/claude-sonnet-5.5", requests: [call], judge: call });
+  const batch = (score = 0.90) => JSON.stringify({ evidence: "reply", assessments: {
+    setup: { probability: score }, unsupported: { probability: 1 },
+  } });
+  const verify = logs => checkResults("live", summary, ["E08"], () => logs);
+  assert.deepEqual(verify([usage, batch()]).issues, []);
+  for (const logs of [[usage], [batch()], [usage, batch(), batch()], [usage, batch(0.89)],
+    [usage, batch(1.1)], [usage, batch().replace("setup", "unknown")], [usage, batch(), usage]])
+    assert.ok(verify(logs).issues.length);
+  judges[0].passed = false;
+  const failed = verify([usage, batch(0.89)]);
+  assert.ok(failed.issues.length);
+  assert.equal(failed.rows[0].scores.setup, 0.89);
+  assert.equal(failed.rows[0].metrics.costUsd, 0.020004);
+  judges[0].passed = true;
+  row.assertions.shift();
+  assert.ok(verify([usage, batch()]).issues.length);
 });

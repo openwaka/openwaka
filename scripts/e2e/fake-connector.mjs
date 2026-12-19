@@ -97,9 +97,10 @@ const ACTIONS = [
  * input: Record<string, unknown>, status?: number, errorCode?: string }} RecordedExecution */
 export async function startFakeConnector({ memberData = false, slack = false } = {}) {
   const catalog = memberData ? (slack ? dataActions : dataActions.filter(action => action.service !== "linear")) : ACTIONS;
+  const services = memberData ? dataServices(slack) : undefined;
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
-  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, catalog: [...catalog] };
+  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
   const overrides = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
@@ -152,6 +153,16 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     attempts, revokes, overrides,
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    everydayReads() {
+      services.push({ ...DETAIL, service: "calendar", displayName: "Calendar", searchAliases: ["calendar"] });
+      state.catalog.push({ service: "calendar", actionId: "calendar.list_events", operationType: "read",
+        description: "List busy calendar events for a local date (YYYY-MM-DD), including start and end times.",
+        inputSchema: { type: "object", properties: { date: { type: "string" } }, required: ["date"] } });
+      const search = state.catalog.findIndex(a => a.actionId === "attio.search_records");
+      const action = state.catalog[search], schema = action.inputSchema;
+      state.catalog[search] = { ...action, inputSchema: { ...schema, properties: { ...schema.properties,
+        region: { type: "string", enum: ["North", "South"] } } } };
+    },
     faults(id, sequence) {
       if (!state.accounts.has(id)) throw new Error("Missing fixture account");
       state.accounts.get(id).sequence = [...sequence];
@@ -162,7 +173,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     },
     /** Create a private synthetic account for one eval member. Each case controls its own fault. */
     seedAccount(service, userId, fault = null, outputs = {}) {
-      if (!memberData || !catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
+      if (!memberData || !state.catalog.some((action) => action.service === service)) throw new Error("Unknown fixture service");
       const oneAction = typeof fault === "string" && fault.startsWith("timeout:")
         && catalog.some((action) => action.service === service && action.actionId === fault.slice("timeout:".length));
       if (fault !== null && !oneAction && !["provider_error", "timeout", "expired"].includes(fault) &&
@@ -183,11 +194,11 @@ export async function startFakeConnector({ memberData = false, slack = false } =
 function handle(state, method, path, body, language) {
   const ok = (data, extra = {}) => ({ payload: { success: true, message: "OK", data, ...extra } });
   if (method === "GET" && path === "/v1/providers") {
-    const services = state.memberData ? dataServices(state.slack) : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
+    const services = state.memberData ? state.services : [SERVICE, OAUTH_SERVICE, LINEAR_SERVICE, ATTIO_SERVICE, REDDIT_SERVICE, APP_FIELDS_SERVICE];
     return ok(services, { meta: { totalCount: services.length } });
   }
   if (state.memberData && method === "GET" && path.startsWith("/v1/providers/")) {
-    const service = dataServices(state.slack).find((item) => path === `/v1/providers/${item.service}`);
+    const service = state.services.find((item) => path === `/v1/providers/${item.service}`);
     return service ? ok(service) : null;
   }
   if (method === "GET" && path === "/v1/providers/linear") return ok(LINEAR_SERVICE);
@@ -260,6 +271,7 @@ function handle(state, method, path, body, language) {
           (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
+        : typeof account.outputs?.[actionId] === "function" ? account.outputs[actionId](input)
         : Object.hasOwn(account.outputs ?? {}, actionId) ? { status: 200, ...ok({ output: account.outputs[actionId] }) }
         : executeDataAction(actionId, input, fault);
       state.executions.push({ actionId, userId: body.userId, providerConfigId: body.providerConfigId,

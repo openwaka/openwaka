@@ -1,29 +1,25 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { root } from "./root-env.mjs";
 import { ensurePostgres, localDatabaseUrl } from "./local-db.mjs";
-import floors from "../apps/web/evals/everyday/protocol.json" with { type: "json" };
+import baseline from "../apps/web/evals/everyday/baseline.json" with { type: "json" };
 
 const read = file => JSON.parse(readFileSync(file, "utf8"));
-const suite = join(root, "apps/web/evals/everyday");
 const runs = join(root, "apps/web/.eve/evals");
-const manifest = join(suite, "baseline.json");
-const baseline = existsSync(manifest) ? read(manifest) : null;
-const credit = new Set(["E12", "E42", "E43"]);
-const scenarios = baseline?.scenarios ?? Object.entries(floors).map(([id, deterministic]) => ({
-  id, deterministic, semantic: 0, group: credit.has(id) ? "credit" : "core",
-}));
+const { scenarios } = baseline;
+const byId = new Map(scenarios.map(s => [s.id, s]));
+const modelName = "anthropic/claude-sonnet-5.5";
 
 export function plan(args) {
   const live = args[0] === "--live";
   const selected = args.slice(Number(live));
   if (new Set(selected).size !== selected.length || selected.some(id =>
-    !/^E(0[1-9]|[1-4]\d|50)$/.test(id) || Object.hasOwn(floors, id) === live))
+    byId.get(id)?.mode !== (live ? "live" : "protocol")))
     throw new Error("Select distinct IDs in one lane, e.g. --live E05 E19 E08");
   return (live ? ["live"] : ["core", "credit"]).map(group => ({
-    group, ids: selected.filter(id => live || credit.has(id) === (group === "credit")),
+    group, ids: selected.filter(id => byId.get(id).group === group),
   })).filter(item => !selected.length || item.ids.length);
 }
 
@@ -47,7 +43,7 @@ export function inference(logs, live) {
       !Array.isArray(requests) || !requests.length || requests.length > 11)
     throw new Error("Expected 1–11 model calls and one judge");
   const calls = [...requests, judge];
-  if (requests.some(c => !Number.isFinite(c.ms) || c.ms < 0) ||
+  if (calls.some(c => !Number.isFinite(c.ms) || c.ms < 0) ||
       calls.some(c => !Number.isInteger(c.input) || c.input <= 0 || !Number.isInteger(c.output) || c.output <= 0 ||
     !["number", "string"].includes(typeof c.usd) || !String(c.usd).trim() || !Number.isFinite(Number(c.usd)) || Number(c.usd) < 0))
     throw new Error("Incomplete token or cost evidence");
@@ -58,7 +54,7 @@ export function checkResults(group, summary, ids, logs) {
   const expected = scenarios.filter(s => s.group === group && (!ids.length || ids.includes(s.id)));
   const cases = new Map(expected.map(s => ["everyday/" + s.id, s]));
   const issues = [], rows = [];
-  const total = ids.length || baseline?.groups[group].total || expected.length;
+  const total = ids.length || baseline.groups[group].total;
   if (!total || cases.size !== total || summary.totalEvals !== total || summary.evals.length !== total ||
       summary.passed !== total || summary.failed !== 0 || summary.errored !== 0 || summary.skipped !== 0)
     issues.push("case counts or verdicts");
@@ -69,22 +65,37 @@ export function checkResults(group, summary, ids, logs) {
     const durationMs = Date.parse(completedAt) - Date.parse(startedAt);
     const gates = assertions.filter(a => a.severity === "gate");
     const failures = gates.filter(a => a.passed !== true || a.errored).map(a => a.name);
-    const semantic = gates.filter(a => a.name.startsWith("judge.") || a.key?.startsWith("judge.")).length;
+    const judges = gates.filter(a => a.name.startsWith("judge.") || a.key?.startsWith("judge."));
+    const semantic = judges.length;
     const deterministic = gates.length - semantic;
     let metrics;
-    try { metrics = inference(logs(id), group === "live"); }
+    let scores;
+    try {
+      const evidence = logs(id);
+      metrics = inference(evidence, group === "live");
+      if (group === "live") {
+        const batches = evidence.filter(line => line.startsWith('{"evidence":')).map(line => JSON.parse(line).assessments);
+        if (metrics.model !== modelName || batches.length !== 1 || !batches[0] || Object.keys(batches[0]).length !== semantic)
+          throw new Error("Expected one complete everyday judge batch and configured model");
+        scores = Object.fromEntries(Object.entries(batches[0]).map(([k, v]) => [k, v.probability]));
+        const keys = judges.map(a => (a.key ?? a.name).slice("judge.".length));
+        if (new Set(keys).size !== semantic || keys.some((key, index) =>
+          !Number.isFinite(scores[key]) || scores[key] < 0 || scores[key] > 1 || (scores[key] >= 0.9) !== judges[index].passed))
+          throw new Error("Missing or inconsistent judge scores");
+      }
+    }
     catch (cause) { issues.push(id + " " + cause.message); }
-    if (!Number.isFinite(durationMs) || durationMs < 0 || verdict !== "passed" || error || failures.length ||
+    if (!Number.isFinite(durationMs) || durationMs < 0 || scenario.verdict !== "passed" || verdict !== scenario.verdict || error || failures.length ||
         !Number.isInteger(scenario.deterministic) || scenario.deterministic <= 0 ||
         !Number.isInteger(scenario.semantic) || scenario.semantic < 0 ||
         assertions.some(a => a.errored) || deterministic < Math.max(1, scenario.deterministic) ||
         semantic < scenario.semantic || (semantic > 0) !== (group === "live")) issues.push(id);
     rows.push({ id, verdict, durationMs, deterministic, semantic, passedGates: gates.length - failures.length,
-      failures, error: Boolean(error), metrics });
+      ...(scores && { scores }), failures, error: Boolean(error), metrics });
   }
   if (cases.size) issues.push("missing " + [...cases.keys()].join(" "));
   for (const key of ["deterministic", "semantic"]) {
-    const floor = (!ids.length && baseline?.groups[group][key]) || expected.reduce((sum, s) => sum + s[key], 0);
+    const floor = (!ids.length && baseline.groups[group][key]) || expected.reduce((sum, s) => sum + s[key], 0);
     if (rows.reduce((sum, r) => sum + r[key], 0) < floor) issues.push("below group " + key + " floor");
   }
   return { issues, rows };
@@ -98,7 +109,6 @@ export function childIssues(run) {
 }
 
 function lane({ group, ids }, env) {
-  const live = group === "live";
   const targets = ids.length ? ids.map(id => "everyday/" + id) : ["everyday", "--tag", "everyday-" + group];
   const before = new Set(readdirSync(runs)), start = Date.now();
   const run = spawnSync("pnpm", ["--filter", "@waka/web", "evals", ...targets, "--strict", "--max-concurrency", "1"],
@@ -132,8 +142,9 @@ if (import.meta.main) {
     else if (oidc && JSON.parse(Buffer.from(oidc.split(".")[1], "base64url")).environment === "development")
       env.VERCEL_OIDC_TOKEN = oidc;
     else throw new Error("Live requires development Gateway credentials");
-    if (!baseline) throw new Error("Live scenarios and manifest are not installed");
-    env.WAKA_MODEL = process.env.WAKA_MODEL ?? "";
+    env.WAKA_MODEL = modelName;
+    if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:ab54608e02d2"], { env, stdio: "ignore" }).status !== 0)
+      throw new Error("Prepare the live Office image with pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts");
   }
   const image = "ghcr.io/vercel/eve:dockerfile-ab54608e02d2";
   if (spawnSync("docker", ["image", "inspect", image], { env, stdio: "ignore" }).status !== 0)

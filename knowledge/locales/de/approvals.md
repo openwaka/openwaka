@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 17879a244592
+source: 781d27112743
 ---
 
 ## Überblick
@@ -23,7 +23,7 @@ Diese Aktionen warten auf Freigabe:
 
 Waka fragt auch vor Überschreitung von 1 US-Dollar Modellkosten oder 15 Minuten Arbeit seit Ihrer letzten Nachricht. Pro Unterhaltung fragt Waka bei 5 US-Dollar und jeder Verdopplung. Die Grenzen sind konfigurierbar. Geplante Aufgaben halten hier an.
 
-Für Entscheidungen wie die Kontowahl bietet Waka Schaltflächen oder eine nummerierte Liste an.
+Waka bietet Tasten oder nummerierte Optionen an. Passen mehrere Konten, wählen Sie vor der Freigabe eines aus. Prüfen Sie Name und Kontotyp. Ein Wechsel oder erneutes Verbinden erfordert eine neue Freigabe.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -48,8 +48,8 @@ Ohne Antwort oder neue Nachricht bleibt die Anfrage offen. Es gibt kein Zeitlimi
 - Geplante Aufgaben stoppen bei Rückfragen oder nötiger Freigabe. Fordern Sie die Aktion im Chat an. Bezahlte AIsa-Abfragen im vorab genehmigten Aufgabenbudget sind ausgenommen.
 - Ein geplanter Lauf kann seine eigene persönliche Aufgabe weiterhin ohne Freigabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen, ohne ausdrückliches AIsa-Budget).
 - Waka lehnt rohe codierte Nachrichten, Header oder Zugangsdaten in Freigabevorschauen ab. Geben Sie Empfänger und Inhalt ausdrücklich an.
-- Für 2 bis 20 ausgehende Aktionen eines Kontos zeigt eine Anfrage je eine Zeile, bei E-Mails mit Empfänger, Betreff und Vorschau. Im Web und in Slack kreuzen Sie Einträge an, in Telegram tippen Sie auf Nummern. In WhatsApp und iMessage antworten Sie mit Nummern, ALL oder NONE. Nur Ausgewähltes wird gesendet. Waka meldet Auslassungen und Fehler. Geänderte Listen erfordern eine neue Freigabe.
-- Freigabe ist Zustimmung, keine Berechtigung. Eine freigegebene Aktion läuft weiterhin nur mit den Konten und Zugriffen, die Sie bereits haben.
+- Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. In Web und Slack ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe.
+- Ihre bestehenden Zugriffsrechte gelten auch nach der Freigabe.
 
 ## Häufige Irrtümer
 

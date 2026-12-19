@@ -128,12 +128,18 @@ function fits(prompt: string, channel: string) {
   return length <= (limits[channel] ?? 1024);
 }
 
-export function singlePrompt(item: Item & { account?: string; language?: Locale }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+const scopeNames = {
+  personal: { en: "personal", zh: "个人", "pt-BR": "pessoal", de: "persönlich" },
+  team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
+};
+
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
   const accountMode = kind === "email" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
-  const source = fromAccount(displayText(item.account ?? "", web), accountMode, locale);
+  const label = item.account && item.scope ? `${item.account} (${scopeNames[item.scope][locale]})` : item.account;
+  const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
   const { to, subject, body, extra } = fields(item, locale, 80, web);
   const verb = actions[kind][locale];
   const targeted = ["email", "message", "invite", "reply", "forward"].includes(kind) && to;

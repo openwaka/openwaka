@@ -9,7 +9,7 @@ import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { verifyWebScheduledRun } from "./web-scheduled";
-import { MEMBER_AUTHENTICATORS, verifyScheduledRun } from "./whatsapp-auth";
+import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
 export type MemberAuth = {
   current?: {
@@ -97,6 +97,9 @@ export async function requireMember(auth: MemberAuth) {
       throw new Error("This scheduled run has no verified WhatsApp recipient.");
     }
     await verifyScheduledRun(scope, attrs.scheduledSegmentId, attrs.waUserId, attrs.threadId);
+  } else if (auth.current?.authenticator === "waka-whatsapp") {
+    // The binding lookup joins the current membership.
+    await verifyInteractiveWhatsapp(auth.current);
   } else {
     const member = scope.userId && await db.query.member.findFirst({ where: { organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member || member.id !== scope.memberId) throw new Error("A current workspace member is required.");

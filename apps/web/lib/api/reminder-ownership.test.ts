@@ -1,4 +1,4 @@
-import { createReminder, db, requireRow, tables } from "@waka/db";
+import { cancelReminder, createReminder, db, requireRow, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -166,6 +166,38 @@ after(async () => {
   await db.delete(tables.user).where(inArray(tables.user.id, [admin, bob, carol]));
   await db.$client.end();
 });
+
+it("a stale admin cancellation cannot clear a newly personal task's schedule", async () => {
+  const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Review" });
+  await db.update(tables.reminder).set({ visibility: "personal", instruction: "Private" }).where(eq(tables.reminder.id, task.id));
+  assert.equal(await cancelReminder(task.id, task.visibility), null);
+  const row = await db.query.reminder.findFirst({ where: { id: task.id } }).then(requireRow);
+  assert.equal(row.status, "active");
+  assert.deepEqual(row.nextRunAt, task.nextRunAt);
+  as(admin);
+  assert.equal((await detail(task.id)).status, 404);
+});
+
+for (const method of ["PATCH", "DELETE"]) {
+  it(`${method} rechecks visibility when loading the admin response`, async t => {
+    const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Shared" });
+    const find = db.query.reminder.findFirst.bind(db.query.reminder);
+    let reads = 0;
+    t.mock.method(db.query.reminder, "findFirst", async (query: Parameters<typeof find>[0]) => {
+      if (++reads === 2) {
+        await db.update(tables.reminder).set({ visibility: "personal", instruction: "Private" }).where(eq(tables.reminder.id, task.id));
+      }
+      return find(query);
+    });
+    as(admin);
+    const route = method === "PATCH" ? patchReminder : deleteReminder;
+    const response = await route(req(method, method === "PATCH" ? { title: "Renamed" } : undefined),
+      { params: Promise.resolve({ orgId, reminderId: task.id }) });
+    assert.equal(reads, 2);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /Private/);
+  });
+}
 
 describe("ownership defaults", () => {
   it("defaults by target: own WhatsApp is personal, a chat is org", () => {

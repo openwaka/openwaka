@@ -153,7 +153,7 @@ Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/remi
 | Personal | Creator | Creator | Creator |
 | Personal, creator deleted | Admins | Admins | Admins |
 
-- A task you cannot see returns 404; one you can see but not change returns 403.
+- A task you cannot see returns 404. One you can see but cannot change returns 403. Cancellation checks the reviewed visibility in the update itself. Console edits and cancellations check visibility again before returning the task, so an admin loses access when the creator makes it personal.
 - Only the creator can change visibility.
 - **Private-chat tasks.** These are tasks targeting a WhatsApp, Telegram or iMessage private chat, or a Slack chat/thread. The task’s creator can edit the instruction in chat or in the console (budgeted tasks still require approval in chat). Non-creator admins can pause, resume, rename, reschedule and cancel visible tasks, but cannot change their instruction (`private_chat_task`). Retargeting and **Run now** from the console remain disabled, and run history shows only status and reason. Web chat tasks are the member’s own console conversation, so they are managed like any other console task: the instruction can be edited and **Run now** works.
 - Chat tools default new tasks to personal and list visible active or paused tasks for the current chat and tasks created by the member, up to 30.

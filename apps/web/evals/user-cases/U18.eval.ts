@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { contains, id, protocol } from "./fixture";
 import { route, upload } from "./storage";
-import { bounded } from "../slack/observe";
+import { bounded, until } from "../slack/observe";
 
 export default defineEval<typeof config>({
   description: "History watches and file links remain scoped to the signed user.",
@@ -37,7 +37,12 @@ export default defineEval<typeof config>({
         f.check((await owner.history(msg)).pending, "owner pending", [msg]);
         await isolated("pending");
       } finally { gate.release(); await running; }
-      f.check((await owner.history(msg)).handled, "owner settled", [msg]);
+      // The stream can close before the delivery settlement is visible to history.
+      const settled = await until("owner delivery settled", async () => {
+        const history = await owner.history(msg);
+        return history.pending.length ? undefined : history;
+      }, f.signal);
+      f.check(settled.handled, "owner settled", [msg]);
       await isolated("settled");
       for (const [index, web] of [...peers, owner].entries()) {
         const before = f.models.length;

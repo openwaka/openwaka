@@ -504,7 +504,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
         const { task: row } = await verified(ctx.session.auth, id);
-        await cancelReminder(row.id);
+        if (!await cancelReminder(row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
   });
@@ -849,7 +849,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const actor = await reminderActor(ctx.session.auth);
         const row = await lookup(actor, id);
         if (!canManageReminder(actor, row)) throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to cancel it.`);
-        await cancelReminder(id, actor.teamOnly ? "org" : undefined);
+        if (!await cancelReminder(id, row.visibility)) throw new Error("Scheduled task was not found in this workspace.");
         return { ok: true, title: row.title };
       },
     }),

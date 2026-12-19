@@ -9,8 +9,10 @@ export default defineHook({
     async "call.settled"({ data }, ctx) {
       if (data.outcome === "completed") return;
       const name = call(ctx.view, data.callId)?.name;
-      if (name !== "connector_execute_batch" && name !== "connector_disconnect") return;
-      const prefix = name === "connector_disconnect" ? "connector-disconnect-target" : "connector-batch-target";
+      const prefix = name === "connector_disconnect" ? "connector-disconnect-target"
+        : name === "connector_execute_batch" ? "connector-batch-target"
+        : name === "connector_execute_action" ? "connector-action-target" : null;
+      if (!prefix) return;
       const member = memberScope(ctx.session.auth);
       if (member && (member.userId || isExternalSlackSender(ctx.session.auth))) {
         await consumeConnectorTarget(prefix, member.orgId, member.userId ?? member.orgId, JSON.stringify([ctx.session.id, data.callId]));

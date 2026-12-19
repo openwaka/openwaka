@@ -12,7 +12,7 @@ import selectSandbox, { environment, prepareWorkspaceSandbox } from "../sandbox"
 import { ensureWorkspaceMounts, mountWorkspace, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath } from "./workspace";
 
 const member = {
-  authenticator: "waka-whatsapp", principalType: "user", principalId: "alice",
+  authenticator: "waka-web", principalType: "user", principalId: "alice",
   attributes: { orgId: "org1", userId: "alice", memberId: "member1", linkedUserId: "bob" },
 };
 const config = { bucket: "test-bucket", region: "us-east-1" };

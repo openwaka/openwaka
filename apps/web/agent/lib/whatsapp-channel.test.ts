@@ -8,7 +8,8 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
 import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
-import { whatsappAuth } from "./whatsapp-auth";
+import { requireMember } from "./tool-support";
+import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
 
 const phoneNumberId = "10000002";
 const displayNumber = "15550001111";
@@ -74,6 +75,21 @@ async function linkedMember(waUserId = `5511${randomInt(100_000_000, 1_000_000_0
 }
 
 type Member = Awaited<ReturnType<typeof linkedMember>>;
+
+test("interactive tools and replies require the original sender, membership and business number", async () => {
+  const member = await linkedMember();
+  const current = whatsappAuth({ ...member, orgId: organizationId }, { waUserId: member.waUserId });
+  await requireMember({ current });
+  const check = (thread = member.threadId, sender = member.waUserId) => verifyInteractiveWhatsapp(current, thread, sender);
+  await check();
+  await assert.rejects(check(randomUUID()), /no longer linked/);
+  await assert.rejects(check(member.threadId, randomUUID()), /no longer linked/);
+  await db.update(tables.whatsappBinding).set({ teamNumber: "100" }).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  await assert.rejects(check(), /no longer linked/);
+  await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  await assert.rejects(requireMember({ current }), /no longer linked/);
+  await assert.rejects(check(), /no longer linked/);
+});
 
 const text = (body: string) => ({ type: "text", text: { body } });
 const photo = (id: string) => ({ type: "image", image: { id, mime_type: "image/jpeg" } });

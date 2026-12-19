@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 17879a244592
+source: 781d27112743
 ---
 
 ## O que faz
@@ -23,7 +23,7 @@ Estas ações esperam aprovação:
 
 A Waka também pede aprovação antes de passar de US$ 1 em custos de IA ou 15 minutos de trabalho desde sua última mensagem. Na conversa, pede ao chegar a US$ 5 e a cada vez que o valor dobra. Os limites são configuráveis. Tarefas agendadas param nesse ponto.
 
-A Waka também pode oferecer botões ou uma lista numerada para escolhas como qual conta usar.
+A Waka pode oferecer botões ou uma lista numerada. Se várias contas corresponderem, escolha uma antes de aprovar. Confira o nome e se a conta é pessoal ou da equipe. Reconectar ou trocar a conta exige nova aprovação.
 
 ## Disponibilidade e pré-requisitos
 
@@ -48,7 +48,7 @@ Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir 
 - Tarefas agendadas param quando precisam de aprovação ou resposta. Peça a ação no chat. Consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa são a exceção.
 - Uma execução agendada ainda pode cancelar a própria tarefa pessoal, ou adiar uma tarefa única (até 3 vezes em 7 dias, sem orçamento AIsa explícito), sem aprovação.
 - A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
-- Para 2–20 ações de saída na mesma conta conectada, uma aprovação mostra cada item em uma linha. Para e-mails, você pode conferir os destinatários, os assuntos e um trecho de cada mensagem antes do envio. Marque os itens na web ou no Slack. No Telegram, toque nos botões numerados. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. Só os itens selecionados são enviados. A Waka informa quais foram ignorados e quais falharam. Alterar a lista exige nova aprovação.
+- Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web ou no Slack. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
 
 ## Equívocos comuns

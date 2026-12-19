@@ -157,7 +157,7 @@ export async function editReminder(
   });
 }
 
-export async function cancelReminder(reminderId: string, visibility?: ReminderVisibility) {
+export async function cancelReminder(reminderId: string, visibility: string) {
   return db
     .update(tables.reminder)
     .set({
@@ -165,9 +165,9 @@ export async function cancelReminder(reminderId: string, visibility?: ReminderVi
       nextRunAt: null,
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     })
-    .where(and(eq(tables.reminder.id, reminderId), visibility && eq(tables.reminder.visibility, visibility)))
+    .where(and(eq(tables.reminder.id, reminderId), eq(tables.reminder.visibility, visibility)))
     .returning()
-    .then(([row]) => requireRow(row));
+    .then(([row]) => row ?? null);
 }
 
 /**

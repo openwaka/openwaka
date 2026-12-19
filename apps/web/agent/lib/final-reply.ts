@@ -14,8 +14,8 @@ const notices = {
 
 type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
 type Failure = number | "network";
-type Delivery = { channel: Channel; failure?: Failure };
-type Notice = { userId: unknown; post: (text: string) => Promise<unknown> };
+type Delivery = { channel: Channel; failure?: Failure; authorize?: () => Promise<void> };
+type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
 function transient(failure: Failure | undefined) {
@@ -26,7 +26,7 @@ function transient(failure: Failure | undefined) {
 export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>): Promise<T>;
 export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice: Notice): Promise<T | undefined>;
 export async function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: Notice) {
-  const delivery: Delivery = { channel };
+  const delivery: Delivery = { channel, authorize: notice?.authorize };
   try {
     return await activeReply.run(delivery, send);
   } catch (error) {
@@ -50,6 +50,8 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
   if (!delivery || !isReplyRequest(delivery.channel, input, init)) return fetch(input, init);
 
   const attempt = async () => {
+    // A split message or retry can outlive the authorization for the original post.
+    await delivery.authorize?.();
     try {
       const response = await fetch(input, init);
       delivery.failure = response.ok ? undefined : response.status;

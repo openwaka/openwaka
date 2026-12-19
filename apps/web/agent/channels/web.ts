@@ -152,6 +152,14 @@ const web = createWebAdapter({
   threadIdFor: ({ user }) => webThreadId(user.id),
 });
 
+/** A newer turn may have taken over this thread while settlement was queued. */
+export async function retireWebTurn(threadId: string, sessionId: string, turnId: string) {
+  await db.execute(sql`DELETE FROM chat_state_cache
+    WHERE key_prefix = 'web' AND cache_key = ${"active:" + threadId}
+      AND value::jsonb ->> 'sessionId' = ${sessionId}
+      AND value::jsonb ->> 'turnId' = ${turnId}`);
+}
+
 const bridge = chatSdkChannel({
   userName: "Waka",
   adapters: { web },
@@ -258,6 +266,8 @@ const bridge = chatSdkChannel({
     committed: quiet,
     async "turn.settled"({ data }, ctx) {
       clearTrackedInteractions(ctx.channel.state as ApprovalUxState);
+      const threadId = ctx.session.auth.current?.attributes.webThreadId;
+      if (typeof threadId === "string") await retireWebTurn(threadId, ctx.session.id, data.turnId);
       if (data.outcome === "completed") {
         await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
       }
@@ -586,7 +596,9 @@ async function cancel(request: Request, args: RouteHandlerArgs<ChannelState>) {
   const threadId = webThreadId(member.memberId);
   const receipt = await state.get<string>(`receipt:${threadId}:${messageId}`);
   const target = await state.get<{ receipts: string[]; sessionId: string; turnId: string }>(`active:${threadId}`);
-  if (!receipt || !target?.receipts?.includes(receipt)) return new Response(null, { status: 409 });
+  if (!receipt || !target?.receipts?.includes(receipt) || await state.get(`settled:${receipt}`)) {
+    return new Response(null, { status: 409 });
+  }
   await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
   return new Response(null, { status: 202 });
 }

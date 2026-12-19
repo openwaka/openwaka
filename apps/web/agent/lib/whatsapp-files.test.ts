@@ -47,7 +47,7 @@ test("copies the staged attachment into the member's inbox and sends it through 
     get(graph + url.pathname, { signal, headers }, resolve).on("error", reject);
   }));
   const sandbox = sandboxFile(downloaded);
-  const saved = await saveWhatsappAttachment({ sandbox, path: attachment, identity, blobs, mediaType: "text/plain" });
+  const saved = await saveWhatsappAttachment({ sandbox, path: attachment, identity, authorize: async () => {}, blobs, mediaType: "text/plain" });
   const scope = { kind: "user", organizationId: identity.orgId, userId: identity.userId } as const;
   const mine = new ObjectFileSystem({ scope, blobs });
   assert.deepEqual(Buffer.from(await mine.readFileBuffer("/workspace/" + saved.savedAs)), bytes);
@@ -112,10 +112,26 @@ test("scratch delivery checks both the requested path and the resolved file agai
   }
 });
 
+test("a revoked attachment cannot reach storage or transcription", async () => {
+  for (const phase of ["reading", "saved"]) {
+    const blobs = new MemoryBlobStore();
+    const fs = new ObjectFileSystem({ blobs, scope: { kind: "user", organizationId: identity.orgId, userId: identity.userId } });
+    const stored = async () => (await fs.listFilesUnder("workspace/inbox/")).length;
+    let transcribed = false;
+    await assert.rejects(saveWhatsappAttachment({
+      sandbox: sandboxFile(Buffer.from("voice")), identity, blobs, path: attachment, mediaType: "audio/ogg",
+      authorize: async () => { if (phase === "reading" || await stored()) throw new Error("Link revoked"); },
+      transcribe: async () => { transcribed = true; return "text"; },
+    }), /Link revoked/);
+    assert.equal(await stored(), phase === "reading" ? 0 : 1);
+    assert.equal(transcribed, false);
+  }
+});
+
 test("voice transcription uses the staged audio and leaves a saved copy on failure", async () => {
   const voice = Buffer.from("OggS audio");
   const blobs = new MemoryBlobStore();
-  const input = { sandbox: sandboxFile(voice), identity, blobs, path: "/workspace/.eve/attachments/hash/voice.ogg", mediaType: "audio/ogg" };
+  const input = { sandbox: sandboxFile(voice), identity, authorize: async () => {}, blobs, path: "/workspace/.eve/attachments/hash/voice.ogg", mediaType: "audio/ogg" };
   const saved = await saveWhatsappAttachment({ ...input, transcribe: async (bytes) => {
     assert.deepEqual(Buffer.from(bytes), voice);
     return "Please read the report.";

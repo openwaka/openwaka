@@ -7,6 +7,7 @@ import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from ".
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { localEvalWebChat } from "../lib/eval-environment";
+import { currentTelegramLink } from "../lib/telegram-auth";
 import { requireMember } from "../lib/tool-support";
 import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../lib/whatsapp-files";
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
@@ -57,6 +58,8 @@ export default defineTool({
           }
         }
         const adapter = new FileAdapter();
+        if (!await currentTelegramLink(auth, chatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
+        ctx.abortSignal.throwIfAborted();
         await adapter.postMessage(adapter.encodeThreadId({ chatId }), { markdown: "", files: [upload] });
         break;
       }

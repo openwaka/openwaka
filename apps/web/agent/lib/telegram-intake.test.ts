@@ -7,6 +7,8 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
+import { telegramAuth } from "./telegram-auth";
+import sendFile from "../tools/send_file";
 import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
 
@@ -66,7 +68,25 @@ test("Telegram confirms the destination before moving the link and resuming the 
   assert.equal((await telegramMemberOf(sender))?.memberId, first);
   assert.deepEqual(deliveries, []);
   await events.none();
-  assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination") });
+  await t.test("moving the link during staging prevents the document upload", async t => {
+    const current = telegramAuth((await telegramMemberOf(sender))!, sender);
+    t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "123456:test" });
+    const { TelegramAdapter } = await import("@chat-adapter/telegram");
+    const post = t.mock.method(TelegramAdapter.prototype, "postMessage", async () => { throw new Error("Unexpected upload"); });
+    const path = "/workspace/report.txt";
+    const ctx = {
+      session: { auth: { current } }, channel: { metadata: { chatId: sender } }, abortSignal: new AbortController().signal,
+      getSandbox: async () => ({
+        run: async () => ({ exitCode: 0, stdout: path }),
+        readFile: async () => {
+          assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination") });
+          return new Response("private").body;
+        },
+      }),
+    };
+    await assert.rejects(async () => sendFile.execute({ path }, ctx as never), /no longer linked/);
+    assert.equal(post.mock.callCount(), 0);
+  });
   assert.equal((await telegramMemberOf(sender))?.memberId, second);
   await send("/confirm_move");
   assert.deepEqual(deliveries, [{ outcome: "connected", connection: second }]);

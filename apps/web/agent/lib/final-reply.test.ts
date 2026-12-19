@@ -9,6 +9,13 @@ const slack = "https://slack.invalid/api/chat.postMessage";
 const whatsapp = "https://graph.invalid/v25.0/123/messages";
 const post = (url: string, body = "reply") => fetchFinalReply(url, { method: "POST", body });
 
+test("WhatsApp rechecks authorization before retrying a rejected post", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503, headers: { "retry-after": "0" } }));
+  const authorize = async () => { if (fetch.mock.callCount()) throw new Error("Link revoked"); };
+  await deliverFinalReply("whatsapp", () => post(whatsapp), { userId: undefined, authorize, post: authorize });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
 test("Slack surfaces an exhausted 429 without handing another retry to Eve", async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "retry-after": "0" } }));
   await assert.rejects(deliverFinalReply("slack", () => fetchFinalReply(slack, { method: "POST" })), /rate limited/);

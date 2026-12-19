@@ -501,7 +501,8 @@ export async function updateReminderForOrg(
     throw error;
   }
   if (!updated) return { ok: false as const, error: "not_found" as const };
-  const reloaded = await db.query.reminder.findFirst({ where: { id: updated.id }, with: withRelations(actor.organizationId) }).then(requireRow);
+  const reloaded = await getReminderForOrg(actor, updated.id);
+  if (!reloaded) return { ok: false as const, error: "not_found" as const };
   return { ok: true as const, reminder: toReminderView(actor, reloaded) };
 }
 
@@ -519,7 +520,8 @@ export async function cancelReminderForOrg(actor: OrgActor, reminderId: string) 
   const existing = await getReminderForOrg(actor, reminderId);
   if (!existing) return { ok: false as const, error: "not_found" as const };
   if (!canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
-  await cancelReminder(reminderId);
-  const reloaded = await db.query.reminder.findFirst({ where: { id: reminderId }, with: withRelations(actor.organizationId) }).then(requireRow);
+  const cancelled = await cancelReminder(reminderId, existing.visibility);
+  const reloaded = cancelled && await getReminderForOrg(actor, reminderId);
+  if (!reloaded) return { ok: false as const, error: "not_found" as const };
   return { ok: true as const, reminder: toReminderView(actor, reloaded) };
 }

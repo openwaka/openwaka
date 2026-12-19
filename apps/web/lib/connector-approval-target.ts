@@ -1,8 +1,13 @@
-import { db } from "@waka/db";
+import { db, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
-type ConnectorPin = "connector-disconnect-target" | "connector-batch-target";
+type ConnectorPin = "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+
+/** A reconnect can replace the grant without changing the local row or its display name. */
+export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: ConnectionAccount) {
+  return JSON.stringify({ id, connectedAccountId, providerConfigId, subjectId, label, scope });
+}
 
 function targetKey(orgId: string, userId: string, callId: string): string {
   return createHash("sha256").update(JSON.stringify([orgId, userId, callId])).digest("hex");

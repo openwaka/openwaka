@@ -130,7 +130,14 @@ export class Live extends Case {
     if (text.length > 12) this.markers.add(text);
     const delivery = await web.send(text, metadata, files);
     this.check(delivery.status, "Web accepted " + (this.turns.length + 1), 200);
-    return this.next((await web.active()).sessionId);
+    // A completed turn has already retired its Stop target. Its admission receipt survives settlement.
+    const { webThreadId } = await import("@waka/db");
+    const key = `receipt:${webThreadId(web.actor.memberId)}:${delivery.messageId}`;
+    const [receipt] = await this.sql<{ value: string }>(
+      "SELECT value FROM chat_state_cache WHERE key_prefix='web' AND cache_key=$1", key);
+    if (!receipt) throw new Error("Missing Web admission receipt");
+    const [sessionId] = (JSON.parse(receipt.value) as string).split(":");
+    return this.next(sessionId);
   }
 
   async chat(actor: Actor, text: string, session?: EveEvalSession, stubs?: ToolStub[]) {

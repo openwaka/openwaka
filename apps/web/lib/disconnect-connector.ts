@@ -33,6 +33,7 @@ export async function disconnectConnectorAccount(
   service: string,
   id: string,
   project: DisconnectProjectClient | null,
+  approvedAccountId?: string | null,
 ): Promise<DisconnectConnectorResult> {
   const normalizedService = service.trim();
   if (!SERVICE_ID_RE.test(normalizedService)) return { ok: false, status: 400, error: "invalid_input" };
@@ -65,6 +66,9 @@ export async function disconnectConnectorAccount(
     providerConfigId: row.providerConfigId,
     remoteProjectId: row.remoteProjectId,
   };
+  if (approvedAccountId !== undefined && approvedAccountId !== snapshot.connectedAccountId) {
+    return { ok: false, status: 409, error: "connection_changed" };
+  }
   const removed = await db
     .delete(tables.connection)
     .where(

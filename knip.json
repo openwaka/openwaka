@@ -11,7 +11,7 @@
       ]
     },
     "apps/web": {
-      "entry": ["scripts/sign-in-code.ts", "**/*.test.tsx", "lib/docs-runtime/v1/ui.ts", "public/doc-reader/frame.js"],
+      "entry": ["scripts/sign-in-code.ts", "evals/user-cases/event-sink.ts", "**/*.test.tsx", "lib/docs-runtime/v1/ui.ts", "public/doc-reader/frame.js"],
       "ignoreDependencies": ["tsx"]
     },
     "packages/db": {

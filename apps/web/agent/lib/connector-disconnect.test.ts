@@ -8,6 +8,7 @@ import { after, before, test } from "node:test";
 
 import type { ToolContext } from "eve/tools";
 
+import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import { memberAuth } from "./whatsapp-auth";
@@ -281,6 +282,27 @@ test("connector_disconnect enforces personal/team permissions, requester-only ap
   );
   assert.ok(await db.query.connection.findFirst({ where: { id: replacementGmailId } }));
   assert.equal(revoked.includes("ca_gmail_replacement"), false);
+
+  await t.test("a reconnect on the same row invalidates the review", async () => {
+    const callId = randomUUID();
+    const input = { service: "gmail", account: "Work Gmail", scope: "personal" };
+    assert.equal(await approval.request({ toolInput: input, session: miaSession, abortSignal: signal, callId }), "user-approval");
+    await approve(miaSession, callId);
+    const next = randomUUID(), count = revoked.length;
+    await db.update(tables.connection).set({ connectedAccountId: next }).where(eq(tables.connection.id, replacementGmailId));
+    await assert.rejects(() => exec(disc, input, {
+      session: miaSession, approval: { responder: { type: "user", id: memberUserId } }, abortSignal: signal, callId,
+    } as unknown as ToolContext), /changed while waiting/);
+    assert.equal((await db.query.connection.findFirst({ where: { id: replacementGmailId } }))?.connectedAccountId, next);
+    assert.equal(revoked.length, count);
+
+    // The provider binding can also change after the tool has resolved its account.
+    const actor = { organizationId: orgId, userId: memberUserId, role: "member" };
+    const result = await disconnectConnectorAccount(actor, "gmail", replacementGmailId,
+      { disconnect: async () => { throw new Error("Unexpected provider revoke"); } }, "ca_gmail_replacement");
+    assert.deepEqual(result, { ok: false, status: 409, error: "connection_changed" });
+    assert.equal((await db.query.connection.findFirst({ where: { id: replacementGmailId } }))?.connectedAccountId, next);
+  });
 
   // 10. Disambiguated multi-account disconnect removes only the named Gmail account.
   assert.equal(

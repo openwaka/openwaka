@@ -9,7 +9,7 @@ import {
   webThreadId,
   whatsappThreadId,
 } from "@waka/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire, registerHooks } from "node:module";
@@ -195,7 +195,20 @@ test("interactive channels steer but each reminder queues behind running and pau
   });
   t.after(() => hook.deregister());
   const { reminderSender } = await import("../schedules/reminders");
-  const { default: web } = await import("../channels/web");
+  const { default: web, retireWebTurn } = await import("../channels/web");
+  await t.test("late settlement cannot retire another Web session or turn", async () => {
+    const thread = webThreadId(memberId), key = "active:" + thread;
+    const sessionId = randomUUID(), turnId = randomUUID();
+    const active = JSON.stringify({ sessionId, turnId, receipts: [randomUUID()] });
+    await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value) VALUES ('web', ${key}, ${active})`);
+    const read = () => db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache
+      WHERE key_prefix = 'web' AND cache_key = ${key}`, "objects");
+    await retireWebTurn(thread, randomUUID(), turnId);
+    await retireWebTurn(thread, sessionId, randomUUID());
+    assert.equal((await read())[0]?.value, active);
+    await retireWebTurn(thread, sessionId, turnId);
+    assert.equal((await read()).length, 0);
+  });
   const { default: imessage, configuredImessage } = await import("../channels/imessage");
   const { default: whatsapp, configuredWhatsapp } = await import("../channels/whatsapp");
   for (const bridge of [await configuredImessage(), await configuredWhatsapp()]) {

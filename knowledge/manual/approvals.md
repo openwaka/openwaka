@@ -29,7 +29,7 @@ These actions wait for approval:
 
 A request also asks before passing US$1 of AI model cost or 15 minutes since your last message. A conversation asks at US$5, then at double each time. Installations can change these limits. Scheduled runs cannot ask, so they stop.
 
-Waka can also offer buttons or a numbered list for choices such as which account to use.
+Waka can offer buttons or numbered choices. If several accounts match, pick one before approval. Check the account name and whether it is personal or shared. Reconnecting or switching accounts requires fresh approval.
 
 ## Availability and prerequisites
 
@@ -54,8 +54,8 @@ A request does not expire on a timer. It stays open until you answer it or move 
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- For 2–20 outgoing actions on one connected account, one approval lists each item on its own line. For email, you can review the recipients, subjects and short message previews before sending. Tick the items to send on web or Slack, or tap the numbered buttons on Telegram. On WhatsApp and iMessage, reply with the numbers, ALL or NONE. Only selected items are sent. Waka reports skipped items and failures. Changing the list requires a new approval.
-- Approval is consent, not permission. An approved action still runs only with accounts and access you already have.
+- For 2–20 outgoing actions on one account, review each line. Emails show recipients, subjects and previews. Select items on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. If sign-in expires, remaining items stop. List changes require fresh approval.
+- Approval only works with access you already have.
 
 ## Common misconceptions
 

@@ -28,7 +28,7 @@ import { webFetchTool } from "../tools/web_fetch";
 
 function context(member: { organizationId: string; userId: string; memberId: string }): ToolContext {
   return {
-    session: { auth: { current: whatsappAuth({ ...member, orgId: member.organizationId }) } },
+    session: { id: randomUUID(), auth: { current: memberAuth("waka-web", { ...member, orgId: member.organizationId }) } },
     abortSignal: new AbortController().signal,
     callId: "call_test",
     // No sign-in finished in this call: eve asks the provider, as it does outside a resumed turn.
@@ -79,11 +79,18 @@ test("the catalog and invitation arguments gate outgoing calls before any provid
   const policy = tool.approval;
   assert.ok(policy && "request" in policy && typeof policy.request === "function");
   const request = policy.request;
-  const ctx = context({ organizationId: "org", userId: "user", memberId: "member" });
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Catalog", slug: organizationId });
+  const owner = await member(organizationId);
+  const ctx = context(owner);
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, organizationId));
+    await db.delete(tables.user).where(eq(tables.user.id, owner.userId));
+  });
   const scheduled = { ...ctx, session: { auth: { current: whatsappAuth({ orgId: "org", userId: null, memberId: null },
     { scheduledOccurrenceId: "occ" }) } } } as unknown as ToolContext;
   const decide = (toolInput: object, session = ctx.session) => {
-    return request({ ...ctx, session, toolInput } as never);
+    return request({ ...ctx, session, callId: randomUUID(), toolInput } as never);
   };
   const cases: [string, boolean, Record<string, unknown>?, Record<string, unknown>?][] = [
     ["gmail.send_email", true], ["outlook.sendMail", true], ["gmail.users.drafts.send", true],
@@ -102,6 +109,13 @@ test("the catalog and invitation arguments gate outgoing calls before any provid
     ["gmail.get_message", false, { operationType: "read" }], ["mail.list_posts", false],
     ["shop.delete_store", true, { operationType: "destructive" }],
   ];
+  for (const provider of new Set(cases.map(([id]) => id.split(/[._]/)[0].toLowerCase()))) {
+    await db.insert(tables.connection).values({
+      organizationId, ownerMemberId: owner.memberId, remoteUserId: owner.memberId, provider,
+      providerConfigId: randomUUID(), remoteProjectId: "project", connectedAccountId: randomUUID(),
+      accountLabel: "Source", status: "active",
+    });
+  }
   for (const [actionId, required, metadata, input] of cases) {
     entry = { actionId, service: actionId.split(/[._]/)[0].toLowerCase(), operationType: "write", ...metadata };
     assert.equal(await decide({ actionId, input }), required ? "user-approval" : "not-applicable", actionId);
@@ -152,6 +166,7 @@ test("connector calls see team and own accounts and only send server-selected se
   let badCatalog = false;
   let failureResponse: { status: number; body: Record<string, unknown> } | undefined;
   let rejectRecipient: string | undefined;
+  let rejection = "invalid_input";
   let providerOutput: unknown = "provider result";
   t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
     const payload = JSON.parse(String(options.body));
@@ -163,7 +178,7 @@ test("connector calls see team and own accounts and only send server-selected se
     if (failureResponse) return Response.json({ success: false, ...failureResponse.body }, { status: failureResponse.status });
     selectors.push(payload);
     if (rejectRecipient && payload.input.to === rejectRecipient) {
-      return Response.json({ errorCode: "invalid_input", message: "Unknown recipient" }, { status: 422 });
+      return Response.json({ errorCode: rejection, message: "Rejected" }, { status: 422 });
     }
     return Response.json({ data: { output: providerOutput } });
   });
@@ -194,7 +209,34 @@ test("connector calls see team and own accounts and only send server-selected se
       await assert.rejects(async () => execute.execute({ ...input, actionId: action.actionId }, context(me)), /requires approval/);
       const ctx = context(me);
       const approved = { ...ctx, approval: { responder: { ...ctx.session.auth.current!, getToken: ctx.getToken } } };
-      assert.ok("result" in await execute.execute({ ...input, actionId: action.actionId }, approved));
+      const policy = execute.approval!;
+      assert.ok("request" in policy && typeof policy.request === "function" && policy.prompt && policy.response);
+      const request = policy.request, respond = policy.response;
+      const toolInput = { ...input, actionId: action.actionId };
+      const principal = ctx.session.auth.current!;
+      const ask = (callId: string) => request({ ...ctx, toolInput, callId } as never);
+      const confirm = (callId: string) => respond({ session: ctx.session, request: { principal, callId, toolInput },
+        response: { principal, decision: "approve" } } as never);
+      assert.equal(record(await request({ ...ctx, toolInput: { actionId: action.actionId } } as never))?.type, "denied");
+      const unconnected = context(await member(orgs[0].id));
+      assert.equal(await request({ ...unconnected, toolInput } as never), "not-applicable");
+      await assert.rejects(async () => execute.execute(toolInput, unconnected), error => isConnectionAuthorizationRequiredError(error));
+      const stale = randomUUID();
+      assert.equal(await ask(stale), "user-approval");
+      assert.match(policy.prompt({ input: toolInput, callId: stale, toolName: "connector_execute_action" }), /Mine .*personal/);
+      const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
+      await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, mine.id));
+      try {
+        await confirm(stale);
+        await ask(stale);
+        await assert.rejects(async () => execute.execute(toolInput, { ...approved, callId: stale }), /fresh approval/);
+      } finally {
+        await db.update(tables.connection).set({ connectedAccountId: mine.connectedAccountId }).where(eq(tables.connection.id, mine.id));
+      }
+      assert.equal(await ask(ctx.callId), "user-approval");
+      await confirm(ctx.callId);
+      assert.ok("result" in await execute.execute(toolInput, approved));
+      await assert.rejects(async () => execute.execute(toolInput, approved), /fresh approval/);
       assert.equal(selectors.length, 3);
     } finally {
       Object.assign(action, read);
@@ -298,6 +340,31 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.equal(selectors.length, before);
     });
 
+    await t.test("terminal account failures stop selected items and retain declines", async () => {
+      const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
+      rejectRecipient = items[2].input.to;
+      for (const code of ["credential_expired", "connected_account_not_found"]) {
+        const before: number = selectors.length;
+        rejection = code;
+        try {
+          await ask(code);
+          await respond({ session: ctx.session, request: { interactionId: code, callId: code, principal, toolInput: input },
+            response: { decision: "approve", principal: { ...principal,
+              attributes: { ...principal.attributes, batchInteraction: code, batchSelection: "1,3,4,6" } } } } as never);
+          const result = await run(code);
+          assert.ok("results" in result);
+          assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "sent" : "failed")),
+            ["sent", "declined", "failed", "not_started", "declined", "not_started"]);
+          assert.equal(selectors.length, before + 2);
+          assert.equal((await db.query.connection.findFirst({ where: { id: mine.id } }))?.status, "expired");
+        } finally {
+          await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));
+        }
+      }
+      rejectRecipient = undefined;
+      rejection = "invalid_input";
+    });
+
     await t.test("reports each item and continues after a provider rejection", async () => {
       const before = selectors.length;
       rejectRecipient = items[2].input.to;
@@ -373,7 +440,9 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.equal(selectors.length, before);
     for (const authenticator of ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"] as const) {
       const current = memberAuth(authenticator, { ...me, orgId });
-      assert.equal(await request({ ...context(me), session: { auth: { current } }, toolInput: payment } as never), "user-approval");
+      const decision = await request({ ...context(me), session: { auth: { current } }, toolInput: payment } as never);
+      if (authenticator === "waka-web") assert.equal(decision, "user-approval");
+      else assert.equal(record(decision)?.type, "denied", "unlinked chat cannot approve a write");
     }
   });
   await t.test("the connector projects small results inline and offloads the complete large action result", async (t) => {
@@ -405,7 +474,13 @@ test("connector calls see team and own accounts and only send server-selected se
   await t.test("a private WhatsApp chat sends a sign-in link for a missing account", async () => {
     // Telegram goes through the same channel check; its session needs a linked Telegram account to exist at all.
     const newcomer = await member(orgs[0].id);
-    await assert.rejects(async () => tools.connector_connect.execute({ service: "github" }, context(newcomer)), (error) => isConnectionAuthorizationRequiredError(error));
+    t.mock.property(process, "env", { ...process.env, WHATSAPP_PHONE_NUMBER_ID: "100", WHATSAPP_DISPLAY_NUMBER: "100",
+      WHATSAPP_ACCESS_TOKEN: "test", WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test" });
+    const waUserId = "DE." + randomUUID().replaceAll("-", "");
+    await db.insert(tables.whatsappBinding).values({ memberId: newcomer.memberId, waUserId, boundAt: new Date(), teamNumber: "100" });
+    const current = whatsappAuth({ ...newcomer, orgId: newcomer.organizationId }, { waUserId });
+    const ctx = { ...context(newcomer), session: { auth: { current } } } as unknown as ToolContext;
+    await assert.rejects(async () => tools.connector_connect.execute({ service: "github" }, ctx), (error) => isConnectionAuthorizationRequiredError(error));
   });
   await t.test("a sign-in link reads in the chat's language, not the account setting", async () => {
     const newcomer = await member(orgs[0].id);
@@ -882,7 +957,7 @@ test("aisa_run writes to the mounted member workspace or the team workspace for 
     { ...fields, id: turnId, role: "user", createdByUserId: userId },
     { ...fields, id: segmentId, role: "assistant", status: "running" },
   ]);
-  const personal = whatsappAuth({ orgId, userId, memberId });
+  const personal = memberAuth("waka-web", { orgId, userId, memberId });
   const team = memberAuth("waka-web", { orgId, userId: null, memberId: null }, { scheduledOccurrenceId: "occ", scheduledSegmentId: segmentId, threadId });
   const output = { ok: true, calls: [{ tool: "test", ok: true as const, costUsd: 0, data: "x".repeat(8_001) }], spentMicros: 0 };
   for (const [current, root, memberPrefix] of [[personal, "/member", `${orgId}/member/${userId}`], [team, "/team", ""]] as const) {
@@ -1396,10 +1471,11 @@ test("connector_execute_action declares approval.response so Eve injects ctx.app
   );
   assert.deepEqual(ids, ["int_delete_1"]);
 
+  const session = { id: randomUUID() }, callId = randomUUID();
   const requester = memberAuth("waka-slack", { orgId: "org_1", userId: "user_1", memberId: "member_1" }, { slackTeamId: "T1", slackUserId: "U1", slackThreadId: "D1:1" });
   const teammate = memberAuth("waka-slack", { orgId: "org_1", userId: "user_2", memberId: "member_2" }, { slackTeamId: "T1", slackUserId: "U2", slackThreadId: "D1:1" });
-  assert.equal((await approval.response({ request: { principal: requester }, response: { principal: requester, decision: "approve" } } as never)).status, "allowed");
-  assert.equal((await approval.response({ request: { principal: requester }, response: { principal: teammate, decision: "approve" } } as never)).status, "rejected");
+  assert.equal((await approval.response({ session, request: { callId, principal: requester }, response: { principal: requester, decision: "approve" } } as never)).status, "allowed");
+  assert.equal((await approval.response({ session, request: { callId, principal: requester }, response: { principal: teammate, decision: "approve" } } as never)).status, "rejected");
 
   const externalRequester = {
     authenticator: "waka-slack",
@@ -1408,8 +1484,8 @@ test("connector_execute_action declares approval.response so Eve injects ctx.app
     attributes: { orgId: "org_1", slackExternalSender: "true", slackTeamId: "T1", slackUserId: "UEXT1", slackThreadId: "CEXT:1" },
   };
   const otherExternal = { ...externalRequester, attributes: { ...externalRequester.attributes, slackUserId: "UEXT2" } };
-  assert.equal((await approval.response({ request: { principal: externalRequester }, response: { principal: externalRequester, decision: "approve" } } as never)).status, "allowed");
-  assert.equal((await approval.response({ request: { principal: externalRequester }, response: { principal: otherExternal, decision: "approve" } } as never)).status, "rejected");
+  assert.equal((await approval.response({ session, request: { callId, principal: externalRequester }, response: { principal: externalRequester, decision: "approve" } } as never)).status, "allowed");
+  assert.equal((await approval.response({ session, request: { callId, principal: externalRequester }, response: { principal: otherExternal, decision: "approve" } } as never)).status, "rejected");
 });
 
 test("every tool that checks ctx.approval defines an approval.response policy", () => {

@@ -95,6 +95,7 @@ export async function saveWhatsappAttachment(input: {
   path: string;
   mediaType: string;
   identity: SessionIdentity;
+  authorize: () => Promise<unknown>;
   blobs: BlobStore;
   signal?: AbortSignal;
   transcribe?: (audio: Uint8Array, signal?: AbortSignal) => Promise<string>;
@@ -112,7 +113,13 @@ export async function saveWhatsappAttachment(input: {
   const personalPath = "/workspace/inbox/" + hash + "/" + filename;
   const mediaType = input.mediaType.split(";")[0]?.trim().toLowerCase();
   const fs = new ObjectFileSystem({ blobs: input.blobs, scope: { kind: "user", organizationId: orgId, userId } });
+  const authorize = async () => {
+    await input.authorize();
+    input.signal?.throwIfAborted();
+  };
+  await authorize();
   await fs.mkdir(posix.dirname(personalPath), { recursive: true });
+  await authorize();
   await fs.putBytes(personalPath, bytes, {
     expected: { id: null, sha256: null },
     contentType: mediaType || sniffContentType(bytes),
@@ -120,6 +127,7 @@ export async function saveWhatsappAttachment(input: {
   const saved = { savedAs: "inbox/" + hash + "/" + filename };
   if (!mediaType?.startsWith("audio/")) return saved;
 
+  await authorize();
   try {
     const transcript = await (input.transcribe ?? transcribeVoice)(bytes, input.signal);
     if (transcript) return { ...saved, transcript };

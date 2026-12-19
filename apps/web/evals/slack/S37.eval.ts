@@ -100,7 +100,7 @@ export default defineEval<typeof config>({
         for (const expired of [false, true]) {
           const flow = await start({ toolName: "connector_disconnect", input: { service: "gmail", scope: "team", account: "team-gmail", language: "en" } });
           const [row] = await f.sql('SELECT id FROM connection WHERE "organizationId"=$1 AND provider=\'gmail\'', f.org);
-          if (expired) await f.sql("UPDATE chat_state_cache SET expires_at=now()-interval '1 second' WHERE key_prefix='connector-disconnect-target' AND value=$1", row.id);
+          if (expired) await f.sql("UPDATE chat_state_cache SET expires_at=now()-interval '1 second' WHERE key_prefix='connector-disconnect-target' AND value::jsonb ->> 'id'=$1", row.id);
           const replacement = await replace();
           f.check(flow.posts.some(m => has(m, "approve")), "disconnect approval");
           if (flow.posts.some(m => has(m, "approve"))) await resume(f, flow, "approve");

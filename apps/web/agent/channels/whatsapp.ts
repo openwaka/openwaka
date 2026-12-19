@@ -14,19 +14,25 @@ import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { memberScope } from "../lib/tool-support";
+import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
-import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
+import { turnFailureNotice } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
-import { resolveWhatsappInputAuth, whatsappAuth } from "../lib/whatsapp-auth";
+import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, WhatsappLinkChanged } from "../lib/whatsapp-auth";
 import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
 import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
 
-async function reportFailure(failure: TurnFailure, thread: Thread | null, sessionEnded = false) {
-  if (!thread) return;
-  const notice = await turnFailureNotice(failure, sessionEnded);
-  if (notice) await deliverWhatsapp(thread.id, notice);
+function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
+  const authorize = (sender?: string) => verifyInteractiveWhatsapp(auth, threadId, sender);
+  const post = async (message: string | PostableMarkdown) => {
+    try {
+      return await deliverWhatsapp(threadId, message, authorize);
+    } catch (error) {
+      if (!(error instanceof WhatsappLinkChanged)) throw error;
+    }
+  };
+  return { post, authorize, userId: auth?.attributes.userId };
 }
 
 function createBridge(settings: WhatsappSettings) {
@@ -81,10 +87,8 @@ function createBridge(settings: WhatsappSettings) {
             scheduledDelivery,
           );
         } else {
-          await deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), {
-            userId: auth?.attributes.userId,
-            post: (notice) => deliverWhatsapp(thread.id, notice),
-          });
+          const delivery = interactiveDelivery(auth, thread.id);
+          await deliverFinalReply("whatsapp", () => delivery.post({ markdown: text }), delivery);
         }
       },
       async "turn.settled"({ data }, { channel, session, view }) {
@@ -102,13 +106,15 @@ function createBridge(settings: WhatsappSettings) {
           return;
         }
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
-        if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice });
-        else await reportFailure(data, channel.thread);
+        const message = notice ? { markdown: notice } : await turnFailureNotice(data);
+        if (message) await interactiveDelivery(auth, threadId).post(message);
       },
       async "session.ended"({ data }, { channel, session }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
         const auth = session.auth.current ?? session.auth.initiator;
-        if (!auth?.attributes.scheduledOccurrenceId) await reportFailure(data, channel.thread, true);
+        if (auth?.attributes.scheduledOccurrenceId || !channel.thread) return;
+        const notice = await turnFailureNotice(data, true);
+        if (notice) await interactiveDelivery(auth, channel.thread.id).post(notice);
       },
     },
   });
@@ -140,6 +146,7 @@ function createBridge(settings: WhatsappSettings) {
       idempotencyKey: message.id,
       auth: whatsappAuth({ ...linkedMember, orgId: linkedMember.organizationId }, {
         waUserId: message.author.userId,
+        threadId: thread.id,
         ...attributes,
       }),
     });

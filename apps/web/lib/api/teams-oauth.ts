@@ -4,7 +4,8 @@ import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { appBaseURL } from "../auth/origin";
-import { resolveActiveOrganizationId } from "../auth/session-user";
+import { teamsEnabled } from "../teams-config";
+import { resolveMeContext } from "./me-context";
 import { requireOrgAdmin } from "./org-context";
 
 const authority = "https://login.microsoftonline.com";
@@ -61,6 +62,12 @@ function random() {
   return randomBytes(32).toString("base64url");
 }
 
+// Match the console's first-membership fallback for a fresh login without an active team.
+async function sameTeam(request: Request, orgId: string, userId: string) {
+  const { body } = await resolveMeContext(request);
+  return "orgId" in body && body.orgId === orgId && body.userId === userId;
+}
+
 export function teamsInstallation(config: Registration, bind: Bind) {
   const origin = new URL(appBaseURL() ?? "");
   if (origin.protocol !== "https:" || origin.username || origin.password) throw new Error("teams_https_origin_required");
@@ -69,7 +76,8 @@ export function teamsInstallation(config: Registration, bind: Bind) {
   return {
     async start(request: Request, orgId: string) {
       const ctx = await requireOrgAdmin(request, orgId);
-      if (!ctx.ok || await resolveActiveOrganizationId(request) !== orgId) return done("forbidden");
+      if (!ctx.ok) return Response.json({ error: ctx.error }, { status: ctx.status });
+      if (!await sameTeam(request, orgId, ctx.actor.userId) || !await teamsEnabled(orgId)) return done("forbidden");
       const state = random();
       const nonce = random();
       const verifier = random();
@@ -102,7 +110,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
       if (!code || params.has("error")) return done("denied");
       const ctx = await requireOrgAdmin(request, pending.orgId);
       if (!ctx.ok || ctx.actor.userId !== pending.userId ||
-          await resolveActiveOrganizationId(request) !== pending.orgId) return done("forbidden");
+          !await sameTeam(request, pending.orgId, pending.userId)) return done("forbidden");
       try {
         const response = await fetch(organizations + "/token", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),

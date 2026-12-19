@@ -1,0 +1,75 @@
+import { randomUUID } from "node:crypto";
+import { test } from "../harness.mjs";
+
+test("Teams setup shows the connection, restricts package access and disconnects", async t => {
+  const admin = await t.user("Morgan Lee");
+  const team = await t.team(admin, "Northwind");
+  const member = await t.member(admin, team, "Alex Chen");
+  const path = `/api/orgs/${team.id}/channels/teams`;
+  const origin = "https://localhost";
+  const web = await t.stack.startWeb("teams-install", {
+    BETTER_AUTH_URL: origin, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+    WAKA_FLAG_TEAMS_CHANNEL: team.id,
+  });
+  try {
+    // This local server models an HTTPS deployment behind a TLS terminator.
+    const signedIn = async (user, locale, width) => {
+      const page = await t.page(user, { locale, viewport: { width, height: 880 } });
+      await page.route("**/api/auth/update-user", route =>
+        route.continue({ headers: { ...route.request().headers(), origin } }));
+      for (const pair of user.cookies) {
+        const index = pair.indexOf("=");
+        await page.context().addCookies([{
+          name: "__Secure-" + pair.slice(0, index), value: pair.slice(index + 1), secure: true,
+          domain: "localhost", path: "/",
+        }]);
+      }
+      return page;
+    };
+    const card = page => page.getByRole("region", { name: "Microsoft Teams", exact: true });
+    const disabled = await t.page(admin);
+    await disabled.goto("/channels?teams=invalid_state");
+    await disabled.waitForURL(t.base + "/channels");
+    await disabled.getByText(/Microsoft sign-in could not be verified/).waitFor();
+    t.assert.equal(await card(disabled).count(), 0);
+    await t.screenshot(disabled, "teams-error", { caption: "The sign-in error stays visible even when setup is disabled." });
+    const page = await signedIn(admin, "en", 1280);
+    await page.goto(web.url + "/channels");
+    await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 15000 });
+    await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });
+    const start = await page.request.post(web.url + path + "/install", { headers: { origin }, maxRedirects: 0 });
+    t.assert.equal(start.status(), 303);
+    t.assert.equal(new URL(start.headers().location).hostname, "login.microsoftonline.com");
+    const tenant = randomUUID();
+    await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById") VALUES ($1,$2,$3,$4)',
+      [randomUUID(), team.id, tenant, admin.userId]);
+    await page.reload();
+    await card(page).getByText(tenant, { exact: false }).waitFor();
+    const zip = await page.request.get(web.url + path + "/manifest");
+    t.assert.equal(zip.status(), 200);
+    t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
+    await t.screenshot(page, "teams-connected", { caption: "A seeded link shows the organization ID, installer and package download." });
+    for (const locale of ["zh", "pt-BR", "de"]) {
+      const mobile = await signedIn(admin, locale, 390);
+      await mobile.goto(web.url + "/channels");
+      await card(mobile).getByRole("link").waitFor();
+      t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.screenshot(mobile, "teams-mobile-" + locale, { caption: "Organization link and download at 390 px (" + locale + ")." });
+    }
+    const viewer = await signedIn(member, "en", 1280);
+    await viewer.goto(web.url + "/channels");
+    await card(viewer).getByText("Organization linked").waitFor();
+    t.assert.equal(await card(viewer).getByRole("button").count(), 0);
+    t.assert.equal((await card(viewer).innerText()).includes(tenant), false);
+    t.assert.equal((await viewer.request.get(web.url + path + "/manifest")).status(), 403);
+    await t.screenshot(viewer, "teams-member", { caption: "Members can see status only." });
+    await card(page).getByRole("button", { name: "Disconnect" }).click();
+    await page.getByRole("alertdialog").waitFor();
+    await t.screenshot(page, "teams-confirm", { caption: "Disconnect warns that uninstalling the Teams app is a separate step." });
+    await page.getByRole("alertdialog").getByRole("button", { name: "Disconnect" }).click();
+    await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor();
+    t.assert.equal((await t.query('SELECT id FROM teams_connection WHERE "organizationId" = $1', [team.id])).length, 0);
+  } finally {
+    await web.stop();
+  }
+}, { timeout: 180_000 });

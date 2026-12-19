@@ -42,6 +42,14 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { useDemo } from "@/lib/state";
 
+function teamsLoginError(result: string | null): TranslationKey | undefined {
+  if (!result || result === "connected") return;
+  if (result === "conflict") return "teamsConflict";
+  if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
+  if (result === "denied") return "teamsCancelled";
+  return "teamsLoginFailed";
+}
+
 function formatSince(iso: string | null, locale: Locale) {
   if (!iso) return "";
   const date = new Date(iso);
@@ -67,6 +75,11 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const connect = searchParams.get("connect");
   const installSlack = searchParams.get("install") === "slack";
   // "?slack=<result>" is where Slack's "Add to Slack" flow comes back to: shown once, then dropped from the address.
+  const teamsResult = searchParams.get("teams");
+  const [teamsNotice, setTeamsNotice] = React.useState(() => teamsLoginError(teamsResult));
+  React.useEffect(() => {
+    if (teamsResult !== null) router.replace("/channels", { scroll: false });
+  }, [teamsResult, router]);
   const slackResult = searchParams.get("slack");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
   React.useEffect(() => {
@@ -102,7 +115,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
       ) : slackNotSetUp ? (installSlack ? unconfiguredSlack : null) : (
         <SlackCard key={organizationId} orgId={organizationId} locale={locale} install={installSlack} {...slack} />
       )}
-      {organizationId && (teams.connection?.connected || teams.connection?.configured || teams.loadError || (teams.connection && searchParams.has("teams"))) ? (
+      {organizationId && (teams.connection?.connected || teams.connection?.configured || teams.loadError) ? (
         <TeamsCard key={`teams:${organizationId}`} orgId={organizationId}
           since={formatSince(teams.connection?.connectedAt ?? null, locale)} {...teams} />
       ) : null}
@@ -117,6 +130,15 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         <div role="status" className="space-y-1 rounded-xl border border-border bg-card px-4 py-3 text-sm">
           <p className="font-medium">{t("aiNotReady")}</p>
           <p className="text-muted-foreground">{t(aiReadiness.error === "payment_required" ? "aiAddPaymentMethod" : aiReadiness.endpoint ? "aiPickModelEndpoint" : "aiPickModel", { model: aiReadiness.model })}</p>
+        </div>
+      ) : null}
+      {teamsNotice ? (
+        <div role="alert" className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
+          <ChannelLogo id="teams" className="size-4 shrink-0" />
+          <p className="flex-1 text-destructive">{t(teamsNotice)}</p>
+          <Button variant="ghost" size="icon-sm" aria-label={t("close")} onClick={() => setTeamsNotice(undefined)}>
+            <X aria-hidden />
+          </Button>
         </div>
       ) : null}
       {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}

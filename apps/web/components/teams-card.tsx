@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { ChannelCard, ChannelConnected } from "@/components/channel-card";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -22,25 +21,13 @@ type Props = {
   update(next: TeamsConnection): void;
 };
 
-function loginError(result: string | null): TranslationKey | undefined {
-  if (!result || result === "connected") return;
-  if (result === "conflict") return "teamsConflict";
-  if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
-  if (result === "denied") return "teamsCancelled";
-  return "teamsLoginFailed";
-}
-
 export function TeamsCard({ orgId, since, connection, loadError, retry, update }: Props) {
   const { t } = useLocale();
-  const router = useRouter();
-  const result = useSearchParams().get("teams");
-  const [error, setError] = React.useState(() => loginError(result));
+  const [error, setError] = React.useState<TranslationKey>();
   const [confirming, setConfirming] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const base = "/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams";
-  React.useEffect(() => {
-    if (result !== null) router.replace("/channels", { scroll: false });
-  }, [result, router]);
+
 
   async function disconnect() {
     if (busy || !connection?.canManage || !connection.connectionId) return;

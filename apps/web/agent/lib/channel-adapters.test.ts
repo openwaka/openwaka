@@ -299,7 +299,7 @@ test("Teams keeps group mentions together, separates channel roots and accepts n
     mention("1", "groupChat", "group"), mention("2", "groupChat", "group"),
     mention("3", "groupChat", "group", "bob"), mention("4", "channel", "room"),
     mention("5", "channel", "room;messageid=4", "alice", "child"),
-    mention("6", "channel", "room;messageid=6"),
+    mention("6", "channel", "room;messageid=6"), mention("7", "unknown", "ambiguous"),
   ]);
   assert.equal(deliveries.size, 6);
   assert.equal(deliveries.get("1"), deliveries.get("2"));

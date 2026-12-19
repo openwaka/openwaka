@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
@@ -113,6 +114,28 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
   assert.equal(f.responses.length, 1);
 });
 
+test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
+  const f = await fixture(t);
+  await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });
+  const [approve, deny] = f.card().actions;
+  const click = { id: "a".repeat(256), replyToId: "message-1", value: { ...approve.data, selection: "1" } };
+  await f.incoming(click);
+  await f.incoming(click);
+  // A refused response leaves the interaction open. The user can revise the selection or decline.
+  await f.incoming({ ...click, id: "second", value: { ...approve.data, selection: "2" } });
+  await f.incoming({ ...click, id: "third", value: deny.data });
+  const keys = f.responses.map(r => r.idempotencyKey);
+  assert.equal(keys.length, 4);
+  assert.equal(keys[0], keys[1]);
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { SessionInputQueue } = requireEve("#execution/session/input-queue.js");
+  const queue = new SessionInputQueue();
+  assert.deepEqual(f.responses.map(r => !!queue.enqueueDelivery(r)), [true, false, true, true]);
+  assert.ok(keys.every(key => key.length <= 256));
+  await f.incoming({ ...click, id: " " });
+  assert.equal(f.responses.length, 4);
+});
+
 test("Teams never exposes a blocked private prompt and retries once on verified personal installation", async t => {
   const f = await fixture(t);
   f.refuseDm();
@@ -122,6 +145,7 @@ test("Teams never exposes a blocked private prompt and retries once on verified 
   assert.match(JSON.stringify(f.hints), /打开私聊/);
   const update = { type: "conversationUpdate", membersAdded: [{ id: f.botId }] };
   await f.incoming(update, "{}");
+  await f.incoming({ conversation: { id: "ambiguous" } });
   assert.equal(f.posts.length, 0);
   await Promise.all([f.incoming(update), f.incoming(update)]);
   assert.equal(f.posts.length, 1);
@@ -163,6 +187,9 @@ test("Teams drops an old installation's card and does not reveal a different mem
   const f = await fixture(t);
   const url = connectLinkUrl({ orgId: f.id.orgId, userId: randomUUID(), memberId: f.id.memberId,
     callbackUrl: "https://example.test/callback", scope: "personal", service: "calendar", expiresAt: Date.now() + 60000 })!;
+  const channel = connectLinkUrl({ kind: "channel", orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
+    callbackUrl: "https://example.test/callback", scope: "personal", service: "telegram", expiresAt: Date.now() + 60000 })!;
+  await f.open("channel", { kind: "sign-in", prompt: "Sign in", link: { url: channel } });
   await f.open("wrong", { kind: "sign-in", prompt: "Sign in", link: { url } });
   assert.equal(f.posts.length, 0);
   await f.open("choice", { kind: "approval", prompt: "Send email?", options });

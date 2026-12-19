@@ -63,7 +63,7 @@ function loginLink(request: InteractionRequest, id: Owner) {
   if (!url || !base || url.origin !== new URL(base).origin || url.protocol !== "https:" ||
       url.username || url.password || url.search || url.hash || !url.pathname.startsWith("/connect/")) return;
   const link = openConnectLink(url.pathname.slice("/connect/".length));
-  if (link && link.orgId === id.orgId && link.userId === id.userId && link.memberId === id.memberId) return raw;
+  if (link && link.kind !== "channel" && link.orgId === id.orgId && link.userId === id.userId && link.memberId === id.memberId) return raw;
 }
 
 function render(item: Ticket, request: InteractionRequest) {
@@ -189,7 +189,8 @@ export const teamsInteractionEvents = {
 type Input = TeamsInvokeActivity | TeamsMessageActivity;
 async function matches(item: Ticket, activity: Input, target: TeamsHandle) {
   const id = item.owner;
-  return activity.scope === "personal" && !activity.conversation.isGroup && activity.raw.channelId === "msteams" &&
+  return activity.scope === "personal" && activity.conversation.conversationType === "personal" &&
+    !activity.conversation.isGroup && activity.raw.channelId === "msteams" &&
     activity.from.role?.toLowerCase() !== "bot" && activity.from.id !== activity.recipient.id &&
     activity.tenantId === id.teamsTenantId && (!activity.conversation.tenantId || activity.conversation.tenantId === id.teamsTenantId) &&
     activity.recipient.id === item.botId && activity.from.id === id.teamsUserId &&
@@ -224,7 +225,7 @@ const submission = z.object({
 });
 
 export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolve: ChannelResolveSession) {
-  if (activity.scope !== "personal" || !activity.tenantId || !activity.replyToId) return;
+  if (activity.scope !== "personal" || !activity.tenantId || !activity.id.trim() || !activity.replyToId) return;
   const wrapper = z.object({ action: z.object({ data: submission }) }).safeParse(activity.value);
   const data = wrapper.success ? wrapper.data.action.data : submission.safeParse(activity.value).data;
   if (!data) return;
@@ -256,6 +257,7 @@ export async function submitTeamsCard(activity: Input, ctx: TeamsContext, resolv
   await open.session.respond([{ interactionId, optionId: data.choice }], {
     auth: { authenticator: "waka-teams", principalType: "user", principalId: item.owner.userId,
       attributes: { ...item.owner, ...extra } },
-    idempotencyKey: "teams-card:" + data.wakaCard,
+    // Deduplicate delivery retries, but allow another click after a refused answer.
+    idempotencyKey: "teams-card:" + digest(data.wakaCard, activity.id),
   });
 }

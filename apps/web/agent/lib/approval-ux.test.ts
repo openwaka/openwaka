@@ -241,6 +241,11 @@ describe("connector approval text", () => {
     for (const channel of ["waka-whatsapp", "waka-slack", "waka-telegram"]) {
       assert.deepEqual(batchPrompt(batch, channel).split("\n").slice(1), web.slice(2).map(line => line.replace(/^- /, "• ")));
     }
+    const longBatch = (size: number) => ({ ...batch, items: items.map(i => ({ ...i, input: { ...i.input, to: i.input.to + "a".repeat(size) } })) });
+    const teams = batchPrompt(longBatch(180), "waka-teams");
+    assert.ok(teams.length > 1024);
+    assert.equal(teams, batchPrompt(longBatch(180), "waka-telegram"));
+    assert.throws(() => batchPrompt(longBatch(800), "waka-teams"), /full target list/);
     assert.throws(() => batchPrompt({ ...batch, items: items.map(i => ({ ...i, input: { ...i.input, to: "a".repeat(800) } })) }), /full target list/);
   });
 });

@@ -38,7 +38,7 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
       !from.id.trim() || from.role?.toLowerCase() === "bot" || from.id === recipient.id ||
       activity.value || !activity.text.trim()) return false;
   if (!validService(activity.serviceUrl)) return false;
-  if (scope === "personal") return !conversation.isGroup && !target.replyToActivityId;
+  if (scope === "personal") return conversation.conversationType === "personal" && !conversation.isGroup && !target.replyToActivityId;
   return (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
     !!target.replyToActivityId;
 }
@@ -185,27 +185,31 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     return { ...route, async handler(request: Request, args: RouteHandlerArgs<TeamsChannelState>) {
       const scope: { resolve: ChannelResolveSession; verifiedBody?: string } = { resolve: args.resolveSession };
       const body = verify ? undefined : request.clone();
-      const result = await incoming.run(scope, () => route.handler(request, {
-        ...args,
-        resolveSession: () => args.resolveSession(address()),
-        from() {
-          const source = () => args.from(address());
-          return {
-            create: options => source().create(options),
-            send: (message, options) => source().send(message, options),
-            respond: (answers, options) => source().respond(answers, options),
-            cancel: options => source().cancel(options),
-            compact: options => source().compact(options),
-            clear: options => source().clear(options),
-            end: options => source().end(options),
-          };
-        },
-      }));
-      if (result.ok) {
-        const raw = await (body ?? new Response(scope.verifiedBody)).json().catch(() => null);
-        if (raw?.type === "conversationUpdate") args.waitUntil(privateInstall(raw, channel, args.resolveSession));
+      try {
+        const result = await incoming.run(scope, () => route.handler(request, {
+          ...args,
+          resolveSession: () => args.resolveSession(address()),
+          from() {
+            const source = () => args.from(address());
+            return {
+              create: options => source().create(options),
+              send: (message, options) => source().send(message, options),
+              respond: (answers, options) => source().respond(answers, options),
+              cancel: options => source().cancel(options),
+              compact: options => source().compact(options),
+              clear: options => source().clear(options),
+              end: options => source().end(options),
+            };
+          },
+        }));
+        if (result.ok) {
+          const raw = await (body ?? new Response(scope.verifiedBody)).json().catch(() => null);
+          if (raw?.type === "conversationUpdate") args.waitUntil(privateInstall(raw, channel, args.resolveSession));
+        }
+        return result;
+      } finally {
+        if (body && !body.bodyUsed) void body.body?.cancel().catch(() => undefined);
       }
-      return result;
     } };
   });
   // Proactive delivery must recheck the installation and intended audience.

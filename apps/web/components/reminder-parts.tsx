@@ -22,7 +22,7 @@ import { plainReasonKey, reasonDetail } from "@/lib/channel-view";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { failingRun } from "@/lib/reminder-view-model";
-import type { RunStatus } from "@waka/db/turn-outcome";
+import { runInProgress, type RunStatus } from "@waka/db/turn-outcome";
 import { useDemo, type DeliveryChannel, type ReminderItem } from "@/lib/state";
 
 /**
@@ -187,19 +187,25 @@ export function useReminderActions() {
       return result.ok;
     });
 
-  /** Run now returns true on 2xx. On 4xx, show an error toast and return false. */
-  const run = async (item: ReminderItem): Promise<boolean> => {
-    if (submittingRunId) return false;
+  const run = async (item: ReminderItem) => {
+    if (submittingRunId) return null;
     setSubmittingRunId(item.id);
     const rejected = (code: string) => {
       toast.error(t("remindersErrorRun", { title: item.title }), { description: t(errorCopyKey(code)) });
-      return false;
+      return null;
     };
     try {
       const result = await runReminderNow(item.id);
       if (!result.ok) return rejected(result.error);
-      toast.success(t("remindersToastQueued", { title: item.title }));
-      return true;
+      if (result.reused) {
+        toast(t("remindersToastReused", { status: t(runStatusKey(result.status)) }), {
+          id: result.occurrenceId,
+          description: runInProgress(result.status) ? undefined : t("remindersRetryAfterMinute"),
+        });
+      } else {
+        toast.success(t("remindersToastQueued", { title: item.title }), { id: result.occurrenceId });
+      }
+      return result;
     } catch {
       return rejected("rejected");
     } finally {

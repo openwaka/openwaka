@@ -27,6 +27,7 @@ import {
   type RunStatus,
   webThreadId,
 } from "@waka/db";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { telegramBotToken } from "../telegram-bot";
@@ -168,12 +169,13 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
 async function loadReminderRuns(
   rows: Array<{ id: string } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
+  selectedRunId: string | null = null,
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
   if (rows.length === 0) return { runs: result, totals };
   const ids = rows.map((row) => row.id);
-  // Fetch only the latest limit occurrences per task. Interval tasks can run dozens of times a day.
+  // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
   const picked = await db.execute<{ id: string; number: bigint; total: bigint }>(sql`
     SELECT id, number, total FROM (
@@ -187,7 +189,7 @@ async function loadReminderRuns(
       FROM reminder_occurrence
       WHERE "reminderId" = ANY(${sql.param(ids)}::text[])
     ) ranked
-    WHERE rn <= ${limit}
+    WHERE rn <= ${limit} OR id = ${selectedRunId}
   `, "objects");
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
@@ -357,14 +359,14 @@ export async function listRemindersForOrg(actor: OrgActor) {
   };
 }
 
-/** Number of runs included in each detail response. */
+/** Number of recent runs included in each detail response. */
 const REMINDER_DETAIL_RUNS = 50;
 
-/** Return the task with its latest 50 runs and total run count, or null if it is not visible. */
-export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string) {
+/** Return the task with its latest 50 runs, the selected run, and total run count, or null if it is not visible. */
+export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS);
+  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
   return toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0);
 }
 
@@ -408,8 +410,16 @@ export async function createReminderForOrg(
   if (!title) return { ok: false as const, error: "title_required" as const };
   const instruction = textField(body.instruction, INSTRUCTION_MAX);
   if (!instruction) return { ok: false as const, error: "instruction_required" as const };
-  const timeZone = await memberTimeZone(actor.organizationId, actor.userId);
-  const parsed = parseScheduleInput(asScheduleInput(body.schedule), timeZone, now, {
+  let timeZone = await memberTimeZone(actor.organizationId, actor.userId);
+  let schedule = asScheduleInput(body.schedule);
+  if (schedule.kind === "once" && typeof schedule.at === "string" && schedule.at.endsWith("Z")) {
+    const utc = parseLocalDateTime(schedule.at.slice(0, -1));
+    if (!utc) return { ok: false as const, error: "schedule_at_invalid" as const };
+    const local = onceAtInZone(wallToInstant(utc, "UTC"), timeZone);
+    schedule = { ...schedule, at: local.at };
+    timeZone = local.timeZone;
+  }
+  const parsed = parseScheduleInput(schedule, timeZone, now, {
     minIntervalMinutes: minIntervalMinutesForEnv(),
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };

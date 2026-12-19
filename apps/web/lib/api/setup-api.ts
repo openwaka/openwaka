@@ -1,4 +1,4 @@
-import { db, isCurrentImessageLink, listConnectionAccounts, listEnabledMcpServers, readImessageSettings } from "@waka/db";
+import { db, isCurrentImessageLink, isCurrentWhatsappLink, listConnectionAccounts, listEnabledMcpServers, readImessageSettings, readWhatsappSettings } from "@waka/db";
 
 import { configuredChatApps, slackConfigured, type ChatAppId } from "../chat-apps";
 import type { OrgActor } from "./org-context";
@@ -18,7 +18,7 @@ export async function readSetupProgress(actor: OrgActor) {
       where: { organizationId, userId },
       columns: { id: true },
       with: {
-        whatsappBinding: { columns: { waUserId: true } },
+        whatsappBinding: { columns: { waUserId: true, teamNumber: true } },
         telegramBinding: { columns: { boundAt: true } },
         imessageBinding: { columns: { handle: true, line: true } },
       },
@@ -33,7 +33,7 @@ export async function readSetupProgress(actor: OrgActor) {
   const linked = apps.filter((app) => {
     switch (app) {
       case "slack": return Boolean(slack);
-      case "whatsapp": return Boolean(member?.whatsappBinding?.waUserId);
+      case "whatsapp": return isCurrentWhatsappLink(member?.whatsappBinding, readWhatsappSettings()?.displayNumber ?? null);
       case "telegram": return Boolean(member?.telegramBinding?.boundAt);
       case "imessage": return isCurrentImessageLink(member?.imessageBinding, readImessageSettings()?.line ?? null);
     }

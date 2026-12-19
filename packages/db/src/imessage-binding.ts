@@ -180,7 +180,7 @@ export async function consumeImessageBindCode(input: {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:imessage-binding:" + handle}, 0))`);
     const [target] = await tx.execute<{ memberId: string }>(sql`
       SELECT "memberId" FROM imessage_binding
-      WHERE "codeHash" = ${codeHash} AND "codeExpiresAt" > clock_timestamp()
+      WHERE "codeHash" = ${codeHash} AND "codeExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
       FOR UPDATE
     `, "objects");
     if (!target) return { status: "invalid" };

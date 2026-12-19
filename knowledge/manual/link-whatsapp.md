@@ -40,7 +40,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - WhatsApp only allows free-form messages within 24 hours of your last message. A scheduled result that misses this window is held. If an approved notice template is set up, you get a notice, and the result arrives after you reply.
 - Waka sends the reply when it’s complete. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
-- If your admin changes the business number, message the new number or link again.
+- If your admin changes the business number, message the new number or link again. Setup and Members show a connection only for the current business number.
 
 ## Common misconceptions
 

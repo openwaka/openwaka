@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { createReminderForOrg } from "./reminders-api";
 import { soonOnceAt } from "./reminder-view-model";
 import { GET as readSetup } from "../../app/api/orgs/[orgId]/setup/route";
 import { POST as postReminder } from "../../app/api/orgs/[orgId]/reminders/route";
@@ -65,6 +66,24 @@ describe("setup progress", () => {
     assert.equal((await progress()).status, 404);
   });
 
+  it("stores the setup task at its absolute minute across both occurrences of a repeated time", async () => {
+    await db.update(tables.user).set({ timeZone: "America/New_York" }).where(eq(tables.user.id, alice));
+    try {
+      for (const [from, zone] of [["2026-11-01T05:15Z", "America/New_York"], ["2026-11-01T06:15Z", "UTC"]] as const) {
+        const now = new Date(from);
+        const result = await createReminderForOrg({ organizationId: orgId, userId: alice }, {
+          title: "Check the forecast", instruction: "Check tomorrow's forecast", platform: "web",
+          schedule: { kind: "once", at: soonOnceAt(now) },
+        }, now);
+        assert.ok(result.ok);
+        assert.equal(result.reminder.timeZone, zone);
+        assert.equal(new Date(result.reminder.nextRunAt!).getTime(), now.getTime() + 120_000);
+      }
+    } finally {
+      await db.update(tables.user).set({ timeZone: null }).where(eq(tables.user.id, alice));
+    }
+  });
+
   it("marks each step done from the team's and the member's own state", async () => {
     const saved = process.env;
     try {
@@ -87,7 +106,7 @@ describe("setup progress", () => {
       assert.deepEqual((await progress()).body.linked, ["telegram"]);
 
       // The first task from the setup page runs once, soon: it is accepted, and is not yet a routine.
-      assert.equal(await createTask({ kind: "once", at: soonOnceAt("Asia/Tokyo") }), 201);
+      assert.equal(await createTask({ kind: "once", at: soonOnceAt() }), 201);
       assert.equal((await progress()).body.routine, false);
       assert.equal(await createTask({ kind: "weekly", time: "09:00", weekdays: [1] }), 201);
       assert.equal((await progress()).body.routine, true);

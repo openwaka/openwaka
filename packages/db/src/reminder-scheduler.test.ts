@@ -318,7 +318,12 @@ describe("scheduled task scheduler", { concurrency: 1 }, () => {
     const [first] = manual;
     assert.equal(first.triggeredByUserId, creator);
     assert.notEqual(first.id, scheduled.id);
-    assert.deepEqual(results, Array(2).fill({ ok: true, occurrenceId: first.id, deferred: true }));
+    assert.deepEqual(results.filter((result) => result.ok && !result.reused), [
+      { ok: true, reused: false, occurrenceId: first.id, deferred: true, status: "pending" },
+    ]);
+    assert.deepEqual(results.filter((result) => result.ok && result.reused), [
+      { ok: true, reused: true, occurrenceId: first.id, deferred: true, status: "pending" },
+    ]);
 
     const older = new Date(now.getTime() - 61_000);
     await db
@@ -327,14 +332,14 @@ describe("scheduled task scheduler", { concurrency: 1 }, () => {
       .where(eq(tables.reminderOccurrence.id, first.id))
       .returning()
       .then(([row]) => requireRow(row));
-    assert.deepEqual(await runNow(), { ok: true, occurrenceId: first.id, deferred: true });
+    assert.deepEqual(await runNow(), { ok: true, reused: true, occurrenceId: first.id, deferred: true, status: "pending" });
     await db
       .update(tables.reminderOccurrence)
       .set({ status: "executed", executedAt: now })
       .where(eq(tables.reminderOccurrence.id, first.id))
       .returning()
       .then(([row]) => requireRow(row));
-    assert.deepEqual(await runNow(), { ok: true, occurrenceId: first.id, deferred: false });
+    assert.deepEqual(await runNow(), { ok: true, reused: true, occurrenceId: first.id, deferred: false, status: "unknown" });
     t.mock.timers.tick(61_000);
     const later = await runNow();
     assert.ok(later.ok);

@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/locale";
-import { DEFAULT_TIME_ZONE, MIN_INTERVAL_MINUTES } from "@waka/db/reminder-schedule";
+import { DEFAULT_TIME_ZONE, MIN_INTERVAL_MINUTES, localNow, nextSlotAfter, onceAtInZone } from "@waka/db/reminder-schedule";
 import { isRunStatus } from "@waka/db/turn-outcome";
 
 import type { PersonRef, ReminderItem, ReminderSchedule, ReminderStatus, SimulationRecord } from "@/lib/state";
@@ -220,30 +220,27 @@ export function describeSchedule(schedule: ReminderSchedule | null, locale: Loca
   return zh ? `每 ${span}` : locale === "pt-BR" ? `A cada ${span}` : `Every ${span}`;
 }
 
-/** Wall time in a given zone as YYYY-MM-DDTHH:MM for a datetime-local input. */
-function localDateTimeIn(date: Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
-  const hour = read("hour") === "24" ? "00" : read("hour");
-  return `${read("year")}-${read("month")}-${read("day")}T${hour}:${read("minute")}`;
+/** The setup task is relative to now, even during a repeated hour. Send an absolute UTC minute. */
+export function soonOnceAt(from = new Date()): string {
+  return localNow(new Date(from.getTime() + 2 * 60_000), "UTC") + "Z";
 }
 
-/** A one-off task that should run right away: the next whole minute that is still ahead once the request lands. */
-export function soonOnceAt(timeZone: string, from = new Date()): string {
-  return localDateTimeIn(new Date(from.getTime() + 2 * 60 * 1000), timeZone);
-}
-
-/** Default a new one-off task to one hour from now in the task's time zone. */
+/** Default to an hour ahead. If that minute repeats, use the first representable local minute after it. */
 export function defaultOnceAt(timeZone: string, from = new Date()): string {
-  return localDateTimeIn(new Date(from.getTime() + 60 * 60 * 1000), timeZone);
+  let target = new Date(from.getTime() + 60 * 60_000);
+  let local = onceAtInZone(target, timeZone);
+  while (local.timeZone !== timeZone) {
+    target = new Date(target.getTime() + 60_000);
+    local = onceAtInZone(target, timeZone);
+  }
+  return local.at;
+}
+
+export function duplicateOnceAt(at: string, sourceZone: string, targetZone: string, now = new Date()) {
+  const instant = nextSlotAfter({ kind: "once", at }, sourceZone, now);
+  if (!instant) return { at: defaultOnceAt(targetZone, now), timeZone: targetZone };
+  if (sourceZone === targetZone) return { at, timeZone: targetZone };
+  return onceAtInZone(instant, targetZone);
 }
 
 /** Format the instant in the given zone. Omit the year for the current year (e.g. Nov 5, 09:00). */

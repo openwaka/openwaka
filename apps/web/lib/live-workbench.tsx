@@ -1,5 +1,6 @@
 "use client";
 
+import { isRunStatus } from "@waka/db/turn-outcome";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 
@@ -276,14 +277,18 @@ export function LiveWorkbenchProvider({
       if (res.status !== 201 && res.status !== 200) {
         return { ok: false as const, error: errorCode(res.body, res.status) };
       }
+      const { occurrenceId, status, reused } = res.body;
+      if (typeof occurrenceId !== "string" || !isRunStatus(status) || typeof reused !== "boolean") {
+        return { ok: false as const, error: "rejected" };
+      }
+      setTasksVersion((version) => version + 1);
+      void reload().catch((error) => {
+        setSyncError(error instanceof Error && error.message ? error.message : "sync failed");
+      });
+      return { ok: true as const, occurrenceId, status, reused };
     } catch (error) {
       return { ok: false as const, error: error instanceof Error ? error.message : "rejected" };
     }
-    setTasksVersion((version) => version + 1);
-    void reload().catch((error) => {
-      setSyncError(error instanceof Error && error.message ? error.message : "sync failed");
-    });
-    return { ok: true as const };
   };
 
   const connectedChannels = deliverableCatalogIds(channelViews);

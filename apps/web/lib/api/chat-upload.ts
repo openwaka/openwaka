@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { db, fileScopePrefix, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType } from "@waka/db";
+import { db, fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType } from "@waka/db";
 
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "../chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -36,10 +36,39 @@ export function memberUploadPartsPrefix(orgId: string, userId: string) {
   return `${orgId}/uploads/${userId}/`;
 }
 
-/** A filename safe for a path segment, header and display, as saveWhatsappAttachment cleans it. */
-export function cleanUploadName(name: string) {
-  const base = posix.basename(name.replaceAll("\\", "/")).normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, "_").slice(0, 120);
-  return base && base !== "." && base !== ".." ? base : "file";
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function filenamePrefix(name: string, units: number, bytes: number) {
+  let prefix = "";
+  for (const { segment } of graphemes.segment(name)) {
+    const size = Buffer.byteLength(segment);
+    if (segment.length > units || size > bytes) break;
+    prefix += segment;
+    units -= segment.length;
+    bytes -= size;
+  }
+  return prefix;
+}
+
+/** A path segment that preserves whole characters and leaves space for the final extension. */
+export function cleanUploadName(name: string, maxBytes = MAX_FILE_KEY_BYTES) {
+  if (maxBytes < 1) throw new ChatUploadError("invalid_input", "The upload path is too long.");
+  const base = posix.basename(name.replaceAll("\\", "/")).toWellFormed().normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, "_");
+  const safe = !base || base === "." || base === ".." ? "file" : base;
+  if (safe.length <= MAX_FILE_SEGMENT_LENGTH && Buffer.byteLength(safe) <= maxBytes) return safe;
+  const ext = posix.extname(safe);
+  let stem = safe.slice(0, safe.length - ext.length);
+  // Keep at least the first character of the stem, even when the extension alone exceeds the limit.
+  let first = graphemes.segment(stem)[Symbol.iterator]().next().value?.segment ?? "";
+  if (first.length > MAX_FILE_SEGMENT_LENGTH || Buffer.byteLength(first) > maxBytes) {
+    stem = "file";
+    first = "f";
+  }
+  const suffix = filenamePrefix(ext, MAX_FILE_SEGMENT_LENGTH - first.length, maxBytes - Buffer.byteLength(first));
+  const prefix = filenamePrefix(stem, MAX_FILE_SEGMENT_LENGTH - suffix.length, maxBytes - Buffer.byteLength(suffix));
+  const result = prefix + suffix;
+  if (result && result !== "." && result !== "..") return result;
+  return "file".slice(0, maxBytes);
 }
 
 /** The page's link to a file the member attached: `/api/orgs/<org>/uploads/<hash>/<filename>`. */
@@ -273,10 +302,13 @@ export async function receiveChatUploadPart(input: {
     chunks.push(bytes);
     const data = Buffer.concat(chunks);
     if (data.byteLength > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
-    const filename = cleanUploadName(input.name);
     const hash = createHash("sha256").update(data).digest("hex").slice(0, 24);
+    const folder = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, "").slice(1);
+    // ObjectFileSystem also checks for a directory marker (key + "/") before creating the file.
+    const filename = cleanUploadName(input.name, MAX_FILE_KEY_BYTES - Buffer.byteLength(folder) - 1);
+    const url = chatUploadUrl(orgId, hash, filename);
     const path = inboxPath(hash, filename);
-    const targetKey = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + path.slice(1);
+    const targetKey = folder + filename;
     // Earlier staging parts were already removed above, so quota checks count the final file once without double counting.
     await guardAndSweepUploadQuota({
       orgId,
@@ -298,7 +330,7 @@ export async function receiveChatUploadPart(input: {
       }
       throw error;
     }
-    return { url: chatUploadUrl(orgId, hash, filename), filename, mediaType, size: data.byteLength };
+    return { url, filename, mediaType, size: data.byteLength };
   });
 }
 

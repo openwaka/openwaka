@@ -149,6 +149,21 @@ describe("calendar week", () => {
     assert.equal(entries.find((entry) => entry.day === 3)?.count, 24);
   });
 
+  it("counts every interval in a future week, including short and long local days", () => {
+    for (const [week, zone, sundayHours] of [
+      ["2026-10-20", "UTC", 24],
+      ["2026-10-27", "America/New_York", 25],
+      ["2026-03-03", "America/New_York", 23],
+    ] as const) {
+      for (const everyMinutes of [10, 15, 20, 30, 60]) {
+        const task = item({ id: "interval", timeZone: "Asia/Shanghai", schedule: { kind: "interval", everyMinutes, at: "2026-01-01T00:00" } });
+        const entries = weekEntries([task], weekStartOf(new Date(week), zone), zone, new Date("2026-01-01"));
+        assert.deepEqual(entries.map(({ day, count }) => [day, count]),
+          [24, 24, 24, 24, 24, 24, sundayHours].map((hours, day) => [day, hours * 60 / everyMinutes]));
+      }
+    }
+  });
+
   it("places a task in another time zone by the viewer's clock", () => {
     const start = weekStartOf(now, SH);
     // Daily at 21:00 in New York is 10:00 the next day in Shanghai for these dates.

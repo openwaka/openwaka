@@ -117,7 +117,7 @@ test("setup card: a member who has not linked a chat app finds setup at the bott
   await benCard.waitFor({ timeout: 60_000 });
   t.assert.equal(await benCard.innerText(), "Set up Waka\n1/4");
   const [member] = await t.query(`select id from member where "organizationId" = $1 and "userId" = $2`, [team.id, ben.userId]);
-  await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt") values ($1, $2, now())`, [member.id, t.uid("wa-")]);
+  await t.query(`insert into whatsapp_binding ("memberId", "waUserId", "boundAt", "teamNumber") values ($1, $2, now(), $3)`, [member.id, t.uid("wa-"), t.stack.env.WHATSAPP_DISPLAY_NUMBER]);
   await benPage.getByRole("link", { name: "Chat apps", exact: true }).click();
   await waitFor(async () => (await benCard.count()) === 0, { timeout: 30_000, message: "the card goes once a chat app is linked" });
   t.assert.deepEqual(page.errors, []);

@@ -81,8 +81,10 @@ async function list() {
   return (await res.json()) as { items: Item[]; aisaEnabled?: boolean; aisaTurnLimitMicros?: number };
 }
 
-async function detail(reminderId: string) {
-  const res = await getReminder(req("GET"), { params: Promise.resolve({ orgId, reminderId }) });
+async function detail(reminderId: string, runId?: string) {
+  const url = new URL("http://localhost/api/orgs/x");
+  if (runId) url.searchParams.set("run", runId);
+  const res = await getReminder(new Request(url), { params: Promise.resolve({ orgId, reminderId }) });
   return { status: res.status, body: (await res.json()) as { reminder?: Item } };
 }
 
@@ -414,6 +416,40 @@ describe("run records on the detail page", () => {
 
     const occurrence = await db.query.reminderOccurrence.findFirst({ where: { reminderId, trigger: "manual" } }).then(requireRow);
     assert.equal(occurrence.triggeredByUserId, admin);
+  });
+
+  it("returns the same manual run with its current status and keeps the selected run visible beyond the latest 50", async () => {
+    as(bob);
+    const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Manual status" });
+    const created = await run(task.id);
+    const manual = await db.query.reminderOccurrence.findFirst({ where: { reminderId: task.id } }).then(requireRow);
+    assert.deepEqual(created, { status: 201, body: { ok: true, occurrenceId: manual.id, reused: false, deferred: true, status: "pending" } });
+    const expected = { ok: true, occurrenceId: manual.id, reused: true, deferred: true, status: "pending" };
+    assert.deepEqual(await run(task.id), { status: 200, body: expected });
+    await db.update(tables.reminderOccurrence).set({ status: "failed" }).where(eq(tables.reminderOccurrence.id, manual.id));
+    assert.deepEqual(await run(task.id), { status: 200, body: { ...expected, deferred: false, status: "failed" } });
+
+    const turnId = randomUUID();
+    await db.insert(tables.message).values({
+      id: turnId, turnId, organizationId: orgId, chatId: group, role: "user",
+      parts: [{ type: "data-scheduled-trigger", data: { reminderId: task.id, title: task.title, instruction: "Check", scheduledAt: manual.scheduledAt.toISOString(), timeZone: "UTC" } }],
+    });
+    await db.insert(tables.message).values({
+      id: randomUUID(), turnId, organizationId: orgId, chatId: group, role: "assistant", status: "done", parts: [],
+    });
+    await db.update(tables.reminderOccurrence).set({ status: "executed", messageId: turnId }).where(eq(tables.reminderOccurrence.id, manual.id));
+    assert.deepEqual(await run(task.id), { status: 200, body: { ...expected, deferred: false, status: "completed" } });
+
+    await db.insert(tables.reminderOccurrence).values(Array.from({ length: 50 }, (_, i) => ({
+      reminderId: task.id, scheduledAt: new Date(manual.scheduledAt.getTime() + i + 1), status: "missed",
+    })));
+    assert.equal((await detail(task.id)).body.reminder!.runs.length, 50);
+    const selected = (await detail(task.id, manual.id)).body.reminder!;
+    assert.equal(selected.runs.length, 51);
+    assert.equal(selected.runs.at(-1)?.id, manual.id);
+
+    const other = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Other" });
+    assert.deepEqual((await detail(other.id, manual.id)).body.reminder!.runs, []);
   });
 
   it("has no duration until the last segment has finished", () => {

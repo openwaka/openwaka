@@ -121,6 +121,35 @@ test("large files arrive in parts and are assembled once, with byte ranges for v
   await assert.rejects(uploadChatFile(orgId, new File([Buffer.alloc(25 * 1024 * 1024 + 1)], "huge.zip"), { fetch }), { reason: "too_large" });
 });
 
+test("long upload names keep whole characters and extensions and round trip through download links", async (t) => {
+  const { orgId, userId, fetch, read } = await team(t);
+  for (const [name, expected] of [
+    ...[119, 120, 121].map(length => ["a".repeat(length - 4) + ".csv", "a".repeat(Math.min(length, 120) - 4) + ".csv"]),
+    ["a".repeat(119) + "😀.csv", "a".repeat(116) + ".csv"],
+    ["a".repeat(121) + ".xlsx", "a".repeat(115) + ".xlsx"],
+    ["文".repeat(90) + ".txt", "文".repeat(90) + ".txt"],
+    ["a".repeat(115) + "👩‍💻.txt", "a".repeat(115) + ".txt"],
+    ["a".repeat(115) + "q\u0301.txt", "a".repeat(115) + ".txt"],
+    ["q" + "\u0301".repeat(125) + ".csv", "file.csv"],
+    ["base." + "x".repeat(121), "b." + "x".repeat(118)],
+  ] as [string, string][]) {
+    const data = Buffer.from(name);
+    const upload = await uploadChatFile(orgId, new File([data], name), { fetch });
+    assert.equal(upload.filename, expected);
+    const result = await read(upload.url);
+    assert.equal(result.status, 200);
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), data);
+  }
+  // A scope whose encoded prefix leaves no space for a filename is rejected before even creating a directory.
+  const overlongUserId = userId.repeat(29);
+  await assert.rejects(receiveChatUploadPart({ orgId, userId: overlongUserId, uploadId: randomUUID(), part: 0, parts: 1,
+    name: "file.csv", bytes: Buffer.from("abc") }), { code: "invalid_input" });
+  const keys = [];
+  for await (const item of workspaceBlobStore().objects().list(fileScopePrefix({ kind: "user", organizationId: orgId, userId: overlongUserId }))) keys.push(item.key);
+  assert.deepEqual(keys, []);
+  assert.equal(cleanUploadName("文件数据.csv", 10), "文件.csv");
+});
+
 test("upload links, names and types", () => {
   const hash = "a".repeat(24);
   assert.deepEqual(parseChatUploadUrl(`/api/orgs/org-1/uploads/${hash}/a%20b.pdf`), { orgId: "org-1", hash, filename: "a b.pdf" });

@@ -14,7 +14,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { readSlackConnection } from "@/lib/api/real-client";
 import { soonOnceAt } from "@/lib/api/reminder-view-model";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
@@ -36,17 +35,26 @@ const APP_NAME: Record<ChatAppId, string> = { slack: "Slack", telegram: "Telegra
  * team's real state (GET /api/orgs/{orgId}/setup), read again when the window regains focus.
  */
 export function SetupView() {
+  const { organizationId } = useDemo();
+  return <TeamSetup key={organizationId} organizationId={organizationId} />;
+}
+
+function TeamSetup({ organizationId }: { organizationId: string | null }) {
   const { t } = useLocale();
-  const { organizationId, reloadWorkbench } = useDemo();
+  const { reloadWorkbench } = useDemo();
   const chosen = useSearchParams().get("app");
   const [progress, setProgress] = React.useState<Progress | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
+  const latestRequest = React.useRef<symbol | null>(null);
   const refresh = React.useCallback(async () => {
     if (!organizationId) return;
+    const request = Symbol();
+    latestRequest.current = request;
     try {
       const response = await fetch(`/api/orgs/${organizationId}/setup`, { cache: "no-store" });
       const body = await response.json().catch(() => ({}));
+      if (request !== latestRequest.current) return;
       const next = response.ok ? parseSetupProgress(body) : null;
       if (next) {
         setProgress(next);
@@ -55,7 +63,7 @@ export function SetupView() {
         setError(typeof body?.error === "string" ? body.error : "request_failed");
       }
     } catch {
-      setError("request_failed");
+      if (request === latestRequest.current) setError("request_failed");
     }
   }, [organizationId]);
 
@@ -64,6 +72,7 @@ export function SetupView() {
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
     return () => {
+      latestRequest.current = null;
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };
@@ -186,7 +195,6 @@ function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatA
 function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; onScheduled(): void }) {
   const { t } = useLocale();
   const { state, addReminder } = useDemo();
-  const zone = useMemberTimeZone();
   const targets = state.reminderTargets;
   const [instruction, setInstruction] = React.useState(() => t("setupTryDefault"));
   const [picked, setPicked] = React.useState<ReminderTarget | null>(null);
@@ -204,7 +212,7 @@ function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; 
     const title = Array.from(text).slice(0, 60).join("");
     const written = await addReminder({
       title, instruction: text, chatId: null, visibility: "personal", contextMode: "task",
-      schedule: { kind: "once", at: soonOnceAt(zone) }, platform: target,
+      schedule: { kind: "once", at: soonOnceAt() }, platform: target,
     });
     setBusy(false);
     setResult(written.error ? { ok: false, error: written.error } : { ok: true, target });

@@ -144,7 +144,7 @@ describe("whatsapp binding", () => {
     const existing = await db.$count(tables.verification, quota);
     for (let i = existing; i < 100; i++) assert.equal((await attempt("invalid", randomUUID())).status, "invalid");
     assert.equal((await attempt(valid, randomUUID())).status, "rate_limited");
-    await db.update(tables.verification).set({ expiresAt: new Date(0) }).where(quota);
+    await db.update(tables.verification).set({ expiresAt: new Date(Date.now() - 60_000) }).where(quota);
     assert.equal((await attempt(valid)).status, "linked");
   });
 

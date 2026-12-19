@@ -155,8 +155,8 @@ export function ReminderView() {
   };
 
   const handleRun = (item: ReminderItem) => {
-    void actions.run(item).then((started) => {
-      if (started) router.push(`/reminders/${item.id}?tab=runs`);
+    void actions.run(item).then((result) => {
+      if (result) router.push(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`);
     });
   };
 

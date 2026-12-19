@@ -1,4 +1,4 @@
-import { db, isCurrentImessageLink, readImessageSettings, requireRow, tables } from "@waka/db";
+import { db, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, requireRow, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { captureConversion } from "../analytics/server";
@@ -41,6 +41,7 @@ export async function listOrgMembers(actor: OrgActor): Promise<{ members: OrgMem
  * Slack has no per-member link, so it is not listed.
  */
 export async function listMemberChatApps(actor: OrgActor): Promise<{ members: MemberChatApps[] }> {
+  const whatsappNumber = readWhatsappSettings()?.displayNumber ?? null;
   const imessageLine = readImessageSettings()?.line ?? null;
   const members = await db.query.member.findMany({
     where: { organizationId: actor.organizationId },
@@ -48,7 +49,7 @@ export async function listMemberChatApps(actor: OrgActor): Promise<{ members: Me
     columns: { id: true, userId: true, role: true },
     with: {
       user: { columns: { name: true, email: true } },
-      whatsappBinding: { columns: { waUserId: true } },
+      whatsappBinding: { columns: { waUserId: true, teamNumber: true } },
       telegramBinding: { columns: { boundAt: true } },
       imessageBinding: { columns: { handle: true, line: true } },
     },
@@ -60,7 +61,7 @@ export async function listMemberChatApps(actor: OrgActor): Promise<{ members: Me
       name: member.user.name,
       email: member.user.email,
       role: member.role,
-      whatsapp: member.whatsappBinding?.waUserId != null,
+      whatsapp: isCurrentWhatsappLink(member.whatsappBinding, whatsappNumber),
       telegram: member.telegramBinding?.boundAt != null,
       imessage: isCurrentImessageLink(member.imessageBinding, imessageLine),
     })),

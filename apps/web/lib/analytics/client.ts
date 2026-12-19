@@ -3,7 +3,7 @@
 import type { PostHogInterface } from "posthog-js";
 import { type BrowserSessionUser, readBrowserSessionUser } from "../auth/browser-session";
 import { analyticsConfig } from "./config";
-import { sanitizeAnalyticsProperties } from "./privacy";
+import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
 
 export type EntryPlacement = "navigation" | "hero" | "use_cases" | "getting_started" | "bottom" | "pricing";
 
@@ -68,9 +68,14 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
   return clientPromise;
 }
 
-export function captureEntryClick(signedIn: boolean, placement: EntryPlacement) {
+export function captureEntryClick(signedIn: boolean, placement: EntryPlacement, href: string, target: string) {
+  const destination = analyticsPath(href);
+  const intended = analyticsPath(target);
   void analyticsClient().then((client) => {
-    client?.capture("waka_entry_clicked", { signed_in: signedIn, placement, destination: signedIn ? "/channels" : "/login" });
+    client?.capture("waka_entry_clicked", {
+      signed_in: signedIn, placement, destination,
+      ...(!signedIn && { post_login_destination: intended }),
+    });
   }).catch(() => {});
 }
 

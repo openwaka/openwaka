@@ -44,13 +44,13 @@ export async function resolveBinding(
     codeHash = pending.codeHash;
   } else {
     codeHash = request.codeHash;
-    await tx.execute(sql`DELETE FROM verification WHERE identifier = ${namespace} AND "expiresAt" <= clock_timestamp()`);
+    await tx.execute(sql`DELETE FROM verification WHERE identifier = ${namespace} AND "expiresAt" <= (clock_timestamp() AT TIME ZONE 'UTC')`);
   }
   const table = channel === "whatsapp" ? whatsappBinding : telegramBinding;
   const senderColumn = channel === "whatsapp" ? sql`b."waUserId"` : sql`b."telegramUserId"`;
   const rows = await tx.execute<BindingRow>(sql`
     SELECT b."memberId", m."userId", m."organizationId", o.name AS "organizationName", u.email, u."emailVerified",
-      ${senderColumn} AS sender, b."codeHash", b."codeExpiresAt" > clock_timestamp() AS valid
+      ${senderColumn} AS sender, b."codeHash", b."codeExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS valid
     FROM ${table} b JOIN member m ON m.id = b."memberId" JOIN "user" u ON u.id = m."userId"
     JOIN organization o ON o.id = m."organizationId"
     WHERE b."codeHash" = ${codeHash} OR ${senderColumn} = ${sender}

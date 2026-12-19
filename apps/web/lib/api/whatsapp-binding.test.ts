@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { DELETE, GET, POST } from "../../app/api/orgs/[orgId]/channels/whatsapp/route";
+import { readSetupProgress } from "./setup-api";
+import { listMemberChatApps } from "./team-api";
 import { listChannelsForOrg } from "./channels-api";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
@@ -101,6 +103,14 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     // Linked through the Cloud display number (+1 555 000 1111).
     await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberRow.id));
     await db.insert(tables.whatsappBinding).values({ memberId: memberRow.id, waUserId, boundAt: new Date(), teamNumber: "15550001111" });
+    const actor = { organizationId: orgId, userId: memberUser };
+    async function checkCurrentLink(expected: boolean) {
+      const [{ channels }, setup, { members }] = await Promise.all([listChannelsForOrg(actor), readSetupProgress(actor), listMemberChatApps(actor)]);
+      assert.equal(channels.some((channel) => channel.platform === "whatsapp" && channel.phase === "connected"), expected);
+      assert.equal(setup.linked.includes("whatsapp"), expected);
+      assert.equal(members.find((row) => row.userId === memberUser)?.whatsapp, expected);
+    }
+    await checkCurrentLink(true);
     const linkedStatus = await status();
     assert.equal(linkedStatus.linked, true);
     assert.equal(linkedStatus.aiChatAvailable, true);
@@ -111,6 +121,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
     process.env.WHATSAPP_DISPLAY_NUMBER = "+1 202 555 0123";
     try {
       assert.deepEqual(await status(), { available: true, linked: false, aiChatAvailable: null, linkedAt: null, pendingUntil: null, openUrl: null });
+      await checkCurrentLink(false);
       // A link recorded before numbers were stored is not connected either.
       await db
         .update(tables.whatsappBinding)
@@ -119,6 +130,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
         .returning()
         .then(([row]) => requireRow(row));
       assert.equal((await status()).linked, false);
+      await checkCurrentLink(false);
       // Linking through the current number connects it.
       await db
         .update(tables.whatsappBinding)
@@ -126,6 +138,7 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
         .where(eq(tables.whatsappBinding.memberId, memberRow.id))
         .returning()
         .then(([row]) => requireRow(row));
+      await checkCurrentLink(true);
       const movedStatus = await status();
       assert.equal(movedStatus.linked, true);
       assert.equal(movedStatus.openUrl, "https://wa.me/12025550123");
@@ -157,6 +170,8 @@ describe("whatsapp link route", { concurrency: 1 }, () => {
         if (savedRestriction === undefined) delete process.env.WHATSAPP_AI_REGION_RESTRICTION;
         else process.env.WHATSAPP_AI_REGION_RESTRICTION = savedRestriction;
       }
+      delete process.env.WHATSAPP_DISPLAY_NUMBER;
+      await checkCurrentLink(false);
     } finally {
       process.env.WHATSAPP_DISPLAY_NUMBER = "+1 (555) 000-1111";
       await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, memberRow.id));

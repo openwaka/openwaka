@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { nextSlotAfter } from "@waka/db/reminder-schedule";
+
 import {
   cadenceOf,
   defaultOnceAt,
   describeSchedule,
+  duplicateOnceAt,
+  soonOnceAt,
   formatClockIn,
   mapApiReminderToDemo,
   scheduleFromForm,
@@ -128,6 +132,32 @@ describe("map org API → demo", () => {
     const base = { id: "r", title: "t", instruction: "i", status: "active", timeZone: "Asia/Shanghai", schedule: { kind: "once", at: "2026-11-04T09:00" } };
     const mapped = mapApiReminderToDemo({ ...base, runs: [{ id: "a", status: "claimed" }, { id: "b" }, { id: "c", status: "missed" }] } as never);
     assert.deepEqual(mapped.simulationHistory.map((run) => run.status), ["unknown", "unknown", "missed"]);
+  });
+
+  it("duplicates a future local minute at its original instant and resets an expired minute", () => {
+    const now = new Date("2026-12-19T11:00Z");
+    const at = "2026-12-19T06:00";
+    const source = "America/Los_Angeles";
+    assert.deepEqual(duplicateOnceAt(at, source, source, now), { at, timeZone: source });
+    assert.deepEqual(duplicateOnceAt(at, source, "Asia/Shanghai", now), { at: "2026-12-19T22:00", timeZone: "Asia/Shanghai" });
+    assert.deepEqual(duplicateOnceAt("2026-12-19T03:00", source, "UTC", now), { at: "2026-12-19T12:00", timeZone: "UTC" });
+    // 06:17 UTC is the second 01:17 in New York, which its wall clock cannot express.
+    assert.deepEqual(duplicateOnceAt("2026-11-01T06:17", "UTC", "America/New_York", new Date("2026-11-01T06:15Z")), {
+      at: "2026-11-01T06:17", timeZone: "UTC",
+    });
+  });
+
+  it("keeps immediate and default one-offs in the future across repeated hours", () => {
+    for (const [zone, from] of [
+      ["America/New_York", "2026-11-01T05:15Z"], ["America/New_York", "2026-11-01T05:59Z"],
+      ["America/New_York", "2026-11-01T06:15Z"], ["Europe/Berlin", "2026-10-25T00:15Z"],
+      ["Europe/Berlin", "2026-10-25T01:15Z"], ["Europe/Berlin", "2026-12-01T01:15Z"],
+    ] as const) {
+      const now = new Date(from);
+      assert.equal(Date.parse(soonOnceAt(now)), now.getTime() + 2 * 60_000);
+      const slot = nextSlotAfter({ kind: "once", at: defaultOnceAt(zone, now) }, zone, now);
+      assert.ok(slot && slot.getTime() >= now.getTime() + 60 * 60_000, from);
+    }
   });
 
   it("defaults a one-shot to an hour ahead and formats instants in the task's time zone", () => {

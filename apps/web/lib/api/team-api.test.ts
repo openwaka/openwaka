@@ -93,7 +93,7 @@ async function team() {
 /** Links a WhatsApp account to this member in this team; without a waUserId only a link code is pending. */
 async function linkWhatsapp(memberId: string, waUserId: string | null) {
   await db.insert(tables.whatsappBinding).values(waUserId
-      ? { memberId, waUserId, boundAt: new Date() }
+      ? { memberId, waUserId, boundAt: new Date(), teamNumber: "15550001111" }
       : { memberId, codeHash: `hash-${randomUUID()}`, codeExpiresAt: new Date(Date.now() + 600_000) });
 }
 
@@ -286,7 +286,11 @@ describe("members' chat apps", () => {
     assert.equal(JSON.stringify(members).includes(handle), false);
   });
 
-  it("shows each member's WhatsApp and Telegram as yes or no only, without the number", async () => {
+  it("shows each member's WhatsApp and Telegram as yes or no only, without the number", async (context) => {
+    context.mock.property(process, "env", { ...process.env,
+      WHATSAPP_PHONE_NUMBER_ID: "100001", WHATSAPP_DISPLAY_NUMBER: "15550001111", WHATSAPP_ACCESS_TOKEN: "test",
+      WHATSAPP_APP_SECRET: "test", WHATSAPP_VERIFY_TOKEN: "test",
+    });
     const t = await team();
     const number = `5511${Date.now()}`;
     await linkWhatsapp(t.bobMemberId, number);

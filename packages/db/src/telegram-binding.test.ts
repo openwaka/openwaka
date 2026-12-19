@@ -1,10 +1,11 @@
 import * as tables from "./schema";
 import { requireRow } from "./client";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
+import { resolveBinding } from "./channel-rebind";
 import { db } from "./client.ts";
 import { consumeTelegramCode, resolveTelegramMove, startTelegramBinding, telegramMemberOf } from "./telegram-binding.ts";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
@@ -30,7 +31,7 @@ async function member() {
 
 test("Telegram consumes only the current unexpired code, once even across concurrent updates", async () => {
   const memberId = await member();
-  const expired = await startTelegramBinding(memberId, new Date(0));
+  const expired = await startTelegramBinding(memberId, new Date(Date.now() - 11 * 60_000));
   assert.equal((await consumeTelegramCode("123", expired.code)).status, "invalid");
   const replaced = await startTelegramBinding(memberId);
   const pending = await startTelegramBinding(memberId);
@@ -41,6 +42,23 @@ test("Telegram consumes only the current unexpired code, once even across concur
   assert.equal(outcomes.filter((outcome) => outcome.status === "linked").length, 1);
   assert.equal((await consumeTelegramCode("789", pending.code)).status, "invalid");
   assert.equal((await telegramMemberOf(outcomes[0].status === "linked" ? "123" : "456"))?.memberId, memberId);
+});
+
+test("binding code deadlines survive a change of database session time zone", async () => {
+  const memberId = await member();
+  for (const [issuedAt, expected] of [[Date.now(), "ready"], [Date.now() - 11 * 60_000, "invalid"]] as const) {
+    const { expiresAt } = await startTelegramBinding(memberId, new Date(issuedAt));
+    const stored = await db.query.telegramBinding.findFirst({ where: { memberId } }).then(requireRow);
+    assert.deepEqual(stored.codeExpiresAt, expiresAt);
+    assert.ok(stored.codeHash);
+    const request = { codeHash: stored.codeHash };
+    await db.transaction(async tx => {
+      for (const zone of ["Asia/Shanghai", "America/Los_Angeles"]) {
+        await tx.execute(sql`SELECT set_config('TimeZone', ${zone}, true)`);
+        assert.equal((await resolveBinding(tx, "telegram", "789", request)).status, expected, zone);
+      }
+    });
+  }
 });
 
 test("moving a Telegram account to another member preserves their pending codes and replaces an old account", async () => {
@@ -54,6 +72,7 @@ test("moving a Telegram account to another member preserves their pending codes 
   const code = (await startTelegramBinding(second)).code;
   assert.equal((await consumeTelegramCode("567", code)).status, "confirmation_required");
   assert.equal((await telegramMemberOf("567"))?.memberId, first);
+  assert.equal((await consumeTelegramCode("567", code)).status, "move_pending");
   assert.equal((await resolveTelegramMove("890", "confirm")).status, "no_pending_move");
   assert.equal((await resolveTelegramMove("567", "cancel")).status, "cancelled");
   assert.equal((await resolveTelegramMove("567", "confirm")).status, "no_pending_move");

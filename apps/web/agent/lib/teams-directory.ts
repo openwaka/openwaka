@@ -53,5 +53,5 @@ export async function verifiedTeamsConversation(orgId: string, userId: string, a
   const valid = await currentTeamsSender({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, userId });
   if (!valid || timeout.aborted) return;
-  return { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope };
+  return { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId };
 }

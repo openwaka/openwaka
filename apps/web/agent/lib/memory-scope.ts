@@ -102,8 +102,17 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
   if (!member) return {};
   const teamsOnly = isTeamsPlaceholderEmail(member.user.email);
   if (principal.authenticator === "waka-teams") {
-    if (!userId || attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined ||
-        isSlackPlaceholderEmail(member.user.email)) return {};
+    if (isSlackPlaceholderEmail(member.user.email)) return {};
+    if (scheduled) {
+      // requireMember already checked the claimed segment, destination and current audience.
+      const audience = attrs.teamsConversationType === "personal" ? "direct" : "group";
+      const grants = memoryGrants(identity, audience, true);
+      if (teamsOnly) delete grants.personal;
+      const task = await taskGrant(orgId, attrs, audience);
+      if (task) grants.task = task;
+      return grants;
+    }
+    if (!userId || attrs.scheduledSegmentId !== undefined) return {};
     signal.throwIfAborted();
     const verified = await verifiedTeamsConversation(orgId, userId, attrs, signal).catch(() => undefined);
     if (!verified) return {};

@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
+import { teamsRun } from "./teams-scheduled";
 import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -33,8 +34,9 @@ export function memberScope(auth: MemberAuth) {
   if (!principal || !(MEMBER_AUTHENTICATORS as readonly string[]).includes(principal.authenticator) || typeof principal.attributes.orgId !== "string" || !principal.attributes.orgId) return null;
   const scope = sessionIdentity({ current: principal });
   if (principal.authenticator === "waka-teams" &&
-      (principal.principalType !== "user" || !scope.memberId || principal.attributes.scheduledOccurrenceId ||
-        typeof principal.attributes.teamsConnectionId !== "string" || typeof principal.attributes.teamsTenantId !== "string")) return null;
+      (typeof principal.attributes.teamsConnectionId !== "string" || typeof principal.attributes.teamsTenantId !== "string" ||
+        (principal.principalType === "user" && !scope.memberId) ||
+        (principal.attributes.scheduledOccurrenceId && typeof principal.attributes.scheduledSegmentId !== "string"))) return null;
   if (isExternalSlackSender(auth)) {
     return principal.principalId === scope.orgId && !principal.attributes.scheduledOccurrenceId &&
       scope.memberId === null && scope.userId === null ? scope : null;
@@ -69,6 +71,10 @@ export async function requireMember(auth: MemberAuth) {
   if (attrs?.scheduledOccurrenceId) {
     if (typeof attrs.threadId !== "string" || typeof attrs.scheduledSegmentId !== "string") {
       throw new Error("This scheduled run has no verified recipient.");
+    }
+    if (auth.current?.authenticator === "waka-teams") {
+      if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
+      return scope;
     }
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,

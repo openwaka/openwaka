@@ -12,6 +12,10 @@ test("A verified Teams identity needs the matching tenant issuer, login nonce an
   };
   assert.equal(authorizedTeamsTenant(claims, nonce), tid);
   assert.equal(authorizedTeamsTenant(claims, randomUUID()), null);
+  const personal = "9188040d-6c67-4c5b-b112-36a304b66dad";
+  assert.equal(authorizedTeamsTenant({
+    ...claims, tid: personal, iss: "https://login.microsoftonline.com/" + personal + "/v2.0",
+  }, nonce), null);
   for (const change of [{ wids: undefined }, { wids: [randomUUID()] }, { tid: randomUUID() }, { ver: "1.0" }]) {
     assert.equal(authorizedTeamsTenant({ ...claims, ...change }, nonce), null);
   }

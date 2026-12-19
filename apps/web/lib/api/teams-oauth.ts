@@ -9,6 +9,7 @@ import { requireOrgAdmin } from "./org-context";
 const authority = "https://login.microsoftonline.com";
 const organizations = authority + "/organizations/oauth2/v2.0";
 const issuerTemplate = authority + "/{tenantid}/v2.0";
+const personalTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const globalAdmin = "62e90394-69f5-4237-9190-012177145e10";
 const callback = "/api/teams/oauth/callback";
 const cookie = "__Host-waka-teams-install";
@@ -39,7 +40,8 @@ export function authorizedTeamsTenant(payload: unknown, nonce: string) {
   const result = claims.safeParse(payload);
   if (!result.success) return null;
   const token = result.data;
-  if (token.nonce !== nonce || token.iss !== issuerTemplate.replace("{tenantid}", token.tid) ||
+  if (token.tid.toLowerCase() === personalTenant || token.nonce !== nonce ||
+      token.iss !== issuerTemplate.replace("{tenantid}", token.tid) ||
       !token.wids.includes(globalAdmin)) return null;
   return token.tid.toLowerCase();
 }
@@ -110,6 +112,8 @@ export function teamsInstallation(config: Registration, bind: Bind) {
         if (!response.ok) return done("exchange_failed");
         const token = z.object({ id_token: z.string() }).parse(await response.json());
         const { payload } = await jwtVerify(token.id_token, keys, {
+          // Allow small issuer clock differences without extending the browser login window.
+          clockTolerance: 60,
           algorithms: ["RS256"], audience: config.appId, requiredClaims: ["exp", "iat"], maxTokenAge: lifetime,
         });
         const tenantId = authorizedTeamsTenant(payload, pending.nonce);

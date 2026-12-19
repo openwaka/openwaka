@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**108 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,178 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**109 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,177 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -107,6 +107,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
+| [@fumari/image-size](https://www.npmjs.com/package/@fumari/image-size/v/0.1.1) | 0.1.1 | Checks image dimensions before sending an inline Teams attachment | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@fumari/image-size+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@fumari/image-size@0.1.1) | — |
 | [fumadocs-core](https://www.npmjs.com/package/fumadocs-core/v/16.19.11) | 16.19.11 | Provides search and navigation for the product manual | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:fumadocs-core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=fumadocs-core@16.19.11) | — |
 | [fumadocs-ui](https://www.npmjs.com/package/fumadocs-ui/v/16.19.11) | 16.19.11 | Supplies styles and interface components for documentation | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:fumadocs-ui+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=fumadocs-ui@16.19.11) | — |
 | [micromark](https://www.npmjs.com/package/micromark/v/4.0.3) | 4.0.3 | Parses manual content written in Markdown | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:micromark+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=micromark@4.0.3) | — |
@@ -450,7 +451,6 @@ Each package and version appears once, even when different peer combinations use
 | [@formatjs/intl-localematcher](https://www.npmjs.com/package/@formatjs/intl-localematcher/v/0.8.14) | 0.8.14 | Intl.LocaleMatcher ponyfill | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@formatjs/intl-localematcher+sort:updated-desc) | — |
 | [@fuma-translate/react](https://www.npmjs.com/package/@fuma-translate/react/v/1.0.2) | 1.0.2 | React runtime for fuma-translate | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@fuma-translate/react+sort:updated-desc) | — |
 | [@fumadocs/tailwind](https://www.npmjs.com/package/@fumadocs/tailwind/v/0.1.5) | 0.1.5 | The Tailwind CSS utils for Fumadocs UI | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@fumadocs/tailwind+sort:updated-desc) | — |
-| [@fumari/image-size](https://www.npmjs.com/package/@fumari/image-size/v/0.1.1) | 0.1.1 | Read image dimensions without downloading the whole image | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@fumari/image-size+sort:updated-desc) | — |
 
 [Back to transitive index](#transitive-dependencies)
 

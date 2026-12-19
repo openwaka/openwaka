@@ -8,6 +8,7 @@ import {
 
 import { z } from "zod";
 
+import { logEvent } from "../../lib/event-log";
 import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
@@ -42,16 +43,27 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
 const connectorFetch: typeof fetch = async (input, init) => {
-  const response = await fetch(input, init);
-  if (response.status !== 429 || init?.method !== "POST" || typeof init.body !== "string" ||
-      typeof input !== "string" || !/\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(new URL(input).pathname) ||
-      JSON.parse(init.body).type !== "message") return response;
-  const header = response.headers.get("retry-after")?.trim();
-  const delay = !header ? 1000 : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-  if (!Number.isFinite(delay) || delay > 30_000) return response;
-  await response.body?.cancel();
-  await setTimeout(Math.max(0, delay));
-  return fetch(input, init);
+  const post = init?.method === "POST" && typeof init.body === "string" &&
+    typeof input === "string" && /\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(new URL(input).pathname) &&
+    JSON.parse(init.body).type === "message";
+  if (!post) return fetch(input, init);
+  try {
+    let response = await fetch(input, init);
+    if (response.status === 429) {
+      const header = response.headers.get("retry-after")?.trim();
+      const delay = !header ? 1000 : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+      if (Number.isFinite(delay) && delay <= 30_000) {
+        await response.body?.cancel();
+        await setTimeout(Math.max(0, delay));
+        response = await fetch(input, init);
+      }
+    }
+    if (!response.ok) logEvent("channel.send_failed", { platform: "teams", reason: `http_${response.status}` }, "ERROR");
+    return response;
+  } catch (error) {
+    logEvent("channel.send_failed", { platform: "teams", reason: "network" }, "ERROR");
+    throw error;
+  }
 };
 
 // Eve does not export its Teams text splitter. Keep UTF-8 posts within its 80 KiB limit.

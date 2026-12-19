@@ -1,8 +1,8 @@
 import { appBaseURL } from "./auth/origin";
 import { evaluateBooleanFlag } from "./feature-flags";
 
-export function teamsEnabled(orgId: string) {
-  return evaluateBooleanFlag("teams-channel", false, { team: { id: orgId } });
+export function teamsEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env) {
+  return evaluateBooleanFlag("teams-channel", false, { team: { id: orgId } }, env);
 }
 
 export function readTeamsSettings() {

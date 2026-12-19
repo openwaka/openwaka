@@ -108,6 +108,8 @@ test("awaitingProcessor's flush waits for every export still in flight, includin
 });
 
 test("failure events drop unexpected dimensions, provider strings and error text", () => {
+  assert.deepEqual(eventAttributes("model.failed", { platform: "teams", trigger: "scheduled", reason: "timeout", detail: "private" }),
+    { event: "model.failed", platform: "teams", trigger: "scheduled", reason: "timeout" });
   const secret = "sk_test_private person@example.test";
   const fields = { org_id: secret, reason: secret, detail: secret, provider: secret, platform: secret, trigger: secret, route_path: secret };
   for (const event of ["upstream.failed", "billing.failed", "model.failed", "sandbox.failed", "storage.failed", "email.send_failed"] as const) {

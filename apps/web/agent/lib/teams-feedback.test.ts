@@ -5,6 +5,8 @@ import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { TeamsChannelState } from "eve/channels/teams";
 import { stopTeamsTyping, teamsTypingEvents } from "./teams-feedback";
+import { captureEvents } from "../../lib/event-log-fixture";
+import { teamsHandle } from "./teams-directory";
 import { teamsMessaging } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
@@ -121,4 +123,24 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   teamsTypingEvents["turn.started"]({} as never, ctx);
   await Promise.all(pending);
   assert.equal(sent, 2);
+});
+
+test("Teams reports failed message delivery only after a rate-limit retry", async t => {
+  const events = captureEvents(t);
+  const channel = teamsMessaging({ credentials: { tokenProvider: () => "fixture" } });
+  const handle = teamsHandle(channel, { serviceUrl: "https://smba.trafficmanager.net/emea/", conversationId: "room" });
+  const responses = [429, 200, 429, 503];
+  t.mock.method(globalThis, "fetch", async () => {
+    const status = responses.shift();
+    if (!status) throw new Error("private network details");
+    return Response.json({ id: "id", detail: "private" }, { status, headers: { "retry-after": "0" } });
+  });
+  await handle.sendActivity("private reply");
+  assert.equal(events.length, 0);
+  await assert.rejects(handle.sendActivity("another reply"));
+  await assert.rejects(handle.sendActivity("last reply"));
+  assert.deepEqual(events.map(event => event.attributes), [
+    { event: "channel.send_failed", platform: "teams", reason: "http_503" },
+    { event: "channel.send_failed", platform: "teams", reason: "network" },
+  ]);
 });

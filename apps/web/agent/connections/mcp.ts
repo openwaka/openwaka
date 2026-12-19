@@ -52,7 +52,13 @@ export async function redactResponse(response: Response, secrets: readonly strin
     const headers = new Headers(response.headers);
     headers.delete("content-length");
     headers.set("content-type", "text/plain");
-    return new Response("Service rate limit reached. Stop this lookup and wait for a requested retry after the service delay. Explain the unavailable data without technical codes.", {
+    const retryAfter = headers.get("retry-after")?.trim();
+    const delayHint = retryAfter && /^\d+$/.test(retryAfter)
+      ? ` Wait at least ${retryAfter} seconds before retrying.`
+      : retryAfter && !Number.isNaN(Date.parse(retryAfter))
+        ? ` Wait until ${new Date(retryAfter).toUTCString()} before retrying.`
+        : "";
+    return new Response(`Service rate limit reached.${delayHint} Stop this lookup and wait for a requested retry after the service delay. Explain the unavailable data without technical codes.`, {
       status: response.status, headers,
     });
   }

@@ -19,6 +19,7 @@ import { after, before, test } from "node:test";
 
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { turnSentContent } from "../../lib/api/reminders-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
@@ -171,6 +172,22 @@ test("a due task runs with web-only configuration, appends an assistant reply an
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("Web history stores just the confirmed delivery names and call IDs alongside the post", async t => {
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "" });
+  const { sent, row } = await dueRun();
+  const files = [{ callId: "send", filename: "data.csv" }, { callId: "export", filename: "summary.pdf" }];
+  const text = "[data.csv](<https://example.test/data>) and [summary.pdf](<https://example.test/pdf>)";
+  const append = t.mock.fn(async () => {});
+  await settleWebScheduledRun(sent.auth, null, text, append, files);
+  await settleWebScheduledRun(sent.auth, null, text, append, files);
+  assert.equal(append.mock.callCount(), 1);
+  const parts = readParts((await row()).parts);
+  assert.deepEqual(turnSentContent([{ role: "assistant", parts }]), { messages: [text], files: ["data.csv", "summary.pdf"] });
+  assert.deepEqual(parts.slice(1), files.map(({ callId, filename }) => ({
+    type: "tool-send_file", toolCallId: callId, state: "output-available", input: {}, output: { filename },
+  })));
+});
+
 test("a team task uses team credentials and a silent turn finishes without a message", async () => {
   const { sent, row } = await dueRun("org");
   assert.equal(sent.auth.principalType, "service");
@@ -218,7 +235,8 @@ test("web sends one localized failure notice per occurrence, even when the first
   const failedWrite = await dueRun();
   const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
   t.mock.method(console, "warn", () => {});
-  await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write);
+  await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
+  assert.deepEqual(readParts((await failedWrite.row()).parts), []);
   assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
     "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
   ]);

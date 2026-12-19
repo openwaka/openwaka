@@ -17,7 +17,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 
 ## Availability and prerequisites
 
-- If your Waka account uses an email address, verify it before linking.
+- If you use an email address, verify it before Waka can offer a new Telegram link in chat or the console. Sign in with an email code. If only passwords are available, ask whoever runs Waka to enable email codes.
 
 - Telegram is available once it is set up for your installation (it is on openwaka.com). If not, Chat apps lists it as not set up.
 

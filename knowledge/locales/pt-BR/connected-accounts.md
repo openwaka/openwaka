@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 4081ee58a445
+source: 80480166ab6a
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ Admins também podem mudar uma conta que conseguem ver entre privada e da equipe
 - Chats diretos podem usar contas pessoais e da equipe. Salas internas verificadas usam só contas da equipe por padrão; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, só as contas pessoais de quem perguntou ficam disponíveis nas salas internas verificadas. [Canais do Slack Connect](channel-slack.md) habilitados não usam contas conectadas por padrão: só funcionam contas da equipe em que um admin ativou **Permitir em canais externos**, e desativar **Contas da equipe nos canais do Slack** também bloqueia essas contas nos canais externos. Canais externos, participantes externos e tarefas da equipe nunca usam contas pessoais. Salas não verificadas não têm acesso.
 - Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar uma conta de terceiros pelo chat (a Waka pede sua confirmação antes; membros desconectam apenas as próprias contas privadas e admins desconectam contas da equipe). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
 
-Se o login de uma conta expirou, a Waka manda no chat um link para reconectá-la, ou você a reconecta na página "Integrações". Você reconecta suas contas privadas; um admin reconecta as contas da equipe. A conta mantém o nome e quem pode usá-la. Se já houver um login em andamento, termine esse em vez de começar outro; um login não concluído é abandonado depois de uma hora.
+Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte suas contas privadas ali ou no chat. Para contas da equipe, a Waka orienta os membros a procurar um admin e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
 
 ## Limites
 

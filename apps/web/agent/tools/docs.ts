@@ -48,6 +48,7 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 const PUBLISH_DOC_DESCRIPTION =
   "Create a new team-only Doc or publish a new version of an existing Doc from Markdown; the system renders a styled standalone HTML snapshot. " +
   "Do not write raw HTML/CSS/JS, and do not publish a Doc when the user is only asking for feedback or a review. " +
+  "When using a skill, translate its headings and labels into the language of the user's latest message before publishing. " +
   "Pass either markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
   "Supports GFM headings, tables, lists, task lists, blockquotes, footnotes, syntax-highlighted fenced code blocks, links, and fenced ```mermaid diagrams and data charts: " +
   "flowcharts (flowchart), sequence (sequenceDiagram), state (stateDiagram-v2), class (classDiagram), ER (erDiagram), Gantt (gantt), mindmap, timeline, " +

@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: 9f50303f3051
+source: bcd47bfbba62
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Verwendet Ihr Waka-Konto eine E-Mail-Adresse, bestätigen Sie sie vor dem Verknüpfen.
+- Wenn Sie eine E-Mail-Adresse verwenden, bestätigen Sie sie, bevor Sie im Chat oder in der Konsole einen neuen Telegram-Link erhalten. Melden Sie sich mit einem E-Mail-Code an. Ist nur die Passwortanmeldung möglich, bitten Sie den Betreiber, E-Mail-Codes zu aktivieren.
 
 - Telegram ist verfügbar, sobald es für Ihre Installation eingerichtet ist (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
 

@@ -161,7 +161,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       const search = state.catalog.findIndex(a => a.actionId === "attio.search_records");
       const action = state.catalog[search], schema = action.inputSchema;
       state.catalog[search] = { ...action, inputSchema: { ...schema, properties: { ...schema.properties,
-        region: { type: "string", enum: ["North", "South"] } } } };
+        region_code: { type: "string" } } } };
     },
     faults(id, sequence) {
       if (!state.accounts.has(id)) throw new Error("Missing fixture account");

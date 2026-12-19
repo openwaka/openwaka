@@ -141,7 +141,16 @@ The [manifest](../apps/web/evals/user-cases/baseline.json) records the category,
 
 - `CI=true pnpm evals:user-cases:baseline` runs the 24 core and 2 credit cases sequentially by group after the Slack baseline. It uses local Postgres, Docker, UTC and fake services with no Gateway credentials. All 26 cases and at least 558 core plus 42 credit gates must pass at zero model cost.
 - `pnpm evals:user-cases:live` runs 24 cases outside CI. Supply a development Gateway key or use `vercel env run --environment development --project openwaka -- pnpm evals:user-cases:live`. This spends real model credits on the agent and grading. Other services are local fixtures. Each case has at most 12 calls including grading. Each semantic question requires 0.90 or better. Append distinct case IDs for a targeted recheck.
-- Run `pnpm --filter @waka/web evals:list` to check discovery. The [drift tests](../apps/web/evals/user-cases/baseline.test.ts) compare the files, tags and totals with the manifest. Review clean run results before updating the manifest by hand. Keep the two baseline commands sequential because both watch the same Eve output directory.
+- Run `pnpm --filter @waka/web evals:list` to check discovery. The [drift tests](../apps/web/evals/user-cases/baseline.test.ts) compare the files, tags and totals with the manifest. Review clean run results before updating the manifest by hand. Run baseline commands sequentially because they watch the same Eve output directory.
+
+### Everyday evals
+
+The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 50 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
+
+- `pnpm evals:everyday:baseline` runs the 23 core and three credit cases offline after the Slack and user-case suites in CI. It requires local PostgreSQL and the same cached Eve Docker image. All 26 cases and at least 595 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
+- Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
+- `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
 
 ### Member and connector evals
 
@@ -256,7 +265,7 @@ test("web: a member sees the team name", async (t) => {
 
 ### GitHub workflow
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [Slack](#slack-evals) and [user case](#user-case-evals) baselines on code PRs and pushes to `main`. Each shard and the baseline job use a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires both database jobs to be skipped for those PRs and successful otherwise.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [Slack](#slack-evals), [user case](#user-case-evals) and [everyday](#everyday-evals) baselines on code PRs and pushes to `main`. Each shard and the baseline job use a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires both database jobs to be skipped for those PRs and successful otherwise.
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision.
 

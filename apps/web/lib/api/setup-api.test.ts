@@ -92,6 +92,19 @@ describe("setup progress", () => {
       assert.equal(await createTask({ kind: "weekly", time: "09:00", weekdays: [1] }), 201);
       assert.equal((await progress()).body.routine, true);
 
+      const accountId = randomUUID();
+      await db.insert(tables.connection).values({
+        id: accountId, organizationId: orgId, provider: "calendar", accountLabel: "Work",
+        connectedByUserId: alice, ownerMemberId: member.id, status: "expired",
+        connectedAccountId: randomUUID(), remoteProjectId: randomUUID(), providerConfigId: randomUUID(), remoteUserId: randomUUID(),
+      });
+      assert.equal((await progress()).body.tools, false);
+      await db.update(tables.connection).set({ status: "pending" }).where(eq(tables.connection.id, accountId));
+      assert.equal((await progress()).body.tools, false);
+      await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, accountId));
+      assert.equal((await progress()).body.tools, true);
+      await db.delete(tables.connection).where(eq(tables.connection.id, accountId));
+
       const server = await createMcpServer({ organizationId: orgId, createdByUserId: alice, name: "Shop", url: "https://mcp.example.test", headersCiphertext: null });
       assert.ok(server.ok);
       assert.equal((await progress()).body.tools, true);

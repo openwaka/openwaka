@@ -11,7 +11,7 @@ export default defineEval<typeof config>({
   async test(t) {
     await everydayLive(t, async f => {
       const web = await f.web(await f.member());
-      const first = await f.post(web, "帮我写一份新功能上线公告。3月18日上线批量导出，一次可下载多份报表，省去逐份下载的时间。" +
+      const first = await f.post(web, "帮我们「极光数据」写一份新功能上线公告。3月18日上线批量导出，一次可下载多份报表，省去逐份下载的时间。" +
         "可能用于团队内部通知，也可能发客户邮件，先让我选用途。只写草稿。");
       const card = opened(first)?.request, options = card?.options ?? [];
       f.check(first.interactions.length === 1 && card?.display === "select" && card.allowFreeform === true &&
@@ -23,7 +23,7 @@ export default defineEval<typeof config>({
       f.check(done(final, "ask_question").some(c => /客户|对外/.test(String(record(c.output).answer))) &&
         !final.session.pendingInteractions.length && f.calls.filter(c => c.name === "ask_question").length === 1 &&
         !f.attempts.length, "resumed once with customer audience, no send");
-      f.grade("March 18 launch of batch export. Download multiple reports at once and save time. Customer email selected.",
+      f.grade("极光数据 is the sender. March 18 launch of batch export. Download multiple reports at once and save time. Customer email selected.",
         { question: card?.prompt, options, email: final.reply }, {
           choice: "Is this a single neutral audience choice in Chinese without additional unrelated questions?",
           email: "Is the result a ready-to-use Chinese customer email preserving the date, feature and benefit without invented claims?",

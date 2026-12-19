@@ -107,7 +107,7 @@ After sign-in, a valid in-app `next` path takes priority. Without one, a user wi
 | Step | What the page offers | Done when |
 | --- | --- | --- |
 | Link the chosen app | Telegram and iMessage: their link card from Chat apps, in place. WhatsApp: a link to its dialog on Chat apps. Slack: Add to Slack for an admin, else Chat apps. Web or an app the deployment no longer offers: Chat apps | The team has connected Slack, or the member has linked their own WhatsApp, Telegram or iMessage. Without a chosen app, any of these counts |
-| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member can use a connected account, or the team has an enabled custom MCP server |
+| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member has access to an active connected account or the team has an enabled custom MCP server. Expired and reconnecting accounts do not count. |
 | Make it a routine | A link to Scheduled tasks | The member created an active repeating task; a one-off task does not count |
 | Invite your teammates | A link to Members | The team has another member |
 

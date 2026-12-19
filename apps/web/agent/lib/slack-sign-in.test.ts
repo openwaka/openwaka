@@ -281,6 +281,10 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
     assert.match(String(adminNoScope.message), /without mentioning admin permission/i);
     assert.equal(tokenCalls.length, 0);
 
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
+    assert.equal(tokenCalls.length, 0);
+
     // 2. Admin with explicit team scope -> proceeds directly to sign-in with team scope.
     await assert.rejects(
       async () => { await tools.connector_connect.execute!({ service: "posthog", scope: "team", language: "zh" }, makeCtx(adminUserId, adminMemberId)); },
@@ -322,6 +326,26 @@ describe("admin personal-vs-team scope guard and ask_question tool", () => {
       /STOP_BEFORE_OAUTH/,
     );
     assert.match(tokenCalls[3] ?? "", new RegExp(`^connector:posthog:team:${existingId}:`));
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", account: "Team PostHog" }, makeCtx(memberUserId, regularMemberId)), /team admin/i);
+    assert.equal(tokenCalls.length, 4);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team" }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
+    assert.equal(tokenCalls[4].split(":")[3], existingId);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "personal" }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
+    assert.match(tokenCalls[5], /^connector:posthog:personal:new:/);
+    await db.insert(tables.connection).values({
+      id: randomUUID(), organizationId: orgId, provider: "posthog", accountLabel: "Other",
+      status: "expired", connectedByUserId: adminUserId, ownerMemberId: null,
+      connectedAccountId: randomUUID(), remoteProjectId: "proj-test", providerConfigId: "pc_posthog", remoteUserId: randomUUID(),
+    });
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team" }, makeCtx(adminUserId, adminMemberId)), /Select an account/);
+    assert.equal(tokenCalls.length, 6);
+    await assert.rejects(async () => tools.connector_connect.execute!(
+      { service: "posthog", scope: "team", another: true }, makeCtx(adminUserId, adminMemberId)), /STOP_BEFORE_OAUTH/);
+    assert.match(tokenCalls[6], /^connector:posthog:team:new:/);
   });
 
   it("limits shared Slack channels to team connections and allows personal connections in verified DMs", async t => {

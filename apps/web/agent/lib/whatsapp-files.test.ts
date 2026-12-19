@@ -100,6 +100,20 @@ test("file delivery verifies the path returned by the sandbox", async () => {
   await assert.rejects(resolveChatFile(result("/tmp/report.pdf\n"), "report.pdf", "/workspace"), /session workspace/);
 });
 
+test("file recovery names the active root and a relative destination without disclosing the requested path", async () => {
+  const missing = { run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) };
+  for (const root of ["/workspace", "/member/workspace", "/team/workspace", SCRATCH_WORKSPACE]) {
+    for (const path of ["/tmp/private.pdf", "~/private.pdf", "$HOME/private.pdf", "../../../private.pdf"]) {
+      await assert.rejects(resolveChatFile(missing, path, root), (error: Error) => {
+        assert.ok(error.message.includes(root));
+        assert.match(error.message, /outputs\//);
+        assert.doesNotMatch(error.message, /private\.pdf/);
+        return true;
+      });
+    }
+  }
+});
+
 test("scratch delivery checks both the requested path and the resolved file against the same root", async () => {
   const file = SCRATCH_WORKSPACE + "/outputs/report.pdf";
   const result = (path: string) => ({ run: async () => ({ exitCode: 0, stdout: path + "\n", stderr: "" }) });

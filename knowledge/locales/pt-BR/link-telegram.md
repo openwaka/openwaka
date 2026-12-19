@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: 9f50303f3051
+source: bcd47bfbba62
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 
 ## Disponibilidade e pré-requisitos
 
-- Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
+- Se você usa e-mail, confirme o endereço antes de receber um novo link do Telegram no chat ou no console. Entre com um código enviado por e-mail. Se só houver senha, peça a quem administra a instalação da Waka para habilitar os códigos por e-mail.
 - O Telegram fica disponível depois de configurado para a sua instalação (em openwaka.com ele está). Se não estiver, "Apps de mensagens" mostra o Telegram como não configurado.
 
 ## Como usar

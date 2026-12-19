@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private Konten und Teamkonten
 summary: Verbundene Konten sind privat für ein Mitglied oder mit dem Team geteilt. Ein Dienst kann mehrere benannte Konten haben, und Sie können sie im Chat verbinden oder trennen.
-source: 4081ee58a445
+source: 80480166ab6a
 ---
 
 ## Überblick
@@ -27,7 +27,7 @@ Admins können ein Konto, das sie sehen können, auch zwischen privat und Team u
 - Direktchats können persönliche Konten und Teamkonten nutzen. Verifizierte interne Slack-Räume verwenden standardmäßig nur Teamkonten; deaktivieren Admins **Teamkonten in Slack-Kanälen** unter Chat-Apps, sind in verifizierten internen Räumen nur persönliche Konten der fragenden Person verfügbar. Freigegebene [Slack-Connect-Kanäle](channel-slack.md) nutzen standardmäßig keine verbundenen Konten; sie können nur Teamkonten verwenden, für die ein Admin **In externen Kanälen erlauben** eingeschaltet hat, und das Deaktivieren von **Teamkonten in Slack-Kanälen** sperrt diese Konten dort ebenfalls. Externe Kanäle, externe Teilnehmende und Teamaufgaben nutzen niemals persönliche Konten. Unverifizierte Räume haben keinen Zugriff.
 - Zum Umbenennen, erneuten Verbinden oder Trennen öffnen Sie das Konto auf der Seite Integrationen. Sie können Waka auch im Chat bitten, ein Drittanbieter-Konto zu trennen (Waka bittet Sie zuerst um Bestätigung. Mitglieder trennen ihre eigenen privaten Konten, Admins trennen Teamkonten). Das Trennen widerruft den Zugriff und entfernt das Konto. Um es wieder zu nutzen, fügen Sie es erneut hinzu. Beim Umbenennen funktioniert das Konto unter dem neuen Namen weiter.
 
-Ist die Anmeldung eines Kontos abgelaufen, sendet Waka Ihnen im Chat einen Link, um es erneut zu verbinden, oder Sie verbinden es auf der Seite Integrationen erneut. Sie verbinden Ihre eigenen privaten Konten erneut, ein Admin verbindet Teamkonten erneut. Das Konto behält seinen Namen und seinen Geltungsbereich. Läuft bereits eine Anmeldung, beenden Sie diese, statt eine neue zu beginnen. Eine unvollendete Anmeldung wird nach einer Stunde verworfen.
+Findet Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Verbinden Sie Ihre privaten Konten dort oder im Chat erneut. Bei Teamkonten verweist Waka Mitglieder an einen Admin und sendet ihnen keinen Anmeldelink. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es mit demselben Namen und denselben Zugriffsrechten erneut, außer Sie bitten um ein weiteres Konto. Bei mehreren abgelaufenen Konten geben Sie das gewünschte Konto an. Schließen Sie eine laufende Anmeldung innerhalb einer Stunde ab.
 
 ## Grenzen
 

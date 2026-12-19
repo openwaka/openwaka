@@ -9,7 +9,7 @@ import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, webDeliveryParts, type DeliveredFile } from "./scheduled-result";
 
 const COPY = {
   en: {
@@ -100,6 +100,7 @@ export async function settleWebScheduledRun(
   error: string | null,
   text: string,
   append: (message: { id: string; threadId: string; heading?: string; text: string }) => Promise<void>,
+  files: readonly DeliveredFile[] = [],
 ) {
   const { scheduledSegmentId: segmentId, webThreadId: threadId } = auth.attributes;
   if (typeof segmentId !== "string" || typeof threadId !== "string") return;
@@ -140,9 +141,7 @@ export async function settleWebScheduledRun(
   }
 
   // The run history derives delivery status from its confirmed post_message part.
-  await finishScheduledRun(segmentId, null, [
-    { type: "tool-post_message", toolCallId: segmentId, state: "output-available", input: { text }, output: { ok: true } },
-  ]);
+  await finishScheduledRun(segmentId, null, webDeliveryParts(segmentId, text, files));
   if (isPlaceholderEmail(notice.to)) return;
   try {
     const send = await emailSenderFromEnv();

@@ -41,7 +41,7 @@ export async function readSetupProgress(actor: OrgActor) {
   return {
     apps,
     linked,
-    tools: accounts.length > 0 || mcpServers.length > 0,
+    tools: accounts.some(account => account.status === "active") || mcpServers.length > 0,
     routine: Boolean(routine),
     teammates: Boolean(others),
   };

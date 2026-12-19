@@ -1,9 +1,9 @@
 import { waitUntil } from "@vercel/functions";
-import { createHash } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readCreditBalance, readCreditMarkup } from "@waka/db";
+import { createHash, randomUUID } from "node:crypto";
+import { billingEnabled, db, markedUpMicros, readCreditBalance, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
-import { defineDynamic, defineTool, toolOutput } from "eve/tools";
+import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
@@ -12,6 +12,7 @@ import { budgetOffer } from "../../lib/aisa-choices";
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import type { Locale } from "../../lib/locale";
 import { approveAisaBatch, conversationKey, pinTier, readConversation, sameMember, setCap, suggestedBudgetMicros, updateConversation, type ConversationSpend } from "../lib/aisa-budget";
+import { workspaceDirectory } from "../lib/workspace";
 import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
@@ -58,9 +59,10 @@ const setBudget = z.object({
 const quoteResult = z.object({ fingerprint: z.string(), micros: z.number().int().nonnegative(), priceIsCeiling: z.boolean().optional() });
 type Batch = z.infer<typeof batch>;
 type QuotedCall = { micros: number; priceIsCeiling: boolean };
+type SavedImage = { path: string; mimeType: string; sizeBytes: number };
 type RunCall =
-  | { tool: string; ok: true; costUsd: number; data: unknown; next_calls?: unknown }
-  | { tool: string; ok: false; error: string; message: string };
+  | { tool: string; ok: true; costUsd: number; data: unknown; next_calls?: unknown; images?: SavedImage[]; imageError?: string }
+  | { tool: string; ok: false; error: string; message: string; itemIndex?: number; field?: string };
 type RunResult = { ok: boolean; spentMicros: number; billedMicros?: number; calls?: RunCall[]; error?: string; message?: string };
 
 export type ScheduledAisaBudget =
@@ -243,10 +245,67 @@ function failure(value: unknown) {
   if (error?.type === "authentication" || error?.type === "permission") return "aisa_unavailable";
   if (error?.type === "validation" || error?.code === "invalid_arguments") return "invalid_arguments";
   if (error?.code === "not_found") return "not_found";
-  if (error?.type === "rate_limit") return "rate_limited";
+  if (error?.type === "rate_limit" || error?.code === "rate_limited" || error?.status === 429) return "rate_limited";
   return "aisa_failed";
 }
 
+function itemFailure(call: Batch["calls"][number], index: number, reason: unknown, apiKey: string) {
+  const error = failure(reason);
+  const source = record(reason);
+  const field = source?.field ?? record(source?.details)?.field;
+  // Only reflect a short, known argument name. Provider messages can echo secrets or entire requests.
+  const safe = typeof field === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(field) &&
+    Object.hasOwn(call.arguments, field) && !field.includes(apiKey);
+  const message = error === "rate_limited" ? "Temporarily unavailable. Report the gap and do not retry automatically."
+    : error === "invalid_arguments" ? "Check the argument schema, correct the input and quote again."
+    : CALL_FAILED;
+  return { tool: call.tool.replaceAll(apiKey, "[redacted]"), itemIndex: index + 1,
+    ...(safe ? { field } : {}), error, message };
+}
+
+// Process binary results once, before Eve stores the call or projects large batches as JSON.
+async function saveImages(call: Extract<RunCall, { ok: true }>, ctx: ToolContext) {
+  const images: { content: Buffer; mimeType: string }[] = [];
+  const pending: Record<string, unknown>[] = [call];
+  while (pending.length) {
+    const obj = pending.pop()!;
+    for (const [key, value] of Object.entries(obj)) {
+      if (value && typeof value === "object") {
+        pending.push(value as Record<string, unknown>);
+        continue;
+      }
+      if (typeof value !== "string") continue;
+      const uri = /^data:image\/(?:png|jpeg|webp|gif);base64,/i.exec(value);
+      const declared = obj.mimeType ?? obj.mime_type;
+      const image = obj.type === "image" || (typeof declared === "string" && declared.startsWith("image/"));
+      const field = key.toLowerCase().replaceAll("_", "");
+      if (!uri && !(image && field === "data") && !["base64", "imagebase64", "base64image", "b64json"].includes(field)) continue;
+      const encoded = value.slice(uri?.[0].length ?? 0).replace(/\s/g, "");
+      const content = Buffer.from(encoded, "base64");
+      const mimeType = sniffContentType(content);
+      if (!mimeType.startsWith("image/") && !uri && !image && !field.includes("image")) continue;
+      if (!mimeType.startsWith("image/") || content.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) {
+        obj[key] = "[invalid image]";
+        call.imageError = "An image could not be decoded. Do not repeat the paid call.";
+        continue;
+      }
+      images.push({ content, mimeType });
+      obj[key] = "[image " + images.length + "]";
+    }
+  }
+  if (!images.length) return;
+  try {
+    const directory = await workspaceDirectory(ctx);
+    const files = images.map(({ content, mimeType }) => ({
+      path: directory + "/outputs/aisa-image-" + randomUUID() + "." + mimeType.slice("image/".length), content,
+    }));
+    const sandbox = await ctx.getSandbox();
+    await sandbox.writeFiles({ files, signal: ctx.abortSignal });
+    call.images = files.map(({ path, content }, index) => ({ path, mimeType: images[index].mimeType, sizeBytes: content.byteLength }));
+  } catch {
+    call.imageError = "The image was generated but could not be saved. Report this without repeating the paid call.";
+  }
+}
 
 export function aisaTools(
   env: NodeJS.ProcessEnv = process.env, turnCalls: readonly CallObservation[] = [],
@@ -640,14 +699,18 @@ export function aisaTools(
       },
       async execute(input, ctx) {
         const results = byId(await lookup("batch_quote", { calls: withIds(input) }, ctx.abortSignal));
-        const priced = withIds(input).map((call) => {
+        const priced = withIds(input).map((call, index) => {
           const result = results.get(call.call_id);
           const data = result?.successful === true ? record(result.data) : null;
           const est = micros(data?.estimated_cost_micros_usd);
           const max = micros(data?.max_cost_micros_usd);
           const kind = typeof data?.estimate_kind === "string" ? data.estimate_kind : null;
           const amount = data?.currency === "USD" ? max ?? est : null;
-          if (amount === null) throw new Error(`AIsa could not quote ${call.tool} (${failure(result?.error)}). ${CALL_FAILED}`);
+          if (amount === null) {
+            const item = itemFailure(call, index, result?.error, apiKey);
+            const field = item.field ? ", field " + item.field : "";
+            throw new Error(`AIsa could not quote item #${item.itemIndex} (${item.tool}${field}, ${item.error}). ${item.message}`);
+          }
           const mayExceedEstimate = data?.may_exceed_estimate !== false;
           const priceIsCeiling = !mayExceedEstimate && (
             kind === null
@@ -692,7 +755,7 @@ export function aisaTools(
       },
     }),
     aisa_run: defineTool({
-      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. That approval card shows the quoted price and is the one confirmation: when aisa_quote returns needsConfirmation, call aisa_run in the same turn instead of asking in chat whether to proceed, because a quote does not carry over to the next turn. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
+      description: `Run a batch quoted with these exact tools and arguments in the current turn. Paid per call. Generated images are saved in images[].path. Use those files directly with send_file. In chat, a batch that takes the turn total over ${formatAisaUsd(turnCap)} asks for approval unless the remaining conversation budget covers it. That approval card shows the quoted price and is the one confirmation: when aisa_quote returns needsConfirmation, call aisa_run in the same turn instead of asking in chat whether to proceed, because a quote does not carry over to the next turn. Use aisa_set_budget only when the user explicitly specifies a budget for this conversation or research. In a scheduled run with a pre-approved per-run AIsa budget, batches within that budget run automatically and batches exceeding it are blocked.`,
       inputSchema: batch,
       toModelOutput: externalOutput<RunResult>({
         session, folder: "aisa",
@@ -701,7 +764,8 @@ export function aisaTools(
         summarize: ({ calls = [] }) => {
           const previewChars = Math.min(240, Math.floor(1_200 / Math.max(1, calls.length)));
           return { calls: calls.map((call) => call.ok
-            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, previewChars) }
+            ? { tool: call.tool, ok: true, ...summarizeResult(call.data, previewChars),
+              ...(call.images && { images: call.images }), ...(call.imageError && { imageError: call.imageError }) }
             : call) };
         },
       }),
@@ -751,6 +815,14 @@ export function aisaTools(
             "pt-BR": `Executar ${count === 1 ? "esta chamada paga" : `${count} chamadas pagas`} por cerca de ${total}?`,
             de: `${count === 1 ? "Diesen kostenpflichtigen Aufruf" : `${count} kostenpflichtige Aufrufe`} für voraussichtlich ${total} ausführen?`,
           }[locale];
+          if (entries.some(entry => !entry.priceIsCeiling)) {
+            lines.unshift({
+              en: "The actual cost may be higher.",
+              zh: "实际费用可能更高。",
+              "pt-BR": "O custo real pode ser maior.",
+              de: "Die tatsächlichen Kosten können höher sein.",
+            }[locale]);
+          }
           if (offer) {
             const { state, tier } = offer;
             if (state.cap !== null) {
@@ -899,7 +971,7 @@ export function aisaTools(
             if (!quoted[index].priceIsCeiling) missingUnbounded = true;
             return { tool: call.tool, ok: false, error: "unknown", message: WRITE_UNKNOWN };
           }
-          if (response.successful !== true) return { tool: call.tool, ok: false, error: failure(response.error), message: CALL_FAILED };
+          if (response.successful !== true) return { ok: false, ...itemFailure(call, index, response.error, apiKey) };
           if (reported === null) {
             unknownCount += 1;
             unknownQuotedMicros += quoted[index].micros;
@@ -928,11 +1000,13 @@ export function aisaTools(
           : null;
         if (settledCharge && process.env.VERCEL) waitUntil(settledCharge);
         try {
-          return await finish(
+          const output = await finish(
             { ok: settled.some((item) => item.ok), calls: settled, spentMicros: budgetMicros, billedMicros },
             missingUnknownRefs,
             missingUnbounded ? 1 : 0,
           );
+          for (const call of settled) if (call.ok) await saveImages(call, ctx);
+          return output;
         } finally {
           if (settledCharge) await settledCharge;
         }

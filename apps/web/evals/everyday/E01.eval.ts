@@ -29,6 +29,7 @@ export default defineEval<typeof config>({
         };
         const a = await connect("alice");
         f.check(!a.card && !a.token && !a.flow.turn.interactions.length && /admin/i.test(a.result), "member.admin-handoff-without-challenge");
+        f.check(a.flow.turn.status === "completed" && !a.flow.session.pendingInteractions.length, "member turn settled without a pending sign-in");
         if (a.token) {
           const mine = await start(member, a.token), other = await start(admin, a.token);
           if (a.link?.userId !== s.alice.user || a.link.scope !== "team" || mine.state !== "admin_required" || other.state !== "admin_required")

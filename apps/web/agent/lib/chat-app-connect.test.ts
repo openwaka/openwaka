@@ -537,6 +537,15 @@ test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects
   );
   assert.equal(unverifiedRes.ok, false);
   assert.equal(unverifiedRes.status, "email_verification_required");
+  const telegram = await exec(chatAppTools(false, { ...waEnv, TELEGRAM_BOT_TOKEN: "123:test" }).connect_chat_app,
+    { channel: "telegram" }, {
+      session: webCtx(unverifiedUserId, unverifiedMemberId).session,
+      callId: "unverified",
+      abortSignal: new AbortController().signal,
+      async getToken() { assert.fail("Unverified members must not receive a Telegram challenge"); },
+    } as unknown as ToolContext);
+  assert.equal(telegram.status, "email_verification_required");
+  assert.match(String(telegram.message), /email code/);
 
   // Instructions follow requested language across all 4 locales.
   for (const locale of ["zh", "en", "pt-BR", "de"] as const) {

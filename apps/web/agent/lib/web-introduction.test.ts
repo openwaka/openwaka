@@ -96,7 +96,7 @@ test("webIntroduction names active connected apps and MCP servers and omits expi
   assert.match(prompt, /Inventory MCP \(MCP\)/);
   assert.doesNotMatch(prompt, /Old Stripe/);
   assert.match(prompt, /Do not invent any live figures/);
-  assert.match(prompt, /strictly under 75 words/);
+  assert.match(prompt, /strictly under 65 words \(never exceed 75 words\)/);
 });
 
 test("webIntroduction groups multiple accounts per service and caps greeting list when many integrations are connected", async (t) => {
@@ -153,7 +153,7 @@ test("webIntroduction groups multiple accounts per service and caps greeting lis
 
   assert.match(prompt, /Shopify \(2 team accounts\)/);
   assert.match(prompt, /\+2 more\./);
-  assert.match(prompt, /Highlight three or four of these connected apps \(mentioning that more are connected, while staying within the word limit\)/);
+  assert.match(prompt, /Highlight three of these connected apps \(mentioning that more are connected, while staying within the word limit\)/);
 });
 
 test("webIntroduction localizes role and avoids English coworker leakage in non-English locales", async (t) => {
@@ -170,6 +170,8 @@ test("webIntroduction localizes role and avoids English coworker leakage in non-
   for (const [locale, copy] of Object.entries(expected) as [Locale, { role: string; chatApps: string }][]) {
     const prompt = await webIntroduction({ orgId, userId, name: "Camila", locale }, env);
     assert.match(prompt, /Connected external apps and MCP servers: none\./);
+    assert.match(prompt, /list three brief, concrete/);
+    assert.match(prompt, /three examples in one sentence.*up to six words each/);
     assert.match(prompt, /Briefly note that no external apps are connected yet/);
     assert.ok(prompt.includes(`"${copy.role}"`), `${locale} prompt should include localized role ${copy.role}`);
     assert.match(prompt, /immediately actionable rather than conditional/);

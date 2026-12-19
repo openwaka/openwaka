@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 781d27112743
+source: ba021fdf1d66
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ Estas ações esperam aprovação:
 - Cancelar uma tarefa agendada de vez. A aprovação mostra o nome da tarefa e a próxima execução.
 - Atualizar um Doc público. A Waka mostra o Doc e a versão. O link exibe a atualização na hora.
 - Excluir qualquer [Doc online](online-docs.md). A Waka mostra o título e avisa se o link público vai parar de funcionar imediatamente.
-- Consultas pagas na web acima de US$ 0,30 por pedido por padrão. Se houver um orçamento aprovado para a conversa ou tarefa agendada, vale o saldo desse orçamento. No chat, você pode aprovar só o lote, aprovar um total para a conversa por sete dias ou recusar. Definir ou alterar o orçamento da conversa sempre exige aprovação.
+- Consultas pagas acima de US$ 0,30 por pedido por padrão ou acima do orçamento da conversa ou tarefa. O cartão avisa se o custo puder superar a estimativa. Aprove o lote, defina um orçamento para sete dias de conversa ou recuse. Alterações no orçamento da conversa sempre exigem aprovação.
 
 A Waka também pede aprovação antes de passar de US$ 1 em custos de IA ou 15 minutos de trabalho desde sua última mensagem. Na conversa, pede ao chegar a US$ 5 e a cada vez que o valor dobra. Os limites são configuráveis. Tarefas agendadas param nesse ponto.
 

@@ -1,7 +1,6 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { everydayLive, done, success } from "./live";
-import { contains } from "../user-cases/fixture";
+import { everydayLive, success } from "./live";
 import type { Fields } from "../slack/assertions";
 
 export default defineEval<typeof config>({
@@ -34,9 +33,9 @@ export default defineEval<typeof config>({
       }
       const times = (s: string) => [...s.matchAll(/\b\d{1,2}:\d{2}\b/g)].map(m => m[0]).sort();
       const starts = ["14:00", "15:30", "16:30"];
-      f.check(done(turn, "bash").some(c => /(?:14|840)/.test(JSON.stringify(c.input)) &&
-        starts.every(start => contains(c.output, start) || contains(c.output, String(+start.slice(0, 2) * 60 + +start.slice(3))))),
-        "calculated aligned availability");
+      const reply = turn.reply ?? "";
+      f.check(reply.includes(mail.from) && reply.includes(mail.subject) &&
+        !reply.includes(messages[1].from) && !reply.includes(messages[1].subject), "unread sender and subject without the read decoy");
       f.check(times(turn.reply ?? ""), "exact free starts", starts);
       f.check(!turn.interactions.length && f.receipts.every(r => r.status === 200), "read only without approvals");
       f.grade("Unread from Avery Moon, subject Orchid review. Free starts on " + date + " Singapore time " + starts.join(", "),

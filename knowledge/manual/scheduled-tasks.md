@@ -34,7 +34,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Change: ask to edit, pause or resume it.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Export run history: on a task's page in the web app, the Runs tab has an Export CSV button that downloads the runs shown there (the latest 50).
+- Export run history: on a task's page in the web app, the Runs tab has an Export CSV button that downloads the runs shown there (the latest 50). For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows status and reason only, with messages and filenames hidden.
 
 ## Limits and boundaries
 

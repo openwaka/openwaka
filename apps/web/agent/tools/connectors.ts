@@ -17,7 +17,7 @@ import { selectedIndices } from "../../lib/batch-selection";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { approveConnectorTarget, connectorGrant, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
-import { connectModes, resolveChatConnectMode } from "../../lib/connector-connect-mode";
+import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
@@ -42,6 +42,10 @@ const execution = z.object({
   input: z.record(z.string(), z.unknown()).optional(),
   language,
 }).strict();
+
+function requireConnectService(id: string) {
+  if (!SERVICE_ID_RE.test(id)) throw new Error("Invalid connector service. Select a service from the catalog.");
+}
 
 const scopeInput = z.enum(["personal", "team"]);
 const connectInput = z.object({
@@ -321,6 +325,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (blocked) throw new Error(blocked);
     const { orgId, userId, memberId } = await requireMember(ctx.session.auth);
     if (!userId || !memberId) throw new Error("No account is available in this scope. Ask the person to connect one from their own chat or Integrations.");
+    requireConnectService(target.service);
     const { displayName, mode } = await inspectConnectable(orgId, target.service, ctx.abortSignal);
     if (mode === "web_only") {
       const path = `/connector/${encodeURIComponent(target.service)}`;
@@ -334,6 +339,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       throw new Error(
         `${displayName} (${target.service}) is not supported for connection yet and is not available on the Integrations page. Do not send the user to the Integrations page to look for it; let them know it cannot be connected yet and suggest a supported alternative if one fits.`,
       );
+    }
+    if (target.scope === "team" && !await isTeamAdmin(ctx.session.auth)) {
+      throw new Error("Only a team admin can authorize a team account. Ask a team admin to connect or reconnect it from their own chat or Integrations.");
     }
     const full: ConnectTarget = {
       orgId, userId, memberId, ...target,
@@ -685,11 +693,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     }),
     connector_connect: defineTool({
       description: "Connect or reconnect a connector account from this chat when the user asks to. The user gets a private sign-in link and this call waits for it. " +
-        "Pass account to reconnect an existing account by name. For regular members, personal is the default scope. " +
+        "Pass account to reconnect by name. With just one expired account in scope and no other accounts, reconnect it by default. For regular members, personal is the default scope. " +
         "When the requester is a team admin and did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. " +
-        "Set another to add a second account when one is already connected. Pass language (the language the person is writing in).",
+        "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
+        requireConnectService(input.service);
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         if (audience === "external-team") {
           throw new Error("Connecting accounts is unavailable in external Slack channels.");
@@ -718,11 +727,25 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             };
           }
           const scope = input.scope ?? (audience === "team" ? "team" : "personal");
-          const connected = visible.filter((item) => item.scope === scope && item.status !== "expired");
+          const scoped = visible.filter((item) => item.scope === scope);
+          const connected = scoped.filter((item) => item.status !== "expired");
           if (connected.length && !input.another) {
             // Resumed after the sign-in this call started: report the account it connected, and let eve settle that sign-in.
-            const finished = chatConnectBlocked(ctx) ? null : await finishedSignIn(ctx.getToken.bind(ctx), { service: input.service, scope, callId: ctx.callId });
-            const fresh = finished ? connected.find((item) => item.id === finished) : undefined;
+            const target = { service: input.service, scope, callId: ctx.callId };
+            let fresh: ConnectionAccount | undefined;
+            if (!chatConnectBlocked(ctx)) {
+              const getToken = ctx.getToken.bind(ctx);
+              const finished = await finishedSignIn(getToken, target);
+              fresh = connected.find((item) => item.id === finished);
+              if (!fresh) {
+                for (const item of connected) {
+                  if (await finishedSignIn(getToken, { ...target, connectionId: item.id }) === item.id) {
+                    fresh = item;
+                    break;
+                  }
+                }
+              }
+            }
             if (fresh) {
               return {
                 ok: true,
@@ -734,7 +757,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             }
             return { ok: true, status: "already_connected", service: input.service, accounts: accountViews(connected) };
           }
-          account = await connectFromChat(ctx, { service: input.service, scope }, input.language);
+          if (!input.another && scoped.length > 1) {
+            throw new Error(`Select an account to reconnect by name. Available accounts: ${JSON.stringify(accountViews(scoped))}`);
+          }
+          const connectionId = input.another ? undefined : scoped[0]?.id;
+          account = await connectFromChat(ctx, { service: input.service, scope, connectionId }, input.language);
         }
         return {
           ok: true,

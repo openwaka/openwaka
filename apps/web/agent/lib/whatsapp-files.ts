@@ -9,13 +9,17 @@ import { SCRATCH_WORKSPACE, shellQuote } from "./workspace";
 
 export const CHAT_FILE_LIMIT = 25 * 1024 * 1024;
 
+function fileRecovery(directory: string) {
+  return `Save an authorized deliverable under outputs/ relative to the active workspace (${directory}) and send that path. Keep paths private.`;
+}
+
 export function sandboxFilePath(path: string, directory = "/workspace"): string {
   const absolute = posix.resolve(directory, path);
   const roots = directory === SCRATCH_WORKSPACE ? [`${SCRATCH_WORKSPACE}/`]
     : directory === "/workspace" ? ["/workspace/"]
     : directory === "/team/workspace" ? ["/workspace/", "/team/"] : ["/workspace/", "/team/", "/member/", "/linked-member/"];
   if (path.includes("\0") || !roots.some((root) => absolute.startsWith(root))) {
-    throw new Error("Choose a file within the session workspace.");
+    throw new Error("Choose a file within the session workspace. " + fileRecovery(directory));
   }
   return absolute;
 }
@@ -25,7 +29,7 @@ export async function resolveChatFile(sandbox: Pick<SandboxSession, "run">, path
   const result = await sandbox.run({
     command: "test -f " + shellQuote(file) + " && realpath -e -- " + shellQuote(file), signal,
   });
-  if (result.exitCode !== 0) throw new Error("Choose an existing file within the session workspace.");
+  if (result.exitCode !== 0) throw new Error("Choose an existing file within the session workspace. " + fileRecovery(directory));
   return sandboxFilePath(result.stdout.replace(/\n$/, ""), directory);
 }
 

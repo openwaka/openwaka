@@ -7,7 +7,7 @@ license: Complete terms in LICENSE.txt
 
 # XLSX creation, editing, and analysis
 
-**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Reopen and check the finished file, then use `send_file` to return it in the originating chat.
+**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. Review the workbook and any companion images before sending anything. Never run `send_file` in parallel with generation or review. After inspecting the results and fixing any defects, send each final file once in the originating chat.
 
 
 | Task | Approach |
@@ -17,7 +17,12 @@ license: Complete terms in LICENSE.txt
 | **Quick look** at a sheet | `markitdown file.xlsx` — `## SheetName` per sheet; reads `.xlsm` too. No cell coordinates, so don't plan edits from it |
 | **Read** a model (formulas *and* values) | two `load_workbook` passes — see gotchas |
 
-> `openpyxl`, `pandas`, and `markitdown` are preinstalled — do not run `pip install` first; write the script and import directly. Only if an import fails (or the `markitdown` command is missing): `pip install` the missing package.
+## Workflow for new workbooks
+
+1. Inspect all inputs and compute the metrics in one script. Use the staged paths from the attachment labels. Keep the initial working directory and use the preinstalled packages directly.
+2. Generate the workbook and companion files together from the same calculation in `outputs/`. In the same bash call, recalculate formulas, reopen the workbook with `data_only=True` and print the checked values.
+3. For separate chart images use preinstalled Pillow (`PIL.Image`, `ImageDraw`, `ImageFont`). Package downloads may be unavailable. For category comparisons use simple bars with labels and precise values directly beside them, leaving space for the widest label. Keep units clear and avoid redundant axes.
+4. Wait for the build to finish, then inspect the images for readability and correct labels, units and values. Fix defects together and recheck changed files. When the checks pass, send the final files immediately and give the findings. Avoid repeated cosmetic adjustments.
 
 > Script paths below are relative to this skill's directory.
 
@@ -105,4 +110,4 @@ lone edited cell mid-row is the commonest silent error · guard denominators tha
 
 ## Dependencies
 
-`openpyxl`, `pandas`, `markitdown` (pip, preinstalled — install only if an import fails or the command is missing) · LibreOffice (`soffice`, auto-configured for sandboxed environments via `scripts/office/soffice.py`)
+`openpyxl`, `pandas`, `markitdown`, `Pillow` (preinstalled) · LibreOffice (`soffice`, auto-configured for sandboxed environments via `scripts/office/soffice.py`)

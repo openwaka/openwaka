@@ -699,6 +699,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
   };
   assert.equal(await prompt([overview], [216_500]), [
     "Run this paid request for an estimated US$0.2165?",
+    "The actual cost may be higher.",
     "• Keyword overview — 50 keywords (tenda, tenda atacado, …) · Brazil · pt",
   ].join("\n"));
 
@@ -710,6 +711,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
   ], [60_000, 70_000, 80_000, 6_500]);
   assert.equal(batch, [
     "Run 4 paid requests for an estimated US$0.2165?",
+    "The actual cost may be higher.",
     "• Domain overview — example.com · us · US$0.06",
     "• Backlinks summary — example.org · US$0.07",
     "• Organic keywords — example.net · US$0.08",
@@ -724,6 +726,7 @@ test("AIsa approvals summarize quoted lookups without provider names or raw argu
   ], [104_100, 104_100, 20_000, 10_000]);
   assert.equal(nested, [
     "Run 4 paid requests for an estimated US$0.2382?",
+    "The actual cost may be higher.",
     "• SEO history — example.com · US · US$0.1041",
     "• SEO history — example.org · US · US$0.1041",
     "• SEO AI answer — chatgpt · Best desk lamp? · US · US$0.02",
@@ -849,6 +852,95 @@ test("only the requesting member can answer a paid AIsa approval", async () => {
   assert.equal((await answer(principal, "deny")).status, "allowed");
   assert.equal((await answer({ ...principal, principalId: "teammate" }, "approve")).status, "rejected");
   assert.equal((await answer({ ...principal, attributes: { ...principal.attributes, memberId: "other-membership" } }, "approve")).status, "rejected");
+});
+
+test("AIsa locates rejected inputs without reflecting messages, credentials or argument values", async t => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Lookup", slug: orgId });
+  const ctx = context(await member(orgId));
+  const env = { NODE_ENV: "test", AISA_API_KEY: "secret_key" } as const;
+  const input = { calls: ["private_value", "other_value"].map(city => ({ tool: "forecast", arguments: { city } })) };
+  let valid = false;
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const rpc = JSON.parse(String(options.body));
+    const results = valid && rpc.params.name === "batch_quote" ? ["c1", "c2"].map(call_id => ({
+      call_id, successful: true, data: { currency: "USD", estimated_cost_micros_usd: 100 },
+    })) : [
+      { call_id: "c2", successful: false, error: { type: "rate_limit", field: "secret_key", message: "other_value" } },
+      { call_id: "c1", successful: false, error: { code: "invalid_arguments", details: { field: "city" }, message: "private_value" } },
+    ];
+    return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { results } } });
+  });
+  const tools = aisaTools(env)!;
+  await assert.rejects(async () => tools.aisa_quote.execute(input, ctx), (err: Error) => {
+    assert.match(err.message, /#1.*forecast.*city.*invalid_arguments/);
+    assert.doesNotMatch(err.message, /secret_key|private_value|other_value/);
+    return true;
+  });
+  valid = true;
+  const output = await tools.aisa_quote.execute(input, ctx);
+  const quote = { callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output } as CallObservation;
+  const result = await aisaTools(env, [quote])!.aisa_run.execute(input, ctx);
+  assert.ok("calls" in result);
+  assert.doesNotMatch(JSON.stringify(result), /secret_key|private_value|other_value/);
+  assert.deepEqual(result.calls?.map(c => [c.tool, record(c)?.itemIndex, record(c)?.field, record(c)?.error]), [
+    ["forecast", 1, "city", "invalid_arguments"], ["forecast", 2, undefined, "rate_limited"],
+  ]);
+  assert.match(String(record(result.calls?.[1])?.message), /do not retry automatically/);
+});
+
+test("aisa_run saves image bytes before projection and preserves confirmed charges on a failed save", async t => {
+  t.mock.property(process, "env", { ...process.env, VERCEL: "" });
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Images", slug: orgId });
+  const ctx = context(await member(orgId));
+  const env = { NODE_ENV: "test", AISA_API_KEY: "development-fake" } as const;
+  const input = { calls: [{ tool: "media.render", arguments: { size: "large" } }] };
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=";
+  const images = [{ base64: png, mime_type: "image/png" }, "data:image/png;base64," + png,
+    { type: "image", mimeType: "image/png", data: png }];
+  let uses = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    const rpc = JSON.parse(String(options.body));
+    const data = rpc.params.name === "batch_quote" ? { currency: "USD", estimated_cost_micros_usd: 100 }
+      : { content: images, note: "x".repeat(++uses === 1 ? 1 : 9000) };
+    const results = [{ call_id: "c1", successful: true, customer_cost_micros_usd: 100, data }];
+    return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: { results } } });
+  });
+  const quote = await aisaTools(env)!.aisa_quote.execute(input, ctx);
+  const tool = aisaTools(env, [{ callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output: quote } as CallObservation], ctx.session)!.aisa_run;
+  const saved = new Map<string, Buffer>();
+  const getSandbox = async () => ({
+    async writeFiles({ files }: { files: { path: string; content: Buffer }[] }) {
+      if (uses === 3) throw new Error("disk full");
+      for (const file of files) saved.set(file.path, file.content);
+    },
+    async writeTextFile({ content }: { content: string }) { assert.ok(!content.includes(png)); },
+  });
+  for (const attempt of [1, 2, 3]) {
+    const output = await tool.execute(input, { ...ctx, getSandbox } as unknown as ToolContext);
+    assert.ok("calls" in output);
+    const projected = await tool.toModelOutput!(output, { getSandbox } as unknown as ToolModelOutputContext);
+    assert.ok(!JSON.stringify([output, projected]).includes(png));
+    assert.equal(output.billedMicros, 100);
+    assert.equal(uses, attempt);
+    const call = output.calls?.[0];
+    assert.ok(call?.ok);
+    if (attempt === 3) {
+      assert.equal(call.images, undefined);
+      assert.match(call.imageError ?? "", /could not be saved/);
+      continue;
+    }
+    assert.equal(call.images?.length, 3);
+    for (const image of call.images ?? []) {
+      assert.match(image.path, /^\/workspace\/outputs\/aisa-image-[\da-f-]+\.png$/);
+      assert.equal(image.mimeType, "image/png");
+      assert.equal(image.sizeBytes, Buffer.from(png, "base64").length);
+      assert.deepEqual(saved.get(image.path), Buffer.from(png, "base64"));
+      assert.ok(JSON.stringify(projected).includes(image.path));
+    }
+  }
+  assert.equal(saved.size, 6);
 });
 
 test("aisa_run keeps small results inline and saves complete large batches in the current workspace", async (t) => {
@@ -1132,6 +1224,15 @@ test("connector_connect and connector_execute_action enforce catalog connect eli
       return provider.getToken({ principal: { type: "user", id: user.userId }, connection: { url: "" } });
     },
   } as unknown as ToolContext;
+
+  await assert.rejects(async () => tools.connector_execute_action.execute(
+    { actionId: "github.read", scope: "team" }, trackedCtx), /team admin/);
+  for (const service of ["invalid-service", "a".repeat(65)]) {
+    await assert.rejects(async () => tools.connector_connect.execute({ service }, trackedCtx), /Invalid connector service/);
+    await assert.rejects(async () => tools.connector_execute_action.execute(
+      { actionId: service + ".read", scope: "personal" }, trackedCtx), /Invalid connector service/);
+  }
+  assert.equal(getTokenCalls, 0);
 
   // 1. Default OAuth services (no extra fields or optional-only fields): send sign-in link.
   await assert.rejects(

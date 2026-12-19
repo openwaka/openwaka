@@ -34,7 +34,7 @@ import {
 import { memberLocale } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
-import { fileLink } from "../lib/doc-export";
+import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { creditNotice } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
@@ -274,15 +274,18 @@ const bridge = chatSdkChannel({
       const auth = ctx.session.auth.current;
       if (!auth || typeof auth.attributes.webThreadId !== "string") return;
       const error = data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled";
+      const files = calls(ctx.view, { turnId: data.turnId }).flatMap(call => {
+        if (call.state !== "completed" || (call.name !== "send_file" && call.name !== "export_doc_pdf")) return [];
+        const file = downloadFile.safeParse(call.output);
+        return file.success ? [{ callId: call.callId, filename: file.data.filename, link: downloadLink(file.data) }] : [];
+      });
       const text = reply(ctx.view, data.turnId)
         .flatMap((part) => part.kind === "text" && !part.interrupted && typeof part.value === "string" ? [part.value] : [])
-        .concat(calls(ctx.view, { turnId: data.turnId })
-          .filter(call => call.name === "send_file" || call.name === "export_doc_pdf")
-          .flatMap(call => call.state === "completed" ? fileLink(call.output) ?? [] : []))
+        .concat(files.map(file => file.link))
         .join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
         await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text }) =>
-          appendReply(threadId, id, text, { heading }));
+          appendReply(threadId, id, text, { heading }), files);
         return;
       }
       const member = !text && data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"

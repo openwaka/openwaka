@@ -37,6 +37,8 @@ test("every managed skill has a valid manifest and references available OpenWaka
     if (!dir.isDirectory() || dir.name.startsWith(".")) continue;
     const root = join(packages, dir.name);
     const source = await readFile(join(root, "SKILL.md"), "utf8");
+    assert.equal(managedPackage(dir.name)?.source, source,
+      dir.name + "/SKILL.md is stale in the runtime bundle. Run node apps/web/scripts/build-managed-skills.mjs.");
     const manifest = validateSkillFile(source, dir.name);
     assert.ok(manifest.ok, dir.name + ": " + (manifest.ok ? "" : manifest.reason));
     for (const name of manifest.allowedTools) {

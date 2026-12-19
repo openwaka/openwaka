@@ -28,6 +28,17 @@ const failureCopy = {
   },
 };
 
+export type DeliveredFile = { callId: string; filename: string };
+
+export function webDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {
+  return [
+    { type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } },
+    ...files.map(({ callId, filename }): MessagePart => ({
+      type: "tool-send_file", toolCallId: callId, state: "output-available", input: {}, output: { filename },
+    })),
+  ];
+}
+
 export async function finishScheduledRun(id: string, error: string | null, parts: MessagePart[] = []) {
   return db
     .update(tables.message)

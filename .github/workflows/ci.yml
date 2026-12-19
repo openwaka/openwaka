@@ -146,6 +146,7 @@ jobs:
       - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
       - run: pnpm evals:slack:baseline
       - run: pnpm evals:user-cases:baseline
+      - run: pnpm evals:everyday:baseline
 
   gitleaks:
     runs-on: ubuntu-latest

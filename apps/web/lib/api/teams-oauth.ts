@@ -4,6 +4,7 @@ import { createRemoteJWKSet, customFetch, jwtVerify } from "jose";
 import { z } from "zod";
 
 import { appBaseURL } from "../auth/origin";
+import { resolveActiveOrganizationId } from "../auth/session-user";
 import { requireOrgAdmin } from "./org-context";
 
 const authority = "https://login.microsoftonline.com";
@@ -47,7 +48,7 @@ export function authorizedTeamsTenant(payload: unknown, nonce: string) {
 }
 
 type Registration = { appId: string; appPassword: string };
-type Bind = (input: { organizationId: string; userId: string; tenantId: string }) => Promise<"connected" | "conflict">;
+type Bind = (input: { organizationId: string; userId: string; tenantId: string }) => Promise<"connected" | "conflict" | "forbidden">;
 
 function redirect(location: URL, value = "") {
   return new Response(null, { status: 303, headers: {
@@ -68,7 +69,7 @@ export function teamsInstallation(config: Registration, bind: Bind) {
   return {
     async start(request: Request, orgId: string) {
       const ctx = await requireOrgAdmin(request, orgId);
-      if (!ctx.ok) return done("forbidden");
+      if (!ctx.ok || await resolveActiveOrganizationId(request) !== orgId) return done("forbidden");
       const state = random();
       const nonce = random();
       const verifier = random();
@@ -100,7 +101,8 @@ export function teamsInstallation(config: Registration, bind: Bind) {
       const code = params.get("code");
       if (!code || params.has("error")) return done("denied");
       const ctx = await requireOrgAdmin(request, pending.orgId);
-      if (!ctx.ok || ctx.actor.userId !== pending.userId) return done("forbidden");
+      if (!ctx.ok || ctx.actor.userId !== pending.userId ||
+          await resolveActiveOrganizationId(request) !== pending.orgId) return done("forbidden");
       try {
         const response = await fetch(organizations + "/token", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000),

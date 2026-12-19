@@ -1,0 +1,13 @@
+import { z } from "zod";
+
+const status = z.object({
+  configured: z.boolean(), connected: z.boolean(), canManage: z.boolean(),
+  connectedAt: z.string().nullable(), connectionId: z.string().nullable(),
+  tenantId: z.string().nullable(), createdBy: z.string().nullable(),
+});
+
+export type TeamsConnection = z.infer<typeof status>;
+
+export function parseTeamsConnection(body: unknown): TeamsConnection | null {
+  return status.safeParse(body).data ?? null;
+}

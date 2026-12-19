@@ -1,0 +1,54 @@
+import { db, tables, transaction, type Database } from "@waka/db";
+import { and, eq } from "drizzle-orm";
+
+import { readTeamsSettings, teamsEnabled } from "../teams-config";
+import type { OrgActor } from "./org-context";
+
+const connection = tables.teamsConnection;
+
+// Hold the membership through the write so a concurrent role change cannot slip past the HTTP check.
+async function admin(tx: Pick<Database, "select">, actor: OrgActor) {
+  const member = tables.member;
+  const [row] = await tx.select({ id: member.id }).from(member).where(and(
+    eq(member.organizationId, actor.organizationId), eq(member.userId, actor.userId), eq(member.role, "admin"),
+  )).for("share");
+  return !!row;
+}
+
+export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise<"connected" | "conflict" | "forbidden"> {
+  if (!await teamsEnabled(actor.organizationId)) return "forbidden";
+  return transaction(async tx => {
+    if (!await admin(tx, actor)) return "forbidden";
+    // A new login must never replace an existing team or tenant binding.
+    const [created] = await tx.insert(connection).values({
+      organizationId: actor.organizationId, teamsTenantId: actor.tenantId, createdById: actor.userId,
+    }).onConflictDoNothing().returning({ id: connection.id });
+    return created ? "connected" : "conflict";
+  });
+}
+
+export async function disconnectTeams(actor: OrgActor, connectionId: string) {
+  return transaction(async tx => {
+    if (!await admin(tx, actor)) return "forbidden";
+    const [removed] = await tx.delete(connection).where(and(
+      eq(connection.organizationId, actor.organizationId), eq(connection.id, connectionId),
+    )).returning({ id: connection.id });
+    return removed ? "removed" : "stale";
+  });
+}
+
+export async function teamsStatus(organizationId: string, canManage: boolean) {
+  const configured = !!readTeamsSettings() && await teamsEnabled(organizationId);
+  const [row] = await db.select({
+    id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
+    createdBy: tables.user.name,
+  }).from(connection).leftJoin(tables.user, eq(connection.createdById, tables.user.id))
+    .where(eq(connection.organizationId, organizationId));
+  return {
+    configured, connected: !!row, canManage,
+    connectedAt: row?.createdAt.toISOString() ?? null,
+    connectionId: canManage ? row?.id ?? null : null,
+    tenantId: canManage ? row?.tenantId ?? null : null,
+    createdBy: canManage ? row?.createdBy ?? null : null,
+  };
+}

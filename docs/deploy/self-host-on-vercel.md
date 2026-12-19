@@ -136,6 +136,14 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 
 [iMessage](../channels.md#imessage) covers the identity checks, the limits and how the providers differ.
 
+## Microsoft Teams
+
+This enables organization linking and package download only. It does not enable messaging.
+
+1. Use a Microsoft Entra application for accounts in organizational directories. Register the web redirect URI `/api/teams/oauth/callback` on your configured HTTPS origin. Use the same application ID for the Teams bot.
+2. Set `groupMembershipClaims` to `DirectoryRole` in the Entra application manifest. The [sign-in checks](../channels.md#microsoft-teams-installation) require a Global Administrator role in the ID token. No Microsoft Graph file permissions are requested.
+3. Configure the [Teams variables](env.md#microsoft-teams) for the selected Waka team and redeploy. In **Chat apps**, a team admin chooses **Connect Microsoft Teams**, signs in as a Microsoft Global Administrator and downloads the ZIP for the Teams administrator.
+
 ## Slack
 
 1. In [Slack app settings](https://api.slack.com/apps), create one app for this deployment from the [Waka manifest](slack-app-manifest.yaml). Replace its OAuth redirect URL and both webhook URLs with your public HTTPS addresses.

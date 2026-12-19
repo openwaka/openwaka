@@ -14,9 +14,8 @@ test("Teams setup shows the connection, restricts package access and disconnects
   try {
     // This local server models an HTTPS deployment behind a TLS terminator.
     const signedIn = async (user, locale, width) => {
+      await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', [locale, user.userId]);
       const page = await t.page(user, { locale, viewport: { width, height: 880 } });
-      await page.route("**/api/auth/update-user", route =>
-        route.continue({ headers: { ...route.request().headers(), origin } }));
       for (const pair of user.cookies) {
         const index = pair.indexOf("=");
         await page.context().addCookies([{
@@ -27,9 +26,11 @@ test("Teams setup shows the connection, restricts package access and disconnects
       return page;
     };
     const card = page => page.getByRole("region", { name: "Microsoft Teams", exact: true });
+    await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", admin.userId]);
     const disabled = await t.page(admin);
     await disabled.goto("/channels?teams=invalid_state");
     await disabled.waitForURL(t.base + "/channels");
+    await disabled.getByRole("region", { name: "Slack", exact: true }).waitFor();
     await disabled.getByText(/Microsoft sign-in could not be verified/).waitFor();
     t.assert.equal(await card(disabled).count(), 0);
     await t.screenshot(disabled, "teams-error", { caption: "The sign-in error stays visible even when setup is disabled." });
@@ -49,13 +50,18 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
     await t.screenshot(page, "teams-connected", { caption: "A seeded link shows the organization ID, installer and package download." });
-    for (const locale of ["zh", "pt-BR", "de"]) {
+    for (const [locale, download] of [
+      ["zh", "下载 Teams 应用包 (.zip)"],
+      ["pt-BR", "Baixar pacote do Teams (.zip)"],
+      ["de", "Teams-App-Paket herunterladen (.zip)"],
+    ]) {
       const mobile = await signedIn(admin, locale, 390);
       await mobile.goto(web.url + "/channels");
-      await card(mobile).getByRole("link").waitFor();
+      await card(mobile).getByRole("link", { name: download }).waitFor({ timeout: 10000 });
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await t.screenshot(mobile, "teams-mobile-" + locale, { caption: "Organization link and download at 390 px (" + locale + ")." });
     }
+    await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", admin.userId]);
     const viewer = await signedIn(member, "en", 1280);
     await viewer.goto(web.url + "/channels");
     await card(viewer).getByText("Organization linked").waitFor();

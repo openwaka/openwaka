@@ -12,6 +12,7 @@ import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./te
 import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
 import { teamsHandle, validService } from "./teams-directory";
+import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
@@ -179,18 +180,31 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     // Never let Eve publish private approval or sign-in prompts in a shared thread.
     events: {
       ...teamsTypingEvents,
-      async "content.completed"({ data }, { channel }) {
+      async "content.completed"({ data }, { channel, session }) {
         if (data.kind !== "text" || data.phase !== "reply" || data.interrupted ||
             typeof data.value !== "string" || !data.value.trim()) return;
+        const auth = session.auth.current;
+        if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
+          return deliverTeamsRun(auth, channel.teams, replyParts(data.value));
+        }
         for (const part of replyParts(data.value)) await channel.thread.post(part);
       },
-      async "turn.settled"({ data }, { channel }) {
+      async "turn.settled"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
+        const auth = session.auth.current;
+        if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
+          return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
+        }
         const notice = await turnFailureNotice(data);
         if (notice) await channel.thread.post(notice);
       },
-      async "session.ended"({ data }, { channel }) {
+      async "session.ended"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
+        const auth = session.auth.current;
+        if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
+          if (data.outcome === "failed") await settleTeamsRun(auth, channel.teams, data.error?.code ?? "eve_session_failed");
+          return;
+        }
         const notice = await turnFailureNotice(data, true);
         if (notice) await channel.thread.post(notice);
       },

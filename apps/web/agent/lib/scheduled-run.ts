@@ -15,6 +15,7 @@ import { formatAisaUsd } from "../tools/aisa";
 import { reminderChannelNames } from "./identity";
 import { requireScheduledSlackAudience } from "./chat-audience";
 import { checkSlackScheduledMember } from "./slack-auth";
+import { readTeamsDestination } from "./teams-scheduled";
 import { telegramAuth } from "./telegram-auth";
 import { checkScheduledRecipient, memberAuth } from "./whatsapp-auth";
 
@@ -53,6 +54,7 @@ export function scheduledSessionAddress(
   if (isIsolatedScheduledAuth(auth)) return JSON.stringify([address, occurrenceId]);
   const memberId = String(attrs!.memberId);
   switch (platform) {
+    case "teams":
     case "web":
       return address;
     case "whatsapp":
@@ -145,6 +147,12 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
           throw new Error("telegram_not_linked");
         }
         auth = telegramAuth(member, target.telegramUserId, extra, job.visibility === "org");
+      } else if (target.platform === "teams") {
+        const destination = readTeamsDestination(target.threadId);
+        if (!destination || (job.visibility === "personal" && destination.chatType !== "p2p")) {
+          throw new Error("teams_recipient_unavailable");
+        }
+        auth = memberAuth("waka-teams", memberIdentity, { ...extra, ...destination.fields });
       } else if (target.platform === "imessage") {
         const member = await imessageMemberOf(target.handle);
         if (!member || member.organizationId !== target.organizationId || member.memberId !== target.memberId ||
@@ -165,7 +173,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
       }
       await send({ occurrenceId, target, title: job.title, text: scheduledTriggerText(job), auth });
     } catch (error) {
-      const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage)_[a-z_]+$/.test(error.message) ? error.message : null;
+      const reason = error instanceof Error && /^(whatsapp|telegram|slack|imessage|teams)_[a-z_]+$/.test(error.message) ? error.message : null;
       // An admission without a receipt is ambiguous. Keep the existing unknown outcome and never dispatch it again.
       if (reason) {
         await db

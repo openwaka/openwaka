@@ -44,6 +44,7 @@ type ScheduledTarget = {
     | { platform: "telegram"; telegramUserId: string }
     | { platform: "imessage"; handle: string }
     | { platform: "slack" }
+    | { platform: "teams" }
     | { platform: "web" }
   ))
 );
@@ -80,7 +81,7 @@ type ReminderTargetRow = { visibility: string; executionMode: string; organizati
  * conversation: whatsapp_not_paired (no number configured, or the chat belongs to another number),
  * whatsapp_not_linked (the binding is gone, moved to another member or another WhatsApp account),
  * channel_not_connected (the chat is not a WhatsApp chat).
- * Nothing is sent to anyone else. Telegram, iMessage, Slack and web tasks keep their recorded chat or thread.
+ * Nothing is sent to anyone else. Telegram, iMessage, Slack, Teams and web tasks keep their recorded chat or thread.
  * An iMessage task fails with imessage_not_configured while iMessage is not set up, and with imessage_not_linked when
  * its creator's link is gone or now runs through another chat or line.
  */
@@ -96,8 +97,17 @@ async function resolveScheduledTarget(
       .then((row) => row ?? null)
     : null;
   if (reminder.chatId && (!chat || chat.organizationId !== reminder.organizationId ||
-      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "web" && chat.platform !== "imessage"))) {
+      (chat.platform !== "whatsapp" && chat.platform !== "telegram" && chat.platform !== "slack" && chat.platform !== "teams" && chat.platform !== "web" && chat.platform !== "imessage"))) {
     return { ok: false, reason: "channel_not_connected" };
+  }
+  if (chat?.platform === "teams") {
+    const member = reminder.createdByUserId && await db.query.member.findFirst({
+      where: { id: chat.threadRootId, userId: reminder.createdByUserId, organizationId: reminder.organizationId },
+      columns: { id: true, userId: true },
+    });
+    if (!member || reminder.executionMode !== "turn") return { ok: false, reason: "teams_recipient_unavailable" };
+    return { ok: true, target: { platform: "teams", organizationId: reminder.organizationId,
+      chatRowId: chat.id, threadId: chat.channelId, memberId: member.id, userId: member.userId } };
   }
   if (chat?.platform === "web") {
     const member = reminder.createdByUserId && await db.query.member

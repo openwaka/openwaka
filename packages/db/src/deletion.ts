@@ -263,7 +263,7 @@ export function collectOrgMemoryKeys(
       ? (chatById.has(reminder.chatId) ? [chatById.get(reminder.chatId)!] : [])
       : whatsappChats;
     for (const chat of targets) {
-      const audiences = chat.platform === "slack" ? TASK_AUDIENCES : (["direct"] as const);
+      const audiences = chat.platform === "slack" || chat.platform === "teams" ? TASK_AUDIENCES : (["direct"] as const);
       for (const visibility of ["personal", "org"] as const) {
         for (const audience of audiences) {
           keys.add(resolveKey("task", [orgId, reminder.id, visibility, chat.platform, audience, chat.id]));
@@ -293,7 +293,7 @@ export function collectMemberMemoryKeys(
       ? (chatById.has(reminder.chatId) ? [chatById.get(reminder.chatId)!] : [])
       : whatsappChats;
     for (const chat of targets) {
-      const audiences = chat.platform === "slack" ? TASK_AUDIENCES : (["direct"] as const);
+      const audiences = chat.platform === "slack" || chat.platform === "teams" ? TASK_AUDIENCES : (["direct"] as const);
       for (const audience of audiences) {
         keys.add(resolveKey("task", [input.orgId, reminder.id, "personal", chat.platform, audience, chat.id]));
       }

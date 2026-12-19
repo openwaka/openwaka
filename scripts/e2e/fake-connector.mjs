@@ -164,6 +164,23 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       state.catalog[search] = { ...action, inputSchema: { ...schema, properties: { ...schema.properties,
         region_code: { type: "string" } } } };
     },
+    workflowActions() {
+      const add = (actionId, operationType, description, keys) => {
+        const properties = Object.fromEntries(keys.map(key => [key, { type: "string" }]));
+        state.catalog.push({ service: actionId.split(".")[0], actionId, operationType, description,
+          inputSchema: { type: "object", properties, required: keys, additionalProperties: false } });
+      };
+      const event = ["title", "start", "end", "attendees"];
+      const format = " Use ISO datetimes with offset and comma-separated attendee emails.";
+      add("calendar.create_event", "write", "Create a calendar event with invitations." + format, event);
+      add("calendar.update_event", "write", "Update an existing calendar event by ID and notify guests." + format, ["eventId", ...event]);
+      add("gmail.search_contacts", "read", "Search address book contacts by name.", ["name"]);
+      add("gmail.send_draft", "write", "Send the saved draft by ID with matching recipient, subject and body for review.",
+        ["draftId", "to", "subject", "body"]);
+      add("gmail.reply", "write", "Reply to an existing email thread.", ["threadId", "to", "body"]);
+      add("linear.update_issue", "write", "Change issue status by reference.", ["reference", "status"]);
+      add("attio.update_record", "write", "Set customer ticket status by record ID.", ["id", "status"]);
+    },
     faults(id, sequence) {
       if (!state.accounts.has(id)) throw new Error("Missing fixture account");
       state.accounts.get(id).sequence = [...sequence];

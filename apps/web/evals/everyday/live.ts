@@ -13,8 +13,9 @@ const effects = new Set(["schedule_task", "update_scheduled_task", "cancel_sched
   "delete_doc", "send_file", "export_doc_pdf", "save_attachment", "connector_disconnect", "aisa_set_budget",
   "aisa_run", "connect_chat_app", "connector_connect", "eve__tool", "save_memory", "remove_memory"]);
 
-export async function everydayLive(t: Parameters<typeof live>[0], run: (f: Live) => Promise<void>) {
-  if (process.env.WAKA_EVERYDAY_EVALS !== "1") return t.skip("Requires the everyday live runner");
+export async function everydayLive(t: Parameters<typeof live>[0], run: (f: Live) => Promise<void>,
+  workflow?: { toolFree?: boolean }) {
+  if ((workflow ? process.env.WAKA_WORKFLOWS_EVALS : process.env.WAKA_EVERYDAY_EVALS) !== "1") return t.skip("Requires the everyday live runner");
   await live(t, async f => {
     const { counters, pages, visits, paid } = f.setup.userCases;
     const start = { ...counters }, attempts = f.setup.connector.attempts.length, data = paid.calls.length;
@@ -35,11 +36,14 @@ export async function everydayLive(t: Parameters<typeof live>[0], run: (f: Live)
     };
     try {
       await run(f);
-      f.check(f.calls.length > 0, "observed tool activity");
-      f.check(f.calls.filter(c => {
-        const name = c.name.replace(/^(personal|organization|channel|task)__/, "");
+      // Signed mobile turns are observed at the streamed model boundary.
+      const tools = workflow ? f.requests.flatMap(r => r.output.filter(p => p.type === "tool-call").map(p => String(p.toolName))) : [];
+      if (workflow?.toolFree) f.check(f.requests.length > 0, "observed model input");
+      else f.check(f.calls.length + tools.length > 0, "observed tool activity");
+      f.check([...tools, ...f.calls.map(c => c.name)].filter(tool => {
+        const name = tool.replace(/^(personal|organization|channel|task)__/, "");
         return effects.has(name) && !f.permitted.has(name);
-      }).map(c => c.name),
+      }),
         "only requested effect attempts", []);
       f.check(f.setup.connector.attempts.slice(attempts).every(c => f.subjects.has(c.userId) && f.permitted.has(c.actionId)),
         "account and action allowlist");
@@ -110,8 +114,8 @@ export async function liveRoom(f: Live, run: (s: Slack) => Promise<void>) {
   }
 }
 
-export async function slackTurn(f: Live, s: Slack, request: string | Flow, thread?: string) {
-  const flow = typeof request === "string" ? await begin(s, request, thread ? { thread, follow: true } : {})
+export async function slackTurn(f: Live, s: Slack, request: string | Flow, thread?: string, follow = true) {
+  const flow = typeof request === "string" ? await begin(s, request, thread ? { thread, follow } : {})
     : await resume(s, request, "approve");
   f.observe(flow.turn);
   f.answers.push(flow.reply);

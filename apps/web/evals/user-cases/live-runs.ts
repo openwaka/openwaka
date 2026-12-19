@@ -25,27 +25,29 @@ async function due<T>(f: Live, actor: Actor, title: string, instruction: string,
 }
 
 export function dispatch(f: Live, actor: Actor, title: string, instruction: string, cap: number | null = null) {
-  return due(f, actor, title, instruction, cap, async (job, at) => {
-    const index = f.requests.length;
-    f.markers.add(title);
-    const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "local scheduler", f.signal, 160000);
-    const [row] = await f.sql<{ segment: string; occurrence: string }>(
-      'SELECT m.id AS segment,o.id AS occurrence FROM reminder_occurrence o JOIN message m ON m."turnId"=o."messageId" ' +
-      'WHERE o."reminderId"=$1 AND o."scheduledAt"=$2 AND m."chatId"=$3 AND m.role=\'assistant\' AND o.status=\'executed\'',
-      job.id, at.toISOString(), job.chatId);
-    if (!row || sessionIds.length !== 1) throw new Error("Expected one claimed Web occurrence");
-    const turn = await f.next(sessionIds[0]);
-    f.check(turn.events.some(e => e.type === "delivery.admitted" && e.data.principal?.issuer === "scheduled:" + row.occurrence),
-      title + " matching occurrence");
-    f.check(turn.status === "completed" && !turn.interactions.length, title + " no approval pause");
-    if (turn.session.pendingInteractions.length) await turn.session.cancel();
-    const segment = await until("scheduled result", async () =>
-      (await f.sql('SELECT * FROM message WHERE id=$1 AND status <> \'unknown\'', row.segment))[0], f.signal);
-    const tools = f.requests.slice(index).flatMap(r => r.tools);
-    f.check(tools.length > 0 && !tools.some(n => ["ask_question", "schedule_task", "aisa_set_budget"].includes(n)),
-      title + " unattended tool inventory");
-    return { job, turn, segment, tools };
-  });
+  return due(f, actor, title, instruction, cap, (job, at) => dispatchJob(f, job, at, title));
+}
+
+export async function dispatchJob(f: Live, job: Awaited<ReturnType<typeof task>>, at: Date, title: string) {
+  const index = f.requests.length;
+  f.markers.add(job.title);
+  const { sessionIds } = await bounded(f.t.target.dispatchSchedule("reminders"), "local scheduler", f.signal, 160000);
+  const [row] = await f.sql<{ segment: string; occurrence: string }>(
+    'SELECT m.id AS segment,o.id AS occurrence FROM reminder_occurrence o JOIN message m ON m."turnId"=o."messageId" ' +
+    'WHERE o."reminderId"=$1 AND o."scheduledAt"=$2 AND m."chatId"=$3 AND m.role=\'assistant\' AND o.status=\'executed\'',
+    job.id, at.toISOString(), job.chatId);
+  if (!row || sessionIds.length !== 1) throw new Error("Expected one claimed Web occurrence");
+  const turn = await f.next(sessionIds[0]);
+  f.check(turn.events.some(e => e.type === "delivery.admitted" && e.data.principal?.issuer === "scheduled:" + row.occurrence),
+    title + " matching occurrence");
+  f.check(turn.status === "completed" && !turn.interactions.length, title + " no approval pause");
+  if (turn.session.pendingInteractions.length) await turn.session.cancel();
+  const segment = await until("scheduled result", async () =>
+    (await f.sql('SELECT * FROM message WHERE id=$1 AND status <> \'unknown\'', row.segment))[0], f.signal);
+  const tools = f.requests.slice(index).flatMap(r => r.tools);
+  f.check(tools.length > 0 && !tools.some(n => ["ask_question", "schedule_task", "aisa_set_budget"].includes(n)),
+    title + " unattended tool inventory");
+  return { job, turn, segment, tools };
 }
 
 // Negative controls claim a real occurrence but stop at the scheduled tool or settlement boundary.

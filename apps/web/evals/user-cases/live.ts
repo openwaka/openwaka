@@ -56,6 +56,8 @@ export class Live extends Case {
   rubric?: { facts: string; evidence: string; questions: Record<string, string> };
   judgeUsage?: { input?: number; output?: number; usd?: unknown };
   limited = false;
+  webAdmissions?: number[];
+  judgeImage?: Buffer;
   readonly cancelledSignIns = new Set<string>();
 
   override async model(data: Fields, signal: AbortSignal, forward?: () => Promise<Response>) {
@@ -129,7 +131,8 @@ export class Live extends Case {
   async post(web: Web, text: string, files: Fields[] = [], metadata: Fields = {}) {
     if (text.length > 12) this.markers.add(text);
     const delivery = await web.send(text, metadata, files);
-    this.check(delivery.status, "Web accepted " + (this.turns.length + 1), 200);
+    if (this.webAdmissions) this.webAdmissions.push(delivery.status);
+    else this.check(delivery.status, "Web accepted " + (this.turns.length + 1), 200);
     // A completed turn has already retired its Stop target. Its admission receipt survives settlement.
     const { webThreadId } = await import("@waka/db");
     const key = `receipt:${webThreadId(web.actor.memberId)}:${delivery.messageId}`;
@@ -179,6 +182,7 @@ export class Live extends Case {
     const { facts, evidence, questions } = this.rubric;
     const shape = Object.fromEntries(Object.keys(questions).map(key => [key, verdict]));
     this.setup.userCases.counters.tracked++;
+    const prompt = JSON.stringify({ facts, questions }) + "\nEvidence\n" + evidence;
     const result = await generateText({
       model: process.env.WAKA_MODEL!, maxRetries: 0, maxOutputTokens: 900, abortSignal: this.signal,
       output: Output.object({ schema: z.object(shape) }),
@@ -189,7 +193,9 @@ export class Live extends Case {
         "Redacted IDs are checked separately. Accept regionally neutral wording valid in the requested locale. " +
         "Missing or contradicted required facts fail. Accept paraphrase, localized dates, amounts and equivalent units. " +
         "When assessing language, exclude quotes, identifiers, code and proper names. Ignore presentation style.",
-      prompt: JSON.stringify({ facts, questions }) + "\nEvidence\n" + evidence,
+      ...(this.judgeImage ? { messages: [{ role: "user" as const, content: [
+        { type: "text" as const, text: prompt }, { type: "image" as const, image: this.judgeImage },
+      ] }] } : { prompt }),
     });
     this.judgeUsage = { input: result.usage.inputTokens, output: result.usage.outputTokens, usd: result.providerMetadata?.gateway?.cost };
     this.t.log(this.scrub({ evidence, assessments: result.output }));

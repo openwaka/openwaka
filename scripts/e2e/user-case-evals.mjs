@@ -129,10 +129,11 @@ export async function startUserCaseEvals() {
       } });
     }
     const stack = register(await startLocalEvals(credit ? "billing" : mode, { services }));
-    const liveEveryday = everyday && mode === "live";
+    const liveEveryday = (everyday || workflows) && mode === "live";
     const pages = new Map(), visits = [];
-    const office = liveEveryday ? await officeFixture(stack.blobs) : undefined;
+    const office = liveEveryday ? await officeFixture(stack.blobs, workflows) : undefined;
     if (liveEveryday) stack.connector.everydayReads();
+    if (liveEveryday && workflows) stack.connector.workflowActions();
     // Chat SDK adapters create independent pools. Drain them before dropping the
     // disposable database so an idle adapter never receives a forced disconnect.
     const pools = new Set();
@@ -141,7 +142,7 @@ export async function startUserCaseEvals() {
       if (this !== stack.pool && this.options.connectionString === process.env.DATABASE_URL) pools.add(this);
       return connect.apply(this, args);
     };
-    const counters = { external: 0, liveModels: 0, tracked: 0, blocked: 0, transcriptions: 0 };
+    const counters = { external: 0, liveModels: 0, tracked: 0, blocked: 0, transcriptions: 0, matchedAudio: 0 };
     const localFetch = globalThis.fetch, warn = console.warn;
     const recordings = new Map(), holds = new Map(), responses = new Map(), drafts = [];
     console.warn = function (value, ...rest) {
@@ -168,6 +169,14 @@ export async function startUserCaseEvals() {
         counters.transcriptions++;
         if (mode === "protocol") return Response.json({ text: "Local audio", warnings: [], segments: [] });
         const body = await new Request(input, init).text();
+        if (workflows) {
+          const { audio } = JSON.parse(body);
+          const fixture = recordings.get(audio);
+          if (!fixture || fixture.received || recordings.size !== 1) return new Response(null, { status: 400 });
+          counters.matchedAudio++;
+          fixture.received++;
+          return Response.json({ text: fixture.text, warnings: [], segments: [] });
+        }
         for (const [base64, recording] of recordings) {
           if (body.includes(base64)) {
             recording.received++;
@@ -196,7 +205,12 @@ export async function startUserCaseEvals() {
         return response;
       }
       if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
+      {
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        if (workflows && headers.get("ai-language-model-id") !== process.env.WAKA_MODEL)
+          throw new Error("Unexpected workflow inference model");
         counters.liveModels++;
+      }
       if (!["localhost", "127.0.0.1", "[::1]", "api.telegram.org", "api.resend.com", "slack.com", "files.slack.com",
         "ai-gateway.vercel.sh"].includes(url.hostname)) {
         counters.external++;
@@ -215,7 +229,8 @@ export async function startUserCaseEvals() {
         throw new Error("Unexpected traffic or outstanding " + (workflows ? "workflows" : "everyday") + " fixtures at teardown");
       if (mode === "live" && counters.liveModels !== counters.tracked + counters.blocked)
         throw new Error("Unattributed Gateway inference in live user cases");
-      if (liveEveryday && (counters.external || counters.transcriptions || stack.slack.cases.size || stack.slack.tasks.size))
+      if (liveEveryday && (counters.external || counters.transcriptions !== counters.matchedAudio ||
+          counters.matchedAudio > Number(workflows) || recordings.size || stack.slack.cases.size || stack.slack.tasks.size))
         throw new Error("Unexpected traffic or outstanding live everyday fixtures");
     } });
     if (mode === "live") stack.connector.addActions([

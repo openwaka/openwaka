@@ -89,9 +89,10 @@ export function baselineRunner({ suite, baseline, flag, example }) {
       if (baseline.gates) {
         const names = gates.map(a => a.key ?? a.name).sort();
         const required = baseline.gates[scenario.id];
-        if (!required || required.length !== scenario.deterministic ||
+        if (!required || required.length !== scenario.deterministic + scenario.semantic ||
             JSON.stringify(names) !== JSON.stringify(required) ||
-            assertions.some(a => /^judge\./.test(a.key ?? "") || /^judge\./.test(a.name) ||
+            assertions.some(a => ((group !== "live" || a.severity !== "gate") &&
+              (/^judge\./.test(a.key ?? "") || /^judge\./.test(a.name))) ||
               (a.severity === "gate" && (a.threshold !== 1 || a.passed !== (a.score === 1)))))
           issues.push(id + " gate mismatch");
       }
@@ -105,6 +106,12 @@ export function baselineRunner({ suite, baseline, flag, example }) {
         const evidence = logs(id);
         metrics = inference(evidence, group === "live");
         if (group === "live") {
+          if (baseline.gates) {
+            const traces = evidence.filter(line => line.startsWith('{"localAudio":')).map(line => JSON.parse(line));
+            if (traces.length !== 1 || traces[0].localAudio !== Number(scenario.id === "W06") ||
+                !/^[a-f0-9]{64}$/.test(traces[0].sourceDigest) || !Array.isArray(traces[0].toolNames))
+              throw new Error("Missing or mismatched workflow traffic evidence");
+          }
           const batches = evidence.filter(line => line.startsWith('{"evidence":')).map(line => JSON.parse(line).assessments);
           if (metrics.model !== modelName || batches.length !== 1 || !batches[0] || Object.keys(batches[0]).length !== semantic)
             throw new Error("Expected one complete " + suite + " judge batch and configured model");

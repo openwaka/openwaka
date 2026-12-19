@@ -82,5 +82,13 @@ export function graphFixture({ PHONE_NUMBER_ID, DISPLAY_NUMBER, APP_SECRET, ACCE
       close: () => new Promise((done) => server.close(done)),
     };
   }
-  return { body, headers, post, startMockGraph };
+  function mediaBody(from, kind, media) {
+    const payload = JSON.parse(body(from, ""));
+    const message = payload.entry[0].changes[0].value.messages[0];
+    delete message.text;
+    message.type = kind;
+    message[kind] = media;
+    return JSON.stringify(payload);
+  }
+  return { body, mediaBody, headers, post, startMockGraph };
 }

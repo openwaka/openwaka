@@ -18,12 +18,14 @@ function summary(group, ids = []) {
     failed: 0, skipped: 0, errored: 0, evals };
 }
 
-test("only reserved protocol groups and distinct IDs can schedule a run", () => {
+test("only distinct IDs in the selected lane can schedule a run", () => {
+  assert.deepEqual(plan(["--live"]), [{ group: "live", ids: [] }]);
+  assert.deepEqual(plan(["--live", "W07", "W34", "W41"]), [{ group: "live", ids: ["W07", "W34", "W41"] }]);
   assert.deepEqual(plan([]), [{ group: "core", ids: [] }, { group: "credit", ids: [] }]);
   assert.deepEqual(plan(["W45", "W01", "W43"]), [{ group: "core", ids: ["W01"] }, { group: "credit", ids: ["W45", "W43"] }]);
   assert.deepEqual(plan(["W44"]), [{ group: "credit", ids: ["W44"] }]);
   for (const ids of [["W01", "W01"], ["U01"], ["W00"], ["W1"], ["W50"], ["W02", "W05"],
-    ["--live"], ["--live", "W01"], ["--live", "W05"], ["--skip"], ["--allow-prefix-failures"]])
+    ["--live", "W01"], ["--live", "W05", "W05"], ["--skip"], ["--allow-prefix-failures"]])
     assert.throws(() => plan(ids));
   assert.throws(() => baselineRunner({ suite: "workflows", baseline: { ...baseline, scenarios: [...baseline.scenarios, baseline.scenarios[0]] } }));
 });
@@ -89,4 +91,25 @@ test("fresh summaries and successful child cleanup are both required", () => {
   for (const fail of [{ status: 1 }, { signal: "SIGKILL", status: null }, { error: new Error() },
     { stdout: "Eval cleanup failed" }, { stderr: "Teardown aborted" }, { stderr: "Aborted cleanup" }])
     assert.ok(childIssues({ ...clean, ...fail }).length);
+});
+
+test("live evidence binds each individual grade, local transcript, model and call receipt", () => {
+  const input = summary("live");
+  const logs = (id, override = {}) => {
+    const call = { input: 10, output: 3, ms: 5, usd: "0.02" };
+    const keys = baseline.gates[id.slice(-3)].filter(k => k.startsWith("judge."));
+    const assessments = Object.fromEntries(keys.map(k => [k.slice(6), { probability: override.score ?? 0.9 }]));
+    return [
+      JSON.stringify({ localAudio: Number(id.endsWith("W06")), toolNames: [], sourceDigest: "e".repeat(64), ...override.trace }),
+      JSON.stringify({ model: "anthropic/claude-sonnet-5.5", judge: call, requests: [call], ...override.usage }),
+      JSON.stringify({ evidence: "fixture", assessments }),
+    ];
+  };
+  assert.deepEqual(checkResults("live", input, [], logs, start).issues, []);
+  for (const bad of [{ score: 0.8999 }, { trace: { localAudio: 0 } }, { trace: { localAudio: 1 } },
+    { usage: { model: "other" } }, { usage: { requests: [] } }, { usage: { requests: Array(12).fill({}) } },
+    { usage: { judge: { input: 2, output: 1, ms: 4 } } }])
+    assert.ok(checkResults("live", input, [], id => logs(id, bad), start).issues.length);
+  input.evals[0].assertions.pop();
+  assert.ok(checkResults("live", input, [], logs, start).issues.length);
 });

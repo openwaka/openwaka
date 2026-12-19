@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
+import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { readSlackRoom } from "./slack-channel-meta";
@@ -31,6 +32,9 @@ export function memberScope(auth: MemberAuth) {
   const principal = auth.current;
   if (!principal || !(MEMBER_AUTHENTICATORS as readonly string[]).includes(principal.authenticator) || typeof principal.attributes.orgId !== "string" || !principal.attributes.orgId) return null;
   const scope = sessionIdentity({ current: principal });
+  if (principal.authenticator === "waka-teams" &&
+      (principal.principalType !== "user" || !scope.memberId || principal.attributes.scheduledOccurrenceId ||
+        typeof principal.attributes.teamsConnectionId !== "string" || typeof principal.attributes.teamsTenantId !== "string")) return null;
   if (isExternalSlackSender(auth)) {
     return principal.principalId === scope.orgId && !principal.attributes.scheduledOccurrenceId &&
       scope.memberId === null && scope.userId === null ? scope : null;
@@ -103,6 +107,13 @@ export async function requireMember(auth: MemberAuth) {
   } else {
     const member = scope.userId && await db.query.member.findFirst({ where: { organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member || member.id !== scope.memberId) throw new Error("A current workspace member is required.");
+    if (auth.current?.authenticator === "waka-teams") {
+      if (typeof attrs?.teamsConnectionId !== "string" || typeof attrs.teamsTenantId !== "string" ||
+          !await teamsEnabled(scope.orgId) || !await db.query.teamsConnection.findFirst({
+            where: { id: attrs.teamsConnectionId, teamsTenantId: attrs.teamsTenantId, organizationId: scope.orgId },
+            columns: { id: true },
+          })) throw new Error("Teams is no longer connected to this team.");
+    }
     if (auth.current?.authenticator === "waka-telegram" &&
         (typeof attrs?.telegramUserId !== "string" || !await currentTelegramLink(auth.current, attrs.telegramUserId))) {
       throw new Error("Your Telegram account is no longer linked.");

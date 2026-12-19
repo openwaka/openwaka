@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { db, requireRow, tables, transaction } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
-import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -31,7 +31,7 @@ function internal(person: Profile, tenant: string) {
     !/#ext#/i.test(person.userPrincipalName ?? "");
 }
 
-async function sender(activity: TeamsMessageActivity, target: TeamsHandle, tenant: string) {
+async function sender(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle, tenant: string) {
   const room = activity.conversation.id.split(";messageid=")[0];
   if (!room || !activity.from.aadObjectId) return null;
   const path = "/v3/conversations/" + encodeURIComponent(room) + "/members";
@@ -56,10 +56,26 @@ async function sender(activity: TeamsMessageActivity, target: TeamsHandle, tenan
   return result.data;
 }
 
+export async function currentTeamsSender(
+  activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle,
+  id: { teamsTenantId: string; userId: string },
+) {
+  const person = await sender(activity, target, id.teamsTenantId).catch(() => null);
+  if (!person) return false;
+  const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
+  if (!user) return false;
+  const email = person.email?.trim().toLowerCase();
+  return user.email === directoryEmail(id.teamsTenantId, person.aadObjectId) ||
+    (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
+}
+
+function directoryEmail(tenant: string, directoryId: string) {
+  return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
+}
+
 async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string) {
   const { organizationId, teamsTenantId } = link;
-  const hash = createHash("sha256").update(JSON.stringify([teamsTenantId, person.aadObjectId])).digest("hex");
-  const placeholder = hash + "@teams.invalid";
+  const placeholder = directoryEmail(teamsTenantId, person.aadObjectId);
   const email = person.email?.trim().toLowerCase();
   const upn = person.userPrincipalName?.trim().toLowerCase();
   if (isPlaceholderEmail(email) || isPlaceholderEmail(upn)) return null;

@@ -23,7 +23,7 @@ async function observeDispatch(tasks) {
 
 // Cover non-fetch clients too. Docker runs outside this process, so pin its
 // network separately, including the first boot of an uncached base sandbox.
-async function isolate(blobs, live) {
+async function isolate(blobs, live, errors) {
   const docker = join(blobs, "docker-local");
   await writeFile(docker, `#!/bin/sh
 case "$1" in
@@ -58,7 +58,10 @@ exec docker "$@"
     const options = Array.isArray(args[0]) ? args[0][0] : args[0];
     const host = typeof options === "object" ? options.host : args[1];
     if (typeof host === "string" && !["localhost", "127.0.0.1", "::1"].includes(host) &&
-        !(live && host === "ai-gateway.vercel.sh")) throw new Error("Slack eval blocked non-local socket");
+        !(live && host === "ai-gateway.vercel.sh")) {
+      errors.push("Eval blocked non-local socket");
+      throw new Error(errors.at(-1));
+    }
     return original.apply(this, args);
   };
   return () => { Socket.prototype.connect = original; };
@@ -67,6 +70,11 @@ exec docker "$@"
 export async function startSlackEvals() {
   const mode = process.env.WAKA_SLACK_EVAL_MODE;
   if (!["protocol", "live", "billing"].includes(mode)) throw new Error("Select WAKA_SLACK_EVAL_MODE=protocol, billing, live or prompt");
+  return startLocalEvals(mode);
+}
+
+/** One disposable member stack and local Eve transport per process. */
+export async function startLocalEvals(mode, { services = {} } = {}) {
   if (process.argv.some(arg => /^--url(=|$)/.test(arg))) throw new Error("Slack evals require the local target");
   const live = mode === "live";
   if (live && !process.env.AI_GATEWAY_API_KEY) throw new Error("Missing development AI Gateway key");
@@ -105,7 +113,9 @@ export async function startSlackEvals() {
             providerModelId: model.split("/")[1], contextWindowTokens: 200000 }] }], providerAliases: {} }));
         }
         if (["/api/connect/start", "/connect/callback"].includes(url.pathname)) {
-          const web = [...cases.values()].find(item => item.web)?.web;
+          const companions = [...cases.values()].filter(item => item.web);
+          if (companions.length !== 1) throw new Error("Expected one active OAuth companion");
+          const web = companions[0].web;
           if (!web) throw new Error("No local connect companion");
           const response = await web(new Request(new URL(req.url, origin), {
             method: req.method, headers: req.headers, body: bytes.length ? bytes : undefined,
@@ -135,7 +145,8 @@ export async function startSlackEvals() {
       AISA_API_KEY: "", FLAGS: "", RESEND_API_KEY: "", DUB_API_KEY: "", STRIPE_SECRET_KEY: "", OTEL_EXPORTER_OTLP_ENDPOINT: "",
       WAKA_DEV_HEADER_AUTH: "0", BETTER_AUTH_URL: origin, BETTER_AUTH_SECRET: randomUUID(),
     });
-    restoreNetwork = await isolate(members.blobs, live);
+    Object.assign(process.env, services);
+    restoreNetwork = await isolate(members.blobs, live, errors);
     restoreDispatch = await observeDispatch(tasks);
     await import("./fetch-redirect.mjs");
     const redirected = globalThis.fetch;
@@ -159,7 +170,10 @@ export async function startSlackEvals() {
         if (matches.length === 1) {
           return matches[0].model(data, request.signal, live ? () => nativeFetch(request) : undefined);
         }
-        if (!live || prompt.includes("<slack_message>")) throw new Error("Uncorrelated model request");
+        if (!live || prompt.includes("<slack_message>")) {
+          errors.push("Uncorrelated model request");
+          throw new Error(errors.at(-1));
+        }
       }
       return redirected(input, init);
     };

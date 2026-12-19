@@ -97,7 +97,9 @@ const ACTIONS = [
  * input: Record<string, unknown>, status?: number, errorCode?: string }} RecordedExecution */
 export async function startFakeConnector({ memberData = false, slack = false } = {}) {
   const catalog = memberData ? (slack ? dataActions : dataActions.filter(action => action.service !== "linear")) : ACTIONS;
-  const state = { requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, catalog };
+  const attempts = /** @type {RecordedExecution[]} */ ([]);
+  const revokes = /** @type {string[]} */ ([]);
+  const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, catalog: [...catalog] };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -140,6 +142,12 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
+    attempts, revokes,
+    addActions(actions) { state.catalog.push(...actions); },
+    faults(id, sequence) {
+      if (!state.accounts.has(id)) throw new Error("Missing fixture account");
+      state.accounts.get(id).sequence = [...sequence];
+    },
     /** Calls dispatched for SaaS execution, in chronological order. */
     get executions() {
       return state.executions;
@@ -222,11 +230,14 @@ function handle(state, method, path, body, language) {
   }
   if (method === "DELETE" && path.startsWith("/v1/saas/connected-accounts/")) {
     const id = decodeURIComponent(path.slice("/v1/saas/connected-accounts/".length));
+    state.revokes.push(id);
     if (!state.accounts.delete(id)) return { status: 404, payload: { success: false, errorCode: "not_found", errorMessage: "unknown account" } };
     return ok({ deleted: true, connectedAccountId: id });
   }
   if (method === "POST" && path.startsWith("/v1/saas/actions/")) {
     const actionId = decodeURIComponent(path.slice("/v1/saas/actions/".length));
+    state.attempts.push({ actionId, userId: body?.userId, providerConfigId: body?.providerConfigId,
+      connectedAccountId: body?.connectedAccountId, input: body?.input ?? {} });
     const account = state.accounts.get(body?.connectedAccountId);
     if (!account || account.userId !== body?.userId) {
       return { status: 404, payload: { success: false, errorCode: "connected_account_not_found", errorMessage: "unknown account" } };
@@ -235,13 +246,14 @@ function handle(state, method, path, body, language) {
       const action = state.catalog.find((item) => item.actionId === actionId && item.service === account.service);
       if (!action || account.providerConfigId !== body.providerConfigId) return null;
       const input = body.input ?? {};
-      const invalid = action.inputSchema.required.some((key) => typeof input[key] !== "string")
+      const fault = account.sequence?.length ? account.sequence.shift() : account.fault;
+      const invalid = fault === "invalid_input" || action.inputSchema.required.some((key) => typeof input[key] !== "string")
         || (input.attachments !== undefined && (!Array.isArray(input.attachments) || input.attachments.some(
           (file) => !file || typeof file.name !== "string" || typeof file.contentBase64 !== "string")));
       const out = invalid
         ? { status: 400, payload: { success: false, errorCode: "invalid_input", errorMessage: "Check the action schema." } }
         : Object.hasOwn(account.outputs ?? {}, actionId) ? { status: 200, ...ok({ output: account.outputs[actionId] }) }
-        : executeDataAction(actionId, input, account.fault);
+        : executeDataAction(actionId, input, fault);
       state.executions.push({ actionId, userId: body.userId, providerConfigId: body.providerConfigId,
         connectedAccountId: body.connectedAccountId, input: invalid ? {} : recordedInput(actionId, input),
         status: out.status, errorCode: out.payload.errorCode });

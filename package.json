@@ -12,6 +12,8 @@
     "dev": "node scripts/with-root-env.mjs pnpm --filter @waka/web dev",
     "dev:all": "node scripts/dev-all.mjs",
     "evals": "node scripts/with-root-env.mjs pnpm --filter @waka/web evals",
+    "evals:user-cases:baseline": "node scripts/run-user-case-baseline.mjs",
+    "evals:user-cases:live": "node scripts/run-user-case-baseline.mjs --live",
     "evals:slack:baseline": "node scripts/run-slack-baseline.mjs",
     "evals:slack:live": "node scripts/run-slack-baseline.mjs --live",
     "e2e": "node scripts/e2e/run.mjs",

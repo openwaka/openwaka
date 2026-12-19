@@ -11,9 +11,9 @@
 //   d. two texts that arrive together -> each is answered, in one reply or two.
 // Needs AI_GATEWAY_API_KEY (environment or apps/web/.env.local). Never touches production services.
 import { spawn } from "node:child_process";
-import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { graphFixture } from "./fake-graph.mjs";
 import pg from "pg";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -32,6 +32,7 @@ const DISPLAY_NUMBER = "15550000000";
 const APP_SECRET = "e2e-app-secret";
 const VERIFY_TOKEN = "e2e-verify-token";
 const ACCESS_TOKEN = "e2e-access-token";
+const { body, post, startMockGraph } = graphFixture({ PHONE_NUMBER_ID, DISPLAY_NUMBER, APP_SECRET, ACCESS_TOKEN });
 // Brazilian numbers are in Meta's WhatsApp AI markets. Each run uses new senders: Eve keeps a thread's session in its
 // local run store (apps/web/.eve), which outlives this run's database, and a new `eve dev` does not resume an earlier
 // dev server's run, so a reused thread fails with DevelopmentRunUnavailableError.
@@ -342,59 +343,6 @@ async function settle(read, min, { timeoutMs = 120_000, quietMs = 12_000 } = {})
   await waitFor(async () => read().length >= min, timeoutMs, `${min} outbound WhatsApp message(s)`);
   await sleep(quietMs);
   return read();
-}
-
-function body(from, text) {
-  return JSON.stringify({
-    object: "whatsapp_business_account",
-    entry: [{ id: "WABA_E2E", changes: [{ field: "messages", value: {
-      messaging_product: "whatsapp",
-      metadata: { display_phone_number: DISPLAY_NUMBER, phone_number_id: PHONE_NUMBER_ID },
-      contacts: [{ profile: { name: "Maria Teste" }, wa_id: from }],
-      messages: [{ from, id: `wamid.E2E.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: "text", text: { body: text } }],
-    } }] }],
-  });
-}
-
-async function post(url, raw, { secret = APP_SECRET } = {}) {
-  const signature = `sha256=${createHmac("sha256", secret).update(raw).digest("hex")}`;
-  const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": signature }, body: raw });
-  await res.text();
-  return { status: res.status };
-}
-
-async function startMockGraph() {
-  const requests = [];
-  let n = 0;
-  const server = createServer(async (req, res) => {
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const text = Buffer.concat(chunks).toString();
-    const json = (req.headers["content-type"] ?? "").includes("json") && text ? JSON.parse(text) : null;
-    requests.push({ method: req.method, path: req.url, text, auth: req.headers.authorization === `Bearer ${ACCESS_TOKEN}`, json });
-    res.setHeader("content-type", "application/json");
-    if (req.method === "POST" && /^\/v[\d.]+\/[^/]+\/messages$/.test(req.url ?? "")) {
-      if (json?.status === "read") return res.end(JSON.stringify({ success: true }));
-      return res.end(JSON.stringify({ messaging_product: "whatsapp", contacts: [{ input: json?.to, wa_id: json?.to }], messages: [{ id: `wamid.OUT.${++n}` }] }));
-    }
-    if (req.method === "POST" && /^\/v[\d.]+\/[^/]+\/media$/.test(req.url ?? "")) {
-      return res.end(JSON.stringify({ id: "MEDIA-E2E" }));
-    }
-    res.statusCode = 400;
-    res.end(JSON.stringify({ error: { message: `mock: unhandled ${req.method} ${req.url}`, code: 100 } }));
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", done));
-  return {
-    url: `http://127.0.0.1:${server.address().port}`,
-    /** Messages a person sees: text sent to a number, not read receipts or typing indicators. */
-    replies: () => requests
-      .filter((r) => r.method === "POST" && r.auth && r.json?.type === "text" && r.json.status !== "read")
-      .map((r) => ({ to: r.json.to, text: r.json.text?.body ?? "" })),
-    prompts: () => requests.filter(r => r.auth && r.json?.type === "interactive").map(r => r.json.interactive.body.text),
-    files: () => requests.filter((r) => r.auth && r.json?.type === "document").map((r) => r.json),
-    uploaded: () => requests.filter((r) => r.auth && r.path?.endsWith("/media")).map((r) => r.text),
-    close: () => new Promise((done) => server.close(done)),
-  };
 }
 
 async function seed(url) {

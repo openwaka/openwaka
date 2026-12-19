@@ -26,7 +26,7 @@ function internal(person: Profile, tenant: string) {
   const role = person.userRole?.trim().toLowerCase();
   return person.tenantId === tenant && person.role?.toLowerCase() !== "bot" &&
     !/^(guest|anonymous|external)$/i.test(person.role?.trim() ?? "") &&
-    (role === "member" || role === "owner" || role === "admin" ||
+    (role === "user" || role === "member" || role === "owner" || role === "admin" ||
       (!role && !!person.userPrincipalName?.trim())) &&
     !/#ext#/i.test(person.userPrincipalName ?? "");
 }
@@ -74,9 +74,12 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
       columns: { email: true },
     });
     if (blocked.some(entry => entry.email !== placeholder)) return null;
-    if (current.serviceUrl !== serviceUrl || current.botId !== botId) {
-      await tx.update(c).set({ botId, serviceUrl }).where(eq(c.id, link.id));
-    }
+    const admitted = async (member: { id: string; userId: string }) => {
+      if (current.serviceUrl !== serviceUrl || current.botId !== botId) {
+        await tx.update(c).set({ botId, serviceUrl }).where(eq(c.id, link.id));
+      }
+      return member;
+    };
 
     const columns = { id: true, userId: true } as const;
     // Never promote an unverified or alternate contact address to a console identity.
@@ -91,12 +94,12 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
         // one after removal or a profile rename. Explicit readmission still matches above.
         if (!blocked.length) await tx.insert(tables.slackAutoJoinBlock)
           .values({ organizationId, email: placeholder }).onConflictDoNothing();
-        return matches[0];
+        return admitted(matches[0]!);
       }
     }
     if (blocked.length) return null;
     const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
-    if (existing) return existing;
+    if (existing) return admitted(existing);
     await tx.insert(tables.user).values({
       id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
     }).onConflictDoNothing({ target: tables.user.email });
@@ -104,7 +107,7 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     const [member] = await tx.insert(tables.member).values({
       id: randomUUID(), userId: user.id, organizationId, role: "member",
     }).returning({ id: tables.member.id, userId: tables.member.userId });
-    return requireRow(member);
+    return admitted(requireRow(member));
   });
 }
 

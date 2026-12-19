@@ -25,7 +25,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   await db.insert(tables.user).values({ id: owner, name: "Admin", email, emailVerified: true });
   await db.insert(tables.member).values({ id: owner, userId: owner, organizationId: org, role: "admin" });
   await db.insert(tables.teamsConnection).values({ organizationId: org, teamsTenantId: tenant });
-  const alice = { id: "alice", tenantId: tenant, aadObjectId: randomUUID(), userRole: "member", name: "Alice" };
+  const alice = { id: "alice", tenantId: tenant, aadObjectId: randomUUID(), userRole: "user", name: "Alice" };
   const admin = { ...alice, id: "admin", aadObjectId: randomUUID(), email, userPrincipalName: email };
   const guest = { ...admin, id: "guest", aadObjectId: randomUUID(), userRole: "guest" };
   const outside = { ...admin, id: "away", aadObjectId: randomUUID(), tenantId: randomUUID() };
@@ -46,7 +46,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   const channel = teamsMessaging({ credentials: { webhookVerifier: () => true, tokenProvider: () => "fixture" } });
   const route = channel.routes[0]!;
   assert.ok(route.transport !== "websocket");
-  const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  let serviceUrl = "https://smba.trafficmanager.net/emea/";
   async function message(from: typeof alice, room = "room", type = "channel") {
     const pending: Promise<unknown>[] = [];
     await route.handler(new Request("https://example.test/eve/v1/teams", {
@@ -89,7 +89,11 @@ test("Teams verifies the sender and audience before matching or creating a membe
   assert.match(notices[0]!, /团队管理员/);
   await db.delete(tables.member).where(eq(tables.member.userId, row!.id));
   await db.insert(tables.slackAutoJoinBlock).values({ organizationId: org, email: row!.email });
+  serviceUrl = "https://smba.trafficmanager.net/amer/";
   await message(alice, "direct", "personal");
+  const afterDenial = await db.query.teamsConnection.findFirst({ where: { organizationId: org } });
+  assert.equal(afterDenial?.serviceUrl, link?.serviceUrl);
+  assert.equal(afterDenial?.updatedAt.getTime(), link?.updatedAt.getTime());
   assert.equal(messages.length, 3);
   assert.equal(notices.length, 2);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 1);
@@ -102,6 +106,8 @@ test("Teams verifies the sender and audience before matching or creating a membe
   admin.email = admin.userPrincipalName = email;
   await message(admin, "private", "personal");
   assert.equal(messages.length, 4);
+  const afterReadmission = await db.query.teamsConnection.findFirst({ where: { organizationId: org } });
+  assert.equal(afterReadmission?.serviceUrl, serviceUrl);
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
   await message(admin, "private", "personal");
   assert.equal(messages.length, 4);

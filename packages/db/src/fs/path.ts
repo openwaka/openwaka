@@ -1,6 +1,6 @@
 /** Normalize paths for the console’s object store. */
 
-const MAX_SEGMENT = 120;
+export const MAX_SEGMENT = 120;
 const MAX_RELATIVE_PATH = 1024;
 
 export function normalizePath(path: string): string {

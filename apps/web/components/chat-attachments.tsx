@@ -1,7 +1,7 @@
 "use client";
 
 import type { FileUIPart, UIMessage } from "ai";
-import { FileText, Loader2, X } from "lucide-react";
+import { FileText, Loader2, RotateCcw, X } from "lucide-react";
 import * as React from "react";
 
 import { ChatMedia } from "@/components/chat-media";
@@ -15,6 +15,7 @@ type Attachment = {
   status: "uploading" | "ready" | "error";
   reason?: "too_large" | "quota" | "failed";
   upload?: ChatUpload;
+  retryFile?: File;
   /** A local object URL for an image thumbnail while composing. */
   preview?: string;
 };
@@ -25,7 +26,7 @@ type Attachment = {
  */
 export function useChatAttachments(orgId: string | null | undefined) {
   const [items, setItems] = React.useState<Attachment[]>([]);
-  const [tooMany, setTooMany] = React.useState(false);
+  const [skipped, setSkipped] = React.useState(0);
   const controllers = React.useRef(new Map<string, AbortController>());
   const previews = React.useRef(new Set<string>());
 
@@ -43,12 +44,27 @@ export function useChatAttachments(orgId: string | null | undefined) {
     count.current = items.length;
   }, [items.length]);
 
+  const upload = React.useCallback((id: string, file: File) => {
+    if (!orgId || controllers.current.has(id)) return;
+    const controller = new AbortController();
+    controllers.current.set(id, controller);
+    update(id, { status: "uploading", retryFile: undefined });
+    void uploadChatFile(orgId, file, { signal: controller.signal })
+      .then(result => update(id, { status: "ready", upload: result }))
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const reason = error instanceof ChatUploadFailed ? error.reason : "failed";
+        update(id, { status: "error", reason, retryFile: reason === "too_large" ? undefined : file });
+      })
+      .finally(() => controllers.current.delete(id));
+  }, [orgId, update]);
+
   const add = React.useCallback((files: Iterable<File>) => {
     if (!orgId) return;
     const list = [...files];
     if (!list.length) return;
     const room = Math.max(0, CHAT_UPLOAD_MAX_FILES - count.current);
-    setTooMany(list.length > room);
+    if (list.length > room) setSkipped(current => current + list.length - room);
     const added = list.slice(0, room).map(file => {
       const preview = file.type.startsWith("image/") && file.type !== "image/svg+xml" ? URL.createObjectURL(file) : undefined;
       if (preview) previews.current.add(preview);
@@ -56,22 +72,11 @@ export function useChatAttachments(orgId: string | null | undefined) {
     });
     count.current += added.length;
     setItems(current => [...current, ...added.map(({ item }) => item)]);
-    for (const { item, file } of added) {
-      const controller = new AbortController();
-      controllers.current.set(item.id, controller);
-      uploadChatFile(orgId, file, { signal: controller.signal })
-        .then(upload => update(item.id, { status: "ready", upload }))
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          update(item.id, { status: "error", reason: error instanceof ChatUploadFailed ? error.reason : "failed" });
-        })
-        .finally(() => controllers.current.delete(item.id));
-    }
-  }, [orgId, update]);
+    for (const { item, file } of added) upload(item.id, file);
+  }, [orgId, upload]);
 
   const remove = React.useCallback((id: string) => {
     controllers.current.get(id)?.abort();
-    setTooMany(false);
     setItems(current => current.filter(item => {
       if (item.id !== id) return true;
       if (item.preview) {
@@ -84,7 +89,7 @@ export function useChatAttachments(orgId: string | null | undefined) {
 
   /** Empty the composer after sending. Uploaded files stay in the workspace; local previews are released. */
   const clear = React.useCallback(() => {
-    setTooMany(false);
+    setSkipped(0);
     setItems(current => {
       for (const item of current) {
         if (!item.preview) continue;
@@ -106,15 +111,16 @@ export function useChatAttachments(orgId: string | null | undefined) {
   const files: FileUIPart[] = items.flatMap(item => item.status === "ready" && item.upload
     ? [{ type: "file", url: item.upload.url, filename: item.upload.filename, mediaType: item.upload.mediaType }]
     : []);
-  return { items, files, tooMany, uploading: items.some(item => item.status === "uploading"), add, remove, clear, restore };
+  return { items, files, skipped, acknowledgeSkipped: () => setSkipped(0),
+    blocked: skipped > 0 || items.some(item => item.status !== "ready"), add, retry: upload, remove, clear, restore };
 }
 
 /** The files attached in the composer, above the text box. */
-export function ComposerAttachments({ items, tooMany, onRemove }: {
-  items: Attachment[]; tooMany: boolean; onRemove: (id: string) => void;
+export function ComposerAttachments({ items, skipped, onAcknowledgeSkipped, onRemove, onRetry }: {
+  items: Attachment[]; skipped: number; onAcknowledgeSkipped: () => void; onRetry: (id: string, file: File) => void; onRemove: (id: string) => void;
 }) {
   const { t } = useLocale();
-  if (!items.length && !tooMany) return null;
+  if (!items.length && !skipped) return null;
   return (
     <div className="flex flex-col gap-1.5 px-3 pt-3">
       {items.length > 0 && (
@@ -137,6 +143,14 @@ export function ComposerAttachments({ items, tooMany, onRemove }: {
                   ) : item.status === "error" ? t(item.reason === "too_large" ? "chatAttachmentTooLarge" : item.reason === "quota" ? "chatAttachmentQuota" : "chatAttachmentFailed") : null}
                 </span>
               </span>
+              {item.retryFile && (
+                <button type="button" aria-label={t("chatAttachmentRetry", { name: item.name })}
+                  title={t("chatAttachmentRetry", { name: item.name })}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-background focus-visible:outline-2"
+                  onClick={() => item.retryFile && onRetry(item.id, item.retryFile)}>
+                  <RotateCcw aria-hidden className="size-3.5" />
+                </button>
+              )}
               <button
                 aria-label={t("chatAttachmentRemove", { name: item.name })}
                 className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -149,7 +163,12 @@ export function ComposerAttachments({ items, tooMany, onRemove }: {
           ))}
         </ul>
       )}
-      {tooMany ? <p role="alert" className="text-xs text-destructive">{t("chatAttachmentTooMany", { count: CHAT_UPLOAD_MAX_FILES })}</p> : null}
+      {skipped > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <p role="alert" className="text-destructive">{t("chatAttachmentTooMany", { count: CHAT_UPLOAD_MAX_FILES, skipped })}</p>
+          <button type="button" className="underline" onClick={onAcknowledgeSkipped}>{t("chatAttachmentSkip")}</button>
+        </div>
+      )}
     </div>
   );
 }

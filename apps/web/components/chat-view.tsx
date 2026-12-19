@@ -274,7 +274,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   function send() {
     const text = draft.trim();
     const files = attachments.files;
-    if ((!text && !files.length) || busy || attachments.uploading) return;
+    if ((!text && !files.length) || busy || attachments.blocked) return;
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
     const choice = options?.[1]?.budget && options.find(option => text === String(option.index) || text === option.label);
     if (activePromptId) {
@@ -428,7 +428,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           input.current?.focus();
         }}
       >
-        <ComposerAttachments items={attachments.items} tooMany={attachments.tooMany} onRemove={attachments.remove} />
+        <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
+          onRemove={attachments.remove} onRetry={attachments.retry} />
         {matches.length > 0 && (
           <ul id="skill-suggestions" role="listbox" aria-label={t("navSkills")}
             className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 shadow-overlay">
@@ -532,7 +533,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           {!busy && (
             <button
               type="submit"
-              disabled={(!draft.trim() && !attachments.files.length) || attachments.uploading}
+              disabled={(!draft.trim() && !attachments.files.length) || attachments.blocked}
               aria-label={t("chatSend")}
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:bg-muted disabled:text-subtle-foreground"
             >

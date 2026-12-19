@@ -92,3 +92,44 @@ test("analytics keeps chat and setup categories without prompts, fragments or un
     $current_url: "https://example.test/chat?prompt=private", $pathname: "/setup?code=private",
   }), { $current_url: "https://example.test/chat", $pathname: "/setup" });
 });
+
+test("product analytics strips unregistered data and uses event-local team groups without tracing", async t => {
+  const { captureProductEvents, ownProperties } = await import("./capture-fixture");
+  const { captureProductEvent, captureAggregateEvent } = await import("./product-server");
+  const { captureConversion } = await import("./server");
+  t.mock.property(process, "env", { ...process.env, OTEL_SDK_DISABLED: "true", WAKA_AGENT_TRACES_ENDPOINT: "" });
+  const sink = captureProductEvents(t);
+  const actor = { userId: "member", orgId: "team-a", source: "agent" as const, key: "private-session",
+    at: new Date("2026-12-10T00:00:00Z") };
+  const props = { channel: "web", chat_type: "p2p", trigger: "message", outcome: "completed",
+    duration_ms: 440, reply_kind: "private-reply", tool_count: -1, text: "private-message", $set: "private-email" };
+  captureProductEvent("waka_turn_finished", actor, props);
+  const received = await sink.next();
+  assert.equal(received.distinct_id, "member");
+  assert.deepEqual(received.properties.$groups, { team: "team-a" });
+  assert.deepEqual(ownProperties(received), { product: "waka", source: "agent", org_id: "team-a",
+    channel: "web", chat_type: "p2p", trigger: "message", outcome: "completed", duration_ms: 440 });
+  assert.ok(received.uuid);
+  assert.equal(received.timestamp, actor.at.toISOString());
+  assert.ok(!JSON.stringify(received).includes("private-"));
+  captureProductEvent("waka_turn_finished", actor, props);
+  const repeat = await sink.next();
+  assert.equal(received.uuid, repeat.uuid);
+  assert.equal(received.timestamp, repeat.timestamp);
+  captureConversion("waka_member_invited", "member", undefined, { org_id: "team-b", method: "email" });
+  assert.deepEqual((await sink.next()).properties.$groups, { team: "team-b" });
+  captureProductEvent("waka_turn_finished", { orgId: "team-b" }, { trigger: "scheduled" });
+  const service = await sink.next();
+  assert.equal(service.distinct_id, "org:team-b");
+  assert.equal(service.options?.process_person_profile, false);
+  captureAggregateEvent("waka_deletion_flow_started", { target_kind: "account", org_id: "team-b" });
+  const aggregate = await sink.next();
+  assert.equal(aggregate.options?.process_person_profile, false);
+  assert.equal(aggregate.properties.$groups, undefined);
+  assert.ok(!JSON.stringify(aggregate).includes("team-b"));
+  captureProductEvent("unregistered" as never, actor);
+  captureProductEvent("waka_turn_finished", {});
+  process.env.POSTHOG_KEY = "";
+  captureProductEvent("waka_turn_finished", actor, props);
+  await sink.none();
+});

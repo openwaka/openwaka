@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { TestContext } from "node:test";
 import { gunzipSync } from "node:zlib";
 
-export type SentEvent = { event: string; distinct_id: string; uuid?: string; timestamp?: string; properties: Record<string, unknown> };
+export type SentEvent = { event: string; distinct_id: string; uuid?: string; timestamp?: string; options?: { process_person_profile?: boolean }; properties: Record<string, unknown> };
 
 /**
  * Turn product analytics on for one test and collect what the real SDK sends. Other requests pass to the fetch already in

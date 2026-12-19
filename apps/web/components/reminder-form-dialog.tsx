@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 
 import { TaskChannelLogo, isPrivateChat, useReminderCopy } from "@/components/reminder-parts";
+import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -56,24 +57,6 @@ export function reminderFormSubmissionMeta(mode: ReminderFormMode) {
 export type ReminderFormMode = { kind: "create" } | { kind: "edit"; item: ReminderItem } | { kind: "duplicate"; item: ReminderItem };
 
 type FormErrors = { title?: string; instruction?: string; schedule?: string; target?: string; aisaBudget?: string; save?: string };
-
-function formatBudgetInput(micros: number | null | undefined): string {
-  if (micros === null || micros === undefined) return "";
-  const dollars = (micros / 1_000_000).toFixed(4).replace(/0+$/, "");
-  const [whole, frac = ""] = dollars.split(".");
-  return frac.length <= 2 ? `${whole}.${frac.padEnd(2, "0")}` : `${whole}.${frac}`;
-}
-
-function parseBudgetInput(raw: string): { ok: true; micros: number | null } | { ok: false } {
-  const trimmed = raw.trim();
-  if (!trimmed) return { ok: true, micros: null };
-  if (!/^\d+(?:\.\d{1,4})?$/.test(trimmed)) return { ok: false };
-  const amount = Number(trimmed);
-  if (!Number.isFinite(amount) || amount < 0) return { ok: false };
-  const micros = Math.round(amount * 1_000_000);
-  if (!Number.isSafeInteger(micros)) return { ok: false };
-  return { ok: true, micros };
-}
 
 /** Map server error codes to form fields and messages. Unknown codes use a toast. */
 function saveErrorField(code: string): { field: keyof FormErrors; key: TranslationKey } | null {
@@ -227,7 +210,7 @@ function ReminderFormBody({
       instruction: instruction.trim(),
       schedule: draftSchedule,
       ...reminderFormSubmissionMeta(mode),
-      ...(showAisaBudget ? { aisaBudgetMicros: parsedBudget.micros } : {}),
+      ...(showAisaBudget && parsedBudget.micros !== editing?.aisaBudgetMicros ? { aisaBudgetMicros: parsedBudget.micros } : {}),
       platform: editing ? undefined : platform,
     };
     setSaving(true);

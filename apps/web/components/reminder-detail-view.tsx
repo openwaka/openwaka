@@ -7,6 +7,7 @@ import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, 
 import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
+import { formatBudgetInput } from "@/lib/reminder-budget";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -216,7 +217,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               <>
                 <MetaDot />
                 <span className="tabular-nums">
-                  {t("remindersAisaBudgetMeta", { amount: formatAisaBudgetMeta(item.aisaBudgetMicros) })}
+                  {t("remindersAisaBudgetMeta", { amount: "US$" + formatBudgetInput(item.aisaBudgetMicros) })}
                 </span>
               </>
             ) : null}
@@ -350,12 +351,6 @@ function downloadRunHistoryCsv(item: ReminderItem) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function formatAisaBudgetMeta(micros: number): string {
-  const fixed = (micros / 1_000_000).toFixed(4).replace(/0+$/, "");
-  const [dollars, frac = ""] = fixed.split(".");
-  return `US$${dollars}.${frac.padEnd(2, "0")}`;
 }
 
 function Breadcrumb({ title }: { title: string | null }) {

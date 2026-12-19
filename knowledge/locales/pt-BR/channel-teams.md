@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 3628306a6fe6
+source: c8d74ae5a487
 ---
 
 ## O que faz
@@ -10,6 +10,8 @@ source: 3628306a6fe6
 Funcionários de equipes que participam do piloto podem enviar mensagens em particular ou mencionar @Waka em um canal ou chat em grupo interno. A resposta volta à conversa original. Em canais, ela fica na mesma discussão da pergunta.
 
 ## Disponibilidade e pré-requisitos
+
+A página pública do Microsoft Teams no site da Waka tem links para este guia e para o suporte.
 
 O piloto precisa estar habilitado para a sua equipe da Waka. Um administrador da Waka que também seja Administrador Global da Microsoft vincula a organização Microsoft em **Apps de mensagens**. Um administrador do Teams instala o app da Waka usando o pacote baixado. Quem cuida da instalação precisa configurar o bot para encaminhar as mensagens à Waka. Na instalação ou atualização, o proprietário da equipe ou do chat em grupo autoriza a Waka a receber todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não a mencionam. Para enviar arquivos em conversas privadas, é preciso instalar ou atualizar o app pessoal com o pacote mais recente.
 

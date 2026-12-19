@@ -30,10 +30,11 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
-  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack"]) {
+  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack", "/teams", "/zh/teams", "/pt-br/teams", "/de/teams"]) {
     assert.equal(analyticsPath(path + "?state=private"), path);
   }
   assert.equal(analyticsPath("/channels?install=slack"), "/channels");
+  assert.equal(analyticsPath("/teams/upload/private-ticket?state=private"), "/other");
   // Old chat-app addresses only redirect.
   assert.equal(analyticsPath("/integrations"), "/integrations");
   assert.equal(analyticsPath("/zh/integrations?search=private"), "/zh/integrations");

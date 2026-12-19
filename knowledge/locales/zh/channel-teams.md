@@ -2,7 +2,7 @@
 id: channel-teams
 title: 在 Microsoft Teams 中使用 Waka
 summary: 了解如何在 Teams 私聊和内部会话中使用 Waka，以及如何在向外部参与者分享回复前私下审核草稿。
-source: 3628306a6fe6
+source: c8d74ae5a487
 ---
 
 ## 功能说明
@@ -10,6 +10,8 @@ source: 3628306a6fe6
 试点团队的员工可以给 Waka 发私聊消息，也可以在内部频道或群聊中 @Waka。Waka 会回复到原来的会话；如果你在频道里提问，回复会留在原话题中。
 
 ## 适用范围和前提条件
+
+Waka 网站的 Microsoft Teams 介绍页提供本指南和支持页面的链接。
 
 你的 Waka 团队需要单独开通试点。兼任 Microsoft 全局管理员的 Waka 管理员在“聊天应用”中绑定 Microsoft 组织，Teams 管理员使用下载的应用包安装 Waka。部署维护人员还需要配置机器人，使 Teams 能把消息送到 Waka。安装或升级应用时，团队或群聊所有者需授权 Waka 接收该团队频道或该群聊中的所有新消息，包括没有 @Waka 的消息。
 

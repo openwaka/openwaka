@@ -13,22 +13,28 @@ import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
 
 export default defineTool({
-  description: "Send a workspace file to the current chat. Web chat gives the member a download link only they can open. The file must be 25 MB or smaller.",
+  description: "Send a workspace file to the current chat. Web chat gives the member a download link only they can open. The file must be 25 MB or smaller, except Teams group and channel downloads (100 MB).",
   inputSchema: z.object({ path: z.string().min(1) }),
   outputSchema: z.object({ sent: z.string(), filename: z.string().optional(), url: z.url().optional() }),
   toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
   async execute({ path }, ctx) {
     const metadata = ctx.channel?.metadata;
     const auth = ctx.session.auth.current;
-    if (auth?.authenticator === "waka-teams") throw new Error("File delivery is unavailable in Teams. Use web chat.");
+    const teams = auth?.authenticator === "waka-teams" ? auth.attributes : undefined;
+    if (teams?.scheduledOccurrenceId || teams?.scheduledSegmentId) throw new Error("Scheduled Teams file delivery is unavailable.");
     const identity = await requireMember(ctx.session.auth);
     const directory = await workspaceDirectory(ctx);
     const sandbox = await ctx.getSandbox();
     const file = await resolveChatFile(sandbox, path, directory, ctx.abortSignal);
-    const upload = await workspaceUpload(sandbox, file, ctx.abortSignal);
+    const shared = teams?.teamsConversationType === "channel" || teams?.teamsConversationType === "groupChat";
+    const upload = await workspaceUpload(sandbox, file, ctx.abortSignal, shared ? 100 * 1024 * 1024 : undefined);
     ctx.abortSignal.throwIfAborted();
     const attrs = auth?.attributes;
     switch (auth?.authenticator) {
+      case "waka-teams": {
+        const { deliverTeamsFile } = await import("../lib/teams-delivery");
+        return { sent: await deliverTeamsFile(ctx.session.auth, upload, ctx.abortSignal) };
+      }
       case "waka-web": {
         const sameThread = Boolean(metadata?.threadId) && metadata?.threadId === attrs?.webThreadId;
         if (!sameThread && !localEvalWebChat(attrs, process.env)) throw new Error("Web chat is unavailable.");

@@ -80,6 +80,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           form.get("client_assertion_type") !== "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") return json({}, 400);
       return json({ token_type: "Bearer", access_token: "local-sharepoint-token", expires_in: 3600 });
     }
+    if (path === "/upload?sig=" + signatureMarker) {
+      if (req.method !== "PUT" || req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 403);
+      fileRequests.push("uploaded:" + body);
+      return json({ id: "stock" }, 201);
+    }
     if (path === expiredPath) {
       fileRequests.push("expired");
       return json({ message: signatureMarker }, 403);
@@ -110,8 +115,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       if (quiet) quietToolCalled = true;
       const stockPath = input.includes("Inspect the stock file") && !fullPrompt.includes("read-stock") &&
         !fullPrompt.includes(documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
-      if (schedule || quiet || stockPath) {
+      const delivery = input.match(/prepare (personal|shared) export/)?.[1];
+      const filePath = "/workspace/" + delivery + ".txt";
+      const write = delivery && !fullPrompt.includes("create-" + delivery);
+      const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
+      if (schedule || quiet || stockPath || deliver) {
         const frames = [
+          write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
+          deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: "read-stock", toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
@@ -123,7 +134,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -249,10 +260,44 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send("", { attachments: [expired] }), 200);
     t.assert.equal((await posted("Please attach the file again.")).path, directPath);
     t.assert.equal(fileRequests.filter(name => name === "expired").length, 1);
+    await send("prepare personal export");
+    await posted("Prepared personal");
+    const consent = posts.find(p => p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.consent");
+    t.assert.equal(consent?.path, directPath);
+    const attachment = consent.attachments[0];
+    t.assert.equal(attachment.name, "personal.txt");
+    t.assert.ok(!fileRequests.some(v => v.startsWith("uploaded:")));
+    const invoke = {
+      type: "invoke", name: "fileConsent/invoke", replyToId: consent.id,
+      value: { action: "accept", context: attachment.content.acceptContext, uploadInfo: {
+        uploadUrl: sharepoint + "/upload?sig=" + signatureMarker, contentUrl: sharepoint + "/personal/personal.txt",
+        uniqueId: randomUUID(), name: attachment.name, fileType: "txt", tenantId: tenant,
+      } },
+    };
+    t.assert.equal(await send("", invoke), 200);
+    await waitFor(() => posts.some(p => p.path === directPath && p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.info"),
+      { message: "OneDrive file card" });
+    await send("", invoke);
+    t.assert.deepEqual(fileRequests.filter(v => v.startsWith("uploaded:")), ["uploaded:" + documentText]);
+    await send("<at>Waka</at> prepare shared export", { id: "export", conversation: room, entities });
+    await posted("Prepared shared");
+    const download = posts.find(p => p.path.endsWith("/room/activities/export") && p.attachments?.length);
+    t.assert.ok(JSON.stringify(download?.attachments ?? []).includes("shared.txt"));
+    const downloadPathname = new URL(download.attachments[0].content.buttons[0].value).pathname;
+    const getFile = user => fetch(web.url + downloadPathname, {
+      redirect: "manual", headers: user ? { cookie: user.cookies.map(pair => "__Secure-" + pair).join("; ") } : {},
+    });
+    const login = await getFile();
+    t.assert.ok([303, 307].includes(login.status));
+    t.assert.ok(login.headers.get("location").includes("/login"));
+    const response = await getFile(colleague);
+    t.assert.equal(response.status, 200);
+    t.assert.equal(await response.text(), documentText);
     const beforeChange = prompts.length;
     await send("<at>Waka</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
     await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });
     t.assert.equal(prompts.length, beforeChange + 1);
+    t.assert.equal((await getFile(colleague)).status, 404, "a guest joining blocks further downloads");
     t.assert.equal(posts.filter(p => p.text === "Private reply").length, 1);
     t.assert.ok(!posts.some(p => p.text === "Do not deliver"));
     t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],

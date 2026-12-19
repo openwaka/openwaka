@@ -46,7 +46,7 @@ async function transcribeVoice(audio: Uint8Array, signal?: AbortSignal): Promise
   return text.trim();
 }
 
-async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal) {
+async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, limit = CHAT_FILE_LIMIT) {
   const stream = await sandbox.readFile({ path, signal });
   if (!stream) throw new Error("The file could not be found.");
   const reader = stream.getReader();
@@ -57,7 +57,7 @@ async function readChatFile(sandbox: Pick<SandboxSession, "readFile">, path: str
       const { value, done } = await reader.read();
       if (done) break;
       byteLength += value.byteLength;
-      if (byteLength > CHAT_FILE_LIMIT) throw new Error("The file exceeds the 25 MB limit.");
+      if (byteLength > limit) throw new Error(`The file exceeds the ${limit / 1024 / 1024} MB limit.`);
       chunks.push(value);
     }
   } finally {
@@ -79,8 +79,8 @@ const legacyOfficeMimeTypes = new Map([
   [".ppt", "application/vnd.ms-powerpoint"],
 ]);
 
-export async function workspaceUpload(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal) {
-  const data = await readChatFile(sandbox, path, signal);
+export async function workspaceUpload(sandbox: Pick<SandboxSession, "readFile">, path: string, signal?: AbortSignal, limit = CHAT_FILE_LIMIT) {
+  const data = await readChatFile(sandbox, path, signal, limit);
   const mime = sniffContentType(data);
   const extension = posix.extname(path).toLowerCase();
   let mimeType: string | undefined = mime;

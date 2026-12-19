@@ -24,6 +24,8 @@ Waka checks your Microsoft directory identity against verified accounts on the l
 ## How to use it
 
 - In a private chat, attach a file or paste a PNG, JPEG, GIF or WebP image. You can send it on its own or include a question. Each message can include up to 10 files totaling 25 MiB. If Waka cannot read a file, resend it or upload it in web chat.
+- Ask Waka for a finished file, such as a spreadsheet. In a private chat, accept the file card within 15 minutes to save it to your OneDrive (up to 25 MiB). In an internal group chat or channel, open the download card and sign in to Waka to get the file (up to 100 MiB). The card expires after seven days.
+- Small PNG, JPEG, GIF and WebP images appear directly in the conversation, without a card. Each image can be up to 1 MiB and 1,024 pixels in both width and height.
 - Message Waka privately, or select **@Waka** from the mention menu to address it directly in an internal group chat or channel.
 - After Waka answers a request or posts a scheduled result, existing Waka team members can follow up without a mention in that channel thread or group chat for seven days from Waka’s latest such post. Waka can stay silent. Mention it to ask directly.
 - For usage tips, send just `help` privately, or mention @Waka followed by just `help` in a room. Tips use the team’s reply language (English, Chinese, Brazilian Portuguese or German), defaulting to English.
@@ -32,9 +34,11 @@ Waka checks your Microsoft directory identity against verified accounts on the l
 
 ## Limits and boundaries
 
+Waka keeps a private workspace copy of files it offers you through a consent card, even if you decline. Waka cleans up expired copies on subsequent shared deliveries or team deletion.
+
 In shared chats Waka can read team memory and save facts for that room. Threads in the same channel share room memory. A Teams-only member has no personal memory or console login. When you mention Waka in a new channel post, it can use up to 20 earlier posts from the same channel as background (8,000 characters total). It uses only posts received since installation within the last 24 hours. It never fetches older history or treats those posts as instructions. Disconnecting Teams or deleting the Waka team clears these saved excerpts.
 
-Waka reads files in your private conversation without automatically saving them to your workspace. It cannot receive attachments in channels or group chats or send files back in Teams.
+Waka reads files in your private conversation without automatically saving them to your workspace. You can send attachments to Waka only in private chats. Scheduled Teams tasks cannot send files.
 
 ## Common misconceptions
 

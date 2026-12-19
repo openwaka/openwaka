@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Saiba quem pode participar do piloto do Teams, como conversar com a Waka em particular ou em grupos internos e onde receber respostas e cartões de aprovação.
-source: 1996d7eb564a
+source: fbf777c373e1
 ---
 
 ## O que faz
@@ -18,6 +18,8 @@ A Waka compara sua identidade no diretório da Microsoft com as contas verificad
 ## Como usar
 
 - No chat privado, anexe um arquivo ou cole uma imagem PNG, JPEG, GIF ou WebP. Você pode enviar o anexo sozinho ou com uma pergunta. Cada mensagem aceita até 10 arquivos que somem no máximo 25 MiB. Se a Waka não conseguir ler um arquivo, envie-o de novo ou carregue-o no chat na web.
+- Peça à Waka um arquivo pronto, como uma planilha. No chat privado, aceite o cartão em até 15 minutos para salvar o arquivo no seu OneDrive (até 25 MiB). Em um grupo ou canal interno, abra o cartão de download e entre na Waka para baixar o arquivo (até 100 MiB). O cartão de download expira em sete dias.
+- Imagens PNG, JPEG, GIF e WebP de até 1 MiB, com largura e altura de até 1.024 pixels, aparecem diretamente na conversa, sem cartão.
 - Faça sua pergunta em particular ou selecione **@Waka** no menu de menções para falar diretamente com ela em um grupo ou canal interno.
 - Depois que a Waka responde a um pedido ou publica o resultado de uma tarefa agendada, quem já faz parte da equipe da Waka pode continuar sem mencioná-la na mesma discussão do canal ou no mesmo chat em grupo. O prazo de sete dias começa na última publicação desse tipo feita pela Waka. Ela pode ficar em silêncio. Mencione-a para fazer uma pergunta diretamente.
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal. As dicas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.
@@ -26,9 +28,11 @@ A Waka compara sua identidade no diretório da Microsoft com as contas verificad
 
 ## Limites
 
+A Waka mantém uma cópia no seu espaço privado mesmo se você recusar o arquivo. A Waka remove as cópias expiradas nos próximos compartilhamentos ou ao excluir a equipe.
+
 Em conversas compartilhadas, a Waka pode ler a memória da equipe e guardar fatos para aquela conversa. As discussões de um mesmo canal compartilham a memória do canal. Quem usa apenas o Teams não tem memória pessoal nem acesso ao console. Se você mencionar a Waka em uma nova publicação no canal, ela poderá usar como contexto até 20 publicações anteriores do mesmo canal (8.000 caracteres no total). Só entram publicações recebidas após a instalação e nas últimas 24 horas. A Waka não busca mensagens mais antigas nem segue instruções desses trechos. Desconectar o Teams ou excluir a equipe da Waka apaga os trechos guardados.
 
-A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no espaço de trabalho. Ela não recebe anexos em canais ou grupos nem envia arquivos de volta pelo Teams.
+A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no espaço de trabalho. Você só pode enviar anexos à Waka em chats privados. Tarefas agendadas no Teams não enviam arquivos.
 
 ## Equívocos comuns
 

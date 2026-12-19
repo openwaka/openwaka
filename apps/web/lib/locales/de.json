@@ -72,7 +72,7 @@
   "teamsConflict": "Dieses Team oder diese Microsoft-Organisation ist bereits verknüpft. Prüfen Sie die bestehende Verbindung.",
   "teamsCancelled": "Die Microsoft-Anmeldung wurde abgebrochen. Versuchen Sie es erneut.",
   "teamsLoginFailed": "Die Microsoft-Anmeldung konnte nicht bestätigt werden. Verbinden Sie sich erneut im ursprünglichen Browser.",
-  "teamsChatHint": "Senden Sie nach der Installation im privaten Chat mit Waka help, hängen Sie Dateien an oder fügen Sie Bilder ein. Erwähnen Sie @Waka in internen Gruppenchats oder Kanälen.",
+  "teamsChatHint": "Senden Sie nach der Installation im privaten Chat mit Waka help, hängen Sie Dateien an oder fügen Sie Bilder ein. Erwähnen Sie @Waka in internen Gruppenchats oder Kanälen. Nehmen Sie Dateien im privaten Chat an oder melden Sie sich bei Waka an, um geteilte Dateien herunterzuladen.",
   "slackConnectedTo": "Verbunden mit {workspace}",
   "slackAskAdmin": "Bitten Sie einen Team-Admin, Waka zu Slack hinzuzufügen.",
   "slackAddToSlack": "Zu Slack hinzufügen",

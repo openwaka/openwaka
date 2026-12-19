@@ -24,6 +24,14 @@ export function teamsHandle(channel: ReturnType<typeof teamsChannel>, state: Par
   return adapter.createAdapterContext({ state: { ...adapter.state, ...state } }).teams;
 }
 
+export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof readTeamsSettings>>, state: Partial<TeamsChannelState>, signal: AbortSignal) {
+  const channel = teamsChannel({
+    credentials: { appId: settings.appId, appPassword: settings.appPassword },
+    api: { fetch: (url, options) => fetch(url, { ...options, signal, redirect: "error" }) },
+  });
+  return teamsHandle(channel, state);
+}
+
 const conversation = z.object({
   teamsConversationType: z.enum(["personal", "channel", "groupChat"]),
   teamsConversationId: z.string().min(1), teamsConnectionId: z.string().min(1),
@@ -46,14 +54,10 @@ export async function verifiedTeamsConversation(orgId: string, userId: string, a
   const from = { id: id.teamsUserId, aadObjectId: id.teamsAadObjectId };
   const recipient = { id: link.botId };
   const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
-  const channel = teamsChannel({
-    credentials: { appId: settings.appId, appPassword: settings.appPassword },
-    api: { fetch: (url, options) => fetch(url, { ...options, signal: timeout, redirect: "error" }) },
-  });
-  const handle = teamsHandle(channel, {
+  const handle = installedTeamsHandle(settings, {
     tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
     serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
-  });
+  }, timeout);
   const valid = await currentTeamsSender({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, userId });
   if (!valid || timeout.aborted) return;

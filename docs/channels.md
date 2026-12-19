@@ -11,7 +11,7 @@ People can reach Waka in the console, WhatsApp, Telegram, iMessage, Slack and th
 | Team | Active console team | The linked member's team | The linked member's team | The linked member's team | Oldest membership of the matched account | Linked organization |
 | Reply | Streamed | Posted when complete | Live draft, then final message | Posted when complete | Posted when complete | Original thread |
 | Files in | Yes (uploaded to the member's inbox, then sent as file parts) | Yes | Attachment-only messages accepted | To the model only, not saved to `inbox/` | Yes (Eve's Slack channel) | [Private chats only](#files-in-private-teams-chats) |
-| Files out (`send_file`) | Private download link | Attachment | Attachment | Attachment | Attachment | No |
+| Files out (`send_file`) | Private download link | Attachment | Attachment | Attachment | Attachment | [Inline image, personal OneDrive consent or shared Waka download card](#sending-files-in-teams) |
 | Outgoing connector batch approvals | Checkboxes and send count | Numbered text reply, ALL or NONE | Inline toggles, then send or deny | Numbered text reply, ALL or NONE | Block Kit checkboxes, then send or deny | Private selection card |
 | Create scheduled tasks | Yes | Yes | Yes | Yes | Yes | Yes |
 
@@ -357,9 +357,17 @@ Matching a verified team member requires matching directory email and sign-in na
 
 ### Files in private Teams chats
 
-After the adapter verifies the signed activity and admits the sender to a private chat, it can pass up to 10 files totaling 25 MiB per message to Eve, with or without message text. The [file reader](../apps/web/agent/lib/teams-files.ts) downloads attached documents from SharePoint and pasted PNG, JPEG, GIF or WebP images through Bot Connector. Teams can label a pasted image as `image/*`. The reader checks the downloaded byte signature before passing the detected image type to Eve. The file bytes accompany the turn without an automatic workspace copy. A failed download produces a note asking the sender to resend the file or use web chat. Shared-chat attachments and outbound files are outside the pilot.
+After the adapter verifies the signed activity and admits the sender to a private chat, it can pass up to 10 files totaling 25 MiB per message to Eve, with or without message text. The [file reader](../apps/web/agent/lib/teams-files.ts) downloads attached documents from SharePoint and pasted PNG, JPEG, GIF or WebP images through Bot Connector. Teams can label a pasted image as `image/*`. The reader checks the downloaded byte signature before passing the detected image type to Eve. The file bytes accompany the turn without an automatic workspace copy. A failed download produces a note asking the sender to resend the file or use web chat. Inbound attachments are limited to private chats.
 
 For SharePoint, [file authentication](../apps/web/agent/lib/teams-file-auth.ts) uses the file tenant, falling back to the signed activity tenant only when the file tenant is absent. Only approved HTTPS hosts under `*.sharepoint.com` are eligible. The adapter requests the scope `https://<file-host>/.default` with the bot certificate and rejects redirects. If the certificate credential is unavailable or token acquisition fails, the adapter can download from the original URL without a bearer token when it has a nonempty `tempauth` parameter and the date is before March 1, 2027 UTC. A 401 or 403 from SharePoint ends the download. [Microsoft's bot file guidance](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/bots-filesv4)
+
+### Sending files in Teams
+
+During an interactive turn, Waka sends PNG, JPEG, GIF and WebP images directly in the current conversation if they are at most 1 MiB and neither dimension exceeds 1,024 pixels. These images need no consent card or download link.
+
+For other files in a personal chat, Waka offers a file up to 25 MiB through a Teams file consent card. The private workspace copy remains even if the recipient declines. Accepting the card within 15 minutes lets Waka upload that file to the recipient’s OneDrive. OneDrive delivery requires the bot certificate and matching private key configured in the [Teams environment variables](deploy/env.md#microsoft-teams).
+
+In verified internal group chats and channels, Waka can post a download card for a file up to 100 MiB. The encrypted download ticket expires after seven days. Each download checks the installation, Waka membership and live internal roster. Subsequent shared deliveries remove expired objects in batches. The file is hosted by Waka and the recipient must sign in to Waka to download it. Neither delivery path requires Microsoft Graph file permissions. Scheduled Teams tasks do not deliver files.
 
 ### Channel context and follow-ups
 

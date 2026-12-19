@@ -27,7 +27,10 @@ it("issues starter credits once through concurrent billing checks and skips inel
   assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, ineligible)), 0);
   assert.equal((await readCreditPeriod(ineligible)).amountMicros, 0n);
   assert.equal(await readStarterOffer(ineligible), null);
-  await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
+  const issued: string[] = [];
+  const ensure = () => ensureStarterCredits(org, undefined, stage => issued.push(stage));
+  await Promise.all([ensure(), ensure()]);
+  assert.deepEqual(issued, ["signup"]);
   assert.equal(await readCreditBalance(org), 2_500_000n);
   assert.equal((await readCreditPeriod(org)).amountMicros, 2_500_000n);
 });

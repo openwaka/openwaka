@@ -1,6 +1,7 @@
 import { readCreditUsd, type CreditUsageAlert } from "@waka/db/credits";
 
 import { appBaseURL } from "../auth/origin";
+import { captureEntitlement } from "./entitlement-event";
 import { formatCredits } from "../credits";
 import { emailSenderFromEnv } from "../email";
 import { renderEmailHtml } from "../email-layout";
@@ -157,7 +158,8 @@ export async function emailCreditRequest(organizationId: string, requester: stri
 }
 
 /** Tell admins that a paid plan or top-up invoice added credits. */
-export async function notifyCreditsAdded(organizationId: string, micros: bigint, source: "plan" | "top_up") {
+export async function notifyCreditsAdded(organizationId: string, micros: bigint, source: "plan" | "top_up", paidAt?: number | null) {
+  captureEntitlement(organizationId, source, paidAt);
   await notifyTeamAdmins(organizationId, (team, locale) => ({
     kind: "credits_added", team, source, credits: formatCredits(micros, locale, readCreditUsd()),
   }));

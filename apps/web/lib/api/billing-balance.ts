@@ -7,7 +7,7 @@ import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
 
 export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string, trigger: "settings" | "spend" = "spend") {
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
-  if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up");
+  if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up", result.paidAt);
   if (result?.status === "requires_action") await emailBillingAdmins(organizationId, { invoiceUrl: result.url, kind: result.reminder ? "reminder" : "automatic" });
   else if (result?.limitLevel) await emailBillingAdmins(organizationId, { limitLevel: result.limitLevel });
 }

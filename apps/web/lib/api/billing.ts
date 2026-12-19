@@ -2,7 +2,6 @@ import {
   transaction,
   billingEnabled,
   db as database,
-  ensureStarterCredits,
   listActiveCreditGrants,
   readCreditBalance,
   readCreditPeriod,
@@ -14,6 +13,8 @@ import { sql } from "drizzle-orm";
 
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
 
+import { ensureStarterGrants } from "../billing/starter-grants";
+import { captureProductEvent } from "../analytics/product-server";
 import { googleAdsEnabled } from "../analytics/config";
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
@@ -125,7 +126,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
 
   const organizationId = ctx.actor.organizationId;
-  await ensureStarterCredits(organizationId);
+  await ensureStarterGrants(organizationId, ctx.actor.userId, "web");
   const params = new URL(request.url).searchParams;
   // The account menu reads only the balance: no Stripe call.
   if (params.get("view") === "balance") return json({ balanceMicros: (await readCreditBalance(organizationId)).toString() });
@@ -324,9 +325,13 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
     return json({ error: "invalid_price_id" }, 400);
   }
   let credited: bigint | undefined;
+  let paidAt: number | null | undefined;
+  let checkoutCurrency: BillingCurrency | undefined;
   try {
     const response = await transaction(async (db) => {
       credited = undefined;
+      paidAt = undefined;
+      checkoutCurrency = undefined;
       await lockTeamBilling(db, organizationId);
       const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { stripeCustomerId: true } });
       if (!org?.stripeCustomerId) throw new ActiveSubscriptionRequired();
@@ -336,6 +341,7 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
           return json({ error: "idempotency_conflict" }, 409);
         }
         if (prior.status === "paid") {
+          paidAt = prior.status_transitions?.paid_at;
           credited = (await grantPaidTopUpInvoice(prior, db))?.credited;
           return json({ status: "paid" });
         }
@@ -352,11 +358,16 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
         organizationId, subscriptionId: sub.stripeSubscriptionId, customerId: org.stripeCustomerId,
         pack, source: "top_up", buyerId: googleAdsEnabled() ? ctx.actor.userId : undefined, requestId: idempotencyKey, draft: prior,
       }, db, live);
+      checkoutCurrency = live.currency;
       if (result.status !== "paid") return json(result);
       credited = result.credited;
+      paidAt = result.paidAt;
       return json({ status: result.status, limitLevel: result.limitLevel });
     }, teamBillingTransaction);
-    if (credited) await notifyCreditsAdded(organizationId, credited, "top_up");
+    if (checkoutCurrency) captureProductEvent("waka_checkout_started", {
+      userId: ctx.actor.userId, orgId: organizationId, key: idempotencyKey && organizationId + ":" + idempotencyKey,
+    }, { kind: "top_up", currency: checkoutCurrency });
+    if (credited) await notifyCreditsAdded(organizationId, credited, "top_up", paidAt);
     return response;
   } catch (error) {
     if (error instanceof ActiveSubscriptionRequired) return json({ error: "active_subscription_required" }, 409);
@@ -396,8 +407,8 @@ export async function putOrgAutoTopUp(request: Request, orgId: string): Promise<
   }
   try {
     const organizationId = ctx.actor.organizationId;
-    if (settings) await ensureStarterCredits(organizationId);
-    if (await saveAutoTopUpSettings(stripe, organizationId, settings, body?.mode)) {
+    if (settings) await ensureStarterGrants(organizationId, ctx.actor.userId, "web");
+    if (await saveAutoTopUpSettings(stripe, organizationId, settings, body?.mode, ctx.actor.userId)) {
       await autoTopUpAndNotify(stripe, organizationId, "settings").catch(() => {
         console.error("[billing] Automatic top-up after saving settings failed", organizationId);
       });
@@ -429,7 +440,11 @@ export async function postOrgCreditRequest(request: Request, orgId: string): Pro
   const { organizationId, userId } = ctx.actor;
   const key = organizationId + ":" + userId;
   const now = Date.now();
-  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) return json({ error: "rate_limited" }, 429);
+  const actor = { orgId: organizationId, userId };
+  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) {
+    captureProductEvent("waka_credit_request_sent", actor, { outcome: "rate_limited" });
+    return json({ error: "rate_limited" }, 429);
+  }
   // Taken before any await, so parallel requests send one email. Cleared below when nothing was sent.
   creditRequests.set(key, now);
   let sent: Awaited<ReturnType<typeof emailCreditRequest>> = null;
@@ -439,6 +454,9 @@ export async function postOrgCreditRequest(request: Request, orgId: string): Pro
   } finally {
     if (!sent?.admins.length) creditRequests.delete(key);
   }
+  const outcome = sent === null ? "email_unavailable" : sent.recipients === 0 ? "no_admin_email"
+    : sent.admins.length === 0 ? "email_failed" : "sent";
+  captureProductEvent("waka_credit_request_sent", actor, { outcome });
   if (sent === null) return json({ error: "email_unavailable" }, 503);
   if (sent.recipients === 0) return json({ error: "no_admin_email" }, 409);
   if (sent.admins.length === 0) return json({ error: "email_failed" }, 502);

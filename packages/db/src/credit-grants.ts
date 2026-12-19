@@ -84,16 +84,19 @@ function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>
  * their condition holds. Runs on each member turn and Billing request; a stage is one grant, made once (the unique
  * indexes absorb concurrent calls).
  */
-export async function ensureStarterCredits(organizationId: string, amounts = readStarterStages()): Promise<void> {
+export async function ensureStarterCredits(
+  organizationId: string, amounts = readStarterStages(), onGranted?: (stage: StarterStage, micros: bigint) => void,
+): Promise<void> {
   const state = await readStarterState(organizationId, database);
   if (!state?.eligible) return;
   for (const { stage, amountMicros, unlocked, due } of starterOffer(state, amounts)) {
     if (unlocked || !due || amountMicros <= BigInt(0)) continue;
-    await database.execute(sql`
+    const inserted = await database.execute(sql`
       INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
       VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
-      ON CONFLICT DO NOTHING
-    `);
+      ON CONFLICT DO NOTHING RETURNING id
+    `, "objects");
+    if (inserted.length) onGranted?.(stage, amountMicros);
   }
 }
 

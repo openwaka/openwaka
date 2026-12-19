@@ -6,6 +6,7 @@ import { after, before, beforeEach, describe, it, type TestContext } from "node:
 import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD } from "@waka/db/credits";
 import Stripe from "stripe";
 
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { captureEvents } from "../event-log-fixture";
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
 import { notifyCreditBalance } from "../api/billing-balance";
@@ -220,9 +221,18 @@ it("evaluates changed settings immediately and charges once for concurrent ident
   await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, organizationId));
   const raised = { ...settings, periodLimitMicros: "30000000" };
   // Either save can win the settings update.
+  const events = captureProductEvents(t);
   const saves = await Promise.all([putSettings(organizationId, raised), putSettings(organizationId, raised)]);
   for (const save of saves) assert.equal(save.status, 200);
   assert.equal(paidCount(), 2, "raising the exhausted limit triggers a single purchase");
+  const captured = [await events.next(), await events.next()];
+  assert.deepEqual(captured.map(e => e.event).sort(), ["waka_auto_top_up_changed", "waka_entitlement_applied"]);
+  assert.equal(captured.find(e => e.event === "waka_entitlement_applied")?.properties.latency_band, "under_minute");
+  assert.equal((await putSettings(organizationId, { off: true })).status, 200);
+  assert.equal((await putSettings(organizationId, { off: true })).status, 200);
+  const disabled = await events.next();
+  assert.deepEqual([disabled.event, disabled.properties.enabled], ["waka_auto_top_up_changed", false]);
+  await events.none();
   assert.equal(await readCreditBalance(organizationId), BigInt(10_000_000));
 });
 
@@ -490,14 +500,14 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
 
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {
   const org = await team();
-  const { stripe, calls } = stubPayment(t, org, "auto_top_up");
+  const { stripe, calls, paid } = stubPayment(t, org, "auto_top_up");
   const price = BigInt(pack.priceCents) * BigInt(10_000);
   // The catalog price can rise after an admin saves a valid limit.
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: price - BigInt(10_000) });
   assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "capped", limitLevel: 100 });
   assert.ok(!calls.includes("pay"));
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: price });
-  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000) });
+  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000), paidAt: paid[0]?.status_transitions.paid_at });
 });
 
 it("resets the automatic top-up limit at renewal and serializes concurrent triggers", async (t) => {
@@ -526,7 +536,7 @@ it("resets the automatic top-up limit at renewal and serializes concurrent trigg
 it("voids old automatic invoices in another currency before charging a card and waits when voiding fails", async (t) => {
   const org = await team();
   await configure(org.organizationId);
-  const { stripe, invoiceAt, calls, open } = stubPayment(t, org, "auto_top_up");
+  const { stripe, invoiceAt, calls, open, paid } = stubPayment(t, org, "auto_top_up");
   const reminder = { ...invoiceAt("open"), id: "in_old_reminder", currency: "brl", collection_method: "send_invoice" };
   open.push(reminder);
   let paymentInProgress = true;
@@ -540,7 +550,7 @@ it("voids old automatic invoices in another currency before charging a card and 
   assert.equal(await tryAutoTopUp(stripe, org.organizationId), undefined);
   assert.deepEqual(calls, ["subscription", "void"]);
   paymentInProgress = false;
-  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000) });
+  assert.deepEqual(await tryAutoTopUp(stripe, org.organizationId), { status: "paid", reminder: false, limitLevel: 100, credited: BigInt(10_000_000), paidAt: paid[0]?.status_transitions.paid_at });
   assert.equal(voidInvoice.mock.callCount(), 2);
   assert.equal(reminder.status, "void");
   assert.deepEqual(calls.slice(2), ["subscription", "void", "invoice", "line", "finalize", "pay"]);
@@ -1137,10 +1147,15 @@ describe("credit requests", () => {
     setSessionResolverForTests(async () => member);
     t.after(() => setSessionResolverForTests());
     const sends = t.mock.method(globalThis, "fetch", async () => new Response());
+    const events = captureProductEvents(t);
     const responses = await Promise.all([ask(organizationId), ask(organizationId), ask(organizationId)]);
     assert.deepEqual(responses.map(({ status }) => status).sort(), [200, 429, 429]);
     assert.equal(sends.mock.callCount(), 1);
     assert.deepEqual((await responses.find(({ status }) => status === 200)!.json()).admins, ["admin"]);
+    const requests = await Promise.all([events.next(), events.next(), events.next()]);
+    assert.ok(requests.every(e => e.event === "waka_credit_request_sent" && e.distinct_id === member));
+    assert.deepEqual(requests.map(e => e.properties.outcome).sort(), ["rate_limited", "rate_limited", "sent"]);
+    await events.none();
   });
 
   it("answers 502 when every send fails and lets the member try again", async (t) => {

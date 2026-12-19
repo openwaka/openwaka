@@ -5,6 +5,7 @@ import { sql, type SQL } from "drizzle-orm";
 import type { ChannelEventContext } from "eve/channels";
 import type { SlackEventContext } from "eve/channels/slack";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { docsPublicOrigin } from "../../lib/docs-origin";
 import { docReaderPath } from "../../lib/doc-path";
@@ -419,7 +420,8 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
 async function preview(id: string, review: Review, api: SlackApiOptions): Promise<boolean> {
   const { deleteSlackMessage, postSlackMessage, updateSlackMessage } = await import("@chat-adapter/slack/api");
   const labels = copy[review.locale];
-  const upgraded = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } }) ||
+  const permissions = await isSlackExternalPermissionsEnabled({ team: { id: review.orgId } });
+  const upgraded = permissions ||
     await isSlackExternalUxEnabled({ team: { id: review.orgId }, user: { id: review.userId } });
   const { name, permalink } = upgraded ? await reviewDestination(review, api) : {};
   const offer = upgraded && !review.channelId.startsWith("D") ? await directPostingOffer(review, typeof api.token === "string" ? api.token : await api.token()) : undefined;
@@ -460,6 +462,9 @@ async function preview(id: string, review: Review, api: SlackApiOptions): Promis
     await saveReview(id, review);
     try {
       await updateSlackMessage({ ...api, channel: message.channel, ts: message.id, blocks, text: warning });
+      if (upgraded) captureProductEvent("waka_feature_exposed", { orgId: review.orgId, userId: review.userId, source: "slack", key: id }, {
+        experiment_code: permissions ? "slack_external_permissions" : "slack_external_ux", variant: "enabled", surface: "slack_review",
+      });
     } catch (error) {
       const [unclaimed] = await db.execute(sql`
         DELETE FROM chat_state_cache WHERE key_prefix = ${reviewPrefix(review.orgId)} AND cache_key = ${id}

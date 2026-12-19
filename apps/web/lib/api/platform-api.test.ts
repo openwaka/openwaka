@@ -10,6 +10,7 @@ import { POST as revokeGrant } from "../../app/api/platform/credit-grants/[grant
 import { GET as getOrganization } from "../../app/api/platform/organizations/[organizationId]/route";
 import { GET as listOrganizations } from "../../app/api/platform/organizations/route";
 
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import {
   GetPlatformGrantResponseSchema, GetPlatformOrganizationResponseSchema, ListPlatformOrganizationsResponseSchema,
@@ -521,6 +522,7 @@ it("quotes the lowest USD plan's included credits only on authorized trial reque
 it("issues a manual Team trial once, replays its terms, and revokes only the unspent credits", async (t) => {
   const { organizationId, body } = await trialFixture(t);
   const id = trialId();
+  const product = captureProductEvents(t);
   const first = await grantRoute(id, body);
   assert.equal(first.status, 201);
   const { grant, created } = PutPlatformGrantResponseSchema.parse(await first.json());
@@ -541,6 +543,10 @@ it("issues a manual Team trial once, replays its terms, and revokes only the uns
   const revoked = RevokePlatformGrantResponseSchema.parse(await response.json());
   assert.equal(revoked.revoked, true);
   assert.equal(revoked.revokedCredits, 125);
+  const transitions = [await product.next(), await product.next()];
+  assert.ok(transitions.every(e => e.event === "waka_trial_state_changed" && e.properties.org_id === organizationId));
+  assert.deepEqual(transitions.map(e => e.properties.to_state).sort(), ["active", "revoked"]);
+  await product.none();
   assert.deepEqual(await trialStatus(organizationId), { offerCredits: 2500, current: null });
 });
 

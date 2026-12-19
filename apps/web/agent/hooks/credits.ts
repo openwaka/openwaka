@@ -1,9 +1,10 @@
-import { billingEnabled, db, ensureStarterCredits, readCreditBalance, tables } from "@waka/db";
+import { billingEnabled, db, readCreditBalance, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
 import { call } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
+import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
 import { turnDimensions } from "../lib/turn-events";
@@ -51,7 +52,7 @@ export default defineHook({
         return;
       }
       if (!billingEnabled()) return;
-      await ensureStarterCredits(scope.orgId);
+      await ensureStarterGrants(scope.orgId, scope.userId, "agent");
       const turnId = event?.data?.turnId;
       if (turnId) {
         const lease = await acquireOrRenewLowBalanceLease({

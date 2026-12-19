@@ -112,10 +112,11 @@ for (const currency of ["brl", "usd"] as const) {
     const checkout = t.mock.method(stripe.checkout.sessions, "create", async () => {
       const id = "cs_" + randomUUID();
       open.set(id, { id, client_reference_id: teamId, mode: "subscription" });
-      return { id };
+      return { id, url: "https://checkout.stripe.test/example" };
     });
 
     const cookie = await adminCookie();
+    const product = captureProductEvents(t);
     const start = () => authPost(new Request("http://localhost:3000/api/auth/subscription/upgrade", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie,
@@ -129,6 +130,10 @@ for (const currency of ["brl", "usd"] as const) {
     }));
     const responses = await Promise.all([start(), start()]);
     for (const response of responses) assert.equal(response.status, 200, await response.text());
+    const starts = [await product.next(), await product.next()];
+    assert.ok(starts.every(e => e.event === "waka_checkout_started" && e.distinct_id === adminId
+      && e.properties.currency === currency && e.properties.kind === "subscription"));
+    await product.none();
     assert.equal(open.size, 1, "only one Checkout URL may remain payable");
     assert.equal(await db.$count(tables.subscription, eq(tables.subscription.referenceId, teamId)), 1);
     const [params] = checkout.mock.calls[0].arguments;
@@ -187,12 +192,17 @@ it("upgrades a USD subscription with a BRL-primary price from Brazil using USD a
   });
   t.mock.method(stripe.subscriptions, "list", async () => ({ data: [live] }));
   const portal = t.mock.method(stripe.billingPortal.sessions, "create", async () => ({ url: "https://stripe.example.test" }));
+  const cookie = await adminCookie();
+  const product = captureProductEvents(t);
   const response = await authPost(new Request("http://localhost:3000/api/auth/subscription/upgrade", {
     method: "POST",
-    headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie: await adminCookie(), "x-vercel-ip-country": "BR" },
+    headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie, "x-vercel-ip-country": "BR" },
     body: JSON.stringify({ plan: "usd-only", customerType: "organization", referenceId: teamId, scheduleAtPeriodEnd: false }),
   }));
   assert.equal(response.status, 200, await response.text());
+  const event = await product.next();
+  assert.deepEqual([event.event, event.properties.kind, event.properties.currency], ["waka_checkout_started", "upgrade", "usd"]);
+  await product.none();
   assert.equal(portal.mock.callCount(), 1);
   assert.equal(portal.mock.calls[0].arguments[0]?.flow_data?.type, "subscription_update_confirm");
 });
@@ -641,7 +651,8 @@ describe("subscription invoice credits", () => {
   it("accepts a verified invoice webhook and grants once across concurrent redelivery", async (t) => {
     const events = captureEvents(t);
     const product = captureProductEvents(t);
-    const data = invoice({ amount_paid: 2_000, created: monthEnd, status_transitions: { paid_at: monthEnd + 60, finalized_at: null, marked_uncollectible_at: null, voided_at: null } });
+    const paidAt = Math.floor(Date.now() / 1_000) - 7_200;
+    const data = invoice({ amount_paid: 2_000, created: paidAt - 60, status_transitions: { paid_at: paidAt, finalized_at: null, marked_uncollectible_at: null, voided_at: null } });
     const payload = JSON.stringify({ id: "evt_fixture", type: "invoice.paid", data: { object: data } });
     const signed = stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
     const post = (signature: string) => authPost(new Request("http://localhost:3000/api/auth/stripe/webhook", {
@@ -656,7 +667,12 @@ describe("subscription invoice credits", () => {
     const grants = await db.query.creditGrant.findMany({ where: { stripeInvoiceId: data.id } });
     assert.equal(grants.length, 1);
     assert.equal(grants[0].amountMicros, BigInt(20_000_000));
-    const first = await product.next();
+    const captured = [await product.next(), await product.next()];
+    const entitlement = captured.find(({ event }) => event === "waka_entitlement_applied");
+    assert.equal(entitlement?.properties.kind, "plan");
+    assert.equal(entitlement?.properties.org_id, teamId);
+    assert.equal(entitlement?.properties.latency_band, "hour_plus");
+    const first = captured.find(({ event }) => event === "waka_payment_received")!;
     await product.none();
     assert.deepEqual([first.event, first.distinct_id], ["waka_payment_received", adminId]);
     assert.deepEqual(ownProperties(first), {
@@ -664,7 +680,7 @@ describe("subscription invoice credits", () => {
       transaction_id: data.id, value: 20, currency_code: "USD",
     });
     assert.match(first.uuid!, /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);
-    assert.equal(new Date(first.timestamp!).getTime(), (monthEnd + 60) * 1_000);
+    assert.equal(new Date(first.timestamp!).getTime(), paidAt * 1_000);
   });
 
   it("joins only the initiating member's ad click to initial subscriptions and manual top-ups", async (t) => {
@@ -739,7 +755,7 @@ it("keeps a canceled subscription terminal after an older active webhook and pai
   t.mock.method(stripe.subscriptions, "list", async function* () { yield { ...active, status: "canceled" }; });
   const paid = invoice();
   async function deliver(type: string, object: unknown) {
-    const payload = JSON.stringify({ type, created: now, data: { object } });
+    const payload = JSON.stringify({ id: "evt_" + randomUUID(), type, created: now, data: { object } });
     const response = await authPost(new Request("http://localhost:3000/api/auth/stripe/webhook", {
       method: "POST", body: payload, headers: { "content-type": "application/json",
         "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret }) },
@@ -748,11 +764,31 @@ it("keeps a canceled subscription terminal after an older active webhook and pai
   }
   await deliver("invoice.paid", paid);
   assert.ok(await readGrant(paid.id));
+  const product = captureProductEvents(t);
   await deliver("customer.subscription.deleted", { ...active, status: "canceled", ended_at: now });
+  const ended = await product.next();
+  assert.deepEqual([ended.event, ended.properties.action, ended.properties.org_id], ["waka_subscription_changed", "ended", teamId]);
   await deliver("customer.subscription.updated", active);
+  await product.none();
   await deliver("invoice.paid", paid);
   assert.equal((await db.query.subscription.findFirst({ where: { id: row.id } }).then(requireRow)).status, "canceled");
   assert.equal((await readGrant(paid.id))?.expiresAt?.getTime(), now * 1000);
+});
+
+it("captures the Stripe-confirmed payment attempt for a known customer without treating it as a grant", async (t) => {
+  const product = captureProductEvents(t);
+  const data = invoice({ status: "open", billing_reason: "manual", attempt_count: 2, metadata: { waka_kind: "top_up" } });
+  const payload = JSON.stringify({ id: "evt_top_up_failure", type: "invoice.payment_failed", created: Math.floor(Date.now() / 1000), data: { object: data } });
+  const response = await authPost(new Request("http://localhost:3000/api/auth/stripe/webhook", {
+    method: "POST", body: payload, headers: { "content-type": "application/json",
+      "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret }) },
+  }));
+  assert.equal(response.status, 200, await response.text());
+  const event = await product.next();
+  assert.deepEqual([event.event, event.properties.org_id, event.properties.kind, event.properties.attempt_band],
+    ["waka_payment_failed", teamId, "top_up", "repeat"]);
+  assert.equal(await readGrant(data.id), null);
+  await product.none();
 });
 
 it("allows only admins of the referenced organization to manage Stripe", async () => {

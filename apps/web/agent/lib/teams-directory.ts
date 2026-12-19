@@ -1,9 +1,13 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { db } from "@waka/db";
-import { teamsChannel, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
+import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
-import { readTeamsSettings } from "../../lib/teams-config";
+import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { currentTeamsSender } from "./teams-member";
+
+// Access can change during a Connector Retry-After delay.
+export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
 
 export function validService(value: string) {
   const url = URL.parse(value);
@@ -30,7 +34,7 @@ const conversation = z.object({
 export async function verifiedTeamsConversation(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
   const settings = readTeamsSettings();
   const id = conversation.safeParse(attrs).data;
-  if (!settings || !id) return;
+  if (!settings || !id || !await teamsEnabled(orgId)) return;
   const scope = id.teamsConversationType;
   const room = id.teamsConversationId.split(";messageid=")[0];
   if (!room || (scope !== "channel" && id.teamsConversationId !== room)) return;
@@ -54,4 +58,12 @@ export async function verifiedTeamsConversation(orgId: string, userId: string, a
     { teamsTenantId: id.teamsTenantId, userId });
   if (!valid || timeout.aborted) return;
   return { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId };
+}
+
+// Use the same destination checks for replies and private-chat hints.
+export async function matchesTeamsThread(orgId: string, userId: string, attrs: Record<string, unknown>, { teams, state }: TeamsChannelContext) {
+  const current = await verifiedTeamsConversation(orgId, userId, attrs, new AbortController().signal).catch(() => undefined);
+  return !!current && current.tenant === teams.tenantId && current.scope === teams.conversationType &&
+    current.room === teams.conversationId.split(";messageid=")[0] && current.serviceUrl === teams.serviceUrl &&
+    current.botId === state.bot?.id && attrs.teamsReplyToId === (teams.replyToActivityId ?? "");
 }

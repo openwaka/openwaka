@@ -1,6 +1,6 @@
 # Architecture
 
-OpenWaka is one Next.js application that hosts both the team console and the agent. People talk to the agent (Waka) in web chat, WhatsApp, Telegram, iMessage and Slack. Each message becomes an agent turn that can use tools, team files and connected services.
+OpenWaka is one Next.js application that hosts both the team console and the agent. People talk to the agent (Waka) in web chat, WhatsApp, Telegram, iMessage, Slack and the [Microsoft Teams pilot](channels.md#microsoft-teams-installation). Each admitted message becomes an agent turn that can use tools, team files and connected services.
 
 [Technology choices](#technology-choices) · [Dependency security](#dependency-security) · [Data and permissions](#data-and-permissions) · [Runtime diagram](#runtime-diagram) · [Dependency catalog](dependencies.md)
 

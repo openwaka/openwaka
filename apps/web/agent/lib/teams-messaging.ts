@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import {
-  teamsChannel, teamsContinuationToken, type TeamsChannelConfig, type TeamsChannelState, type TeamsHandle,
+  teamsChannel, teamsContinuationToken, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle,
   type TeamsInboundResult, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
@@ -12,7 +12,8 @@ import { logEvent } from "../../lib/event-log";
 import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
-import { teamsHandle, validService } from "./teams-directory";
+import { requireMember, type MemberAuth } from "./tool-support";
+import { matchesTeamsThread, teamsHandle, teamsRetryCheck, validService } from "./teams-directory";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -37,8 +38,20 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
       activity.value || !activity.text.trim()) return false;
   if (!validService(activity.serviceUrl)) return false;
   if (scope === "personal") return conversation.conversationType === "personal" && !conversation.isGroup && !target.replyToActivityId;
-  return (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
+  return scope === conversation.conversationType && (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
     !!target.replyToActivityId;
+}
+
+async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string) {
+  if (auth?.authenticator !== "waka-teams") return;
+  const allowed = async () => {
+    const identity = await requireMember({ current: auth }).catch(() => null);
+    return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
+  };
+  for (const part of replyParts(text)) {
+    if (!await allowed()) return;
+    await teamsRetryCheck.run(allowed, () => channel.thread.post(part));
+  }
 }
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
@@ -46,16 +59,18 @@ const connectorFetch: typeof fetch = async (input, init) => {
   const post = init?.method === "POST" && typeof init.body === "string" &&
     typeof input === "string" && /\/v3\/conversations\/[^/]+\/activities(?:\/[^/]+)?$/.test(new URL(input).pathname) &&
     JSON.parse(init.body).type === "message";
-  if (!post) return fetch(input, init);
+  if (!post) return fetch(input, { ...init, redirect: "error" });
   try {
-    let response = await fetch(input, init);
+    let response = await fetch(input, { ...init, redirect: "error" });
     if (response.status === 429) {
       const header = response.headers.get("retry-after")?.trim();
       const delay = !header ? 1000 : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
       if (Number.isFinite(delay) && delay <= 30_000) {
         await response.body?.cancel();
         await setTimeout(Math.max(0, delay));
-        response = await fetch(input, init);
+        const allowed = teamsRetryCheck.getStore();
+        if (allowed && !await allowed()) return new Response(null, { status: 403 });
+        response = await fetch(input, { ...init, redirect: "error" });
       }
     }
     if (!response.ok) logEvent("channel.send_failed", { platform: "teams", reason: `http_${response.status}` }, "ERROR");
@@ -184,7 +199,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       // Eve's automatic dispatch does not forward an activity idempotency key.
       await sessionAddress.run(key, () => ctx.send(activity.text, {
         auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key } },
-        context: ["Reply in concise Microsoft Teams Markdown. Avoid broad mentions."],
+        context: ["Reply in concise Microsoft Teams Markdown. Avoid broad mentions. This text pilot cannot receive or deliver files. Direct users to web chat for files. Approval cards go to the requester privately."],
         idempotencyKey: activity.id,
       }));
       return null;
@@ -199,7 +214,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           return deliverTeamsRun(auth, channel.teams, replyParts(data.value));
         }
-        for (const part of replyParts(data.value)) await channel.thread.post(part);
+        await interactiveReply(auth, channel, data.value);
       },
       async "turn.settled"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
@@ -208,7 +223,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
           return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
         }
         const notice = await turnFailureNotice(data);
-        if (notice) await channel.thread.post(notice);
+        if (notice) await interactiveReply(auth, channel, notice);
       },
       async "session.ended"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
@@ -218,7 +233,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
           return;
         }
         const notice = await turnFailureNotice(data, true);
-        if (notice) await channel.thread.post(notice);
+        if (notice) await interactiveReply(auth, channel, notice);
       },
       ...teamsInteractionEvents,
     },

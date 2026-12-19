@@ -5,7 +5,8 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatConnectionAccounts } from "./connector-accounts";
-import { chatAudience } from "./chat-audience";
+import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
+import { chatAudience, reminderAudience } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
 import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
@@ -41,7 +42,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const scope = await requireMember(auth);
   const { orgId, userId } = scope;
   const chat = reminderChatOf(auth.current);
-  const room = await chatAudience(auth, signal);
+  const teams = auth.current?.authenticator === "waka-teams";
+  const room = teams ? await reminderAudience(auth) : await chatAudience(auth, signal);
   let { audience } = room;
   if (!chat) audience = "unknown";
   if (chat?.platform === "whatsapp") {
@@ -73,14 +75,17 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const memberRole = isOrgAdminRole(member.role) ? "admin" as const : "member" as const;
   const channelOnly = isTeamPlaceholderEmail(member.user.email);
   const personal = (audience === "direct" || room.personalAccountsOnly) && !channelOnly;
+  const pilot = !!readTeamsSettings() && await teamsEnabled(orgId);
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, skills, memory, teamAdmins, slackConnection] = await Promise.all([
+    teams && audience !== "direct" ? { status: "unavailable" as const, reason: "private_chat_required" } :
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };
     }),
-    snapshot(async () => ({ names: (await listEnabledMcpServers(orgId)).map(({ name }) => name) })),
+    teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
+      snapshot(async () => ({ names: (await listEnabledMcpServers(orgId)).map(({ name }) => name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];
@@ -103,6 +108,10 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     channel, audience, chatType: chat?.chatType, accountStatus: isTeamsPlaceholderEmail(member.user.email) ? "teams_only_unlinked" : channelOnly ? "slack_only_unlinked" : "linked_member",
     memberRole, teamAdmins,
     chatApps: {
+      ...(pilot && { teams: {
+        configured: true,
+        connected: !!await db.query.teamsConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }),
+      } }),
       slack: {
         configured: slackConfigured(),
         connected: Boolean(slackConnection),
@@ -122,8 +131,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       },
     },
     personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
-    connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
-    files: { send: true, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
+    connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !teams && !!userId,
+    files: { send: !teams, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
   };
 }

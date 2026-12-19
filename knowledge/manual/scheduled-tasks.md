@@ -7,13 +7,13 @@ visibility: public
 status: shipped
 coversTools: [schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, no_reply, report_problem]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/scheduled-tasks.md
 ---
 
 ## What it does
 
-A scheduled task tells Waka to carry out a saved instruction later, such as a reminder, a weekly report or a periodic check. The result goes to the chat where the task was created: your web, WhatsApp, Telegram or iMessage chat, or the Slack thread or DM.
+A scheduled task tells Waka to carry out a saved instruction later, such as a reminder, a weekly report or a periodic check. The result goes to the chat where the task was created: your web, WhatsApp, Telegram or iMessage chat, or the original Slack or pilot Teams conversation.
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
@@ -25,7 +25,7 @@ When your request depends on something not ready yet, such as a report that is s
 
 ## Availability and prerequisites
 
-Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, Slack, and the Scheduled tasks page of the web app. Each run counts as a normal request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, Slack, the [Microsoft Teams pilot](channel-teams.md), and the Scheduled tasks page of the web app. Each run counts as a normal request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 
 ## How to use it
 
@@ -47,7 +47,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - A run cannot create tasks or take other actions that need approval. It can cancel its own personal task, or move a one-off later (up to 3 times within 7 days after creation, when the task does not carry an explicit positive AIsa data budget).
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - For a task created in WhatsApp, Telegram, iMessage or Slack, only the creator can change its instruction (in chat or on the Scheduled tasks page). You cannot change where it delivers or run it now from the web app; to move it to another chat, cancel it and create a new one. You can still rename it, change its schedule or AIsa data budget, and pause or resume it. The same applies to a task you send to Telegram or iMessage from the Scheduled tasks page.
-- If a task lists Microsoft Teams as its destination, it stays in that conversation. Only the creator can change its instruction. You cannot run it manually from the web or see sent content in the run history. Linking Teams alone does not enable chat or task creation.
+- If a task lists Microsoft Teams as its destination, it stays in that conversation. Only the creator can change its instruction. You cannot run it manually from the web or see sent content in the run history. Create personal tasks in a private Teams chat. In internal channels and group chats, only team tasks are allowed, and results return to the original thread.
 
 ## Common misconceptions
 

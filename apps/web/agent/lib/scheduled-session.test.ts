@@ -564,7 +564,13 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const { default: teams } = await import("../channels/teams");
   const { reminderSender } = await import("../schedules/reminders");
   const route = teams.routes[0]!;
-  assert.equal((await route.handler(new Request("https://example.test/eve/v1/teams", { method: "POST" }), {} as never)).status, 404);
+  assert.ok(route.transport !== "websocket");
+  const request = () => new Request("https://example.test/eve/v1/teams", { method: "POST", body: "{}" });
+  assert.equal((await route.handler(request(), {} as never)).status, 401);
+  const password = process.env.TEAMS_APP_PASSWORD;
+  process.env.TEAMS_APP_PASSWORD = "";
+  assert.equal((await route.handler(request(), {} as never)).status, 404);
+  process.env.TEAMS_APP_PASSWORD = password;
   const { teamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
   const { teamsHandle } = await import("./teams-directory");
   const { requireMember } = await import("./tool-support");

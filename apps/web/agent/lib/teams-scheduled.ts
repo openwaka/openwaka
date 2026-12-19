@@ -4,7 +4,7 @@ import { teamsContinuationToken, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { teamsEnabled } from "../../lib/teams-config";
-import { verifiedTeamsConversation } from "./teams-directory";
+import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
@@ -109,7 +109,7 @@ export async function teamsRun(auth: Principal) {
 
 async function authorized(claim: Claim, handle: TeamsHandle) {
   const target = await verifyRecipient(claim).catch(() => undefined);
-  return target && target.serviceUrl === handle.serviceUrl && target.tenant === handle.tenantId &&
+  return !!target && target.serviceUrl === handle.serviceUrl && target.tenant === handle.tenantId &&
     target.scope === handle.conversationType && target.room === handle.conversationId &&
     target.replyToActivityId === (handle.replyToActivityId ?? null);
 }
@@ -126,7 +126,10 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
       return;
     }
     try {
-      const { id } = await handle.sendActivity(text);
+      const { id } = await teamsRetryCheck.run(async () => {
+        const active = await claimedRun(auth);
+        return !!active && !active.error && await authorized(active, handle);
+      }, () => handle.sendActivity(text));
       if (!id) throw new Error("Missing Teams receipt");
       sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
     } catch {
@@ -150,6 +153,6 @@ export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error
     return;
   }
   await failScheduledRun(segmentId, reason, async text => {
-    if (await authorized(claim, handle)) await handle.sendActivity(text);
+    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(text));
   });
 }

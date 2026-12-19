@@ -53,6 +53,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       [randomUUID(), team.id, tenant, admin.userId]);
     await page.reload();
     await card(page).getByText(tenant, { exact: false }).waitFor();
+    await card(page).getByText(/Download the package for your Teams admin/).waitFor();
     const zip = await page.request.get(web.url + path + "/manifest");
     t.assert.equal(zip.status(), 200);
     t.assert.equal((await zip.body()).subarray(0, 2).toString(), "PK");
@@ -72,10 +73,11 @@ test("Teams setup shows the connection, restricts package access and disconnects
     const viewer = await signedIn(member, "en", 1280);
     await viewer.goto(web.url + "/channels");
     await card(viewer).getByText("Organization linked").waitFor();
+    await card(viewer).getByText(/send help in a private chat/).waitFor();
     t.assert.equal(await card(viewer).getByRole("button").count(), 0);
     t.assert.equal((await card(viewer).innerText()).includes(tenant), false);
     t.assert.equal((await viewer.request.get(web.url + path + "/manifest")).status(), 403);
-    await t.screenshot(viewer, "teams-member", { caption: "Members can see status only." });
+    await t.screenshot(viewer, "teams-member", { caption: "Members see how to start chatting without access to installation details." });
     await card(page).getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("alertdialog").waitFor();
     await t.screenshot(page, "teams-confirm", { caption: "Disconnect warns that uninstalling the Teams app is a separate step." });

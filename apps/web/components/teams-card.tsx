@@ -59,7 +59,7 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
                 <ChannelConnected label={t("teamsLinked")} detail={since} />
                 {tenantId ? <p className="break-all">{t("teamsTenant", { id: tenantId })}</p> : null}
                 {createdBy ? <p>{t("teamsLinkedBy", { name: createdBy })}</p> : null}
-                <p>{t(configured ? (canManage ? "teamsSetupOnly" : "teamsNoChat") : "teamsDisabled")}</p>
+                <p>{t(configured ? (canManage ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
               </>
             ) : configured ? <p>{t(canManage ? "teamsAdminRequired" : "teamsAskAdmin")}</p> : null}
             {error ? <p role="alert" className="text-destructive">{t(error)}</p> : null}

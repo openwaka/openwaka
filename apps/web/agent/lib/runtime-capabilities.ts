@@ -43,6 +43,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const { orgId, userId } = scope;
   const chat = reminderChatOf(auth.current);
   const teams = auth.current?.authenticator === "waka-teams";
+  const attrs = auth.current?.attributes;
+  const canSendFiles = !teams || !(attrs?.teamsExternalFingerprint || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId);
   const room = teams ? await reminderAudience(auth) : await chatAudience(auth, signal);
   let { audience } = room;
   if (!chat) audience = "unknown";
@@ -132,7 +134,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     },
     personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
     connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !teams && !!userId,
-    files: { send: !teams, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
+    files: { send: canSendFiles, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
   };
 }

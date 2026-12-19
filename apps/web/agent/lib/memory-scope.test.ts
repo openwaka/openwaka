@@ -129,7 +129,8 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   assert.equal(capabilities.channel, "teams");
   assert.ok("teams" in capabilities.chatApps);
   assert.deepEqual(capabilities.chatApps.teams, { configured: true, connected: true });
-  assert.ok("files" in capabilities && !capabilities.files?.send);
+  assert.equal(capabilities.files?.send, true);
+  assert.equal((await runtimeCapabilities(dm, signal)).files?.send, true);
   assert.deepEqual(capabilities.connectors, { status: "unavailable", reason: "private_chat_required" });
   const expected = { scope: [orgId, "teams", teamsTenantId, "project"], writable: true };
   assert.deepEqual(await memoryGrant("channel", room, signal), expected);
@@ -142,6 +143,7 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   assert.equal(chats.length, 2);
   assert.ok(chats.some(chat => chat.channelId === JSON.stringify([teamsTenantId, "project"]) && chat.threadRootId === teamsConnectionId));
   outside = true;
+  assert.equal((await runtimeCapabilities(room, signal)).files, undefined);
   assert.equal(await memoryGrant("channel", room, signal, true), undefined);
   assert.equal(await memoryGrant("organization", room, new AbortController().signal), undefined);
   outside = false;

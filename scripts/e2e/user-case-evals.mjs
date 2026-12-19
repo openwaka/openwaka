@@ -7,13 +7,15 @@ import { startFakeMcp } from "./fake-mcp.mjs";
 import { startLocalEvals } from "./slack-evals.mjs";
 
 function paidData(mcp, key) {
-  const calls = [], failures = new Set();
+  const calls = [], failures = new Set(), rates = new Map(), warnings = [];
   const cost = 10000;
   mcp.routes.set("/data", (req, res, body) => {
     const { id, method, params } = JSON.parse(body);
     if (method !== "tools/call" || req.headers.authorization !== "Bearer " + key) return res.writeHead(401).end();
     const { name, arguments: args } = params;
     calls.push(params);
+    if (name === "batch_use" && args.calls.some(c => rates.get(c.arguments.symbol)?.timeout))
+      return res.writeHead(504).end();
     const schema = { name: "rates.lookup", arguments_schema: { type: "object", properties: { symbol: { type: "string" } } } };
     let structuredContent;
     if (name === "search") structuredContent = { tools: [schema] };
@@ -21,16 +23,18 @@ function paidData(mcp, key) {
     else if (["batch_use", "batch_quote"].includes(name)) {
       structuredContent = { results: args.calls.map(({ call_id, arguments: input }) => {
         if (failures.has(input.symbol)) return { call_id, successful: false, error: { type: "invalid_arguments" } };
-        const price = input.bulk ? 400000 : cost;
+        const rate = rates.get(input.symbol);
+        const price = rate?.price ?? (input.bulk ? 400000 : cost);
         const data = { currency: "USD", estimated_cost_micros_usd: price, max_cost_micros_usd: price,
           estimate_kind: "exact", may_exceed_estimate: false };
+        if (rate?.uncapped) Object.assign(data, { max_cost_micros_usd: undefined, estimate_kind: "estimate", may_exceed_estimate: true });
         return name === "batch_quote" ? { call_id, successful: true, data }
-          : { call_id, successful: true, customer_cost_micros_usd: price, data: { ...input, value: 73 } };
+          : { call_id, successful: true, customer_cost_micros_usd: price, data: { ...input, value: rate?.value ?? 73 } };
       }) };
     } else return res.writeHead(400).end();
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id, result: { structuredContent } }));
   });
-  return { calls, failures, cost };
+  return { calls, failures, cost, rates, warnings };
 }
 
 export async function startUserCaseEvals() {
@@ -88,13 +92,27 @@ export async function startUserCaseEvals() {
     const services = {
       LINQ_API_KEY: randomUUID(), LINQ_WEBHOOK_SECRET: "whsec_" + Buffer.from(randomUUID()).toString("base64"),
       LINQ_PHONE_NUMBER: "+14155550100", LINQ_API_BASE_URL: "http://127.0.0.1:" + linq.address().port,
-      ...email.env, ...mcp.env, WAKA_SLACK_EVAL_OFFLINE: mode === "protocol" ? "1" : "0",
+      ...email.env, ...mcp.env, WAKA_SLACK_EVAL_OFFLINE: "1",
       WAKA_CREDIT_MARKUP: "1.25", FILE_QUOTA_ORG: String(48 * 1024 ** 2), AISA_API_KEY: apiKey, AISA_MCP_URL: new URL("/data", mcp.url).href,
       TELEGRAM_BOT_TOKEN: token, WAKA_E2E_TELEGRAM_ORIGIN: new URL(mcp.url).origin,
       WHATSAPP_API_URL: whatsapp.url, WHATSAPP_AI_REGION_RESTRICTION: "true",
       WHATSAPP_VERIFY_TOKEN: randomUUID(), WHATSAPP_SCHEDULED_TEMPLATE: "scheduled_result",
       ...Object.fromEntries(Object.entries(phone).map(([key, value]) => ["WHATSAPP_" + key, value])),
     };
+    // The shared bootstrap requires a Gateway credential in the key slot. Restore
+    // the empty key before starting Eve so the SDK uses its native OIDC path.
+    const key = process.env.AI_GATEWAY_API_KEY;
+    const oidc = mode === "live" && !key && process.env.VERCEL_OIDC_TOKEN;
+    if (oidc) {
+      if (JSON.parse(Buffer.from(oidc.split(".")[1], "base64url")).environment !== "development")
+        throw new Error("Expected development Gateway OIDC");
+      process.env.AI_GATEWAY_API_KEY = oidc;
+      Object.assign(services, { AI_GATEWAY_API_KEY: "" });
+      register({ async close() {
+        if (key === undefined) delete process.env.AI_GATEWAY_API_KEY;
+        else process.env.AI_GATEWAY_API_KEY = key;
+      } });
+    }
     const stack = register(await startLocalEvals(credit ? "billing" : mode, { services }));
     // Chat SDK adapters create independent pools. Drain them before dropping the
     // disposable database so an idle adapter never receives a forced disconnect.
@@ -104,13 +122,54 @@ export async function startUserCaseEvals() {
       if (this !== stack.pool && this.options.connectionString === process.env.DATABASE_URL) pools.add(this);
       return connect.apply(this, args);
     };
-    const counters = { external: 0, liveModels: 0, transcriptions: 0 };
-    const localFetch = globalThis.fetch;
+    const counters = { external: 0, liveModels: 0, tracked: 0, transcriptions: 0 };
+    const localFetch = globalThis.fetch, warn = console.warn;
+    const recordings = new Map(), holds = new Map(), responses = new Map(), drafts = [];
+    console.warn = function (value, ...rest) {
+      if (typeof value === "string" && value.startsWith('{"event":"waka.billing.aisa_unreconciled"')) {
+        const { quotedMicros, reportedMicros, unknownCount } = JSON.parse(value);
+        paid.warnings.push({ quotedMicros, reportedMicros, unknownCount });
+      } else warn.call(console, value, ...rest);
+    };
     globalThis.fetch = async (input, init) => {
       const url = new URL(input instanceof Request ? input.url : input);
+      if (mode === "live" && url.origin === whatsapp.url && !url.pathname.startsWith("/bytes/") &&
+          whatsapp.media.has(url.pathname.split("/").at(-1))) {
+        const response = await localFetch(input, init);
+        const file = await response.json();
+        // The adapter validates an HTTPS media host before calling its injected byte transport.
+        return Response.json({ ...file, url: "https://fixture.fbsbx.com/bytes/" + file.id });
+      }
       if (url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/transcription-model")) {
         counters.transcriptions++;
-        return Response.json({ text: "Local audio", warnings: [], segments: [] });
+        if (mode === "protocol") return Response.json({ text: "Local audio", warnings: [], segments: [] });
+        const body = await new Request(input, init).text();
+        for (const [base64, recording] of recordings) {
+          if (body.includes(base64)) {
+            recording.received++;
+            return Response.json({ text: recording.text, warnings: [], segments: [] });
+          }
+        }
+        return new Response(null, { status: 400 });
+      }
+      if (mode === "live" && url.origin === stack.connector.origin && url.pathname.startsWith("/v1/saas/actions/")) {
+        const request = new Request(input, init);
+        const payload = await request.clone().json();
+        const { connectedAccountId, input: args } = payload;
+        const action = decodeURIComponent(url.pathname.split("/").at(-1));
+        const fixture = responses.get(connectedAccountId);
+        if (["linear.get_issue", "linear.list_issues"].includes(action) && fixture && stack.connector.accountIds.includes(connectedAccountId) &&
+            fixture.subject === payload.userId && fixture.providerConfigId === payload.providerConfigId) {
+          const rpc = { ...payload, actionId: action };
+          stack.connector.attempts.push(rpc);
+          stack.connector.executions.push({ ...rpc, status: 200 });
+          return Response.json({ success: true, message: "OK", data: { output: fixture.read(args) } });
+        }
+        const response = await localFetch(request);
+        const hold = holds.get(connectedAccountId);
+        if (hold) await hold();
+        if (response.ok && action === "gmail.create_draft") drafts.push({ connectedAccountId, ...args });
+        return response;
       }
       if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
         counters.liveModels++;
@@ -123,15 +182,26 @@ export async function startUserCaseEvals() {
       return localFetch(input, init);
     };
     register({ async close() {
+      console.warn = warn;
       globalThis.fetch = localFetch;
       pg.Pool.prototype.connect = connect;
       await Promise.all([...pools].filter(pool => !pool.ending).map(pool => pool.end()));
+      if (mode === "live" && counters.liveModels !== counters.tracked)
+        throw new Error("Unattributed Gateway inference in live user cases");
     } });
-    stack.connector.addActions(["create_draft", "create_calendar_event", "issue_invoice", "delete_message"].map(name => ({
+    if (mode === "live") stack.connector.addActions([
+      { service: "linear", actionId: "linear.get_issue", description: "Find one issue by its ticket reference.", operationType: "read",
+        inputSchema: { type: "object", required: ["reference"], properties: { reference: { type: "string" } } } },
+      { service: "gmail", actionId: "gmail.create_draft", description: "Save an unsent email draft.", operationType: "write",
+        inputSchema: { type: "object", required: ["to", "subject", "body"],
+          properties: { to: { type: "string" }, subject: { type: "string" }, body: { type: "string" } } } },
+    ]);
+    else stack.connector.addActions(["create_draft", "create_calendar_event", "issue_invoice", "delete_message"].map(name => ({
       service: "gmail", actionId: "gmail." + name, description: name.replaceAll("_", " "),
       operationType: name === "delete_message" ? "destructive" : "write", inputSchema: { type: "object", required: [], properties: {} },
     })));
-    return { ...stack, close, userCases: { mode, credit, counters, paid, email, mcp, graph, phone, whatsapp, telegram, messages } };
+    return { ...stack, close, userCases: { mode, credit, counters, paid, email, mcp, graph, phone, whatsapp, telegram, messages,
+      recordings, holds, responses, drafts } };
   } catch (error) {
     await close();
     throw error;

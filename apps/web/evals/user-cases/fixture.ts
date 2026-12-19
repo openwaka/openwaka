@@ -101,7 +101,7 @@ export class Case {
       const r = await this.t.target.fetch("/eve/v1/" + path, { method: "POST", signal: this.signal, body,
         headers: { "content-type": "application/json", "x-eval-dispatch": nonce, ...headers } });
       await r.text();
-      await bounded(Promise.all(tasks), path + " dispatch", this.signal, 45_000);
+      await bounded(Promise.all(tasks), path + " dispatch", this.signal, this.setup.userCases.mode === "live" ? 170_000 : 45_000);
       return r.status;
     } finally { this.setup.slack.tasks.delete(nonce); }
   }
@@ -123,7 +123,7 @@ export class Web {
     const messages = [{ id: messageId, role: "user", metadata, parts: [{ type: "text", text }, ...files] }];
     return bounded(this.request("", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ id: "chat", messages }) }, cookie).then(async r => ({ status: r.status, text: await r.text(), messageId })),
-      "Web SSE to EOF", this.f.signal, 45_000);
+      "Web SSE to EOF", this.f.signal, this.f.setup.userCases.mode === "live" ? 170_000 : 45_000);
   }
   async active() {
     const { webThreadId } = await import("@waka/db");

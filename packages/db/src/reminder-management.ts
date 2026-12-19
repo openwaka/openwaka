@@ -1,3 +1,5 @@
+import { readParts } from "./message-parts";
+import { runOf, summarizeTurn } from "./turn-outcome";
 import * as tables from "./schema";
 import { transaction, db, requireRow } from "./client";
 import { sql } from "drizzle-orm";
@@ -283,7 +285,7 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
     chatId: existing.chatId,
   });
   if (channelError) return { ok: false as const, error: channelError };
-  const occurrence = await transaction(async (tx) => {
+  const result = await transaction(async (tx) => {
     // Serialize manual requests for this task while allowing scheduled inserts to reference it.
     const rows = await tx.execute<{ id: string }>(sql`
       SELECT id FROM reminder WHERE id = ${existing.id} FOR NO KEY UPDATE
@@ -301,15 +303,25 @@ export async function runReminderNow(actor: ReminderActor, existing: ManagedRemi
         orderBy: { scheduledAt: "desc" },
       })
       .then((row) => row ?? null);
-    if (prior) return prior;
+    if (prior) {
+      const messages = prior.messageId ? await tx.query.message.findMany({
+        where: { turnId: prior.messageId },
+        orderBy: { seq: "asc" },
+        columns: { role: true, status: true, error: true, parts: true },
+      }) : [];
+      const turn = messages.length ? summarizeTurn(messages.map((row) => ({ ...row, parts: readParts(row.parts) }))) : null;
+      const { status } = runOf(prior, turn, existing.executionMode);
+      return { occurrenceId: prior.id, deferred: prior.status === "pending", reused: true, status };
+    }
     // Scheduled slots land on a minute boundary, so keep a manual run separate even at that instant.
     const scheduledAt = new Date(now % 60_000 === 0 ? now - 1 : now);
-    return tx
+    const occurrence = await tx
       .insert(tables.reminderOccurrence)
       .values({ reminderId: existing.id, scheduledAt, trigger: "manual", triggeredByUserId: actor.userId })
       .returning()
       .then(([row]) => requireRow(row));
+    return { occurrenceId: occurrence.id, deferred: true, reused: false, status: "pending" as const };
   });
-  if (!occurrence) return { ok: false as const, error: "not_found" as const };
-  return { ok: true as const, occurrenceId: occurrence.id, deferred: occurrence.status === "pending" };
+  if (!result) return { ok: false as const, error: "not_found" as const };
+  return { ok: true as const, ...result };
 }

@@ -146,7 +146,7 @@ export interface DemoContextType {
   updateReminder: (id: string, draft: ReminderDraft) => Promise<ReminderWriteResult>;
   toggleReminderStatus: (id: string) => Promise<ActionResult>;
   cancelReminder: (id: string) => Promise<ActionResult>;
-  runReminderNow: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  runReminderNow: (id: string) => Promise<{ ok: true; occurrenceId: string; status: RunStatus; reused: boolean } | { ok: false; error: string }>;
   updateWebBot: (instruction: string) => void;
 }
 

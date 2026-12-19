@@ -7,6 +7,7 @@ import {
   fetchOrgBilling,
   fetchOrgBillingBalance,
   fetchOrgReminder,
+  reminderDetailUrl,
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkills,
@@ -62,7 +63,7 @@ export const orgResources = {
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
-  reminder: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}`, () => fetchOrgReminder(orgId, reminderId)),
+  reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };

@@ -73,8 +73,12 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
-export async function fetchOrgReminder(orgId: string, reminderId: string) {
-  return getJson(`/api/orgs/${orgId}/reminders/${reminderId}`);
+export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {
+  return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
+}
+
+export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {
+  return getJson(reminderDetailUrl(orgId, reminderId, runId));
 }
 
 export async function createOrgReminder(orgId: string, payload: unknown) {

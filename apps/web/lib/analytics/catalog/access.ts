@@ -25,8 +25,8 @@ export const events = {
   waka_playbook_started: { category: [...PLAYBOOK_CATEGORIES, "team"], signed_in: "boolean", destination: ["chat", "login"] },
   waka_invite_link_copied: { link_kind: ["link", "email"] },
   waka_invite_failed: { method: ["email", "resend"], reason: reasons, count: "count" },
-  waka_deletion_flow_started: { target_kind: ["account", "team"] },
-  waka_membership_changed: { action: ["remove", "leave", "role_change"], prior_role: ["admin", "member"], next_role: ["admin", "member"] },
+  waka_deletion_flow_started: { target_kind: ["account", "team"], blocker_class: ["none", "team_admin", "billing", "confirmation", "other"] },
+  waka_membership_changed: { action: ["remove", "leave", "role_change"], account_kind: ["placeholder", "account"], prior_role: ["admin", "member"], next_role: ["admin", "member"] },
   waka_team_switched: { entry_point: ["switcher", "account", "picker"], team_count: "count" },
   waka_preference_changed: { scope: ["account", "team"], setting_class: ["language", "time_zone"] },
 } as const;

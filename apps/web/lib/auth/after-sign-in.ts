@@ -1,3 +1,5 @@
+import { trackProductEvent } from "../analytics/product-client";
+import { accessFailureReason } from "../analytics/access-reason";
 import { fetchMeContext } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
 import { createOrganizationRetryingSlugCollision } from "@/lib/auth/org-slug";
@@ -35,7 +37,10 @@ export async function continueAfterSignIn(input: { next: string | null }): Promi
         (slug) => authClient.organization.create({ name, slug, ...(timeZone ? { timeZone } : {}) }),
         name,
       );
-      if (created.error || !created.data?.id) return { ok: false, errorKey: "accountErrorCreateOrg" };
+      if (created.error || !created.data?.id) {
+        trackProductEvent("waka_team_creation_failed", { entry_point: "deep_link", reason: accessFailureReason(created.error) });
+        return { ok: false, errorKey: "accountErrorCreateOrg" };
+      }
       activate = created.data.id;
       markFirstVisit({ kind: "created" });
     }

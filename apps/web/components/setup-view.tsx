@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -91,6 +93,13 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
   const app = progress && isChatApp(chosen) && progress.apps.includes(chosen) ? chosen : null;
   const appDone = progress ? (app ? progress.linked.includes(app) : progress.linked.length > 0) : false;
 
+  const completed = progress ? [appDone, progress.tools, progress.routine, progress.teammates] : null;
+  const completed_count = completed?.filter(Boolean).length;
+  const finished = React.useRef(false);
+  function stepClicked(step: "app" | "tools" | "routine" | "team") {
+    trackProductEvent("waka_setup_step_clicked", { org_id: organizationId, step, channel: app ?? (chosen === "web" ? "web" : "any"), completed_count });
+  }
+
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-8">
       <PageHeader title={t("setupTitle")} />
@@ -100,17 +109,22 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
       ) : (
         <ol aria-label={t("setupTitle")} className="space-y-4">
           <Step number={1} done={appDone} title={app ? t(app === "slack" ? "setupStepSlack" : "setupStepApp", { app: APP_NAME[app] }) : t("setupStepAnyApp")}>
-            {organizationId ? <AppStep orgId={organizationId} app={app} progress={progress} onChange={() => void refresh()} /> : null}
+            {organizationId ? <AppStep onAction={() => stepClicked("app")} orgId={organizationId} app={app} progress={progress} onChange={() => void refresh()} /> : null}
           </Step>
-          <Step number={2} done={progress.tools} title={t("setupStepTools")} action={<StepLink href="/connector" label={t("setupBrowseTools")} />}>
-            <TryOneThing preferred={app} onScheduled={() => void refresh()} />
+          <Step number={2} done={progress.tools} title={t("setupStepTools")} action={<StepLink onClick={() => stepClicked("tools")} href="/connector" label={t("setupBrowseTools")} />}>
+            <TryOneThing onRun={() => stepClicked("tools")} preferred={app} onScheduled={() => void refresh()} />
           </Step>
-          <Step number={3} done={progress.routine} title={t("setupStepRoutine")} action={<StepLink href="/reminders" label={t("setupNewTask")} />} />
-          <Step number={4} done={progress.teammates} title={t("setupStepTeam")} action={<StepLink href="/members" label={t("setupInvite")} />} />
+          <Step number={3} done={progress.routine} title={t("setupStepRoutine")} action={<StepLink onClick={() => stepClicked("routine")} href="/reminders" label={t("setupNewTask")} />} />
+          <Step number={4} done={progress.teammates} title={t("setupStepTeam")} action={<StepLink onClick={() => stepClicked("team")} href="/members" label={t("setupInvite")} />} />
         </ol>
       )}
       <div className="flex justify-end">
-        <Link href={CONSOLE_HOME} className={buttonVariants()}>{t("setupFinish")}</Link>
+        <Link href={CONSOLE_HOME} onClick={() => {
+          if (finished.current) return;
+          finished.current = true;
+          trackProductEvent("waka_setup_finished", { org_id: organizationId, completed_count,
+            completed_mask: completed?.reduce((mask, done, index) => mask | (Number(done) << index), 0) });
+        }} className={buttonVariants()}>{t("setupFinish")}</Link>
       </div>
     </div>
   );
@@ -144,12 +158,12 @@ function Step({ number, done, title, action, children }: {
   );
 }
 
-function StepLink({ href, label }: { href: string; label: string }) {
-  return <Link href={href} className={buttonVariants({ variant: "outline", size: "sm" })}>{label}</Link>;
+function StepLink({ href, label, onClick }: { href: string; label: string; onClick(): void }) {
+  return <Link href={href} onClick={onClick} className={buttonVariants({ variant: "outline", size: "sm" })}>{label}</Link>;
 }
 
 /** Step 1: the chosen app's own link card (Telegram, iMessage), a link to its dialog or to Slack, or to Chat apps. */
-function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatAppId | null; progress: Progress; onChange(): void }) {
+function AppStep({ orgId, app, progress, onChange, onAction }: { onAction(): void; orgId: string; app: ChatAppId | null; progress: Progress; onChange(): void }) {
   const { t } = useLocale();
   const [slackInstall, setSlackInstall] = React.useState<string | null>(null);
 
@@ -170,33 +184,34 @@ function AppStep({ orgId, app, progress, onChange }: { orgId: string; app: ChatA
     return () => window.clearInterval(timer);
   }, [app, linked, onChange]);
 
-  if (app === "telegram") return <TelegramLinkRow orgId={orgId} />;
-  if (app === "imessage") return <ImessageLinkRow orgId={orgId} />;
+  if (app === "telegram") return <TelegramLinkRow onStart={onAction} orgId={orgId} />;
+  if (app === "imessage") return <ImessageLinkRow onStart={onAction} orgId={orgId} />;
   if (linked) return null;
   if (app === "slack") {
     // A full-page navigation: the install route redirects to Slack's approval page.
     return slackInstall ? (
-      <a href={slackInstall} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
+      <a onClick={onAction} href={slackInstall} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
         <ChannelLogo id="slack" className="size-4" />
         {t("slackAddToSlack")}
       </a>
     ) : (
-      <StepLink href="/channels" label={t("setupOpenChatApps")} />
+      <StepLink onClick={onAction} href="/channels" label={t("setupOpenChatApps")} />
     );
   }
-  if (app === "whatsapp") return <StepLink href="/channels?connect=whatsapp" label={t("whatsappConnect")} />;
-  return progress.linked.length === 0 ? <StepLink href="/channels" label={t("setupOpenChatApps")} /> : null;
+  if (app === "whatsapp") return <StepLink onClick={onAction} href="/channels?connect=whatsapp" label={t("whatsappConnect")} />;
+  return progress.linked.length === 0 ? <StepLink onClick={onAction} href="/channels" label={t("setupOpenChatApps")} /> : null;
 }
 
 /**
  * "Let Waka do it": a one-off task that runs right away, so the result arrives where the member will use Waka (their
  * linked chat app, else web chat) like any scheduled result.
  */
-function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; onScheduled(): void }) {
+function TryOneThing({ preferred, onScheduled, onRun }: { onRun(): void; preferred: ChatAppId | null; onScheduled(): void }) {
   const { t } = useLocale();
   const { state, addReminder } = useDemo();
   const targets = state.reminderTargets;
-  const [instruction, setInstruction] = React.useState(() => t("setupTryDefault"));
+  const [defaultInstruction] = React.useState(() => t("setupTryDefault"));
+  const [instruction, setInstruction] = React.useState(defaultInstruction);
   const [picked, setPicked] = React.useState<ReminderTarget | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState<{ ok: true; target: ReminderTarget } | { ok: false; error: string } | null>(null);
@@ -207,6 +222,7 @@ function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; 
   async function run() {
     const text = instruction.trim();
     if (!text || busy) return;
+    onRun();
     setBusy(true);
     setResult(null);
     const title = Array.from(text).slice(0, 60).join("");
@@ -214,6 +230,7 @@ function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; 
       entryPoint: "setup",
       title, instruction: text, chatId: null, visibility: "personal", contextMode: "task",
       schedule: { kind: "once", at: soonOnceAt() }, platform: target,
+      setupTemplate: text === defaultInstruction.trim() ? "default" : "edited",
     });
     setBusy(false);
     setResult(written.error ? { ok: false, error: written.error } : { ok: true, target });

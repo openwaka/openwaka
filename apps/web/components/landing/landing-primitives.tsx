@@ -222,6 +222,7 @@ export function LandingClosingCta({
   start,
   openConsole,
   target,
+  playbookCategory,
   secondary,
 }: {
   title: string;
@@ -229,6 +230,7 @@ export function LandingClosingCta({
   start: string;
   openConsole: string;
   target?: string;
+  playbookCategory?: SkillSolution["category"];
   secondary?: { href: string; label: string };
 }) {
   return (
@@ -237,7 +239,7 @@ export function LandingClosingCta({
         <h2 id="page-cta">{title}</h2>
         <p>{body}</p>
         <div className="flex flex-wrap justify-center gap-3">
-          <EntryLink placement="bottom" target={target} className="bg-white text-[#101952]"
+          <EntryLink placement="bottom" target={target} playbookCategory={playbookCategory} className="bg-white text-[#101952]"
             start={start} openConsole={openConsole} />
           {secondary ? <a href={secondary.href}>{secondary.label}</a> : null}
         </div>

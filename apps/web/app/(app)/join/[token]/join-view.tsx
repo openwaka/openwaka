@@ -1,5 +1,8 @@
 "use client";
 
+import { reportReturnSurface } from "@/lib/analytics/access-flow";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
@@ -51,6 +54,16 @@ export function JoinView({
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [socialError, setSocialError] = useSocialCallbackError();
+  useEffect(() => {
+    if (session && !isInitialPending && phase.kind === "ready") reportReturnSurface("/join");
+  }, [session, isInitialPending, phase.kind]);
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (isInitialPending || phase.kind === "loading" || opened.current === token) return;
+    opened.current = token;
+    const state = phase.kind === "ready" ? "ready" : phase.key === "joinNotFound" ? "invalid" : "unavailable";
+    trackProductEvent("waka_join_link_opened", { method: "link", link_state: state, signed_in: Boolean(session) });
+  }, [token, isInitialPending, phase, session]);
   // Join automatically when code sign-in or an external provider callback establishes a session here.
   const autoJoin = useRef(false);
 

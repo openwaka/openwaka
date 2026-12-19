@@ -8,6 +8,7 @@ import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
+import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
@@ -83,7 +84,7 @@ async function runInAuthTransaction<T>(
   return result;
 }
 
-async function changedMember(result: unknown): Promise<{ organizationId: string; userId: string } | null> {
+async function changedMember(result: unknown): Promise<{ organizationId: string; userId: string; role?: "admin" | "member" } | null> {
   let payload: unknown = result;
   if (payload && typeof payload === "object" && "response" in payload && !(payload instanceof Response)) {
     payload = (payload as { response?: unknown }).response;
@@ -97,23 +98,29 @@ async function changedMember(result: unknown): Promise<{ organizationId: string;
   if (!record || typeof record !== "object" || !("organizationId" in record) || !("userId" in record) ||
       typeof record.organizationId !== "string" || !record.organizationId ||
       typeof record.userId !== "string" || !record.userId) return null;
-  return { organizationId: record.organizationId, userId: record.userId };
+  const role = "role" in record ? record.role : null;
+  return { organizationId: record.organizationId, userId: record.userId, role: role === "owner" || role === "admin" ? "admin" : role === "member" ? "member" : undefined };
 }
 
 function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
   endpoint: E,
-  change: "remove" | "join",
+  change: "remove" | "leave" | "join",
   options?: { trackInvalidInvitation?: boolean },
 ) {
   return Object.assign(async (...args: Parameters<E>) => {
     const authOptions = getCurrentAuthEndpointContext().context.options;
     const invalidBox = { id: null as string | null };
-    let changed: { organizationId: string; email: string } | null = null;
+    let changed: { organizationId: string; userId: string; email: string; role?: "admin" | "member" } | null = null;
     const run = async () => {
       const result = await inTransaction();
       // After commit, outside the transaction: also (un)block the Slack account behind this email.
       if (changed) {
-        await setSlackAccountBlock(changed.organizationId, changed.email, change === "remove").catch(() => {
+        if (change !== "join") {
+          captureProductEvent("waka_membership_changed", { orgId: changed.organizationId, userId: changed.userId }, {
+            action: change, prior_role: changed.role, account_kind: isPlaceholderEmail(changed.email) ? "placeholder" : "account",
+          });
+        }
+        await setSlackAccountBlock(changed.organizationId, changed.email, change !== "join").catch(() => {
           console.error(JSON.stringify({ event: "waka.slack_block.failed", orgId: changed!.organizationId }));
         });
       }
@@ -126,9 +133,9 @@ function membershipEndpoint<E extends (...args: never[]) => Promise<unknown>>(
       const { organizationId, userId } = member;
       const user = await tx.query.user.findFirst({ where: { id: userId }, columns: { email: true } }).then(requireRow);
       const email = user.email.toLowerCase();
-      changed = { organizationId, email };
+      changed = { organizationId, userId, email, role: member.role };
       const block = tables.slackAutoJoinBlock;
-      if (change === "remove") {
+      if (change !== "join") {
         await tx.insert(block).values({ organizationId, email }).onConflictDoUpdate({
           target: [block.organizationId, block.email], set: { revokedAt: sql`now()` },
         });
@@ -164,7 +171,7 @@ export function transactionalOrganization<const O extends OrganizationOptions>(o
     return runInAuthTransaction(authOptions, () => create(...args));
   }, create);
   endpoints.removeMember = membershipEndpoint(endpoints.removeMember, "remove");
-  endpoints.leaveOrganization = membershipEndpoint(endpoints.leaveOrganization, "remove");
+  endpoints.leaveOrganization = membershipEndpoint(endpoints.leaveOrganization, "leave");
   endpoints.addMember = membershipEndpoint(endpoints.addMember, "join");
   endpoints.acceptInvitation = membershipEndpoint(endpoints.acceptInvitation, "join", { trackInvalidInvitation: true });
   const updateRole = endpoints.updateMemberRole;

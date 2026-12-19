@@ -1,5 +1,9 @@
 "use client";
 
+import { accessFailureReason } from "@/lib/analytics/access-reason";
+import { reportReturnSurface } from "@/lib/analytics/access-flow";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -53,6 +57,17 @@ export function InviteView({ providers, legal, passwordSignIn }: { providers: So
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   const [socialError, setSocialError] = useSocialCallbackError();
+  useEffect(() => {
+    if (session && !isInitialPending && phase.kind === "ready") reportReturnSurface("/invite");
+  }, [session, isInitialPending, phase.kind]);
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (isInitialPending || phase.kind === "loading" || opened.current === id) return;
+    opened.current = id;
+    const state = phase.kind === "ready" ? (session && !sameEmail(session.user.email, phase.invitation.email) ? "wrong_account" : "ready")
+      : phase.key === "inviteNotFound" ? "invalid" : "unavailable";
+    trackProductEvent("waka_join_link_opened", { method: "email", link_state: state, signed_in: Boolean(session) });
+  }, [id, isInitialPending, phase, session]);
   // Automatically accept when a session appears after code sign-in or an external provider callback on this page.
   const autoAccept = useRef(false);
 
@@ -99,6 +114,7 @@ export function InviteView({ providers, legal, passwordSignIn }: { providers: So
     setBusy(true);
     void authClient.organization.acceptInvitation({ invitationId: invitation.id }).then(async (accepted) => {
       if (accepted.error) {
+        trackProductEvent("waka_join_failed", { method: "email", reason: accessFailureReason(accepted.error) });
         accepting.current = false;
         setBusy(false);
         setPhase({
@@ -112,7 +128,7 @@ export function InviteView({ providers, legal, passwordSignIn }: { providers: So
         return;
       }
       await authClient.organization.setActive({ organizationId: accepted.data?.member.organizationId ?? null });
-      markFirstVisit({ kind: "joined", team: invitation.organizationName });
+        markFirstVisit({ kind: "joined", team: invitation.organizationName });
       router.replace(CONSOLE_HOME);
       router.refresh();
     });

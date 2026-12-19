@@ -32,6 +32,7 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { createDubClient, dubPlugin, qualifyDubLead } from "../analytics/dub";
+import { captureProductEvent } from "../analytics/product-server";
 import { captureConversion, conversionId } from "../analytics/server";
 import { signupAttribution } from "../analytics/attribution";
 import { GOOGLE_CLICK_COOKIE, GOOGLE_CLICK_PATH } from "../analytics/google-click";
@@ -443,7 +444,7 @@ function buildAuth(passwordSignIn: boolean) {
         organizationHooks: {
           afterCreateOrganization: async ({ organization, user }) => {
             if (dub) await qualifyDubLead(dub, currentAuthTransaction(), user.id, organization.id);
-            captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id });
+            await queueAfterTransactionHook(async () => captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id }));
           },
           beforeCreateInvitation: async ({ invitation }) => assertOrgRole(invitation.role),
           afterCreateInvitation: async ({ inviter, organization }) => {
@@ -468,7 +469,7 @@ function buildAuth(passwordSignIn: boolean) {
             }
           },
           afterAcceptInvitation: async ({ invitation, user, organization }) => {
-            captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" });
+            await queueAfterTransactionHook(async () => captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" }));
             // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
             await queueAfterTransactionHook(() => bestEffortNotice(async () => {
               const inviter = await db.query.user
@@ -487,7 +488,11 @@ function buildAuth(passwordSignIn: boolean) {
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
             const role = isOrgAdminRole(member.role) ? "admin" : "member";
-            if (role !== (isOrgAdminRole(previousRole) ? "admin" : "member")) {
+            const priorRole = isOrgAdminRole(previousRole) ? "admin" : "member";
+            if (role !== priorRole) {
+              await queueAfterTransactionHook(async () => captureProductEvent("waka_membership_changed", {
+                userId: member.userId, orgId: organization.id,
+              }, { action: "role_change", prior_role: priorRole, next_role: role, account_kind: isPlaceholderEmail(user.email) ? "placeholder" : "account" }));
               await queueAfterTransactionHook(() => bestEffortNotice(() =>
                 sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
             }

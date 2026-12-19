@@ -1,6 +1,8 @@
 import { db, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, requireRow, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
+import { captureProductEvent } from "../analytics/product-server";
+import { accessFailureReason } from "../analytics/access-reason";
 import { captureConversion } from "../analytics/server";
 import { bestEffortNotice, notifyTeamAdmins } from "../notification-emails";
 import { getAuth } from "../auth/auth";
@@ -134,7 +136,10 @@ export type JoinResult =
  */
 export async function joinWithInviteLink(token: string, userId: string): Promise<JoinResult> {
   const info = await readJoinInfo(token, userId);
-  if (!info.ok) return info;
+  if (!info.ok) {
+    captureProductEvent("waka_join_failed", { userId }, { method: "link", reason: "invalid" });
+    return info;
+  }
   if (info.member) return { ok: true, organizationId: info.organization.id, joined: false };
   try {
     await (await getAuth()).api.addMember({ body: { userId, organizationId: info.organization.id, role: "member" } });
@@ -144,6 +149,7 @@ export async function joinWithInviteLink(token: string, userId: string): Promise
     if (code === "USER_IS_ALREADY_A_MEMBER_OF_THIS_ORGANIZATION") {
       return { ok: true, organizationId: info.organization.id, joined: false };
     }
+    captureProductEvent("waka_join_failed", { userId, orgId: info.organization.id }, { method: "link", reason: accessFailureReason({ code }) });
     return { ok: false, status: 400, error: "join_failed", ...(code ? { code } : {}) };
   }
   captureConversion("waka_invite_accepted", userId, undefined, { org_id: info.organization.id, method: "link" });
@@ -179,6 +185,27 @@ function buildInternalInviteHeaders(requestHeaders: Headers, baseUrl: string): H
  * per-team 24-hour email caps (invite_daily_limit) and locale-aware email delivery stay in one place.
  */
 export async function batchInviteMembers(
+  actor: OrgActor,
+  input: { emails: unknown; role: unknown },
+  requestHeaders: Headers,
+): Promise<BatchInviteResult> {
+  const result = await createBatchInvitations(actor, input, requestHeaders);
+  const failures = new Map<ReturnType<typeof accessFailureReason>, number>();
+  if (!result.ok) failures.set(accessFailureReason({ code: result.error, status: result.status }), 1);
+  else {
+    for (const item of result.results) {
+      if (!item.error) continue;
+      const reason = accessFailureReason(item.error);
+      failures.set(reason, (failures.get(reason) ?? 0) + 1);
+    }
+  }
+  for (const [reason, count] of failures) {
+    captureProductEvent("waka_invite_failed", { userId: actor.userId, orgId: actor.organizationId }, { method: "email", reason, count });
+  }
+  return result;
+}
+
+async function createBatchInvitations(
   actor: OrgActor,
   input: { emails: unknown; role: unknown },
   requestHeaders: Headers,

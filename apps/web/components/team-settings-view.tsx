@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -162,6 +164,9 @@ export function TeamSettingsView() {
     if (result.error) {
       toast.error(t("teamErrorSave"), { description: t(errorCopyKey(result.error)) });
       return false;
+    }
+    if (key === "replyLanguage" || (key === "timeZone" && team?.timeZone !== data.timeZone)) {
+      trackProductEvent("waka_preference_changed", { org_id: organizationId, scope: "team", setting_class: key === "timeZone" ? "time_zone" : "language" });
     }
     toast.success(success);
     setVersion((value) => value + 1);

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
 import { GET as getInvitationPreview } from "../../app/api/invitations/[id]/route";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { POST as batchInviteRoute } from "../../app/api/orgs/[orgId]/invitations/batch/route";
 import { getAuth, resetAuthForTests } from "./auth";
 import { mintSignInCode } from "./sign-in-code";
@@ -690,6 +691,7 @@ describe("batch member invitations", () => {
       Array.from({ length: 47 }, () => ({ id: randomUUID(), identifier, value: "", expiresAt })),
     );
     const capEmails = Array.from({ length: 3 }, (_, idx) => `cap-${idx}-${randomUUID()}@example.com`);
+    const events = captureProductEvents(t);
     const capped = await postBatch({ emails: capEmails, role: "admin" });
     assert.equal(capped.status, 200);
     const cappedResults = capped.body.results as Array<{ email: string; id: string | null; error: { code?: string; status?: number } | null }>;
@@ -701,5 +703,12 @@ describe("batch member invitations", () => {
     assert.equal(cappedResults[2].id, null);
     assert.equal(cappedResults[2].error?.code, "invite_daily_limit");
     assert.equal(deliveries.mock.callCount(), 3);
+    const sent = [await events.next(), await events.next()];
+    const failure = sent.find(event => event.event === "waka_invite_failed");
+    assert.equal(failure?.properties.count, 2);
+    assert.equal(failure?.properties.reason, "limit");
+    assert.equal(failure?.distinct_id, admin.userId);
+    assert.equal(sent.filter(event => event.event === "waka_member_invited").length, 1);
+    await events.none();
   });
 });

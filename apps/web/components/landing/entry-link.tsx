@@ -1,5 +1,8 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
+import type { PlaybookCategory } from "@/lib/skill-categories";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useSignedIn } from "@/components/landing/use-signed-in";
@@ -15,6 +18,7 @@ export function EntryLink({
   className,
   style,
   placement,
+  playbookCategory,
   start,
   openConsole,
   target = CONSOLE_HOME,
@@ -24,6 +28,7 @@ export function EntryLink({
   className: string;
   style?: React.CSSProperties;
   placement: EntryPlacement;
+  playbookCategory?: PlaybookCategory;
   start?: string;
   openConsole?: string;
   target?: string;
@@ -33,7 +38,10 @@ export function EntryLink({
   const signedIn = useSignedIn();
   const href = signedIn ? target : target === CONSOLE_HOME ? "/login" : loginHref(target);
   return (
-    <Link href={href} className={className} style={style} onClick={() => captureEntryClick(signedIn, placement, href, target)}>
+    <Link href={href} className={className} style={style} onClick={() => {
+      captureEntryClick(signedIn, placement, href, target);
+      if (playbookCategory) trackProductEvent("waka_playbook_started", { category: playbookCategory, signed_in: signedIn, destination: signedIn ? "chat" : "login" });
+    }}>
       {children ?? (
         <>
           {signedIn ? openConsole : start}

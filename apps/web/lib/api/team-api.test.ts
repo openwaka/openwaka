@@ -3,6 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, describe, it } from "node:test";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { mintSignInCode } from "../auth/sign-in-code";
 import { normalizeTeamPatch, TEAM_LOGO_MAX_CHARS } from "../team-settings";
@@ -221,9 +222,10 @@ describe("team settings through Better Auth", () => {
     assert.equal(full.body.timeZone, "Europe/Lisbon");
   });
 
-  it("transfers admin by promoting another member and stepping down; the last admin cannot step down", async () => {
+  it("transfers admin by promoting another member and stepping down; the last admin cannot step down", async (context) => {
     const auth = await getAuth();
     const t = await team();
+    const product = captureProductEvents(context);
     const lastAdmin = await call(() =>
       auth.api.updateMemberRole({
         body: { organizationId: t.organizationId, memberId: t.aliceMemberId, role: "member" },
@@ -232,6 +234,7 @@ describe("team settings through Better Auth", () => {
       }),
     );
     assert.notEqual(lastAdmin.status, 200);
+    await product.none();
     const promoted = await call(() =>
       auth.api.updateMemberRole({
         body: { organizationId: t.organizationId, memberId: t.bobMemberId, role: "admin" },
@@ -240,6 +243,10 @@ describe("team settings through Better Auth", () => {
       }),
     );
     assert.equal(promoted.status, 200);
+    const promotion = await product.next();
+    assert.equal(promotion.event, "waka_membership_changed");
+    assert.equal(promotion.distinct_id, t.bob.userId);
+    assert.equal(promotion.properties.next_role, "admin");
     const stepped = await call(() =>
       auth.api.updateMemberRole({
         body: { organizationId: t.organizationId, memberId: t.aliceMemberId, role: "member" },
@@ -248,6 +255,8 @@ describe("team settings through Better Auth", () => {
       }),
     );
     assert.equal(stepped.status, 200);
+    assert.equal((await product.next()).properties.prior_role, "admin");
+    await product.none();
     assert.equal((await db.query.member.findFirst({ where: { id: t.bobMemberId } }).then(requireRow)).role, "admin");
     assert.equal((await db.query.member.findFirst({ where: { id: t.aliceMemberId } }).then(requireRow)).role, "member");
   });
@@ -312,7 +321,7 @@ describe("members' chat apps", () => {
 });
 
 describe("generic invite link", () => {
-  it("joins as a member with the current link; reset and disable make old links stop working", async () => {
+  it("joins as a member with the current link; reset and disable make old links stop working", async (context) => {
     const t = await team();
     const dave = await signUp("dave");
     assert.deepEqual(await readInviteLink(t.admin), { token: null });
@@ -335,11 +344,19 @@ describe("generic invite link", () => {
     const erin = await signUp("erin");
     const { token: fresh } = await resetInviteLink(t.admin);
     assert.notEqual(fresh, token);
+    const product = captureProductEvents(context);
     assert.deepEqual(await joinWithInviteLink(token, erin.userId), { ok: false, status: 404, error: "not_found" });
+    const failed = await product.next();
+    assert.equal(failed.event, "waka_join_failed");
+    assert.equal(failed.properties.reason, "invalid");
+    assert.equal(failed.distinct_id, erin.userId);
+    assert.ok(!JSON.stringify(failed).includes(token));
     await disableInviteLink(t.admin);
     assert.deepEqual(await joinWithInviteLink(fresh, erin.userId), { ok: false, status: 404, error: "not_found" });
+    assert.equal((await product.next()).event, "waka_join_failed");
     assert.deepEqual(await readJoinInfo("short", erin.userId), { ok: false, status: 404, error: "not_found" });
     assert.deepEqual(await readJoinInfo(token, null), { ok: false, status: 404, error: "not_found" });
+    await product.none();
     assert.equal(await db.$count(tables.member, and(eq(tables.member.organizationId, t.organizationId), eq(tables.member.userId, erin.userId))), 0);
   });
 

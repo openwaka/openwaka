@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -81,6 +83,9 @@ export default function OrganizationPickerPage() {
       setBusyId(null);
       toast.error(t("accountErrorSwitch"), { description: t(errorCopyKey(active.error)) });
       return;
+    }
+    if (session?.session.activeOrganizationId !== organizationId) {
+      trackProductEvent("waka_team_switched", { org_id: organizationId, entry_point: "picker", team_count: organizations?.length });
     }
     router.push(installSlack ? SLACK_INSTALL_PATH : CONSOLE_HOME);
     router.refresh();

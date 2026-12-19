@@ -1,5 +1,8 @@
 "use client";
 
+import { accessFailureReason } from "@/lib/analytics/access-reason";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import type { Locale } from "@/lib/locale";
 
@@ -218,6 +221,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
           organizationId,
           resend: true,
         });
+        if (resent.error) trackProductEvent("waka_invite_failed", { org_id: organizationId, method: "resend", reason: accessFailureReason(resent.error), count: 1 });
         const newId = (resent.data as { id?: string } | null)?.id;
         if (!resent.error && expired && newId && newId !== invitation.id) {
           await authClient.organization.cancelInvitation({ invitationId: invitation.id }).catch(() => undefined);
@@ -265,9 +269,10 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
     toast.success(t("membersLinkDisabled"));
   }
 
-  async function copyLink(link: string) {
+  async function copyLink(link: string, kind: "link" | "email") {
     try {
       await navigator.clipboard.writeText(link);
+      trackProductEvent("waka_invite_link_copied", { org_id: organizationId, link_kind: kind });
       toast.success(t("membersLinkCopied"));
     } catch {
       toast.error(t("membersCopyFailed"), { description: link });
@@ -545,7 +550,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
                             variant="outline"
                             size="icon-sm"
                             aria-label={t("membersCopyLink")}
-                            onClick={() => void copyLink(inviteLink(window.location.origin, invitation.id))}
+                            onClick={() => void copyLink(inviteLink(window.location.origin, invitation.id), "email")}
                           />
                         }
                       >
@@ -657,7 +662,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
                       {row.error ? <span className="block text-[13px] text-destructive">{t(row.error)}</span> : null}
                     </span>
                     {row.link ? (
-                      <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(row.link ?? "")}>
+                      <Button type="button" variant="outline" size="sm" onClick={() => void copyLink(row.link ?? "", "email")}>
                         <Copy />
                         {t("membersCopyLink")}
                       </Button>
@@ -785,7 +790,7 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
                         className="min-w-0 flex-1 bg-muted/50 text-[13px]"
                         onFocus={(event) => event.currentTarget.select()}
                       />
-                      <Button type="button" variant="outline" onClick={() => void copyLink(joinLink(window.location.origin, joinToken))}>
+                      <Button type="button" variant="outline" onClick={() => void copyLink(joinLink(window.location.origin, joinToken), "link")}>
                         <Copy />
                         {t("membersCopyLink")}
                       </Button>

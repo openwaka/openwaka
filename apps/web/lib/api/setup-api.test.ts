@@ -1,6 +1,7 @@
 import { createMcpServer, db, requireRow, tables, whereSql } from "@waka/db";
 
 import { eq, inArray } from "drizzle-orm";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
@@ -66,16 +67,22 @@ describe("setup progress", () => {
     assert.equal((await progress()).status, 404);
   });
 
-  it("stores the setup task at its absolute minute across both occurrences of a repeated time", async () => {
+  it("stores the setup task at its absolute minute across both occurrences of a repeated time", async (context) => {
     await db.update(tables.user).set({ timeZone: "America/New_York" }).where(eq(tables.user.id, alice));
+    const events = captureProductEvents(context);
     try {
       for (const [from, zone] of [["2026-11-01T05:15Z", "America/New_York"], ["2026-11-01T06:15Z", "UTC"]] as const) {
         const now = new Date(from);
         const result = await createReminderForOrg({ organizationId: orgId, userId: alice }, {
-          title: "Check the forecast", instruction: "Check tomorrow's forecast", platform: "web",
+          title: "Check the forecast", instruction: "Check tomorrow's forecast", platform: "web", setupTemplate: "edited",
           schedule: { kind: "once", at: soonOnceAt(now) },
         }, now);
         assert.ok(result.ok);
+        const started = await events.next();
+        assert.equal(started.event, "waka_setup_try_started");
+        assert.equal(started.distinct_id, alice);
+        assert.equal(started.properties.edited, true);
+        assert.equal(started.properties.channel, "web");
         assert.equal(result.reminder.timeZone, zone);
         assert.equal(new Date(result.reminder.nextRunAt!).getTime(), now.getTime() + 120_000);
       }

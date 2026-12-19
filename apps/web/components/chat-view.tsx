@@ -1,5 +1,6 @@
 "use client";
 
+import { reportReturnSurface } from "@/lib/analytics/access-flow";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import * as React from "react";
@@ -26,6 +27,7 @@ import { useWorkbenchOrg } from "@/components/workbench-state";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
+import { ChatStarterButton } from "@/components/chat-starter-button";
 import { featuredChatStarters, skillCommandText } from "@/lib/skill-showcase";
 import { useDemo } from "@/lib/state";
 import { useSkillsList } from "@/lib/use-skills";
@@ -91,6 +93,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const submittingOptionRef = React.useRef(false);
   const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>([]);
   const pending = interrupted.find(send => send.confirmed);
+  const [introReply, setIntroReply] = React.useState<string | null>(null);
+  const [seenStarters] = React.useState(() => new Set<string>());
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
   const [stopping, setStopping] = React.useState(false);
@@ -116,7 +120,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         else rejectSend(user, priorId, last?.role === "assistant" ? last.id : undefined);
         return;
       }
-      if (last?.role === "assistant" && textOf(last)) return;
+      if (last?.role === "assistant" && textOf(last)) {
+        if (!isError && !isDisconnect && user.parts.some(isIntro)) setIntroReply(last.id);
+        return;
+      }
       // A clean EOF can race admission. Confirm the exact delivery before showing a background wait.
       setInterrupted(current => [...current, { user, priorId, since: Date.now(), confirmed: false }]);
     },
@@ -236,14 +243,23 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     ? []
     : featuredChatStarters(skillsData.managed, skillsData.skills, locale, 4);
 
+  const setKey = JSON.stringify(starters.map(card => [card.source, card.name]));
+  const introReported = React.useRef(false);
+  React.useEffect(() => {
+    if (!introReply || introReported.current || !visible.some(message => message.id === introReply)) return;
+    introReported.current = true;
+    trackProductEvent("waka_intro_rendered", { org_id: orgId, surface: "chat" });
+  }, [introReply, visible, orgId]);
+
   // Clean `?prompt=` from the URL and focus the composer after arriving from /skills.
   React.useEffect(() => {
     const url = new URL(window.location.href);
+    reportReturnSurface(url.pathname + url.search, orgId);
     if (!url.searchParams.has("prompt")) return;
     url.searchParams.delete("prompt");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     input.current?.focus();
-  }, []);
+  }, [orgId]);
 
   // An empty conversation asks Waka to introduce itself; the server answers this at most once per conversation.
   // Sent after mount, so a mount React throws away (Strict Mode) never starts a request that gets cut off.
@@ -384,23 +400,15 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
             </Link>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {starters.map((card) => (
-              <button
+            {starters.map((card, index) => (
+              <ChatStarterButton card={card} slot={index + 1} orgId={orgId} impressionKey={`${setKey}:${index}`} seen={seenStarters}
                 key={`${card.source}:${card.name}`}
-                type="button"
-                onClick={() => {
+                onSelect={() => {
                   trackProductEvent("waka_skill_selected", { origin: "starter", source_kind: card.source, org_id: orgId });
                   setDraft(skillCommandText(card.name, card.prompts[0]));
                   input.current?.focus();
                 }}
-                className="group flex flex-col gap-1 rounded-xl border border-border bg-card px-3.5 py-2.5 text-left transition-colors hover:border-foreground/35"
-              >
-                <span className="flex w-full items-center justify-between gap-2 text-[13px] font-medium text-foreground">
-                  <span className="truncate">{card.title}</span>
-                  <ArrowUpRight className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
-                </span>
-                <span className="line-clamp-1 text-xs text-muted-foreground">{card.prompts[0] ?? card.tagline}</span>
-              </button>
+              />
             ))}
           </div>
         </section>

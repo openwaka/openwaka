@@ -403,7 +403,7 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
  */
 export async function createReminderForOrg(
   actor: OrgActor,
-  body: { entryPoint?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
+  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
   now = new Date(),
 ) {
   const title = textField(body.title, TITLE_MAX);
@@ -473,6 +473,10 @@ export async function createReminderForOrg(
   const channel = typeof body.platform === "string" ? body.platform : "whatsapp";
   captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" ? entry : "api");
   const created = await db.query.reminder.findFirst({ where: { id: reminder.id }, with: withRelations(actor.organizationId) }).then(requireRow);
+  if (created.kind === "once" && (body.setupTemplate === "default" || body.setupTemplate === "edited")) {
+    captureProductEvent("waka_setup_try_started", { userId: actor.userId, orgId: actor.organizationId, key: created.id, at: created.createdAt },
+      { channel: reminderChannel(created.chat?.platform), edited: body.setupTemplate === "edited" });
+  }
   return { ok: true as const, reminder: toReminderView(actor, created) };
 }
 

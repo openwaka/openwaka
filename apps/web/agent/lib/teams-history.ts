@@ -126,3 +126,16 @@ export async function teamsChannelContext(room: TeamsRoom, before: number, trigg
   }
   return body ? header + body + footer : undefined;
 }
+
+// Claim even idle commands. A delayed webhook retry must not target a newer turn.
+export async function claimTeamsStop(room: TeamsRoom, sender: string, activity: string) {
+  let claimed = false;
+  await write(room, async tx => {
+    const cacheKey = "stop:" + digest(room.connectionId, room.room, sender, activity);
+    const [row] = await tx.insert(cache).values({
+      keyPrefix: prefix(room), cacheKey, value: "1", expiresAt: sql`now() + interval '1 day'`,
+    }).onConflictDoNothing().returning({ key: cache.cacheKey });
+    claimed = !!row;
+  });
+  return claimed;
+}

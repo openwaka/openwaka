@@ -387,13 +387,17 @@ A top-level mention in a verified internal channel can include up to 20 earlier 
 
 When Waka successfully posts an answer or scheduled result in a verified internal room, existing Waka team members can follow up without a mention for seven days from the latest such post. In a channel this applies only to that thread. In a group chat it applies to the whole chat. The model can call `no_reply` when the conversation does not need a reply. These turns skip typing and public failure notices. An unmentioned message is ignored if the sender has a pending interaction in that session. An explicit mention addresses Waka directly. Disconnecting the installation or deleting the Waka team clears the context and follow-up records.
 
-### Teams help and presence
+### Teams help, progress and stopping a request
 
 [Conversation feedback](../apps/web/agent/lib/teams-feedback.ts) uses the team reply language, defaulting to English. An admitted sender can send `help` by itself in a direct chat or mention the bot with `help` in a room. The reply stays in the original conversation and skips model dispatch. A longer request or attached file follows the regular message path. Pending private cards take precedence over help.
 
 A verified bot addition in a group or channel can post a single greeting to that room after checking the inviter and roster, without enrolling anyone. Personal installations never trigger greetings. A background installation marks the room silent when its flag arrives on the addition or an earlier installation event. An installation update alone never posts a greeting. A pending private card can still be recovered through a normal personal installation. The existing chat cache stores a digest per installation and room for greetings or silent installs, and per activity for help retries (one day). Disconnecting the installation or deleting its team clears these markers.
 
 Interactive turns send a typing indicator on start and refresh it on tool and content events at most once every four seconds. A quiet tool can let the indicator lapse. There is no background timer while waiting for a decision. Failed indicators do not affect delivery. Scheduled turns stay quiet.
+
+For an explicit interactive request in a private chat or verified internal room, the next eligible work event after 30 seconds can post one neutral progress message in the original conversation. The notice contains no task details. No timer sends a message during an idle wait.
+
+The requester can send `!stop` on its own, optionally with a bot mention and without attachments. The adapter handles the command without a model call. It targets only that sender’s active interactive turn in the same private chat, internal group chat or internal channel thread and stays silent if none matches. Stopping leaves completed effects and future scheduled runs intact. External-room previews support neither this command nor progress notices.
 
 ### Private Teams interactions
 

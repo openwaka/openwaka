@@ -42,6 +42,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const chatter = "Alex, lunch is on the table.";
   const question = "Waka, which shelf should I check?";
   const groupQuestion = "Waka, when is the group count?";
+  const heldTurns = [
+    { question: "Prepare the first count.", answer: "Obsolete count completed." },
+    { question: "Prepare the replacement count.", answer: "Replacement count completed." },
+  ].map(turn => ({ ...turn, ...Promise.withResolvers() }));
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const imagePath = "/emea/v3/attachments/pasted/views/original";
   const image = { contentType: "image/*", name: "pasted.png", contentUrl: new URL(imagePath, serviceUrl).href };
@@ -144,6 +148,13 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const input = JSON.stringify(prompt.filter(m => m.role === "user").at(-1));
       const fullPrompt = JSON.stringify(prompt);
       prompts.push({ input, fullPrompt, tools: tools.map(tool => tool.name) });
+      const held = heldTurns.find(turn => input.includes(turn.question));
+      if (held) {
+        const timeout = setTimeout(() => held.resolve(false), 30_000);
+        const released = await held.promise;
+        clearTimeout(timeout);
+        if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
+      }
       const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
       const quiet = !quietToolCalled && input.includes(chatter);
       if (quiet) quietToolCalled = true;
@@ -155,6 +166,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const filePath = "/workspace/" + delivery + ".txt";
       const write = delivery && !fullPrompt.includes("create-" + delivery);
       const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
+      // Cross the real progress threshold before the first tool event.
+      if (write && delivery === "personal") await new Promise(resolve => setTimeout(resolve, 31_000));
       if (schedule || quiet || stockPath || deliver) {
         const frames = [
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
@@ -170,7 +183,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = held ? held.answer : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
@@ -268,6 +281,36 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
     t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
 
+    const stopRoom = { ...room, id: "count-room" };
+    const stopThread = { conversation: stopRoom, replyToId: "count-root" };
+    const stopPath = "/emea/v3/conversations/count-room/activities/count-root";
+    const beforeStop = prompts.length;
+    const [firstCount, replacementCount] = heldTurns;
+    const askCount = async turn => {
+      t.assert.equal(await send("<at>Waka</at> " + turn.question, { ...stopThread, entities }), 200);
+      await waitFor(() => prompts.slice(beforeStop).some(call => call.input.includes(turn.question)),
+        { message: "model is processing " + turn.question, timeout: 50_000 });
+    };
+    const stop = { ...stopThread, id: "stop-count" };
+    try {
+      await askCount(firstCount);
+      t.assert.equal(await send("!stop", stop), 200);
+      t.assert.equal((await posted("Stopped.")).path, stopPath);
+      firstCount.resolve(true);
+
+      await askCount(replacementCount);
+      const beforeRetry = requests.length;
+      t.assert.equal(await send("!stop", stop), 200);
+      await waitFor(() => requests.slice(beforeRetry).some(request => request.path.includes("/count-room/")),
+        { message: "the duplicate stop reached Teams admission while the replacement was running" });
+      replacementCount.resolve(true);
+      t.assert.equal((await posted(replacementCount.answer)).path, stopPath);
+      t.assert.equal(await send("!stop", { conversation: stopRoom, replyToId: "idle-root" }), 200);
+      t.assert.equal(prompts.length, beforeStop + 2, "only the two count requests reached the model");
+    } finally {
+      for (const turn of heldTurns) turn.resolve(true);
+    }
+
     await send("<at>Waka</at> #e2e schedule", { id: "schedule", conversation: room, entities });
     const card = await waitFor(() => posts.find(p => p.attachments?.[0]?.content?.actions), { message: "private approval", timeout: 40_000 });
     t.assert.equal(card.path, "/emea/v3/conversations/direct/activities");
@@ -303,7 +346,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal((await posted("Please attach the file again.")).path, directPath);
     t.assert.equal(fileRequests.filter(name => name === "expired").length, 1);
     await send("prepare personal export");
+    const progress = "I’m still working on your request. Send !stop to stop it.";
+    t.assert.equal((await posted(progress)).path, directPath);
     await posted("Prepared personal");
+    t.assert.equal(posts.filter(p => p.text === progress).length, 1);
     const consent = posts.find(p => p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.consent");
     t.assert.equal(consent?.path, directPath);
     const attachment = consent.attachments[0];
@@ -478,6 +524,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(posts.filter(p => p.text === draftAnswer).length, 1, "duplicate approval posts the draft only once");
     t.assert.equal(prompts.length, beforeReview + 1, "approval never regenerates the draft");
 
+    t.assert.deepEqual(posts.filter(post => post.path.includes("/count-room/")).map(post => [post.path, post.text]),
+      [[stopPath, "Stopped."], [stopPath, replacementCount.answer]], "no stale final, duplicate notice, or idle reply");
+    t.assert.ok(!prompts.some(call => call.input.includes("!stop")), "stop commands bypass the model");
     t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
     for (const name of ["teams-messages", "teams-messages-eve"]) {
       const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");

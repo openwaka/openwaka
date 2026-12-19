@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { TeamsChannelState } from "eve/channels/teams";
-import { stopTeamsTyping, teamsTypingEvents } from "./teams-feedback";
+import { createTeamsTypingEvents, stopTeamsTyping } from "./teams-feedback";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { teamsHandle } from "./teams-directory";
 import { teamsMessaging } from "./teams-messaging";
@@ -106,12 +106,13 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   const state = {} as TeamsChannelState;
   const pending: Promise<unknown>[] = [];
   const attributes: Record<string, string> = {};
+  const teamsTypingEvents = createTeamsTypingEvents(binding => binding);
   const ctx = {
-    session: { auth: { current: { authenticator: "waka-teams", attributes } } },
+    session: { turn: { id: "turn" }, auth: { current: { authenticator: "waka-teams", attributes } } },
     channel: { state, thread: { async startTyping() { sent++; throw new Error("unavailable"); } } },
     waitUntil: (work: Promise<unknown>) => pending.push(work),
   } as never;
-  teamsTypingEvents["turn.started"]({} as never, ctx);
+  teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
   now += 3000;
   teamsTypingEvents["call.requested"]({} as never, ctx);
   assert.equal(sent, 1);
@@ -122,13 +123,16 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   now += 5000;
   teamsTypingEvents["content.delta"]({} as never, ctx);
   attributes.teamsFollow = "true";
-  teamsTypingEvents["turn.started"]({} as never, ctx);
+  teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
   delete attributes.teamsFollow;
+  attributes.teamsExternalFingerprint = "external";
+  teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
+  delete attributes.teamsExternalFingerprint;
   attributes.scheduledOccurrenceId = "scheduled";
-  teamsTypingEvents["turn.started"]({} as never, ctx);
+  teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
   delete attributes.scheduledOccurrenceId;
   attributes.scheduledSegmentId = "segment";
-  teamsTypingEvents["turn.started"]({} as never, ctx);
+  teamsTypingEvents["turn.started"]({ data: { turnId: "turn" } } as never, ctx);
   await Promise.all(pending);
   assert.equal(sent, 2);
 });
@@ -151,4 +155,92 @@ test("Teams reports failed message delivery only after a rate-limit retry", asyn
     { event: "channel.send_failed", platform: "teams", reason: "http_503" },
     { event: "channel.send_failed", platform: "teams", reason: "network" },
   ]);
+});
+
+test("Teams emits a single localized progress note for active work and rechecks a rate-limited post", async t => {
+  const orgId = randomUUID(), userId = randomUUID(), tenant = randomUUID(), connection = randomUUID();
+  const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const email = userId + "@example.test";
+  const sender = { id: "sender", aadObjectId: randomUUID(), tenantId: tenant, userRole: "user", email, userPrincipalName: email };
+  const attrs = { orgId, userId, memberId: userId, teamsConnectionId: connection, teamsTenantId: tenant, teamsUserId: sender.id,
+    teamsAadObjectId: sender.aadObjectId, teamsConversationType: "channel", teamsConversationId: "room", teamsReplyToId: "root" };
+  t.mock.property(process, "env", { ...process.env, BETTER_AUTH_URL: "https://example.test", WAKA_FLAG_TEAMS_CHANNEL: orgId, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID() });
+  await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Sam", email, emailVerified: true, locale: "zh" });
+  await db.insert(tables.member).values({ id: userId, userId, role: "member", organizationId: orgId });
+  await db.insert(tables.teamsConnection).values({ id: connection, teamsTenantId: tenant, organizationId: orgId, botId: "bot", serviceUrl });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+
+  const adapter = Reflect.get(teamsMessaging({ credentials: { tokenProvider: () => "fixture" } }), "adapter");
+  const state = { ...adapter.state, tenantId: tenant, serviceUrl, conversationId: "room", conversationType: "channel",
+    replyToActivityId: "root", bot: { id: "bot" } };
+  const hooks = createTeamsTypingEvents(binding => binding);
+  const session = { turn: { id: "turn" }, auth: { current: { authenticator: "waka-teams", principalType: "user", principalId: userId, attributes: attrs } } };
+  const pending: Promise<unknown>[] = [];
+  const ctx = { session, channel: adapter.createAdapterContext({ state }), waitUntil: (task: Promise<unknown>) => pending.push(task) } as never;
+  let now = Date.now(), external = false, onRateLimit: (() => void) | undefined;
+  const posts: { path: string; text: string }[] = [];
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (pathname.endsWith("/members/sender")) return Response.json(sender);
+    if (pathname.endsWith("/members")) return Response.json(external ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
+    const body = JSON.parse(String(init.body));
+    if (body.type === "message") {
+      posts.push({ path: pathname, text: body.text });
+      if (onRateLimit) {
+        onRateLimit();
+        onRateLimit = undefined;
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+    }
+    return Response.json({ id: "posted" });
+  });
+  const start = () => {
+    session.turn.id = randomUUID();
+    hooks["turn.started"]({ data: { turnId: session.turn.id } } as never, ctx);
+  };
+  const progress = () => hooks["call.progress"]({ scope: { turnId: session.turn.id } }, ctx);
+  const drain = () => Promise.all(pending.splice(0));
+
+  start();
+  now += 29_999;
+  progress();
+  await drain();
+  assert.equal(posts.length, 0);
+  now++;
+  progress();
+  progress();
+  await drain();
+  assert.deepEqual(posts, [{ path: "/emea/v3/conversations/room/activities/root", text: "我还在处理你的请求。发送 !stop 可以停止处理。" }]);
+  now += 40_000;
+  progress();
+  await drain();
+  assert.equal(posts.length, 1);
+  for (const invalidate of [() => { external = true; }, () => stopTeamsTyping(state)]) {
+    external = false;
+    start();
+    now += 30_000;
+    onRateLimit = invalidate;
+    const before: number = posts.length;
+    progress();
+    await drain();
+    assert.equal(posts.length, before + 1, "the retry rechecks both the audience and the active turn");
+  }
+  start();
+  now += 30_000;
+  progress();
+  stopTeamsTyping(state);
+  await drain();
+  assert.equal(posts.length, 3, "settling the turn during validation cancels the pending note");
+  await db.delete(tables.member).where(eq(tables.member.id, userId));
+  start();
+  now += 30_000;
+  progress();
+  await drain();
+  assert.equal(posts.length, 3, "a removed member cannot post progress");
 });

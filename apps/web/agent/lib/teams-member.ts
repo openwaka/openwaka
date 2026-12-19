@@ -232,7 +232,7 @@ async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity
 }
 
 /** Called only after the Teams adapter has verified the webhook and the service URL. */
-export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) {
+export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping = false) {
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
@@ -241,7 +241,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     await markTeamsShared(room);
     if (activity.scope !== "channel") return null;
   }
-  const follow = activity.scope !== "personal" && !activity.isBotMentioned;
+  const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
   const timestamp = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : Date.now();
   // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
   if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;
@@ -253,7 +253,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const verified = await verifySender(activity, target, link.teamsTenantId, room).catch(() => null);
   const fingerprint = verified?.fingerprint;
   const person = verified?.person;
-  if (fingerprint && (follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
+  if (fingerprint && (stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
       activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
   const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
     .catch(() => console.warn("Could not cache Teams channel context"));
@@ -262,16 +262,16 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     return null;
   }
   const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
-    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !follow && !fingerprint);
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !stopping && !follow && !fingerprint);
   if (!member) {
-    if (!follow && await shouldRefuse(link.id, activity)) {
+    if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       if (team) await refuse(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
     }
     return null;
   }
   let context: string | undefined;
-  if (!fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
+  if (!stopping && !fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
     context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
     await remember();
   }

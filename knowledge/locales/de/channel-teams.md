@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: e059a43475f7
+source: e04a9ed2f98a
 ---
 
 ## Überblick
@@ -28,13 +28,15 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - PNG-, JPEG-, GIF- und WebP-Bilder bis 1 MiB mit höchstens 1.024 Pixeln Breite und Höhe erscheinen direkt im Chat, ohne Karte.
 - Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal oder Gruppenchat **@Waka** aus dem Menü für Erwähnungen, um Waka direkt anzusprechen.
 - Sobald Waka in einer internen Unterhaltung eine Anfrage beantwortet oder ein geplantes Ergebnis veröffentlicht hat, können bestehende Mitglieder des Waka-Teams im selben Kanal-Thread oder Gruppenchat ohne Erwähnung nachfragen. Die sieben Tage zählen ab Wakas letztem Beitrag dieser Art. Waka kann sich aus dem Gespräch heraushalten. Erwähnen Sie Waka, wenn Sie ihn direkt ansprechen möchten.
+- Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Wenn dort keine Anfrage von Ihnen läuft, bleibt Waka still. Bereits ausgeführte Aktionen und künftige geplante Aufgaben bleiben davon unberührt.
+- Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Die Anleitung erscheint in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
 - Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Stellen Sie Anfragen zu verbundenen Konten im privaten Chat.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread erscheinen.
 
 ## Grenzen
 
-In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis und verbundene Apps stehen dort nicht zur Verfügung.
+In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestellt werden. Fortschrittsmeldungen, `!stop`, Anhänge, Rückfragen ohne Erwähnung, geplante Aufgaben, Gedächtnis und verbundene Apps stehen dort nicht zur Verfügung.
 
 Waka speichert eine Kopie der angebotenen Datei in Ihrem privaten Arbeitsbereich, auch wenn Sie ablehnen. Waka entfernt abgelaufene Kopien bei späteren Freigaben oder beim Löschen des Teams.
 

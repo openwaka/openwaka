@@ -15,7 +15,8 @@ import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
 import { graphEnabled, graphRoomFiles } from "./teams-graph-files";
 import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
-import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
+import { createTeamsTypingEvents, stopTeamsTyping, teamsNotice } from "./teams-feedback";
+import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
@@ -36,7 +37,7 @@ type Admission = {
 type Options = {
   credentials: NonNullable<TeamsChannelConfig["credentials"]>;
   // Resolve the active installation, membership and audience before starting a turn.
-  admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) => Promise<Admission | null>;
+  admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping?: boolean) => Promise<Admission | null>;
 };
 
 function validMessage(activity: TeamsMessageActivity, target: TeamsHandle, roomFile: boolean) {
@@ -214,7 +215,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     },
     async onMessage(ctx, activity) {
       const resolve = incoming.getStore()?.resolve;
-      if (resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
+      const stopping = isTeamsStop(activity);
+      if (!stopping && resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
         if (activity.value) {
           if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, resolve);
           return null;
@@ -232,8 +234,8 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       // Teams may repeat a temporary file URL in the caption. Keep it out of
       // channel history and the deferred upload request.
       if (roomFile) activity = { ...activity, text: activity.text.replace(/https?:\/\/[^\s<>"']+/gi, "").trim() };
-      const follow = activity.scope !== "personal" && !activity.isBotMentioned;
-      const admission = await admit(activity, ctx.teams, text => ctx.thread.post(text));
+      const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
+      const admission = await admit(activity, ctx.teams, text => ctx.thread.post(text), stopping);
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
@@ -261,6 +263,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       const attributes = { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key,
         ...(follow && { teamsFollow: "true" }) };
       const principal = { ...auth, attributes };
+      if (stopping) {
+        if (resolve && !external) await stopTeamsTurn(activity, principal, key, resolve, text => ctx.thread.post(text));
+        return null;
+      }
       let graph;
       if (roomFile) {
         const issue = await reserveTeamsUpload({ attrs: attributes, botId: activity.recipient.id, serviceUrl: ctx.teams.serviceUrl,
@@ -298,10 +304,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     },
     // Never let Eve publish private approval or sign-in prompts in a shared thread.
     events: {
-      ...teamsTypingEvents,
+      ...createTeamsTypingEvents(replyContext),
       async "content.completed"({ data, scope }, { channel, session }) {
         if (data.kind !== "text" || data.phase !== "reply" || data.interrupted ||
             typeof data.value !== "string" || !data.value.trim()) return;
+        stopTeamsTyping(channel.state);
         const auth = session.auth.current;
         if (auth?.attributes.teamsExternalFingerprint) {
           const turn = scope?.turnId ?? session.turn.id;

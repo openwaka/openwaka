@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**107 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,179 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**108 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,178 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -69,6 +69,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
+| [jose](https://www.npmjs.com/package/jose/v/6.2.12) | 6.2.12 | Verifies Microsoft identity tokens against Entra signing keys for Teams installation | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=jose@6.2.12) | — |
 | [better-auth](https://www.npmjs.com/package/better-auth/v/1.7.29) | 1.7.29 | Manages sign-in, sessions and team membership | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:better-auth+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=better-auth@1.7.29) | — |
 | [@better-auth/core](https://www.npmjs.com/package/@better-auth/core/v/1.7.29) | 1.7.29 | Provides the active authentication context for team limits | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@better-auth/core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@better-auth/core@1.7.29) | — |
 | [@better-auth/drizzle-adapter](https://www.npmjs.com/package/@better-auth/drizzle-adapter/v/1.7.29) | 1.7.29 | Persists Better Auth records through Drizzle | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@better-auth/drizzle-adapter+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@better-auth/drizzle-adapter@1.7.29) | — |
@@ -1307,7 +1308,6 @@ Each package and version appears once, even when different peer combinations use
 | --- | --- | --- | --- | --- |
 | [jiti](https://www.npmjs.com/package/jiti/v/2.7.0) | 2.7.0 | Runtime typescript and ESM support for Node.js | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jiti+sort:updated-desc) | — |
 | [jose](https://www.npmjs.com/package/jose/v/5.10.0) | 5.10.0 | Handles JSON Web Tokens, keys, signatures and encryption | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) | — |
-| [jose](https://www.npmjs.com/package/jose/v/6.2.12) | 6.2.12 | Handles JSON Web Tokens, keys, signatures and encryption | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) | — |
 | [jose](https://www.npmjs.com/package/jose/v/6.2.3) | 6.2.3 | Handles JSON Web Tokens, keys, signatures and encryption | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:jose+sort:updated-desc) | — |
 | [js-tokens](https://www.npmjs.com/package/js-tokens/v/4.0.0) | 4.0.0 | A regex that tokenizes JavaScript | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:js-tokens+sort:updated-desc) | — |
 | [js-xxhash](https://www.npmjs.com/package/js-xxhash/v/4.0.0) | 4.0.0 | Computes xxHash values for deterministic flag rollouts | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:js-xxhash+sort:updated-desc) | — |

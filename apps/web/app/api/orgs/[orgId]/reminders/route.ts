@@ -1,6 +1,5 @@
 import { createReminderForOrg, listRemindersForOrg } from "@/lib/api/reminders-api";
 import { json, requireOrgMember } from "@/lib/api/org-context";
-import { captureConversion } from "@/lib/analytics/server";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +25,5 @@ export async function POST(request: Request, { params }: Params) {
   }
   const result = await createReminderForOrg(ctx.actor, body);
   if (!result.ok) return json({ error: result.error }, 400);
-  captureConversion("waka_scheduled_task_created", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId });
   return json({ reminder: result.reminder }, 201);
 }

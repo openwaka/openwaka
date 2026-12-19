@@ -4,6 +4,7 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { setEventSink, type EventSink } from "../../lib/event-log";
 import reportProblem from "../tools/report_problem";
 
@@ -36,12 +37,18 @@ test("report_problem is offered only in a scheduled run", () => {
   assert.ok(offered({ scheduledOccurrenceId: "occ_1" }));
 });
 
-test("a report logs agent.report with its category and never the model's description", async () => {
+test("a report logs agent.report with its category and never the model's description", async (t) => {
+  const events = captureProductEvents(t);
   const tool = offered({ scheduledOccurrenceId: "occ_1" });
   assert.ok(tool);
-  const ctx = { session: session({ scheduledOccurrenceId: "occ_1" }) } as unknown as ToolContext;
+  const ctx = { session: session({ scheduledOccurrenceId: "occ_1", scheduledPlatform: "web", scheduledTrigger: "manual", scheduledAt: "2026-12-01T09:00:00Z" }) } as unknown as ToolContext;
   assert.deepEqual(await tool.execute({ problem: "account_expired", what: "private-canary Gmail sign-in expired" }, ctx),
     { recorded: true, note: "Recorded. Nobody will answer during this run." });
+  const event = await events.next();
+  assert.equal(event.event, "waka_scheduled_problem_reported");
+  assert.equal(event.properties.problem_class, "account_expired");
+  assert.equal(event.properties.trigger, "manual");
+  assert.doesNotMatch(JSON.stringify(event), /private-canary/);
   await settle();
   assert.deepEqual(records.map((record) => [record.severityText, record.attributes]), [
     ["WARN", { event: "agent.report", org_id: "org_1", platform: "web", trigger: "scheduled", reason: "account_expired" }],

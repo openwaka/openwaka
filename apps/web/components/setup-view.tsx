@@ -211,6 +211,7 @@ function TryOneThing({ preferred, onScheduled }: { preferred: ChatAppId | null; 
     setResult(null);
     const title = Array.from(text).slice(0, 60).join("");
     const written = await addReminder({
+      entryPoint: "setup",
       title, instruction: text, chatId: null, visibility: "personal", contextMode: "task",
       schedule: { kind: "once", at: soonOnceAt() }, platform: target,
     });

@@ -107,6 +107,8 @@ test("memberAuth stamps a per-occurrence issuer on scheduled runs and identifies
 
   const baseJob = {
     occurrenceId: "occ-1",
+    trigger: "schedule" as const,
+    scheduleKind: "once",
     reminderId: "rem-1",
     createdByUserId: userId,
     title: "Follow up",

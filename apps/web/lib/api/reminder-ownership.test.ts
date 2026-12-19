@@ -11,6 +11,7 @@ import {
   PATCH as patchReminder,
 } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { POST as runReminder } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/run/route";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { defaultVisibility, turnDurationMs, visibleReminderIds } from "./reminders-api";
 
@@ -167,6 +168,32 @@ after(async () => {
   }
   await db.delete(tables.user).where(inArray(tables.user.id, [admin, bob, carol]));
   await db.$client.end();
+});
+
+it("records committed changes and new manual runs, excluding unchanged, rejected and reused requests", async (t) => {
+  const events = captureProductEvents(t);
+  as(bob);
+  const result = await create({ platform: "web", title: "Private title" });
+  const id = result.body.reminder!.id;
+  const created = await events.next();
+  assert.equal(created.event, "waka_scheduled_task_created");
+  assert.deepEqual([created.properties.channel, created.properties.frequency_band], ["web", "daily"]);
+  assert.doesNotMatch(JSON.stringify(created), /Private title/);
+  assert.equal((await patch(id, { title: "Private title", schedule: daily })).status, 200);
+  assert.equal((await patch(id, { title: "" })).status, 400);
+  for (const [status, action] of [["paused", "pause"], ["active", "resume"]]) {
+    assert.equal((await patch(id, { status })).status, 200);
+    const changed = await events.next();
+    assert.deepEqual([changed.event, changed.properties.action, changed.properties.change_group], ["waka_scheduled_task_changed", action, "status"]);
+  }
+  assert.equal((await run(id)).status, 201);
+  assert.equal((await run(id)).status, 200);
+  const requested = await events.next();
+  assert.deepEqual([requested.event, requested.properties.trigger], ["waka_scheduled_run_requested", "manual"]);
+  assert.deepEqual(await Promise.all([cancel(id), cancel(id)]), [200, 200]);
+  const cancelled = await events.next();
+  assert.deepEqual([cancelled.event, cancelled.properties.action], ["waka_scheduled_task_changed", "cancel"]);
+  await events.none();
 });
 
 it("a stale admin cancellation cannot clear a newly personal task's schedule", async () => {

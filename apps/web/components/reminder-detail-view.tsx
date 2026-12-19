@@ -7,6 +7,7 @@ import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, 
 import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { formatBudgetInput } from "@/lib/reminder-budget";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
@@ -167,6 +168,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
 
   const openForm = (mode: ReminderFormMode, opener: HTMLElement | null) => {
     formTriggerRef.current = opener ?? (document.activeElement as HTMLElement);
+    trackProductEvent("waka_schedule_form_opened", {
+      org_id: organizationId, mode: mode.kind, entry_point: "task_detail", prefilled: mode.kind !== "create",
+    });
     setFormMode(mode);
   };
 
@@ -281,7 +285,10 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
       ) : null}
       {privateChat ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(item))}</p> : null}
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value === "runs" ? "runs" : "instructions")}>
+      <Tabs value={tab} onValueChange={(value) => {
+        if (value === "runs" && tab !== "runs" && watched) trackResultOpened(organizationId, watched, "runs_tab");
+        setTab(value === "runs" ? "runs" : "instructions");
+      }}>
         <TabsList>
           <TabsTrigger value="instructions" className="flex-none px-3 text-[13px]">
             {t("remindersTabInstructions")}
@@ -299,7 +306,10 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
         <TabsContent value="runs" className="mt-4 space-y-3">
           {item.simulationHistory.length > 0 ? (
             <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => downloadRunHistoryCsv(item)}>
+              <Button variant="outline" size="sm" onClick={() => {
+                downloadRunHistoryCsv(item);
+                trackProductEvent("waka_result_action", { org_id: organizationId, action: "export_csv", surface: "scheduled_tasks", row_count: item.simulationHistory.length });
+              }}>
                 <Download strokeWidth={1.7} />
                 {t("remindersExportCsv")}
               </Button>
@@ -307,9 +317,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           ) : null}
           {item.simulationHistory.length > 0 ? (
             <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
-              {selected && <RunRow key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
+              {selected && <RunRow organizationId={organizationId} key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
               {item.simulationHistory.filter((run) => run !== selected).map((run) => (
-                <RunRow key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
+                <RunRow organizationId={organizationId} key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
               ))}
             </ul>
           ) : (
@@ -378,8 +388,16 @@ function runTone(status: RunStatus) {
   return { icon: <Minus className="size-3" strokeWidth={2.6} />, dot: "bg-subtle-foreground", text: "text-muted-foreground" };
 }
 
+function trackResultOpened(organizationId: string | null, run: SimulationRecord, entryPoint: "web_chat" | "runs_tab") {
+  const ageDays = (Date.now() - Date.parse(run.runAt)) / 86_400_000;
+  trackProductEvent("waka_scheduled_result_opened", {
+    org_id: organizationId, entry_point: entryPoint, trigger: run.trigger,
+    age_band: ageDays < 1 ? "today" : ageDays < 7 ? "week" : "older",
+  });
+}
+
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
-function RunRow({ run, timeZone, formatAt, selected = false }: { run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
+function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
   const shown = runReason(run);
   const tone = runTone(run.status);
@@ -418,7 +436,7 @@ function RunRow({ run, timeZone, formatAt, selected = false }: { run: Simulation
         </p>
         {shown?.detail ? <p className="mt-1 font-mono text-[11px] break-all text-muted-foreground">{shown.detail}</p> : null}
         {run.channel === "web" && run.status === "delivered" ? (
-          <Link href="/chat" className="mt-1.5 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
+          <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
             {t("remindersOpenWebChat")}
           </Link>
         ) : null}

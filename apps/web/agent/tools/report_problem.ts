@@ -1,6 +1,7 @@
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { logEvent } from "../../lib/event-log";
 import { turnDimensions } from "../lib/turn-events";
 
@@ -18,6 +19,17 @@ const reportProblem = defineTool({
   async execute({ problem }, ctx) {
     // The event carries only the category; the description stays in the session history.
     logEvent("agent.report", { ...turnDimensions(ctx.session.auth.current), reason: problem }, "WARN");
+    const attrs = ctx.session.auth.current?.attributes;
+    if (typeof attrs?.scheduledOccurrenceId === "string" && typeof attrs.orgId === "string") {
+      captureProductEvent("waka_scheduled_problem_reported", {
+        orgId: attrs.orgId, userId: typeof attrs.userId === "string" ? attrs.userId : null,
+        source: "agent", key: attrs.scheduledOccurrenceId + ":" + problem,
+        at: typeof attrs.scheduledAt === "string" ? new Date(attrs.scheduledAt) : undefined,
+      }, {
+        channel: typeof attrs.scheduledPlatform === "string" ? attrs.scheduledPlatform : undefined,
+        trigger: typeof attrs.scheduledTrigger === "string" ? attrs.scheduledTrigger : undefined, problem_class: problem,
+      });
+    }
     return { recorded: true, note: "Recorded. Nobody will answer during this run." };
   },
 });

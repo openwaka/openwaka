@@ -1,9 +1,7 @@
 import {
-  cancelReminder,
   createReminder,
   db,
   describeInstant,
-  editReminder,
   effectiveContextMode,
   ensureChat,
   localNow,
@@ -31,7 +29,7 @@ import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } f
 import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
-import { captureConversion } from "../../lib/analytics/server";
+import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
@@ -503,8 +501,8 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
       inputSchema: taskId,
       async execute(input, ctx) {
         const { id } = parseToolInput(taskId, input);
-        const { task: row } = await verified(ctx.session.auth, id);
-        if (!await cancelReminder(row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
+        const { task: row, actor } = await verified(ctx.session.auth, id);
+        if (!await cancelTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, row.id, row.visibility)) throw new Error("This task can no longer be changed from this run.");
         return { ok: true, title: row.title };
       },
   });
@@ -523,7 +521,7 @@ export async function scheduledRunTools(ctx: DynamicContext): Promise<DynamicToo
         const now = new Date();
         const parsed = parseScheduleInput(schedule, task.timeZone, now);
         if (!parsed.ok) throw new Error(`Invalid schedule (${parsed.error}). It's ${localNow(now, task.timeZone)} in ${task.timeZone}.`);
-        const updated = await editReminder(id, { schedule: parsed.schedule }, now, async (existing, tx) => {
+        const updated = await editTrackedReminder(actor, "agent", reminderChatOf(ctx.session.auth.current)?.platform, id, { schedule: parsed.schedule }, now, async (existing, tx) => {
           if (existing.organizationId !== actor.organizationId || existing.createdByUserId !== actor.userId ||
               existing.visibility !== "personal" || existing.executionMode !== "turn") {
             throw new Error("This task can no longer be changed from this run.");
@@ -631,7 +629,7 @@ export async function reminderTools(ctx: DynamicContext) {
         // A call that skipped approval was allowed on a count read before execution. Recheck it under a per-member lock,
         // so concurrent calls cannot all pass. A refused call saves nothing; the next call goes to the approval policy.
         const unapproved = !ctx.approval && followUpShaped(task, now);
-        const id = await transaction(async (tx) => {
+        const created = await transaction(async (tx) => {
           await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${actor.organizationId}), hashtext(${actor.userId ?? actor.installationId}))`);
           const count = await tx.$count(
             tables.reminder,
@@ -644,19 +642,13 @@ export async function reminderTools(ctx: DynamicContext) {
           );
           if (count >= 30) throw new Error("You already have 30 active or paused tasks. Cancel one before creating another.");
           if (unapproved && actor.userId && await activeOnceTasks(tx, actor.organizationId, actor.userId) >= FOLLOW_UP_LIMIT) return null;
-          const row = await createReminder({
+          return createReminder({
             ...task, now, organizationId: actor.organizationId, createdByUserId: actor.userId, chatId: actor.chatId,
           }, tx);
-          return row.id;
         });
-        if (!id) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
-        if (actor.userId) {
-          const channel = reminderChatOf(ctx.session.auth.current)?.platform;
-          captureConversion("waka_scheduled_task_created", actor.userId, undefined, {
-            org_id: actor.organizationId, source: "agent", ...(channel && { channel }),
-          });
-        }
-        return { ok: true, task: view(await lookup(actor, id)) } as { ok: true; task: ReturnType<typeof view> };
+        if (!created) return { ok: false, error: FOLLOW_UP_LIMIT_MESSAGE } as { ok: false; error: string };
+        captureReminderCreated(created, reminderChatOf(ctx.session.auth.current)?.platform, "agent", "chat");
+        return { ok: true, task: view(await lookup(actor, created.id)) } as { ok: true; task: ReturnType<typeof view> };
       },
     }),
     list_scheduled_tasks: defineTool({
@@ -796,7 +788,7 @@ export async function reminderTools(ctx: DynamicContext) {
           throw new Error(UPDATE_APPROVAL_REQUIRED);
         }
         try {
-          await editReminder(id, update.patch, now, (lockedExisting) => {
+          await editTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, update.patch, now, (lockedExisting) => {
             if (actor.teamOnly && lockedExisting.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
@@ -849,7 +841,7 @@ export async function reminderTools(ctx: DynamicContext) {
         const actor = await reminderActor(ctx.session.auth);
         const row = await lookup(actor, id);
         if (!canManageReminder(actor, row)) throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to cancel it.`);
-        if (!await cancelReminder(id, row.visibility)) throw new Error("Scheduled task was not found in this workspace.");
+        if (!await cancelTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, row.visibility)) throw new Error("Scheduled task was not found in this workspace.");
         return { ok: true, title: row.title };
       },
     }),

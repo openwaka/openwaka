@@ -173,6 +173,12 @@ test("web: console accepts 10-minute interval tasks and rejects shorter interval
   t.assert.equal(after.items.length, 1);
   t.assert.equal(after.items[0].schedule.kind, "interval");
   t.assert.equal(after.items[0].schedule.everyMinutes, 10);
+  const taskEvents = () => t.posthog.events.filter(event => event.properties.org_id === team.id);
+  await t.waitFor(() => taskEvents().some(event => event.event === "waka_schedule_save_failed"), { timeout: 20_000 });
+  const opens = taskEvents().filter(event => event.event === "waka_schedule_form_opened");
+  t.assert.deepEqual(opens.map(event => [event.properties.mode, event.properties.entry_point]), [["create", "task_list"]]);
+  const failures = taskEvents().filter(event => event.event === "waka_schedule_save_failed");
+  t.assert.deepEqual(failures.map(event => [event.properties.phase, event.properties.reason, event.properties.schedule_kind]), [["validation", "schedule", "interval"]]);
   t.assert.deepEqual(page.errors, []);
 
   // Chinese locale reflects the 10-minute label, input floor, and localized inline error.

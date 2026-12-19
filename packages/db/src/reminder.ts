@@ -1,6 +1,6 @@
 import * as tables from "./schema";
 import { transaction, db, hasDatabaseError, requireRow, type Database } from "./client";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { withPendingOccurrence } from "./occurrence-owner";
 import {
   nextSlotAfter,
@@ -157,17 +157,23 @@ export async function editReminder(
   });
 }
 
-export async function cancelReminder(reminderId: string, visibility: string) {
-  return db
+export async function cancelReminder(reminderId: string, visibility: string, onCancelled?: (row: ReminderRow) => void) {
+  const cancelled = await db
     .update(tables.reminder)
     .set({
       status: "cancelled",
       nextRunAt: null,
       scheduleVersion: sql`${tables.reminder.scheduleVersion} + 1`,
     })
-    .where(and(eq(tables.reminder.id, reminderId), eq(tables.reminder.visibility, visibility)))
+    .where(and(eq(tables.reminder.id, reminderId), eq(tables.reminder.visibility, visibility), ne(tables.reminder.status, "cancelled")))
     .returning()
     .then(([row]) => row ?? null);
+  if (cancelled) {
+    onCancelled?.(cancelled);
+    return cancelled;
+  }
+  // Repeated cancellation still succeeds, without another state transition.
+  return await db.query.reminder.findFirst({ where: { id: reminderId, visibility, status: "cancelled" } }) ?? null;
 }
 
 /**

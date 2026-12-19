@@ -51,6 +51,8 @@ type ScheduledTarget = {
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
 export type ScheduledRunJob = {
   occurrenceId: string;
+  trigger: "manual" | "schedule";
+  scheduleKind: string;
   reminderId: string;
   title: string;
   instruction: string;
@@ -230,6 +232,8 @@ async function prepareReminderOccurrence(input: {
   }
   input.dispatch({
     occurrenceId: occurrence.id,
+    trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
+    scheduleKind: reminder.kind,
     reminderId: reminder.id,
     title: reminder.title,
     instruction: reminder.instruction,

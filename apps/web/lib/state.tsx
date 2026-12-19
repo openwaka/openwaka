@@ -102,6 +102,7 @@ export type ReminderDraft = Pick<ReminderItem, "title" | "instruction" | "chatId
   aisaBudgetMicros?: number | null;
   /** Where a new task goes: the creator's web chat or their linked WhatsApp. Not sent on edit. */
   platform?: ReminderTarget;
+  entryPoint?: "form" | "duplicate" | "setup";
 };
 
 /** A destination the console can create a task for (GET reminders' targets). Web chat is always one. */

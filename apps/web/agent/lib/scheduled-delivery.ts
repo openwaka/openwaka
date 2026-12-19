@@ -15,6 +15,7 @@ import type { WhatsAppTemplateMessage } from "@chat-adapter/whatsapp";
 
 import type { StateAdapter } from "chat";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { sessionIdentity } from "./identity";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
@@ -192,6 +193,17 @@ async function rejectScheduledSend(messageId: string, ref: ScheduledSend, delive
   }, messageId);
 }
 
+type DeliveryReason = "window_closed" | "notice_failed" | "expired" | "invalid_result" | "recipient_replied" | "send_failed";
+const deliveryScope = { id: tables.message.id, orgId: tables.message.organizationId };
+function deliveryChanged(
+  scope: { id: string; orgId: string; userId?: string | null }, from: "sending" | "accepted" | "awaiting_reply",
+  to: "awaiting_reply" | "failed" | "expired" | "resent" | "unknown", reason: DeliveryReason, failureNotice = false,
+) {
+  captureProductEvent("waka_scheduled_delivery_changed", {
+    orgId: scope.orgId, userId: scope.userId, source: "agent", key: [scope.id, from, to, reason, failureNotice].join(":"),
+  }, { channel: "whatsapp", from_state: from, to_state: to, reason, failure_notice: failureNotice });
+}
+
 async function handleClosedWindow(
   id: string,
   status: "unknown" | "done" | "failed",
@@ -202,9 +214,10 @@ async function handleClosedWindow(
     id, status, role: "assistant", chat: { platform: "whatsapp" },
     ...(messageId && { RAW: (message) => reply?.failure ? sql`${message.parts} #>> '{0,data,messageId}' = ${messageId}` : sql`${message.parts} #>> '{0,toolCallId}' = ${messageId}` }),
   };
+  const from = messageId ? "accepted" : "sending";
   if (!reply?.delivery.templateName) {
     if (reply?.failure) return;
-    await db
+    const [changed] = await db
       .update(tables.message)
       .set({
         parts: [],
@@ -212,7 +225,8 @@ async function handleClosedWindow(
         error: WINDOW_CLOSED,
         ...(status === "unknown" && { finishedAt: new Date() }),
       })
-      .where(whereSql("message", where));
+      .where(whereSql("message", where)).returning(deliveryScope);
+    if (changed) deliveryChanged(changed, from, "failed", "window_closed");
     return;
   }
   const { state, templateName, sendTemplate } = reply.delivery;
@@ -237,7 +251,9 @@ async function handleClosedWindow(
       ...(!reply.failure && { error: canSendNotice ? WHATSAPP_AWAITING_REPLY : WINDOW_CLOSED }),
       ...(status === "unknown" && { finishedAt: new Date() }),
     }).where(whereSql("message", where)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-  if (!count || !canSendNotice) return;
+  if (!count) return;
+  deliveryChanged({ id, orgId: run.organizationId, userId: user?.id }, from, canSendNotice ? "awaiting_reply" : "failed", "window_closed", reply.failure);
+  if (!canSendNotice) return;
 
   let notice;
   try {
@@ -277,16 +293,21 @@ export async function expireWhatsappScheduledResults(now = new Date()) {
   // StateAdapter expires keys on read. A missing status webhook would otherwise leave its payload on disk.
   await db.execute(sql`DELETE FROM chat_state_cache
     WHERE key_prefix LIKE 'whatsapp:%' AND cache_key LIKE 'br-%' AND expires_at <= now()`);
-  await db
-    .update(tables.message)
-    .set({ parts: [], error: WINDOW_CLOSED })
-    .where(whereSql("message", { ...pendingResult, createdAt: { lt: resultCutoff(now) } }));
-  await db.update(tables.message).set({ parts: [] }).where(whereSql("message", { ...pendingFailure, createdAt: { lt: resultCutoff(now) } }));
+  await clearPendingResults({ createdAt: { lt: resultCutoff(now) } }, "expired");
 }
 
-async function failPendingResult(id: string) {
-  await db.update(tables.message).set({ parts: [], error: WINDOW_CLOSED }).where(whereSql("message", { id, ...pendingResult }));
-  await db.update(tables.message).set({ parts: [] }).where(whereSql("message", { id, ...pendingFailure }));
+function failPendingResult(id: string, reason: "notice_failed" | "expired" | "invalid_result" = "notice_failed") {
+  return clearPendingResults({ id }, reason);
+}
+
+async function clearPendingResults(where: Where<"message">, reason: "notice_failed" | "expired" | "invalid_result") {
+  const to = reason === "expired" ? "expired" : "failed";
+  const cleared = await db.update(tables.message).set({ parts: [], error: WINDOW_CLOSED })
+    .where(whereSql("message", { ...pendingResult, ...where })).returning(deliveryScope);
+  for (const row of cleared) deliveryChanged(row, "awaiting_reply", to, reason);
+  const notices = await db.update(tables.message).set({ parts: [] })
+    .where(whereSql("message", { ...pendingFailure, ...where })).returning(deliveryScope);
+  for (const row of notices) deliveryChanged(row, "awaiting_reply", to, reason, true);
 }
 
 export async function deliverPendingScheduledResults(
@@ -312,7 +333,7 @@ export async function deliverPendingScheduledResults(
     const result = resultOf(run.parts);
     const title = scheduledTriggerOf(readParts(run.turn.parts))?.title;
     if (!result?.text || !title || run.createdAt < resultCutoff(now)) {
-      await failPendingResult(run.id);
+      await failPendingResult(run.id, run.createdAt < resultCutoff(now) ? "expired" : "invalid_result");
       continue;
     }
     // Claim the result before the external send. An interrupted send has an unknown outcome and is never replayed.
@@ -324,6 +345,7 @@ export async function deliverPendingScheduledResults(
       .where(whereSql("message", { id: run.id, ...(result.failureNotice ? pendingFailure : pendingResult) }))
       .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
     if (!count) continue;
+    const scope = { id: run.id, orgId: member.organizationId, userId: member.userId };
     const text = result.failureNotice ? result.text : `${title}\n\n${result.text}`;
     let sent;
     try {
@@ -331,20 +353,26 @@ export async function deliverPendingScheduledResults(
       sent = await deliver(text);
     } catch (error) {
       const reason = await sendFailure(error);
-      if (!result.failureNotice) {
-        if (reason.startsWith("whatsapp_send_failed http=")) {
-          await failScheduledRun(run.id, reason, async (text) => {
-            await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
-            await deliver(text);
-          });
-        } else if (reason !== "whatsapp_send_failed") {
-          await finishScheduledRun(run.id, reason);
-        }
+      if (result.failureNotice || reason === "whatsapp_send_failed") {
+        // A send without a receipt is ambiguous. The existing claim prevents replay.
+        deliveryChanged(scope, "awaiting_reply", reason === "whatsapp_send_failed" ? "unknown" : "failed", "send_failed", result.failureNotice);
+      } else if (reason.startsWith("whatsapp_send_failed http=")) {
+        await failScheduledRun(run.id, reason, async (text) => {
+          deliveryChanged(scope, "awaiting_reply", "failed", "send_failed");
+          await checkScheduledRecipient({ ...member, orgId: member.organizationId, waUserId, threadId });
+          await deliver(text);
+        });
+      } else if ((await finishScheduledRun(run.id, reason)).count) {
+        deliveryChanged(scope, "awaiting_reply", "failed", "send_failed");
       }
       continue;
     }
-    if (result.failureNotice) continue;
-    await finishScheduledRun(run.id, null, [sentPart(sent.messageId, text)]);
+    if (result.failureNotice) {
+      deliveryChanged(scope, "awaiting_reply", "resent", "recipient_replied", true);
+      continue;
+    }
+    const finished = await finishScheduledRun(run.id, null, [sentPart(sent.messageId, text)]);
+    if (finished.count) deliveryChanged(scope, "awaiting_reply", "resent", "recipient_replied");
     await recordScheduledMessage(sent.messageId, run.id, state);
   }
 }

@@ -138,6 +138,8 @@ async function dueRun(visibility: "personal" | "org" = "personal") {
   const { scheduledSegmentId: id, scheduledOccurrenceId } = attributes;
   assert.doesNotMatch(sent.text, /\p{Script=Han}/u);
   assert.match(sent.text, /Instruction: Check inventory/);
+  assert.equal(attributes.scheduledTrigger, "schedule");
+  assert.equal(attributes.scheduledKind, "once");
   assert.equal(typeof scheduledOccurrenceId, "string");
   assert.ok(typeof id === "string");
   return {

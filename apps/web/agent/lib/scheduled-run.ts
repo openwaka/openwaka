@@ -131,6 +131,7 @@ export async function dispatchDueReminders(send: Dispatch, now = new Date(), { r
         ...(target.memberId && { scheduledRecipientMemberId: target.memberId }),
         scheduledOccurrenceId: occurrenceId, scheduledSegmentId: turn.segmentId, threadId: target.threadId,
         scheduledReminderId: job.reminderId, scheduledContextMode: job.contextMode, scheduledVisibility: job.visibility,
+        scheduledTrigger: job.trigger, scheduledKind: job.scheduleKind, scheduledAt: job.scheduledAt.toISOString(),
         scheduledChatId: target.chatRowId, scheduledPlatform: target.platform,
       };
       const memberIdentity = {

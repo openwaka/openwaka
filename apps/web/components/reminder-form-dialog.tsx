@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { toast } from "sonner";
 
 import { TaskChannelLogo, isPrivateChat, useReminderCopy } from "@/components/reminder-parts";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { Button } from "@/components/ui/button";
@@ -111,7 +112,7 @@ function ReminderFormBody({
   onClose: () => void;
   onSaved?: (id: string | null) => void;
 }) {
-  const { addReminder, updateReminder, state } = useDemo();
+  const { addReminder, updateReminder, state, organizationId } = useDemo();
   const targets = state.reminderTargets;
   const minIntervalMinutes = state.minIntervalMinutes;
   const isHobbyInterval = minIntervalMinutes > MIN_INTERVAL_MINUTES;
@@ -203,7 +204,14 @@ function ReminderFormBody({
     }
     const parsedBudget = showAisaBudget ? parseBudgetInput(aisaBudget) : { ok: true as const, micros: source?.aisaBudgetMicros ?? null };
     if (!parsedBudget.ok) next.aisaBudget = t("remindersErrorAisaBudgetInvalid");
-    if (Object.keys(next).length > 0) {
+    function failed(phase: "validation" | "save", reason: string) {
+      trackProductEvent("waka_schedule_save_failed", {
+        org_id: organizationId, mode: mode.kind, phase, reason, schedule_kind: draftSchedule.kind,
+      });
+    }
+    const [firstError] = Object.keys(next);
+    if (firstError) {
+      failed("validation", firstError);
       setErrors(next);
       return;
     }
@@ -219,11 +227,12 @@ function ReminderFormBody({
       platform: editing ? undefined : platform,
     };
     setSaving(true);
-    const saved = editing ? updateReminder(editing.id, draft) : addReminder(draft);
+    const saved = editing ? updateReminder(editing.id, draft) : addReminder({ ...draft, entryPoint: mode.kind === "duplicate" ? "duplicate" : "form" });
     void saved
       .then((result) => {
         if (result.error) {
           const mapped = saveErrorField(result.error);
+          failed("save", mapped?.field ?? "save");
           if (mapped) {
             setErrors({
               [mapped.field]: result.error === "interval_too_short" ? intervalTooShortMessage : t(mapped.key),

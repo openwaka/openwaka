@@ -1,5 +1,5 @@
 import { db, grantManualCredits, grantStripeCredits, readCreditBalance, requireRow, tables } from "@waka/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it, type TestContext } from "node:test";
@@ -186,6 +186,11 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
 
 async function notify(organizationId: string, extra: { alert?: { level: 70 | 90 | 100; remainingMicros: string }; alertOnly?: boolean } = {}) {
   return { status: (await notifyCreditBalance({ organizationId, ...extra })) ? 200 : 503 };
+}
+
+async function heldLowCredit(organizationId: string) {
+  const [row] = await db.execute<{ value: string }>(sql`SELECT value FROM chat_state_cache WHERE key_prefix = 'low-credit-notice' AND cache_key = ${organizationId}`, "objects");
+  return row ? JSON.parse(row.value) : null;
 }
 
 function putSettings(organizationId: string, settings: object) {
@@ -479,6 +484,7 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   assert.deepEqual(subjects, ["80% of your automatic top-up budget used", "Automatic top-up has reached its billing-period limit"]);
   assert.equal(calls.filter(call => call === "pay").length, 5);
   assert.equal(receipts, 5, "each paid automatic top-up tells the admins once");
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" }, "the pause waits for an admin's chat");
 
   // A lower budget can already be exhausted without another paid invoice.
   await configure(org.organizationId, { ...activeSettings, periodLimitMicros: limit - BigInt(1_000_000) });
@@ -486,6 +492,55 @@ it("emails billing admins at 80% and when the next pack no longer fits", async (
   assert.equal(subjects.at(-1), "Automatic top-up has reached its billing-period limit");
   assert.equal(subjects.length, 3);
   assert.equal(calls.filter(call => call === "pay").length, 5);
+});
+
+it("sends 70% and 90% alerts again once automatic top-up cannot buy the next pack, and holds a chat warning", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await grantManualCredits(org.organizationId, BigInt(1_000_000));
+  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
+  const { paid, invoiceAt } = stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  const alert = (level: 70 | 90) => notify(org.organizationId, { alertOnly: true, alert: { level, remainingMicros: "1000000" } });
+
+  assert.equal((await alert(70)).status, 200);
+  assert.deepEqual(subjects, [], "the next pack still fits the limit");
+  assert.equal(await heldLowCredit(org.organizationId), null);
+
+  paid.push(invoiceAt("paid"));
+  assert.equal((await alert(90)).status, 200);
+  assert.deepEqual(subjects, ["Waka credits: 90% used"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "1000000" });
+
+  // Card purchases that an admin has not confirmed never refill the balance either.
+  await db.update(tables.organization).set({ autoTopUpMode: null }).where(eq(tables.organization.id, org.organizationId));
+  paid.length = 0;
+  assert.equal((await alert(70)).status, 200);
+  assert.deepEqual(subjects, ["Waka credits: 90% used", "Waka credits: 70% used"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "low", balanceMicros: "1000000" });
+});
+
+it("drops a 70% or 90% alert when the same charge bought the last pack, and sends the pause notice once", async (t) => {
+  const org = await team();
+  const admin = await memberOf(org.organizationId, "admin");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, admin));
+  await configure(org.organizationId, { ...activeSettings, periodLimitMicros: BigInt(pack.priceCents) * BigInt(10_000) });
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.organizationId, org.organizationId));
+  const { calls } = stubPayment(t, org, "auto_top_up");
+  const subjects: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    subjects.push(JSON.parse(String(init.body)).subject);
+    return new Response();
+  });
+  assert.equal((await notify(org.organizationId, { alert: { level: 90, remainingMicros: "1000000" } })).status, 200);
+  assert.equal(calls.filter(call => call === "pay").length, 1);
+  assert.deepEqual(subjects, ["Payment received: Waka credits added", "Automatic top-up has reached its billing-period limit"]);
+  assert.deepEqual(await heldLowCredit(org.organizationId), { kind: "capped", balanceMicros: "10000000" });
 });
 
 it("pauses before the first unaffordable pack and prefers the pause notice when one pack crosses both levels", async (t) => {

@@ -2,47 +2,53 @@ import type Stripe from "stripe";
 import type { CreditUsageAlert } from "@waka/db/credits";
 
 import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
-import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, isBillingCurrency, stripeRequest } from "../billing/stripe";
-import { configuredAutoTopUp, tryAutoTopUp } from "../billing/top-ups";
+import { holdLowCreditNotice } from "../billing/low-credit-notice";
+import { getStripeConnection } from "../billing/stripe";
+import { autoTopUpOutlook, tryAutoTopUp } from "../billing/top-ups";
 
+/** True when a pack was paid for and credited. */
 export async function autoTopUpAndNotify(stripe: Stripe, organizationId: string, trigger: "settings" | "spend" = "spend") {
   const result = await tryAutoTopUp(stripe, organizationId, trigger);
   if (result?.status === "paid" && result.credited) await notifyCreditsAdded(organizationId, result.credited, "top_up");
   if (result?.status === "requires_action") await emailBillingAdmins(organizationId, { invoiceUrl: result.url, kind: result.reminder ? "reminder" : "automatic" });
-  else if (result?.limitLevel) await emailBillingAdmins(organizationId, { limitLevel: result.limitLevel });
+  else if (result?.limitLevel) await notifyTopUpLimit(organizationId, result.limitLevel);
+  return result?.status === "paid" && Boolean(result.credited);
 }
 
-async function hasAutoTopUpPack(organizationId: string) {
-  const stripe = getStripeConnection()?.stripe;
-  if (!stripe) return false;
-  const settings = await configuredAutoTopUp(organizationId);
-  if (!settings) return false;
-  const current = await findCurrentSubscription(organizationId);
-  if (!current?.stripeSubscriptionId) return false;
-  const { currency } = await stripe.subscriptions.retrieve(current.stripeSubscriptionId, {}, stripeRequest);
-  return isBillingCurrency(currency) && (await getAutoTopUpPacks(currency)).some(pack => pack.amountMicros === settings.amountMicros.toString());
+/** Tell admins how much of the automatic top-up budget is spent: by email, and at the pause also in their next direct chat with Waka. */
+export async function notifyTopUpLimit(organizationId: string, limitLevel: 80 | 100) {
+  await Promise.all([
+    emailBillingAdmins(organizationId, { limitLevel }),
+    limitLevel === 100 && holdLowCreditNotice(organizationId, "capped"),
+  ]);
+}
+
+/** A 70% or 90% alert is only sent while automatic top-up would not refill the balance; it also waits for an admin's next direct chat. */
+async function alertCreditUsage(organizationId: string, alert: CreditUsageAlert, stripe: Stripe | undefined) {
+  if (alert.level === 100) return emailBillingAdmins(organizationId, alert);
+  const outlook = stripe ? await autoTopUpOutlook(stripe, organizationId).catch(() => "off" as const) : "off";
+  if (outlook === "refills") return;
+  await Promise.all([
+    emailBillingAdmins(organizationId, alert),
+    holdLowCreditNotice(organizationId, outlook === "capped" ? "capped" : "low"),
+  ]);
 }
 
 /**
- * What to do after a team's credit balance changed: email the administrators when usage crossed an alert level (a
- * team with an auto top-up pack is only told at 100%) and top up automatically when the settings call for it.
+ * What to do after a team's credit balance changed: top up automatically when the settings call for it, then alert the
+ * administrators when usage crossed an alert level. The alert follows the top-up so that it sees the purchase; a pack
+ * bought by the same charge makes a 70% or 90% alert stale, and the pause notice for the last pack is already out.
  * alertOnly sends the alert without topping up. Returns false when a step failed.
  */
 export async function notifyCreditBalance(input: { organizationId: string; alert?: CreditUsageAlert; alertOnly?: boolean }): Promise<boolean> {
   const { organizationId, alert } = input;
-  const tasks: Promise<unknown>[] = [];
-  if (alert) {
-    tasks.push((async () => {
-      const suppress = alert.level !== 100 && await hasAutoTopUpPack(organizationId).catch(() => false);
-      if (!suppress) await emailBillingAdmins(organizationId, alert);
-    })());
+  const stripe = getStripeConnection()?.stripe;
+  let ok = true;
+  let refilled = false;
+  if (stripe && !input.alertOnly) {
+    await autoTopUpAndNotify(stripe, organizationId).then((paid) => { refilled = paid; }, () => { ok = false; });
   }
-  const stripe = input.alertOnly ? undefined : getStripeConnection()?.stripe;
-  if (stripe) tasks.push(autoTopUpAndNotify(stripe, organizationId));
-  const results = await Promise.allSettled(tasks);
-  if (results.some((result) => result.status === "rejected")) {
-    console.error("[billing] Balance notification failed", organizationId);
-    return false;
-  }
-  return true;
+  if (alert && !(refilled && alert.level !== 100)) ok = await alertCreditUsage(organizationId, alert, stripe).then(() => ok, () => false);
+  if (!ok) console.error("[billing] Balance notification failed", organizationId);
+  return ok;
 }

@@ -35,7 +35,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { fileLink } from "../lib/doc-export";
-import { creditNotice } from "../lib/credit-notice";
+import { creditNotice, lowCreditNotice, lowCreditScope } from "../lib/credit-notice";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -277,7 +277,9 @@ const bridge = chatSdkChannel({
       }
       const member = !text && data.outcome === "cancelled" && typeof auth.attributes.memberId === "string"
         ? await webMemberById(auth.attributes.memberId) : null;
-      const notice = (member && await creditNotice(data, member, { webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data);
+      const memberId = auth.attributes.memberId;
+      const notice = (member && await creditNotice(data, member, { webMember: member, sessionId: ctx.session.id })) || await turnFailureNotice(data) ||
+        (typeof memberId === "string" && await lowCreditNotice(data, lowCreditScope(auth), { sessionId: ctx.session.id, webMember: () => webMemberById(memberId) }));
       const body = [text, notice].filter(Boolean).join("\n\n");
       if (body) await appendReply(auth.attributes.webThreadId, replyId(auth.attributes.webMessageId, ctx.session.id, data.turnId), body);
     },
@@ -466,7 +468,7 @@ async function* replyText(
       open.delete(event.data.interactionId);
     } else if (event.type === "turn.settled") {
       notice = (current === undefined && await creditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId })) ||
-        await turnFailureNotice(event.data);
+        await turnFailureNotice(event.data) || await lowCreditNotice(event.data, member, { webMember: member, sessionId: delivery.sessionId });
     } else if (event.type === "session.ended") {
       notice = await turnFailureNotice(event.data as TurnFailure, true) ?? notice;
     }

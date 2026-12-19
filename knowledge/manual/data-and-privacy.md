@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/auth-and-teams.md
 ---
 
@@ -29,7 +29,7 @@ Shared with your team:
 
 ## Availability and prerequisites
 
-These rules cover web chat, WhatsApp, Telegram, iMessage and Slack. Files and memory need storage.
+These rules cover web chat, WhatsApp, Telegram, iMessage, Slack and the Teams pilot. Files and memory need storage.
 
 See the Privacy Policy at openwaka.com. If you self-host, your admin manages data under your organization’s privacy notice. External analytics and telemetry exports default to off.
 
@@ -57,7 +57,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Scheduled team tasks run as the team and never access personal files or accounts.
 - Keep private details out of team memory.
 - Unlinking or moving a WhatsApp account or iMessage number deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
-- Microsoft Teams links store the organization ID, installer and date. Disconnect in Chat apps or delete the team to clear the link. Uninstall separately in Teams.
+- The [Teams pilot](channel-teams.md) stores the organization ID, installer and date. Disconnect in Chat apps or delete the team to clear the link, recent channel excerpts and follow-up records. Uninstall separately in Teams.
 - Sole admins with other console members must promote another admin or delete the team before deleting their account.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.
 - Waka cannot erase messages sent to Slack, WhatsApp, Telegram or iMessage, or telemetry sent to external services.

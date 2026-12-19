@@ -29,7 +29,7 @@ Who can talk to Waka, by chat app:
 
 WhatsApp, Telegram and iMessage must be set up for your installation, and Slack must be connected by a team admin, before anyone can use them.
 
-In the [Microsoft Teams pilot](channel-teams.md), employees can message Waka privately or mention it in a verified internal room. Waka uses a matching verified team account or creates a Teams-only membership for an eligible employee. Guests and external participants cannot use the pilot.
+In the [Microsoft Teams pilot](channel-teams.md), employees can message Waka privately or mention it in a verified internal room. Waka uses a matching verified team account or creates a Teams-only membership for an eligible employee. Guests and external participants cannot use the pilot. Only existing members can follow up without a mention after Waka has posted an answer or scheduled result. Other unmentioned messages never enroll anyone or trigger an access notice.
 
 ## How to use it
 

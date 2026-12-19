@@ -476,7 +476,9 @@ export async function deleteOrganizationDatabaseRecords(
       .where(eq(tables.organization.id, orgId))
       .returning({ id: tables.organization.id });
     if (removed.length === 0) return { deleted: false };
-    await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-notice:" + orgId));
+    await tx.delete(tables.chatStateCache).where(inArray(tables.chatStateCache.keyPrefix, [
+      "openwaka:teams-notice:" + orgId, "openwaka:teams-history:" + orgId,
+    ]));
 
     if (input.slackPlaceholderUserIds.length > 0) {
       await tx.execute(sql`

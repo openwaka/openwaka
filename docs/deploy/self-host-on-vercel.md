@@ -138,12 +138,12 @@ On the Business plan the project has a dedicated line: set `PHOTON_PHONE_NUMBER`
 
 ## Microsoft Teams
 
-The Teams pilot is off by default. It supports private text and explicit mentions in internal rooms. Real tenant installation and client behavior still require verification before rollout.
+The Teams pilot is off by default. It supports private text, internal mentions and [follow-ups in verified internal conversations](../channels.md#channel-context-and-follow-ups). Real tenant installation and client behavior still require verification before rollout.
 
 1. Use a Microsoft Entra application for accounts in organizational directories. Register the web redirect URI `/api/teams/oauth/callback` on your configured HTTPS origin. Use the same application ID for the Teams bot.
 2. Set `groupMembershipClaims` to `DirectoryRole` in the Entra application manifest. The [sign-in checks](../channels.md#microsoft-teams-installation) require a Global Administrator role in the ID token. No Microsoft Graph file permissions are requested.
 3. Configure the [Teams variables](env.md#microsoft-teams) for the selected Waka team and redeploy. In **Chat apps**, a team admin chooses **Connect Microsoft Teams**, signs in as a Microsoft Global Administrator and downloads the ZIP for the Teams administrator.
-4. Configure a Microsoft Teams bot using the same application ID and the HTTPS messaging endpoint `/eve/v1/teams` on the app origin. Allow the package in your organization and install it in the intended scope. Keep the pilot limited to the selected Waka teams.
+4. Configure a Microsoft Teams bot using the same application ID and the HTTPS messaging endpoint `/eve/v1/teams` on the app origin. Allow the package in your organization. Install it or upgrade the existing app in each intended team or group chat. Its owner must consent to message access so Teams delivers new messages even without a mention. Keep the pilot limited to the selected Waka teams.
 5. Send `help` privately, then test a mention in an internal room. Check that the answer stays in the original thread and approval cards reach only the requester. Turn the flag off to stop new admissions and delivery. Disconnecting the Waka team and uninstalling in Teams are separate operations.
 
 ## Slack

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 488107466179
+source: 026bfd1c5f0b
 ---
 
 ## Überblick
@@ -23,7 +23,7 @@ Mit dem ganzen Team geteilt:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt für Web-Chat, WhatsApp, Telegram, iMessage und Slack. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
+Gilt für Web-Chat, WhatsApp, Telegram, iMessage, Slack und das Teams-Pilotprojekt. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
 
 Für den gehosteten Dienst gilt die Datenschutzerklärung auf openwaka.com. Bei Eigenbetrieb gilt die Ihres Betreibers. Er verantwortet Ihre Daten und muss externe Analyse- und Telemetrieexporte erst aktivieren.
 
@@ -51,7 +51,7 @@ Wenn Sie über eine Google-Anzeige kommen, können Sie die Erfolgsmessung ablehn
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.
 - Legen Sie im intern lesbaren Team-Gedächtnis keine privaten Daten ab.
 - Das Trennen oder Verschieben eines WhatsApp-Kontos oder einer iMessage-Nummer löscht den Chatverlauf. Das Trennen von Slack löscht den gespeicherten Workspace-Zugriff.
-- Beim Verknüpfen von Microsoft Teams speichert Waka die Organisations-ID, die Person und den Zeitpunkt der Verknüpfung. Team-Admins können die Verbindung unter Chat-Apps trennen. Beim Trennen oder Löschen des Teams wird die Verknüpfung gelöscht. Entfernen Sie die App separat in Teams.
+- Das [Teams-Pilotprojekt](channel-teams.md) speichert die Organisations-ID sowie Person und Zeitpunkt der Verknüpfung. Beim Trennen unter Chat-Apps oder Löschen des Teams entfallen die Verknüpfung, gespeicherte Kanalauszüge und die Einträge für Rückfragen. Entfernen Sie die App separat in Teams.
 - Als einziger Admin mit weiteren Konsolenmitgliedern müssen Sie vor der Kontolöschung unter Mitglieder einen Admin ernennen oder unter Team das Team löschen.
 - Offene oder aktive Stripe-Abos (auch zum Periodenende gekündigte) und offene Pix-Upgrade-Rechnungen blockieren die Teamlöschung, auch per Kontolöschung. Kündigen Sie zuerst unter Abrechnung. Bei Stripe-Ausfall versuchen Sie es später erneut. Nach Bestätigung beendet Waka offene Checkout-Sitzungen und storniert offene Aufladerechnungen vor der erneuten Abo-Prüfung.
 - Waka kann bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und an externe Dienste des Betreibers übermittelte Telemetrie nicht löschen.

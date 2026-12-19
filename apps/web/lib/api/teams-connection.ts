@@ -43,6 +43,7 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
       eq(tables.chatStateCache.keyPrefix, "openwaka:teams-notice:" + actor.organizationId),
       eq(tables.chatStateCache.value, connectionId),
     ));
+    await tx.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + actor.organizationId));
     return "removed";
   });
   if (result === "removed") captureConversion("waka_channel_disconnected", actor.userId, undefined, {

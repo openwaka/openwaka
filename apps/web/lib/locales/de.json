@@ -62,7 +62,7 @@
   "teamsLinked": "Organisation verknüpft",
   "teamsTenant": "Mandanten-ID {id}",
   "teamsLinkedBy": "Verknüpft von {name}",
-  "teamsInstallHint": "Laden Sie das Paket zur Veröffentlichung durch Ihren Teams-Admin herunter. Schreiben Sie Waka nach der Installation privat oder erwähnen Sie @Waka in internen Gruppenchats oder Kanälen.",
+  "teamsInstallHint": "Laden Sie das Paket für Ihren Teams-Admin herunter. Bei der Installation oder Aktualisierung gibt der jeweilige Besitzer des Teams oder Gruppenchats neue Nachrichten auch ohne Erwähnung frei, damit Waka den Kontext nutzen und Rückfragen beantworten kann.",
   "teamsDisabled": "Die Teams-Einrichtung ist deaktiviert. Admins können die Verknüpfung weiterhin trennen.",
   "teamsAdminRequired": "Sie müssen das Waka-Team verwalten und sich als globaler Microsoft-Administrator anmelden. Die Verknüpfung allein aktiviert den Chat nicht.",
   "teamsAskAdmin": "Bitten Sie einen Team-Admin, Ihre Microsoft-Organisation zu verknüpfen.",

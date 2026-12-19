@@ -14,11 +14,13 @@ import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedbac
 import { admitTeamsMessage, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, validService } from "./teams-directory";
+import { noteTeamsReply } from "./teams-follow";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
 type Admission = {
+  context?: string;
   auth: Auth;
   connectionId: string;
   memberId: string;
@@ -30,7 +32,7 @@ type Options = {
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) => Promise<Admission | null>;
 };
 
-function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
+function validMessage(activity: TeamsMessageActivity, target: TeamsHandle) {
   const { conversation, from, recipient, tenantId, scope } = activity;
   if (!tenantId?.trim() || (conversation.tenantId !== undefined && conversation.tenantId !== tenantId) ||
       activity.raw.channelId !== "msteams" || !activity.id.trim() || !target.conversationId.trim() ||
@@ -38,11 +40,26 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
       activity.value || !activity.text.trim()) return false;
   if (!validService(activity.serviceUrl)) return false;
   if (scope === "personal") return conversation.conversationType === "personal" && !conversation.isGroup && !target.replyToActivityId;
-  return scope === conversation.conversationType && (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
-    !!target.replyToActivityId;
+  return scope === conversation.conversationType && (scope === "groupChat" || scope === "channel") && !!target.replyToActivityId &&
+    (scope === "channel" || !conversation.id.includes(";messageid="));
 }
 
-async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string) {
+async function awaitingInput(resolve: ChannelResolveSession, key: string) {
+  const session = await resolve(key);
+  if (!session) return false;
+  const pending = new Set<string>();
+  for await (const event of session.stream({ follow: false })) {
+    if (event.type === "interaction.opened") pending.add(event.data.interactionId);
+    if (event.type === "interaction.settled") pending.delete(event.data.interactionId);
+    if (event.type === "turn.settled" || event.type === "session.ended") pending.clear();
+  }
+  return pending.size > 0;
+}
+
+const followGuidance = "This Teams message does not mention you. Answer questions or follow-ups intended for you. " +
+  "When people are talking to each other or you are not needed, call no_reply without taking action.";
+
+async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string, follow = false) {
   if (auth?.authenticator !== "waka-teams") return;
   const allowed = async () => {
     const identity = await requireMember({ current: auth }).catch(() => null);
@@ -51,6 +68,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   for (const part of replyParts(text)) {
     if (!await allowed()) return;
     await teamsRetryCheck.run(allowed, () => channel.thread.post(part));
+    if (follow) {
+      await noteTeamsReply(auth.attributes, channel.teams);
+      follow = false;
+    }
   }
 }
 
@@ -150,6 +171,19 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
 // A new installation or another member in the same thread must not inherit a session.
 export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Options) {
   const verify = credentials.webhookVerifier;
+  // Eve retains the initial delivery state for a session. A group chat shares
+  // one session per sender, but each signed message supplies a new reply anchor.
+  // Rebind just the anchor for this event. Never change the room or shared state.
+  function replyContext<T extends TeamsChannelContext>(binding: T, auth: MemberAuth["current"]): T {
+    const attrs = auth?.attributes;
+    const replyToActivityId = attrs?.teamsReplyToId;
+    if (auth?.authenticator !== "waka-teams" || attrs?.teamsConversationType !== "groupChat" ||
+        binding.teams.conversationType !== "groupChat" || binding.teams.conversationId !== attrs.teamsConversationId ||
+        typeof replyToActivityId !== "string" || !replyToActivityId.trim() || binding.teams.replyToActivityId === replyToActivityId) return binding;
+    const state = { ...binding.state, replyToActivityId };
+    const teams = teamsHandle(channel, state);
+    return { ...binding, teams, state, thread: { ...binding.thread, post: teams.sendActivity } };
+  }
   const channel = teamsChannel({
     credentials: verify ? {
       ...credentials,
@@ -175,14 +209,15 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         }
         if (await retryPrivateCards(activity, ctx.teams, resolve)) return null;
       }
-      if (!addressedToBot(activity, ctx.teams)) return null;
+      if (!validMessage(activity, ctx.teams)) return null;
+      const follow = activity.scope !== "personal" && !activity.isBotMentioned;
       const admission = await admit(activity, ctx.teams, text => ctx.thread.post(text));
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
 
       // Teams can include an HTML representation of the message as an attachment.
-      if (activity.text.trim().toLowerCase() === "help" &&
+      if (!follow && activity.text.trim().toLowerCase() === "help" &&
           activity.attachments.every(file => file.contentType === "text/html" && !file.contentUrl && !file.name)) {
         await teamsNotice(ctx.teams, activity.recipient.id, { kind: "help", installationId: connectionId, activityId: activity.id });
         return null;
@@ -196,10 +231,15 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         replyToActivityId: activity.scope === "channel" ? ctx.teams.replyToActivityId : null,
       });
       const key = JSON.stringify([token, connectionId, memberId, activity.from.id]);
+      // An ambient message must never answer or withdraw a pending private approval.
+      if (follow && (!resolve || await awaitingInput(resolve, key))) return null;
       // Eve's automatic dispatch does not forward an activity idempotency key.
       await sessionAddress.run(key, () => ctx.send(activity.text, {
-        auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key } },
-        context: ["Reply in concise Microsoft Teams Markdown. Avoid broad mentions. This text pilot cannot receive or deliver files. Direct users to web chat for files. Approval cards go to the requester privately."],
+        auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key,
+          ...(follow && { teamsFollow: "true" }) } },
+        ...(follow && { turnPolicy: "queue" as const }),
+        context: [...(admission.context ? [admission.context] : []), ...(follow ? [followGuidance] : []),
+          "Reply in concise Microsoft Teams Markdown. Avoid broad mentions. This text pilot cannot receive or deliver files. Direct users to web chat for files. Approval cards go to the requester privately."],
         idempotencyKey: activity.id,
       }));
       return null;
@@ -214,7 +254,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         if (auth?.attributes.scheduledOccurrenceId || auth?.attributes.scheduledSegmentId) {
           return deliverTeamsRun(auth, channel.teams, replyParts(data.value));
         }
-        await interactiveReply(auth, channel, data.value);
+        await interactiveReply(auth, replyContext(channel, auth), data.value, true);
       },
       async "turn.settled"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
@@ -223,7 +263,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
           return settleTeamsRun(auth, channel.teams, data.outcome === "completed" ? null : data.error?.code ?? "eve_turn_cancelled");
         }
         const notice = await turnFailureNotice(data);
-        if (notice) await interactiveReply(auth, channel, notice);
+        if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       async "session.ended"({ data }, { channel, session }) {
         stopTeamsTyping(channel.state);
@@ -233,9 +273,14 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
           return;
         }
         const notice = await turnFailureNotice(data, true);
-        if (notice) await interactiveReply(auth, channel, notice);
+        if (notice && auth?.attributes.teamsFollow !== "true") await interactiveReply(auth, replyContext(channel, auth), notice);
       },
       ...teamsInteractionEvents,
+      "interaction.opened"(event, ctx) {
+        return teamsInteractionEvents["interaction.opened"](event, {
+          ...ctx, channel: replyContext(ctx.channel, ctx.session.auth.current),
+        });
+      },
     },
     async onAnswers() { return null; },
   });

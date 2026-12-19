@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: 谁能使用 Waka
 summary: 谁能在各聊天应用中使用 Waka，以及 Slack Connect 在哪些情况下允许外部人员提问。
-source: c3705d975502
+source: 09751a7eab7d
 ---
 
 ## 功能说明
@@ -23,7 +23,7 @@ Waka 会在执行请求前核实发送者和团队。默认仅限成员使用，
 
 WhatsApp、Telegram 和 iMessage 必须在你所用的部署上开通，Slack 必须由团队管理员接入，之后才有人能使用。
 
-在 [Microsoft Teams 试点](channel-teams.md)中，员工可以私聊 Waka，或在已验证的内部会话中提及它。Waka 会使用匹配的已验证团队账号，或为符合条件的员工创建仅限 Teams 的成员身份。来宾和外部人员无法使用试点。
+在 [Microsoft Teams 试点](channel-teams.md)中，员工可以私聊 Waka，或在已验证的内部会话中提及它。Waka 会使用匹配的已验证团队账号，或为符合条件的员工创建仅限 Teams 的成员身份。来宾和外部人员无法使用试点。只有已有成员能在 Waka 答复或发出定时任务结果后不提及它直接追问。其他未提及 Waka 的消息不会让发言人自动入队，也不会触发公开的访问提示。
 
 ## 使用方法
 

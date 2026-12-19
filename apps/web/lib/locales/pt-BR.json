@@ -62,7 +62,7 @@
   "teamsLinked": "Organização vinculada",
   "teamsTenant": "ID do locatário {id}",
   "teamsLinkedBy": "Vinculada por {name}",
-  "teamsInstallHint": "Baixe o pacote para o administrador publicar no Teams. Após a instalação, fale com a Waka em particular ou mencione @Waka em grupos ou canais internos.",
+  "teamsInstallHint": "Baixe o pacote para o administrador do Teams. Na instalação ou atualização, o proprietário de cada equipe ou chat em grupo autoriza o acesso a novas mensagens, mesmo sem menção, para dar contexto às respostas e acompanhar a conversa.",
   "teamsDisabled": "A configuração do Teams está desativada. Um administrador ainda pode desconectar a organização.",
   "teamsAdminRequired": "Você precisa administrar a equipe na Waka e entrar como Administrador Global da Microsoft. Vincular a organização não ativa o chat.",
   "teamsAskAdmin": "Peça a um administrador da equipe para vincular sua organização Microsoft.",

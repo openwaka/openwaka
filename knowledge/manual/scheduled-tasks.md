@@ -47,7 +47,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - A run cannot create tasks or take other actions that need approval. It can cancel its own personal task, or move a one-off later (up to 3 times within 7 days after creation, when the task does not carry an explicit positive AIsa data budget).
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - For a task created in WhatsApp, Telegram, iMessage or Slack, only the creator can change its instruction (in chat or on the Scheduled tasks page). You cannot change where it delivers or run it now from the web app; to move it to another chat, cancel it and create a new one. You can still rename it, change its schedule or AIsa data budget, and pause or resume it. The same applies to a task you send to Telegram or iMessage from the Scheduled tasks page.
-- If a task lists Microsoft Teams as its destination, it stays in that conversation. Only the creator can change its instruction. You cannot run it manually from the web or see sent content in the run history. Create personal tasks in a private Teams chat. In internal channels and group chats, only team tasks are allowed, and results return to the original thread.
+- If a task lists Microsoft Teams as its destination, it stays in that conversation. Only the creator can change its instruction. You cannot run it manually from the web or see sent content in the run history. Create personal tasks in a private Teams chat. In internal channels and group chats, only team tasks are allowed, and results return to the original thread. Existing Waka members can follow up there without a mention for seven days after Waka posts the result.
 
 ## Common misconceptions
 

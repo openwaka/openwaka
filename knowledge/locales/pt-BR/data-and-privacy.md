@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: cf484812e3c6
+source: cd6fa5aeb3fc
 ---
 
 ## O que faz
@@ -51,7 +51,7 @@ Se você chegar por um anúncio do Google, pode recusar a medição de anúncios
 - As tarefas agendadas da equipe rodam em nome da equipe e nunca usam arquivos ou contas privadas de ninguém.
 - A memória da equipe pode ser lida em todos os chats internos da equipe, então não salve detalhes privados nela.
 - Desvincular ou mover uma conta do WhatsApp ou um número do iMessage apaga o histórico salvo. Desconectar o Slack remove o acesso salvo ao workspace.
-- O [piloto do Teams](channel-teams.md) guarda o ID da organização, quem fez a conexão e quando. Desconectar em Apps de mensagens ou excluir a equipe apaga o vínculo, os trechos recentes do canal e os registros usados para acompanhar a conversa. Remova o app separadamente no Teams. Quando você envia um arquivo no chat privado do Teams, a Waka pode lê-lo naquela conversa. O arquivo não é salvo automaticamente no espaço de trabalho. Ao aceitar um arquivo da Waka em um chat privado, você o salva no seu OneDrive. Para baixar arquivos pelos cartões em grupos e canais, é preciso entrar na Waka.
+- O [piloto do Teams](channel-teams.md) guarda o ID da organização, quem fez a conexão e quando. Desconectar em Apps de mensagens ou excluir a equipe apaga o vínculo, os trechos recentes do canal e os registros usados para acompanhar a conversa. Remova o app separadamente no Teams. Quando você envia um arquivo no chat privado do Teams, a Waka pode lê-lo naquela conversa. O arquivo não é salvo automaticamente no espaço de trabalho. Os arquivos enviados pelo cartão de um canal ou grupo ficam na caixa de entrada do seu espaço pessoal. Ao aceitar um arquivo da Waka em um chat privado, você o salva no seu OneDrive. Para baixar arquivos pelos cartões em grupos e canais, é preciso entrar na Waka.
 - Se for o único admin e houver outros membros no console, antes de excluir a conta promova alguém em "Membros" ou exclua a equipe em "Equipe".
 - Se houver assinatura Stripe pendente ou ativa (mesmo com cancelamento ao fim do período) ou fatura Pix de upgrade em aberto, não será possível excluir a equipe nem uma conta cuja exclusão apagaria a equipe. Cancele primeiro em "Cobrança". Se a Stripe estiver indisponível, tente mais tarde. Após a confirmação, a Waka encerra sessões de Checkout e anula faturas de recarga em aberto antes de verificar novamente as assinaturas.
 - A Waka não pode apagar mensagens já enviadas ao Slack, WhatsApp, Telegram ou iMessage nem a telemetria já enviada a serviços externos configurados pelo operador.

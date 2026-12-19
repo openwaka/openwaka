@@ -1,0 +1,201 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, test, type TestContext } from "node:test";
+import { db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
+import type { InteractionRequest } from "eve/events";
+import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
+import { budgetOffer } from "../../lib/aisa-choices";
+import { connectLinkUrl } from "../../lib/connect-link";
+import { teamsInteractionEvents } from "./teams-interactions";
+import { teamsMessaging } from "./teams-messaging";
+
+after(async () => { await db.$client.end(); });
+
+const options = [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }];
+
+async function fixture(t: TestContext) {
+  const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID(), tenant = randomUUID();
+  const botId = "bot", dm = "direct", teamsUserId = randomUUID(), aad = randomUUID();
+  const connectionId = randomUUID(), address = randomUUID(), sessionId = randomUUID();
+  const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const email = userId + "@example.test";
+  const from = { id: teamsUserId, aadObjectId: aad, tenantId: tenant, userRole: "user", email, userPrincipalName: email };
+  const id = { orgId, userId, memberId, teamsConnectionId: connectionId, teamsTenantId: tenant, teamsUserId,
+    teamsAadObjectId: aad, teamsAddress: address, teamsConversationId: "room", teamsConversationType: "channel", teamsReplyToId: "root" };
+  const auth = { principalId: userId, authenticator: "waka-teams", principalType: "user", attributes: id };
+  t.mock.property(process, "env", {
+    ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, BETTER_AUTH_URL: "https://example.test",
+    TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(), CHANNEL_SECRET_KEY: randomUUID(),
+  });
+  await db.insert(tables.user).values({ id: userId, email, emailVerified: true, name: "Planner", locale: "zh" });
+  await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: orgId, teamsTenantId: tenant, botId, serviceUrl });
+  const opened = new Map<string, InteractionRequest>();
+  const responses: Array<{ auth: typeof auth & { attributes: Record<string, string> }; idempotencyKey: string }> = [];
+  const session = {
+    id: sessionId, auth: { current: auth },
+    async *stream() {
+      for (const [interactionId, request] of opened) yield { type: "interaction.opened", data: { interactionId, request } };
+    },
+    async respond(_answers: unknown, opts: typeof responses[number]) { responses.push(opts); },
+  };
+  const posts: { path: string; body: string }[] = [];
+  const hints: unknown[] = [];
+  let available = true;
+  const request = async (path: string, body: unknown) => {
+    if (path.endsWith("/members/" + teamsUserId)) return { ok: true, body: from };
+    if (path === "/v3/conversations") return { ok: available, body: { id: dm } };
+    posts.push({ path, body: JSON.stringify(body) });
+    return { ok: true, body: { id: "message-" + posts.length } };
+  };
+  const ctx = { session, channel: { state: { bot: { id: botId } }, teams: { request },
+    thread: { async post(body: unknown) { hints.push(body); } } } };
+  async function open(interactionId: string, card: InteractionRequest) {
+    opened.set(interactionId, card);
+    await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: card } } as never, ctx as never);
+  }
+  async function settle(interactionId: string) {
+    opened.delete(interactionId);
+    await teamsInteractionEvents["interaction.settled"]({ data: { interactionId, outcome: "accepted" } } as never, ctx as never);
+  }
+  t.after(async () => {
+    for (const key of opened.keys()) await settle(key);
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    const path = new URL(url).pathname.replace(/^\/emea/, "");
+    const res = await request(path, init.body ? JSON.parse(String(init.body)) : undefined);
+    return Response.json(res.body, { status: res.ok ? 200 : 403 });
+  });
+  const channel = teamsMessaging({ credentials: {
+    webhookVerifier: request => request.headers.get("x-fixture-replacement") ?? true,
+    tokenProvider: () => "fixture",
+  } });
+  const route = channel.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  async function incoming(fields: Record<string, unknown>, replacement?: string) {
+    const pending: Promise<unknown>[] = [];
+    const content = { id: randomUUID(), channelId: "msteams", type: "message", text: "hi", serviceUrl,
+      conversation: { id: dm, conversationType: "personal", tenantId: tenant }, from, recipient: { id: botId },
+      channelData: { tenant: { id: tenant } }, ...fields };
+    await route.handler(new Request("https://example.test/eve/v1/teams", { method: "POST", headers: replacement ? { "x-fixture-replacement": replacement } : {}, body: JSON.stringify(content) }), {
+      waitUntil: (work: Promise<unknown>) => pending.push(work),
+      from: () => ({ async send() {} }),
+      resolveSession: async (key: string) => key === address ? session : undefined,
+    } as unknown as Parameters<typeof route.handler>[1]);
+    await Promise.all(pending);
+  }
+  const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
+  return { id, dm, botId, session, from, posts, hints, open, card, settle, incoming, responses,
+    refuseDm() { available = false; } };
+}
+
+test("Teams delivers privately, binds the exact sender, message, session and batch, then retires the card", async t => {
+  const f = await fixture(t);
+  await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });
+  assert.equal(f.posts[0]!.path, "/v3/conversations/direct/activities");
+  const card = f.card();
+  assert.equal(card.body[1].choices.length, 2);
+  const value = { ...card.actions[0].data, selection: "2" };
+  for (const change of [{ from: { ...f.from, id: "other" } }, { replyToId: "other" }, { value: { ...value, selection: "" } },
+    { value: { ...value, selection: "3" } }, { conversation: { id: "not-direct", conversationType: "channel" } }]) {
+    await f.incoming({ replyToId: "message-1", value, ...change });
+  }
+  assert.equal(f.responses.length, 0);
+  await f.incoming({ replyToId: "message-1", value });
+  assert.equal(f.responses[0]?.auth.attributes.batchSelection, "2");
+  await f.settle("items");
+  assert.equal(f.posts[1]?.path, "/v3/conversations/direct/activities/message-1");
+  await f.incoming({ replyToId: "message-1", value });
+  assert.equal(f.responses.length, 1);
+});
+
+test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
+  const f = await fixture(t);
+  await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });
+  const [approve, deny] = f.card().actions;
+  const click = { id: "a".repeat(256), replyToId: "message-1", value: { ...approve.data, selection: "1" } };
+  await f.incoming(click);
+  await f.incoming(click);
+  // A refused response leaves the interaction open. The user can revise the selection or decline.
+  await f.incoming({ ...click, id: "second", value: { ...approve.data, selection: "2" } });
+  await f.incoming({ ...click, id: "third", value: deny.data });
+  const keys = f.responses.map(r => r.idempotencyKey);
+  assert.equal(keys.length, 4);
+  assert.equal(keys[0], keys[1]);
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { SessionInputQueue } = requireEve("#execution/session/input-queue.js");
+  const queue = new SessionInputQueue();
+  assert.deepEqual(f.responses.map(r => !!queue.enqueueDelivery(r)), [true, false, true, true]);
+  assert.ok(keys.every(key => key.length <= 256));
+  await f.incoming({ ...click, id: " " });
+  assert.equal(f.responses.length, 4);
+});
+
+test("Teams never exposes a blocked private prompt and retries once on verified personal installation", async t => {
+  const f = await fixture(t);
+  f.refuseDm();
+  await f.open("budget", { kind: "approval", prompt: "私密报价\n" + budgetOffer("zh", 3_000_000), options });
+  assert.equal(f.posts.length, 0);
+  assert.doesNotMatch(JSON.stringify(f.hints), /私密报价|3000000|wakaCard/);
+  assert.match(JSON.stringify(f.hints), /打开私聊/);
+  const update = { type: "conversationUpdate", membersAdded: [{ id: f.botId }] };
+  await f.incoming(update, "{}");
+  await f.incoming({ conversation: { id: "ambiguous" } });
+  assert.equal(f.posts.length, 0);
+  await Promise.all([f.incoming(update), f.incoming(update)]);
+  assert.equal(f.posts.length, 1);
+  const data = f.card().actions.find((action: { data: { budget?: string } }) => action.data.budget).data;
+  await f.incoming({ replyToId: "message-1", value: { ...data, budget: "9000000" } });
+  assert.equal(f.responses.length, 0);
+  await f.incoming({ replyToId: "message-1", value: data });
+  assert.equal(f.responses[0]?.auth.attributes.budgetMicros, "3000000");
+  const key = conversationKey(f.session);
+  assert.ok(key);
+  await pinTier(key, "call", 3_000_000);
+  const result = await approveAisaBatch({
+    session: f.session, request: { principal: f.session.auth.current, interactionId: "budget", callId: "call" },
+    response: { principal: f.responses[0]!.auth, decision: "approve" },
+  } as never);
+  assert.equal(result.status, "allowed");
+});
+
+test("Teams sends a connector login only in private and drops settled requests before a retry", async t => {
+  const f = await fixture(t);
+  const url = connectLinkUrl({ orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
+    callbackUrl: "https://example.test/callback", scope: "personal", service: "calendar", expiresAt: Date.now() + 60000 })!;
+  await f.open("login", { kind: "sign-in", prompt: "Sign in", link: { url } });
+  assert.equal(f.card().actions[0].url, url);
+  assert.equal(f.hints.length, 0);
+  await f.settle("login");
+  assert.ok(!f.posts[1]!.body.includes(url));
+  f.refuseDm();
+  await f.open("stale", { kind: "approval", prompt: "old", options });
+  await f.settle("stale");
+  await f.open("live", { kind: "approval", prompt: "current", options });
+  await f.incoming({});
+  assert.equal(f.posts.length, 3);
+  assert.match(f.posts[2]!.body, /current/);
+  assert.doesNotMatch(f.posts[2]!.body, /old/);
+});
+
+test("Teams drops an old installation's card and does not reveal a different member's sign-in", async t => {
+  const f = await fixture(t);
+  const url = connectLinkUrl({ orgId: f.id.orgId, userId: randomUUID(), memberId: f.id.memberId,
+    callbackUrl: "https://example.test/callback", scope: "personal", service: "calendar", expiresAt: Date.now() + 60000 })!;
+  const channel = connectLinkUrl({ kind: "channel", orgId: f.id.orgId, userId: f.id.userId, memberId: f.id.memberId,
+    callbackUrl: "https://example.test/callback", scope: "personal", service: "telegram", expiresAt: Date.now() + 60000 })!;
+  await f.open("channel", { kind: "sign-in", prompt: "Sign in", link: { url: channel } });
+  await f.open("wrong", { kind: "sign-in", prompt: "Sign in", link: { url } });
+  assert.equal(f.posts.length, 0);
+  await f.open("choice", { kind: "approval", prompt: "Send email?", options });
+  const value = f.card().actions[0].data;
+  await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, f.id.teamsConnectionId));
+  await db.insert(tables.teamsConnection).values({ organizationId: f.id.orgId, teamsTenantId: f.id.teamsTenantId, botId: f.botId });
+  await f.incoming({ value, replyToId: "message-1" });
+  assert.equal(f.responses.length, 0);
+});

@@ -1,11 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
-import type { RouteHandlerArgs } from "eve/channels";
+import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import {
   teamsChannel, teamsContinuationToken, type TeamsChannelConfig, type TeamsChannelState, type TeamsHandle,
   type TeamsInboundResult, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
+import { z } from "zod";
+
+import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { admitTeamsMessage } from "./teams-member";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -22,17 +25,20 @@ type Options = {
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) => Promise<Admission | null>;
 };
 
+function validService(value: string) {
+  const url = URL.parse(value);
+  return !!url && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !url.port &&
+    (url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"));
+}
+
 function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
   const { conversation, from, recipient, tenantId, scope } = activity;
   if (!tenantId?.trim() || (conversation.tenantId !== undefined && conversation.tenantId !== tenantId) ||
       activity.raw.channelId !== "msteams" || !activity.id.trim() || !target.conversationId.trim() ||
       !from.id.trim() || from.role?.toLowerCase() === "bot" || from.id === recipient.id ||
       activity.value || !activity.text.trim()) return false;
-  const url = URL.parse(activity.serviceUrl);
-  if (!url || url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.port ||
-      !(url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"))) return false;
-
-  if (scope === "personal") return !conversation.isGroup && !target.replyToActivityId;
+  if (!validService(activity.serviceUrl)) return false;
+  if (scope === "personal") return conversation.conversationType === "personal" && !conversation.isGroup && !target.replyToActivityId;
   return (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
     !!target.replyToActivityId;
 }
@@ -64,6 +70,7 @@ function* replyParts(text: string) {
 
 // Eve binds operations before onMessage can authorize the sender. Resolve the
 // scoped address lazily, and only inside the admitted activity's async context.
+const incoming = new AsyncLocalStorage<{ resolve: ChannelResolveSession; verifiedBody?: string }>();
 const sessionAddress = new AsyncLocalStorage<string>();
 
 function address() {
@@ -72,13 +79,65 @@ function address() {
   return value;
 }
 
+// Eve verifies conversation updates but only forwards messages and invokes to hooks.
+// Use its existing Connector handle for a verified, personal installation event.
+const privateUpdate = z.object({
+  type: z.literal("conversationUpdate"), channelId: z.literal("msteams"), serviceUrl: z.string(),
+  id: z.string().optional(), from: z.object({ id: z.string().min(1), aadObjectId: z.string().min(1) }),
+  recipient: z.object({ id: z.string().min(1) }),
+  conversation: z.object({ id: z.string().min(1), conversationType: z.literal("personal"),
+    tenantId: z.string().optional(), isGroup: z.literal(false).optional() }),
+  channelData: z.object({ tenant: z.object({ id: z.string().min(1) }) }),
+  membersAdded: z.array(z.object({ id: z.string() })),
+});
+
+async function privateInstall(raw: unknown, channel: ReturnType<typeof teamsChannel>, resolve: ChannelResolveSession) {
+  const data = privateUpdate.safeParse(raw).data;
+  if (!data || !validService(data.serviceUrl) || !data.membersAdded.some(member => member.id === data.recipient.id)) return;
+  const tenantId = data.channelData.tenant.id;
+  if (data.conversation.tenantId && data.conversation.tenantId !== tenantId) return;
+  const adapter = Reflect.get(channel, "adapter") as {
+    state: TeamsChannelState;
+    createAdapterContext(input: { state: TeamsChannelState }): { teams: TeamsHandle };
+  };
+  const { teams } = adapter.createAdapterContext({ state: {
+    ...adapter.state, tenantId, conversationType: "personal", conversationId: data.conversation.id,
+    bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
+  } });
+  await retryPrivateCards({
+    ...data, id: data.id ?? "", type: "message", text: "", raw: data, tenantId,
+    scope: "personal", attachments: [], isBotMentioned: false, mentions: [],
+  }, teams, resolve);
+}
+
 // A new installation or another member in the same thread must not inherit a session.
 export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Options) {
+  const verify = credentials.webhookVerifier;
   const channel = teamsChannel({
-    credentials,
+    credentials: verify ? {
+      ...credentials,
+      async webhookVerifier(request, body) {
+        const result = await verify(request, body);
+        const scope = incoming.getStore();
+        if (scope && result) scope.verifiedBody = typeof result === "string" ? result : body;
+        return result;
+      },
+    } : credentials,
     api: { fetch: connectorFetch },
     turnPolicy: "steer",
+    async onInvoke(ctx, activity) {
+      const resolve = incoming.getStore()?.resolve;
+      if (resolve && validService(activity.serviceUrl)) await submitTeamsCard(activity, ctx, resolve);
+    },
     async onMessage(ctx, activity) {
+      const resolve = incoming.getStore()?.resolve;
+      if (resolve && validService(activity.serviceUrl) && activity.scope === "personal") {
+        if (activity.value) {
+          await submitTeamsCard(activity, ctx, resolve);
+          return null;
+        }
+        if (await retryPrivateCards(activity, ctx.teams, resolve)) return null;
+      }
       if (!addressedToBot(activity, ctx.teams)) return null;
       const admission = await admit(activity, ctx.teams, text => ctx.thread.post(text));
       if (!admission) return null;
@@ -95,7 +154,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       const key = JSON.stringify([token, connectionId, memberId, activity.from.id]);
       // Eve's automatic dispatch does not forward an activity idempotency key.
       await sessionAddress.run(key, () => ctx.send(activity.text, {
-        auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id } },
+        auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key } },
         context: ["Reply in concise Microsoft Teams Markdown. Avoid broad mentions."],
         idempotencyKey: activity.id,
       }));
@@ -116,31 +175,41 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         const notice = await turnFailureNotice(data, true);
         if (notice) await channel.thread.post(notice);
       },
-      async "interaction.opened"() {},
-      async "interaction.settled"() {},
+      ...teamsInteractionEvents,
     },
     async onAnswers() { return null; },
   });
 
   const routes = channel.routes.map(route => {
     if (route.transport === "websocket") return route;
-    return { ...route, handler(request: Request, args: RouteHandlerArgs<TeamsChannelState>) {
-      return route.handler(request, {
-        ...args,
-        resolveSession: () => args.resolveSession(address()),
-        from() {
-          const source = () => args.from(address());
-          return {
-            create: options => source().create(options),
-            send: (message, options) => source().send(message, options),
-            respond: (answers, options) => source().respond(answers, options),
-            cancel: options => source().cancel(options),
-            compact: options => source().compact(options),
-            clear: options => source().clear(options),
-            end: options => source().end(options),
-          };
-        },
-      });
+    return { ...route, async handler(request: Request, args: RouteHandlerArgs<TeamsChannelState>) {
+      const scope: { resolve: ChannelResolveSession; verifiedBody?: string } = { resolve: args.resolveSession };
+      const body = verify ? undefined : request.clone();
+      try {
+        const result = await incoming.run(scope, () => route.handler(request, {
+          ...args,
+          resolveSession: () => args.resolveSession(address()),
+          from() {
+            const source = () => args.from(address());
+            return {
+              create: options => source().create(options),
+              send: (message, options) => source().send(message, options),
+              respond: (answers, options) => source().respond(answers, options),
+              cancel: options => source().cancel(options),
+              compact: options => source().compact(options),
+              clear: options => source().clear(options),
+              end: options => source().end(options),
+            };
+          },
+        }));
+        if (result.ok) {
+          const raw = await (body ?? new Response(scope.verifiedBody)).json().catch(() => null);
+          if (raw?.type === "conversationUpdate") args.waitUntil(privateInstall(raw, channel, args.resolveSession));
+        }
+        return result;
+      } finally {
+        if (body && !body.bodyUsed) void body.body?.cancel().catch(() => undefined);
+      }
     } };
   });
   // Proactive delivery must recheck the installation and intended audience.

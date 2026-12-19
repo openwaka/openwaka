@@ -126,7 +126,7 @@ function bindWhatsapp(waUserId: string, teamNumber: string | null, request: Bind
     if ("codeHash" in request) {
       // Serialize admission and accounting so concurrent senders cannot exceed the shared rolling window.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${FAILURE_BUCKET}, 0))`);
-      await tx.execute(sql`DELETE FROM verification WHERE identifier = ${FAILURE_BUCKET} AND "expiresAt" <= clock_timestamp()`);
+      await tx.execute(sql`DELETE FROM verification WHERE identifier = ${FAILURE_BUCKET} AND "expiresAt" <= (clock_timestamp() AT TIME ZONE 'UTC')`);
       const [attempts] = await tx.execute<{ limited: boolean }>(sql`
         SELECT count(*) >= 100 OR count(*) FILTER (WHERE value = ${waUserId}) >= 5 AS limited
         FROM verification WHERE identifier = ${FAILURE_BUCKET}

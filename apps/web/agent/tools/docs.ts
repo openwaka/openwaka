@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import {
@@ -650,6 +651,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
             }).catch(() => console.warn("Slack Doc staging rollback failed"));
             throw error;
           }
+        }
+        if (!review && !updating && result.changed && result.version.number === 1) {
+          captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility });
         }
         return {
           docId: result.doc.id,

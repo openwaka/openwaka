@@ -5,11 +5,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
 import { DOC_ROBOTS_HEADER, DOC_ROBOTS_METADATA, docAttachmentResponse, docContentCsp, docDetailResponse, docFileHeaders, docFileResponse, docInlineFailure, docJson, docManageResponse, docFailure, docSnapshotParam, docVersionParam, docRestoreResponse } from "./docs-api";
 const organizationId = randomUUID(), userId = randomUUID();
 after(async () => { await db.delete(tables.organization).where(eq(tables.organization.id, organizationId)); await db.delete(tables.user).where(eq(tables.user.id, userId)); await db.$client.end(); });
-test("public response hides internal metadata, requires consent and confines HTML", async () => {
+test("public response hides internal metadata, requires consent and confines HTML", async t => {
+  const events = captureProductEvents(t);
   await db.insert(tables.organization).values({ id: organizationId, name: "Docs", slug: organizationId });
   await db.insert(tables.user).values({ id: userId, name: "Owner", email: `${userId}@test.invalid` });
   await db.insert(tables.member).values({ id: randomUUID(), organizationId, userId, role: "member" });
@@ -32,7 +34,16 @@ test("public response hides internal metadata, requires consent and confines HTM
   const id = d.doc.id;
   assert.equal((await docManageResponse(actor, id, { visibility: "public" })).status, 400);
   await docManageResponse(actor, id, { visibility: "public", confirmPublic: true });
+  const changed = await events.next();
+  assert.equal(changed.event, "waka_doc_visibility_changed");
+  assert.equal(changed.properties.from_scope, "team");
+  assert.equal(changed.properties.to_scope, "public");
+  assert.equal(changed.distinct_id, userId);
+  await docManageResponse(actor, id, { visibility: "public", confirmPublic: true });
+  await events.none();
   const response = await docDetailResponse(id, null, undefined, blobs); const body = await response.json();
+  assert.equal(body.viewerRelation, "visitor");
+  assert.equal((await (await docDetailResponse(id, userId, undefined, blobs)).json()).viewerRelation, "creator");
   assert.equal(body.organizationId, undefined); assert.equal(body.organizationName, undefined); assert.equal(body.canManage, false);
   assert.equal((await (await docDetailResponse(id, userId, undefined, blobs)).json()).organizationName, "Docs");
   assert.equal(body.version.createdByUserId, undefined);

@@ -26,6 +26,7 @@ import { GET as getSkillFile, PUT as putSkillFile } from "../../app/api/orgs/[or
 import { DELETE as deleteImportNamed, GET as getImportNamed, PATCH as patchImportNamed, POST as importRoute } from "../../app/api/orgs/[orgId]/skills/import/route";
 import { GET as listRoute } from "../../app/api/orgs/[orgId]/skills/route";
 import { setSessionResolverForTests } from "../auth/session-user";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { isTextContent } from "./skills-api";
 
 /**
@@ -231,7 +232,8 @@ describe("skills api", () => {
     assert.ok(await has("skills/broken/SKILL.md"));
   });
 
-  it("lets admins toggle skills while members can still list, read and export them", async () => {
+  it("lets admins toggle skills while members can still list, read and export them", async t => {
+    const events = captureProductEvents(t);
     const name = "daily-brief";
     asUser(alice);
     const refused = await patch(name, { enabled: false });
@@ -250,12 +252,25 @@ describe("skills api", () => {
       assert.equal(await errorOf(response), "not_found");
     }
 
+    await events.none();
+    let previous = true;
     const marker = `skills/${name}/${SKILL_DISABLED_FILE}`;
     for (const enabled of [false, false, true, true]) {
       asUser(carol);
       const response = await patch(name, { enabled });
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { enabled });
+      if (enabled !== previous) {
+        const event = await events.next();
+        assert.equal(event.event, "waka_skill_state_changed");
+        assert.equal(event.distinct_id, carol);
+        assert.equal(event.properties.action, enabled ? "enable" : "disable");
+        assert.equal(event.properties.source_kind, "team");
+        assert.ok(!JSON.stringify(event.properties).includes(name));
+      } else {
+        await events.none();
+      }
+      previous = enabled;
       assert.equal(await has(marker), !enabled);
       if (!enabled) assert.equal(await rawOf(marker), "");
 

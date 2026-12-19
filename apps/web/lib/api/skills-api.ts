@@ -143,14 +143,15 @@ export async function deleteSkillForOrg(actor: OrgActor, name: string, blobs: Bl
 /** Controls whether the agent receives a valid skill. */
 export async function setSkillEnabledForOrg(
   actor: OrgActor, name: string, enabled: boolean, blobs: BlobStore,
-): Promise<{ ok: true; enabled: boolean } | SkillFailure> {
+): Promise<{ ok: true; enabled: boolean; changed: boolean } | SkillFailure> {
   return withSkillWrite(actor, name, async () => {
     const fs = teamSpace(actor, blobs);
-    if (!await findSkill(fs, name)) return failure(404, "not_found");
+    const previous = await findSkill(fs, name);
+    if (!previous) return failure(404, "not_found");
     const marker = `${SKILLS_DIR}/${name}/${SKILL_DISABLED_FILE}`;
     if (enabled) await fs.rm(marker, { force: true });
     else await fs.writeFile(marker, "");
-    return { ok: true as const, enabled };
+    return { ok: true as const, enabled, changed: previous.enabled !== enabled };
   });
 }
 

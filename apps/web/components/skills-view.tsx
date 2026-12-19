@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, FileText, MessageSquareText, Upload } from "lucide-react";
@@ -261,7 +263,7 @@ function PlaybookCard({
                 </Link>
               ) : card.enabled ? (
                 <>
-                  <Link href={skillChatHref(card.name, primaryPrompt)} className={buttonVariants({ size: "sm" })}>
+                  <Link onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_card", source_kind: card.source })} href={skillChatHref(card.name, primaryPrompt)} className={buttonVariants({ size: "sm" })}>
                     {t("skillsTryInChat")}
                     <ArrowUpRight className="size-3.5" aria-hidden />
                   </Link>
@@ -270,7 +272,7 @@ function PlaybookCard({
                     return (
                       <a
                         key={channel.id}
-                        href={skillChannelHref(channel, card.name, primaryPrompt)}
+                        onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_card", source_kind: card.source })} href={skillChannelHref(channel, card.name, primaryPrompt)}
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={label}

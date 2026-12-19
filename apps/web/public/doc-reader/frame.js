@@ -1,6 +1,7 @@
 // Runs inside the snapshot the reader page frames, in an opaque origin without the viewer's session
 // (components/doc-reader.tsx). Opened directly, the snapshot keeps its own links.
 if (window.parent !== window) {
+  requestAnimationFrame(() => parent.postMessage({ type: "waka:doc-ready" }, "*"));
   // Attachment clicks pass only the file name to the reader page, which downloads it with the session.
   document.addEventListener("click", (event) => {
     const link = event.target instanceof Element ? event.target.closest("a[data-doc-attachment]") : null;

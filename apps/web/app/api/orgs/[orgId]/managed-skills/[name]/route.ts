@@ -1,3 +1,4 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { copyManagedSkill, managedSkillNames, managedPackage, managedZip, setManagedEnabled } from "@/lib/api/managed-skills";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
@@ -13,7 +14,9 @@ export async function GET(request: Request, { params }: Params) {
   const pkg = managedPackage(name);
   if (!pkg) return json({ error: "not_found" }, 404);
   if (new URL(request.url).searchParams.has("download")) {
-    return new Response(new Blob([Buffer.from(managedZip(name)!)]), { headers: {
+    const zip = Buffer.from(managedZip(name)!);
+    captureProductEvent("waka_skill_exported", { userId: ctx.actor.userId, orgId }, { source_kind: "managed", format: "zip" });
+    return new Response(new Blob([zip]), { headers: {
       "content-type": "application/zip", "content-disposition": 'attachment; filename="' + name + '.zip"',
     } });
   }
@@ -35,10 +38,12 @@ export async function POST(request: Request, { params }: Params) {
   const blobs = workspaceBlobStore();
   if (typeof input?.enabled === "boolean") {
     const ok = await setManagedEnabled(blobs.objects(), orgId, name, input.enabled);
+    if (ok === "changed") captureProductEvent("waka_skill_state_changed", { userId: ctx.actor.userId, orgId }, { action: input.enabled ? "enable" : "disable", source_kind: "managed" });
     return ok ? json({ enabled: input.enabled }) : json({ error: "conflict" }, 409);
   }
   if (typeof input?.target !== "string") return json({ error: "invalid_input" }, 400);
   const copy = await copyManagedSkill(ctx.actor, blobs, name, input.target);
   if (!copy) return json({ error: "invalid_input" }, 400);
+  if (copy.ok) captureProductEvent("waka_skill_state_changed", { userId: ctx.actor.userId, orgId }, { action: "copy", source_kind: "managed" });
   return copy.ok ? json(copy.result) : json({ error: copy.error, reason: copy.reason }, copy.status);
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
@@ -183,6 +185,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   }, [draft, skillCommand, syncMirror]);
   const matches = completing ? names.filter((name) => name.startsWith(draft.slice(1))) : [];
   function complete(name: string) {
+    trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
     setDraft(`/${name} `);
     setSelected(-1);
     input.current?.focus();
@@ -386,6 +389,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 key={`${card.source}:${card.name}`}
                 type="button"
                 onClick={() => {
+                  trackProductEvent("waka_skill_selected", { origin: "starter", source_kind: card.source, org_id: orgId });
                   setDraft(skillCommandText(card.name, card.prompts[0]));
                   input.current?.focus();
                 }}
@@ -424,7 +428,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           if (!event.dataTransfer.files.length) return;
           event.preventDefault();
           setDragging(false);
-          attachments.add(event.dataTransfer.files);
+          attachments.add(event.dataTransfer.files, "drop");
           input.current?.focus();
         }}
       >
@@ -448,7 +452,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
             className="hidden"
             multiple
             onChange={(event) => {
-              attachments.add(event.currentTarget.files ?? []);
+              attachments.add(event.currentTarget.files ?? [], "picker");
               event.currentTarget.value = "";
               input.current?.focus();
             }}
@@ -480,7 +484,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 if (!files.length) return;
                 // Pasting a screenshot attaches it; pasted text, if any, still goes into the box.
                 if (!event.clipboardData.getData("text/plain")) event.preventDefault();
-                attachments.add(files);
+                attachments.add(files, "paste");
               }}
               onChange={(event) => {
                 setDraft(event.currentTarget.value);

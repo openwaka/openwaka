@@ -1,3 +1,4 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { exportSkillForOrg } from "@/lib/api/skills-api";
@@ -14,6 +15,7 @@ export async function GET(request: Request, { params }: Params) {
   const blobs = workspaceBlobStore();
   const exported = await exportSkillForOrg(ctx.actor, name, blobs);
   if (!exported.ok) return json({ error: exported.error, ...(exported.reason ? { reason: exported.reason } : {}) }, exported.status);
+  captureProductEvent("waka_skill_exported", { userId: ctx.actor.userId, orgId }, { source_kind: "team", format: "zip" });
   // A skill can hold several MB; streaming avoids Vercel's 4.5MB buffered-response limit.
   return new Response(new Blob([exported.bytes as Uint8Array<ArrayBuffer>]).stream(), {
     status: 200,

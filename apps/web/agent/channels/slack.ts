@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview, teamAudience } from "../lib/chat-audience";
 import { db, teamDocReader } from "@waka/db";
 import {
@@ -121,6 +122,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const withHistory = async (result: NonNullable<SlackMentionResult>) => {
     if (isDirectMessage && !ctx.edit && !message.attachments?.length && isSlackHelp(message.text, connection.botUserId)) {
       await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
+      captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
     }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||

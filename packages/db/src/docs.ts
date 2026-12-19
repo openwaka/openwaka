@@ -459,12 +459,16 @@ export async function applyDocReview(
 }
 
 export async function updateDoc(actor: DocActor, docId: string, patch: { title?: string; visibility?: "team" | "public" }) {
+  return (await updateDocWithPreviousVisibility(actor, docId, patch)).doc;
+}
+export async function updateDocWithPreviousVisibility(actor: DocActor, docId: string, patch: { title?: string; visibility?: "team" | "public" }) {
   if (patch.title === undefined && patch.visibility === undefined) throw new DocError("invalid_doc");
   const title = patch.title === undefined ? undefined : validTitle(patch.title);
   if (patch.visibility !== undefined && !["team", "public"].includes(patch.visibility)) throw new DocError("invalid_doc");
   return transaction(async tx => {
-    await managed(tx, actor, docId);
-    return tx.update(tables.doc).set({ title, visibility: patch.visibility }).where(eq(tables.doc.id, docId)).returning().then(([row]) => requireRow(row));
+    const previous = await managed(tx, actor, docId);
+    const [row] = await tx.update(tables.doc).set({ title, visibility: patch.visibility }).where(eq(tables.doc.id, docId)).returning();
+    return { doc: requireRow(row), previousVisibility: previous.visibility };
   });
 }
 export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore) {

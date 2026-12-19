@@ -134,6 +134,7 @@ export {
   listDocVersions,
   applyDocReview,
   updateDoc,
+  updateDocWithPreviousVisibility,
   restoreDoc,
   deleteDoc,
   pruneDocArtifacts,

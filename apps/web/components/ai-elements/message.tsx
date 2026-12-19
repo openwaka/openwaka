@@ -45,7 +45,7 @@ function MessageLink({
 }: ComponentProps<typeof DefaultLink>) {
   const docsOrigin = useContext(DocsPublicOrigin);
   const media = href ? chatMediaLink(href) : null;
-  if (href && media) return <ChatMedia contentType={media.contentType} filename={media.filename} href={href} kind={media.kind}>{children}</ChatMedia>;
+  if (href && media) return <ChatMedia result contentType={media.contentType} filename={media.filename} href={href} kind={media.kind}>{children}</ChatMedia>;
   const ref = href ? chatFileRef(href, "", docsOrigin) : null;
   if (ref) {
     return (

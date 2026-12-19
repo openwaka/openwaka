@@ -1,12 +1,14 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import type { FileUIPart, UIMessage } from "ai";
 import { FileText, Loader2, RotateCcw, X } from "lucide-react";
 import * as React from "react";
 
 import { ChatMedia } from "@/components/chat-media";
 import { chatMediaType } from "@/lib/chat-media";
-import { CHAT_UPLOAD_MAX_FILES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_BYTES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
 import { useLocale } from "@/lib/i18n";
 
 type Attachment = {
@@ -44,22 +46,35 @@ export function useChatAttachments(orgId: string | null | undefined) {
     count.current = items.length;
   }, [items.length]);
 
-  const upload = React.useCallback((id: string, file: File) => {
+  const upload = React.useCallback((id: string, file: File, inputMethod: "picker" | "drop" | "paste" | "retry" = "retry") => {
     if (!orgId || controllers.current.has(id)) return;
     const controller = new AbortController();
     controllers.current.set(id, controller);
     update(id, { status: "uploading", retryFile: undefined });
+    const group = file.type.split("/")[0];
+    const fileClass = group === "image" || group === "video" || group === "audio" || group === "text" ? group : file.type === "application/pdf" ? "pdf" : "other";
+    const props = { org_id: orgId, input_method: inputMethod, file_class: fileClass,
+      size_band: file.size < 1024 ** 2 ? "under_1mb" : file.size <= 5 * 1024 ** 2 ? "1_to_5mb" : "over_5mb" } as const;
+    if (inputMethod === "retry") trackProductEvent("waka_recovery_action_taken", { org_id: orgId, action: "retry", failure_class: "upload", surface: "chat" });
+    if (file.size <= CHAT_UPLOAD_MAX_BYTES) trackProductEvent("waka_upload_started", props);
     void uploadChatFile(orgId, file, { signal: controller.signal })
-      .then(result => update(id, { status: "ready", upload: result }))
+      .then(result => {
+        trackProductEvent("waka_upload_finished", { ...props, outcome: "accepted" });
+        update(id, { status: "ready", upload: result });
+      })
       .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          trackProductEvent("waka_upload_finished", { ...props, outcome: "cancelled" });
+          return;
+        }
         const reason = error instanceof ChatUploadFailed ? error.reason : "failed";
+        trackProductEvent("waka_upload_finished", { ...props, outcome: "failed", reason: error instanceof TypeError ? "network" : reason });
         update(id, { status: "error", reason, retryFile: reason === "too_large" ? undefined : file });
       })
       .finally(() => controllers.current.delete(id));
   }, [orgId, update]);
 
-  const add = React.useCallback((files: Iterable<File>) => {
+  const add = React.useCallback((files: Iterable<File>, method: "picker" | "paste" | "drop" = "picker") => {
     if (!orgId) return;
     const list = [...files];
     if (!list.length) return;
@@ -72,7 +87,7 @@ export function useChatAttachments(orgId: string | null | undefined) {
     });
     count.current += added.length;
     setItems(current => [...current, ...added.map(({ item }) => item)]);
-    for (const { item, file } of added) upload(item.id, file);
+    for (const { item, file } of added) upload(item.id, file, method);
   }, [orgId, upload]);
 
   const remove = React.useCallback((id: string) => {

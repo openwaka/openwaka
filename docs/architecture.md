@@ -24,17 +24,7 @@ Production deployments require Vercel. Local development uses Docker and a [loca
 ## Dependency security
 
 <!-- npm-audit:start -->
-**npm registry** · 2026-12-17 09:36 UTC · Stale after 2026-12-18 09:36 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
-
-| Severity | Production (896) | All (1,303) |
-| --- | ---: | ---: |
-| 🔴 Critical | 0 | 0 |
-| 🟠 High | 0 | 0 |
-| 🟡 Moderate | 7 | 10 |
-| 🔵 Low | 3 | 3 |
-| **Total advisories** | **10** | **13** |
-
-The full scan includes development dependencies. It matched **9 package versions**, including **7 in production**. Each advisory counts once per scan. Actual exposure depends on which code runs.
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-17 09:36 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 <!-- npm-audit:end -->
 
 [Affected versions and fixes](dependencies.md#npm-advisories) · [Full catalog](dependencies.md) · [How the report is updated](testing.md#dependency-catalog)
@@ -105,6 +95,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
+| `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. |
 | `SlackConnection` | The team's internal Slack app installation, with unique Slack workspace and app IDs and encrypted credentials. |
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and channel thread. Scheduled Slack destinations use a member ID or, for team-owned external tasks, the installation ID as their thread root. |

@@ -104,6 +104,14 @@ export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
+export function readTeamsConnection(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
+}
+
+export function disconnectTeamsConnection(orgId: string, connectionId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "DELETE", { connectionId });
+}
+
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 
 export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {

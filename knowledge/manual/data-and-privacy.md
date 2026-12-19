@@ -13,14 +13,14 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-Each team has a separate shared space. Each member has a private space.
+Each team has a shared space and each member a private one.
 
-Private to you (teammates and admins cannot open it):
+Private to you:
 
 - Your chats and pending approvals. Everyone in a Slack channel sees posts and replies. In shared rooms, check if replies need DM review or post automatically.
 - Your private files, connected accounts, scheduled tasks and personal memory. Waka uses personal memory only in one-to-one chats.
 
-Shared with the whole team:
+Shared with your team:
 
 - Team files, skills, connected accounts, scheduled tasks and memory. Waka can read team memory in every internal chat.
 - Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.
@@ -50,16 +50,17 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
-- Team admins manage the team, not your private space; they cannot open your private files, accounts, personal memory, or conversations.
+- Even admins cannot open your private files, accounts, memory or chats.
 - Use DMs for private requests. Waka can read earlier Slack channel messages and threads for context. History never grants approval.
 - The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
-- Team memory is readable in every internal team chat, so keep private details out of it.
+- Keep private details out of team memory.
 - Unlinking or moving a WhatsApp account or iMessage number deletes its stored chat history. Disconnecting Slack deletes stored Slack workspace access.
-- Sole admins of teams with other console members cannot delete their account until they promote another admin on Members or delete the team on Team.
+- Microsoft Teams links store the organization ID, installer and date. Disconnect in Chat apps or delete the team to clear the link. Uninstall separately in Teams.
+- Sole admins with other console members must promote another admin or delete the team before deleting their account.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.
-- Messages already sent to Slack, WhatsApp, Telegram, or iMessage, and telemetry forwarded to operator-configured external services, cannot be deleted retroactively by Waka.
+- Waka cannot erase messages sent to Slack, WhatsApp, Telegram or iMessage, or telemetry sent to external services.
 - Do not send passwords in chat. Connect accounts on Integrations or via private chat links; Waka never saves passwords to memory.
 
 ## Common misconceptions

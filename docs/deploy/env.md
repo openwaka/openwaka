@@ -108,6 +108,16 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
 
+### Microsoft Teams
+
+[Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. |
+| `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
+| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange. |
+
 ### Slack
 
 Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack).

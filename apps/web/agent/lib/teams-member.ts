@@ -31,7 +31,7 @@ function internal(person: Profile, tenant: string) {
     !/#ext#/i.test(person.userPrincipalName ?? "");
 }
 
-async function sender(activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle, tenant: string) {
+export async function teamsSender(activity: Pick<TeamsMessageActivity, "conversation" | "scope" | "from" | "recipient">, target: TeamsHandle, tenant: string) {
   const room = activity.conversation.id.split(";messageid=")[0];
   if (!room || !activity.from.aadObjectId) return null;
   const path = "/v3/conversations/" + encodeURIComponent(room) + "/members";
@@ -60,7 +60,7 @@ export async function currentTeamsSender(
   activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle,
   id: { teamsTenantId: string; userId: string },
 ) {
-  const person = await sender(activity, target, id.teamsTenantId).catch(() => null);
+  const person = await teamsSender(activity, target, id.teamsTenantId).catch(() => null);
   if (!person) return false;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
   if (!user) return false;
@@ -148,7 +148,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
-  const person = await sender(activity, target, link.teamsTenantId).catch(() => null);
+  const person = await teamsSender(activity, target, link.teamsTenantId).catch(() => null);
   const member = person && await resolveMember(link, person, activity.recipient.id, activity.serviceUrl);
   if (!member) {
     if (await shouldRefuse(link.id, activity)) {

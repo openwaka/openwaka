@@ -9,7 +9,8 @@ import {
 import { z } from "zod";
 
 import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
-import { admitTeamsMessage } from "./teams-member";
+import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
+import { admitTeamsMessage, teamsSender } from "./teams-member";
 import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
@@ -80,30 +81,47 @@ function address() {
 }
 
 // Eve verifies conversation updates but only forwards messages and invokes to hooks.
-// Use its existing Connector handle for a verified, personal installation event.
-const privateUpdate = z.object({
-  type: z.literal("conversationUpdate"), channelId: z.literal("msteams"), serviceUrl: z.string(),
-  id: z.string().optional(), from: z.object({ id: z.string().min(1), aadObjectId: z.string().min(1) }),
+// Only a personal bot addition can recover cards. Shared welcomes never enroll
+// the inviter, open a model session or contact individual members.
+const installUpdate = z.object({
+  type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), serviceUrl: z.string(),
+  action: z.string().optional(), id: z.string().optional(),
+  from: z.object({ id: z.string().min(1), aadObjectId: z.string().optional(), role: z.string().optional() }),
   recipient: z.object({ id: z.string().min(1) }),
-  conversation: z.object({ id: z.string().min(1), conversationType: z.literal("personal"),
-    tenantId: z.string().optional(), isGroup: z.literal(false).optional() }),
-  channelData: z.object({ tenant: z.object({ id: z.string().min(1) }) }),
-  membersAdded: z.array(z.object({ id: z.string() })),
+  conversation: z.object({ id: z.string().min(1), conversationType: z.enum(["personal", "channel", "groupChat"]),
+    tenantId: z.string().optional(), isGroup: z.boolean().optional() }),
+  channelData: z.object({ tenant: z.object({ id: z.string().min(1) }),
+    settings: z.object({ backgroundInstall: z.boolean().optional() }).optional() }),
+  membersAdded: z.array(z.object({ id: z.string() })).optional(),
 });
 
-async function privateInstall(raw: unknown, channel: ReturnType<typeof teamsChannel>, resolve: ChannelResolveSession) {
-  const data = privateUpdate.safeParse(raw).data;
-  if (!data || !validService(data.serviceUrl) || !data.membersAdded.some(member => member.id === data.recipient.id)) return;
+async function installation(raw: unknown, channel: ReturnType<typeof teamsChannel>, resolve: ChannelResolveSession) {
+  const data = installUpdate.safeParse(raw).data;
+  if (!data || !validService(data.serviceUrl)) return;
   const tenantId = data.channelData.tenant.id;
+  const scope = data.conversation.conversationType;
+  const silent = data.channelData.settings?.backgroundInstall === true;
   if (data.conversation.tenantId && data.conversation.tenantId !== tenantId) return;
+  if (data.type === "installationUpdate") {
+    if (!silent || data.action !== "add") return;
+  } else if (!data.membersAdded?.some(member => member.id === data.recipient.id)) return;
+  if (scope === "personal" && (silent || data.conversation.isGroup)) return;
+  if (!silent && (!data.from.aadObjectId || data.from.id === data.recipient.id ||
+      (data.from.role && data.from.role.toLowerCase() !== "user"))) return;
   const adapter = Reflect.get(channel, "adapter") as {
     state: TeamsChannelState;
     createAdapterContext(input: { state: TeamsChannelState }): { teams: TeamsHandle };
   };
   const { teams } = adapter.createAdapterContext({ state: {
-    ...adapter.state, tenantId, conversationType: "personal", conversationId: data.conversation.id,
+    ...adapter.state, tenantId, conversationType: scope, conversationId: data.conversation.id,
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
   } });
+  if (scope !== "personal") {
+    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
+      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope }, teams, tenantId).catch(() => null),
+    });
+    return;
+  }
   await retryPrivateCards({
     ...data, id: data.id ?? "", type: "message", text: "", raw: data, tenantId,
     scope: "personal", attachments: [], isBotMentioned: false, mentions: [],
@@ -144,6 +162,13 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
 
+      // Teams can include an HTML representation of the message as an attachment.
+      if (activity.text.trim().toLowerCase() === "help" &&
+          activity.attachments.every(file => file.contentType === "text/html" && !file.contentUrl && !file.name)) {
+        await teamsNotice(ctx.teams, activity.recipient.id, { kind: "help", installationId: connectionId, activityId: activity.id });
+        return null;
+      }
+
       // In group chats the reply anchor changes with each mention. Keep it in
       // Eve's delivery state, but only use an anchor for channel sessions.
       const token = teamsContinuationToken({
@@ -162,16 +187,19 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     },
     // Never let Eve publish private approval or sign-in prompts in a shared thread.
     events: {
+      ...teamsTypingEvents,
       async "content.completed"({ data }, { channel }) {
         if (data.kind !== "text" || data.phase !== "reply" || data.interrupted ||
             typeof data.value !== "string" || !data.value.trim()) return;
         for (const part of replyParts(data.value)) await channel.thread.post(part);
       },
       async "turn.settled"({ data }, { channel }) {
+        stopTeamsTyping(channel.state);
         const notice = await turnFailureNotice(data);
         if (notice) await channel.thread.post(notice);
       },
       async "session.ended"({ data }, { channel }) {
+        stopTeamsTyping(channel.state);
         const notice = await turnFailureNotice(data, true);
         if (notice) await channel.thread.post(notice);
       },
@@ -204,7 +232,9 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         }));
         if (result.ok) {
           const raw = await (body ?? new Response(scope.verifiedBody)).json().catch(() => null);
-          if (raw?.type === "conversationUpdate") args.waitUntil(privateInstall(raw, channel, args.resolveSession));
+          if (raw?.type === "conversationUpdate" || raw?.type === "installationUpdate") {
+            args.waitUntil(installation(raw, channel, args.resolveSession));
+          }
         }
         return result;
       } finally {

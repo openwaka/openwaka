@@ -75,7 +75,10 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
   assert.equal(member.createdBy, null);
 
   process.env.WAKA_FLAG_TEAMS_CHANNEL = "0";
+  const prefix = "openwaka:teams-notice:" + orgId;
+  await db.insert(tables.chatStateCache).values({ keyPrefix: prefix, cacheKey: "room", value: initial.connectionId });
   assert.equal(await disconnectTeams(actor, initial.connectionId), "removed");
+  assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, prefix)), 0);
   assert.equal(await bindTeams(actor), "forbidden");
   process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId;
   assert.equal(await bindTeams(actor), "connected");

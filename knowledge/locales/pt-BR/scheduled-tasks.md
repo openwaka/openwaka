@@ -2,12 +2,12 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: fd7b09b8f494
+source: 55eb64c62fd3
 ---
 
 ## O que faz
 
-Uma tarefa agendada faz a Waka executar uma instrução salva mais tarde, como um lembrete, um relatório semanal ou uma checagem periódica. O resultado vai para o chat onde a tarefa foi criada: seu chat na web, no WhatsApp, no Telegram ou no iMessage, ou a thread ou DM no Slack.
+Uma tarefa agendada faz a Waka executar uma instrução salva mais tarde, como um lembrete, um relatório semanal ou uma checagem periódica. O resultado vai para o chat onde a tarefa foi criada: seu chat na web, no WhatsApp, no Telegram ou no iMessage, ou a conversa original no Slack ou no piloto do Teams.
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
@@ -19,7 +19,7 @@ Quando seu pedido depende de algo que ainda não está pronto, como um relatóri
 
 ## Disponibilidade e pré-requisitos
 
-Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack e na página "Tarefas agendadas" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
+Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack, no [piloto do Microsoft Teams](channel-teams.md) e na página "Tarefas agendadas" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar
 
@@ -43,6 +43,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma execução não pode criar tarefas nem fazer outras ações que precisam de aprovação. Ela pode cancelar a própria tarefa pessoal ou adiar uma tarefa única (até 3 vezes dentro de 7 dias após a criação, quando a tarefa não tem orçamento positivo explícito de dados AIsa).
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
 - Numa tarefa criada no WhatsApp, no Telegram, no iMessage ou no Slack, somente quem a criou pode alterar a instrução (no chat ou na página "Tarefas agendadas"). Você não pode mudar onde ela entrega nem rodá-la agora pelo app web; para mover para outro chat, cancele e crie uma nova. Você ainda pode renomear, mudar o agendamento ou o orçamento de dados AIsa e pausar ou retomar. O mesmo vale para uma tarefa que você envia ao Telegram ou ao iMessage pela página "Tarefas agendadas".
+- Se o destino da tarefa for o Microsoft Teams, ela permanece na conversa original. Tarefas agendadas no Teams não enviam arquivos. Só quem criou a tarefa pode editar a instrução. Não é possível executá-la manualmente na web, e o histórico não mostra o conteúdo enviado. Crie tarefas pessoais no chat privado do Teams. Canais e grupos internos só aceitam tarefas da equipe, com entrega na discussão original. Quem já faz parte da equipe da Waka pode continuar a conversa ali sem mencioná-la por sete dias após a publicação do resultado.
 
 ## Equívocos comuns
 

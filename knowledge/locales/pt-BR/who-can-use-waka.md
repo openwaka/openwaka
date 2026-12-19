@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: Quem pode falar com a Waka em cada app e quando o Slack Connect permite participantes externos.
-source: de7e27308989
+source: 120afbce66ef
 ---
 
 ## O que faz
@@ -23,6 +23,8 @@ Quem pode falar com a Waka, em cada app:
 
 O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalação, e o Slack precisa ser conectado por um admin da equipe, antes que alguém possa usá-los.
 
+No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem usar o chat privado e conversas internas verificadas. Se o e-mail do Teams e o nome de entrada na Microsoft coincidirem com o e-mail verificado de um único membro da equipe, a Waka usa esse cadastro, mesmo quando há várias identidades do Teams com essa correspondência. Nomes de exibição iguais não vinculam contas. Com a entrada automática ativada, funcionários elegíveis podem ingressar ao enviar uma mensagem privada ou mencionar a Waka em uma conversa interna. Com ela desativada, só membros atuais têm acesso, inclusive quem só usa o Teams. Membros removidos não podem voltar dessa forma. Só membros existentes podem continuar sem menção após uma resposta interna ou um resultado agendado. Com a prévia para conversas externas habilitada, quem já é membro interno pode mencionar a Waka para fazer um pedido em uma conversa externa verificada. Convidados e pessoas de outras organizações não podem fazer pedidos. Outras mensagens sem menção não inscrevem ninguém nem geram aviso público de acesso.
+
 ## Como usar
 
 - Para dar acesso a um colega, um admin da equipe convida a pessoa por e-mail ou compartilha o link de convite da equipe na página "Membros". Num workspace do Slack conectado, os membros plenos do workspace podem simplesmente mandar uma DM ou @mencionar a Waka.
@@ -35,7 +37,7 @@ O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalaç
 - Pessoas externas precisam mencionar a Waka com @ em um canal habilitado. Elas não se tornam membros da equipe. Bots e contas excluídas não podem fazer pedidos.
 - Por padrão, só quem enviou a mensagem vê o aviso de restrição de acesso. Se os avisos públicos estiverem ativos, todos na thread veem a primeira recusa. Nos 10 minutos seguintes, só quem fez cada nova menção na mesma thread vê o aviso.
 - Por padrão, canais compartilhados usam apenas a memória do canal. As [permissões do Slack Connect](channel-slack.md) também podem permitir ler e atualizar a memória da equipe.
-- A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp, Telegram ou iMessage vinculados e DMs no Slack (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
+- A memória pessoal só é usada em conversas individuais: chat na web, WhatsApp, Telegram ou iMessage vinculados e DMs no Slack ou no piloto do Teams (para quem tem conta completa). Nos canais, a Waka usa a memória da equipe e do canal, conforme o canal permitir.
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, da Islândia, de Liechtenstein, da Noruega, do Brasil e da Turquia recebem respostas. Outros números podem ser vinculados, mas recebem um aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região.
 - WhatsApp, Telegram e iMessage são só para conversas privadas. A Waka não participa de grupos do WhatsApp e ignora mensagens de grupos do Telegram e do iMessage.
 - Uma conta do WhatsApp, uma conta do Telegram ou um número do iMessage pertence a um membro da equipe por vez. Para transferir o vínculo para outro membro, confirme no chat vinculado.

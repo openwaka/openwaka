@@ -2,12 +2,12 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: fd7b09b8f494
+source: 55eb64c62fd3
 ---
 
 ## Überblick
 
-Eine geplante Aufgabe weist Waka an, später eine gespeicherte Anweisung auszuführen, etwa eine Erinnerung, einen Wochenbericht oder eine regelmäßige Prüfung. Das Ergebnis geht an den Chat, in dem die Aufgabe erstellt wurde: Ihren Web-, WhatsApp-, Telegram- oder iMessage-Chat oder den Slack-Thread bzw. die Slack-Direktnachricht.
+Eine geplante Aufgabe weist Waka an, später eine gespeicherte Anweisung auszuführen, etwa eine Erinnerung, einen Wochenbericht oder eine regelmäßige Prüfung. Das Ergebnis geht an den Chat, in dem die Aufgabe erstellt wurde: Ihren Web-, WhatsApp-, Telegram- oder iMessage-Chat oder die ursprüngliche Unterhaltung in Slack oder im Teams-Pilotprojekt.
 
 Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), monatlich (Tag 1 bis 31; kürzere Monate nutzen ihren letzten Tag) oder alle N Minuten. Uhrzeiten richten sich nach Ihrer Zeitzone bei der Erstellung (Konto, sonst Team, sonst UTC).
 
@@ -19,7 +19,7 @@ Hängt Ihre Anfrage von etwas ab, das noch nicht fertig ist, etwa einem Bericht,
 
 ## Verfügbarkeit und Voraussetzungen
 
-Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack und auf der Seite Geplante Aufgaben der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack, im [Microsoft-Teams-Pilotprojekt](channel-teams.md) und auf der Seite Geplante Aufgaben der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 
 ## Verwendung
 
@@ -43,6 +43,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Ein Lauf kann keine Aufgaben erstellen und keine anderen Aktionen ausführen, die eine Freigabe brauchen. Er kann seine eigene persönliche Aufgabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Aufgabe kein ausdrückliches positives AIsa-Datenbudget hat).
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Bei einer Aufgabe, die in WhatsApp, Telegram, iMessage oder Slack erstellt wurde, kann nur die erstellende Person die Anweisung ändern (im Chat oder auf der Seite Geplante Aufgaben). Sie können in der Web-App weder ändern, wohin sie zugestellt wird, noch sie sofort ausführen. Um sie in einen anderen Chat zu verlegen, brechen Sie sie ab und erstellen eine neue. Sie können sie weiterhin umbenennen, ihren Zeitplan oder ihr AIsa-Datenbudget ändern und sie pausieren oder fortsetzen. Das gilt auch für eine Aufgabe, die Sie auf der Seite Geplante Aufgaben an Telegram oder iMessage senden.
+- Wenn Microsoft Teams als Ziel angegeben ist, bleibt die Aufgabe im ursprünglichen Chat. Geplante Teams-Aufgaben können keine Dateien senden. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Sie können die Aufgabe im Web nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Erstellen Sie persönliche Aufgaben im privaten Teams-Chat. Interne Kanäle und Gruppenchats unterstützen nur Teamaufgaben. Die Ergebnisse erscheinen im ursprünglichen Thread. Bestehende Waka-Teammitglieder können dort nach der Veröffentlichung des Ergebnisses sieben Tage lang ohne Erwähnung nachfragen.
 
 ## Häufige Irrtümer
 

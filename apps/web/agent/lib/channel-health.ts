@@ -3,6 +3,7 @@ import { db, imessageProvidersConflict, openChannelSecret, readImessageSettings,
 import { appBaseURL } from "../../lib/auth/origin";
 import { logEvent, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, recordChannelHealth } from "../../lib/event-metrics";
+import { teamsEnabled } from "../../lib/teams-config";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken } from "../../lib/telegram-bot";
 import { imessageProvider } from "./imessage-provider";
 
@@ -21,6 +22,7 @@ export type ChannelHealthOptions = {
   env?: NodeJS.ProcessEnv;
   fetch?: Fetch;
   now?: () => number;
+  teamsOrganizations?: () => Promise<string[]>;
   slackConnections?: () => Promise<SlackConnection[]>;
   log?: (attributes: EventAttributes, failed: boolean) => void;
 };
@@ -56,6 +58,25 @@ async function whatsappHealth(phoneNumberId: string, accessToken: string, fetchF
   if (status !== "CONNECTED") return { ok: false, reason: `number_status_${status}`, ...facts };
   if (quality === "RED") return { ok: false, reason: "quality_RED", ...facts };
   return { ok: true, ...facts };
+}
+
+// The same deployment-wide Bot Connector credentials and grant as Eve's Teams
+// adapter. This probes credentials only. It does not deliver any activities.
+async function teamsHealth(appId: string, password: string, fetchFn: Fetch): Promise<Health> {
+  const { status, ok, body } = await getJson(fetchFn, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token", {
+    method: "POST", redirect: "error", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: appId, client_secret: password,
+      grant_type: "client_credentials", scope: "https://api.botframework.com/.default" }),
+  });
+  if (status === 401 || (status === 400 && body?.error === "invalid_client")) return { ok: false, reason: "token_invalid" };
+  if (!ok) return { ok: false, reason: `http_${status}` };
+  return typeof body?.access_token === "string" && body.access_token.trim()
+    ? { ok: true } : { ok: false, reason: "unexpected_response" };
+}
+
+async function listTeamsOrganizations() {
+  const rows = await db.query.teamsConnection.findMany({ columns: { organizationId: true } });
+  return rows.map(row => row.organizationId);
 }
 
 async function slackHealth(botToken: string, fetchFn: Fetch = fetch): Promise<Health> {
@@ -128,6 +149,27 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
   if (whatsapp) {
     checks.push(guarded(() => whatsappHealth(whatsapp.phoneNumberId, whatsapp.accessToken, fetchFn))
       .then((health) => report("whatsapp", health)));
+  }
+
+  const appId = env.TEAMS_APP_ID?.trim(), password = env.TEAMS_APP_PASSWORD?.trim();
+  if (appId || password) {
+    checks.push((async () => {
+      let organizations: string[];
+      try {
+        organizations = await (options.teamsOrganizations ?? listTeamsOrganizations)();
+      } catch {
+        await report("teams", { ok: false, reason: "exception" });
+        return;
+      }
+      for (const orgId of organizations) {
+        if (!await teamsEnabled(orgId, env)) continue;
+        const health = appId && password
+          ? await guarded(() => teamsHealth(appId, password, fetchFn))
+          : { ok: false, reason: "incomplete_config" };
+        await report("teams", health);
+        break;
+      }
+    })());
   }
 
   const imessage = readImessageSettings(env);

@@ -103,7 +103,7 @@ function sameMemberConnectorResponder({ request, response }: {
 }
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
-const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
+const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account: string; error: string; httpStatus?: number; detail?: string };
@@ -113,8 +113,17 @@ function accountViews(accounts: ConnectionAccount[]) {
   return accounts.map(({ label, scope, status }) => ({ name: label, scope, status }));
 }
 
+// Only a verified personal conversation can use Teams connectors until shared audiences are supported.
+async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
+  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  if (auth.current.attributes.teamsConversationType !== "personal" || !await requireMember(auth).catch(() => null)) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  return { audience: "direct", teamAllowed: true };
+}
+
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
-  const { audience, teamAllowed, personalAccountsOnly } = await chatAudience(auth);
+  const { audience, teamAllowed, personalAccountsOnly } = await connectorRoom(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
   if (audience === "external") {
@@ -891,7 +900,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
-  const room = await turnChatAudience(ctx);
+  const room = await connectorRoom(ctx.session.auth, ctx);
   if (!room.teamAllowed) return null;
   const external = room.audience === "external";
   if (external) {

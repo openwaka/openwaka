@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 292cd7c53fef
+source: 401a30d8d26a
 ---
 
 ## Überblick
@@ -34,6 +34,8 @@ Sie können eine verbundene Drittanbieter-Integration auch aus dem Chat trennen 
 Einige Dienste brauchen eine beim Dienst registrierte App für die Autorisierung mit einem Klick. Stellt die Bereitstellung eine bereit, zeigen die Einstellungen des Dienstes „Die OAuth-Anwendung dieser Bereitstellung wird verwendet“, und alle können verbinden. Andernfalls, oder um stattdessen die eigene App des Teams zu nutzen, gibt ein Admin deren Client-ID und Secret in den Einstellungen des Dienstes ein, mit der Callback-Adresse, die die Seite anzeigt, und wählt die anzufordernden Berechtigungen. Die Mitglieder autorisieren dann ihre eigenen Konten. Bis dahin sehen Mitglieder „Bitte wenden Sie sich an einen Team-Admin“. Kopieren Sie das vollständige Secret: Ein maskiertes, etwa die Sternchen oder Punkte, die die Konsole eines Dienstes zeigt, wird abgelehnt. Später kann ein Admin Anwendung ersetzen oder Anwendung entfernen wählen. Ohne die App des Teams nutzt der Dienst die App der Bereitstellung oder der Plattform, falls es eine gibt, und braucht sonst diese Einrichtung erneut. In beiden Fällen zeigt jedes Konto, das über die alte App des Teams verbunden wurde (auch die privaten Konten der Mitglieder), „Anmeldung abgelaufen“, bis es erneut verbunden wird.
 
 Füllen Sie alle zusätzlichen App-Einstellungen aus, die der Dienst verlangt. Lassen Sie bei QuickBooks Online „Environment“ auf `production` mit „Production keys“ oder geben Sie `sandbox` mit „Development keys“ ein. Geben Sie bei Listen einen Eintrag pro Zeile ein. Beim Ersetzen einer App geben Sie ihre Secrets erneut ein.
+
+Im [Teams-Pilotprojekt](channel-teams.md) können Sie verbundene Dienste im privaten Chat mit Waka nutzen. In Teams-Kanälen und Gruppenchats stehen die Konnektoren nicht zur Verfügung.
 
 ## Grenzen
 

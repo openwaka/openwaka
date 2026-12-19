@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [ask_question]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
@@ -33,7 +33,7 @@ Waka can offer buttons or numbered choices. If several accounts match, pick one 
 
 ## Availability and prerequisites
 
-Approvals work in every chat app. Only the person who made the request can approve or deny it. Buttons and status labels follow your chat language. When you have a single open approval, you can also reply with a standalone confirmation or cancellation word in your language (such as yes, ok, cancel, 同意, 取消, sim, or não); when more than one approval is open at the same time, tap the button on the card you want to answer.
+Only the requester can approve or deny. Buttons and labels follow your chat language. Where text replies are supported, answer a single open approval with a word like yes, ok, cancel, 同意, 取消, sim or não. For multiple approvals, choose the card you want.
 
 - Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. If you lose the connection, the buttons come back the next time the chat checks for the pending request.
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
@@ -47,14 +47,16 @@ Read what the request says it will do, then approve or deny. If you deny, Waka i
 
 If you send Waka a new message instead of answering, the open request is withdrawn and the action does not run; Waka reads your new message instead. In a Slack thread, only a reply that @mentions Waka counts as a new message; a reply without an @mention in a thread Waka follows leaves the request open. The card stays and its buttons still work.
 
-A request does not expire on a timer. It stays open until you answer it or move the conversation on.
+An open request normally waits for your answer or the next message.
+
+[Teams](channel-teams.md) sends approval and sign-in cards privately. Message Waka privately to recover a card. In the external-room preview, approve the draft there within 24 hours to share it.
 
 ## Limits and boundaries
 
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- For 2–20 outgoing actions on one account, review each line. Emails show recipients, subjects and previews. Select items on web or Slack, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. If sign-in expires, remaining items stop. List changes require fresh approval.
+- For 2–20 outgoing actions on one account, review each line. Emails show recipients, subjects and previews. Select items on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. If sign-in expires, remaining items stop. List changes require fresh approval.
 - Approval only works with access you already have.
 
 ## Common misconceptions

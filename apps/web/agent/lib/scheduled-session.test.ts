@@ -542,3 +542,175 @@ test("a Slack room's recent run outcomes follow the audience recorded by each ru
   shared = false;
   assert.deepEqual(await run(5), { audience: "public", shown: [2, 1] });
 });
+
+test("Teams scheduled deliveries recheck the claimed destination before dispatch and posting", async t => {
+  const teamsTenantId = randomUUID(), teamsConnectionId = randomUUID(), serviceUrl = "https://smba.trafficmanager.net/emea/";
+  const teamsUserId = "sender", teamsAadObjectId = randomUUID(), email = userId + "@example.test";
+  const sender = { id: teamsUserId, aadObjectId: teamsAadObjectId, tenantId: teamsTenantId, email, userPrincipalName: email, userRole: "user" };
+  const profile = { teamsTenantId, teamsConnectionId, teamsUserId, teamsAadObjectId };
+  const link = { organizationId: orgId, teamsTenantId, serviceUrl, botId: "bot" };
+  await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, ...link });
+  t.mock.property(process, "env", {
+    ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, BETTER_AUTH_URL: "https://example.test", WAKA_LOCAL_BLOB_DIR: "/tmp/teams-schedule-test",
+    TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+  });
+  const hook = registerHooks({
+    resolve(specifier, context, next) {
+      try { return next(specifier, context); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
+        return next(specifier, { ...context, conditions: [...context.conditions, "import"] });
+      }
+    },
+  });
+  t.after(() => hook.deregister());
+  const { default: teams } = await import("../channels/teams");
+  const { reminderSender } = await import("../schedules/reminders");
+  const route = teams.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  const request = () => new Request("https://example.test/eve/v1/teams", { method: "POST", body: "{}" });
+  assert.equal((await route.handler(request(), {} as never)).status, 401);
+  const password = process.env.TEAMS_APP_PASSWORD;
+  process.env.TEAMS_APP_PASSWORD = "";
+  assert.equal((await route.handler(request(), {} as never)).status, 404);
+  process.env.TEAMS_APP_PASSWORD = password;
+  const { teamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
+  const { teamsHandle } = await import("./teams-directory");
+  const { requireMember } = await import("./tool-support");
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
+  const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
+  const posts: { path: string; text: string }[] = [];
+  let outside = false, lost = false;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    assert.ok(url.startsWith(serviceUrl));
+    if (url.endsWith("/members/sender")) return Response.json(sender);
+    if (url.endsWith("/members")) return Response.json(outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
+    posts.push({ path: new URL(url).pathname, text: JSON.parse(String(init.body)).text });
+    if (lost) throw new Error("Lost acknowledgement");
+    return Response.json({ id: "posted-" + posts.length });
+  });
+  const inbox = t.mock.fn(async ({ continuationToken }: {
+    continuationToken: string;
+    command: { auth: NonNullable<Parameters<typeof teamsRun>[0]>; turnPolicy: string; idempotencyKey: string; payload: { state: import("eve/channels/teams").TeamsChannelState } };
+  }) => ({ status: "accepted", sessionId: continuationToken }));
+  const send = reminderSender(createCrossChannelToFn({ dispatchContinuation: inbox }, [{ ...teams, name: "teams", definition: teams }]));
+  const at = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 60_000);
+  async function due(scope: "personal" | "groupChat" | "channel", visibility: "personal" | "org", accepted = true) {
+    const fields = { ...profile, teamsConversationType: scope,
+      teamsConversationId: scope === "channel" ? "room;messageid=root" : scope, teamsReplyToId: scope === "personal" ? "" : "root" };
+    const destination = teamsDestination(fields)!;
+    const chat = await ensureChat({ organizationId: orgId, platform: "teams", threadRootId: memberId,
+      chatType: destination.chatType, channelId: destination.channelId });
+    const reminder = await createReminder({ organizationId: orgId, createdByUserId: userId, chatId: chat.id,
+      title: "Project check", instruction: "Report changes", visibility, timeZone: "UTC",
+      schedule: { kind: "once", at: at.toISOString().slice(0, 16) }, now: new Date(at.getTime() - 60_000) });
+    const count = inbox.mock.callCount();
+    await dispatchDueReminders(send, undefined, { reminderIds: [reminder.id] });
+    assert.equal(inbox.mock.callCount(), count + Number(accepted));
+    return inbox.mock.calls.at(-1)?.arguments[0];
+  }
+  const { reminderTools } = await import("../tools/reminders");
+  async function createFromTeams(scope: "personal" | "channel") {
+    const session = { auth: { current: memberAuth("waka-teams", { orgId, memberId, userId }, {
+      ...profile, teamsConversationType: scope, teamsConversationId: scope === "personal" ? "personal" : "room;messageid=root",
+      teamsReplyToId: scope === "personal" ? "" : "root",
+    }) } };
+    const now = new Date();
+    const ctx = { session, now, memo: async (_key: unknown, run: () => unknown) => run() } as unknown as import("eve/tools").DynamicContext;
+    const tools = await reminderTools(ctx);
+    assert.ok(tools);
+    const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Team digest", instruction: "Report changes" };
+    const approval = tools.schedule_task.approval;
+    assert.ok(approval && "request" in approval && typeof approval.request === "function" && typeof approval.prompt === "function");
+    assert.equal(await approval.request({ toolInput: proposal, session } as never), "user-approval");
+    assert.match(approval.prompt({ input: proposal, callId: "schedule", toolName: "schedule_task" }), /Report changes/);
+    const toolCtx = { session, approval: { responder: { type: "user", id: userId } } } as unknown as import("eve/tools").ToolContext;
+    if (scope === "channel") {
+      const denied = await approval.request({ toolInput: { ...proposal, visibility: "personal" }, session } as never);
+      assert.ok(typeof denied === "object" && denied.type === "denied");
+      await assert.rejects(async () => tools.schedule_task.execute({ ...proposal, visibility: "personal" }, toolCtx), /direct chat/);
+      outside = true;
+      await assert.rejects(async () => tools.schedule_task.execute(proposal, toolCtx), /unavailable/);
+      assert.equal(await reminderTools(ctx), null);
+      outside = false;
+    }
+    const created = await tools.schedule_task.execute(proposal, toolCtx);
+    assert.ok("task" in created);
+    assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
+    assert.equal(created.task.destination, scope === "personal" ? "Microsoft Teams private chat" : "Microsoft Teams channel thread");
+    const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
+    assert.ok("tasks" in list);
+    assert.ok(list.tasks.some(task => task.id === created.task.id));
+    if (scope === "channel") assert.ok(list.tasks.every(task => task.visibility === "org"));
+    for (const id of [teamsTenantId, teamsAadObjectId, teamsConnectionId]) assert.ok(!JSON.stringify(list).includes(id));
+    const reminder = await db.query.reminder.findFirst({ where: { id: created.task.id } }).then(requireRow);
+    assert.ok(reminder.nextRunAt);
+    const count = inbox.mock.callCount();
+    await dispatchDueReminders(send, new Date(reminder.nextRunAt.getTime() + 1000), { reminderIds: [reminder.id] });
+    assert.equal(inbox.mock.callCount(), count + 1);
+    return inbox.mock.calls.at(-1)!.arguments[0];
+  }
+  const dm = await createFromTeams("personal");
+  const { teamsContinuationToken } = await import("eve/channels/teams");
+  const token = teamsContinuationToken({ tenantId: teamsTenantId, conversationId: "personal", replyToActivityId: null });
+  assert.equal(dm.continuationToken, "teams:" + JSON.stringify([token, teamsConnectionId, memberId, teamsUserId]));
+  assert.equal(dm.command.turnPolicy, "queue");
+  assert.equal(dm.command.auth.principalType, "user");
+  assert.equal(dm.command.idempotencyKey, dm.command.auth.attributes.scheduledOccurrenceId);
+  const signal = new AbortController().signal;
+  assert.deepEqual(await memoryGrant("personal", { current: dm.command.auth }, signal), { scope: [orgId, memberId], writable: false });
+  const channel = await createFromTeams("channel");
+  const { auth: teamAuth } = channel.command;
+  assert.equal(teamAuth.principalType, "service");
+  assert.equal((await requireMember({ current: teamAuth })).memberId, null);
+  assert.equal(await memoryGrant("personal", { current: teamAuth }, signal), undefined);
+  assert.equal((await memoryGrant("task", { current: teamAuth }, signal))?.writable, true);
+  assert.ok(channel.continuationToken.includes(String(teamAuth.attributes.scheduledOccurrenceId)));
+  assert.equal(await teamsRun({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    scheduledSegmentId: dm.command.auth.attributes.scheduledSegmentId } }), undefined);
+  const handle = (job: typeof dm) => teamsHandle(teams, job.command.payload.state);
+  await deliverTeamsRun(teamAuth, handle(channel), ["Project update"]);
+  assert.deepEqual(posts, [{ path: "/emea/v3/conversations/room/activities/root", text: "Project update" }]);
+  const result = (auth: typeof teamAuth) => db.query.message.findFirst({ where: { id: String(auth.attributes.scheduledSegmentId) } }).then(requireRow);
+  assert.equal((await result(teamAuth)).status, "done");
+  await deliverTeamsRun(teamAuth, handle(channel), ["Duplicate"]);
+  assert.equal(posts.length, 1);
+  const group = (await due("groupChat", "org"))!;
+  outside = true;
+  await deliverTeamsRun(group.command.auth, handle(group), ["Private"]);
+  assert.equal((await result(group.command.auth)).error, "teams_recipient_unavailable");
+  await due("channel", "org", false);
+  outside = false;
+  await due("channel", "personal", false);
+  assert.equal(posts.length, 1);
+  lost = true;
+  await deliverTeamsRun(dm.command.auth, handle(dm), ["DM"]);
+  assert.equal(posts[1]?.path, "/emea/v3/conversations/personal/activities");
+  assert.equal((await result(dm.command.auth)).status, "unknown");
+  await deliverTeamsRun(dm.command.auth, handle(dm), ["DM again"]);
+  assert.equal(posts.length, 2);
+  await settleTeamsRun(dm.command.auth, handle(dm), null);
+  assert.equal((await result(dm.command.auth)).status, "unknown");
+  assert.equal((await result(dm.command.auth)).error, "teams_delivery_unknown");
+  lost = false;
+  const quiet = (await due("personal", "personal"))!;
+  await settleTeamsRun(quiet.command.auth, handle(quiet), null);
+  assert.equal((await result(quiet.command.auth)).status, "done");
+  assert.equal(posts.length, 2);
+  const failure = (await due("groupChat", "org"))!;
+  await settleTeamsRun(failure.command.auth, handle(failure), "test_failure");
+  assert.match(posts[2]!.text, /Project check/);
+  assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
+  assert.equal((await result(failure.command.auth)).status, "failed");
+  const revoked = (await due("groupChat", "org"))!;
+  await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  await deliverTeamsRun(revoked.command.auth, handle(revoked), ["Revoked"]);
+  assert.equal((await result(revoked.command.auth)).error, "teams_recipient_unavailable");
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "admin" });
+  const stale = (await due("channel", "org"))!;
+  await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
+  await db.insert(tables.teamsConnection).values(link);
+  await deliverTeamsRun(stale.command.auth, handle(stale), ["Stale"]);
+  assert.equal(posts.length, 3);
+  await due("channel", "org", false);
+});

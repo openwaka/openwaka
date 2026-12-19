@@ -1,0 +1,87 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { db } from "@waka/db";
+import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
+import { z } from "zod";
+
+import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
+import { currentTeamsRoster } from "./teams-member";
+
+// Access can change during a Connector Retry-After delay.
+export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
+
+export function validService(value: string) {
+  const url = URL.parse(value);
+  return !!url && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !url.port &&
+    (url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"));
+}
+
+// Reuse the installed adapter for Connector calls outside an inbound message.
+export function teamsHandle(channel: ReturnType<typeof teamsChannel>, state: Partial<TeamsChannelState>) {
+  const adapter = Reflect.get(channel, "adapter") as {
+    state: TeamsChannelState;
+    createAdapterContext(input: { state: TeamsChannelState }): { teams: TeamsHandle };
+  };
+  return adapter.createAdapterContext({ state: { ...adapter.state, ...state } }).teams;
+}
+
+export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof readTeamsSettings>>, state: Partial<TeamsChannelState>, signal: AbortSignal, fetcher: typeof fetch = fetch) {
+  const channel = teamsChannel({
+    credentials: { appId: settings.appId, appPassword: settings.appPassword },
+    api: { fetch: (url, options) => fetcher(url, { ...options, signal, redirect: "error" }) },
+  });
+  return teamsHandle(channel, state);
+}
+
+const conversation = z.object({
+  teamsConversationType: z.enum(["personal", "channel", "groupChat"]),
+  teamsConversationId: z.string().min(1), teamsConnectionId: z.string().min(1),
+  teamsTenantId: z.string().min(1), teamsUserId: z.string().min(1), teamsAadObjectId: z.string().min(1),
+});
+
+// Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
+async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
+  const settings = readTeamsSettings();
+  if (attrs.teamsExternalFingerprint !== undefined) return;
+  const id = conversation.safeParse(attrs).data;
+  if (!settings || !id || !await teamsEnabled(orgId)) return;
+  const scope = id.teamsConversationType;
+  const room = id.teamsConversationId.split(";messageid=")[0];
+  if (!room || (scope !== "channel" && id.teamsConversationId !== room)) return;
+  const link = await db.query.teamsConnection.findFirst({
+    where: { id: id.teamsConnectionId, organizationId: orgId, teamsTenantId: id.teamsTenantId },
+    columns: { botId: true, serviceUrl: true },
+  });
+  if (!link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
+  const from = { id: id.teamsUserId, aadObjectId: id.teamsAadObjectId };
+  const recipient = { id: link.botId };
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  const handle = installedTeamsHandle(settings, {
+    tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
+    serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
+  }, timeout);
+  const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
+    { teamsTenantId: id.teamsTenantId, userId });
+  if (!roster || timeout.aborted) return;
+  return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
+}
+
+export async function verifiedTeamsConversation(...args: Parameters<typeof verifyRoom>) {
+  return (await verifyRoom(...args))?.destination;
+}
+
+// Keep contacts out of the destination object used for delivery and scheduling.
+export async function teamsRoomContacts(...args: Parameters<typeof verifyRoom>) {
+  const result = await verifyRoom(...args);
+  if (!result?.roster.length) return;
+  return result.roster.map(({ name, email }) => ({
+    name: name?.trim() || "Teams member", ...(email?.trim() && { email: email.trim() }),
+  }));
+}
+
+// Use the same destination checks for replies and private-chat hints.
+export async function matchesTeamsThread(orgId: string, userId: string, attrs: Record<string, unknown>, { teams, state }: TeamsChannelContext) {
+  const current = await verifiedTeamsConversation(orgId, userId, attrs, new AbortController().signal).catch(() => undefined);
+  return !!current && current.tenant === teams.tenantId && current.scope === teams.conversationType &&
+    current.room === teams.conversationId.split(";messageid=")[0] && current.serviceUrl === teams.serviceUrl &&
+    current.botId === state.bot?.id && attrs.teamsReplyToId === (teams.replyToActivityId ?? "");
+}

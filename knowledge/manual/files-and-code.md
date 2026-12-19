@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [bash, search_files, read_file, write_file, edit_file, send_file, web_fetch]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -30,7 +30,7 @@ Waka can read public web pages and send finished files back to your chat.
 
 File tools and web reading work in every chat app. Keeping files between sessions needs workspace storage configured on your installation; without it, files exist only for the session.
 
-You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
+You can send attachments in web chat, WhatsApp, Telegram, iMessage, Slack and [private Teams pilot chats](channel-teams.md). For an internal Teams channel or group chat, mention @Waka with the file and use the upload card if Waka asks for a copy. In web chat, attach images or files with the paperclip button, by dragging them in or by pasting; Waka keeps a copy in your private files. On WhatsApp, Waka can also save an attachment you send to your private files and transcribe voice notes; on iMessage it cannot yet.
 
 ## How to use it
 
@@ -45,7 +45,7 @@ You can send attachments in web chat, WhatsApp, Telegram, iMessage and Slack. In
 
 - On openwaka.com, removing a member immediately stops their open chats from opening files.
 - On openwaka.com, Waka can find files by name and search inside common text files of up to about 250 KB each. For a large folder, narrow the search by subfolder, filename or file type.
-- Sent files can be up to 25 MB. In web chat you get a download link only you can open, and images and videos also show in the reply; WhatsApp, Telegram, iMessage and Slack receive an attachment. Files are never sent automatically.
+- Files sent in web chat, WhatsApp, Telegram, iMessage and Slack can be up to 25 MB. See the [Teams file limits](channel-teams.md) for private and shared chats. In web chat you get a download link only you can open, and images and videos also show in the reply; WhatsApp, Telegram, iMessage and Slack receive an attachment. Files are never sent automatically.
 - Web reading covers public HTTP and HTTPS pages only, not pages behind a sign-in. Long pages are cut off after about 50 KB.
 - Only team admins can change the team's skills, even though they are stored with the team files.
 

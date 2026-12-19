@@ -2,7 +2,7 @@
 id: getting-started
 title: Erste Schritte
 summary: Von der Registrierung zum ersten Ergebnis: anmelden, ein Team erstellen oder beitreten, in der Konsole oder einer verknüpften Chat-App chatten, bei Bedarf einen Dienst verbinden und Waka etwas fragen.
-source: b084b17e287f
+source: 99b46c9eb06e
 ---
 
 ## Überblick
@@ -36,8 +36,8 @@ Wenn Sie auf der Slack-Seite starten, klicken Sie auf „Zu Slack hinzufügen“
 - Bei der Anmeldung mit Passwort gibt es kein Zurücksetzen des Passworts. Bewahren Sie Ihr Passwort daher sicher auf.
 - Ein Einladungslink macht Sie immer zum Mitglied; nur eine Einladung kann Sie zum Admin machen. Eine Einladung funktioniert nur für die E-Mail-Adresse, an die sie gesendet wurde.
 - Eine Installation, die Ihre Organisation betreibt, hat ein Team, sofern der Betreiber nicht mehrere Teams aktiviert. Dort zeigt die Registrierung ohne Einladung oder Einladungslink Einladung anfordern, statt ein Team zu erstellen.
-- Ein Team kann bis zu 100 Mitglieder haben, ohne Personen, die Waka nur über Slack nutzen.
-- Wo die Abrechnung aktiv ist (auf openwaka.com ist sie es), hat Ihr zuerst erstelltes Team Anspruch auf ein Start-Guthaben: standardmäßig 2,50 US-Dollar zum Start, weitere 10 US-Dollar nach dem Verbinden von Slack, weitere 2,50 US-Dollar nach dem Verknüpfen einer Chat-App und weitere 10 US-Dollar, sobald jemand dem Team beitritt oder das Team einen Tarif bucht. Siehe [Guthaben und Abrechnung](credits-and-billing.md). Spätere Teams starten mit null.
+- Ein Team kann bis zu 100 Mitglieder haben, ohne Personen, die Waka nur über Slack oder Microsoft Teams nutzen.
+- Wo die Abrechnung aktiv ist (auf openwaka.com ist sie es), hat Ihr zuerst erstelltes Team Anspruch auf ein Start-Guthaben: standardmäßig 2,50 US-Dollar zum Start, einmalig weitere 10 US-Dollar für Slack oder Microsoft Teams (falls verfügbar), weitere 2,50 US-Dollar nach dem Verknüpfen einer Chat-App und weitere 10 US-Dollar, sobald jemand dem Team beitritt oder das Team einen Tarif bucht. Siehe [Guthaben und Abrechnung](credits-and-billing.md). Spätere Teams starten mit null.
 
 ## Häufige Irrtümer
 

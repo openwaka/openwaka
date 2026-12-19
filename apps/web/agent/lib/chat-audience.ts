@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { verifiedTeamsConversation } from "./teams-directory";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
@@ -83,6 +84,10 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
     attrs.orgId ?? null,
     attrs.memberId ?? null,
     attrs.userId ?? null,
+    ...(principal.authenticator === "waka-teams" ? [
+      attrs.teamsConnectionId, attrs.teamsTenantId, attrs.teamsUserId, attrs.teamsAadObjectId,
+      attrs.teamsConversationType, attrs.teamsConversationId, attrs.scheduledSegmentId,
+    ] : []),
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,
@@ -198,6 +203,19 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
     ["chat-audience", principalCacheKey(principal), turn.id],
     () => chatAudience(ctx.session.auth, turn),
   );
+}
+
+// Scheduling in a verified Teams room does not grant unrelated tools access to that room.
+export async function reminderAudience(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
+  const principal = auth.current;
+  if (principal?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  if (principal.attributes.scheduledSegmentId && !principal.attributes.scheduledOccurrenceId) return unknown;
+  const identity = await requireMember(auth).catch(() => null);
+  if (!identity?.userId || !identity.memberId) return unknown;
+  const room = await verifiedTeamsConversation(identity.orgId, identity.userId, principal.attributes, new AbortController().signal)
+    .catch(() => undefined);
+  if (!room) return unknown;
+  return { audience: room.scope === "personal" ? "direct" : "group", teamAllowed: true };
 }
 
 export function teamAudience(audience: SlackAudience) {

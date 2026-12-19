@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: d8bba8e5033d
+source: 6c779f5cd859
 ---
 
 ## Überblick
@@ -19,11 +19,12 @@ Mit dem ganzen Team geteilt:
 - Dateien, Skills, Konten, geplante Aufgaben und Gedächtnis des Teams. Waka kann das Team-Gedächtnis in jedem internen Chat lesen.
 - Neue Docs sind auch bei Slack-Prüfung teamintern. Veröffentlicht ein Autor oder Admin sie, etwa per Slack-Button, kann jeder mit dem Link sie lesen.
 - Unter Mitglieder sehen Sie Name, E-Mail, Rolle, Beitrittsdatum und Verknüpfungen mit WhatsApp, Telegram oder iMessage (nur ja oder nein, nie Nummer oder Benutzername).
-- In verifizierten internen Chats kann das [Verzeichnis](team-members-and-roles.md) Namen, E-Mail-Adressen und Slack-IDs von Kollegen anzeigen, auch von Vollmitgliedern des Slack-Workspaces, die Waka noch nicht beigetreten sind.
+- In verifizierten internen Chats außerhalb von Microsoft Teams kann das [Verzeichnis](team-members-and-roles.md) Namen, E-Mail-Adressen und Slack-IDs von Kollegen anzeigen, auch von Vollmitgliedern des Slack-Workspaces, die Waka noch nicht beigetreten sind.
+- In einem verifizierten internen Teams-Gruppenchat oder -Kanal zeigt Waka nur Namen und verfügbare E-Mail-Adressen der Teilnehmenden dieser Unterhaltung.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt für Web-Chat, WhatsApp, Telegram, iMessage und Slack. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
+Gilt für Web-Chat, WhatsApp, Telegram, iMessage, Slack und das Teams-Pilotprojekt. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
 
 Für den gehosteten Dienst gilt die Datenschutzerklärung auf openwaka.com. Bei Eigenbetrieb gilt die Ihres Betreibers. Er verantwortet Ihre Daten und muss externe Analyse- und Telemetrieexporte erst aktivieren.
 
@@ -53,6 +54,7 @@ Wenn Sie über eine Google-Anzeige kommen, können Sie die Erfolgsmessung ablehn
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.
 - Legen Sie im intern lesbaren Team-Gedächtnis keine privaten Daten ab.
 - Das Trennen oder Verschieben eines WhatsApp-Kontos oder einer iMessage-Nummer löscht den Chatverlauf. Das Trennen von Slack löscht den gespeicherten Workspace-Zugriff.
+- Das [Teams-Pilotprojekt](channel-teams.md) speichert die Organisations-ID sowie Person und Zeitpunkt der Verknüpfung. Beim Trennen unter Chat-Apps oder Löschen des Teams entfallen die Verknüpfung, gespeicherte Kanalauszüge und die Einträge für Rückfragen. Entfernen Sie die App separat in Teams. Wenn Sie Waka im privaten Teams-Chat eine Datei senden, kann Waka sie dort lesen. Sie wird nicht automatisch in Ihrem Arbeitsbereich gespeichert. Dateien, die Sie über die Uploadkarte eines Kanals oder Gruppenchats hochladen, landen im Posteingang Ihres persönlichen Arbeitsbereichs. Wenn Sie eine Datei von Waka im privaten Chat annehmen, wird sie in Ihrem OneDrive gespeichert. Für Downloadkarten in Gruppenchats und Kanälen müssen Sie sich bei Waka anmelden. Der direkte Zugriff erfordert Leserechte für Dateien in der gesamten Microsoft-Organisation. Diese Berechtigung können Sie in Microsoft Entra widerrufen. Antworten in externen Unterhaltungen erfordern die Freigabe im privaten Chat der anfragenden Person.
 - Als einziger Admin mit weiteren Konsolenmitgliedern müssen Sie vor der Kontolöschung unter Mitglieder einen Admin ernennen oder unter Team das Team löschen.
 - Offene oder aktive Stripe-Abos (auch zum Periodenende gekündigte) und offene Pix-Upgrade-Rechnungen blockieren die Teamlöschung, auch per Kontolöschung. Kündigen Sie zuerst unter Abrechnung. Bei Stripe-Ausfall versuchen Sie es später erneut. Nach Bestätigung beendet Waka offene Checkout-Sitzungen und storniert offene Aufladerechnungen vor der erneuten Abo-Prüfung.
 - Waka kann bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und an externe Dienste des Betreibers übermittelte Telemetrie nicht löschen.

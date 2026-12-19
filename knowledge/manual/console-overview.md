@@ -44,6 +44,7 @@ The team menu at the top of the sidebar shows the current team. Use it to switch
 What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
+- If available, choose **Connect Microsoft Teams** in Chat apps. A Waka admin signs in as a Microsoft Global Administrator to link one Microsoft organization to one Waka team and download the package for the Teams admin. Chat requires [pilot access](channel-teams.md), installation and a configured bot. On install or upgrade, the team or group chat owner approves access to new messages there. For private files, install or upgrade the personal app too. Admins manage shared file access and automatic membership here. Auto-join defaults on per installation. Turning it off keeps all current members, including Teams-only members.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add private accounts that only they can use. Only admins add or manage team accounts and custom MCP servers.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.

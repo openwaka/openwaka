@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: e155ddea8a28
+source: ec3a2ea8ff9a
 ---
 
 ## Überblick
@@ -38,6 +38,7 @@ Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln 
 Was Mitglieder tun können und was Admins vorbehalten ist:
 
 - Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen den Slack-Workspace des Teams.
+- Wenn **Microsoft Teams verbinden** unter Chat-Apps verfügbar ist, melden Sie sich als Waka-Admin mit einem globalen Microsoft-Administratorkonto an. Jede Microsoft-Organisation kann nur mit einem Waka-Team verknüpft werden und umgekehrt. Laden Sie das App-Paket für Ihren Teams-Admin herunter. Zum Chatten benötigt Ihr Team außerdem [Zugang zum Teams-Pilotprojekt](channel-teams.md), die installierte App und einen konfigurierten Bot. Bei der Installation oder Aktualisierung erlaubt der Besitzer des Teams oder Gruppenchats den Zugriff auf neue Nachrichten in diesem Bereich. Für Dateien muss die App auch im privaten Chat installiert oder aktualisiert werden. Hier verwalten Team-Admins den Zugriff auf geteilte Dateien und den automatischen Beitritt. Der Beitritt ist je Installation standardmäßig aktiv. Beim Abschalten bleiben alle bisherigen Mitglieder erhalten, auch reine Teams-Mitglieder.
 - Geplante Aufgaben: Alle verwalten ihre eigenen persönlichen Aufgaben und können eine Team-Aufgabe pausieren. Andere Änderungen an einer Team-Aufgabe brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Integrationen: Alle können private Konten hinzufügen, die nur sie selbst nutzen können. Nur Admins fügen Teamkonten und eigene MCP-Server hinzu oder verwalten sie.
 - Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.

@@ -231,3 +231,23 @@ it("serializes credit deductions and rolls back a failed caller transaction", as
   ]);
   assert.equal(await readCreditBalance(organizationId), 0n);
 });
+
+it("shares one workspace grant across Teams, Slack and a later Teams reconnect", async () => {
+  const org = await makeTestOrg();
+  organizations.push(org);
+  const tenant = { organizationId: org, teamsTenantId: "tenant-" + org };
+  await db.insert(tables.teamsConnection).values(tenant);
+  await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
+  assert.equal(await readCreditBalance(org), 12_500_000n);
+  await db.insert(tables.slackConnection).values({
+    organizationId: org, slackTeamId: "T-" + org, slackTeamName: "Workspace",
+    appId: "A", botUserId: "B", botTokenSealed: "sealed",
+  });
+  await ensureStarterCredits(org);
+  await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.organizationId, org));
+  await db.insert(tables.teamsConnection).values(tenant);
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 12_500_000n);
+  assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, org),
+    eq(tables.creditGrant.source, "starter_slack"))), 1);
+});

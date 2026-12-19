@@ -1,0 +1,586 @@
+// Signed Bot Connector requests to a real local Eve service. Microsoft and model endpoints stay on loopback.
+import { execFileSync } from "node:child_process";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, waitFor } from "../harness.mjs";
+
+const model = "anthropic/claude-sonnet-5.5";
+const serviceUrl = "https://smba.trafficmanager.net/emea/";
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+// Only the local fake Entra endpoint receives the client assertion.
+async function fileCredentials(prefix) {
+  const dir = await mkdtemp(join(tmpdir(), "teams-file-cert-"));
+  try {
+    const key = join(dir, "key.pem"), cert = join(dir, "cert.pem");
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+      "-subj", "/CN=Teams File E2E", "-keyout", key, "-out", cert], { stdio: "ignore" });
+    return { [prefix + "_CERTIFICATE"]: await readFile(cert, "utf8"), [prefix + "_PRIVATE_KEY"]: await readFile(key, "utf8") };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("Teams: signed private chat and attachments, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
+  const admin = await t.user("Pilot admin");
+  const team = await t.team(admin, "Pilot");
+  const colleague = await t.member(admin, team, "Pilot colleague");
+  const tenant = randomUUID(), appId = randomUUID(), graphAppId = randomUUID();
+  const from = { id: "sender", aadObjectId: randomUUID(), name: "Pilot admin" };
+  const bot = { id: "28:" + appId, name: "Waka" };
+  const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
+  const bystander = { id: "colleague", aadObjectId: randomUUID(), name: "Pilot colleague" };
+  const teammate = { ...bystander, email: colleague.email, userPrincipalName: colleague.email, tenantId: tenant, userRole: "user" };
+  const newcomer = { id: "newcomer", aadObjectId: randomUUID(), name: "New employee", tenantId: tenant, userRole: "user" };
+  const visitor = { id: "guest", aadObjectId: randomUUID(), name: "Pilot guest", tenantId: tenant, userRole: "guest" };
+  const reviewQuestion = "What should our partners count?";
+  const draftAnswer = "Please count the red boxes, then report the total.";
+  const contextLine = "The inventory count is 37.";
+  const chatter = "Alex, lunch is on the table.";
+  const question = "Waka, which shelf should I check?";
+  const groupQuestion = "Waka, when is the group count?";
+  const heldTurns = [
+    { question: "Prepare the first count.", answer: "Obsolete count completed." },
+    { question: "Prepare the replacement count.", answer: "Replacement count completed." },
+  ].map(turn => ({ ...turn, ...Promise.withResolvers() }));
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const imagePath = "/emea/v3/attachments/pasted/views/original";
+  const image = { contentType: "image/*", name: "pasted.png", contentUrl: new URL(imagePath, serviceUrl).href };
+  const sharepoint = "https://pilot-my.sharepoint.com";
+  const signatureMarker = "e2e-signature-" + randomUUID();
+  const downloadPath = "/personal/pilot/_layouts/15/download.aspx?tempauth=" + signatureMarker;
+  const document = { contentType: "application/vnd.microsoft.teams.file.download.info", name: "stock.txt",
+    content: { downloadUrl: sharepoint + downloadPath, tenantId: tenant, fileType: "txt", uniqueId: randomUUID() } };
+  const expiredPath = "/personal/pilot/expired?tempauth=" + signatureMarker;
+  const documentText = "Shelf C has forty blue crates.";
+  const graphDocumentText = "The Graph stock sheet counts 52 amber crates.";
+  const graphShare = sharepoint + "/:t:/s/pilot/" + randomUUID();
+  const deniedShare = sharepoint + "/:t:/s/pilot/" + randomUUID();
+  const graphDownloadPath = "/download/graph?tempauth=" + signatureMarker;
+  const sharePath = url => "/v1.0/shares/u!" + Buffer.from(url).toString("base64url") + "/driveItem";
+  const graphRequests = [];
+  const fileRequests = [];
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwt = audience => {
+    const now = Math.floor(Date.now() / 1000);
+    const input = encode({ typ: "JWT", alg: "RS256", kid: "fixture" }) + "." +
+      encode({ iss: "https://api.botframework.com", aud: audience, serviceurl: serviceUrl, iat: now, exp: now + 300 });
+    return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
+  };
+  await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId") VALUES ($1,$2,$3,$4,$5)',
+    [randomUUID(), team.id, tenant, admin.userId, graphAppId]);
+  const posts = [], prompts = [], requests = [];
+  let guest = false;
+  let quietToolCalled = false;
+  const fake = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString();
+    const json = (value, status = 200) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+    const path = req.url;
+    if (path === "/v1/.well-known/openidconfiguration") return json({ jwks_uri: "https://login.botframework.com/keys" });
+    if (path === "/keys") return json({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "fixture" }] });
+    if (path === "/botframework.com/oauth2/v2.0/token") return json({ access_token: "local-token", expires_in: 3600 });
+    if (path === `/${tenant}/oauth2/v2.0/token`) {
+      const form = new URLSearchParams(body);
+      const graph = form.get("scope") === "https://graph.microsoft.com/.default";
+      if (graph) graphRequests.push("token");
+      else fileRequests.push("file-token");
+      if (req.method !== "POST" || req.headers["x-e2e-host"] !== "login.microsoftonline.com" ||
+          form.get("grant_type") !== "client_credentials" || form.get("client_id") !== (graph ? graphAppId : appId) ||
+          (!graph && form.get("scope") !== sharepoint + "/.default") || !form.get("client_assertion") ||
+          form.get("client_assertion_type") !== "urn:ietf:params:oauth:client-assertion-type:jwt-bearer") return json({}, 400);
+      return json({ token_type: "Bearer", access_token: graph ? "local-graph-token" : "local-sharepoint-token", expires_in: 3600 });
+    }
+    if (req.headers["x-e2e-host"] === "graph.microsoft.com") {
+      if (req.method !== "GET" || req.headers.authorization !== "Bearer local-graph-token") return json({}, 401);
+      const { pathname } = new URL(path, "https://graph.microsoft.com");
+      graphRequests.push(pathname);
+      for (const [url, id] of [[graphShare, "item1"], [deniedShare, "item2"]]) {
+        if (pathname === sharePath(url)) return json({
+          id, name: "stock.txt", webUrl: url, file: { mimeType: "text/plain" }, parentReference: { driveId: "drive1" },
+        });
+        if (pathname === "/v1.0/drives/drive1/items/" + id + "/permissions") return json({ value: [
+          { roles: ["read"], link: { scope: id === "item1" ? "organization" : "anonymous", type: "view", webUrl: url } },
+        ] });
+      }
+      if (pathname === "/v1.0/drives/drive1/items/item1/content") {
+        return res.writeHead(302, { location: sharepoint + graphDownloadPath }).end();
+      }
+      return json({}, 404);
+    }
+    if (path === graphDownloadPath) {
+      graphRequests.push("download");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "pilot-my.sharepoint.com" ||
+          req.headers.authorization) return json({}, 403);
+      return res.writeHead(200, { "content-type": "text/plain" }).end(graphDocumentText);
+    }
+    if (path === "/upload?sig=" + signatureMarker) {
+      if (req.method !== "PUT" || req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 403);
+      fileRequests.push("uploaded:" + body);
+      return json({ id: "stock" }, 201);
+    }
+    if (path === expiredPath) {
+      fileRequests.push("expired");
+      return json({ message: signatureMarker }, 403);
+    }
+    if (path === downloadPath) {
+      fileRequests.push("document");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "pilot-my.sharepoint.com" ||
+          req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 401);
+      return res.writeHead(200, { "content-type": "text/plain" }).end(documentText);
+    }
+    if (path === imagePath) {
+      fileRequests.push("image");
+      if (req.method !== "GET" || req.headers["x-e2e-host"] !== "smba.trafficmanager.net" ||
+          req.headers.authorization !== "Bearer local-token") return json({}, 401);
+      return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(png, "base64"));
+    }
+    if (path === "/v1/models/catalog") return json({
+      models: [{ slug: model, providers: [{ provider: "anthropic", providerModelId: "claude-sonnet-5.5", contextWindowTokens: 200000 }] }],
+      providerAliases: {},
+    });
+    if (path.endsWith("/language-model")) {
+      const { prompt, tools = [] } = JSON.parse(body);
+      const input = JSON.stringify(prompt.filter(m => m.role === "user").at(-1));
+      const fullPrompt = JSON.stringify(prompt);
+      prompts.push({ input, fullPrompt, tools: tools.map(tool => tool.name) });
+      const held = heldTurns.find(turn => input.includes(turn.question));
+      if (held) {
+        const timeout = setTimeout(() => held.resolve(false), 30_000);
+        const released = await held.promise;
+        clearTimeout(timeout);
+        if (!released) return json({ error: "Teams test did not release the model turn" }, 504);
+      }
+      const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
+      const quiet = !quietToolCalled && input.includes(chatter);
+      if (quiet) quietToolCalled = true;
+      const graphStock = input.includes("Inspect the Graph stock file");
+      const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
+      const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
+        !fullPrompt.includes(graphStock ? graphDocumentText : documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
+      const delivery = input.match(/prepare (personal|shared) export/)?.[1];
+      const filePath = "/workspace/" + delivery + ".txt";
+      const write = delivery && !fullPrompt.includes("create-" + delivery);
+      const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
+      // Cross the real progress threshold before the first tool event.
+      if (write && delivery === "personal") await new Promise(resolve => setTimeout(resolve, 31_000));
+      const lookup = input.includes("group test") && !fullPrompt.includes("lookup-room");
+      const settings = input.includes("group test") && !lookup && !fullPrompt.includes("read-settings");
+      if (lookup || settings || schedule || quiet || stockPath || deliver) {
+        const frames = [
+          lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
+          settings ? { type: "tool-call", toolCallId: "read-settings", toolName: "teams_channel_settings", input: "{}" } :
+          write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
+          deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
+          stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
+          quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
+          { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
+            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory." }) },
+          { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
+            usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } },
+        ];
+        return res.writeHead(200, { "content-type": "text/event-stream" }).end(frames.map(part => "data: " + JSON.stringify(part) + "\n\n").join(""));
+      }
+      const revoke = input.includes("membership change");
+      if (revoke) guest = true;
+      const delta = held ? held.answer : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+        input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
+        input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
+        input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
+        input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
+        input.includes("group test") ? "Group reply" : "Room reply";
+      const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
+        { type: "finish", finishReason: { unified: "stop" }, providerMetadata: { gateway: { cost: "0.000080" } },
+          usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } }];
+      return res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map(part => "data: " + JSON.stringify(part) + "\n\n").join(""));
+    }
+    if (req.headers.authorization !== "Bearer local-token") return json({}, 401);
+    if (path.endsWith("/members/newcomer")) return json(newcomer);
+    if (path.endsWith("/members/sender")) return json(member);
+    if (path.endsWith("/members/guest")) return json(visitor);
+    if (path.endsWith("/members/colleague")) return json(teammate);
+    if (path.endsWith("/members")) {
+      requests.push({ path, guest });
+      return json(guest ? [member, teammate, visitor] : [member, teammate]);
+    }
+    if (path === "/emea/v3/conversations") {
+      const { members, isGroup } = JSON.parse(body);
+      if (isGroup || members?.length !== 1 || members[0].id !== from.id) return json({}, 400);
+      return json({ id: "direct" });
+    }
+    if (path.includes("/activities")) {
+      const activity = JSON.parse(body);
+      const id = randomUUID();
+      if (activity.type === "message") posts.push({ path, ...activity, id });
+      return json({ id });
+    }
+    return json({}, 404);
+  }).listen(0, "127.0.0.1");
+  await once(fake, "listening");
+  const origin = "http://127.0.0.1:" + fake.address().port;
+  let web;
+  try {
+    const { PORT, WAKA_NEXT_DIST_DIR, ...local } = t.stack.env;
+    web = await t.stack.startWeb("teams-messages", {
+      ...local, ...await fileCredentials("TEAMS_FILE"), ...await fileCredentials("TEAMS_GRAPH"), TEAMS_GRAPH_APP_ID: graphAppId, BETTER_AUTH_URL: "https://localhost", TEAMS_APP_ID: appId, TEAMS_APP_PASSWORD: randomUUID(),
+      WAKA_FLAG_TEAMS_CHANNEL: team.id, WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: team.id,
+      WAKA_E2E_TEAMS_ORIGIN: origin, WAKA_E2E_GATEWAY_ORIGIN: origin,
+      WAKA_MODEL: model, AI_GATEWAY_API_KEY: "test-gateway-key", WAKA_E2E_BASE_SANDBOX: "1", AISA_API_KEY: "",
+    }, { cleanEnv: true });
+    const route = web.url + "/eve/v1/teams";
+    const send = async (text, fields = {}, audience = appId) => {
+      const response = await fetch(route, { method: "POST", headers: {
+        authorization: "Bearer " + jwt(audience), "content-type": "application/json",
+      }, body: JSON.stringify({ id: randomUUID(), timestamp: new Date().toISOString(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
+        conversation: { id: "direct", conversationType: "personal", tenantId: tenant },
+        channelData: { tenant: { id: tenant } }, text, ...fields }) });
+      await response.text();
+      return response.status;
+    };
+    const posted = text => waitFor(() => posts.find(item => item.text === text), { timeout: 50_000, message: text });
+    t.assert.equal(await send("ignored", { attachments: [image, document] }, randomUUID()), 401);
+    t.assert.equal(await send("ignored", { serviceUrl: "https://smba.trafficmanager.net/amer/" }), 401);
+    t.assert.equal(await send("ignored", { conversation: { id: "other", tenantId: randomUUID(), conversationType: "personal" } }), 200);
+    t.assert.equal(await send("help"), 200);
+    await waitFor(() => posts.some(item => item.text.includes("Approval and sign-in cards")), { message: "fixed help", timeout: 30_000 });
+    t.assert.equal(prompts.length, 0);
+    t.assert.equal(await send("private test", { id: "private" }), 200);
+    t.assert.equal((await posted("Private reply")).path, "/emea/v3/conversations/direct/activities");
+    await send("private test", { id: "private" });
+    const room = { id: "room", tenantId: tenant, conversationType: "channel", isGroup: true };
+    const historyPrefix = "openwaka:teams-history:" + team.id;
+    const waitForFollowed = count => waitFor(async () => {
+      const rows = await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value = '1'", [historyPrefix]);
+      return rows[0].n >= count;
+    }, { message: "Teams followed conversations: " + count });
+    t.assert.equal(await send(contextLine, { id: "ambient", conversation: room, from: bystander }), 200);
+    await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = $1 AND value <> '1' LIMIT 1", [historyPrefix])).length,
+      { message: "observed Teams channel message" });
+    const entities = [{ type: "mention", mentioned: bot, text: "<at>Waka</at>" }];
+    await send("<at>Waka</at> room test", { id: "root", conversation: room, entities });
+    t.assert.equal((await posted("Room reply")).path, "/emea/v3/conversations/room/activities/root");
+    t.assert.equal(prompts.length, 2);
+    t.assert.ok(prompts[1].input.includes("room test"));
+    t.assert.ok(prompts[1].fullPrompt.includes(contextLine), "the top-level mention sees the previous unmentioned message");
+    await waitForFollowed(1);
+
+    const rootPath = "/emea/v3/conversations/room/activities/root";
+    const beforeFollow = prompts.length;
+    t.assert.equal(await send("Chatter in another thread", { conversation: room, replyToId: "other-root" }), 200);
+    t.assert.equal(await send(chatter, { conversation: room, replyToId: "root", from: bystander }), 200);
+    const quietCall = await waitFor(() => prompts.slice(beforeFollow).find(call => call.input.includes(chatter)),
+      { timeout: 50_000, message: "bystander follow-up reaches the model" });
+    t.assert.ok(quietCall.tools.includes("no_reply"), "the model can choose silence for a followed reply");
+    t.assert.equal(await send(question, { conversation: room, replyToId: "root" }), 200);
+    t.assert.equal((await posted("Check shelf B")).path, rootPath);
+    t.assert.equal(prompts.length, beforeFollow + 2, "only the two replies under the followed root reached the model");
+
+    const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
+    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [{ contentType: "text/html" }] }), 200);
+    t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
+    const roomTools = ["list_team_members", "teams_channel_settings"];
+    for (const tool of roomTools) {
+      t.assert.ok(!prompts[0].tools.includes(tool));
+      t.assert.ok(prompts[1].tools.includes(tool));
+    }
+    const result = prompts.at(-1).fullPrompt;
+    t.assert.ok(result.includes(colleague.email) && !result.includes(teammate.aadObjectId), "only public contact fields");
+    t.assert.ok(result.includes("original_thread") && result.includes("teamConnections"), "read-only posting settings");
+    await waitForFollowed(2);
+    t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
+    t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
+
+    const stopRoom = { ...room, id: "count-room" };
+    const stopThread = { conversation: stopRoom, replyToId: "count-root" };
+    const stopPath = "/emea/v3/conversations/count-room/activities/count-root";
+    const beforeStop = prompts.length;
+    const [firstCount, replacementCount] = heldTurns;
+    const askCount = async turn => {
+      t.assert.equal(await send("<at>Waka</at> " + turn.question, { ...stopThread, entities }), 200);
+      await waitFor(() => prompts.slice(beforeStop).some(call => call.input.includes(turn.question)),
+        { message: "model is processing " + turn.question, timeout: 50_000 });
+    };
+    const stop = { ...stopThread, id: "stop-count" };
+    try {
+      await askCount(firstCount);
+      t.assert.equal(await send("!stop", stop), 200);
+      t.assert.equal((await posted("Stopped.")).path, stopPath);
+      firstCount.resolve(true);
+
+      await askCount(replacementCount);
+      const beforeRetry = requests.length;
+      t.assert.equal(await send("!stop", stop), 200);
+      await waitFor(() => requests.slice(beforeRetry).some(request => request.path.includes("/count-room/")),
+        { message: "the duplicate stop reached Teams admission while the replacement was running" });
+      replacementCount.resolve(true);
+      t.assert.equal((await posted(replacementCount.answer)).path, stopPath);
+      t.assert.equal(await send("!stop", { conversation: stopRoom, replyToId: "idle-root" }), 200);
+      t.assert.equal(prompts.length, beforeStop + 2, "only the two count requests reached the model");
+    } finally {
+      for (const turn of heldTurns) turn.resolve(true);
+    }
+
+    await send("<at>Waka</at> #e2e schedule", { id: "schedule", conversation: room, entities });
+    const card = await waitFor(() => posts.find(p => p.attachments?.[0]?.content?.actions), { message: "private approval", timeout: 40_000 });
+    t.assert.equal(card.path, "/emea/v3/conversations/direct/activities");
+    t.assert.ok(!posts.some(p => p.path.includes("/room/") && p.attachments?.length));
+    const choice = card.attachments[0].content.actions.find(action => action.data?.choice === "approve");
+    t.assert.ok(choice);
+    const tasks = () => t.query('SELECT id, visibility FROM reminder WHERE "organizationId" = $1', [team.id]);
+    t.assert.equal((await tasks()).length, 0);
+    await send("", { value: choice.data, replyToId: card.id });
+    t.assert.equal((await posted("Reminder saved")).path, "/emea/v3/conversations/room/activities/schedule");
+    const [task] = await tasks();
+    t.assert.equal(task.visibility, "org");
+    // A manual occurrence exercises the same recorded thread without waiting for next Monday.
+    await t.query(`INSERT INTO reminder_occurrence (id, "reminderId", "scheduledAt", status, trigger)
+      VALUES ($1, $2, now(), 'pending', 'manual')`, [randomUUID(), task.id]);
+    const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
+    t.assert.equal(tick.status, 200);
+    t.assert.equal((await posted("Inventory ready")).path, "/emea/v3/conversations/room/activities/schedule");
+    t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
+    const directPath = "/emea/v3/conversations/direct/activities";
+    t.assert.equal(await send("", { attachments: [image] }), 200);
+    t.assert.equal((await posted("Image received")).path, directPath);
+    t.assert.deepEqual(fileRequests, ["image"]);
+    t.assert.equal(await send("Inspect the stock file", { attachments: [document] }), 200);
+    t.assert.equal((await posted("Stock file received")).path, directPath);
+    t.assert.deepEqual(fileRequests, ["image", "file-token", "document"]);
+    const documentPrompt = prompts.findLast(call => call.input.includes("Inspect the stock file"));
+    t.assert.ok(documentPrompt.fullPrompt.includes(documentText), "the model received the document contents");
+    t.assert.ok(prompts.some(call => call.input.includes(png)), "the model received the pasted image bytes");
+
+    const expired = { ...document, content: { ...document.content, downloadUrl: sharepoint + expiredPath } };
+    t.assert.equal(await send("", { attachments: [expired] }), 200);
+    t.assert.equal((await posted("Please attach the file again.")).path, directPath);
+    t.assert.equal(fileRequests.filter(name => name === "expired").length, 1);
+    await send("prepare personal export");
+    const progress = "I’m still working on your request. Send !stop to stop it.";
+    t.assert.equal((await posted(progress)).path, directPath);
+    await posted("Prepared personal");
+    t.assert.equal(posts.filter(p => p.text === progress).length, 1);
+    const consent = posts.find(p => p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.consent");
+    t.assert.equal(consent?.path, directPath);
+    const attachment = consent.attachments[0];
+    t.assert.equal(attachment.name, "personal.txt");
+    t.assert.ok(!fileRequests.some(v => v.startsWith("uploaded:")));
+    const invoke = {
+      type: "invoke", name: "fileConsent/invoke", replyToId: consent.id,
+      value: { action: "accept", context: attachment.content.acceptContext, uploadInfo: {
+        uploadUrl: sharepoint + "/upload?sig=" + signatureMarker, contentUrl: sharepoint + "/personal/personal.txt",
+        uniqueId: randomUUID(), name: attachment.name, fileType: "txt", tenantId: tenant,
+      } },
+    };
+    t.assert.equal(await send("", invoke), 200);
+    await waitFor(() => posts.some(p => p.path === directPath && p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.info"),
+      { message: "OneDrive file card" });
+    await send("", invoke);
+    t.assert.deepEqual(fileRequests.filter(v => v.startsWith("uploaded:")), ["uploaded:" + documentText]);
+    await send("<at>Waka</at> prepare shared export", { id: "export", conversation: room, entities });
+    await posted("Prepared shared");
+    const download = posts.find(p => p.path.endsWith("/room/activities/export") && p.attachments?.length);
+    t.assert.ok(JSON.stringify(download?.attachments ?? []).includes("shared.txt"));
+    const downloadPathname = new URL(download.attachments[0].content.buttons[0].value).pathname;
+    const getFile = user => fetch(web.url + downloadPathname, {
+      redirect: "manual", headers: user ? { cookie: user.cookies.map(pair => "__Secure-" + pair).join("; ") } : {},
+    });
+    const login = await getFile();
+    t.assert.ok([303, 307].includes(login.status));
+    t.assert.ok(login.headers.get("location").includes("/login"));
+    // Exercise the real post-login navigation. An App Router fetch would read the file twice.
+    const page = await t.page(null);
+    try {
+      await page.route("**/api/auth/**", async route => {
+        const response = await route.fetch({ headers: { ...route.request().headers(), origin: "https://localhost" } });
+        await route.fulfill({ response });
+      });
+      const requests = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname === downloadPathname) requests.push(request.resourceType());
+      });
+      await page.goto(web.url + downloadPathname);
+      await page.getByLabel("Work email").waitFor();
+      requests.length = 0;
+      const after = t.mailCursor();
+      await page.getByLabel("Work email").fill(colleague.email);
+      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+      const otp = await t.latestSignInCode(colleague.email, { after });
+      // Keep even the local one-time code out of the browser recording.
+      await page.addStyleTag({ content: 'div:has(> input[autocomplete="one-time-code"]) { opacity: 0 !important; }' });
+      const received = page.waitForEvent("download", { timeout: 30_000 });
+      await page.getByLabel("Code").fill(otp);
+      const saved = await received;
+      t.assert.equal(saved.suggestedFilename(), "shared.txt");
+      t.assert.equal(await readFile(await saved.path(), "utf8"), documentText);
+      const retry = page.getByRole("link", { name: "Retry download" });
+      await retry.waitFor();
+      t.assert.equal(await retry.getAttribute("href"), downloadPathname);
+      t.assert.equal(await page.getByRole("link", { name: "Open workbench" }).getAttribute("href"), "/chat");
+      await t.screenshot(page, "teams-file-downloaded", { caption: "After sign-in, the file downloads once and the member can retry or open the workbench." });
+      t.assert.deepEqual(requests, ["document"]);
+    } finally {
+      await page.close();
+    }
+    const response = await getFile(colleague);
+    t.assert.equal(response.status, 200);
+    t.assert.equal(await response.text(), documentText);
+    const graphAttachment = { contentType: "reference", name: "stock.txt", contentUrl: graphShare };
+    const graphStart = prompts.length;
+    t.assert.deepEqual(graphRequests, [], "messages without room references made no Graph requests");
+    t.assert.equal(await send("<at>Waka</at> Inspect the Graph stock file", {
+      id: "graph-file", conversation: room, entities, attachments: [graphAttachment],
+    }), 200);
+    t.assert.equal((await posted("Graph stock received")).path, "/emea/v3/conversations/room/activities/graph-file");
+    t.assert.ok(prompts.slice(graphStart).some(call => call.fullPrompt.includes(graphDocumentText)),
+      "the model read the bytes returned by the preauthenticated redirect");
+    t.assert.deepEqual(graphRequests, ["token", sharePath(graphShare), "/v1.0/drives/drive1/items/item1/permissions",
+      "/v1.0/drives/drive1/items/item1/content", "download"]);
+    const beforeDenied = graphRequests.length;
+    const sharedAttachment = { ...graphAttachment, contentUrl: deniedShare };
+    const roomRequest = { id: "request-file", conversation: room, entities, attachments: [sharedAttachment] };
+    const questionText = "<at>Waka</at> Inspect the stock file";
+    const initial = prompts.length;
+    await send(questionText, roomRequest);
+    await send(questionText, roomRequest);
+    const cards = () => posts.filter(p => p.path.endsWith("/room/activities/request-file") && p.attachments?.length);
+    const offer = await waitFor(() => cards()[0], { message: "shared attachment upload card" });
+    t.assert.equal(cards().length, 1);
+    t.assert.deepEqual(graphRequests.slice(beforeDenied).filter(step => step !== "token"),
+      [sharePath(deniedShare), "/v1.0/drives/drive1/items/item2/permissions"],
+      "a share without the required permission falls back before any content request");
+    t.assert.equal(prompts.length, initial);
+    const uploadUrl = new URL(offer.attachments[0].content.buttons[0].value);
+    const endpoint = web.url + "/eve/v1/teams-upload?ticket=" + uploadUrl.pathname.split("/").at(-1);
+    const secure = user => user.cookies.map(pair => "__Secure-" + pair).join("; ");
+    t.assert.equal((await fetch(endpoint)).status, 401);
+    t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(colleague) } })).status, 404);
+    const ownerPage = async locale => {
+      const page = await t.page(null, { locale, viewport: { width: 390, height: 850 } });
+      await page.context().addCookies(admin.cookies.map(pair => ({
+        name: "__Secure-" + pair.split("=")[0], value: pair.slice(pair.indexOf("=") + 1), secure: true,
+        domain: "localhost", path: "/",
+      })));
+      return page;
+    };
+    for (const [locale, title] of [["zh", "为 Teams 请求添加文件"], ["de", "Dateien für Ihre Teams-Anfrage"],
+      ["pt-BR", "Arquivos para sua solicitação no Teams"]]) {
+      const mobile = await ownerPage(locale);
+      try {
+        await mobile.goto(web.url + uploadUrl.pathname);
+        await mobile.getByText(title, { exact: true }).waitFor({ timeout: 12000 });
+        await mobile.locator('input[type="file"]').waitFor({ state: "attached" });
+        t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await t.screenshot(mobile, "teams-upload-" + locale, { caption: "Request, audience and inbox notice at 390 px (" + locale + ")." });
+      } finally {
+        await mobile.close();
+      }
+    }
+    const uploader = await ownerPage("en");
+    try {
+      await uploader.route("**/eve/v1/teams-upload?*", async route => {
+        const response = await route.fetch({ headers: { ...route.request().headers(), origin: "https://localhost" } });
+        await route.fulfill({ response });
+      });
+      await uploader.goto(web.url + uploadUrl.pathname);
+      await uploader.getByText("Inspect the stock file", { exact: false }).waitFor({ timeout: 15000 });
+      await uploader.locator('input[type="file"]').setInputFiles({ name: "stock.txt", mimeType: "text/plain", buffer: Buffer.from(documentText) });
+      await t.screenshot(uploader, "teams-room-request", { caption: "The original sender sees the request and where the reply will appear." });
+      const submitted = uploader.waitForResponse(r => r.url().includes("/eve/v1/teams-upload") && r.request().method() === "POST");
+      await uploader.getByRole("button", { name: "Submit files" }).click();
+      t.assert.equal((await submitted).status(), 202);
+      await uploader.getByText(/Files submitted/).waitFor();
+      await t.screenshot(uploader, "teams-room-sent", { caption: "The upload is accepted for the original Teams conversation." });
+      await waitFor(() => posts.some(p => p.path.endsWith("/room/activities/request-file") && p.text === "Stock file received"),
+        { message: "uploaded file reply on original root", timeout: 40000 });
+      t.assert.ok(prompts.slice(initial).some(call => call.fullPrompt.includes(documentText)));
+      t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(admin) } })).status, 404);
+    } finally {
+      await uploader.close();
+    }
+    const beforeChange = prompts.length;
+    await send("<at>Waka</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
+    await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });
+    t.assert.equal(prompts.length, beforeChange + 1);
+    t.assert.equal((await getFile(colleague)).status, 404, "a guest joining blocks further downloads");
+    t.assert.equal(posts.filter(p => p.text === "Private reply").length, 1);
+    t.assert.ok(!posts.some(p => p.text === "Do not deliver"));
+    t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
+      "the bystander turn posts nothing in the followed thread");
+    t.assert.ok(!posts.some(p => p.path.endsWith("/activities/other-root")), "an unrelated thread stays silent");
+    const externalRoom = { ...room, id: "partner-channel" };
+    const externalPath = "/emea/v3/conversations/partner-channel/activities/partner-root";
+    const partnerThread = { conversation: externalRoom, replyToId: "partner-root", entities };
+    const beforeReview = prompts.length;
+    t.assert.equal(await send("<at>Waka</at> guest question", { ...partnerThread, from: visitor }), 200);
+    const beforeDraft = posts.length;
+    t.assert.equal(await send("<at>Waka</at> " + reviewQuestion, { ...partnerThread, id: "partner-child" }), 200);
+    const preview = await waitFor(() => posts.slice(beforeDraft).find(p =>
+      p.attachments?.some(a => a.contentType === "application/vnd.microsoft.card.adaptive" &&
+        a.content?.actions?.some(action => action.data?.decision === "post"))),
+    { message: "private Teams draft for the requester", timeout: 50_000 });
+    t.assert.equal(preview.path, directPath);
+    for (const tool of roomTools) t.assert.ok(!prompts.at(-1).tools.includes(tool));
+    const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;
+    t.assert.ok(JSON.stringify(draftCard.body).includes(draftAnswer), "the requester sees the draft before posting");
+    t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);
+    t.assert.equal(prompts.length, beforeReview + 1, "only the member's mention reached the model");
+    t.assert.ok(prompts[beforeReview].input.includes(reviewQuestion));
+    const postAction = draftCard.actions.find(a => a.type === "Action.Submit" && a.data?.decision === "post");
+    t.assert.ok(postAction);
+    const submit = { value: postAction.data, replyToId: preview.id };
+    t.assert.equal(await send("", submit), 200);
+    t.assert.equal((await posted(draftAnswer)).path, externalPath);
+    t.assert.equal(await send("", submit), 200);
+    t.assert.equal(posts.filter(p => p.text === draftAnswer).length, 1, "duplicate approval posts the draft only once");
+    t.assert.equal(prompts.length, beforeReview + 1, "approval never regenerates the draft");
+
+    const accessUrl = web.url + "/api/orgs/" + team.id + "/channels/teams";
+    const cookie = secure(admin);
+    const current = await (await fetch(accessUrl, { headers: { cookie } })).json();
+    t.assert.equal(current.allowAutoJoin, true);
+    const toggle = async (allowAutoJoin, user = admin, connectionId = current.connectionId, origin = "https://localhost") =>
+      fetch(accessUrl, { method: "PATCH", headers: { cookie: secure(user), origin, "content-type": "application/json" },
+        body: JSON.stringify({ connectionId, allowAutoJoin }) });
+    t.assert.equal((await toggle(false, colleague)).status, 403);
+    t.assert.equal((await toggle(false, admin, current.connectionId, "https://foreign.example")).status, 403);
+    t.assert.equal((await toggle(false, admin, randomUUID())).status, 409);
+    t.assert.equal((await toggle("false")).status, 400);
+    t.assert.equal((await (await toggle(false)).json()).allowAutoJoin, false);
+    const countMembers = async () => (await t.query('SELECT count(*)::int AS n FROM "member" WHERE "organizationId" = $1', [team.id]))[0].n;
+    const memberCount = await countMembers();
+    const newcomerChat = { from: newcomer, conversation: { id: "new-chat", tenantId: tenant, conversationType: "personal" } };
+    const askNewcomer = async () => {
+      const before = posts.length;
+      t.assert.equal(await send("employee question", newcomerChat), 200);
+      return waitFor(() => posts.slice(before).find(p => p.path.endsWith("/new-chat/activities") && p.text),
+        { message: "new employee response", timeout: 30_000 });
+    };
+    const beforeAccess = prompts.length;
+    t.assert.match((await askNewcomer()).text, /team admin/);
+    t.assert.equal(prompts.length, beforeAccess);
+    t.assert.equal(await countMembers(), memberCount);
+    t.assert.equal((await (await toggle(true)).json()).allowAutoJoin, true);
+    t.assert.equal((await askNewcomer()).text, "Room reply");
+    t.assert.equal(await countMembers(), memberCount + 1);
+    t.assert.equal((await (await toggle(false)).json()).allowAutoJoin, false);
+    t.assert.equal((await askNewcomer()).text, "Room reply");
+    t.assert.equal(await countMembers(), memberCount + 1);
+    t.assert.deepEqual(posts.filter(post => post.path.includes("/count-room/")).map(post => [post.path, post.text]),
+      [[stopPath, "Stopped."], [stopPath, replacementCount.answer]], "no stale final, duplicate notice, or idle reply");
+    t.assert.ok(!prompts.some(call => call.input.includes("!stop")), "stop commands bypass the model");
+    t.assert.ok(prompts.every(call => !call.fullPrompt.includes(signatureMarker)), "the signed URL stays out of model prompts");
+    for (const name of ["teams-messages", "teams-messages-eve"]) {
+      const log = await readFile(join(t.stack.logDir, name + ".log"), "utf8");
+      t.assert.ok(!log.includes(signatureMarker), "the signed URL stays out of the " + name + " log");
+    }
+  } finally {
+    await web?.stop();
+    fake.closeAllConnections();
+    await new Promise(resolve => fake.close(resolve));
+  }
+}, { timeout: 240_000 });

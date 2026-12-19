@@ -45,7 +45,7 @@ type Caller = { authenticator: string; attributes?: Readonly<Record<string, unkn
 function channelName(value: unknown) {
   if (typeof value !== "string") return undefined;
   const channel = value.replace(/^(?:waka-|channel:)/, "");
-  return ["web", "whatsapp", "telegram", "slack", "imessage"].includes(channel) ? channel : undefined;
+  return ["web", "whatsapp", "telegram", "slack", "imessage", "teams"].includes(channel) ? channel : undefined;
 }
 
 export function traceDimensions(caller?: Caller | null) {
@@ -56,7 +56,11 @@ export function traceDimensions(caller?: Caller | null) {
   if (channel) {
     fields["waka.channel"] = channel;
     const thread = attrs.slackThreadId ?? attrs.threadId;
-    fields["waka.chat_type"] = channel === "slack" && !(typeof thread === "string" && thread.startsWith("D")) ? "group" : "p2p";
+    if (channel === "teams") {
+      const scope = attrs.teamsConversationType;
+      if (scope === "personal") fields["waka.chat_type"] = "p2p";
+      if (scope === "channel" || scope === "groupChat") fields["waka.chat_type"] = "group";
+    } else fields["waka.chat_type"] = channel === "slack" && !(typeof thread === "string" && thread.startsWith("D")) ? "group" : "p2p";
   }
   for (const [key, value] of Object.entries({ org_id: attrs.orgId, user_id: attrs.userId || attrs.memberId, member_id: attrs.memberId })) {
     if (typeof value === "string" && value) fields["waka." + key] = value;

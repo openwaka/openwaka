@@ -1,0 +1,160 @@
+import { boundRow, db, effectiveContextMode, tables, type MessagePart } from "@waka/db";
+import { and, eq } from "drizzle-orm";
+import { teamsContinuationToken, type TeamsHandle } from "eve/channels/teams";
+import { z } from "zod";
+
+import { teamsEnabled } from "../../lib/teams-config";
+import { noteTeamsReply } from "./teams-follow";
+import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
+import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import type { MemberAuth } from "./tool-support";
+
+const id = z.string().trim().min(1);
+const route = z.object({
+  teamsConnectionId: id, teamsTenantId: id, teamsUserId: id, teamsAadObjectId: id,
+  teamsConversationType: z.enum(["personal", "groupChat", "channel"]),
+  teamsConversationId: id, teamsReplyToId: z.string(),
+});
+
+// Never store service URLs or credentials on a task. A room-memory index is
+// an unrelated two-element array and cannot be used as a delivery address.
+export function teamsDestination(attrs: Record<string, unknown>) {
+  const parsed = route.safeParse(attrs).data;
+  if (!parsed) return null;
+  const [room, anchor, extra] = parsed.teamsConversationId.split(";messageid=");
+  const personal = parsed.teamsConversationType === "personal";
+  if (!room || extra !== undefined || (anchor !== undefined &&
+      (parsed.teamsConversationType !== "channel" || anchor !== parsed.teamsReplyToId))) return null;
+  if (personal ? !!parsed.teamsReplyToId : !parsed.teamsReplyToId.trim()) return null;
+  const fields = { ...parsed, teamsConversationId: room };
+  return { fields, channelId: JSON.stringify(fields), chatType: personal ? "p2p" as const : "group" as const };
+}
+
+export function readTeamsDestination(value: string) {
+  try {
+    const parsed = teamsDestination(JSON.parse(value));
+    return parsed?.channelId === value ? parsed : null;
+  } catch { return null; }
+}
+
+type Principal = MemberAuth["current"];
+
+const run = route.extend({
+  orgId: id, threadId: id, scheduledChatId: id, scheduledPlatform: z.literal("teams"),
+  scheduledOccurrenceId: id, scheduledSegmentId: id, scheduledReminderId: id, scheduledRecipientMemberId: id,
+  scheduledVisibility: z.enum(["org", "personal"]), scheduledContextMode: z.enum(["task", "conversation"]),
+});
+
+/** Reconstruct a claimed delivery from its segment, task and live membership. Never trust a caller-supplied destination. */
+async function claimedRun(auth: Principal) {
+  if (auth?.authenticator !== "waka-teams") return;
+  const attrs = run.safeParse(auth.attributes).data;
+  if (!attrs || auth.issuer !== "scheduled:" + attrs.scheduledOccurrenceId) return;
+  const destination = teamsDestination(attrs);
+  if (!destination || destination.channelId !== attrs.threadId) return;
+  const { orgId, scheduledRecipientMemberId: memberId, scheduledChatId: chatId } = attrs;
+  const [segment, occurrence] = await Promise.all([
+    db.query.message.findFirst({
+      where: { id: attrs.scheduledSegmentId, organizationId: orgId, role: "assistant", chatId, status: "unknown" },
+      columns: { turnId: true, error: true }, with: {
+        turn: { columns: { createdByUserId: true } },
+        chat: { columns: { organizationId: true, channelId: true, chatType: true, platform: true, threadRootId: true } },
+      },
+    }),
+    db.query.reminderOccurrence.findFirst({
+      where: { id: attrs.scheduledOccurrenceId, reminderId: attrs.scheduledReminderId, status: "executed" },
+      columns: { messageId: true }, with: { reminder: { columns: { organizationId: true, createdByUserId: true,
+        visibility: true, contextMode: true, executionMode: true, chatId: true } } },
+    }),
+  ]);
+  const task = occurrence?.reminder;
+  const chat = segment?.chat;
+  const userId = segment?.turn.createdByUserId;
+  if (!userId || !task || !segment || !chat || segment.turnId !== occurrence.messageId ||
+      segment.error === "teams_delivery_unknown" ||
+      task.createdByUserId !== userId || task.organizationId !== orgId || task.chatId !== chatId ||
+      task.visibility !== attrs.scheduledVisibility || task.executionMode !== "turn" ||
+      effectiveContextMode(task) !== attrs.scheduledContextMode || chat.organizationId !== orgId ||
+      chat.platform !== "teams" || chat.channelId !== attrs.threadId || chat.threadRootId !== memberId ||
+      chat.chatType !== destination.chatType) return;
+  if (task.visibility === "personal") {
+    if (destination.chatType !== "p2p" || auth.principalType !== "user" || auth.principalId !== userId ||
+        auth.attributes.memberId !== memberId || auth.attributes.userId !== userId) return;
+  } else if (auth.principalType !== "service" || auth.principalId !== orgId ||
+      auth.attributes.userId || auth.attributes.memberId || attrs.scheduledContextMode !== "task") return;
+  return { attrs, userId, error: segment.error };
+}
+
+type Claim = NonNullable<Awaited<ReturnType<typeof claimedRun>>>;
+
+async function verifyRecipient({ attrs, userId }: Claim) {
+  const { orgId, scheduledRecipientMemberId: memberId } = attrs;
+  if (!await teamsEnabled(orgId) || !await db.query.member.findFirst({
+    where: { id: memberId, organizationId: orgId, userId }, columns: { id: true },
+  })) return;
+  const verified = await verifiedTeamsConversation(orgId, userId, attrs, new AbortController().signal);
+  if (!verified) return;
+  const { room, scope, tenant, installation, serviceUrl, botId } = verified;
+  const replyToActivityId = attrs.teamsReplyToId || null;
+  const token = teamsContinuationToken({
+    tenantId: tenant, conversationId: room, replyToActivityId: scope === "channel" ? replyToActivityId : null,
+  });
+  const address = JSON.stringify([token, installation, memberId, attrs.teamsUserId]);
+  return { address, room, scope, tenant, serviceUrl, botId, replyToActivityId, threadId: attrs.threadId };
+}
+
+export async function teamsRun(auth: Principal) {
+  const claim = await claimedRun(auth);
+  if (claim && !claim.error) return verifyRecipient(claim);
+}
+
+async function authorized(claim: Claim, handle: TeamsHandle) {
+  const target = await verifyRecipient(claim).catch(() => undefined);
+  return !!target && target.serviceUrl === handle.serviceUrl && target.tenant === handle.tenantId &&
+    target.scope === handle.conversationType && target.room === handle.conversationId &&
+    target.replyToActivityId === (handle.replyToActivityId ?? null);
+}
+
+export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, parts: Iterable<string>) {
+  const segmentId = auth?.attributes.scheduledSegmentId;
+  if (typeof segmentId !== "string") return;
+  const sent: MessagePart[] = [];
+  for (const text of parts) {
+    const claim = await claimedRun(auth);
+    if (!claim || claim.error) return;
+    if (!await authorized(claim, handle)) {
+      await finishScheduledRun(segmentId, "teams_recipient_unavailable", sent);
+      return;
+    }
+    try {
+      const { id } = await teamsRetryCheck.run(async () => {
+        const active = await claimedRun(auth);
+        return !!active && !active.error && await authorized(active, handle);
+      }, () => handle.sendActivity(text));
+      if (!id) throw new Error("Missing Teams receipt");
+      if (!sent.length) await noteTeamsReply(claim.attrs, handle);
+      sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
+    } catch {
+      // The Connector may have accepted the message. Never retry an ambiguous send.
+      await db.update(tables.message).set({ error: "teams_delivery_unknown", parts: boundRow(sent) })
+        .where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
+      return;
+    }
+  }
+  await finishScheduledRun(segmentId, null, sent);
+}
+
+export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error: string | null) {
+  const segmentId = auth?.attributes.scheduledSegmentId;
+  if (typeof segmentId !== "string") return;
+  const claim = await claimedRun(auth);
+  if (!claim) return;
+  const reason = error ?? claim.error;
+  if (!reason) {
+    await finishScheduledRun(segmentId, null);
+    return;
+  }
+  await failScheduledRun(segmentId, reason, async text => {
+    if (await authorized(claim, handle)) await teamsRetryCheck.run(() => authorized(claim, handle), () => handle.sendActivity(text));
+  });
+}

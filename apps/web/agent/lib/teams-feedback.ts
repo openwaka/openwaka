@@ -72,7 +72,9 @@ type Context = Parameters<NonNullable<TeamsChannelEvents["turn.started"]>>[1];
 // while a tool is quiet or the turn is waiting for an approval.
 function typing(ctx: Context, start = false) {
   const principal = ctx.session.auth.current;
-  if (principal?.authenticator !== "waka-teams" || principal.attributes.scheduledOccurrenceId) return;
+  if (principal?.authenticator !== "waka-teams" ||
+      typeof principal.attributes.scheduledOccurrenceId === "string" ||
+      typeof principal.attributes.scheduledSegmentId === "string") return;
   const state: Progress = ctx.channel.state;
   const now = Date.now();
   if (!start && (state.lastTypingAt === undefined || now - state.lastTypingAt < 4000)) return;

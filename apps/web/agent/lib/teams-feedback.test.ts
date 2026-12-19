@@ -116,6 +116,9 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   teamsTypingEvents["content.delta"]({} as never, ctx);
   attributes.scheduledOccurrenceId = "scheduled";
   teamsTypingEvents["turn.started"]({} as never, ctx);
+  delete attributes.scheduledOccurrenceId;
+  attributes.scheduledSegmentId = "segment";
+  teamsTypingEvents["turn.started"]({} as never, ctx);
   await Promise.all(pending);
   assert.equal(sent, 2);
 });

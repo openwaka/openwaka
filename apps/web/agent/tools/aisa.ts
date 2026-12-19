@@ -1,3 +1,5 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash } from "node:crypto";
 import { billingEnabled, db, markedUpMicros, readCreditBalance, readCreditMarkup } from "@waka/db";
@@ -57,6 +59,13 @@ const setBudget = z.object({
 }).strict();
 const quoteResult = z.object({ fingerprint: z.string(), micros: z.number().int().nonnegative(), priceIsCeiling: z.boolean().optional() });
 type Batch = z.infer<typeof batch>;
+function priceBand(dollars: number) {
+  if (dollars === 0) return "free";
+  if (dollars <= 0.05) return "up_to_5c";
+  if (dollars <= 1) return "up_to_1usd";
+  return "over_1usd";
+}
+
 type QuotedCall = { micros: number; priceIsCeiling: boolean };
 type RunCall =
   | { tool: string; ok: true; costUsd: number; data: unknown; next_calls?: unknown }
@@ -671,8 +680,15 @@ export function aisaTools(
           : (ctx.session.auth.current?.attributes.scheduledOccurrenceId
             ? await readScheduledAisaBudget(ctx.session.auth)
             : { scheduled: false as const });
+        function quoted(requiresApproval: boolean, budgetMode: "scheduled" | "conversation" | "default", blocked: boolean) {
+          captureProductEvent("waka_paid_call_quoted", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId), {
+            cost_band: priceBand(totalUsd), ceiling_known: entries.every(item => item.priceIsCeiling),
+            requires_approval: requiresApproval, budget_mode: budgetMode, blocked,
+          });
+        }
         if (scheduled.scheduled) {
           const decision = evaluateScheduledBatch(scheduled, entries, callRefs(input));
+          quoted(false, "scheduled", !decision.allowed);
           return {
             ok: true,
             calls: priced,
@@ -684,6 +700,7 @@ export function aisaTools(
         }
         const state = await readConversation(conversationKey(ctx.session));
         const { needsConfirmation, blockedReason } = interactiveDecision(state, entries, callRefs(input));
+        quoted(needsConfirmation && !blockedReason, state.cap === null ? "default" : "conversation", !!blockedReason);
         return {
           ok: true, calls: priced, totalUsd, needsConfirmation,
           ...(state.cap !== null && { budget: budgetSnapshot(state.cap, state.spent, state.reserved) }),
@@ -771,14 +788,17 @@ export function aisaTools(
         const scheduled = await readScheduledAisaBudget(ctx.session.auth);
         const billing = billingEnabled(env);
         const sessionId = ctx.session && "id" in ctx.session && typeof ctx.session.id === "string" ? ctx.session.id : null;
+        const creditKey = turnId && sessionId ? sessionId + ":" + turnId : undefined;
         let balance = billing ? await readCreditBalance(scope.orgId) : null;
         if (billing && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
           const lease = await acquireOrRenewLowBalanceLease({ orgId: scope.orgId, sessionId, turnId });
           balance = lease.balance;
           if (lease.status === "exhausted") {
+            creditBlocked(ctx.session.auth.current, creditKey, "exhausted");
             throw new Error("The team does not have enough credits for this AIsa quote.");
           }
           if (lease.status === "busy") {
+            creditBlocked(ctx.session.auth.current, creditKey, "low_balance_busy");
             throw new Error(LOW_BALANCE_BUSY_MESSAGE);
           }
         }
@@ -789,6 +809,7 @@ export function aisaTools(
         if (billing && holdId) {
           const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
           if (!hold.ok) {
+            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : "quote_exceeds_balance");
             throw new Error(hold.held > BigInt(0)
               ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
               : "The team does not have enough credits for this AIsa quote.");
@@ -808,6 +829,7 @@ export function aisaTools(
             }
           }
           if (billing && balance !== null && markedUpMicros(stepSpent + inFlight + total, readCreditMarkup(env)) > balance) {
+            creditBlocked(ctx.session.auth.current, creditKey, "quote_exceeds_balance");
             throw new Error("The team does not have enough credits for this AIsa quote.");
           }
           if (ctx.abortSignal.aborted) {
@@ -817,8 +839,14 @@ export function aisaTools(
           if (state) state.reserved += total;
         };
         try {
-          if (key) await updateConversation(key, reserve, ctx.approval ? { callId: ctx.callId, expected } : undefined);
-          else if (scheduled.scheduled) {
+          if (key) {
+            await updateConversation(key, reserve, ctx.approval ? { callId: ctx.callId, expected } : undefined);
+            if (ctx.approval && expected !== undefined) {
+              captureProductEvent("waka_approval_policy_changed", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId), {
+                ...agentDimensions(ctx.session.auth.current), scope: "conversation", mode: "budget",
+              });
+            }
+          } else if (scheduled.scheduled) {
             const decision = evaluateScheduledBatch(scheduled, quoted, refs);
             if (!decision.allowed) throw new Error(decision.reason);
             reserve();
@@ -829,7 +857,13 @@ export function aisaTools(
         }
 
         let conversationSettled = false;
-        async function finish(output: RunResult, unknown: UnknownCallRef[] = [], unbounded = 0) {
+        async function finish(output: RunResult, unknown: UnknownCallRef[] = [], unbounded = 0, unknownCharges = unknown.length) {
+          const knownCharge = unknownCharges === 0;
+          const outcome = unknown.length ? "unknown" : output.ok ? output.calls?.some(c => !c.ok) ? "partial" : "completed" : "failed";
+          captureProductEvent("waka_paid_call_finished", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId), {
+            outcome, charge_known: knownCharge, cost_band: knownCharge ? priceBand(usd(output.billedMicros ?? 0)) : undefined,
+            approved: !!ctx.approval,
+          });
           settle(output, unknown, unbounded);
           if (key && !conversationSettled) {
             conversationSettled = true;
@@ -932,6 +966,7 @@ export function aisaTools(
             { ok: settled.some((item) => item.ok), calls: settled, spentMicros: budgetMicros, billedMicros },
             missingUnknownRefs,
             missingUnbounded ? 1 : 0,
+            unknownCount,
           );
         } finally {
           if (settledCharge) await settledCharge;
@@ -967,6 +1002,9 @@ export function aisaTools(
           await requireMember(ctx.session.auth);
           const cap = Math.round(parseToolInput(setBudget, input).budgetUsd * 1_000_000);
           const state = await updateConversation(key, state => setCap(state, cap));
+          captureProductEvent("waka_approval_policy_changed", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId), {
+            ...agentDimensions(ctx.session.auth.current), scope: "conversation", mode: "budget",
+          });
           return { ok: true, budget: budgetSnapshot(cap, state.spent, state.reserved) };
         },
       }),

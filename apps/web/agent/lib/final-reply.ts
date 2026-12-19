@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import { db } from "@waka/db";
@@ -14,7 +15,7 @@ const notices = {
 
 type Channel = "whatsapp" | "telegram" | "slack" | "imessage";
 type Failure = number | "network";
-type Delivery = { channel: Channel; failure?: Failure; authorize?: () => Promise<void> };
+type Delivery = { channel: Channel; retries: number; sentParts: number; failure?: Failure; authorize?: () => Promise<void> };
 type Notice = { userId: unknown; authorize?: () => Promise<void>; post: (text: string) => Promise<unknown> };
 const activeReply = new AsyncLocalStorage<Delivery>();
 
@@ -23,13 +24,25 @@ function transient(failure: Failure | undefined) {
     (typeof failure === "number" && failure >= 500 && failure < 600);
 }
 
-export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>): Promise<T>;
-export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice: Notice): Promise<T | undefined>;
-export async function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: Notice) {
-  const delivery: Delivery = { channel, authorize: notice?.authorize };
+type Actor = Parameters<typeof captureProductEvent>[1];
+
+export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: undefined, actor?: Actor): Promise<T>;
+export function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice: Notice, actor?: Actor): Promise<T | undefined>;
+export async function deliverFinalReply<T>(channel: Channel, send: () => Promise<T>, notice?: Notice, actor?: Actor) {
+  const delivery: Delivery = { channel, retries: 0, sentParts: 0, authorize: notice?.authorize };
   try {
-    return await activeReply.run(delivery, send);
+    const result = await activeReply.run(delivery, send);
+    if (actor) captureProductEvent("waka_reply_delivery_finished", actor, {
+      channel, outcome: (channel === "slack" && !delivery.sentParts) || (channel === "whatsapp" && !result)
+        ? "unconfirmed" : "sent", retry_count: delivery.retries,
+      part_count: delivery.sentParts || undefined,
+    });
+    return result;
   } catch (error) {
+    if (actor) captureProductEvent("waka_reply_delivery_finished", actor, {
+      channel, outcome: delivery.sentParts ? "partial" : "failed", retry_count: delivery.retries,
+      part_count: delivery.sentParts || undefined,
+    });
     console.warn("Final reply delivery failed", { channel, failure: delivery.failure ?? "send_error" });
     logEvent("channel.send_failed", { platform: channel, reason: String(delivery.failure ?? "send_error") }, "ERROR");
     if (!notice) throw error;
@@ -42,6 +55,12 @@ export async function deliverFinalReply<T>(channel: Channel, send: () => Promise
       console.warn("Final reply failure notice could not be delivered", { channel });
     }
   }
+}
+
+/** Slack returns HTTP 200 for API errors. Count only an accepted final message or shared snippet. */
+export function acceptedSlackReplyPart(operation: string) {
+  const delivery = activeReply.getStore();
+  if (delivery?.channel === "slack" && (operation === "chat.postMessage" || operation === "files.completeUploadExternal")) delivery.sentParts++;
 }
 
 /** SDKs can split long replies. Retry only the provider request that failed. */
@@ -64,6 +83,7 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
   let result = await attempt();
   if (transient(delivery.failure)) {
     await setTimeout(await retryDelay(result.response, delivery.channel));
+    delivery.retries++;
     result = await attempt();
     // Eve's Slack transport retries HTTP 429 itself. Stop after our one retry, keeping the failure for the notice.
     if (delivery.channel === "slack" && result.response?.status === 429) {
@@ -71,7 +91,11 @@ export const fetchFinalReply: typeof fetch = async (input, init) => {
       throw new Error("Slack rate limited the final reply.");
     }
   }
-  if (result.response) return result.response;
+  if (result.response) {
+    // These adapters send each text chunk as one HTTP message. Slack also uses HTTP 200 for API errors.
+    if (result.response.ok && (delivery.channel === "whatsapp" || delivery.channel === "telegram")) delivery.sentParts++;
+    return result.response;
+  }
   throw result.error;
 };
 

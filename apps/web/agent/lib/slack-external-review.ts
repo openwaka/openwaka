@@ -52,6 +52,10 @@ type Review = {
   previews: string[];
 };
 
+function reviewActor(review: Review, key: string) {
+  return { orgId: review.orgId, userId: review.userId, key, source: "agent" as const };
+}
+
 const copy = {
   en: {
     legacyWarning: (channel: string) => `The thread in <#${channel}> may include external people. Review before posting.`,
@@ -267,11 +271,11 @@ async function discardReview(review: Review) {
   await cleanup(review, connection?.id === review.connectionId ? slackApi(connection.botToken) : undefined);
 }
 
-async function clearReviews(orgId: string, filter: SQL) {
-  const rows = await db.execute<{ key_prefix: string; value: string }>(sql`
+async function clearReviews(orgId: string, filter: SQL, expired = false) {
+  const rows = await db.execute<{ key_prefix: string; cache_key: string; value: string }>(sql`
     DELETE FROM chat_state_cache
     WHERE key_prefix IN (${filePrefix(orgId)}, ${docPrefix(orgId)}, ${reviewPrefix(orgId)}, ${turnPrefix(orgId)})
-      AND ${filter} RETURNING key_prefix, value
+      AND ${filter} RETURNING key_prefix, cache_key, value
   `, "objects");
   for (const row of rows) {
     if (row.key_prefix === turnPrefix(orgId)) continue;
@@ -279,7 +283,11 @@ async function clearReviews(orgId: string, filter: SQL) {
     else if (row.key_prefix === docPrefix(orgId)) {
       const docs: (DocRef & { userId: string })[] = JSON.parse(row.value);
       await removeDocs(orgId, docs[0].userId, docs);
-    } else await discardReview(JSON.parse(row.value));
+    } else {
+      const review: Review = JSON.parse(row.value);
+      if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
+      await discardReview(review);
+    }
   }
 }
 
@@ -296,7 +304,7 @@ export function clearMemberSlackReviews(orgId: string, userId: string) {
 
 // Reclaim abandoned previews on the next review or action in this workspace.
 function expireReviews(orgId: string) {
-  return clearReviews(orgId, sql`expires_at <= now()`);
+  return clearReviews(orgId, sql`expires_at <= now()`, true);
 }
 
 async function saveReview(id: string, review: Review, expiresAt = expires()) {
@@ -588,6 +596,8 @@ export async function reviewSlackReply(ctx: Context, turnId: string, text = "", 
       await removeFiles(orgId, review.files);
       return;
     }
+    captureProductEvent("waka_approval_requested", reviewActor(review, id), { channel: "slack", approval_kind: "external_post" });
+    captureProductEvent("waka_approval_presented", reviewActor(review, id), { channel: "slack", delivery_evidence: "provider_accepted" });
     ctx.waitUntil(expireReviews(orgId).catch(() => console.warn("Slack review expiry failed")));
     return id;
   } catch {
@@ -614,7 +624,11 @@ export async function discardSlackTurn(ctx: Context, turnId: string, reviewId?: 
   const [row] = await db.execute<{ value: string }>(sql`
     DELETE FROM chat_state_cache WHERE key_prefix = ${reviewPrefix(orgId)} AND cache_key = ${reviewId} RETURNING value
   `, "objects");
-  if (row) await discardReview(JSON.parse(row.value));
+  if (row) {
+    const review: Review = JSON.parse(row.value);
+    captureProductEvent("waka_approval_resolved", reviewActor(review, reviewId), { channel: "slack", decision: "withdrawn" });
+    await discardReview(review);
+  }
 }
 
 export async function handleSlackReviewAction(id: string, action: string, requester: string, team: string) {
@@ -645,11 +659,12 @@ export async function handleSlackReviewAction(id: string, action: string, reques
   `, "objects");
   if (!claimed) return;
   let posted = false;
+  let sentParts = 0;
   if (posting) {
     const { postSlackMessage } = await import("@chat-adapter/slack/api");
     const actor = { organizationId: review.orgId, userId: review.userId };
     let published = false;
-    let delivered = false;
+
     try {
       if (review.docs.length) {
         await applyDocReview(actor, review.docs, "publish");
@@ -657,17 +672,17 @@ export async function handleSlackReviewAction(id: string, action: string, reques
       }
       for (const markdownText of replyParts(review, docsPublicOrigin())) {
         await postSlackMessage({ ...api, channel: review.channelId, threadTs: review.threadTs, ...replyBody(markdownText) });
-        delivered = true;
+        sentParts++;
       }
       for (const file of review.files) {
         await upload(api, review.orgId, file, review.channelId, review.threadTs);
-        delivered = true;
+        sentParts++;
       }
       posted = true;
     } catch (error) {
       const labels = copy[review.locale];
       let stale = error instanceof DocError && (error.code === "version_conflict" || error.code === "not_found");
-      if (!delivered && published) {
+      if (!sentParts && published) {
         const reverted = await applyDocReview(actor, review.docs, "rollback").catch(() => {
           console.warn("Slack review Doc rollback failed");
           return [];
@@ -675,19 +690,25 @@ export async function handleSlackReviewAction(id: string, action: string, reques
         stale = reverted.length !== review.docs.length;
       }
       if (stale) {
+        captureProductEvent("waka_approval_resolved", reviewActor(review, id), { channel: "slack", decision: "accepted" });
+        captureProductEvent("waka_reply_delivery_finished", reviewActor(review, id), { channel: "slack", outcome: "failed", part_count: sentParts });
         await cleanup(review, api, true);
         await postSlackMessage({ ...api, channel: review.dmChannelId, text: labels.stale });
         return;
       }
-      const notice = await postSlackMessage({ ...api, channel: review.dmChannelId, text: delivered ? labels.partial : labels.retry })
+      const notice = await postSlackMessage({ ...api, channel: review.dmChannelId, text: sentParts ? labels.partial : labels.retry })
         .catch(() => undefined);
-      if (!delivered) {
+      if (!sentParts) {
         if (notice?.id) review.messages.push(notice.id);
         await saveReview(id, review, claimed.expires);
         return;
       }
     }
   }
+  captureProductEvent("waka_approval_resolved", reviewActor(review, id), { channel: "slack", decision: posting ? "accepted" : "declined" });
+  if (posting) captureProductEvent("waka_reply_delivery_finished", reviewActor(review, id), {
+    channel: "slack", outcome: posted ? "sent" : "partial", part_count: sentParts,
+  });
   await cleanup(review, api, posting);
   if (posted && action === SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID) await enableDirectPosting(review, api);
 }

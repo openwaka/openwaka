@@ -1,0 +1,112 @@
+import { call, calls, deliveries, delivery, interaction, reply, turn } from "eve/events";
+import { defineHook } from "eve/hooks";
+
+import { analyticsConfig } from "../../lib/analytics/config";
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { agentActor, agentDimensions } from "../lib/product-events";
+
+// Interaction timing is optional when a decision reaches a different worker.
+const openedAt = new Map<string, number>();
+const enabled = () => !!analyticsConfig(process.env.POSTHOG_KEY, process.env.POSTHOG_HOST);
+
+export default defineHook({
+  events: {
+    "turn.settled"({ data }, ctx) {
+      if (!enabled()) return;
+      const caller = ctx.session.auth.current;
+      const timing = turn(ctx.view, data.turnId);
+      const at = timing?.endedAt ? new Date(timing.endedAt) : undefined;
+      const duration = at && timing?.startedAt ? at.getTime() - Date.parse(timing.startedAt) : undefined;
+      const content = reply(ctx.view, data.turnId).filter(part => !part.interrupted);
+      const kinds = content.filter(part => part.kind !== "text" || part.valueRef ||
+        (typeof part.value === "string" && part.value.trim())).map(part => part.kind);
+      const observed = calls(ctx.view, { turnId: data.turnId });
+      const silent = observed.some(c => c.name === "no_reply" && c.state === "completed");
+      const kind = kinds.includes("text") ? "text" : kinds.includes("file") ? "file" : kinds.includes("result") ? "result" : silent ? "no_reply" : "empty";
+      const attrs = caller?.attributes;
+      const cause = data.cause;
+      const origin = cause && "deliveryId" in cause ? delivery(ctx.view, cause.deliveryId)?.source : undefined;
+      const stopReason = data.outcome !== "cancelled" ? undefined :
+        origin && "control" in origin && origin.control === "cancel" ? "stop_control" :
+        cause && "hook" in cause ? "hook" : "other";
+      const hasAttachment = deliveries(ctx.view, { turnId: data.turnId }).some(d => d.parts?.some(p => p.kind === "file"));
+      captureProductEvent("waka_turn_finished", agentActor(caller, ctx.session.id + ":" + data.turnId, at), {
+        ...agentDimensions(caller), outcome: data.outcome, reply_kind: kind, duration_ms: duration,
+        cancel_reason: stopReason, has_attachment: hasAttachment,
+        tool_count: observed.filter(c => c.kind === "tool").length,
+        has_problem: attrs?.scheduledOccurrenceId ? observed.some(c => c.name === "report_problem" && c.state === "completed") : undefined,
+        schedule_trigger: typeof attrs?.scheduledTrigger === "string" ? attrs.scheduledTrigger : undefined,
+        schedule_kind: typeof attrs?.scheduledKind === "string" ? attrs.scheduledKind : undefined,
+      });
+    },
+    "interaction.opened"({ data }, ctx) {
+      if (!enabled()) return;
+      if (data.request.kind !== "approval" && data.request.kind !== "budget") return;
+      const caller = ctx.session.auth.current;
+      const openedKey = ctx.session.id + ":" + data.interactionId;
+      if (openedAt.size >= 1024) openedAt.delete(openedAt.keys().next().value!);
+      openedAt.set(openedKey, ctx.now.getTime());
+      const rows = batchRows(data.request.prompt)?.rows.length;
+      const tool = "callId" in data.subject ? call(ctx.view, data.subject.callId)?.name : undefined;
+      const approval_kind = rows ? "batch" : data.request.kind === "budget" || tool === "aisa_run" || tool === "aisa_set_budget" ? "budget" : "action";
+      captureProductEvent("waka_approval_requested", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), {
+        ...agentDimensions(caller), approval_kind, batch_size: rows,
+      });
+    },
+    "interaction.settled"({ data }, ctx) {
+      if (!enabled()) return;
+      const caller = ctx.session.auth.current;
+      const request = interaction(ctx.view, data.interactionId)?.request;
+      if (request?.kind === "question" && data.outcome === "accepted") {
+        captureProductEvent("waka_follow_up_received", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), { ...agentDimensions(caller), kind: "question_answer" });
+      }
+      if (request?.kind !== "approval" && request?.kind !== "budget") return;
+      const key = ctx.session.id + ":" + data.interactionId;
+      const opened = openedAt.get(key);
+      openedAt.delete(key);
+      const rows = batchRows(request.prompt)?.rows.length;
+      const attrs = caller?.attributes;
+      const selection = rows && attrs?.batchInteraction === data.interactionId ? selectedIndices(attrs.batchSelection, rows) : null;
+      captureProductEvent("waka_approval_resolved", agentActor(caller, key, ctx.now), {
+        ...agentDimensions(caller), decision: data.outcome, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
+        selected_count: rows && data.outcome === "declined" ? 0 : selection?.length,
+        replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
+      });
+    },
+    "call.started"({ data }, ctx) {
+      if (!data.clearedBy || !("interactionId" in data.clearedBy)) return;
+      const caller = ctx.session.auth.current;
+      captureProductEvent("waka_action_resumed", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), { ...agentDimensions(caller), resume_reason: "approval" });
+    },
+    "call.settled"({ data }, ctx) {
+      if (data.outcome !== "rejected" || !data.cause || !("policy" in data.cause)) return;
+      const caller = ctx.session.auth.current;
+      captureProductEvent("waka_policy_blocked", agentActor(caller, ctx.session.id + ":" + data.callId, ctx.now), { ...agentDimensions(caller), rule_class: "tool_policy" });
+    },
+    "delivery.settled"({ data }, ctx) {
+      const caller = ctx.session.auth.current;
+      const dims = agentDimensions(caller);
+      if (data.turnId || dims.channel === "web" || (data.outcome !== "refused" && data.outcome !== "failed")) return;
+      const source = delivery(ctx.view, data.deliveryId)?.source;
+      if (!source || !("channel" in source) || source.scheduleId || source.hook) return;
+      captureProductEvent("waka_message_send_failed", agentActor(caller, ctx.session.id + ":" + data.deliveryId, ctx.now), {
+        ...dims, reason: data.outcome,
+      });
+    },
+    "delivery.consumed"({ data }, ctx) {
+      if (!enabled()) return;
+      if (!data.parts.length) return;
+      const inputs = deliveries(ctx.view, { turnId: data.turnId }).filter(d => d.parts?.length && d.principal?.type === "user");
+      const index = inputs.findIndex(d => d.deliveryId === data.deliveryId);
+      if (index < 1) return;
+      const caller = ctx.session.auth.current;
+      captureProductEvent("waka_turn_steered", agentActor(caller, ctx.session.id + ":" + data.deliveryId, ctx.now), { ...agentDimensions(caller), merge_count: index });
+    },
+    "context.settled"({ data }, ctx) {
+      if (data.kind !== "clear" || data.outcome !== "completed" || data.selects !== null) return;
+      const caller = ctx.session.auth.current;
+      captureProductEvent("waka_conversation_reset", agentActor(caller, ctx.session.id + ":" + data.changeId, ctx.now), agentDimensions(caller));
+    },
+  },
+});

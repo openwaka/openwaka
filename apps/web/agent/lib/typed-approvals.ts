@@ -1,3 +1,4 @@
+import { approvalPresentation } from "./product-events";
 import type { Thread } from "chat";
 
 import { offeredBudget } from "../../lib/aisa-choices";
@@ -137,6 +138,7 @@ export function installTypedApprovals(input: {
       defaultCommitted,
       "eve_input:",
       renderPrompt,
+      (ctx, id) => approvalPresentation(ctx.session?.auth?.current?.attributes, label.toLowerCase(), id),
     );
     adapter["committed"] = async (event: unknown, ctx: EventCtx) => {
       const previous = ctx.state.shownPromptId;

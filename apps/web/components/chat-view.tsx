@@ -1,12 +1,11 @@
 "use client";
 
 import { reportReturnSurface } from "@/lib/analytics/access-flow";
-import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
-import { APICallError, type UIMessage } from "ai";
+import { APICallError, generateId, type UIMessage } from "ai";
 import { ArrowUp, ArrowUpRight, CalendarClock, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
@@ -24,6 +23,7 @@ import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
 import { useLocale } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
@@ -97,6 +97,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [seenStarters] = React.useState(() => new Set<string>());
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
+  const [request, setRequest] = React.useState<{ id: string; started: number } | null>(null);
+  const finishedReply = React.useRef<{ user: string; reply: string } | null>(null);
+  const seenReply = React.useRef<string | null>(null);
+  const seenApproval = React.useRef(new Set<string>());
   const [stopping, setStopping] = React.useState(false);
   const [stopFailed, setStopFailed] = React.useState(false);
   const { messages, setMessages, sendMessage, status, stop, error } = useChat({
@@ -115,6 +119,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       if (isAbort || !user) return;
       const priorId = sent[index - 1]?.id;
       const last = sent.at(-1);
+      if (last?.role === "assistant" && textOf(last)) finishedReply.current = { user: user.id, reply: last.id };
       if (isError && !isDisconnect && !timeout) {
         if (last?.role === "assistant" && textOf(last)) setSendFailed(true);
         else rejectSend(user, priorId, last?.role === "assistant" ? last.id : undefined);
@@ -131,6 +136,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
 
   function rejectSend(user: UIMessage, priorId?: string, emptyReplyId?: string) {
     if (user.parts.some(isIntro)) return;
+    trackProductEvent("waka_message_send_failed", { org_id: orgId, channel: "web", reason: "admission_unconfirmed" });
     setSendFailed(true);
     if (priorId) {
       setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
@@ -207,8 +213,14 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const next: InterruptedSend[] = [];
     for (const send of interrupted) {
       const id = send.user.id;
-      if (history?.handled?.includes(id) ||
-          history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)))) continue;
+      const recovered = history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
+      if (recovered) {
+        if (!send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
+          org_id: orgId, recovery_method: "history", delay_ms: Date.now() - send.since,
+        });
+        continue;
+      }
+      if (history?.handled?.includes(id)) continue;
       if (history?.pending?.includes(id)) {
         next.push(send.confirmed ? send : { ...send, confirmed: true });
       } else if ((!history && send.confirmed) || Date.now() - send.since < PENDING_REFRESH_MS) {
@@ -274,9 +286,37 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     [visibleItems, busy, waiting, promptHistory],
   );
   const lastIndex = visibleItems.length - 1;
+  const replyElement = React.useRef<HTMLDivElement>(null);
+  const approvalElement = React.useRef<HTMLDivElement>(null);
+  // Only a reply linked to our send, or the live bubble following that exact user message.
+  const liveUser = messages.findLast(message => message.role === "user");
+  const replyId = request && (visible.find(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(request.id)))?.id ??
+    (streaming && liveUser?.id === request.id && last?.role === "assistant" ? last.id :
+      finishedReply.current?.user === request.id ? finishedReply.current.reply : null));
+  React.useEffect(() => {
+    const element = replyElement.current?.querySelector("p, pre, li, table, h1, h2, h3, fieldset, [role=group]") ?? replyElement.current;
+    if (!element || !request || !replyId || seenReply.current === request.id) return;
+    return whenVisible(element, () => {
+      if (seenReply.current === request.id) return;
+      seenReply.current = request.id;
+      trackProductEvent("waka_reply_first_visible", {
+        org_id: orgId, elapsed_ms: Date.now() - request.started, streaming, reply_kind: "text",
+      });
+    });
+  }, [orgId, request, replyId, streaming]);
+
   const activePromptId = lastIndex >= 0 && resolvedPrompts[lastIndex] && !resolvedPrompts[lastIndex].disabled
     ? visibleItems[lastIndex]!.id
     : null;
+  const approvalId = activePromptId && resolvedPrompts[lastIndex]?.prompt.kind === "approval" ? activePromptId : null;
+  React.useEffect(() => {
+    const card = approvalElement.current?.querySelector("[data-slot=chat-approval-card], [data-slot=chat-batch-approval], [role=group]");
+    if (!card || !approvalId || seenApproval.current.has(approvalId)) return;
+    return whenVisible(card, () => {
+      seenApproval.current.add(approvalId);
+      trackProductEvent("waka_approval_presented", { org_id: orgId, channel: "web", delivery_evidence: "viewport" });
+    });
+  }, [orgId, approvalId]);
   React.useEffect(() => {
     if (!busy) submittingOptionRef.current = false;
   }, [busy]);
@@ -305,7 +345,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     attachments.clear();
     setSendFailed(false);
     setStopFailed(false);
-    void sendMessage(files.length ? (text ? { text, files } : { files }) : { text: choice?.label ?? text, metadata: choice?.budget });
+    const id = generateId();
+    setRequest({ id, started: Date.now() });
+    const parts: UIMessage["parts"] = [...files];
+    if (text) parts.push({ type: "text", text: choice?.label ?? text });
+    void sendMessage({ id, parts, metadata: choice?.budget });
   }
 
   function selectPromptOption(messageId: string, option: ChatPromptOption) {
@@ -317,7 +361,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     const metadata = option.batch
       ? { batchInteraction: option.batch.interactionId, batchSelection: option.batch.selection, batchPreview: option.batch.preview }
       : option.budget;
-    void Promise.resolve(sendMessage({ text: option.label, metadata })).finally(() => {
+    const id = generateId();
+    setRequest({ id, started: Date.now() });
+    void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
   }
@@ -353,7 +399,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           <ConversationContent className="gap-7 px-0 pt-4 pb-10 md:px-2">
             {visible.map((message, index) =>
               message.role === "assistant" ? (
-                <div key={message.id} className="is-assistant flex gap-3.5">
+                <div key={message.id} className="is-assistant flex gap-3.5" ref={node => {
+                  if (message.id === replyId) replyElement.current = node;
+                  if (message.id === approvalId) approvalElement.current = node;
+                }}>
                   <AssistantAvatar />
                   <AssistantText
                     messageId={message.id}
@@ -558,6 +607,29 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       </form>
     </div>
   );
+}
+
+/** Both the document and the content itself must be visible. */
+function whenVisible(element: Element, report: () => void) {
+  if (typeof IntersectionObserver === "undefined") return;
+  let intersecting = false;
+  const check = () => {
+    if (intersecting && document.visibilityState === "visible") {
+      cleanup();
+      report();
+    }
+  };
+  const observer = new IntersectionObserver(([entry]) => {
+    intersecting = !!entry?.isIntersecting;
+    check();
+  });
+  const cleanup = () => {
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", check);
+  };
+  document.addEventListener("visibilitychange", check);
+  observer.observe(element);
+  return cleanup;
 }
 
 /** A reply as markdown. A scheduled task's result shows its heading line as a small label above the reply. */

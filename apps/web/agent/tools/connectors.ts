@@ -1,4 +1,5 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
@@ -93,6 +94,7 @@ function sameMemberConnectorResponder({ request, response }: {
   if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
+  rejectedApproval(response.principal, "wrong_requester");
   return { status: "rejected" as const, reason: "Only the person who requested this action can confirm it." };
 }
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
@@ -358,6 +360,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     const started = Date.now();
     const finished = (outcome: "success" | "failed" | "unknown") => captureProductEvent("waka_connector_action_finished", actor, {
       provider_class: "catalog", operation_class: operationType === "read" ? "read" : operationType === "destructive" ? "destructive" : "write", scope: account.scope, outcome, duration_ms: Date.now() - started,
+    });
+    if (signedIn) captureProductEvent("waka_action_resumed", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId + ":sign-in"), {
+      ...agentDimensions(ctx.session.auth.current), resume_reason: "sign_in",
     });
     try {
       const output = await project.execute({
@@ -650,9 +655,11 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             const items = parseToolInput(connectorBatch, ctx.request.toolInput).items;
             const indices = selectedIndices(attrs.batchSelection, items.length);
             if (!indices?.length || attrs.batchInteraction !== ctx.request.interactionId) {
+              rejectedApproval(ctx.response.principal, "invalid_selection");
               return { status: "rejected", reason: "Choose the items on this approval first." };
             }
             if (!await approveConnectorTarget("connector-batch-target", orgId, principal.principalId, key, indices.join(","))) {
+              rejectedApproval(ctx.response.principal, "stale_card");
               return { status: "rejected", reason: "This batch approval is no longer available. Request a fresh review." };
             }
           }

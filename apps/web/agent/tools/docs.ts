@@ -1,4 +1,5 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
+import { rejectedApproval } from "../lib/product-events";
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import {
@@ -134,6 +135,7 @@ function sameDocMemberResponder({ request, response }: {
   if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
+  rejectedApproval(response.principal, "wrong_requester");
   return { status: "rejected" as const, reason: "Only the person who requested this Doc action can answer." };
 }
 

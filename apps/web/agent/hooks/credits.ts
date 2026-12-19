@@ -7,6 +7,7 @@ import { defineHook, type HookContext } from "eve/hooks";
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
 import { logEvent } from "../../lib/event-log";
 import { memberScope, record, requireMember } from "../lib/tool-support";
+import { creditBlocked } from "../lib/product-events";
 import { turnDimensions } from "../lib/turn-events";
 import {
   acquireOrRenewLowBalanceLease,
@@ -20,22 +21,24 @@ import {
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
-async function cancelForCredits(ctx: HookContext) {
+async function cancelForCredits(ctx: HookContext, turnId?: string) {
   const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
   if (typeof segmentId === "string") {
     // Channel settlement records the failure and lets only the winning update send the notice.
     await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
+  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, "exhausted");
   ctx.cancel("The team has run out of credits.");
 }
 
-async function cancelForLowBalanceContention(ctx: HookContext) {
+async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) {
   const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
   if (typeof segmentId === "string") {
     await db.update(tables.message).set({ error: "low_balance_busy" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "low_balance_busy" }, "WARN");
+  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, "low_balance_busy");
   ctx.cancel(LOW_BALANCE_BUSY_MESSAGE);
 }
 
@@ -61,18 +64,18 @@ export default defineHook({
           turnId,
         });
         if (lease.status === "exhausted") {
-          await cancelForCredits(ctx);
+          await cancelForCredits(ctx, turnId);
           return;
         }
         if (lease.status === "busy") {
-          await cancelForLowBalanceContention(ctx);
+          await cancelForLowBalanceContention(ctx, turnId);
           return;
         }
         return;
       }
       if (await readCreditBalance(scope.orgId) > BigInt(0)) return;
 
-      await cancelForCredits(ctx);
+      await cancelForCredits(ctx, turnId);
     },
     async "model.requested"({ data }, ctx) {
       const scope = memberScope(ctx.session.auth);
@@ -91,8 +94,8 @@ export default defineHook({
         sessionId: ctx.session.id,
         turnId: data.owner.turnId,
       });
-      if (lease.status === "exhausted") await cancelForCredits(ctx);
-      else if (lease.status === "busy") await cancelForLowBalanceContention(ctx);
+      if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId);
+      else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, data.owner.turnId);
     },
     async "usage.recorded"({ data, scope }, ctx) {
       const turnId = scope?.turnId;
@@ -103,7 +106,7 @@ export default defineHook({
       });
       if (!charge) return;
       if (charge.after <= BigInt(0)) {
-        await cancelForCredits(ctx);
+        await cancelForCredits(ctx, turnId);
         return;
       }
       if (charge.after <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
@@ -114,8 +117,8 @@ export default defineHook({
           sessionId: ctx.session.id,
           turnId,
         });
-        if (lease.status === "exhausted") await cancelForCredits(ctx);
-        else if (lease.status === "busy") await cancelForLowBalanceContention(ctx);
+        if (lease.status === "exhausted") await cancelForCredits(ctx, turnId);
+        else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, turnId);
       }
     },
     async "call.settled"({ data }, ctx) {
@@ -134,7 +137,7 @@ export default defineHook({
           callId: data.callId,
           billedMicros,
         });
-        if (exhausted && data.outcome === "completed") await cancelForCredits(ctx);
+        if (exhausted && data.outcome === "completed") await cancelForCredits(ctx, observed.turnId);
       } finally {
         // The charge is recorded (or the call never billed): free the credits aisa_run held for this batch.
         if (scope) await releaseAisaCredits({ orgId: scope.orgId, holdId: aisaCreditHoldId(ctx.session.id, data.callId) });

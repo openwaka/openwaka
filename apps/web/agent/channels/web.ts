@@ -1,3 +1,4 @@
+import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
@@ -324,7 +325,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   }
   const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
     thread,
-    auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...batch, ...budget }),
+    auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget }),
   });
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
@@ -354,7 +355,10 @@ webAdapter.deliver = async (payload, ctx) => {
       const pending = ctx.state.wakaPendingApprovals?.[attrs.budgetInteraction];
       const offer = pending && offeredBudget(pending.prompt);
       if (!pending || !offer || attrs.budgetSession !== ctx.session.id || pending.interactionId !== ctx.state.wakaPromptOrder?.[0] ||
-          attrs.budgetMicros !== String(offer.micros) || extractPlainMessageText(payload.message) !== offer.label) return;
+          attrs.budgetMicros !== String(offer.micros) || extractPlainMessageText(payload.message) !== offer.label) {
+        rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
+        return;
+      }
       return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
     }
     if (typeof attrs?.batchInteraction === "string") {
@@ -363,6 +367,7 @@ webAdapter.deliver = async (payload, ctx) => {
       const indices = card && selectedIndices(attrs.batchSelection, card.rows.length);
       if (!indices || attrs.batchSession !== ctx.session.id || pending?.interactionId !== ctx.state.wakaPromptOrder?.[0] ||
           createHash("sha256").update(JSON.stringify([card.heading, card.rows])).digest("hex") !== attrs.batchPreviewHash) {
+        rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
         return; // An old card can no longer answer this interaction.
       }
       return { answers: [{ interactionId: pending.interactionId, optionId: indices.length ? "approve" : "deny" }], context: payload.context };

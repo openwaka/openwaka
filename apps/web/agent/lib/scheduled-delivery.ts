@@ -40,7 +40,7 @@ type Delivery = {
 // Older deployments stored only the segment ID.
 type ScheduledSend = string | { id: string; waUserId: string; failure?: true } | { id: string; notice: true };
 type TextReceipt = { messageId: string };
-type SendText = (text: string, authorize: (waUserId: string) => Promise<void>) => Promise<TextReceipt>;
+type SendText = (text: string, authorize: (waUserId: string) => Promise<void>, reply?: boolean) => Promise<TextReceipt>;
 
 export async function recordScheduledReply(
   auth: { attributes: Record<string, unknown> },
@@ -57,7 +57,7 @@ export async function recordScheduledReply(
     sent = await deliver(text, async (recipient) => {
       if (recipient !== waUserId) throw new Error("whatsapp_not_linked");
       await verifyScheduledRun(identity, scheduledSegmentId, waUserId, threadId);
-    });
+    }, true);
   } catch (error) {
     const reason = await sendFailure(error);
     if (reason === WINDOW_CLOSED) {

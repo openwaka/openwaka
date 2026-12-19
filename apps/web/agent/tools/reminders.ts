@@ -1,3 +1,4 @@
+import { rejectedApproval } from "../lib/product-events";
 import {
   createReminder,
   db,
@@ -261,6 +262,7 @@ function sameMemberResponder({ request, response }: {
   if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
+  rejectedApproval(response.principal, "wrong_requester");
   return { status: "rejected" as const, reason: "Only the person who requested this scheduled task change can answer." };
 }
 

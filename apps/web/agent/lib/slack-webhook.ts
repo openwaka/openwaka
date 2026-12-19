@@ -6,7 +6,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import {
   cachedSlackConnectionForToken, removeRevokedSlackConnection, slackConnectionForTeam, slackTokenRevoked,
 } from "../../lib/slack-connection";
-import { fetchFinalReply } from "./final-reply";
+import { acceptedSlackReplyPart, fetchFinalReply } from "./final-reply";
 import {
   hydrateSlackThreadCache, readSlackThreadCache, recordSlackOutboundMessage, recordWakaSlackPost, sliceCachedThreadReplies,
 } from "./slack-thread-cache";
@@ -269,6 +269,7 @@ export const fetchSlack: typeof fetch = async (input, init) => {
     ? await response.clone().json().catch(() => null) as Record<string, unknown> | null
     : null;
 
+  if (result?.ok === true) acceptedSlackReplyPart(operation);
   if (result?.ok === false && slackTokenRevoked(result.error)) {
     await removeRevokedSlackConnection(connection);
     return response;

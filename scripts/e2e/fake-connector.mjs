@@ -101,7 +101,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
-  const overrides = new Map();
+  const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -134,6 +134,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     } catch {
       return send(res, 400, { success: false, errorCode: "invalid_input", errorMessage: "bad json" });
     }
+    if (req.method === "DELETE") await revocationHolds.get(url.pathname)?.();
     const override = overrides.get(req.method + " " + url.pathname);
     if (override) {
       override.hits++;
@@ -150,7 +151,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    attempts, revokes, overrides,
+    attempts, revokes, overrides, revocationHolds,
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
     everydayReads() {

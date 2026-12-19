@@ -152,6 +152,14 @@ The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 50 scen
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
 
+### Workflow evals
+
+The [workflow manifest](../apps/web/evals/workflows/baseline.json) registers 26 offline cases with 557 named deterministic gates. The [composition check](../apps/web/evals/workflows/baseline.test.ts) reserves 24 additional IDs. No live evaluations are registered yet. The `evals:workflows:live` command rejects all selections before starting services or reading model credentials.
+
+- Run `CI=true pnpm evals:workflows:baseline` for the complete offline suite. For a small pilot, use `pnpm evals:workflows:baseline W01 W43`. Select distinct protocol IDs. The [runner](../scripts/run-workflows-baseline.mjs) runs the 23 core cases together and the three billing cases with local Stripe in a second process.
+- Prepare the cached base sandbox image, local PostgreSQL and the Firefox build pinned by Playwright Core in the web package before running. Browser cases launch headless Firefox with fresh contexts and allow only local fixture routes and the local SDK collector. A missing runtime fails the case. No browser or model downloads occur during a run.
+- Each group uses a disposable database, local storage, signed channel fixtures and scripted turns. Offline model and judge cost is zero. Each case must pass every registered gate and log zero external, model and transcription calls. Skips, unexpected judge results, stale summaries, failed child processes and cleanup errors fail the run. Inspect the per-case JSON in the printed Eve folder even on a nonzero exit.
+
 ### Member and connector evals
 
 Run the two member cases with a local PostgreSQL instance and development model credentials in the shell. The verbose log shows the fake's account, action arguments, HTTP result and the assistant's reply.

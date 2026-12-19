@@ -26,7 +26,7 @@ function pack(value, brl, usd) {
   };
 }
 
-const prices = [
+const standardPrices = [
   plan("basic", 9_900, 25, 2_000), plan("plus", 19_900, 50, 5_000),
   plan("pro", 39_900, 100), plan("max", 79_900, 200),
   pack(10, undefined, 1250), pack(20, 9900), pack(25, undefined, 3125),
@@ -54,7 +54,8 @@ function serializeSubscription(subscription, expand = false) {
 const unix = () => Math.floor(Date.now() / 1_000);
 const list = (data) => ({ object: "list", has_more: false, data });
 
-export async function startFakeStripe({ webUrl }) {
+export async function startFakeStripe({ webUrl, extraPack = undefined }) {
+  const prices = extraPack ? [...standardPrices, pack(extraPack.value, undefined, extraPack.cents)] : standardPrices;
   const webhookUrls = new Map();
   const customers = new Map();
   const checkouts = new Map();
@@ -446,9 +447,9 @@ export async function startFakeStripe({ webUrl }) {
   const origin = "http://127.0.0.1:" + server.address().port;
   return {
     get requests() { return requests; },
-    seedSubscription() {
+    seedSubscription(organizationId = "") {
       const customer = id("cus"), now = unix();
-      customers.set(customer, { id: customer, object: "customer", currency: "usd", metadata: {} });
+      customers.set(customer, { id: customer, object: "customer", currency: "usd", metadata: organizationId ? { organizationId } : {} });
       const subscription = { id: id("sub"), object: "subscription", customer, currency: "usd", status: "active",
         default_payment_method: "pm_subscription_fixture", cancel_at: null, cancel_at_period_end: false, schedule: null,
         items: list([{ id: id("si"), object: "subscription_item", price: prices[0], quantity: 1,

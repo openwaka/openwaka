@@ -1,6 +1,8 @@
 import { withWebhookEvent } from "../../lib/event-log";
 import { readTeamsSettings } from "../../lib/teams-config";
-import type { TeamsChannel } from "eve/channels/teams";
+import { GET, POST, type RouteHandlerArgs } from "eve/channels";
+import { teamsUpload } from "../lib/teams-upload";
+import type { TeamsChannel, TeamsChannelState } from "eve/channels/teams";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { teamsMessaging } from "../lib/teams-messaging";
 import { teamsRun } from "../lib/teams-scheduled";
@@ -14,13 +16,13 @@ const bridge = teamsMessaging({ credentials: {
 // Admission also requires the team flag and an active tenant binding.
 export default {
   ...bridge,
-  routes: bridge.routes.map(route => {
+  routes: [...bridge.routes.map(route => {
     if (route.transport === "websocket") return route;
-    return { ...route, handler: withWebhookEvent("teams", async (request, args) => {
+    return { ...route, handler: withWebhookEvent("teams", async (request, args: RouteHandlerArgs<TeamsChannelState>) => {
       if (!readTeamsSettings()) return new Response(null, { status: 404 });
       return route.handler(request, args);
     }) };
-  }),
+  }), GET("/eve/v1/teams-upload", teamsUpload), POST("/eve/v1/teams-upload", teamsUpload)],
   async receive({ target, message, ...options }, ctx) {
     const { auth } = options;
     const checked = await teamsRun(auth).catch(() => undefined);

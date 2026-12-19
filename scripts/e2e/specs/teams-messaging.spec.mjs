@@ -220,7 +220,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(prompts.length, beforeFollow + 2, "only the two replies under the followed root reached the model");
 
     const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
-    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [image, document] }), 200);
+    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [{ contentType: "text/html" }] }), 200);
     t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
     await waitForFollowed(2);
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
@@ -327,6 +327,64 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const response = await getFile(colleague);
     t.assert.equal(response.status, 200);
     t.assert.equal(await response.text(), documentText);
+    const sharedAttachment = { contentType: "reference", name: "stock.txt", contentUrl: document.content.downloadUrl };
+    const roomRequest = { id: "request-file", conversation: room, entities, attachments: [sharedAttachment] };
+    const questionText = "<at>Waka</at> Inspect the stock file";
+    const initial = prompts.length;
+    await send(questionText, roomRequest);
+    await send(questionText, roomRequest);
+    const cards = () => posts.filter(p => p.path.endsWith("/room/activities/request-file") && p.attachments?.length);
+    const offer = await waitFor(() => cards()[0], { message: "shared attachment upload card" });
+    t.assert.equal(cards().length, 1);
+    t.assert.equal(prompts.length, initial);
+    const uploadUrl = new URL(offer.attachments[0].content.buttons[0].value);
+    const endpoint = web.url + "/eve/v1/teams-upload?ticket=" + uploadUrl.pathname.split("/").at(-1);
+    const secure = user => user.cookies.map(pair => "__Secure-" + pair).join("; ");
+    t.assert.equal((await fetch(endpoint)).status, 401);
+    t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(colleague) } })).status, 404);
+    const ownerPage = async locale => {
+      const page = await t.page(null, { locale, viewport: { width: 390, height: 850 } });
+      await page.context().addCookies(admin.cookies.map(pair => ({
+        name: "__Secure-" + pair.split("=")[0], value: pair.slice(pair.indexOf("=") + 1), secure: true,
+        domain: "localhost", path: "/",
+      })));
+      return page;
+    };
+    for (const [locale, title] of [["zh", "为 Teams 请求添加文件"], ["de", "Dateien für Ihre Teams-Anfrage"],
+      ["pt-BR", "Arquivos para sua solicitação no Teams"]]) {
+      const mobile = await ownerPage(locale);
+      try {
+        await mobile.goto(web.url + uploadUrl.pathname);
+        await mobile.getByText(title, { exact: true }).waitFor({ timeout: 12000 });
+        await mobile.locator('input[type="file"]').waitFor({ state: "attached" });
+        t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await t.screenshot(mobile, "teams-upload-" + locale, { caption: "Request, audience and inbox notice at 390 px (" + locale + ")." });
+      } finally {
+        await mobile.close();
+      }
+    }
+    const uploader = await ownerPage("en");
+    try {
+      await uploader.route("**/eve/v1/teams-upload?*", async route => {
+        const response = await route.fetch({ headers: { ...route.request().headers(), origin: "https://localhost" } });
+        await route.fulfill({ response });
+      });
+      await uploader.goto(web.url + uploadUrl.pathname);
+      await uploader.getByText("Inspect the stock file", { exact: false }).waitFor({ timeout: 15000 });
+      await uploader.locator('input[type="file"]').setInputFiles({ name: "stock.txt", mimeType: "text/plain", buffer: Buffer.from(documentText) });
+      await t.screenshot(uploader, "teams-room-request", { caption: "The original sender sees the request and where the reply will appear." });
+      const submitted = uploader.waitForResponse(r => r.url().includes("/eve/v1/teams-upload") && r.request().method() === "POST");
+      await uploader.getByRole("button", { name: "Submit files" }).click();
+      t.assert.equal((await submitted).status(), 202);
+      await uploader.getByText(/Files submitted/).waitFor();
+      await t.screenshot(uploader, "teams-room-sent", { caption: "The upload is accepted for the original Teams conversation." });
+      await waitFor(() => posts.some(p => p.path.endsWith("/room/activities/request-file") && p.text === "Stock file received"),
+        { message: "uploaded file reply on original root", timeout: 40000 });
+      t.assert.ok(prompts.slice(initial).some(call => call.fullPrompt.includes(documentText)));
+      t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(admin) } })).status, 404);
+    } finally {
+      await uploader.close();
+    }
     const beforeChange = prompts.length;
     await send("<at>Waka</at> membership change", { id: "child", replyToId: "root", conversation: room, entities });
     await waitFor(() => requests.some(r => r.guest), { message: "live audience recheck", timeout: 40_000 });

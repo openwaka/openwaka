@@ -116,7 +116,9 @@ export async function startFakeStripe({ webUrl }) {
     assert.equal(response.status, 200, await response.text());
   }
 
+  let requests = 0;
   const server = createServer(async (req, res) => {
+    requests++;
     const requestUrl = new URL(req.url, origin);
     const { pathname, searchParams } = requestUrl;
     function send(value, status = 200) {
@@ -443,6 +445,17 @@ export async function startFakeStripe({ webUrl }) {
   });
   const origin = "http://127.0.0.1:" + server.address().port;
   return {
+    get requests() { return requests; },
+    seedSubscription() {
+      const customer = id("cus"), now = unix();
+      customers.set(customer, { id: customer, object: "customer", currency: "usd", metadata: {} });
+      const subscription = { id: id("sub"), object: "subscription", customer, currency: "usd", status: "active",
+        default_payment_method: "pm_subscription_fixture", cancel_at: null, cancel_at_period_end: false, schedule: null,
+        items: list([{ id: id("si"), object: "subscription_item", price: prices[0], quantity: 1,
+          current_period_start: now, current_period_end: now + 30 * 86_400 }]) };
+      subscriptions.set(subscription.id, subscription);
+      return subscription;
+    },
     origin, schedules, topUpPayments, invoices, blockedVoids,
     failNextPayment(customerId, code) {
       nextPayment.set(customerId, code);

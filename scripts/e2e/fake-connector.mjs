@@ -100,6 +100,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, catalog: [...catalog] };
+  const overrides = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -132,6 +133,12 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     } catch {
       return send(res, 400, { success: false, errorCode: "invalid_input", errorMessage: "bad json" });
     }
+    const override = overrides.get(req.method + " " + url.pathname);
+    if (override) {
+      override.hits++;
+      if (override.status !== 200) return send(res, override.status, { success: false, errorCode: "catalog_unavailable" });
+      return send(res, 200, { success: true, message: "OK", data: { ...LINEAR_SERVICE, service: override.service } });
+    }
     const out = handle(state, req.method ?? "GET", url.pathname, body, req.headers["accept-language"]);
     if (!out) return send(res, 404, { success: false, errorCode: "not_found", errorMessage: "not found" });
     send(res, out.status ?? 200, out.payload);
@@ -142,7 +149,8 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    attempts, revokes,
+    attempts, revokes, overrides,
+    get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
     faults(id, sequence) {
       if (!state.accounts.has(id)) throw new Error("Missing fixture account");

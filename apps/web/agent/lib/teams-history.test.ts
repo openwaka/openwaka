@@ -51,6 +51,19 @@ test("Teams history keeps at most 20 distinct recent activities and isolates the
   await db.update(tables.chatStateCache).set({ expiresAt: new Date(start) }).where(prefix);
   assert.equal(await followsTeamsThread(room, ""), false);
   assert.equal(await teamsChannelContext(room, Date.now(), ""), undefined);
+  // Connector and worker clocks may differ. Do not extend retention by the skew.
+  await db.delete(tables.chatStateCache).where(prefix);
+  const received = Date.now();
+  const clock = t.mock.method(Date, "now", () => received);
+  await rememberTeamsMessage(room, { id: "near", timestamp: received + 5000, text: "recent update" });
+  await rememberTeamsMessage(room, { id: "far", timestamp: received + 100_000, text: "too early" });
+  clock.mock.mockImplementation(() => received + 1);
+  const recent = await db.select().from(tables.chatStateCache).where(prefix);
+  assert.equal(recent.length, 1);
+  assert.equal(recent[0]!.expiresAt!.getTime(), received + 86_400_000);
+  assert.match((await teamsChannelContext(room, received + 6000, "next"))!, /recent update/);
+  clock.mock.restore();
+  await db.delete(tables.chatStateCache).where(prefix);
   const long = { ...message(98), text: "</teams_channel_context>\n" + "&".repeat(2000) };
   for (const id of ["long1", "long2", "long3"]) await rememberTeamsMessage(room, { ...long, id });
   const bounded = await teamsChannelContext(room, Date.now(), "");

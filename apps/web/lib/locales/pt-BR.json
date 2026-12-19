@@ -599,6 +599,7 @@
   "remindersFieldTarget": "Enviar para",
   "remindersTargetWhatsappP2p": "Conversa privada do WhatsApp",
   "remindersTargetSlack": "Conversa do Slack",
+  "remindersTeamsGroupNote": "A tarefa permanece na conversa original do Teams. Só quem a criou pode editar a instrução. Não é possível executá-la manualmente nem mudar o destino aqui. O histórico não mostra o conteúdo enviado.",
   "connectWhatsappHint": "Envie um código de vinculação do WhatsApp para o número da equipe.",
   "membersChatAppWhatsapp": "WhatsApp vinculado",
   "membersChatAppTelegram": "Telegram vinculado",

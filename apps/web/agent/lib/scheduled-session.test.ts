@@ -601,7 +601,48 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     assert.equal(inbox.mock.callCount(), count + Number(accepted));
     return inbox.mock.calls.at(-1)?.arguments[0];
   }
-  const dm = (await due("personal", "personal"))!;
+  const { reminderTools } = await import("../tools/reminders");
+  async function createFromTeams(scope: "personal" | "channel") {
+    const session = { auth: { current: memberAuth("waka-teams", { orgId, memberId, userId }, {
+      ...profile, teamsConversationType: scope, teamsConversationId: scope === "personal" ? "personal" : "room;messageid=root",
+      teamsReplyToId: scope === "personal" ? "" : "root",
+    }) } };
+    const now = new Date();
+    const ctx = { session, now, memo: async (_key: unknown, run: () => unknown) => run() } as unknown as import("eve/tools").DynamicContext;
+    const tools = await reminderTools(ctx);
+    assert.ok(tools);
+    const proposal = { kind: "weekly" as const, time: "09:00", weekdays: [1], title: "Team digest", instruction: "Report changes" };
+    const approval = tools.schedule_task.approval;
+    assert.ok(approval && "request" in approval && typeof approval.request === "function" && typeof approval.prompt === "function");
+    assert.equal(await approval.request({ toolInput: proposal, session } as never), "user-approval");
+    assert.match(approval.prompt({ input: proposal, callId: "schedule", toolName: "schedule_task" }), /Report changes/);
+    const toolCtx = { session, approval: { responder: { type: "user", id: userId } } } as unknown as import("eve/tools").ToolContext;
+    if (scope === "channel") {
+      const denied = await approval.request({ toolInput: { ...proposal, visibility: "personal" }, session } as never);
+      assert.ok(typeof denied === "object" && denied.type === "denied");
+      await assert.rejects(async () => tools.schedule_task.execute({ ...proposal, visibility: "personal" }, toolCtx), /direct chat/);
+      outside = true;
+      await assert.rejects(async () => tools.schedule_task.execute(proposal, toolCtx), /unavailable/);
+      assert.equal(await reminderTools(ctx), null);
+      outside = false;
+    }
+    const created = await tools.schedule_task.execute(proposal, toolCtx);
+    assert.ok("task" in created);
+    assert.equal(created.task.visibility, scope === "personal" ? "personal" : "org");
+    assert.equal(created.task.destination, scope === "personal" ? "Microsoft Teams private chat" : "Microsoft Teams channel thread");
+    const list = await tools.list_scheduled_tasks.execute({}, toolCtx);
+    assert.ok("tasks" in list);
+    assert.ok(list.tasks.some(task => task.id === created.task.id));
+    if (scope === "channel") assert.ok(list.tasks.every(task => task.visibility === "org"));
+    for (const id of [teamsTenantId, teamsAadObjectId, teamsConnectionId]) assert.ok(!JSON.stringify(list).includes(id));
+    const reminder = await db.query.reminder.findFirst({ where: { id: created.task.id } }).then(requireRow);
+    assert.ok(reminder.nextRunAt);
+    const count = inbox.mock.callCount();
+    await dispatchDueReminders(send, new Date(reminder.nextRunAt.getTime() + 1000), { reminderIds: [reminder.id] });
+    assert.equal(inbox.mock.callCount(), count + 1);
+    return inbox.mock.calls.at(-1)!.arguments[0];
+  }
+  const dm = await createFromTeams("personal");
   const { teamsContinuationToken } = await import("eve/channels/teams");
   const token = teamsContinuationToken({ tenantId: teamsTenantId, conversationId: "personal", replyToActivityId: null });
   assert.equal(dm.continuationToken, "teams:" + JSON.stringify([token, teamsConnectionId, memberId, teamsUserId]));
@@ -610,7 +651,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.equal(dm.command.idempotencyKey, dm.command.auth.attributes.scheduledOccurrenceId);
   const signal = new AbortController().signal;
   assert.deepEqual(await memoryGrant("personal", { current: dm.command.auth }, signal), { scope: [orgId, memberId], writable: false });
-  const channel = (await due("channel", "org"))!;
+  const channel = await createFromTeams("channel");
   const { auth: teamAuth } = channel.command;
   assert.equal(teamAuth.principalType, "service");
   assert.equal((await requireMember({ current: teamAuth })).memberId, null);

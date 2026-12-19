@@ -203,7 +203,8 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     if (blocked.length) return null;
     const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
     if (existing) return admitted(existing);
-    if (!enroll) return null;
+    // Read the locked installation, not the snapshot from before the directory calls.
+    if (!enroll || !current.allowAutoJoin) return null;
     await tx.insert(tables.user).values({
       id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
     }).onConflictDoNothing({ target: tables.user.email });

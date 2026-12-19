@@ -29,7 +29,7 @@ Who can talk to Waka, by chat app:
 
 WhatsApp, Telegram and iMessage must be set up for your installation, and Slack must be connected by a team admin, before anyone can use them.
 
-In the [Microsoft Teams pilot](channel-teams.md), eligible employees can use private chats and verified internal rooms. On first use there, Waka matches a verified account or creates a Teams-only membership. Only existing members can follow up without a mention after an internal answer or scheduled result. In teams with the separate external-room preview, an existing internal member can explicitly mention Waka in a verified external room. Guests and people from other organizations cannot ask Waka. Other unmentioned messages never enroll anyone or trigger an access notice.
+In the [Microsoft Teams pilot](channel-teams.md), eligible employees can use private chats and verified internal rooms. If your Teams email and Microsoft sign-in name both match the verified email of exactly one Waka team member, you use that membership. This also works for multiple Teams identities with the same verified match. A shared display name never links accounts. If your admin allows automatic membership, eligible employees can join on their first private message or internal mention. With it off, only current members, including Teams-only members, can use Waka. Removed members cannot rejoin this way. Only existing members can follow up without a mention after an internal answer or scheduled result. In teams with the separate external-room preview, an existing internal member can explicitly mention Waka in a verified external room. Guests and people from other organizations cannot ask Waka. Other unmentioned messages never enroll anyone or trigger an access notice.
 
 ## How to use it
 

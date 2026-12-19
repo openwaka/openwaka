@@ -4,6 +4,7 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import { setTeamsAutoJoin, teamsStatus } from "../../lib/api/teams-connection";
 import { admitTeamsMessage, teamsExternalFingerprint, teamsRoster, teamsSender } from "./teams-member";
 import { recordTeamsPost } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
@@ -205,4 +206,57 @@ test("external mentions require a known audience and an existing internal member
   assert.ok((await admit())?.auth.attributes.teamsExternalFingerprint);
   process.env.WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS = "0";
   assert.equal(await admit(), null);
+});
+
+test("Teams auto-join is rechecked after directory lookup and only controls new memberships", async t => {
+  const orgId = randomUUID(), tenant = randomUUID(), adminId = randomUUID(), connectionId = randomUUID();
+  const email = adminId + "@example.test";
+  const users: string[] = [adminId];
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(inArray(tables.user.id, users));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
+  await db.insert(tables.user).values({ id: adminId, name: "Admin", email, emailVerified: true });
+  await db.insert(tables.member).values({ id: adminId, userId: adminId, organizationId: orgId, role: "admin" });
+  await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: orgId, teamsTenantId: tenant });
+  const actor = { organizationId: orgId, userId: adminId };
+  const set = (enabled: boolean) => setTeamsAutoJoin(actor, connectionId, enabled);
+  assert.equal((await teamsStatus(orgId, true)).allowAutoJoin, true);
+  assert.equal(await setTeamsAutoJoin({ ...actor, userId: randomUUID() }, connectionId, false), "forbidden");
+  assert.equal(await setTeamsAutoJoin(actor, randomUUID(), false), "stale");
+  const person = { id: "employee", aadObjectId: randomUUID(), userRole: "member", tenantId: tenant, name: "Admin" };
+  let disable = true;
+  const admit = async (from: typeof person & { email?: string; userPrincipalName?: string }) => {
+    const target = { conversationType: "personal", request: async () => {
+      // The handler has already read the installation, but has not taken the enrollment lock.
+      if (disable) {
+        assert.equal(await set(false), "ok");
+        disable = false;
+      }
+      return { ok: true, body: from };
+    } } as unknown as TeamsHandle;
+    return admitTeamsMessage({
+      id: randomUUID(), scope: "personal", type: "message", text: "hello", tenantId: tenant,
+      conversation: { id: "dm" }, from, recipient: { id: "bot" }, serviceUrl: "https://smba.trafficmanager.net/emea/",
+      raw: { from }, channelData: {}, isBotMentioned: false, mentions: [], attachments: [],
+    }, target, async () => {});
+  };
+  assert.equal(await admit(person), null);
+  assert.equal((await teamsStatus(orgId, true)).allowAutoJoin, false);
+  assert.equal(await admit({ ...person, email, userPrincipalName: "mismatch@example.test" }), null);
+  for (const id of ["first", "second"]) {
+    const result = await admit({ ...person, id, aadObjectId: randomUUID(), email, userPrincipalName: email.toUpperCase() });
+    assert.equal(result?.auth.principalId, adminId);
+  }
+  const count = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
+  assert.equal(await count(), 1);
+  assert.equal(await set(true), "ok");
+  const created = await admit(person);
+  assert.ok(created && created.auth.principalId !== adminId);
+  users.push(created.auth.principalId);
+  assert.equal(await set(false), "ok");
+  assert.equal((await admit(person))?.memberId, created.memberId);
+  assert.equal(await count(), 2);
 });

@@ -16,7 +16,7 @@ ownerDoc: docs/auth-and-teams.md
 A team is the group of people who share one Waka: its skills, team files, team connections and team memory. Everyone on a team has one of two roles:
 
 - Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
-- Where Microsoft Teams setup is enabled, a Waka admin who is also a Microsoft Global Administrator can link an organization. Any Waka team admin can disconnect it.
+- Where Microsoft Teams setup is enabled, a Waka admin who is also a Microsoft Global Administrator can link an organization. Any Waka team admin can disconnect it or change who may [join through Teams](channel-teams.md) in Chat apps.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
 
 The creator is an admin. Every team needs at least one. In verified internal chats, ask Waka for your role, the admins’ names and emails, or a colleague’s email or Slack ID.

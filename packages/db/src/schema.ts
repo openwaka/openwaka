@@ -517,6 +517,8 @@ export const teamsConnection = pgTable("teams_connection", {
   teamsTenantId: text().notNull(),
   // Optional file consent belongs to this installation and the exact Graph application.
   graphFilesAppId: text(),
+  // Applies only to first-time enrollment. Existing members retain their access.
+  allowAutoJoin: boolean().default(true).notNull(),
   createdById: text().references(() => user.id, { onDelete: "set null" }),
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   // OAuth establishes ownership before a verified Bot Connector activity supplies these.

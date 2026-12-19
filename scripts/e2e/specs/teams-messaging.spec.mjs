@@ -35,6 +35,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
   const bystander = { id: "colleague", aadObjectId: randomUUID(), name: "Pilot colleague" };
   const teammate = { ...bystander, email: colleague.email, userPrincipalName: colleague.email, tenantId: tenant, userRole: "user" };
+  const newcomer = { id: "newcomer", aadObjectId: randomUUID(), name: "New employee", tenantId: tenant, userRole: "user" };
   const visitor = { id: "guest", aadObjectId: randomUUID(), name: "Pilot guest", tenantId: tenant, userRole: "guest" };
   const reviewQuestion = "What should our partners count?";
   const draftAnswer = "Please count the red boxes, then report the total.";
@@ -195,6 +196,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       return res.writeHead(200, { "content-type": "text/event-stream" }).end(parts.map(part => "data: " + JSON.stringify(part) + "\n\n").join(""));
     }
     if (req.headers.authorization !== "Bearer local-token") return json({}, 401);
+    if (path.endsWith("/members/newcomer")) return json(newcomer);
     if (path.endsWith("/members/sender")) return json(member);
     if (path.endsWith("/members/guest")) return json(visitor);
     if (path.endsWith("/members/colleague")) return json(teammate);
@@ -524,6 +526,37 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(posts.filter(p => p.text === draftAnswer).length, 1, "duplicate approval posts the draft only once");
     t.assert.equal(prompts.length, beforeReview + 1, "approval never regenerates the draft");
 
+    const accessUrl = web.url + "/api/orgs/" + team.id + "/channels/teams";
+    const cookie = secure(admin);
+    const current = await (await fetch(accessUrl, { headers: { cookie } })).json();
+    t.assert.equal(current.allowAutoJoin, true);
+    const toggle = async (allowAutoJoin, user = admin, connectionId = current.connectionId, origin = "https://localhost") =>
+      fetch(accessUrl, { method: "PATCH", headers: { cookie: secure(user), origin, "content-type": "application/json" },
+        body: JSON.stringify({ connectionId, allowAutoJoin }) });
+    t.assert.equal((await toggle(false, colleague)).status, 403);
+    t.assert.equal((await toggle(false, admin, current.connectionId, "https://foreign.example")).status, 403);
+    t.assert.equal((await toggle(false, admin, randomUUID())).status, 409);
+    t.assert.equal((await toggle("false")).status, 400);
+    t.assert.equal((await (await toggle(false)).json()).allowAutoJoin, false);
+    const countMembers = async () => (await t.query('SELECT count(*)::int AS n FROM "member" WHERE "organizationId" = $1', [team.id]))[0].n;
+    const memberCount = await countMembers();
+    const newcomerChat = { from: newcomer, conversation: { id: "new-chat", tenantId: tenant, conversationType: "personal" } };
+    const askNewcomer = async () => {
+      const before = posts.length;
+      t.assert.equal(await send("employee question", newcomerChat), 200);
+      return waitFor(() => posts.slice(before).find(p => p.path.endsWith("/new-chat/activities") && p.text),
+        { message: "new employee response", timeout: 30_000 });
+    };
+    const beforeAccess = prompts.length;
+    t.assert.match((await askNewcomer()).text, /team admin/);
+    t.assert.equal(prompts.length, beforeAccess);
+    t.assert.equal(await countMembers(), memberCount);
+    t.assert.equal((await (await toggle(true)).json()).allowAutoJoin, true);
+    t.assert.equal((await askNewcomer()).text, "Room reply");
+    t.assert.equal(await countMembers(), memberCount + 1);
+    t.assert.equal((await (await toggle(false)).json()).allowAutoJoin, false);
+    t.assert.equal((await askNewcomer()).text, "Room reply");
+    t.assert.equal(await countMembers(), memberCount + 1);
     t.assert.deepEqual(posts.filter(post => post.path.includes("/count-room/")).map(post => [post.path, post.text]),
       [[stopPath, "Stopped."], [stopPath, replacementCount.answer]], "no stale final, duplicate notice, or idle reply");
     t.assert.ok(!prompts.some(call => call.input.includes("!stop")), "stop commands bypass the model");

@@ -7,7 +7,8 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { disableTeamsFileReading, disconnectTeamsConnection } from "@/lib/api/real-client";
+import { Switch } from "@/components/ui/switch";
+import { disableTeamsFileReading, disconnectTeamsConnection, updateTeamsAutoJoin } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseTeamsConnection, type TeamsConnection } from "@/lib/teams-connection-view";
@@ -27,6 +28,18 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
   const [confirming, setConfirming] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const base = "/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams";
+
+  async function saveAutoJoin(allowAutoJoin: boolean) {
+    if (busy || !connection?.canManage || !connection.connectionId) return;
+    setBusy(true);
+    setError(undefined);
+    const response = await updateTeamsAutoJoin(orgId, connection.connectionId, allowAutoJoin);
+    setBusy(false);
+    if (response.status === 409) return retry();
+    const next = response.status === 200 ? parseTeamsConnection(response.body) : null;
+    if (next) update(next);
+    else setError(errorCopyKey(response.body.error ?? { status: response.status }));
+  }
 
   async function disableFileReading() {
     if (busy || !connection?.canManage || !connection.connectionId) return;
@@ -87,6 +100,18 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
           <div className="space-y-3">
             {configured ? (
               <a href={base + "/manifest"} download className="text-[13px] underline underline-offset-2">{t("teamsDownload")}</a>
+            ) : null}
+            {configured && connection.connectionId ? (
+              <div className="space-y-2 border-t border-border pt-3 text-[13px]">
+                <div className="flex items-center gap-2">
+                  <Switch id="teams-auto-join" checked={connection.allowAutoJoin} disabled={busy}
+                    aria-describedby="teams-auto-join-hint" onCheckedChange={saveAutoJoin} />
+                  <label htmlFor="teams-auto-join" className="font-medium">{t("teamsAutoJoin")}</label>
+                </div>
+                <p id="teams-auto-join-hint" className="text-muted-foreground">
+                  {t(connection.allowAutoJoin ? "teamsAutoJoinOn" : "teamsAutoJoinOff")}
+                </p>
+              </div>
             ) : null}
             {connection.connectionId && (connection.fileReadConfigured || connection.fileReadEnabled) ? (
               <div className="space-y-2 border-t border-border pt-3 text-[13px]">

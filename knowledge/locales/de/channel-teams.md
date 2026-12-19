@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: e04a9ed2f98a
+source: 2cf16b66a7c4
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Beschäftigte eines Pilotteams können Waka eine private Nachricht senden oder i
 
 Ihr Waka-Team muss ausdrücklich für das Pilotprojekt freigeschaltet sein. Ein Waka-Admin mit der Rolle „Globaler Administrator“ bei Microsoft verknüpft die Microsoft-Organisation unter **Chat-Apps**. Ein Teams-Admin installiert die Waka-App mit dem heruntergeladenen Paket. Der Betreiber muss den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat für Waka frei, auch solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden.
 
-Waka gleicht Ihre Identität im Microsoft-Verzeichnis mit den verifizierten Konten im verknüpften Team ab. Berechtigte Beschäftigte ohne passendes Konto erhalten bei der ersten Nutzung im privaten Chat oder in einer internen Unterhaltung eine reine Teams-Mitgliedschaft.
+Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder beitreten, indem sie Waka privat schreiben oder intern erwähnen. Unter **Chat-Apps** kann ein Waka-Admin den Zugang auf [bestehende Mitglieder](who-can-use-waka.md) beschränken, auch auf solche, die nur Teams nutzen.
 
 Ist Ihr Team auch für die Vorschau für externe Unterhaltungen freigeschaltet, können bestehende Waka-Teammitglieder mit bestätigter Mitarbeiteridentität in einem Gruppenchat oder Kanal mit externen Personen eine Textfrage an **@Waka** stellen. Das gilt auch für verifizierte freigegebene Kanäle. Waka muss alle Teilnehmenden überprüfen können. Gäste und Personen aus anderen Organisationen können keine Anfragen stellen.
 

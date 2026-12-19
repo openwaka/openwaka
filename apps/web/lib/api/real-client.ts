@@ -108,6 +108,10 @@ export function readTeamsConnection(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
 }
 
+export function updateTeamsAutoJoin(orgId: string, connectionId: string, allowAutoJoin: boolean) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, allowAutoJoin });
+}
+
 export function disableTeamsFileReading(orgId: string, connectionId: string) {
   return sendJson("/api/teams/files/consent", "DELETE", { orgId, connectionId });
 }

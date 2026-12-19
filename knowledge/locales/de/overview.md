@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der gemeinsame KI-Kollege Ihres Teams. Jedes Mitglied spricht privat mit ihm, im Web-Chat, in WhatsApp, Telegram, iMessage oder Slack. Er nutzt die Skills, Dateien und Apps des Teams.
-source: ddec1448784a
+source: c1dc629b12af
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Sie können in diesen Apps mit Waka sprechen:
 - Im Web-Chat in der Konsole. Er funktioniert, sobald Sie angemeldet sind.
 - In WhatsApp, Telegram und iMessage, sobald sie für Ihre Installation eingerichtet sind. Sie verknüpfen Ihr eigenes Konto oder Ihre Nummer auf der Seite Chat-Apps.
 - In Slack, sobald ein Team-Admin Ihren Slack-Workspace verbunden hat. Waka erkennt Sie an Ihrem Slack-Profil.
-- [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
+- [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
 
 Welche Tools verfügbar sind (Webdaten, Integrationen, MCP-Server des Teams), hängt davon ab, was Ihre Installation und Ihr Team eingerichtet haben.
 

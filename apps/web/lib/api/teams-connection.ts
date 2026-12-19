@@ -54,6 +54,17 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
   return result;
 }
 
+export async function setTeamsAutoJoin(actor: OrgActor, connectionId: string, allowAutoJoin: boolean) {
+  if (!await teamsEnabled(actor.organizationId)) return "forbidden";
+  return transaction(async tx => {
+    if (!await admin(tx, actor)) return "forbidden";
+    const [updated] = await tx.update(connection).set({ allowAutoJoin }).where(and(
+      eq(connection.id, connectionId), eq(connection.organizationId, actor.organizationId),
+    )).returning({ id: connection.id });
+    return updated ? "ok" : "stale";
+  });
+}
+
 export async function setTeamsFileAccess(
   actor: OrgActor, connectionId: string,
   grant: { tenantId: string; appId: string; revision: Date } | null,
@@ -78,12 +89,12 @@ export async function teamsStatus(organizationId: string, canManage: boolean) {
   const configured = !!readTeamsSettings() && await teamsEnabled(organizationId);
   const graph = readTeamsGraphSettings();
   const [row] = await db.select({
-    graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
+    allowAutoJoin: connection.allowAutoJoin, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,
     createdBy: tables.user.name,
   }).from(connection).leftJoin(tables.user, eq(connection.createdById, tables.user.id))
     .where(eq(connection.organizationId, organizationId));
   return {
-    configured, connected: !!row, canManage,
+    configured, connected: !!row, canManage, allowAutoJoin: row?.allowAutoJoin ?? true,
     fileReadConfigured: configured && !!graph,
     fileReadEnabled: !!graph && graph.appId === row?.graphFilesAppId,
     connectedAt: row?.createdAt.toISOString() ?? null,

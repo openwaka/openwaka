@@ -26,7 +26,7 @@ You can talk to Waka in these apps:
 - Web chat in the console. It works as soon as you sign in.
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
-- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
+- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
 Which tools are available (web data, connectors, team MCP servers) depends on what your installation and team have set up.
 

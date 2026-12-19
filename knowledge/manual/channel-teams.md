@@ -17,9 +17,9 @@ Pilot team employees can message Waka privately or mention @Waka in an internal 
 
 ## Availability and prerequisites
 
-Your team needs pilot access. A Waka admin who is also a Microsoft Global Administrator links the organization in **Chat apps**. A Teams admin installs the downloaded app. The operator configures message delivery. On installation or upgrade, the team or group chat owner grants access to all new messages in that team’s channels or that chat, including messages without a mention. For private files, install or upgrade the personal app using the latest package.
+Your team needs pilot access. A Waka admin who is also a Microsoft Global Administrator links the organization in **Chat apps**. A Teams admin installs the app and the operator configures delivery. On installation or upgrade, the owner grants access to all new channel or group chat messages, including those without a mention. For private files, install or upgrade the personal app with the latest package.
 
-Waka checks your Microsoft directory identity against verified accounts on the linked team. In a private chat or internal room, an eligible employee without a match gets a Teams-only membership on first use.
+By default, an eligible employee can join as a Teams-only member by messaging Waka privately or mentioning it in an internal room. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
 
 If your team also has the external-room preview, existing Waka members verified as employees can mention **@Waka** with a text question in a group chat or channel with outside participants, including a verified shared channel. Guests and people from another organization cannot ask Waka. Waka must be able to verify the whole audience.
 

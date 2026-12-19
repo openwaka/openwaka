@@ -2,7 +2,7 @@
 id: overview
 title: Waka 是什么
 summary: Waka 是团队共享的 AI 同事。每个成员在网页聊天、WhatsApp、Telegram、iMessage 或 Slack 里和它私下对话，它使用团队的技能、文件和已连接的应用。
-source: ddec1448784a
+source: c1dc629b12af
 ---
 
 ## 功能说明
@@ -20,7 +20,7 @@ Waka 是整个团队共享的一位 AI 同事。每个团队有一个 Waka：技
 - 控制台里的网页聊天。登录后马上能用。
 - WhatsApp、Telegram 和 iMessage，在你所用的部署开通后可用。你在「聊天应用」页面关联自己的账号或号码。
 - Slack，在团队管理员接入你们的 Slack 工作区后可用。Waka 通过你的 Slack 资料认出你。
-- [Microsoft Teams](channel-teams.md) 适用于已单独开通试点的团队。员工可以私聊 Waka，也可以在内部频道和群聊中 @Waka。Waka 答复或发出定时任务结果后，已有成员还可直接追问。另行开通外部会话预览后，已有的内部成员可以私下审核文字回复，再分享给外部会话。
+- [Microsoft Teams](channel-teams.md) 适用于已单独开通试点的团队。有使用权限的员工可以私聊 Waka，也可以在内部频道和群聊中 @Waka。Waka 答复或发出定时任务结果后，已有成员还可直接追问。另行开通外部会话预览后，已有的内部成员可以私下审核文字回复，再分享给外部会话。
 
 能用哪些工具（网页数据、连接器、团队的 MCP 服务）取决于你所用的部署和团队设置了什么。
 

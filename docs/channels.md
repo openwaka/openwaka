@@ -355,6 +355,14 @@ Configure the Entra application's [groupMembershipClaims](https://learn.microsof
 
 Matching a verified team member requires matching directory email and sign-in name. Other internal callers get an unverified Teams-only membership scoped to the tenant and directory object ID. Removal checks use the existing team auto-join block for the placeholder and current directory addresses. After matching a console member, the directory identity is blocked from automatic placeholder creation. This prevents a renamed profile from regaining access after removal and still allows explicit readmission. Guests, mismatched tenants and unverifiable audiences cannot create a member. A refusal is limited to one per room per ten minutes, or one per private activity in that window. The installation row is locked and rechecked before storing the verified bot identity and service URL. This adapter is not yet exposed for live messaging.
 
+### Teams help and presence
+
+[Conversation feedback](../apps/web/agent/lib/teams-feedback.ts) uses the team reply language, defaulting to English. An admitted sender can send `help` by itself in a direct chat or mention the bot with `help` in a room. The reply stays in the original conversation and skips model dispatch. A longer request or attached file follows the regular message path. Pending private cards take precedence over help.
+
+A verified bot addition in a group or channel can post a single greeting to that room after checking the inviter and roster, without enrolling anyone. Personal installations never trigger greetings. A background installation marks the room silent when its flag arrives on the addition or an earlier installation event. An installation update alone never posts a greeting. A pending private card can still be recovered through a normal personal installation. The existing chat cache stores a digest per installation and room for greetings or silent installs, and per activity for help retries (one day). Disconnecting the installation or deleting its team clears these markers.
+
+Interactive turns send a typing indicator on start and refresh it on tool and content events at most once every four seconds. A quiet tool can let the indicator lapse. There is no background timer while waiting for a decision. Failed indicators do not affect delivery. Scheduled turns stay quiet.
+
 ### Private Teams interactions
 
 [Interaction delivery](../apps/web/agent/lib/teams-interactions.ts) routes approvals and connector sign-ins to a private chat. In a shared conversation, the bot opens a personal chat before sending the card. On failure it posts only a localized private-chat hint to the original thread. A verified personal installation event or the next private message can retry delivery. A private message used to recover a pending card does not start a separate turn.

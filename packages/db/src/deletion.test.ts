@@ -429,12 +429,15 @@ describe("packages/db deletion primitives", () => {
         assert.notEqual(row.identityHash, oauthSub);
       }
 
+      const noticePrefix = "openwaka:teams-notice:" + orgA;
+      await db.insert(tables.chatStateCache).values({ keyPrefix: noticePrefix, cacheKey: "room", value: "installation" });
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
         slackPlaceholderUserIds: [],
       });
       assert.equal(orgRes.deleted, true);
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
       const lockA = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgA } });
       const lockB = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgB } });
       assert.equal(lockA, undefined);

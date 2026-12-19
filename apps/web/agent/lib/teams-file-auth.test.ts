@@ -93,11 +93,15 @@ test("certificate signs a short Entra assertion for the bot and the exact ShareP
   assert.equal(await (await teamsFileRequest(file, tenant, init)).text(), "file");
   const failure = /^Error: Teams file authentication failed$/;
   await assert.rejects(teamsFileRequest(`https://${host}/unsigned`, tenant, init), failure);
-  await assert.rejects(teamsFileRequest(file, tenant, { ...init, method: "PUT" }), failure);
+  const put = { ...init, method: "PUT", body: Uint8Array.of(35),
+    headers: { "content-range": "bytes 0-0/1", Authorization: "caller" } } as const;
+  assert.equal((await teamsFileRequest(file, tenant, put)).status, 200);
+  await assert.rejects(teamsFileRequest(`https://${host}/unsigned`, tenant, put), failure);
   now++;
   await assert.rejects(teamsFileRequest(file, tenant, init), failure);
-  assert.equal(tokens, 9);
-  assert.equal(files, 6);
+  await assert.rejects(teamsFileRequest(file, tenant, put), failure);
+  assert.equal(tokens, 11);
+  assert.equal(files, 7);
 });
 
 test("temporary signed GET ends at midnight UTC and drops caller credentials", async t => {

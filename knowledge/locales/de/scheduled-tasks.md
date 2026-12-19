@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: 57bf1ad5b2fd
+source: 87eab88e634a
 ---
 
 ## Überblick
@@ -41,7 +41,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Ein Lauf kann keine Aufgaben erstellen und keine anderen Aktionen ausführen, die eine Freigabe brauchen. Er kann seine eigene persönliche Aufgabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Aufgabe kein ausdrückliches positives AIsa-Datenbudget hat).
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Bei einer Aufgabe, die in WhatsApp, Telegram, iMessage oder Slack erstellt wurde, kann nur die erstellende Person die Anweisung ändern (im Chat oder auf der Seite Geplante Aufgaben). Sie können in der Web-App weder ändern, wohin sie zugestellt wird, noch sie sofort ausführen. Um sie in einen anderen Chat zu verlegen, brechen Sie sie ab und erstellen eine neue. Sie können sie weiterhin umbenennen, ihren Zeitplan oder ihr AIsa-Datenbudget ändern und sie pausieren oder fortsetzen. Das gilt auch für eine Aufgabe, die Sie auf der Seite Geplante Aufgaben an Telegram oder iMessage senden.
-- Wenn Microsoft Teams als Ziel angegeben ist, bleibt die Aufgabe im ursprünglichen Chat. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Sie können die Aufgabe im Web nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Erstellen Sie persönliche Aufgaben im privaten Teams-Chat. Interne Kanäle und Gruppenchats unterstützen nur Teamaufgaben. Die Ergebnisse erscheinen im ursprünglichen Thread. Bestehende Waka-Teammitglieder können dort nach der Veröffentlichung des Ergebnisses sieben Tage lang ohne Erwähnung nachfragen.
+- Wenn Microsoft Teams als Ziel angegeben ist, bleibt die Aufgabe im ursprünglichen Chat. Geplante Teams-Aufgaben können keine Dateien senden. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Sie können die Aufgabe im Web nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Erstellen Sie persönliche Aufgaben im privaten Teams-Chat. Interne Kanäle und Gruppenchats unterstützen nur Teamaufgaben. Die Ergebnisse erscheinen im ursprünglichen Thread. Bestehende Waka-Teammitglieder können dort nach der Veröffentlichung des Ergebnisses sieben Tage lang ohne Erwähnung nachfragen.
 
 ## Häufige Irrtümer
 

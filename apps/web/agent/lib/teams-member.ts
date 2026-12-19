@@ -32,29 +32,38 @@ function internal(person: Profile, tenant: string) {
     !/#ext#/i.test(person.userPrincipalName ?? "");
 }
 
+async function readMembers(target: TeamsHandle, room: string, suffix = "") {
+  // Eve's public method requires a body argument, but Connector GET must omit it.
+  const path = "/v3/conversations/" + encodeURIComponent(room) + "/members" + suffix;
+  const response = await target.request(path, undefined!, { method: "GET" });
+  return response.ok ? response.body : null;
+}
+
+/** A room is eligible only when every human in its current roster is verifiably internal. */
+export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string) {
+  const roster = await readMembers(target, room);
+  if (!Array.isArray(roster)) return null;
+  const humans = z.array(profile).safeParse(roster.filter(person => person?.id !== botId));
+  return humans.success && humans.data.every(person => internal(person, tenant)) ? humans.data : null;
+}
+
 export async function teamsSender(activity: Pick<TeamsMessageActivity, "conversation" | "scope" | "from" | "recipient">, target: TeamsHandle, tenant: string) {
   const room = activity.conversation.id.split(";messageid=")[0];
   if (!room || !activity.from.aadObjectId) return null;
-  const path = "/v3/conversations/" + encodeURIComponent(room) + "/members";
-  // Eve's public method requires a body argument, but Connector GET must omit it.
-  const read = async (suffix: string) => {
-    const response = await target.request(path + suffix, undefined!, { method: "GET" });
-    return response.ok ? response.body : null;
-  };
-  const result = profile.safeParse(await read("/" + encodeURIComponent(activity.from.id)));
+  const result = profile.safeParse(await readMembers(target, room, "/" + encodeURIComponent(activity.from.id)));
   if (!result.success || result.data.id !== activity.from.id || result.data.aadObjectId !== activity.from.aadObjectId ||
       !internal(result.data, tenant)) return null;
   if (activity.scope !== "personal") {
-    // Only admit a known internal audience. Unknown or shared rooms need separate permissions.
-    const roster = await read("");
-    if (!Array.isArray(roster)) return null;
-    const humans = roster.filter(person => person?.id !== activity.recipient.id);
-    if (!humans.some(person => person?.id === activity.from.id) || !humans.every(person => {
-      const entry = profile.safeParse(person);
-      return entry.success && internal(entry.data, tenant);
-    })) return null;
+    const humans = await teamsRoster(target, room, tenant, activity.recipient.id);
+    if (!humans?.some(person => person.id === activity.from.id)) return null;
   }
   return result.data;
+}
+
+export function teamsProfileMatchesUser(person: Profile, user: { email: string; emailVerified: boolean }) {
+  const email = person.email?.trim().toLowerCase();
+  return user.email === directoryEmail(person.tenantId, person.aadObjectId) ||
+    (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
 }
 
 export async function currentTeamsSender(
@@ -64,10 +73,7 @@ export async function currentTeamsSender(
   const person = await teamsSender(activity, target, id.teamsTenantId).catch(() => null);
   if (!person) return false;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
-  if (!user) return false;
-  const email = person.email?.trim().toLowerCase();
-  return user.email === directoryEmail(id.teamsTenantId, person.aadObjectId) ||
-    (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
+  return !!user && teamsProfileMatchesUser(person, user);
 }
 
 function directoryEmail(tenant: string, directoryId: string) {

@@ -22,7 +22,7 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   const upgraded = buildTeamsManifestJson(options);
   assert.notEqual(upgraded.version, manifest.version);
   assert.deepEqual(upgraded.authorization.permissions.resourceSpecific, [
-    ...manifest.authorization.permissions.resourceSpecific, { name: "File.ReadSelected.User", type: "Application" },
+    ...manifest.authorization.permissions.resourceSpecific, { name: "File.ReadWriteSelected.User", type: "Application" },
   ]);
   assert.deepEqual(manifest.name, { short: "Waka", full: "Waka" });
   assert.deepEqual(manifest.bots, [{ botId: options.appId, scopes: ["personal", "team", "groupChat"], supportsFiles: true, isNotificationOnly: false }]);

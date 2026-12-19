@@ -66,6 +66,7 @@
       "@vercel/functions": "Keeps functions alive while background work finishes"
     },
     "Documentation and files": {
+      "@fumari/image-size": "Checks image dimensions before sending an inline Teams attachment",
       "fumadocs-core": "Provides search and navigation for the product manual",
       "fumadocs-ui": "Supplies styles and interface components for documentation",
       "micromark": "Parses manual content written in Markdown",

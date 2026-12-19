@@ -44,6 +44,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
     const page = await signedIn(admin, "en", 1280);
     await page.goto(web.url + "/channels");
     await card(page).getByRole("button", { name: "Connect Microsoft Teams" }).waitFor({ timeout: 15000 });
+    await page.getByText("WhatsApp", { exact: true }).first().waitFor();
     await t.screenshot(page, "teams-start", { caption: "A team admin sees the sign-in requirement before connecting." });
     const start = await page.request.post(web.url + path + "/install", { headers: { origin }, maxRedirects: 0 });
     t.assert.equal(start.status(), 303);
@@ -67,6 +68,7 @@ test("Teams setup shows the connection, restricts package access and disconnects
       await mobile.goto(web.url + "/channels");
       await card(mobile).getByRole("link", { name: download }).waitFor({ timeout: 10000 });
       t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await mobile.getByText("WhatsApp", { exact: true }).first().waitFor();
       await t.screenshot(mobile, "teams-mobile-" + locale, { caption: "Organization link and download at 390 px (" + locale + ")." });
     }
     await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", admin.userId]);
@@ -78,6 +80,15 @@ test("Teams setup shows the connection, restricts package access and disconnects
     t.assert.equal((await card(viewer).innerText()).includes(tenant), false);
     t.assert.equal((await viewer.request.get(web.url + path + "/manifest")).status(), 403);
     await t.screenshot(viewer, "teams-member", { caption: "Members see how to start chatting without access to installation details." });
+    await card(viewer).getByText(/sign in to Waka to download/).waitFor();
+    for (const [locale, hint] of [["zh", "登录 Waka 下载"], ["pt-BR", "entre na Waka"], ["de", "Dateien"]]) {
+      const mobile = await signedIn(member, locale, 390);
+      await mobile.goto(web.url + "/channels");
+      await card(mobile).getByText(hint, { exact: false }).waitFor();
+      await mobile.getByText("WhatsApp", { exact: true }).first().waitFor();
+      t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await t.screenshot(mobile, "teams-files-" + locale, { caption: "Members see where to accept or download files (" + locale + ")." });
+    }
     await card(page).getByRole("button", { name: "Disconnect" }).click();
     await page.getByRole("alertdialog").waitFor();
     await t.screenshot(page, "teams-confirm", { caption: "Disconnect warns that uninstalling the Teams app is a separate step." });

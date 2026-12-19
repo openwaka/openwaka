@@ -161,7 +161,7 @@ Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/remi
 
 ## Internal Teams delivery
 
-The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. In the enabled Teams pilot, the [task tools](../apps/web/agent/tools/reminders.ts) create tasks from verified conversations. The console displays existing Teams tasks and keeps the original destination fixed. Run details omit sent content. Only the creator can change the instruction. Manual runs and changing a shared destination to personal are blocked.
+The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. In the enabled Teams pilot, the [task tools](../apps/web/agent/tools/reminders.ts) create tasks from verified conversations. The console displays existing Teams tasks and keeps the original destination fixed. Scheduled Teams results do not include files. Run details omit sent content. Only the creator can change the instruction. Manual runs and changing a shared destination to personal are blocked.
 
 [Scheduling permissions](../apps/web/agent/lib/chat-audience.ts) recheck the installation, creator and roster for the proposal and again at execution. A direct chat defaults to personal visibility, a group chat or channel to team visibility. Shared tasks require approval and run in isolated sessions. The tool returns a human-readable destination instead of routing data.
 

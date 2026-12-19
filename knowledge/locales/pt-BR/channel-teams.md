@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Saiba quem pode participar do piloto do Teams, como conversar com a Waka em particular ou em grupos internos e onde receber respostas e cartões de aprovação.
-source: bff515c5b643
+source: d250920adba8
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ A Waka compara sua identidade no diretório da Microsoft com as contas verificad
 
 - Envie sua pergunta em particular. Em um canal ou chat em grupo interno, selecione **@Waka** no menu de menções a cada pergunta.
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal. As dicas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.
-- Os cartões de aprovação e de login chegam no seu chat privado com a Waka. Se a entrega falhar, siga a orientação na conversa original, abra o chat privado e envie uma mensagem para receber o cartão. Para usar uma conta conectada, faça o pedido nesse chat privado.
+- Os cartões de aprovação e de login chegam no seu chat privado com a Waka. Se aparecer um aviso na conversa original, envie uma mensagem privada à Waka para receber o cartão. Se a Waka não conseguir mais verificar o acesso à conversa original, ela não enviará o aviso nem tentará reenviar o cartão pendente. Para usar uma conta conectada, faça o pedido nesse chat privado.
 - Crie uma [tarefa agendada](scheduled-tasks.md) onde quiser receber o resultado. O chat privado aceita tarefas pessoais. Canais e grupos internos aceitam tarefas da equipe, com entrega na discussão original.
 
 ## Limites

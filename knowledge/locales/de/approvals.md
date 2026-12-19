@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 5ab0ebf21dd9
+source: 0a33754b958b
 ---
 
 ## Überblick
@@ -43,7 +43,7 @@ Eine neue Nachricht an Waka zieht die offene Anfrage zurück. Waka bearbeitet st
 
 In der Regel wartet die Anfrage auf Ihre Antwort oder die nächste Nachricht.
 
-Im [Teams-Pilotprojekt](channel-teams.md) erhält die anfragende Person Freigabe- und Anmeldekarten im privaten Chat. Falls die Zustellung fehlschlägt, folgen Sie dem Hinweis im ursprünglichen Thread und senden Sie Waka eine private Nachricht, um die ausstehende Karte zu erhalten.
+Im [Teams-Pilotprojekt](channel-teams.md) erhält die anfragende Person Freigabe- und Anmeldekarten im privaten Chat. Wenn Sie im ursprünglichen Thread aufgefordert werden, den privaten Chat zu öffnen, senden Sie Waka dort eine Nachricht, um die Karte zu erhalten.
 
 ## Grenzen
 

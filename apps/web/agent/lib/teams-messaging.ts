@@ -13,7 +13,7 @@ import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./te
 import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
-import { teamsHandle, teamsRetryCheck, validService, verifiedTeamsConversation } from "./teams-directory";
+import { matchesTeamsThread, teamsHandle, teamsRetryCheck, validService } from "./teams-directory";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -44,15 +44,9 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
 
 async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChannelContext, text: string) {
   if (auth?.authenticator !== "waka-teams") return;
-  const { teams, state } = channel;
   const allowed = async () => {
     const identity = await requireMember({ current: auth }).catch(() => null);
-    if (!identity?.userId) return false;
-    const current = await verifiedTeamsConversation(identity.orgId, identity.userId, auth.attributes, new AbortController().signal)
-      .catch(() => undefined);
-    return !!current && current.tenant === teams.tenantId && current.scope === teams.conversationType &&
-      current.room === teams.conversationId.split(";messageid=")[0] && current.serviceUrl === teams.serviceUrl &&
-      current.botId === state.bot?.id && auth.attributes.teamsReplyToId === (teams.replyToActivityId ?? "");
+    return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
   };
   for (const part of replyParts(text)) {
     if (!await allowed()) return;

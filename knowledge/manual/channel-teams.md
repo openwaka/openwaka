@@ -25,7 +25,7 @@ Waka checks your Microsoft directory identity against verified accounts on the l
 
 - Message Waka privately with a question. In an internal group chat or channel, select **@Waka** from the mention menu each time you ask.
 - For usage tips, send just `help` privately, or mention @Waka followed by just `help` in a room. Tips use the team’s reply language (English, Chinese, Brazilian Portuguese or German), defaulting to English.
-- Check your private chat with Waka for approval and sign-in cards. If Waka cannot send the card, follow the hint in the original thread, open your private chat with Waka and send a message to receive it. Ask to use a connected account in the private chat.
+- Check your private chat with Waka for approval and sign-in cards. If you see a hint in the original thread, send Waka a private message to receive the card. If Waka can no longer verify access to that conversation, it skips the hint and stops trying to deliver the pending card. Ask to use a connected account in the private chat.
 - Ask for a [scheduled task](scheduled-tasks.md) in the chat where you want the result. Private chats support personal tasks. Internal channels and group chats support team tasks, delivered to the original thread.
 
 ## Limits and boundaries

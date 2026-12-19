@@ -49,7 +49,7 @@ If you send Waka a new message instead of answering, the open request is withdra
 
 An open request normally waits for your answer or the next message.
 
-In the [Teams pilot](channel-teams.md), approval and sign-in cards go to the requester’s private chat. If delivery fails, send Waka a private message to receive the card.
+In the [Teams pilot](channel-teams.md), approval and sign-in cards go to the requester’s private chat. If the original thread prompts you to open a private chat, message Waka there to receive the card.
 
 ## Limits and boundaries
 

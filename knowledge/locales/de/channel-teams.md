@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: Wer am Teams-Pilotprojekt teilnehmen kann, wie Sie Waka privat oder in internen Gruppen ansprechen und wo Sie Antworten und Freigabekarten erhalten.
-source: bff515c5b643
+source: d250920adba8
 ---
 
 ## Überblick
@@ -19,7 +19,7 @@ Waka gleicht Ihre Identität im Microsoft-Verzeichnis mit den verifizierten Kont
 
 - Stellen Sie Ihre Frage im privaten Chat. Wählen Sie in einem internen Kanal oder Gruppenchat bei jeder Frage **@Waka** aus dem Menü für Erwähnungen.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Die Anleitung erscheint in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
-- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Falls Waka die Karte nicht zustellen kann, folgen Sie dem Hinweis im ursprünglichen Thread. Öffnen Sie Ihren privaten Chat mit Waka und senden Sie eine Nachricht, um die Karte zu erhalten. Stellen Sie Anfragen zu verbundenen Konten im privaten Chat.
+- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Stellen Sie Anfragen zu verbundenen Konten im privaten Chat.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread erscheinen.
 
 ## Grenzen

@@ -13,7 +13,7 @@ import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
-import { teamsRetryCheck } from "./teams-directory";
+import { matchesTeamsThread, teamsRetryCheck } from "./teams-directory";
 import { currentTeamsSender } from "./teams-member";
 
 const copy = {
@@ -166,18 +166,31 @@ export const teamsInteractionEvents = {
     const keyPrefix = prefix(item.owner.teamsTenantId, item.owner.teamsUserId);
     const expiresAt = new Date(Date.now() + (item.login ? CONNECT_LINK_TTL_MS : 24 * 60 * 60_000));
     await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix LIKE 'openwaka:teams-card:%' AND expires_at <= now()`);
+    const lease = sealChannelSecret(JSON.stringify(item));
     const [inserted] = await db.insert(cache).values({
-      keyPrefix, cacheKey: keyFor(item), value: sealChannelSecret(JSON.stringify(item)), expiresAt,
+      keyPrefix, cacheKey: keyFor(item), value: lease, expiresAt,
     }).onConflictDoNothing().returning({ key: cache.cacheKey });
     if (!inserted) return;
     const personal = item.owner.teamsConversationType === "personal";
     if (await deliver(ctx.channel.teams, item, request, personal ? item.owner.teamsConversationId : undefined)) return;
-    await db.update(cache).set({ value: sealChannelSecret(JSON.stringify({ ...item, leaseUntil: 0 })) })
-      .where(recordKey(item));
+    const { orgId, userId } = item.owner;
+    const allowed = async (value: string) => {
+      if (await current(item.owner, item.botId) && await matchesTeamsThread(orgId, userId, item.owner, ctx.channel)) return true;
+      // A private message may already have claimed the card during Retry-After.
+      await db.delete(cache).where(and(recordKey(item), eq(cache.value, value)));
+      return false;
+    };
+    if (!await allowed(lease)) return;
+    const pending = sealChannelSecret(JSON.stringify({ ...item, leaseUntil: 0 }));
+    const [released] = await db.update(cache).set({ value: pending })
+      .where(and(recordKey(item), eq(cache.value, lease), gt(cache.expiresAt, new Date()))).returning({ key: cache.cacheKey });
+    if (!released) return;
     const appId = readTeamsSettings()?.appId;
     const [hint, label] = copy[locale];
     const url = appId && "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + appId);
-    await ctx.channel.thread.post(url && !personal ? { textFormat: "markdown", text: hint + " [" + label + "](" + url + ")" } : hint);
+    await teamsRetryCheck.run(() => allowed(pending), () => ctx.channel.thread.post(
+      url && !personal ? { textFormat: "markdown", text: hint + " [" + label + "](" + url + ")" } : hint,
+    ));
   },
   async "interaction.settled"({ data }, ctx) {
     const [row] = await db.delete(cache).where(and(

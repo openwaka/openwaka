@@ -8,6 +8,7 @@ import type { InteractionRequest } from "eve/events";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
 import { connectLinkUrl } from "../../lib/connect-link";
+import { verifiedTeamsConversation } from "./teams-directory";
 import { teamsInteractionEvents } from "./teams-interactions";
 import { teamsMessaging } from "./teams-messaging";
 
@@ -44,15 +45,17 @@ async function fixture(t: TestContext) {
   };
   const posts: { path: string; body: string }[] = [];
   const hints: unknown[] = [];
+  const roster = [from];
   let available = true;
-  const request = async (path: string, body: unknown) => {
-    if (path.endsWith("/members/" + teamsUserId)) return { ok: true, body: from };
-    if (path === "/v3/conversations") return { ok: available, body: { id: dm } };
-    posts.push({ path, body: JSON.stringify(body) });
-    return { ok: true, body: { id: "message-" + posts.length } };
-  };
-  const ctx = { session, channel: { state: { bot: { id: botId } }, teams: { request },
-    thread: { async post(body: unknown) { hints.push(body); } } } };
+  const limits = new Map<string, () => void>();
+  const channel = teamsMessaging({ credentials: {
+    webhookVerifier: request => request.headers.get("x-fixture-replacement") ?? true,
+    tokenProvider: () => "fixture",
+  } });
+  const adapter = Reflect.get(channel, "adapter");
+  const state = { ...adapter.state, bot: { id: botId }, tenantId: tenant, serviceUrl,
+    conversationId: "room", conversationType: "channel", replyToActivityId: "root" };
+  const ctx = { session, channel: adapter.createAdapterContext({ state }) };
   async function open(interactionId: string, card: InteractionRequest) {
     opened.set(interactionId, card);
     await teamsInteractionEvents["interaction.opened"]({ data: { interactionId, request: card } } as never, ctx as never);
@@ -67,14 +70,23 @@ async function fixture(t: TestContext) {
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     const path = new URL(url).pathname.replace(/^\/emea/, "");
-    const res = await request(path, init.body ? JSON.parse(String(init.body)) : undefined);
-    return Response.json(res.body, { status: res.ok ? 200 : 403 });
+    if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
+    if (path.endsWith("/members")) return Response.json(roster);
+    if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
+    const body = String(init.body);
+    const target = path.startsWith("/v3/conversations/room/") ? "room" : "private";
+    if (target === "room") hints.push(JSON.parse(body));
+    else posts.push({ path, body });
+    const limit = limits.get(target);
+    if (limit) {
+      limits.delete(target);
+      limit();
+      return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+    }
+    return Response.json({ id: "message-" + posts.length });
   });
-  const channel = teamsMessaging({ credentials: {
-    webhookVerifier: request => request.headers.get("x-fixture-replacement") ?? true,
-    tokenProvider: () => "fixture",
-  } });
   const route = channel.routes[0]!;
   assert.ok(route.transport !== "websocket");
   async function incoming(fields: Record<string, unknown>, replacement?: string) {
@@ -90,9 +102,45 @@ async function fixture(t: TestContext) {
     await Promise.all(pending);
   }
   const card = (index = 0) => JSON.parse(posts[index]!.body).attachments[0].content;
-  return { id, dm, botId, session, from, posts, hints, open, card, settle, incoming, responses,
+  return { id, dm, botId, session, from, posts, hints, open, card, settle, incoming, responses, limits, roster,
     refuseDm() { available = false; } };
 }
+
+test("Teams stops verifying a conversation when the team disables the pilot", async t => {
+  const f = await fixture(t);
+  const verify = () => verifiedTeamsConversation(f.id.orgId, f.id.userId, f.id, new AbortController().signal);
+  assert.equal((await verify())?.room, "room");
+  process.env.WAKA_FLAG_TEAMS_CHANNEL = "off";
+  assert.equal(await verify(), undefined);
+});
+
+test("Teams drops a pending card and its hint if the team disables delivery during a private 429", async t => {
+  const f = await fixture(t);
+  f.limits.set("private", () => { process.env.WAKA_FLAG_TEAMS_CHANNEL = "off"; });
+  await f.open("disabled", { kind: "approval", prompt: "Send email?", options });
+  assert.equal(f.posts.length, 1);
+  assert.equal(f.hints.length, 0);
+  process.env.WAKA_FLAG_TEAMS_CHANNEL = f.id.orgId;
+  await f.incoming({});
+  assert.equal(f.posts.length, 1);
+});
+
+test("Teams rechecks the original room before a private-chat hint and after a 429", async t => {
+  const f = await fixture(t);
+  f.refuseDm();
+  const addGuest = () => f.roster.push({ ...f.from, id: randomUUID(), userRole: "guest" });
+  const request = { kind: "approval", prompt: "Send email?", options } as const;
+  addGuest();
+  await f.open("changed", request);
+  assert.equal(f.hints.length, 0);
+  f.roster.pop();
+  f.limits.set("room", addGuest);
+  await assert.rejects(f.open("limited", request), /403/);
+  assert.equal(f.hints.length, 1);
+  f.roster.pop();
+  await f.incoming({});
+  assert.equal(f.posts.length, 0);
+});
 
 test("Teams delivers privately, binds the exact sender, message, session and batch, then retires the card", async t => {
   const f = await fixture(t);

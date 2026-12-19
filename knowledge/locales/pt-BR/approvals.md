@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 5ab0ebf21dd9
+source: 0a33754b958b
 ---
 
 ## O que faz
@@ -43,7 +43,7 @@ Uma nova mensagem cancela o pedido aberto. A Waka atende à nova mensagem. Numa 
 
 Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir com a conversa.
 
-No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam na conversa privada de quem fez o pedido. Se a entrega falhar, siga a orientação na conversa original e envie uma mensagem privada à Waka para receber o cartão pendente.
+No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam na conversa privada de quem fez o pedido. Se a conversa original pedir que você abra o chat privado, envie uma mensagem à Waka por lá para receber o cartão.
 
 ## Limites
 

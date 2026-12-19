@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { db, effectiveContextMode, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
+import { db, effectiveContextMode, ensureChat, readS3IntegrationEnv, webThreadId, whatsappLinkedMemberOf } from "@waka/db";
 import { sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
@@ -7,6 +7,7 @@ import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth
 import { type SessionIdentity } from "./identity";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
+import { verifiedTeamsConversation } from "./teams-directory";
 import { type SlackAudience } from "./slack-channel-meta";
 import { isExternalSlackSender, memberScope, requireMember, type MemberAuth } from "./tool-support";
 
@@ -99,7 +100,28 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     columns: {}, with: { user: { columns: { email: true } } },
   });
   if (!member) return {};
-  if (isTeamsPlaceholderEmail(member.user.email)) return {};
+  const teamsOnly = isTeamsPlaceholderEmail(member.user.email);
+  if (principal.authenticator === "waka-teams") {
+    if (!userId || attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined ||
+        isSlackPlaceholderEmail(member.user.email)) return {};
+    signal.throwIfAborted();
+    const verified = await verifiedTeamsConversation(orgId, userId, attrs, signal).catch(() => undefined);
+    if (!verified) return {};
+    if (verified.scope === "personal") {
+      const grants = memoryGrants(identity, "direct", false);
+      if (teamsOnly) delete grants.personal;
+      return grants;
+    }
+    // Keep the room discoverable for memory deletion even after disconnect.
+    const { tenant, room, installation } = verified;
+    await ensureChat({ organizationId: orgId, platform: "teams", chatType: "group",
+      channelId: JSON.stringify([tenant, room]), threadRootId: installation });
+    return {
+      organization: { scope: [orgId], writable: false },
+      channel: { scope: [orgId, "teams", tenant, room], writable: true },
+    };
+  }
+  if (teamsOnly) return {};
   const slackOnly = isSlackPlaceholderEmail(member.user.email);
   if (slackOnly && (principal.authenticator !== "waka-slack" || scheduled)) return {};
 

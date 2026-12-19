@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { db, requireRow, tables, transaction } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
-import type { TeamsHandle, TeamsInvokeActivity, TeamsMessageActivity } from "eve/channels/teams";
+import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -57,7 +57,7 @@ export async function teamsSender(activity: Pick<TeamsMessageActivity, "conversa
 }
 
 export async function currentTeamsSender(
-  activity: TeamsMessageActivity | TeamsInvokeActivity, target: TeamsHandle,
+  activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
   id: { teamsTenantId: string; userId: string },
 ) {
   const person = await teamsSender(activity, target, id.teamsTenantId).catch(() => null);

@@ -83,6 +83,10 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
     attrs.orgId ?? null,
     attrs.memberId ?? null,
     attrs.userId ?? null,
+    ...(principal.authenticator === "waka-teams" ? [
+      attrs.teamsConnectionId, attrs.teamsTenantId, attrs.teamsUserId, attrs.teamsAadObjectId,
+      attrs.teamsConversationType, attrs.teamsConversationId, attrs.scheduledSegmentId,
+    ] : []),
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
     attrs.slackThreadId ?? null,

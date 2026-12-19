@@ -240,6 +240,13 @@ export function collectOrgMemoryKeys(
   }
   const slackChannels = new Set<string>(input.slackChannelIds);
   for (const chat of input.chats) {
+    if (chat.platform === "teams") {
+      let room: unknown;
+      try { room = JSON.parse(chat.channelId); } catch { continue; }
+      if (Array.isArray(room) && room.length === 2 && room.every(part => typeof part === "string" && part)) {
+        keys.add(resolveKey("channel", [orgId, "teams", ...room]));
+      }
+    }
     if (chat.platform !== "slack") continue;
     const ch = slackChannelFromChat(chat.channelId);
     if (ch) slackChannels.add(ch);

@@ -1,0 +1,57 @@
+import { db } from "@waka/db";
+import { teamsChannel, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
+import { z } from "zod";
+
+import { readTeamsSettings } from "../../lib/teams-config";
+import { currentTeamsSender } from "./teams-member";
+
+export function validService(value: string) {
+  const url = URL.parse(value);
+  return !!url && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !url.port &&
+    (url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"));
+}
+
+// Reuse the installed adapter for Connector calls outside an inbound message.
+export function teamsHandle(channel: ReturnType<typeof teamsChannel>, state: Partial<TeamsChannelState>) {
+  const adapter = Reflect.get(channel, "adapter") as {
+    state: TeamsChannelState;
+    createAdapterContext(input: { state: TeamsChannelState }): { teams: TeamsHandle };
+  };
+  return adapter.createAdapterContext({ state: { ...adapter.state, ...state } }).teams;
+}
+
+const conversation = z.object({
+  teamsConversationType: z.enum(["personal", "channel", "groupChat"]),
+  teamsConversationId: z.string().min(1), teamsConnectionId: z.string().min(1),
+  teamsTenantId: z.string().min(1), teamsUserId: z.string().min(1), teamsAadObjectId: z.string().min(1),
+});
+
+// Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
+export async function verifiedTeamsConversation(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
+  const settings = readTeamsSettings();
+  const id = conversation.safeParse(attrs).data;
+  if (!settings || !id) return;
+  const scope = id.teamsConversationType;
+  const room = id.teamsConversationId.split(";messageid=")[0];
+  if (!room || (scope !== "channel" && id.teamsConversationId !== room)) return;
+  const link = await db.query.teamsConnection.findFirst({
+    where: { id: id.teamsConnectionId, organizationId: orgId, teamsTenantId: id.teamsTenantId },
+    columns: { botId: true, serviceUrl: true },
+  });
+  if (!link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
+  const from = { id: id.teamsUserId, aadObjectId: id.teamsAadObjectId };
+  const recipient = { id: link.botId };
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+  const channel = teamsChannel({
+    credentials: { appId: settings.appId, appPassword: settings.appPassword },
+    api: { fetch: (url, options) => fetch(url, { ...options, signal: timeout, redirect: "error" }) },
+  });
+  const handle = teamsHandle(channel, {
+    tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
+    serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
+  });
+  const valid = await currentTeamsSender({ from, recipient, scope, conversation: { id: room } }, handle,
+    { teamsTenantId: id.teamsTenantId, userId });
+  if (!valid || timeout.aborted) return;
+  return { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope };
+}

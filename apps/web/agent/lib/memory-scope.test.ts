@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
+import { eq } from "drizzle-orm";
 import { db, ensureChat, sealChannelSecret, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/db/testing";
 
@@ -91,3 +92,59 @@ for (const channel of ["CPUBLIC", "CPRIVATE", "GMPIM"]) {
     }
   });
 }
+
+test("Teams memory rechecks the directory and never brings personal facts into a room", async t => {
+  const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
+  const teamsUserId = "teams-user", teamsAadObjectId = randomUUID();
+  const serviceUrl = "https://smba.trafficmanager.net/emea/";
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId,
+    TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(), BETTER_AUTH_URL: "https://example.test" });
+  await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId,
+    teamsTenantId, serviceUrl, botId: "bot" });
+  const sender = { id: teamsUserId, tenantId: teamsTenantId, aadObjectId: teamsAadObjectId,
+    userRole: "user", userPrincipalName: email, email };
+  let outside = false;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (new URL(url).hostname === "login.microsoftonline.com") {
+      return Response.json({ access_token: "fixture", expires_in: 3600 });
+    }
+    if (!url.startsWith(serviceUrl)) throw new Error("Unexpected service");
+    if (url.endsWith("/members/" + teamsUserId)) return Response.json(sender);
+    if (url.endsWith("/members")) return Response.json(outside ? [sender, { ...sender, id: "other", tenantId: "outside" }] : [sender]);
+    throw new Error("Unexpected directory request");
+  });
+  const auth = (teamsConversationType: string, teamsConversationId: string) => ({
+    current: memberAuth("waka-teams", identity, { teamsConnectionId, teamsTenantId, teamsUserId, teamsAadObjectId,
+      teamsConversationType, teamsConversationId }),
+  });
+  const signal = new AbortController().signal;
+  const dm = auth("personal", "dm"), room = auth("channel", "project;messageid=one");
+  assert.deepEqual(await memoryGrant("personal", dm, signal), { scope: [orgId, memberId], writable: true });
+  assert.equal(await memoryGrant("personal", room, signal), undefined);
+  assert.equal(await memoryGrant("personal", auth("unknown", "project"), signal), undefined);
+  assert.deepEqual(await memoryGrant("organization", room, signal), { scope: [orgId], writable: false });
+  const expected = { scope: [orgId, "teams", teamsTenantId, "project"], writable: true };
+  assert.deepEqual(await memoryGrant("channel", room, signal), expected);
+  assert.deepEqual(await memoryGrant("channel", auth("channel", "project;messageid=two"), signal), expected);
+  assert.deepEqual((await memoryGrant("channel", auth("groupChat", "other"), signal))?.scope,
+    [orgId, "teams", teamsTenantId, "other"]);
+  const segment = { current: memberAuth("waka-teams", identity, { ...dm.current.attributes, scheduledSegmentId: "segment" }) };
+  assert.equal(await memoryGrant("personal", segment, signal), undefined);
+  const chats = await db.query.chat.findMany({ where: { organizationId: orgId, platform: "teams" } });
+  assert.equal(chats.length, 2);
+  assert.ok(chats.some(chat => chat.channelId === JSON.stringify([teamsTenantId, "project"]) && chat.threadRootId === teamsConnectionId));
+  outside = true;
+  assert.equal(await memoryGrant("channel", room, signal, true), undefined);
+  assert.equal(await memoryGrant("organization", room, new AbortController().signal), undefined);
+  outside = false;
+  const placeholder = createHash("sha256").update(JSON.stringify([teamsTenantId, teamsAadObjectId])).digest("hex") + "@teams.invalid";
+  await db.update(tables.user).set({ email: placeholder, emailVerified: false }).where(eq(tables.user.id, userId));
+  assert.equal(await memoryGrant("personal", dm, signal, true), undefined);
+  assert.deepEqual((await memoryGrant("organization", dm, signal, true))?.scope, [orgId]);
+  assert.deepEqual(await memoryGrant("channel", room, signal, true), expected);
+  await db.update(tables.user).set({ email, emailVerified: true }).where(eq(tables.user.id, userId));
+  await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
+  await db.insert(tables.teamsConnection).values({ organizationId: orgId, teamsTenantId, serviceUrl, botId: "bot" });
+  assert.equal(await memoryGrant("personal", dm, signal, true), undefined);
+  assert.equal(await memoryGrant("channel", room, signal, true), undefined);
+});

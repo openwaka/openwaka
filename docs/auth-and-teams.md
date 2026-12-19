@@ -102,6 +102,8 @@ After sign-in, a valid in-app `next` path takes priority. Without one, a user wi
 
 `/onboarding/org` asks for the team name and, when the deployment sets up at least one chat app, where the team will talk to Waka: Slack (marked Recommended) when the Slack app is set up, each personal chat app that is set up (WhatsApp, Telegram, iMessage), or web chat for now. The first offered app is preselected. The choice is not stored; it only picks the app the setup page starts with. After creating the team the console opens `/setup?app={choice}`. [create-team-form.tsx](../apps/web/app/(app)/onboarding/org/create-team-form.tsx)
 
+Only the latest progress request for the current team can update the setup page. Changing teams and leaving the page invalidate earlier requests. Setup, the member list and runtime status recognize WhatsApp links only for the current configured business number.
+
 `/setup` lists four steps. Each shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. [setup-view.tsx](../apps/web/components/setup-view.tsx)
 
 | Step | What the page offers | Done when |

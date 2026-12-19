@@ -22,7 +22,7 @@ The chat tools are `schedule_task`, `list_scheduled_tasks`, `update_scheduled_ta
 
 The agent may also offer a task unprompted, when the person describes a routine of their own or asks for the same work repeatedly. It does the immediate work first and asks once.
 
-Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%28workbench%29/reminders/page.tsx), [`lib/api/reminders-api.ts`](../apps/web/lib/api/reminders-api.ts), routes under `/api/orgs/{orgId}/reminders` (list and create; get, update and cancel by id; `POST .../run`). The page lists every active or paused task and the 100 newest cancelled or completed ones (the list response sets `hasMore` and the page notes that older finished tasks are not shown) as a list or a calendar, with status filters, a detail page with the last 50 runs (exportable as CSV from the Runs tab; the file contains only the runs shown there), and a copy action.
+Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%28workbench%29/reminders/page.tsx), [`lib/api/reminders-api.ts`](../apps/web/lib/api/reminders-api.ts), routes under `/api/orgs/{orgId}/reminders` (list and create; get, update and cancel by id; `POST .../run`). The page lists every active or paused task and the 100 newest cancelled or completed ones (the list response sets `hasMore` and the page notes that older finished tasks are not shown) as a list or a calendar, with status filters, a detail page with the last 50 runs and the selected run if older (exportable as CSV from the Runs tab; the file contains only the runs shown there), and a copy action.
 
 ### Destination
 
@@ -41,6 +41,8 @@ Defined in [`packages/db/src/reminder-schedule.ts`](../packages/db/src/reminder-
 | `weekly` | `time`, `weekdays` (1 Monday to 7 Sunday) | Same time on the chosen days. All seven days is daily; 1-5 is weekdays. |
 | `monthly` | `time`, `dayOfMonth` (1-31) | A month without that day runs on its last day. |
 | `interval` | `everyMinutes`, optional `at` | Every N minutes from the start (default: now plus one interval). N is at least 10 on minute-cadence deployments (Vercel Pro/Enterprise, local, self-hosted) or at least 30 on Vercel Hobby's 15-minute cron cadence, and at most 31 days. |
+
+The calendar counts the entire displayed week using its actual length and the minimum interval. A copy of a future one-off keeps the original instant, even in a browser in another zone. A relative setup task sends an absolute minute. On create only, a one-off `at` may end in `Z` to specify a UTC minute. The server converts it to the member's zone unless the repeated hour would resolve to a different instant, in which case it stores UTC. A new form defaults to the first representable minute at or after the one-hour target.
 
 Times are wall-clock times in the task's own IANA time zone, which is the creator's time zone at creation: their account time zone (set from the browser on first use, editable on the Profile page at `/account`), else the team's time zone (set on `/team`), else `UTC` (`memberTimeZone` in [reminder.ts](../packages/db/src/reminder.ts)). It never changes afterwards, not when the person or the team changes zone or the task is edited. Around daylight-saving changes, a local time that does not exist runs after the shift (02:30 becomes 03:30) and a repeated time runs once, the first time. Interval tasks that run more than six times a day get a cost warning in the console form, because each run is a full agent turn.
 
@@ -66,7 +68,7 @@ Each tick ([`pollDueReminders`](../packages/db/src/reminder-run.ts)):
 
 A start that throws before the run begins is retried on later ticks and recorded as `failed` (`execute_failed`) after five attempts. A dispatch that cannot be confirmed is left with an unknown outcome and never re-sent.
 
-A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start.
+A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start. The run endpoint returns HTTP 201 on creation or 200 on reuse with the occurrence ID, status, `reused` and `deferred`. The Runs tab selects this ID and polls only an unfinished selection (or the latest run without a selection) for up to two minutes per visit. Detail requests with `?run=<id>` can include a selected occurrence outside the recent window, restricted to the same visible task.
 
 ## How a run executes
 

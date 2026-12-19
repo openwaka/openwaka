@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: WhatsApp verknüpfen
 summary: Verknüpfen Sie Ihr WhatsApp-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos, Dokumente und Sprachnachrichten zu senden und Dateien zurückzuerhalten.
-source: 47176b25a9b6
+source: c67d87e0ee5e
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Mit der WhatsApp-Verknüpfung haben Sie über die WhatsApp-Business-Nummer von W
 - WhatsApp erlaubt freie Nachrichten nur innerhalb von 24 Stunden nach Ihrer letzten Nachricht. Ein geplantes Ergebnis, das dieses Zeitfenster verpasst, wird zurückgehalten. Ist eine genehmigte Hinweisvorlage eingerichtet, erhalten Sie einen Hinweis, und das Ergebnis kommt an, nachdem Sie geantwortet haben.
 - Waka sendet die Antwort, sobald sie fertig ist. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
 - Antworten vermeiden Tabellen und nutzen kurze Absätze oder nummerierte Zeilen.
-- Ändert Ihr Admin die Business-Nummer, schreiben Sie an die neue Nummer oder verknüpfen Sie erneut.
+- Ändert Ihr Admin die Business-Nummer, schreiben Sie an die neue Nummer oder verknüpfen Sie erneut. Die Einrichtung und die Mitgliederseite zeigen nur Verknüpfungen mit der aktuellen Business-Nummer an.
 
 ## Häufige Irrtümer
 

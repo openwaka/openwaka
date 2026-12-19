@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: 47176b25a9b6
+source: c67d87e0ee5e
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - O WhatsApp só permite mensagens livres até 24 horas depois da sua última mensagem. Um resultado agendado que perde essa janela fica retido. Se houver um modelo de aviso aprovado configurado, você recebe um aviso, e o resultado chega depois que você responde.
 - A Waka envia a resposta quando ela fica pronta. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
-- Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo.
+- Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo. A configuração e a página de membros só mostram vínculos com o número comercial atual.
 
 ## Equívocos comuns
 

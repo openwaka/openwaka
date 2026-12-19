@@ -527,7 +527,7 @@ describe("approval-ux channel card rendering", () => {
     assert.match(openDetail, /<#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> \/ <@W0123456789>/);
     assert.match(openDetail, /&lt;!channel&gt; &lt;!here&gt; &lt;!everyone&gt; &lt;!subteam\^S12345&gt;/);
     assert.match(openDetail, /&lt;https:\/\/evil\.test\|假链接&gt;/);
-    assert.match(openDetail, /&lt;a teammate\|伪造&gt; &lt;the channel\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
+    assert.match(openDetail, /&lt;@U0123456789\|伪造&gt; &lt;#C0123456789\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
 
     const settledZh = localizeSlackApprovalCard(
       {

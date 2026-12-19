@@ -106,18 +106,6 @@ describe("Slack sign-in cards and response_url settlement", () => {
     assert.equal(parseSignInTarget("other:thing"), null);
   });
 
-  it("keeps bare Slack IDs out of sign-in copy without changing callback data", () => {
-    const target = { locale: "en", scope: "personal", service: "Service C012345678" } as const;
-    const url = "https://example.test/U012345678";
-    const open = slackSignInOpenCard({ ...target, instructions: "Ask U012345678.", url, interactionId: "W012345678" });
-    const ended = slackSignInEndedCard({ ...target, ending: "connected", account: "U012345678" });
-    assert.doesNotMatch(JSON.stringify([open.text, open.blocks[0], ended]), /[UC]012345678/);
-    const [button] = open.blocks[1]!.elements as { url: string; value: string; text: { text: string } }[];
-    assert.equal(button!.url, url);
-    assert.equal(button!.value, "W012345678");
-    assert.doesNotMatch(button!.text.text, /C012345678/);
-  });
-
   it("renders localized open cards with open/cancel action_ids and button-free ended cards", () => {
     const cancel = { channelId: "C123", threadTs: "1700.1", turnId: "turn-1", interactionId: "int-1", userId: "U123" };
     const open = slackSignInOpenCard({

@@ -1,5 +1,4 @@
 import { offeredBudget } from "../../lib/aisa-choices";
-import { sanitizeSlackText } from "./slack-markdown";
 import { slackBatchControls } from "./batch-channel-controls";
 import { batchRows, whatsappBatchText } from "../../lib/batch-selection";
 import {
@@ -424,22 +423,6 @@ export function localizeSlackApprovalCard(
   },
   parts: SlackInteractionCardPartsLike,
   fallbackLocale: Locale = "en",
-): SlackInteractionCardPartsLike {
-  return cleanSlackCard(renderSlackCard(card, parts, fallbackLocale)) as SlackInteractionCardPartsLike;
-}
-
-// Only user-facing strings. Never rewrite an action ID, value, URL or structured Slack entity.
-function cleanSlackCard(node: unknown): unknown {
-  if (Array.isArray(node)) return node.map(cleanSlackCard);
-  if (!node || typeof node !== "object") return node;
-  return Object.fromEntries(Object.entries(node).map(([key, value]) => [
-    key, typeof value === "string" && ["text", "title", "alt_text", "accessibility_label"].includes(key)
-      ? sanitizeSlackText(value) : cleanSlackCard(value),
-  ]));
-}
-
-function renderSlackCard(
-  card: Parameters<typeof localizeSlackApprovalCard>[0], parts: SlackInteractionCardPartsLike, fallbackLocale: Locale,
 ): SlackInteractionCardPartsLike {
   if (card.interaction.request.kind !== "approval") return parts;
   const locale = inferApprovalLocale(card.interaction.request.prompt, fallbackLocale);

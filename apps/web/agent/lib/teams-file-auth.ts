@@ -83,7 +83,7 @@ function rawRequest(hostname: string, path: string, init: FileRequest, headers: 
 }
 
 function canUseTempAuth(url: URL, init: FileRequest) {
-  return init.method === "GET" && !init.signal.aborted && Date.now() < fallbackDeadline &&
+  return !init.signal.aborted && Date.now() < fallbackDeadline &&
     [...url.searchParams].some(([name, value]) => name.toLowerCase() === "tempauth" && value.trim() !== "");
 }
 
@@ -108,7 +108,7 @@ export async function teamsFileRequest(url: string, tenantId: string, init: File
     } catch {
       if (!canUseTempAuth(parsed, init)) throw new Error("Teams file authentication failed");
     }
-  } else if (!canUseTempAuth(parsed, init)) {
+  } else if (init.method !== "GET" || !canUseTempAuth(parsed, init)) {
     throw new Error("Teams file credential unavailable");
   }
 

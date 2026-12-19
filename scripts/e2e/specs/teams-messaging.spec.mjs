@@ -290,6 +290,40 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const login = await getFile();
     t.assert.ok([303, 307].includes(login.status));
     t.assert.ok(login.headers.get("location").includes("/login"));
+    // Exercise the real post-login navigation. An App Router fetch would read the file twice.
+    const page = await t.page(null);
+    try {
+      await page.route("**/api/auth/**", async route => {
+        const response = await route.fetch({ headers: { ...route.request().headers(), origin: "https://localhost" } });
+        await route.fulfill({ response });
+      });
+      const requests = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname === downloadPathname) requests.push(request.resourceType());
+      });
+      await page.goto(web.url + downloadPathname);
+      await page.getByLabel("Work email").waitFor();
+      requests.length = 0;
+      const after = t.mailCursor();
+      await page.getByLabel("Work email").fill(colleague.email);
+      await page.getByRole("button", { name: "Continue with email", exact: true }).click();
+      const otp = await t.latestSignInCode(colleague.email, { after });
+      // Keep even the local one-time code out of the browser recording.
+      await page.addStyleTag({ content: 'div:has(> input[autocomplete="one-time-code"]) { opacity: 0 !important; }' });
+      const received = page.waitForEvent("download", { timeout: 30_000 });
+      await page.getByLabel("Code").fill(otp);
+      const saved = await received;
+      t.assert.equal(saved.suggestedFilename(), "shared.txt");
+      t.assert.equal(await readFile(await saved.path(), "utf8"), documentText);
+      const retry = page.getByRole("link", { name: "Retry download" });
+      await retry.waitFor();
+      t.assert.equal(await retry.getAttribute("href"), downloadPathname);
+      t.assert.equal(await page.getByRole("link", { name: "Open workbench" }).getAttribute("href"), "/chat");
+      await t.screenshot(page, "teams-file-downloaded", { caption: "After sign-in, the file downloads once and the member can retry or open the workbench." });
+      t.assert.deepEqual(requests, ["document"]);
+    } finally {
+      await page.close();
+    }
     const response = await getFile(colleague);
     t.assert.equal(response.status, 200);
     t.assert.equal(await response.text(), documentText);

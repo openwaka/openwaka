@@ -19,7 +19,7 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
       short: "Ask Waka questions and schedule tasks in Microsoft Teams.",
-      full: "After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read.",
+      full: "After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. With consent at installation, Waka receives messages even without a mention to answer follow-ups for seven days after its last reply. Waka caches up to 20 recent channel posts for 24 hours to understand new questions. Review approvals in your private chat. Attach files or paste images in private chat for Waka to read. Accept a private file offer to save it to OneDrive.",
     },
     developer: { name: "OpenWaka", websiteUrl: origin, privacyUrl: origin + "/privacy", termsOfUseUrl: origin + "/terms" },
     icons: { color: "color.png", outline: "outline.png" },
@@ -31,7 +31,7 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }
       { name: "ChannelMessage.Read.Group", type: "Application" },
       { name: "ChatMessage.Read.Chat", type: "Application" },
       // Teams rejects this declaration before the file consent rollout.
-      ...(fileConsent ? [{ name: "File.ReadSelected.User", type: "Application" }] : []),
+      ...(fileConsent ? [{ name: "File.ReadWriteSelected.User", type: "Application" }] : []),
     ] } },
     validDomains: [...domains],
   };

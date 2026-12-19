@@ -24,7 +24,7 @@ Waka checks your Microsoft directory identity against verified accounts on the l
 ## How to use it
 
 - In a private chat, attach a file or paste a PNG, JPEG, GIF or WebP image. You can send it on its own or include a question. Each message can include up to 10 files totaling 25 MiB. If Waka cannot read a file, resend it or upload it in web chat.
-- Ask Waka for a finished file, such as a spreadsheet. In a private chat, accept the file card within 15 minutes to save it to your OneDrive (up to 25 MiB). In an internal group chat or channel, open the download card and sign in to Waka to get the file (up to 100 MiB). The card expires after seven days.
+- Ask Waka for a finished file, such as a spreadsheet. In a private chat, accept the file card within 15 minutes to save it to your OneDrive (up to 25 MiB). In an internal group chat or channel, open the download card and sign in to Waka to get the file (up to 100 MiB). The card expires after seven days. After sign-in the download starts automatically. If needed, choose **Retry download** or **Open workbench**.
 - Small PNG, JPEG, GIF and WebP images appear directly in the conversation, without a card. Each image can be up to 1 MiB and 1,024 pixels in both width and height.
 - Message Waka privately, or select **@Waka** from the mention menu to address it directly in an internal group chat or channel.
 - After Waka answers a request or posts a scheduled result, existing Waka team members can follow up without a mention in that channel thread or group chat for seven days from Waka’s latest such post. Waka can stay silent. Mention it to ask directly.

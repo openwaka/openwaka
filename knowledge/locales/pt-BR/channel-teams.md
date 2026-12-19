@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Saiba quem pode participar do piloto do Teams, como conversar com a Waka em particular ou em grupos internos e onde receber respostas e cartões de aprovação.
-source: fbf777c373e1
+source: 2ac161f0a6b6
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ A Waka compara sua identidade no diretório da Microsoft com as contas verificad
 ## Como usar
 
 - No chat privado, anexe um arquivo ou cole uma imagem PNG, JPEG, GIF ou WebP. Você pode enviar o anexo sozinho ou com uma pergunta. Cada mensagem aceita até 10 arquivos que somem no máximo 25 MiB. Se a Waka não conseguir ler um arquivo, envie-o de novo ou carregue-o no chat na web.
-- Peça à Waka um arquivo pronto, como uma planilha. No chat privado, aceite o cartão em até 15 minutos para salvar o arquivo no seu OneDrive (até 25 MiB). Em um grupo ou canal interno, abra o cartão de download e entre na Waka para baixar o arquivo (até 100 MiB). O cartão de download expira em sete dias.
+- Peça à Waka um arquivo pronto, como uma planilha. No chat privado, aceite o cartão em até 15 minutos para salvar o arquivo no seu OneDrive (até 25 MiB). Em um grupo ou canal interno, abra o cartão de download e entre na Waka para baixar o arquivo (até 100 MiB). O cartão de download expira em sete dias. O download começa automaticamente após o login. Se necessário, selecione **Tentar baixar novamente** ou **Abrir área de trabalho**.
 - Imagens PNG, JPEG, GIF e WebP de até 1 MiB, com largura e altura de até 1.024 pixels, aparecem diretamente na conversa, sem cartão.
 - Faça sua pergunta em particular ou selecione **@Waka** no menu de menções para falar diretamente com ela em um grupo ou canal interno.
 - Depois que a Waka responde a um pedido ou publica o resultado de uma tarefa agendada, quem já faz parte da equipe da Waka pode continuar sem mencioná-la na mesma discussão do canal ou no mesmo chat em grupo. O prazo de sete dias começa na última publicação desse tipo feita pela Waka. Ela pode ficar em silêncio. Mencione-a para fazer uma pergunta diretamente.

@@ -1,9 +1,12 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import type { RouteHandlerArgs } from "eve/channels";
 import {
-  teamsChannel, type TeamsChannelConfig, type TeamsChannelState, type TeamsHandle,
+  teamsChannel, teamsContinuationToken, type TeamsChannelConfig, type TeamsChannelState, type TeamsHandle,
   type TeamsInboundResult, type TeamsMessageActivity,
 } from "eve/channels/teams";
+
+import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
 type Admission = {
@@ -30,7 +33,7 @@ function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
 
   if (scope === "personal") return !conversation.isGroup && !target.replyToActivityId;
   return (scope === "groupChat" || scope === "channel") && activity.isBotMentioned &&
-    !!target.replyToActivityId && (!activity.replyToId || activity.replyToId === target.replyToActivityId);
+    !!target.replyToActivityId;
 }
 
 // Retry only an explicit rate limit. An ambiguous network failure can mean the post succeeded.
@@ -47,7 +50,27 @@ const connectorFetch: typeof fetch = async (input, init) => {
   return fetch(input, init);
 };
 
-// Eve supplies the tenant, conversation and root activity in its continuation token.
+// Eve does not export its Teams text splitter. Keep UTF-8 posts within its 80 KiB limit.
+function* replyParts(text: string) {
+  const bytes = Buffer.from(text);
+  for (let start = 0; start < bytes.length;) {
+    let end = Math.min(bytes.length, start + 80 * 1024);
+    while (end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
+    yield bytes.toString("utf8", start, end);
+    start = end;
+  }
+}
+
+// Eve binds operations before onMessage can authorize the sender. Resolve the
+// scoped address lazily, and only inside the admitted activity's async context.
+const sessionAddress = new AsyncLocalStorage<string>();
+
+function address() {
+  const value = sessionAddress.getStore();
+  if (!value) throw new Error("Teams operation requires an admitted member");
+  return value;
+}
+
 // A new installation or another member in the same thread must not inherit a session.
 export function teamsMessaging({ credentials, admit }: Options) {
   const channel = teamsChannel({
@@ -61,16 +84,37 @@ export function teamsMessaging({ credentials, admit }: Options) {
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
 
+      // In group chats the reply anchor changes with each mention. Keep it in
+      // Eve's delivery state, but only use an anchor for channel sessions.
+      const token = teamsContinuationToken({
+        tenantId: activity.tenantId,
+        conversationId: ctx.teams.conversationId.split(";messageid=")[0]!,
+        replyToActivityId: activity.scope === "channel" ? ctx.teams.replyToActivityId : null,
+      });
+      const key = JSON.stringify([token, connectionId, memberId, activity.from.id]);
       // Eve's automatic dispatch does not forward an activity idempotency key.
-      await ctx.send(activity.text, {
+      await sessionAddress.run(key, () => ctx.send(activity.text, {
         auth: { ...auth, attributes: { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id } },
         context: ["Reply in concise Microsoft Teams Markdown. Avoid broad mentions."],
         idempotencyKey: activity.id,
-      });
+      }));
       return null;
     },
     // Never let Eve publish private approval or sign-in prompts in a shared thread.
     events: {
+      async "content.completed"({ data }, { channel }) {
+        if (data.kind !== "text" || data.phase !== "reply" || data.interrupted ||
+            typeof data.value !== "string" || !data.value.trim()) return;
+        for (const part of replyParts(data.value)) await channel.thread.post(part);
+      },
+      async "turn.settled"({ data }, { channel }) {
+        const notice = await turnFailureNotice(data);
+        if (notice) await channel.thread.post(notice);
+      },
+      async "session.ended"({ data }, { channel }) {
+        const notice = await turnFailureNotice(data, true);
+        if (notice) await channel.thread.post(notice);
+      },
       async "interaction.opened"() {},
       async "interaction.settled"() {},
     },
@@ -82,21 +126,22 @@ export function teamsMessaging({ credentials, admit }: Options) {
     return { ...route, handler(request: Request, args: RouteHandlerArgs<TeamsChannelState>) {
       return route.handler(request, {
         ...args,
-        from(token) {
+        resolveSession: () => args.resolveSession(address()),
+        from() {
+          const source = () => args.from(address());
           return {
-            ...args.from(token),
-            send(message, options) {
-              const attrs = options.auth?.attributes;
-              if (!attrs?.teamsConnectionId || !attrs.memberId || !attrs.teamsUserId) {
-                throw new Error("Teams delivery requires an admitted member");
-              }
-              const address = JSON.stringify([token, attrs.teamsConnectionId, attrs.memberId, attrs.teamsUserId]);
-              return args.from(address).send(message, options);
-            },
+            create: options => source().create(options),
+            send: (message, options) => source().send(message, options),
+            respond: (answers, options) => source().respond(answers, options),
+            cancel: options => source().cancel(options),
+            compact: options => source().compact(options),
+            clear: options => source().clear(options),
+            end: options => source().end(options),
           };
         },
       });
     } };
   });
-  return { ...channel, routes } satisfies typeof channel;
+  // Proactive delivery must recheck the installation and intended audience.
+  return { ...channel, routes, receive: undefined } satisfies typeof channel;
 }

@@ -43,7 +43,7 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 
 ## Limits and boundaries
 
-- A team can have up to 100 members. Slack-only members (below) do not count toward this limit.
+- A team can have up to 100 members. Slack-only and Teams-only members do not count toward this limit. A Teams-only member is labeled Teams, cannot sign in to the console and cannot become an admin.
 - An installation your organization runs has one team unless its operator turns on several teams. There, Create team does not appear, and people join the one team by invitation or invite link.
 - An invite link always adds people as members. Only an email invitation can make someone an admin directly.
 - The last admin cannot leave, be removed or be made a member. Hand over admin first. Deleting your Waka account from Profile follows the same sole-admin rule when other console members remain; see [Data and privacy](data-and-privacy.md).

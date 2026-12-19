@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: 3463f11e447e
+source: ae347f6648a1
 ---
 
 ## O que faz
@@ -18,7 +18,7 @@ Consomem créditos:
 Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
 
 - US$ 2,50 ao começar.
-- Mais US$ 10 quando a equipe conecta o Slack.
+- Mais US$ 10 ao conectar o Slack ou o Microsoft Teams (se disponível). Conectar ambos libera o valor uma só vez.
 - Mais US$ 2,50 quando um membro vincula um app de mensagem (WhatsApp, Telegram ou iMessage).
 - Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
 

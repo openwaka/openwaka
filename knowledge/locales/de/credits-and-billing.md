@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: So funktioniert das vorausbezahlte Team-Guthaben von Waka: was es verbraucht, wo Sie das Guthaben sehen, die Tarife Kostenlos und Team, wer die Abrechnung nutzen kann und was bei null passiert.
-source: 3463f11e447e
+source: ae347f6648a1
 ---
 
 ## Überblick
@@ -18,7 +18,7 @@ Verbraucht wird das Guthaben durch:
 Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in vier Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
 
 - 2,50 US-Dollar zum Start.
-- Weitere 10 US-Dollar, sobald das Team Slack verbindet.
+- Weitere 10 US-Dollar für Slack oder Microsoft Teams (falls verfügbar), auch bei beiden zusammen nur einmal.
 - Weitere 2,50 US-Dollar, sobald ein Mitglied eine Chat-App verknüpft (WhatsApp, Telegram oder iMessage).
 - Weitere 10 US-Dollar, sobald ein zweites Mitglied dem Team beitritt oder das Team einen kostenpflichtigen Tarif bucht.
 

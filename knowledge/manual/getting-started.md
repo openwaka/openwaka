@@ -43,7 +43,7 @@ If you start on the Slack page, choose Add to Slack and sign in. Pick a team you
 - A team join link always makes you a member; only an invitation can make you an admin. An invitation works only for the email address it was sent to.
 - An installation your organization runs has one team unless its operator turns on several teams. There, signing up without an invitation or join link shows Ask for an invitation instead of creating a team.
 - A team can have up to 100 members, not counting people who use Waka only through Slack.
-- Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$10 more after connecting Slack, US$2.50 more after linking a chat app, and US$10 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
+- Where billing is on (it is on openwaka.com), your first created team is eligible for starter credits: by default US$2.50 at the start, US$10 once for Slack or Microsoft Teams (if enabled), US$2.50 more after linking a chat app, and US$10 more after a teammate joins or the team upgrades. See [Credits and billing](credits-and-billing.md). Later teams start with zero.
 
 ## Common misconceptions
 

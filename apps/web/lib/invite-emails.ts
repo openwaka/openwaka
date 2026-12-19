@@ -1,4 +1,4 @@
-import { isSlackPlaceholderEmail } from "./auth/placeholder-email";
+import { isTeamPlaceholderEmail } from "./auth/placeholder-email";
 
 /** Maximum addresses per invitation batch, enforced by the UI and POST /api/orgs/{orgId}/invitations/batch. */
 export const INVITE_BATCH_MAX = 20;
@@ -8,7 +8,7 @@ const EMAIL = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 /** Normalize a single email address for invitations, returning null if malformed or a Slack placeholder. */
 export function normalizeInviteEmail(raw: string): string | null {
   const email = raw.trim().toLowerCase();
-  if (!EMAIL.test(email) || isSlackPlaceholderEmail(email)) return null;
+  if (!EMAIL.test(email) || isTeamPlaceholderEmail(email)) return null;
   return email;
 }
 

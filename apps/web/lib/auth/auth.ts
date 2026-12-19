@@ -26,7 +26,7 @@ import {
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail, SLACK_EMAIL_DOMAIN } from "./placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail, SLACK_EMAIL_DOMAIN } from "./placeholder-email";
 import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
@@ -98,7 +98,7 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
       && isPlaceholderEmail(ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
-  if (ctx.path === "/organization/invite-member" && isSlackPlaceholderEmail(ctx.body?.email)) {
+  if (ctx.path === "/organization/invite-member" && isTeamPlaceholderEmail(ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
   const changeEmail = ctx.path === "/email-otp/request-email-change" || ctx.path === "/email-otp/change-email";
@@ -419,7 +419,7 @@ function buildAuth(passwordSignIn: boolean) {
         roles: { admin: ownerAc, member: memberAc },
         creatorRole: "admin",
         membershipLimit: async (_user, organization) =>
-          MEMBERSHIP_LIMIT + await db.$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
+          MEMBERSHIP_LIMIT + await db.$count(tables.member, whereSql("member", { organizationId: organization.id, user: { OR: [{ email: { ilike: `%@${SLACK_EMAIL_DOMAIN}` } }, { email: { ilike: "%@teams.invalid" } }] } })),
         // Without email delivery, the opaque invitation link and matching account email authorize acceptance.
         requireEmailVerificationOnInvitation: !passwordSignIn,
         // See schema.ts for the organization and member extension fields below.
@@ -481,8 +481,8 @@ function buildAuth(passwordSignIn: boolean) {
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
-            if (newRole === "admin" && isSlackPlaceholderEmail(user.email)) {
-              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Slack members cannot become admins" });
+            if (newRole === "admin" && isTeamPlaceholderEmail(user.email)) {
+              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Channel-only members cannot become admins" });
             }
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {

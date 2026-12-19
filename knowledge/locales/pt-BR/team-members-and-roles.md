@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 05c287c4f2e4
+source: 832d899bdad3
 ---
 
 ## O que faz
@@ -37,7 +37,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Limites
 
-- Uma equipe pode ter até 100 membros. Membros só do Slack (veja abaixo) não contam para esse limite.
+- Uma equipe pode ter até 100 membros. Membros só do Slack ou do Teams não contam para esse limite. Quem usa apenas o Teams aparece com o rótulo Teams, não pode entrar no console nem se tornar administrador.
 - Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, "Criar equipe" não aparece, e as pessoas entram na equipe por convite ou link de convite.
 - Um link de convite sempre adiciona as pessoas como membros. Só um convite por e-mail pode tornar alguém admin diretamente.
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).

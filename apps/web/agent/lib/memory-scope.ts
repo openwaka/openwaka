@@ -3,7 +3,7 @@ import { db, effectiveContextMode, readS3IntegrationEnv, webThreadId, whatsappLi
 import { sql } from "drizzle-orm";
 
 import { chatAudience, principalCacheKey, teamAudience } from "./chat-audience";
-import { isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isSlackPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { type SessionIdentity } from "./identity";
 import { currentImessageLink } from "./imessage-auth";
 import { slackThreadTarget } from "./slack-auth";
@@ -99,6 +99,7 @@ async function authorizedGrants(auth: MemberAuth, signal: AbortSignal, fresh = f
     columns: {}, with: { user: { columns: { email: true } } },
   });
   if (!member) return {};
+  if (isTeamsPlaceholderEmail(member.user.email)) return {};
   const slackOnly = isSlackPlaceholderEmail(member.user.email);
   if (slackOnly && (principal.authenticator !== "waka-slack" || scheduled)) return {};
 

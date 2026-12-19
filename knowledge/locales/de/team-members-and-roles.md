@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 05c287c4f2e4
+source: 832d899bdad3
 ---
 
 ## Überblick
@@ -37,7 +37,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 
 ## Grenzen
 
-- Ein Team kann bis zu 100 Mitglieder haben. Nur-Slack-Mitglieder (siehe unten) zählen nicht zu diesem Limit.
+- Ein Team kann bis zu 100 Mitglieder haben. Mitglieder, die nur Slack oder Teams nutzen, zählen nicht zu diesem Limit. Reine Teams-Mitglieder tragen die Kennzeichnung Teams, können sich nicht an der Konsole anmelden und keine Admins werden.
 - Bei eigener Installation gibt es standardmäßig ein Team. Ohne Freischaltung weiterer Teams fehlt „Team erstellen“. Der Beitritt erfolgt per Einladung oder Link.
 - Ein Einladungslink fügt Personen immer als Mitglieder hinzu. Nur eine E-Mail-Einladung kann jemanden direkt zum Admin machen.
 - Der letzte Admin kann weder austreten noch entfernt oder zum Mitglied gemacht werden. Übertragen Sie erst die Admin-Rolle. Das gilt auch beim Löschen des Kontos unter Profil, wenn weitere Konsolenmitglieder bleiben. Siehe [Daten und Datenschutz](data-and-privacy.md).

@@ -6,6 +6,7 @@ import {
   type TeamsInboundResult, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
+import { admitTeamsMessage } from "./teams-member";
 import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
@@ -18,7 +19,7 @@ type Admission = {
 type Options = {
   credentials: NonNullable<TeamsChannelConfig["credentials"]>;
   // Resolve the active installation, membership and audience before starting a turn.
-  admit: (activity: TeamsMessageActivity, target: TeamsHandle) => Promise<Admission | null>;
+  admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) => Promise<Admission | null>;
 };
 
 function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
@@ -72,14 +73,14 @@ function address() {
 }
 
 // A new installation or another member in the same thread must not inherit a session.
-export function teamsMessaging({ credentials, admit }: Options) {
+export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Options) {
   const channel = teamsChannel({
     credentials,
     api: { fetch: connectorFetch },
     turnPolicy: "steer",
     async onMessage(ctx, activity) {
       if (!addressedToBot(activity, ctx.teams)) return null;
-      const admission = await admit(activity, ctx.teams);
+      const admission = await admit(activity, ctx.teams, text => ctx.thread.post(text));
       if (!admission) return null;
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;

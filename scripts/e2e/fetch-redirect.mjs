@@ -23,6 +23,7 @@ const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
 const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
 const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
+const teams = localOrigin("WAKA_E2E_TEAMS_ORIGIN");
 const slack = localOrigin("WAKA_E2E_SLACK_ORIGIN");
 const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 
@@ -43,6 +44,10 @@ function targetFor(url) {
   if ((host === "slack.com" && url.pathname.startsWith("/api/")) || host === "files.slack.com") {
     if (!slack) throw new Error("e2e Slack requires a local fake");
     return slack;
+  }
+  if (["login.botframework.com", "login.microsoftonline.com", "smba.trafficmanager.net"].includes(host)) {
+    if (!teams) throw new Error("e2e Teams requires a local fake");
+    return teams;
   }
   if (gateway && host === "ai-gateway.vercel.sh") return gateway;
   return null;

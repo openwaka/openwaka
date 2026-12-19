@@ -13,7 +13,7 @@ Tasks are stored in two tables ([`schema.ts`](../packages/db/src/schema.ts)):
 
 | Where | How |
 | --- | --- |
-| Web chat, WhatsApp, Telegram, iMessage, Slack | Ask Waka ("remind me at 9 every weekday to..."). The agent calls `schedule_task` and Eve asks the person to approve the schedule, next run time, time zone, and instruction before saving, except for a follow-up (below). |
+| Web chat, WhatsApp, Telegram, iMessage, Slack, Teams pilot | Ask Waka ("remind me at 9 every weekday to..."). The agent calls `schedule_task` and Eve asks the person to approve the schedule, next run time, time zone, and instruction before saving, except for a follow-up (below). |
 | Console | **Scheduled tasks** (`/reminders`): a form for title, instruction, schedule, and an optional per-run AIsa data budget (non-negative USD when AIsa is configured), plus a delivery target selector only when more than one channel is available (the creator's web chat by default, or their linked WhatsApp, Telegram or iMessage chat from the list's `targets`). New and duplicated console tasks are always saved as personal tasks in `task` mode (running separately each time); editing an existing task keeps its target, visibility, and context mode. A new team's [setup page](auth-and-teams.md#creating-a-team-and-the-setup-page) creates the same kind of task through the same API with *Let Waka do it*: a one-off due a minute or two ahead. |
 
 The chat tools are `schedule_task`, `list_scheduled_tasks`, `update_scheduled_task` and `cancel_scheduled_task` ([`tools/reminders.ts`](../apps/web/agent/tools/reminders.ts)). The tools are available to a signed-in web chat member and to linked members in WhatsApp, Telegram, iMessage and Slack. Authorized Slack Connect participants can also manage team-owned tasks in their channel. Eve asks for approval before creating or cancelling a task. Chat creation allows up to 30 active or paused tasks per member in the team, including tasks created through the console. Team-owned Slack Connect tasks share this limit within each channel. The console API has no such cap.
@@ -28,7 +28,7 @@ Console source: [`app/(app)/(workbench)/reminders`](../apps/web/app/%28app%29/%2
 
 A task is delivered to one chat, fixed at creation:
 
-- **Created in chat.** The task belongs to the member's private web, WhatsApp, Telegram or iMessage chat, or the Slack thread or DM where it was requested.
+- **Created in chat.** The task belongs to the member's private web, WhatsApp, Telegram or iMessage chat, or the Slack or Teams thread or direct chat where it was requested.
 - **Created through the console API.** Send `{ title, instruction, schedule, visibility?, platform: "web" }` to `POST /api/orgs/{orgId}/reminders` to use the caller's web chat. The server creates the chat row on demand and returns `201 { reminder }`. The reminder has `channel: "web"`, `chatId` and `chatType: "p2p"`. Omitting `platform` or passing `"whatsapp"` uses the caller's linked WhatsApp chat. `"telegram"` and `"imessage"` use the caller's private chat with Waka in that app, the same chat row the chat tools record when the task is made there, and return `channel_not_connected` unless the app is set up and the caller's account is linked (for iMessage, through the current line). Such a task is a private-chat task (see below). Every choice defaults to personal visibility. The list response is `{ items, empty, hasMore, targets, aisaEnabled, minIntervalMinutes }`, where `targets` includes `{ platform: "web" }` and also `{ platform: "whatsapp" }`, `{ platform: "telegram" }` or `{ platform: "imessage" }` for each of those the caller can use as above, and `minIntervalMinutes` is the active deployment's minimum interval spacing (10 or 30). Runs report their destination in `channel`.
 
 ### Schedule types
@@ -161,7 +161,7 @@ Rules live in [`packages/db/src/reminder-management.ts`](../packages/db/src/remi
 
 ## Internal Teams delivery
 
-The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. The inbound route returns 404. The internal [task tools](../apps/web/agent/tools/reminders.ts) can create tasks from verified Teams sessions, but users cannot yet start those sessions. The console displays existing Teams tasks and keeps the original destination fixed. Run details omit sent content. Only the creator can change the instruction. Manual runs and changing a shared destination to personal are blocked.
+The [Teams receiver](../apps/web/agent/channels/teams.ts) queues claimed scheduled runs only. In the enabled Teams pilot, the [task tools](../apps/web/agent/tools/reminders.ts) create tasks from verified conversations. The console displays existing Teams tasks and keeps the original destination fixed. Run details omit sent content. Only the creator can change the instruction. Manual runs and changing a shared destination to personal are blocked.
 
 [Scheduling permissions](../apps/web/agent/lib/chat-audience.ts) recheck the installation, creator and roster for the proposal and again at execution. A direct chat defaults to personal visibility, a group chat or channel to team visibility. Shared tasks require approval and run in isolated sessions. The tool returns a human-readable destination instead of routing data.
 

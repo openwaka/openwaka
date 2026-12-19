@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: ff87d49bbf68
+source: 9d52e3fa4842
 ---
 
 ## O que faz
@@ -34,6 +34,8 @@ Você também pode desconectar uma integração de terceiros pelo chat (por exem
 Alguns serviços exigem um app registrado no serviço para a autorização com um clique. Se a implantação fornece um, as configurações do serviço mostram "Usando o aplicativo OAuth fornecido por esta implantação" e qualquer pessoa pode conectar. Caso contrário, ou para usar o app da própria equipe, um admin informa o client ID e o secret desse app nas configurações do serviço, usando o endereço de callback que a página mostra, e escolhe as permissões a solicitar; depois, os membros autorizam as próprias contas. Até isso ser feito, os membros veem "Entre em contato com um administrador da equipe". Copie o secret completo: um secret mascarado, como os asteriscos ou pontos que o console do serviço mostra, é recusado. Depois, um admin pode escolher "Substituir aplicativo" ou "Remover aplicativo"; sem o app da equipe, o serviço usa o app da implantação ou da plataforma, se houver, e caso contrário precisa dessa configuração de novo. Nos dois casos, todas as contas conectadas pelo app antigo da equipe, inclusive as contas privadas dos membros, aparecem como "Sessão expirada" até serem reconectadas.
 
 Preencha os outros campos do app que o serviço solicitar. No QuickBooks Online, mantenha o ambiente em `production` para chaves de produção ou digite `sandbox` para chaves de desenvolvimento. Nas listas, insira um item por linha. Ao substituir o app, informe os segredos novamente.
+
+No [piloto do Teams](channel-teams.md), peça para usar serviços conectados no chat privado com a Waka. As ferramentas de integração não estão disponíveis nos canais e grupos do Teams.
 
 ## Limites
 

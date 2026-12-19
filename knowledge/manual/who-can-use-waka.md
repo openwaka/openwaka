@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/channels.md
 ---
 
@@ -29,6 +29,8 @@ Who can talk to Waka, by chat app:
 
 WhatsApp, Telegram and iMessage must be set up for your installation, and Slack must be connected by a team admin, before anyone can use them.
 
+In the [Microsoft Teams pilot](channel-teams.md), employees can message Waka privately or mention it in a verified internal room. Waka uses a matching verified team account or creates a Teams-only membership for an eligible employee. Guests and external participants cannot use the pilot.
+
 ## How to use it
 
 - To give a colleague access, a team admin invites them by email or shares the team's invite link from the Members page. In a connected Slack workspace, full workspace members can simply DM or @mention Waka.
@@ -41,7 +43,7 @@ WhatsApp, Telegram and iMessage must be set up for your installation, and Slack 
 - External participants must @mention Waka in an enabled channel. This gives them no team membership. Bots and deleted accounts cannot ask.
 - Waka explains access restrictions privately by default. Teams with public notices enabled see the first refusal in the thread. For the next 10 minutes, only the sender sees each further notice in that thread.
 - Shared channels use only channel memory by default. [Slack Connect permissions](channel-slack.md) can also allow reading and updating team memory.
-- Personal memory is used only in one-to-one chats: web chat, linked WhatsApp, Telegram or iMessage, and Slack DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
+- Personal memory is used only in one-to-one chats: web chat, linked WhatsApp, Telegram or iMessage, and Slack or pilot Teams DMs (for people with a full account). In channels, Waka uses team and channel memory as the channel allows.
 - WhatsApp AI replies are limited by region. By default only numbers from the EU, Iceland, Liechtenstein, Norway, Brazil and Türkiye get replies. Other numbers can link but get an "unavailable for this number" notice. The installation's admin can turn the check off or exempt a team so its linked members can chat from any region.
 - WhatsApp, Telegram and iMessage are private chats only. Waka does not take part in WhatsApp groups and ignores Telegram and iMessage group messages.
 - One WhatsApp account, Telegram account or iMessage number belongs to one team member at a time. A move to another member requires confirmation in the linked chat.

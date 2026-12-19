@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 983a176f5a59
+source: 4c8def3efcaa
 ---
 
 ## O que faz
@@ -38,7 +38,7 @@ O menu da equipe, no topo da barra lateral, mostra a equipe atual. Use-o para tr
 O que os membros podem fazer e o que é reservado aos admins:
 
 - "Apps de mensagens": cada pessoa vincula e desvincula só as próprias contas. Só admins conectam ou desconectam o workspace do Slack da equipe.
-- Se a opção **Conectar Microsoft Teams** aparecer em Apps de mensagens, um administrador da Waka pode entrar como Administrador Global da Microsoft. Cada organização Microsoft pode ser vinculada a apenas uma equipe da Waka e vice-versa. Baixe o pacote para o administrador do Teams. O vínculo por si só não ativa o chat.
+- Se a opção **Conectar Microsoft Teams** aparecer em Apps de mensagens, um administrador da Waka pode entrar como Administrador Global da Microsoft. Cada organização Microsoft pode ser vinculada a apenas uma equipe da Waka e vice-versa. Baixe o pacote para o administrador do Teams. Para conversar, a equipe também precisa de [acesso ao piloto do Teams](channel-teams.md), do app instalado e do bot configurado.
 - "Tarefas agendadas": cada pessoa gerencia as próprias tarefas pessoais e pode pausar uma tarefa da equipe. Outras mudanças numa tarefa da equipe exigem quem a criou ou um admin.
 - "Integrações": qualquer pessoa pode adicionar contas privadas que só ela usa. Só admins adicionam ou gerenciam contas da equipe e servidores MCP personalizados.
 - "Documentos": quem criou o Doc ou um admin pode renomear, excluir ou mudar quem pode vê-lo.

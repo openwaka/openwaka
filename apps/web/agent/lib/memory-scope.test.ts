@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { db, ensureChat, sealChannelSecret, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/db/testing";
 
+import { runtimeCapabilities } from "./runtime-capabilities";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -115,7 +116,8 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   });
   const auth = (teamsConversationType: string, teamsConversationId: string) => ({
     current: memberAuth("waka-teams", identity, { teamsConnectionId, teamsTenantId, teamsUserId, teamsAadObjectId,
-      teamsConversationType, teamsConversationId }),
+      teamsConversationType, teamsConversationId,
+      teamsReplyToId: teamsConversationType === "personal" ? "" : teamsConversationId.split(";messageid=")[1] ?? "root" }),
   });
   const signal = new AbortController().signal;
   const dm = auth("personal", "dm"), room = auth("channel", "project;messageid=one");
@@ -123,6 +125,12 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   assert.equal(await memoryGrant("personal", room, signal), undefined);
   assert.equal(await memoryGrant("personal", auth("unknown", "project"), signal), undefined);
   assert.deepEqual(await memoryGrant("organization", room, signal), { scope: [orgId], writable: false });
+  const capabilities = await runtimeCapabilities(room, signal);
+  assert.equal(capabilities.channel, "teams");
+  assert.ok("teams" in capabilities.chatApps);
+  assert.deepEqual(capabilities.chatApps.teams, { configured: true, connected: true });
+  assert.ok("files" in capabilities && !capabilities.files?.send);
+  assert.deepEqual(capabilities.connectors, { status: "unavailable", reason: "private_chat_required" });
   const expected = { scope: [orgId, "teams", teamsTenantId, "project"], writable: true };
   assert.deepEqual(await memoryGrant("channel", room, signal), expected);
   assert.deepEqual(await memoryGrant("channel", auth("channel", "project;messageid=two"), signal), expected);

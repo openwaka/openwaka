@@ -1,9 +1,13 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { db } from "@waka/db";
 import { teamsChannel, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { readTeamsSettings } from "../../lib/teams-config";
 import { currentTeamsSender } from "./teams-member";
+
+// Access can change during a Connector Retry-After delay.
+export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
 
 export function validService(value: string) {
   const url = URL.parse(value);

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [connector_search_actions, connector_list_actions, connector_get_action, connector_connect, connector_disconnect]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
 ---
 
@@ -40,6 +40,8 @@ You can also disconnect a connected third-party integration from chat (for examp
 Some services need an app registered with the service for one-click authorization. If the deployment provides one, the service's settings say "Using the OAuth application provided by this deployment" and anyone can connect. Otherwise, or to use the team's own app instead, an admin enters its client ID and secret on the service's settings, using the callback address the page shows, and picks the permissions to request; members then authorize their own accounts. Until then members see "Please contact a team administrator". Copy the full secret: a masked one, such as the asterisks or dots a service's console shows, is refused. Later an admin can Replace application or Remove application; without the team's app, the service uses the deployment's or the platform's app if any, and otherwise needs this setup again. Either way, every account connected through the team's old app, members' private accounts included, shows "Sign-in expired" until reconnected.
 
 Fill in any additional app settings the service requests. For QuickBooks Online, keep Environment set to `production` with Production keys or enter `sandbox` with Development keys. Enter lists one item per line. When replacing an app, enter its secrets again.
+
+In the [Teams pilot](channel-teams.md), ask to use connected services in your private chat with Waka. Connector tools are unavailable in Teams channels and group chats.
 
 ## Limits and boundaries
 

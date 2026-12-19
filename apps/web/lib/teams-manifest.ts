@@ -17,8 +17,8 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }
     id: appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },
     description: {
-      short: "Set up Waka for your Microsoft Teams organization.",
-      full: "Install the Waka app for your organization after linking it in Chat apps. This setup package does not enable chat or file access.",
+      short: "Ask Waka questions and schedule tasks in Microsoft Teams.",
+      full: "After an admin links your organization and installs the app, message Waka privately or mention it in an internal group chat or channel. Review approvals in your private chat. This pilot supports text only.",
     },
     developer: { name: "OpenWaka", websiteUrl: origin, privacyUrl: origin + "/privacy", termsOfUseUrl: origin + "/terms" },
     icons: { color: "color.png", outline: "outline.png" },

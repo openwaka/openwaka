@@ -13,6 +13,7 @@ import { batchCopy, batchRows, selectedIndices } from "../../lib/batch-selection
 import { CONNECT_LINK_TTL_MS, openConnectLink } from "../../lib/connect-link";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
+import { teamsRetryCheck } from "./teams-directory";
 import { currentTeamsSender } from "./teams-member";
 
 const copy = {
@@ -111,8 +112,9 @@ async function sendCard(target: TeamsHandle, item: Ticket, request: InteractionR
     if (!response.ok) return null;
     dm = z.object({ id: z.string().min(1) }).parse(response.body).id;
   }
-  const posted = await target.request("/v3/conversations/" + encodeURIComponent(dm) + "/activities",
-    JSON.parse(JSON.stringify(payload)));
+  const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
+  const posted = await teamsRetryCheck.run(() => current(item.owner, item.botId),
+    () => target.request(path, JSON.parse(JSON.stringify(payload))));
   if (!posted.ok) return null;
   const messageId = z.object({ id: z.string().min(1) }).parse(posted.body).id;
   return { ...item, dm, messageId };

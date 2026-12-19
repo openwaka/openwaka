@@ -20,6 +20,7 @@ export default defineTool({
   async execute({ path }, ctx) {
     const metadata = ctx.channel?.metadata;
     const auth = ctx.session.auth.current;
+    if (auth?.authenticator === "waka-teams") throw new Error("File delivery is unavailable in Teams. Use web chat.");
     const identity = await requireMember(ctx.session.auth);
     const directory = await workspaceDirectory(ctx);
     const sandbox = await ctx.getSandbox();

@@ -164,7 +164,7 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | Event | Sent by | Trigger |
 | --- | --- | --- |
 | `$pageview`, `$pageleave` | Browser | Page load and client navigation. |
-| `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`), `destination` (`/channels` or `/login`). |
+| `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`, `pricing`), `destination` (the link’s first page, such as `/chat` or `/login`). Signed-out clicks include `post_login_destination` for the intended page after sign-in. Both use page categories without prompts, query strings or fragments. |
 | `waka_signed_up` | Server | A web user is created. Sets the person property `email`. The event UUID is also `event_id`, `method` is `google`, `aisa`, `email_otp`, `password` or `other`, and the timestamp is the account creation time. See [Google Ads attribution](#google-ads-attribution). |
 | `waka_signed_in` | Server | A session is created, including OAuth. |
 | `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |
@@ -226,7 +226,7 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 [privacy.ts](../apps/web/lib/analytics/privacy.ts) rewrites every outgoing browser event, including `$set` and `$set_once`:
 
 - Autocapture, session recording, heatmaps, dead-click capture, performance capture, exception capture, surveys and feature-flag requests are disabled. Only the events above are sent. Profiles exist only for identified users.
-- URLs lose query strings and fragments. Public landing pages keep their path (each language has its own); invitation, document, skill, conversation, bot, reminder and connector pages become `/<section>/[id]`; other unknown paths become `/other`.
+- URLs lose query strings and fragments. Chat and setup retain the fixed categories `/chat` and `/setup`. Public landing pages keep their path (each language has its own); invitation, document, skill, conversation, bot, reminder and connector pages become `/<section>/[id]`; other unknown paths become `/other`.
 - External referrers keep only their origin.
 - Properties named like `title` or `search_keyword` are dropped. UTM properties are kept.
 

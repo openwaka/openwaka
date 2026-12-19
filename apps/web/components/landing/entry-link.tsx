@@ -33,7 +33,7 @@ export function EntryLink({
   const signedIn = useSignedIn();
   const href = signedIn ? target : target === CONSOLE_HOME ? "/login" : loginHref(target);
   return (
-    <Link href={href} className={className} style={style} onClick={() => captureEntryClick(signedIn, placement)}>
+    <Link href={href} className={className} style={style} onClick={() => captureEntryClick(signedIn, placement, href, target)}>
       {children ?? (
         <>
           {signedIn ? openConsole : start}

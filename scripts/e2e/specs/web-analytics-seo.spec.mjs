@@ -290,3 +290,39 @@ test("web: switching accounts keeps the old email off the new account's events",
   t.assert.ok(!JSON.stringify(view).includes(first.email));
 });
 
+
+test("web: entry analytics follows the rendered link without sending prompt text", async t => {
+  const user = await t.user("Landing visitor");
+  await t.team(user, "Entry examples");
+  for (const signedIn of [true, false]) {
+    const page = await visitorPage(t, signedIn ? user : null);
+    await page.route("**/eve/v1/web*", route => route.fulfill({ json: { messages: [
+      { id: "hello", role: "assistant", parts: [{ type: "text", text: "Ready." }] },
+    ] } }));
+    const events = t.posthog.events;
+    const start = events.length;
+    await page.goto("/");
+    const link = page.locator(signedIn ? 'a[href="/chat"]:visible' : 'a[href^="/login?next=%2Fchat%3Fprompt"]:visible').first();
+    await link.waitFor({ timeout: 30_000 });
+    const href = new URL(await link.getAttribute("href"), t.base);
+    await link.click();
+    await page.waitForURL(url => url.pathname === href.pathname);
+    const entry = await t.waitFor(() => events.slice(start).find(e => e.event === "waka_entry_clicked" && e.properties.signed_in === signedIn),
+      { timeout: 20_000, message: "entry click for the selected link" });
+    t.assert.equal(entry.properties.destination, href.pathname);
+    t.assert.equal(entry.properties.post_login_destination, signedIn ? undefined : "/chat");
+    if (signedIn) {
+      t.assert.equal(href.pathname, "/chat");
+      await page.goto("/setup?source=private-setup-source");
+    } else {
+      t.assert.equal(href.pathname, "/login");
+      const prefill = new URL(href.searchParams.get("next"), t.base);
+      t.assert.ok(prefill.searchParams.get("prompt"));
+      t.assert.ok(!JSON.stringify(entry).includes(prefill.searchParams.get("prompt")));
+    }
+    const view = await t.waitFor(() => events.slice(start).find(e => e.event === "$pageview" &&
+      e.properties.$pathname === (signedIn ? "/setup" : "/login")), { timeout: 20_000, message: "safe page category" });
+    t.assert.ok(!JSON.stringify(view).includes("private-setup-source"));
+    t.assert.deepEqual(page.errors, []);
+  }
+}, { timeout: 100_000 });

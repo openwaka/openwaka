@@ -82,3 +82,13 @@ test("Google click IDs are allowed only in consented server conversions", () => 
     assert.equal(readClick(value, new Date(now)), undefined);
   }
 });
+
+test("analytics keeps chat and setup categories without prompts, fragments or unrecognized subpaths", () => {
+  assert.equal(analyticsPath("/chat?prompt=confidential#secret"), "/chat");
+  assert.equal(analyticsPath("/setup/?from=private"), "/setup");
+  assert.equal(analyticsPath("/chat/private"), "/other");
+  assert.equal(analyticsPath("/login?next=%2Fchat%3Fprompt%3Dsecret"), "/login");
+  assert.deepEqual(sanitizeAnalyticsProperties({
+    $current_url: "https://example.test/chat?prompt=private", $pathname: "/setup?code=private",
+  }), { $current_url: "https://example.test/chat", $pathname: "/setup" });
+});

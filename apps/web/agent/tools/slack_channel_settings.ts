@@ -200,7 +200,7 @@ export function slackChannelSettingsTools() {
         const saved = await saveSlackChannelPolicies(orgId, userId, {
           slackTeamId: connection.slackTeamId, connectionId: approved.connectionId,
           updates: [{ channelId: room.id, threadReplyMode: parsed.threadReplyMode, newPostsMode: parsed.newPostsMode }],
-        });
+        }, "agent");
         if (!saved) throw new Error("Slack was disconnected. Nothing changed.");
         const policy = saved.policies[room.id];
         return {

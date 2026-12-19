@@ -356,6 +356,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                 <div key={message.id} className="is-assistant flex gap-3.5">
                   <AssistantAvatar />
                   <AssistantText
+                    messageId={message.id}
+                    orgId={orgId}
                     text={textOf(message)}
                     isAnimating={streaming && message.id === last?.id}
                     resolvedPrompt={resolvedPrompts[index] ?? null}
@@ -560,12 +562,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
 
 /** A reply as markdown. A scheduled task's result shows its heading line as a small label above the reply. */
 function AssistantText({
+  messageId,
+  orgId,
   text,
   isAnimating,
   resolvedPrompt,
   optionsGroupLabel,
   onSelectOption,
 }: {
+  messageId: string;
+  orgId?: string | null;
   text: string;
   isAnimating: boolean;
   resolvedPrompt: ResolvedMessagePrompt | null;
@@ -591,7 +597,7 @@ function AssistantText({
       {prose ? (
         <MessageResponse animated caret="block" isAnimating={isAnimating}>{prose}</MessageResponse>
       ) : null}
-      {signIn ? <ChatSignInCard service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
+      {signIn ? <ChatSignInCard messageId={messageId} orgId={orgId} service={signIn.service} url={signIn.url} settled={signIn.settled} /> : null}
       {batch && resolvedPrompt ? (
         <BatchApprovalChoices key={batch.id} card={batch} disabled={resolvedPrompt.disabled} onSelect={onSelectOption} />
       ) : approvalCard && resolvedPrompt ? (

@@ -1,5 +1,7 @@
 "use client";
 
+import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
+
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -146,6 +148,8 @@ export function ConnectorView() {
   }, [catalog, category, sort, trimmedQuery]);
   const connected = React.useMemo(() => (catalog?.services ?? []).filter(isConnected).sort(byName), [catalog]);
   const visibleConnected = trimmedQuery ? connected.filter((item) => matchesQuery(item, trimmedQuery)) : connected;
+  useCatalogSearch("connectors", organizationId, trimmedQuery, tab === "all" ? category : null,
+    catalog && catalog.runtime !== "unconfigured" && !error && tab !== "mcp" ? (tab === "all" ? results.length : visibleConnected.length) : null);
   const pageCount = Math.max(1, Math.ceil(results.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageServices = results.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -267,7 +271,7 @@ export function ConnectorView() {
                   {catalog && pageServices.length === 0 ? (
                     <EmptyGrid>{t("connectorNoResults")}</EmptyGrid>
                   ) : (
-                    <ServiceGrid services={pageServices} />
+                    <ServiceGrid services={pageServices} onOpen={(index) => openCatalogItem("connectors", (currentPage - 1) * PAGE_SIZE + index, trimmedQuery || category ? "search" : "browse", organizationId)} />
                   )}
                 </CatalogSection>
               </div>
@@ -278,7 +282,7 @@ export function ConnectorView() {
               {visibleConnected.length === 0 ? (
                 <EmptyGrid>{t(trimmedQuery ? "connectorNoResults" : "connectorConnectedEmpty")}</EmptyGrid>
               ) : (
-                <ServiceGrid services={visibleConnected} />
+                <ServiceGrid services={visibleConnected} onOpen={(index) => openCatalogItem("connectors", index, trimmedQuery ? "search" : "connected", organizationId)} />
               )}
             </TabsContent>
           </>
@@ -549,21 +553,22 @@ const GRID_CLASS = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr)
 const CATALOG_LAYOUT = "flex flex-wrap items-start gap-8";
 const RESULTS_COLUMN = "min-w-0 flex-[999_1_572px]";
 
-export function ServiceGrid({ services }: { services: CatalogListItem[] }) {
+export function ServiceGrid({ services, onOpen }: { services: CatalogListItem[]; onOpen?: (index: number) => void }) {
   return (
     <div className={GRID_CLASS}>
-      {services.map((service) => (
-        <ServiceCard key={service.service} service={service} />
+      {services.map((service, index) => (
+        <ServiceCard key={service.service} service={service} onOpen={() => onOpen?.(index)} />
       ))}
     </div>
   );
 }
 
 /** Keep the service name on its own row; metadata and account state share the second. */
-function ServiceCard({ service }: { service: CatalogListItem }) {
+function ServiceCard({ service, onOpen }: { service: CatalogListItem; onOpen: () => void }) {
   const description = service.description?.trim();
   return (
     <Link
+      onNavigate={onOpen}
       href={`/connector/${encodeURIComponent(service.service)}`}
       className="flex min-h-[76px] min-w-0 items-center gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent"
     >

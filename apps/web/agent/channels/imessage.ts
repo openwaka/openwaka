@@ -1,3 +1,4 @@
+import { postLinkReply } from "../lib/channel-welcome";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { readImessageSettings, type ImessageSettings, type MessagePart } from "@waka/db";
 import type { FileUpload, Message, PostableMarkdown, Thread } from "chat";
@@ -118,7 +119,7 @@ async function createBridge(settings: ImessageSettings) {
     if (intake.kind === "reply") {
       // Logged, not thrown: on its shared lines Photon refuses to message a number the admin has not added, which an
       // unlinked sender may be.
-      await thread.post(intake.text).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
+      await postLinkReply("imessage", intake.welcome, () => thread.post(intake.text)).catch(() => console.warn(`Could not send the iMessage ${intake.reason} reply`));
       return;
     }
     const attributes = await typedApprovalAttributes(state, {

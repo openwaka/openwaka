@@ -1,3 +1,4 @@
+import type { WelcomeRecipient } from "./channel-welcome";
 import {
   confirmImessageChat,
   consumeImessageBindCode,
@@ -39,7 +40,7 @@ export type ImessageIntakeStore = {
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type ImessageIntake =
-  | { kind: "reply"; reason: "confirm_link" | "linked" | "link_invalid" | "link_cancelled" | "link_limited" | "email_verification_required" | "not_linked"; text: string }
+  | { kind: "reply"; reason: "confirm_link" | "linked" | "link_invalid" | "link_cancelled" | "link_limited" | "email_verification_required" | "not_linked"; text: string; welcome?: WelcomeRecipient }
   | { kind: "turn"; member: ImessageMember; handle: string }
   | { kind: "ignore" };
 
@@ -120,13 +121,13 @@ export async function imessageIntake(input: {
   const link = async (codeHash: string, confirmed: boolean): Promise<ImessageIntake> => {
     const outcome = await consumeImessageBindCode({ codeHash, handle, threadId, line, confirmed });
     if (outcome.status === "linked") {
-      captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent" });
+      captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "imessage", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       await Promise.all([store.delete(confirmKey), store.delete(attemptsKey)]);
       const [locale, connected] = await Promise.all([
         memberLocale(outcome),
         activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env: input.env }).catch(() => emptyConnectedSummary()),
       ]);
-      return { kind: "reply", reason: "linked", text: linkedWelcome[locale ?? localeOf(handle)](outcome.organizationName, connected) };
+      return { kind: "reply", reason: "linked", welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[locale ?? localeOf(handle)](outcome.organizationName, connected) };
     }
     if (outcome.status === "needs_confirmation") {
       await store.set(confirmKey, codeHash, CONFIRM_TTL_MS);

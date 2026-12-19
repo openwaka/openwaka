@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import {
   createMcpServer,
   deleteMcpServer,
@@ -81,6 +82,9 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
   if ("allowExternalChannels" in fields && typeof fields.allowExternalChannels !== "boolean") return fail(400, "invalid_input");
   const credentials = sealCredentials(fields.auth ?? { type: "none" });
   if (!credentials.ok) return credentials;
+  if (!credentials.oauthCiphertext) captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "connector", provider_class: "custom_mcp", method: credentials.headersCiphertext ? "headers" : "none", scope: "team", entry_point: "console",
+  });
   const created = await createMcpServer({
     organizationId: actor.organizationId,
     createdByUserId: actor.userId,
@@ -90,7 +94,12 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
     headersCiphertext: credentials.headersCiphertext,
     oauthCiphertext: credentials.oauthCiphertext,
   });
-  if (!created.ok) return fail(409, "name_taken");
+  if (!created.ok) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", phase: "submit", reason: "conflict",
+    });
+    return fail(409, "name_taken");
+  }
   // Analytics never gets the server's own name or URL. An OAuth server counts once an admin authorizes it (completeMcpOAuth).
   if (!credentials.oauthCiphertext) {
     captureConversion("waka_connector_connected", actor.userId, undefined, {
@@ -152,6 +161,9 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   if (Object.keys(patch).length === 0) return fail(400, "invalid_input");
   const updated = await updateMcpServer(actor.organizationId, id, patch);
   if (!updated.ok) return updated.error === "name_taken" ? fail(409, "name_taken") : fail(404, "not_found");
+  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
+  });
   return readView(actor, id);
 }
 
@@ -183,10 +195,17 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
   const url = checkUrl("url" in fields ? fields.url : stored?.url);
   if (!url.ok) return url;
   if (record(fields.auth)?.type === "oauth") return fail(400, "invalid_auth");
+  function tested(result: McpTestResult, authMethod: McpAuthType) {
+    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "custom_mcp", auth_method: authMethod, outcome: result.ok ? "success" : "failed",
+      ...(!result.ok && { reason: ["unauthorized", "not_authorized"].includes(result.error) ? "authentication" : "other" }),
+    });
+    return { ok: true as const, result };
+  }
   if (stored?.oauthCiphertext && !("auth" in fields)) {
     // OAuth servers are tested with their grant, which only exists for the saved URL.
-    if (url.url !== stored.url) return { ok: true, result: { ok: false, error: "not_authorized" } };
-    return { ok: true, result: await probeOAuth(actor, stored.id, url.url) };
+    if (url.url !== stored.url) return tested({ ok: false, error: "not_authorized" }, "oauth");
+    return tested(await probeOAuth(actor, stored.id, url.url), "oauth");
   }
   let headers: Record<string, string> | null;
   if ("auth" in fields) {
@@ -200,7 +219,7 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
       return fail(500, "secret_unavailable");
     }
   }
-  return { ok: true, result: await probe(actor, url.url, headers) };
+  return tested(await probe(actor, url.url, headers), authSummary(headers).type);
 }
 
 async function probe(actor: OrgActor, url: string, headers: Record<string, string>): Promise<McpTestResult> {

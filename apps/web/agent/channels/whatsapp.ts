@@ -1,3 +1,4 @@
+import { postLinkReply } from "../lib/channel-welcome";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWhatsAppAdapter } from "@chat-adapter/whatsapp";
 import { readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
@@ -134,7 +135,7 @@ function createBridge(settings: WhatsappSettings) {
     }
     if ((!message.text.trim() && message.attachments.length === 0) || intake.kind === "ignore") return;
     if (intake.kind === "reply") {
-      await thread.post(intake.text);
+      await postLinkReply("whatsapp", intake.welcome, () => thread.post(intake.text));
       return;
     }
     const { member: linkedMember } = intake;

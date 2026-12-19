@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { db } from "@waka/db";
 import { callSlackApi } from "eve/channels/slack";
 
@@ -256,12 +257,20 @@ export async function greetJoinedChannel(app: SlackApp, channel: string, inviter
     slackGreetingLocale(app, inviterSlackUserId),
     internalChannelTeamConnections(app, channel),
   ]);
-  const response = await callSlackApi({
-    api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage",
-    body: { channel, text: slackChannelGreeting(locale, connected) },
-  });
-  if (!response.ok) console.warn("Could not post the Slack channel greeting", { error: response.error });
-  return response.ok === true;
+  let posted = false;
+  try {
+    const response = await callSlackApi({
+      api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage",
+      body: { channel, text: slackChannelGreeting(locale, connected) },
+    });
+    if (!response.ok) console.warn("Could not post the Slack channel greeting", { error: response.error });
+    posted = response.ok === true;
+    return posted;
+  } finally {
+    captureProductEvent("waka_channel_welcome_sent", { orgId: app.organizationId, source: "slack" }, {
+      channel: "slack", trigger: "bot_joined", outcome: posted ? "success" : "failed",
+    });
+  }
 }
 
 /**

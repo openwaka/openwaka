@@ -74,6 +74,7 @@ describe("mcp server api", () => {
 
     const added = await addMcpServer(asAdmin, { name: "Orders", url: fake.url, auth: { type: "bearer", token: "tok-123" } });
     assert.ok(added.ok);
+    assert.equal((await events.next()).event, "waka_connection_started");
     const connected = await events.next();
     assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
     assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, connector: "custom_mcp", auth: "headers", scope: "team", reconnect: false });
@@ -104,6 +105,8 @@ describe("mcp server api", () => {
     assert.deepEqual(await removeMcpServer(asMember, added.server.id), { ok: false, status: 403, error: "forbidden_role" });
     assert.deepEqual(await removeMcpServer(asAdmin, added.server.id), { ok: true });
     assert.deepEqual(await removeMcpServer(asAdmin, added.server.id), { ok: false, status: 404, error: "not_found" });
+    assert.equal((await events.next()).event, "waka_connection_started");
+    assert.equal((await events.next()).event, "waka_connection_failed");
     assert.equal((await events.next()).event, "waka_connector_disconnected");
     await events.none();
   });
@@ -138,15 +141,22 @@ describe("mcp server api", () => {
     assert.equal(/path-key-123|query-key-456/.test(JSON.stringify(forMember)), false);
   });
 
-  it("tests new values for admins and saved servers for members, reporting tools or a reason", async () => {
+  it("tests new values for admins and saved servers for members, reporting tools or a reason", async (t) => {
+    const events = captureProductEvents(t);
     const probe = await testMcpServer(asAdmin, { url: fake.url, auth: { type: "bearer", token: "tok-123" } });
     assert.ok(probe.ok);
     assert.deepEqual(probe.result, { ok: true, server: { name: "fake-mcp", version: "1.2.3" }, tools: [{ name: "lookup", description: "Look up an order." }] });
 
-    const denied = await testMcpServer(asAdmin, { url: fake.url, auth: { type: "bearer", token: "nope-secret" } });
+    await events.none();
+    const denied = await testMcpServer(asAdmin, { manual: true, url: fake.url, auth: { type: "bearer", token: "nope-secret" } });
     assert.ok(denied.ok && !denied.result.ok);
     assert.equal(!denied.result.ok && denied.result.error, "unauthorized");
     assert.equal(JSON.stringify(denied).includes("nope-secret"), false);
+    const tested = await events.next();
+    assert.equal(tested.event, "waka_connection_test_finished");
+    assert.deepEqual(ownProperties(tested), {
+      product: "waka", source: "web", org_id: orgId, kind: "custom_mcp", auth_method: "bearer", outcome: "failed", reason: "authentication",
+    });
 
     assert.deepEqual(await testMcpServer(asMember, { url: fake.url }), { ok: false, status: 403, error: "forbidden_role" });
     assert.deepEqual(await testMcpServer(asMember, {}), { ok: false, status: 400, error: "invalid_input" });

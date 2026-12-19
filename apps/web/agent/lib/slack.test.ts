@@ -1,3 +1,4 @@
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { db, requireRow, sealChannelSecret, tables, whereSql } from "@waka/db";
 
 import { eq, inArray, sql } from "drizzle-orm";
@@ -149,6 +150,7 @@ test("Slack creates a regular member for an unknown email and reuses the cached 
 test("Slack creates one user and membership for concurrent first messages", async (t) => {
   const connection = await connect();
   t.after(async () => { await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id)).returning().then(([row]) => requireRow(row)); });
+  const events = captureProductEvents(t);
   const sender = "UCONCURRENT";
   const resolve = createSlackMemberResolver(async () => ({
     ok: true, user: { id: sender, team_id: teamId },
@@ -157,6 +159,10 @@ test("Slack creates one user and membership for concurrent first messages", asyn
   const [member] = results;
   assert.ok(member);
   assert.deepEqual(results, Array(8).fill(member));
+  const joined = await events.next();
+  assert.deepEqual([joined.event, joined.distinct_id], ["waka_channel_member_joined", member.userId]);
+  assert.deepEqual(ownProperties(joined), { product: "waka", source: "slack", org_id: orgId, channel: "slack", account_kind: "placeholder" });
+  await events.none();
   const stored = await db.query.user.findFirst({ where: { id: member.userId }, with: { members: true } }).then(requireRow);
   assert.equal(stored.name, "Slack user");
   assert.equal(stored.members.length, 1);

@@ -192,7 +192,7 @@ export async function startMcpOAuthRequest(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/oauth`, "POST", {});
 }
 
-export async function testMcpServerRequest(orgId: string, payload: { id?: string; url?: string; auth?: unknown }) {
+export async function testMcpServerRequest(orgId: string, payload: { manual?: boolean; id?: string; url?: string; auth?: unknown }) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
 }
 

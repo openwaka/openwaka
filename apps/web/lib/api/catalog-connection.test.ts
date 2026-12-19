@@ -1110,6 +1110,12 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(link?.body?.secretExtra, undefined);
       assert.equal(JSON.stringify(body).includes("shopee-partner-secret-value"), false);
 
+      const intent = await events.next();
+      assert.equal(intent.event, "waka_connection_started");
+      assert.deepEqual(ownProperties(intent), {
+        source: "web", product: "waka", org_id: orgA, kind: "connector", provider_class: "catalog", method: "oauth", scope: "team", entry_point: "console",
+      });
+
       // Hide new accounts while authorization is pending.
       const pending = await listConnectorCatalog({ organizationId: orgA, userId: member, role: "member" });
       assert.ok(!("ok" in pending));
@@ -1134,6 +1140,8 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(mismatched.services.find((item) => item.service === "github")?.accounts, teamOnlyCounts(0));
       assert.equal(await db.$count(tables.connection, eq(tables.connection.id, stored.id)), 0);
 
+      const failed = await events.next();
+      assert.deepEqual([failed.event, failed.properties.phase, failed.properties.reason], ["waka_connection_failed", "exchange", "identity"]);
       await events.none();
 
       // Retry with a matching user to create an account named for the remote account.
@@ -1148,6 +1156,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.deepEqual(active.services[0]?.accounts, teamOnlyCounts(1));
       const activated = await db.query.connection.findFirst({ where: { id: again.connectionId } }).then(requireRow);
       assert.equal(activated.status, "active");
+      assert.equal((await events.next()).event, "waka_connection_started");
       const connected = await events.next();
       assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
       assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgA, connector: "github", auth: "oauth", scope: "team", reconnect: false });
@@ -1220,6 +1229,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(JSON.stringify(row).includes(secret), false);
       assert.ok(row.connectedAccountId);
       assert.equal(row.status, "active");
+      assert.equal((await events.next()).event, "waka_connection_started");
       const connected = await events.next();
       assert.deepEqual([connected.event, connected.properties.auth], ["waka_connector_connected", "api_key"]);
       assert.equal(JSON.stringify(connected).includes(secret), false);

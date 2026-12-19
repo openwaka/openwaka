@@ -403,7 +403,7 @@ async function enableDirectPosting(review: Review, api: SlackApiOptions) {
       const saved = await saveSlackChannelPolicies(review.orgId, review.userId, {
         slackTeamId: review.teamId, connectionId: review.connectionId,
         updates: [{ channelId: review.channelId, threadReplyMode: "auto", newPostsMode: "auto" }],
-      });
+      }, "slack");
       if (saved) {
         const base = appBaseURL()?.replace(/\/+$/, "");
         text = labels.autoOn(review.channelId, base ? `${base}/channels` : undefined);

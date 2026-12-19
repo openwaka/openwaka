@@ -120,7 +120,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     await events.none();
 
     assert.equal((await sender.say(code)).kind, "reply");
-    assert.deepEqual(await sender.say(" Yes! "), { kind: "reply", reason: "linked", text: linkedWelcome.en("First Shop") });
+    assert.deepEqual(await sender.say(" Yes! "), { kind: "reply", reason: "linked", welcome: { orgId: first.orgId, userId: first.userId }, text: linkedWelcome.en("First Shop") });
     assert.equal((await imessageMemberOf(handle))?.memberId, first.memberId);
     assert.deepEqual(await sender.say("what's on today?"), {
       kind: "turn", handle, member: { memberId: first.memberId, organizationId: first.orgId, userId: first.userId },
@@ -143,7 +143,7 @@ describe("imessage intake", { concurrency: 1 }, () => {
     assert.deepEqual(await sender.say("Nein."), { kind: "reply", reason: "link_cancelled", text: "In Ordnung, es wurde nichts verknüpft." });
     assert.equal(await imessageMemberOf(handle), null);
     await sender.say(code);
-    assert.deepEqual(await sender.say("Ja!"), { kind: "reply", reason: "linked", text: linkedWelcome.de("First Shop") });
+    assert.deepEqual(await sender.say("Ja!"), { kind: "reply", reason: "linked", welcome: { orgId: first.orgId, userId: first.userId }, text: linkedWelcome.de("First Shop") });
     assert.equal((await imessageMemberOf(handle))?.memberId, first.memberId);
 
     const austria = phone("431");

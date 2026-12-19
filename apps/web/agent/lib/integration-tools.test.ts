@@ -1,3 +1,4 @@
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -340,7 +341,8 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.equal(selectors.length, before);
     });
 
-    await t.test("terminal account failures stop selected items and retain declines", async () => {
+    await t.test("terminal account failures stop selected items and retain declines", async (t) => {
+      const events = captureProductEvents(t);
       const mine = await db.query.connection.findFirst({ where: { organizationId: me.organizationId, accountLabel: "Mine" } }).then(requireRow);
       rejectRecipient = items[2].input.to;
       for (const code of ["credential_expired", "connected_account_not_found"]) {
@@ -356,6 +358,13 @@ test("connector calls see team and own accounts and only send server-selected se
           assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "sent" : "failed")),
             ["sent", "declined", "failed", "not_started", "declined", "not_started"]);
           assert.equal(selectors.length, before + 2);
+          const sent = await events.next();
+          const failed = await events.next();
+          const expired = await events.next();
+          assert.deepEqual([sent.event, sent.properties.scope, sent.properties.outcome], ["waka_connector_action_finished", "personal", "success"]);
+          assert.deepEqual([failed.event, failed.properties.operation_class, failed.properties.outcome], ["waka_connector_action_finished", "write", "failed"]);
+          assert.deepEqual([expired.event, expired.properties.reason], ["waka_connection_reauth_required", code === "credential_expired" ? "expired" : "revoked"]);
+          await events.none();
           assert.equal((await db.query.connection.findFirst({ where: { id: mine.id } }))?.status, "expired");
         } finally {
           await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, mine.id));

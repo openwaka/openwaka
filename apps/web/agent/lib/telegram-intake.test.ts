@@ -51,7 +51,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const second = await member("Destination", false);
   const events = captureProductEvents(t);
   const start = async (id: string) => send("/start " + (await startTelegramBinding(id)).code);
-  assert.deepEqual(await start(first), { reply: linkedWelcome.en("Source") });
+  assert.deepEqual(await start(first), { reply: linkedWelcome.en("Source"), welcome: { orgId: first, userId: first } });
   const connected = await events.next();
   assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", first]);
   assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: first, channel: "telegram" });
@@ -79,7 +79,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
       getSandbox: async () => ({
         run: async () => ({ exitCode: 0, stdout: path }),
         readFile: async () => {
-          assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination") });
+          assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination"), welcome: { orgId: second, userId: second } });
           return new Response("private").body;
         },
       }),
@@ -90,7 +90,8 @@ test("Telegram confirms the destination before moving the link and resuming the 
   assert.equal((await telegramMemberOf(sender))?.memberId, second);
   await send("/confirm_move");
   assert.deepEqual(deliveries, [{ outcome: "connected", connection: second }]);
-  assert.equal((await events.next()).distinct_id, second);
+  const moved = await events.next();
+  assert.deepEqual([moved.distinct_id, moved.properties.change_kind], [second, "relink"]);
   await events.none();
 });
 
@@ -113,7 +114,7 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   const send = (text: string, languageCode = "en") =>
     telegramIntake({ ...message, text, chat: { type: "private", id: sender }, from: { id: sender, isBot: false, languageCode } });
   // The account language wins over the Telegram app's language.
-  assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops") });
+  assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops"), welcome: { orgId: id, userId: id } });
   assert.ok(linkedWelcome.de("Acme Ops").startsWith("Mit Waka im Team Acme Ops verknüpft."));
   // A team reply language wins over the account language, as in conversations.
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));

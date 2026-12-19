@@ -1,3 +1,4 @@
+import type { WelcomeRecipient } from "./channel-welcome";
 import { consumeTelegramCode, resolveTelegramMove, telegramMemberOf } from "@waka/db";
 import type { TelegramMessage } from "eve/channels/telegram";
 
@@ -8,7 +9,7 @@ import { acceptLanguageLocale, type Locale } from "../../lib/locale";
 import { linkedWelcome, memberLocale, teamName } from "./chat-link-copy";
 import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
 
-type Intake = { reply: string } | {
+type Intake = { reply: string; welcome?: WelcomeRecipient } | {
   member: NonNullable<Awaited<ReturnType<typeof telegramMemberOf>>>;
   telegramUserId: string;
 };
@@ -80,7 +81,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
     if (outcome?.status === "cancelled") return { reply: say.cancelled };
     if (outcome?.status === "email_verification_required") return { reply: say.verifyEmail };
     if (outcome?.status !== "linked") return { reply: say.invalid };
-    captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent" });
+    captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "telegram", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
     const pending = await consumeTelegramConnectCallback(outcome.codeHash).catch(() => null);
     if (pending) {
       await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);
@@ -89,7 +90,7 @@ export async function telegramIntake(message: TelegramMessage, env = process.env
       memberLocale(outcome),
       activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
     ]);
-    return { reply: linkedWelcome[locale ?? senderLocale](teamName(outcome.organizationName), connected) };
+    return { welcome: { orgId: outcome.organizationId, userId: outcome.userId }, reply: linkedWelcome[locale ?? senderLocale](teamName(outcome.organizationName), connected) };
   }
 
   const member = await telegramMemberOf(userId);

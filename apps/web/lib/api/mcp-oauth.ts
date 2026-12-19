@@ -1,3 +1,5 @@
+import { lockMcpOAuth } from "../mcp-oauth-lock";
+import { captureProductEvent } from "../analytics/product-server";
 import { randomBytes } from "node:crypto";
 
 import { mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
@@ -6,10 +8,8 @@ import {
   beginMcpAuthorization,
   finishMcpAuthorization,
   freshMcpAccessToken,
-  readMcpOAuthState,
-  type McpOAuthState,
 } from "@waka/connector-client/mcp-oauth";
-import { openChannelSecret, readMcpServer, sealChannelSecret, withMcpOAuthLock } from "@waka/db";
+import { openChannelSecret, readMcpServer, sealChannelSecret } from "@waka/db";
 
 import { captureConversion } from "../analytics/server";
 import { appBaseURL } from "../auth/origin";
@@ -45,17 +45,6 @@ export type McpOAuthStartError =
 
 function options(): { allowPrivateNetwork: boolean; timeoutMs: number } {
   return { allowPrivateNetwork: mcpAllowPrivateNetwork(), timeoutMs: OAUTH_TIMEOUT_MS };
-}
-
-/** Run fn on the server's grant under its row lock. */
-async function lockMcpOAuth<T>(
-  organizationId: string,
-  id: string,
-  fn: (state: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState }>,
-): Promise<T> {
-  const locked = await withMcpOAuthLock(organizationId, id, async (raw) => fn(readMcpOAuthState(raw)));
-  if (!locked) throw new McpOAuthError("not_authorized", "The MCP server no longer exists.");
-  return locked.value;
 }
 
 /** A usable access token for a saved OAuth server (connection test on the page). */
@@ -102,8 +91,14 @@ export async function startMcpOAuth(
       expiresAt: Date.now() + PENDING_MS,
     };
     const sealed = sealChannelSecret(JSON.stringify(pending), env);
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", method: "oauth", scope: "team", entry_point: "console",
+    });
     return { ok: true, authorizationUrl: authorizationUrl.url, cookie: pendingCookie(sealed, base, PENDING_MS / 1000) };
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", phase: "start", reason: error instanceof McpOAuthError ? "provider" : "configuration",
+    });
     if (error instanceof McpOAuthError) return { ok: false, status: 400, error: `oauth_${error.code}` };
     return { ok: false, status: 500, error: "secret_unavailable" };
   }
@@ -127,9 +122,17 @@ export async function completeMcpOAuth(
   const url = new URL(request.url);
   const pending = readPending(request, env);
   const code = url.searchParams.get("code");
-  if (!pending || pending.expiresAt < Date.now() || url.searchParams.get("state") !== pending.state || !code) return done;
+  if (!pending || pending.expiresAt < Date.now() || url.searchParams.get("state") !== pending.state) return done;
+  if (!code && !url.searchParams.has("error")) return done;
   const ctx = await member(request, pending.organizationId);
   if (!ctx.ok || ctx.actor.userId !== pending.userId || !isOrgAdminRole(ctx.actor.role)) return done;
+  const failed = (reason: "denied" | "provider") => captureProductEvent("waka_connection_failed", {
+    userId: ctx.actor.userId, orgId: pending.organizationId, key: `${pending.serverId}/${pending.expiresAt}`, at: new Date(pending.expiresAt - PENDING_MS),
+  }, { kind: "connector", provider_class: "custom_mcp", phase: "exchange", reason });
+  if (!code) {
+    failed(url.searchParams.get("error") === "access_denied" ? "denied" : "provider");
+    return done;
+  }
   try {
     let reconnect = false;
     await lockMcpOAuth(pending.organizationId, pending.serverId, async (current) => ({
@@ -139,7 +142,8 @@ export async function completeMcpOAuth(
     captureConversion("waka_connector_connected", ctx.actor.userId, undefined, {
       org_id: pending.organizationId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect,
     });
-  } catch {
+  } catch (error) {
+    if (!(error instanceof McpOAuthError && error.code === "not_started")) failed("provider");
     // The detail page sees the server is still not authorized and says so.
   }
   return done;

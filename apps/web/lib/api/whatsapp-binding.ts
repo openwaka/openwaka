@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
 import { deleteWhatsappBinding, db, startWhatsappBinding, whatsappBindingView } from "@waka/db";
 
@@ -50,6 +51,9 @@ export async function startOwnWhatsappLink(actor: OrgActor, displayNumber: strin
   if (!member) return null;
   if (!canLinkChat(member.user)) return { error: "email_verification_required" };
   const { code, expiresAt } = await startWhatsappBinding(member.id);
+  captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "channel", provider_class: "whatsapp", method: "link_code", scope: "personal", entry_point: "console",
+  });
   const link = `https://wa.me/${displayNumber}?text=${encodeURIComponent(code)}`;
   return { code, expiresAt: expiresAt.toISOString(), link, qrImage: await QRCode.toDataURL(link, { width: 240 }) };
 }

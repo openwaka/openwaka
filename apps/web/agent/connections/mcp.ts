@@ -1,7 +1,8 @@
+import { lockMcpOAuth } from "../../lib/mcp-oauth-lock";
 import { requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { mcpAllowPrivateNetwork, mcpFetch, mcpSecretValues, redactMcpSecrets } from "@waka/connector-client/mcp";
-import { freshMcpAccessToken, McpOAuthError, readMcpOAuthState } from "@waka/connector-client/mcp-oauth";
-import { listEnabledMcpServers, openMcpHeaders, db, withMcpOAuthLock } from "@waka/db";
+import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
+import { listEnabledMcpServers, openMcpHeaders, db } from "@waka/db";
 import { defineDynamic, defineMcpClientConnection } from "eve/connections";
 import { toolOutput } from "eve/tools";
 
@@ -125,11 +126,7 @@ export async function teamMcpConnections(ctx: McpContext) {
             accessToken = await freshMcpAccessToken({
               rejected,
               options: { allowPrivateNetwork: mcpAllowPrivateNetwork() },
-              lock: async (refresh) => {
-                const locked = await withMcpOAuthLock(scope.orgId, id, (raw) => refresh(readMcpOAuthState(raw)));
-                if (!locked) throw new McpOAuthError("not_authorized", "The MCP server is unavailable.");
-                return locked.value;
-              },
+              lock: (refresh) => lockMcpOAuth(scope.orgId, id, refresh, "agent"),
             });
             rejected = undefined;
             return { token: accessToken };

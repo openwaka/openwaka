@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import QRCode from "qrcode";
 import { deleteImessageBinding, db, imessageBindingView, startImessageBinding, type ImessageSettings } from "@waka/db";
 
@@ -61,6 +62,9 @@ export async function startOwnImessageLink(actor: OrgActor, phoneNumber: string 
   if (!member) return null;
   if (!canLinkChat(member.user)) return { error: "email_verification_required" };
   const { code, expiresAt } = await startImessageBinding(member.id);
+  captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "channel", provider_class: "imessage", method: "link_code", scope: "personal", entry_point: "console",
+  });
   const issued = { code, expiresAt: expiresAt.toISOString() };
   return phoneNumber ? { ...issued, ...await imessageMessageLink(phoneNumber, code), phoneNumber } : issued;
 }

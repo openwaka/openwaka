@@ -1,5 +1,7 @@
 "use client";
 
+import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
+
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -70,10 +72,13 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const { body, error, reload } = state;
+  const { organizationId } = useDemo();
+  const all = body?.servers ?? [];
+  const needle = query.trim().toLowerCase();
+  const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
+  useCatalogSearch("custom_mcp", organizationId, needle, null, body && !error ? servers.length : null);
   if (error) return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />;
   if (!body) return <ListSkeleton />;
-  const needle = query.trim().toLowerCase();
-  const servers = needle ? body.servers.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : body.servers;
   return (
     <div className="space-y-4">
       {body.canManage ? (
@@ -90,8 +95,8 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
         </div>
       ) : (
         <div className={GRID_CLASS}>
-          {servers.map((server) => (
-            <McpServerCard key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
+          {servers.map((server, index) => (
+            <McpServerCard onOpen={() => openCatalogItem("custom_mcp", index, needle ? "search" : "browse", organizationId)} key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
           ))}
         </div>
       )}
@@ -109,10 +114,11 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
   );
 }
 
-function McpServerCard({ server, showExternal }: { server: McpServerView; showExternal: boolean }) {
+function McpServerCard({ server, showExternal, onOpen }: { onOpen: () => void; server: McpServerView; showExternal: boolean }) {
   const { t } = useLocale();
   return (
     <Link
+      onNavigate={onOpen}
       href={`/connector/mcp/${encodeURIComponent(server.id)}`}
       className="flex min-h-[92px] w-full items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent"
     >
@@ -449,6 +455,7 @@ function McpServerDialog({
     setProbe({ state: "testing" });
     const authBody = authPayload();
     const res = await testMcpServerRequest(organizationId, {
+      manual: true,
       ...(server ? { id: server.id } : {}),
       url,
       ...(authBody !== undefined ? { auth: authBody } : {}),
@@ -609,12 +616,15 @@ function useProbe(target: { id: string } | null, key: string): (ProbeState | { s
   const [revision, setRevision] = React.useState(0);
   const [done, setDone] = React.useState<{ ticket: string; result: McpTestResult } | null>(null);
   const id = target?.id ?? null;
+  const manualTicket = React.useRef<string | null>(null);
   // A result counts only for the test it was started for; until the current one answers, the state is testing.
   const ticket = organizationId && id ? JSON.stringify([organizationId, id, key, revision]) : null;
   React.useEffect(() => {
     if (!ticket || !organizationId || !id) return;
     let cancelled = false;
-    void testMcpServerRequest(organizationId, { id }).then((res) => {
+    const manual = ticket === manualTicket.current;
+    manualTicket.current = null;
+    void testMcpServerRequest(organizationId, { id, manual }).then((res) => {
       if (cancelled) return;
       setDone({
         ticket,
@@ -626,7 +636,10 @@ function useProbe(target: { id: string } | null, key: string): (ProbeState | { s
     };
   }, [ticket, organizationId, id]);
   const state: ProbeState | { state: "idle" } = !ticket ? { state: "idle" } : done?.ticket === ticket ? { state: "done", result: done.result } : { state: "testing" };
-  return { ...state, run: () => setRevision((value) => value + 1) };
+  return { ...state, run: () => {
+    manualTicket.current = JSON.stringify([organizationId, id, key, revision + 1]);
+    setRevision(revision + 1);
+  } };
 }
 
 function ProbeResult({ probe, showTools = false }: { probe: ProbeState | { state: "idle" }; showTools?: boolean }) {

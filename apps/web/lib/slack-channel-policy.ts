@@ -1,3 +1,4 @@
+import { captureProductEvent } from "./analytics/product-server";
 import { db, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -57,14 +58,18 @@ export async function saveSlackChannelPolicies(
   { allowExternalChannels, updates = [], slackTeamId, connectionId }: {
     allowExternalChannels?: boolean; updates?: SlackChannelPolicyUpdate[]; slackTeamId?: string; connectionId?: string;
   },
+  source: "web" | "agent" | "slack" = "web",
 ) {
-  return db.transaction(async tx => {
+  const changed: SlackChannelPolicyValue[] = [];
+  let workspaceChanged = false;
+  const result = await db.transaction(async tx => {
     // Serialize with disconnect so a late update cannot leave orphaned policies.
     const connection = tables.slackConnection;
     const [row] = await tx.select({ id: connection.id, slackTeamId: connection.slackTeamId, allow: connection.allowExternalChannels })
       .from(connection).where(eq(connection.organizationId, organizationId)).for("update");
     if (!row || (connectionId !== undefined && row.id !== connectionId) || (slackTeamId !== undefined && row.slackTeamId !== slackTeamId)) return null;
     if (allowExternalChannels !== undefined && allowExternalChannels !== row.allow) {
+      workspaceChanged = true;
       await tx.update(connection).set({ allowExternalChannels, updatedAt: connection.updatedAt })
         .where(eq(connection.organizationId, organizationId));
     }
@@ -80,8 +85,17 @@ export async function saveSlackChannelPolicies(
       const set = { ...policy, updatedByUserId: userId, slackTeamId: row.slackTeamId };
       await tx.insert(table).values({ ...set, organizationId, slackChannelId: channelId })
         .onConflictDoUpdate({ target: [table.organizationId, table.slackChannelId], set });
+      if (policy.threadReplyMode !== current.threadReplyMode || policy.newPostsMode !== current.newPostsMode || policy.allowExternalPrompt !== current.allowExternalPrompt) changed.push(policy);
       policies[channelId] = policy;
     }
     return { allowExternalChannels: allowExternalChannels ?? row.allow, policies };
   });
+  const actor = { userId, orgId: organizationId, source };
+  if (result && workspaceChanged) captureProductEvent("waka_channel_policy_changed", actor, {
+    channel: "slack", policy_kind: "workspace_external", enabled: result.allowExternalChannels,
+  });
+  for (const policy of changed) captureProductEvent("waka_channel_policy_changed", actor, {
+    channel: "slack", policy_kind: "channel", thread_reply: policy.threadReplyMode, new_posts: policy.newPostsMode, external_prompt: policy.allowExternalPrompt,
+  });
+  return result;
 }

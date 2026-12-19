@@ -82,13 +82,16 @@ describe("mcp oauth", () => {
     assert.match(done.headers.get("set-cookie") ?? "", new RegExp(`${MCP_OAUTH_COOKIE}=; Path=/api/mcp-oauth/callback; Max-Age=0`));
     assert.equal((await serverView(id)).auth.authorized, true);
 
-    const tested = await testMcpServer(asMember, { id });
+    const tested = await testMcpServer(asMember, { id, manual: true });
     assert.ok(tested.ok && tested.result.ok, JSON.stringify(tested));
     assert.deepEqual(tested.ok && tested.result.ok && tested.result.tools.map((tool) => tool.name), ["today"]);
+    assert.equal((await events.next()).event, "waka_connection_started");
     const connected = await events.next();
     assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
     assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect: false });
+    assert.equal((await events.next()).event, "waka_connection_test_finished");
     await authorize(id);
+    assert.equal((await events.next()).event, "waka_connection_started");
     assert.equal((await events.next()).properties.reconnect, true);
   });
 
@@ -100,6 +103,7 @@ describe("mcp oauth", () => {
     await authorize(id, { actor: { organizationId: orgId, userId: otherAdmin, role: "admin" } });
     await authorize(id, { cookie: () => `${MCP_OAUTH_COOKIE}=garbage` });
     assert.equal((await serverView(id)).auth.authorized, false);
+    for (let i = 0; i < 3; i++) assert.equal((await events.next()).event, "waka_connection_started");
     await events.none();
   });
 

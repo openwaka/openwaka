@@ -152,7 +152,8 @@ function bindWhatsapp(waUserId: string, teamNumber: string | null, request: Bind
     }
     const { memberId, userId, organizationId, organizationName } = decision.target;
     await writeWhatsappBinding(tx, { memberId, waUserId, teamNumber });
-    return { status: "linked" as const, memberId, userId, organizationId, organizationName };
+    const relinked = decision.previous || (decision.target.sender && decision.target.sender !== waUserId);
+    return { status: "linked" as const, memberId, userId, organizationId, organizationName, ...(relinked ? { relinked: true as const } : {}) };
   });
 }
 

@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { db, hasDatabaseError, requireRow, tables, transaction } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
@@ -59,13 +60,17 @@ async function slackMember(organizationId: string, slackTeamId: string, userId: 
 
   // The nested write creates the user and membership atomically. Both have unique keys.
   try {
-    return await db.transaction(async (tx) => {
+    const inserted = await db.transaction(async (tx) => {
       if (await blocked(tx)) return null;
       await tx.insert(tables.user).values({ id: randomUUID(), email, name, emailVerified: false }).onConflictDoNothing({ target: tables.user.email });
       const user = await tx.query.user.findFirst({ where: { email }, columns: { id: true } }).then(requireRow);
       const [member] = await tx.insert(tables.member).values({ id: randomUUID(), organizationId, userId: user.id, role: "member" }).returning();
       return requireRow(member);
     });
+    if (inserted) captureProductEvent("waka_channel_member_joined", { orgId: organizationId, userId: inserted.userId, source: "slack" }, {
+      channel: "slack", account_kind: "placeholder",
+    });
+    return inserted;
   } catch (error) {
     if (hasDatabaseError(error, "23505")) {
       const created = await find();

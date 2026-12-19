@@ -59,6 +59,7 @@ function bindTelegram(telegramUserId: string, request: BindingRequest) {
     return {
       status: "linked" as const, userId: target.userId, organizationId: target.organizationId,
       organizationName: target.organizationName, codeHash,
+      ...(previous || (target.sender && target.sender !== telegramUserId) ? { relinked: true as const } : {}),
     };
   });
 }

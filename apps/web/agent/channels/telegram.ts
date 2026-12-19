@@ -1,3 +1,5 @@
+import { postLinkReply } from "../lib/channel-welcome";
+import { captureProductEvent } from "../../lib/analytics/product-server";
 import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
@@ -83,7 +85,7 @@ const bridge = telegramChannel({
     const intake = await telegramIntake(message);
     if (!intake) return null;
     if ("reply" in intake) {
-      await telegram.post(intake.reply);
+      await postLinkReply("telegram", intake.welcome, () => telegram.post(intake.reply));
       return null;
     }
     await telegram.startTyping().catch(() => undefined);
@@ -385,6 +387,9 @@ handlers["interaction.opened"] = async (event, ctx) => {
   const openedAt = new Date().toISOString();
   try {
     const { id } = await ctx.telegram.post(signInCard({ locale, scope: target.scope, service: serviceName, url: signIn.url }));
+    if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
+      kind: "connector", provider_class: "catalog", source_surface: "telegram",
+    });
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {
         messageId: id, provider: target.service, serviceName, scope: target.scope, ...(target.connectionId && { connectionId: target.connectionId }),

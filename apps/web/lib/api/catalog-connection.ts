@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
   ACCOUNT_LABEL_MAX,
@@ -798,6 +799,9 @@ export async function updateServiceAccountScope(
       }),
     )
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (updated.count === 1) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "catalog", scope,
+  });
   return updated.count === 1 ? { ok: true, scope } : { ok: false, status: 409, error: "connection_changed" };
 }
 
@@ -826,6 +830,9 @@ export async function updateServiceAccountExternalAccess(
       }),
     )
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (updated.count === 1 && row.allowExternalChannels !== allowExternalChannels) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "catalog", scope: "team", external_access: allowExternalChannels,
+  });
   return updated.count === 1 ? { ok: true, allowExternalChannels } : { ok: false, status: 409, error: "connection_changed" };
 }
 
@@ -867,6 +874,14 @@ async function checkNewAccountLabel(organizationId: string, service: string, val
   return { ok: true, label };
 }
 
+/** The caller has already checked the member and target before resolving the provider configuration. */
+function catalogSetupFailure(actor: OrgActor, status: number, error: string): Failure {
+  captureProductEvent("waka_connection_failed", { orgId: actor.organizationId, userId: actor.userId }, {
+    kind: "connector", provider_class: "catalog", phase: "start", reason: "configuration",
+  });
+  return { ok: false, status, error };
+}
+
 export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
@@ -877,11 +892,11 @@ export async function startCatalogOAuth(
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
   const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
-  if (!origin.ok) return { ok: false, status: 500, error: origin.error };
+  if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
   const project = projectClient();
-  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  if (!catalog || !project) return catalogSetupFailure(actor, 503, "connector_runtime_unconfigured");
   let detail: ServiceDetail;
   let configId: string | undefined;
   try {
@@ -889,17 +904,20 @@ export async function startCatalogOAuth(
     const modes = connectModes(detail);
     const configs = await project.listProviderConfigs();
     const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
-    if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return { ok: false, status: 409, error: "oauth_application_missing" };
+    if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return catalogSetupFailure(actor, 409, "oauth_application_missing");
     const deployment = detail.authTypes.includes("oauth2") ? deploymentOAuthClient(detail) : null;
     // A reconnect keeps its app, unless it is a deployment app that the setting no longer provides.
     const kept = original?.authType === "oauth2" && (!DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug));
     configId = (kept ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
     if (!configId && deployment) {
-      if (!deployment.ok) return { ok: false, status: 503, error: deployment.error };
+      if (!deployment.ok) return catalogSetupFailure(actor, 503, deployment.error);
       configId = await ensureDeploymentOAuthConfig(project, configs, service, deployment);
     }
-    if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return { ok: false, status: 409, error: "setup_required" };
+    if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return catalogSetupFailure(actor, 409, "setup_required");
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 
@@ -929,6 +947,9 @@ export async function startCatalogOAuth(
         });
       return { ok: false, status: 409, error: "connection_changed" };
     }
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : "console",
+    });
     return {
       ok: true,
       authorizationUrl: started.authorizationUrl,
@@ -940,6 +961,9 @@ export async function startCatalogOAuth(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 }
@@ -973,12 +997,15 @@ async function saveCredential(
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
   const project = projectClient();
-  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  if (!catalog || !project) return catalogSetupFailure(actor, 503, "connector_runtime_unconfigured");
   let detail: ServiceDetail;
   try {
     detail = await cachedDetail(catalog, service);
     if (!connectModes(detail).includes(mode)) return { ok: false, status: 409, error: "invalid_input" };
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 
@@ -989,6 +1016,9 @@ async function saveCredential(
   try {
     const authType = mode === "api_key" ? "api_key" : "custom_credential";
     const ensured = await project.ensureProviderConfig({ service, authType });
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: "console",
+    });
     submittingCredential = true;
     const account =
       mode === "api_key"
@@ -1024,10 +1054,12 @@ async function saveCredential(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
-    if (submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
-        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode)) {
-      return { ok: false, status: 422, error: "credential_rejected" };
-    }
+    const rejected = submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
+        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode);
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "submit", reason: rejected ? "credential" : "provider",
+    });
+    if (rejected) return { ok: false, status: 422, error: "credential_rejected" };
     return failure(error, actor.organizationId);
   }
 }
@@ -1113,14 +1145,22 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
       return "connected";
     }
     if (remote.status === "failed" || remote.status === "expired" || remote.status === "connected" || stale) {
-      await failAttempt(row.id, attemptId, requestId);
+      if (await failAttempt(row.id, attemptId, requestId)) {
+        captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: remote.status === "expired" || stale ? "expired" : remote.status === "connected" ? "identity" : "provider",
+        });
+      }
       return "failed";
     }
     return "pending";
   } catch (error) {
     logOomolFailure(error, row.organizationId);
     if ((error instanceof OomolConnectorError && error.errorCode === "identity_mismatch") || stale) {
-      await failAttempt(row.id, attemptId, requestId);
+      if (await failAttempt(row.id, attemptId, requestId)) {
+        captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "identity",
+        });
+      }
       return "failed";
     }
     return "pending";

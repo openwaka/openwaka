@@ -113,8 +113,17 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const slackTeamId = message.installationTeamId ?? message.teamId;
   const orgId = connection.organizationId;
   const policy = isDirectMessage ? undefined : await resolveSlackChannelPolicy(orgId, connection.slackTeamId, channelId);
+  // One observation per organization's refusal reason and audience each hour across workers.
+  const refused = (reason: "workspace_policy" | "guest" | "unknown" | "external") => {
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const audience = isDirectMessage ? "direct" : "room";
+    captureProductEvent("waka_channel_access_refused", {
+      orgId, source: "slack", key: [orgId, reason, audience, hour].join("/"), at: new Date(hour * 3_600_000),
+    }, { channel: "slack", reason, audience_class: audience });
+  };
   if (policy?.enabled && !policy.workspaceAllowExternal &&
       (await readSlackRoom(connection.botToken, channelId)).audience === "external") {
+    if (!ctx.edit) refused("workspace_policy");
     if (!ctx.edit) await ctx.thread.postEphemeral(userId, { text: SLACK_EXTERNAL_NOTICE.paused[await slackTeamLocale(orgId)] });
     return null;
   }
@@ -140,6 +149,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
   const member = sender && "member" in sender ? sender.member : null;
   if (!member) {
     if (!ctx.edit) {
+      refused(sender && "guest" in sender ? "guest" : sender && "external" in sender ? "external" : "unknown");
       const upgraded = await isSlackExternalUxEnabled({ team: { id: connection.organizationId } });
       const text = SLACK_REFUSAL[sender && "guest" in sender ? "guest" : upgraded ? "unknown" : "legacy"][await slackTeamLocale(connection.organizationId)];
       await ctx.thread.startTyping();
@@ -465,6 +475,11 @@ const slack = slackChannel({
             });
             const openedAt = new Date().toISOString();
             const member = signInMember(attrs);
+            const presented = () => {
+              if (member) captureProductEvent("waka_connection_prompt_presented", {
+                ...member, source: "slack", key: event.data.interactionId,
+              }, { kind: target.kind === "connector" ? "connector" : "channel", provider_class: target.kind === "connector" ? "catalog" : target.channel, source_surface: "slack" });
+            };
             if (isDm || externalTurn(ctx)) {
               const teamId = typeof attrs?.slackTeamId === "string" ? attrs.slackTeamId : state.installationTeamId;
               const verified = slackWebhookContext.getStore()?.connection;
@@ -484,6 +499,7 @@ const slack = slackChannel({
                 })
                 : null;
               if (posted?.ts) {
+                presented();
                 state.wakaSignIns = {
                   ...state.wakaSignIns,
                   [event.data.interactionId]: {
@@ -505,6 +521,7 @@ const slack = slackChannel({
               }
             }
             await ctx.channel.postEphemeral(slackUserId, { blocks: card.blocks, text: card.text });
+            presented();
             state.wakaSignIns = {
               ...state.wakaSignIns,
               [event.data.interactionId]: {

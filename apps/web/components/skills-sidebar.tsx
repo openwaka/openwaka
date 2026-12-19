@@ -1,5 +1,8 @@
 "use client";
 
+import { useWorkbenchOrg } from "@/components/workbench-state";
+import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
+
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -39,6 +42,10 @@ export function SkillsSidebarContent() {
   const managedOpen = searchParams?.get("source") === "managed";
   const currentSkill = (managedOpen ? managedSkills : skills).find((skill) => skill.name === currentName);
   const currentFile = currentSkill ? resolveSkillFile(currentSkill.paths, searchParams?.get("file")) : null;
+  const { orgId } = useWorkbenchOrg();
+  const teamEntries = filterSkillTree(skills, query);
+  const managedEntries = filterSkillTree(managedSkills, query);
+  useCatalogSearch("skills", orgId, query.trim(), null, state.status === "ready" ? teamEntries.length + managedEntries.length : null);
   const onHome = pathname === "/skills";
 
   return (
@@ -91,6 +98,7 @@ export function SkillsSidebarContent() {
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
+        entries={teamEntries}
         skills={skills}
         query={query}
         currentName={managedOpen ? null : currentName}
@@ -102,6 +110,8 @@ export function SkillsSidebarContent() {
           managed
           status={state.status}
           error={null}
+          entries={managedEntries}
+          offset={teamEntries.length}
           skills={managedSkills}
           query={query}
           currentName={managedOpen ? currentName : null}
@@ -117,6 +127,8 @@ type TreeSkill = { name: string; description: string; paths: string[]; enabled: 
 
 function SkillTree({
   managed = false,
+  entries,
+  offset = 0,
   status,
   error,
   skills,
@@ -125,6 +137,8 @@ function SkillTree({
   currentFile,
   onNavigate,
 }: {
+  entries: ReturnType<typeof filterSkillTree>;
+  offset?: number;
   managed?: boolean;
   status: "loading" | "ready" | "error";
   error: string | null;
@@ -137,7 +151,7 @@ function SkillTree({
   const { t } = useLocale();
   const workspace = useSkillsWorkspace();
   const openFile = useOpenSkillFile();
-  const entries = React.useMemo(() => filterSkillTree(skills, query), [skills, query]);
+  const { orgId } = useWorkbenchOrg();
   const off = React.useMemo(() => new Set(skills.filter((skill) => skill.enabled === false).map((skill) => skill.name)), [skills]);
   // A skill the person opened or closed by hand; every other skill is open while it is the current one or a search is on.
   const [toggled, setToggled] = React.useState<Record<string, boolean>>({});
@@ -196,7 +210,7 @@ function SkillTree({
     ? `file:${currentName}:${currentFile}`
     : `skill:${entries.some((entry) => entry.name === currentName) ? currentName : entries[0]!.name}`;
 
-  function openSkill(name: string) {
+  function openSkill(name: string, index: number) {
     workspace.confirmLeave(() => {
       setToggled((previous) => {
         const next = { ...previous };
@@ -204,6 +218,7 @@ function SkillTree({
         return next;
       });
       openFile(name, undefined, managed);
+      openCatalogItem("skills", offset + index, query.trim() ? "search" : "browse", orgId);
       onNavigate();
     });
   }
@@ -242,7 +257,7 @@ function SkillTree({
     <div className="mt-5 flex flex-col gap-0.5">
       {rootLabel}
       <ul ref={treeRef} role="tree" aria-labelledby={labelId} onKeyDown={onKeyDown} className="flex flex-col gap-0.5">
-        {entries.map((entry) => {
+        {entries.map((entry, index) => {
           const open = isOpen(entry);
           const current = entry.name === currentName;
           return (
@@ -259,7 +274,7 @@ function SkillTree({
                 title={entry.description}
                 onClick={() => {
                   if (current) setToggled((previous) => ({ ...previous, [entry.name]: !open }));
-                  else openSkill(entry.name);
+                  else openSkill(entry.name, index);
                 }}
                 className={cn(
                   "flex min-h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm text-sidebar-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-md:min-h-11",

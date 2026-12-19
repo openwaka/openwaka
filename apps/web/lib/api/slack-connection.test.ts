@@ -277,6 +277,7 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   const fetch = slackApi(t);
   const events = captureProductEvents(t);
   await finish(await start(), "connected");
+  assert.equal((await events.next()).event, "waka_connection_started");
   const connected = await events.next();
   assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", admin]);
   assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, channel: "slack" });

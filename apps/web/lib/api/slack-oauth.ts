@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import { db, hasDatabaseError, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
 import { sql } from "drizzle-orm";
 
@@ -96,7 +97,12 @@ export async function startSlackOAuth(
     const ctx = await requireOrgAdmin(request, orgId);
     if (!ctx.ok) return done("forbidden");
     const config = readSlackSettings();
-    if (!config) return done("not_configured");
+    if (!config) {
+      captureProductEvent("waka_connection_failed", { orgId, userId: ctx.actor.userId }, {
+        kind: "channel", provider_class: "slack", phase: "start", reason: "configuration",
+      });
+      return done("not_configured");
+    }
 
     const state = randomBytes(24).toString("base64url");
     const sealed = sealChannelSecret(JSON.stringify({
@@ -113,6 +119,9 @@ export async function startSlackOAuth(
       redirect_uri: new URL(CALLBACK_PATH, base).href,
       state,
     }).toString();
+    captureProductEvent("waka_connection_started", { userId: ctx.actor.userId, orgId: ctx.actor.organizationId }, {
+      kind: "channel", provider_class: "slack", method: "oauth", scope: "team", entry_point: options?.connectCallbackUrl ? "chat" : "console",
+    });
     return redirect(url.href, pendingCookie(sealed, base, PENDING_SECONDS));
   } catch {
     return done("exchange_failed");
@@ -161,6 +170,23 @@ async function finishSlackOAuth(request: Request, base: string): Promise<Result 
   if (pending.connectCallbackUrl && !await claimSlackCallbackOnce(pending.state).catch(() => false)) {
     return "duplicate_state";
   }
+  const result = await exchangeSlackOAuth(query, base, config, ctx.actor).catch(() => "exchange_failed" as const);
+  if (result !== "connected") {
+    captureProductEvent("waka_connection_failed", {
+      orgId: pending.organizationId, userId: pending.userId, key: `${pending.organizationId}/slack/${pending.expiresAt}`,
+      at: new Date(pending.expiresAt - PENDING_SECONDS * 1000),
+    }, {
+      kind: "channel", provider_class: "slack", phase: "exchange",
+      reason: result === "denied" ? "denied" : result === "workspace_taken" ? "conflict" : "provider",
+    });
+  }
+  return result;
+}
+
+async function exchangeSlackOAuth(
+  query: URLSearchParams, base: string, config: NonNullable<ReturnType<typeof readSlackSettings>>,
+  { organizationId, userId }: { organizationId: string; userId: string },
+): Promise<"connected" | "denied" | "exchange_failed" | "workspace_taken"> {
   const error = query.get("error");
   if (error === "access_denied") return "denied";
   const code = query.get("code");
@@ -172,7 +198,6 @@ async function finishSlackOAuth(request: Request, base: string): Promise<Result 
   }), `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString("base64")}`);
   if (!response.ok) return "exchange_failed";
   const installation = installationSchema.parse(await response.json());
-  const { organizationId, userId } = ctx.actor;
   const { access_token: botToken, team, app_id: appId, bot_user_id: botUserId } = installation;
   const data = {
     slackTeamId: team.id,

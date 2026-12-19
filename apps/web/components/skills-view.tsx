@@ -1,6 +1,8 @@
 "use client";
 
 import { trackProductEvent } from "@/lib/analytics/product-client";
+import { useWorkbenchOrg } from "@/components/workbench-state";
+import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
 
 import * as React from "react";
 import Link from "next/link";
@@ -45,6 +47,7 @@ export function SkillsView() {
   const { state, reload } = useSkillsList();
   const { isAdmin, openUpload } = useSkillsWorkspace();
   const connectedChannels = useConnectedSkillChannels();
+  const { orgId } = useWorkbenchOrg();
   const [category, setCategory] = React.useState<CategoryFilter>("all");
   const [chatOpen, setChatOpen] = React.useState(false);
   const chatTriggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -77,6 +80,7 @@ export function SkillsView() {
 
   const activeCategory = availableCategories.includes(category) ? category : "all";
   const visibleCards = activeCategory === "all" ? cards : cards.filter((card) => card.category === activeCategory);
+  useCatalogSearch("skills", orgId, "", activeCategory === "all" ? null : activeCategory, state.status === "ready" ? visibleCards.length : null);
 
   return (
     <div className="mx-auto flex w-full max-w-[980px] flex-col gap-8 px-4 pt-7 pb-16 md:px-10 md:pt-12 md:pb-20">
@@ -149,8 +153,8 @@ export function SkillsView() {
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {visibleCards.map((card) => (
-                <PlaybookCard key={`${card.source}:${card.name}`} card={card} connectedChannels={connectedChannels} />
+              {visibleCards.map((card, index) => (
+                <PlaybookCard onOpen={() => openCatalogItem("skills", index, activeCategory === "all" ? "browse" : "search", orgId)} key={`${card.source}:${card.name}`} card={card} connectedChannels={connectedChannels} />
               ))}
             </div>
           )}
@@ -185,9 +189,11 @@ export function SkillsView() {
 }
 
 function PlaybookCard({
+  onOpen,
   card,
   connectedChannels,
 }: {
+  onOpen: () => void;
   card: SkillShowcaseCard;
   connectedChannels: readonly ConnectedSkillChannel[];
 }) {
@@ -207,7 +213,7 @@ function PlaybookCard({
         !card.enabled && "bg-sidebar/50 opacity-80",
       )}
     >
-      <Link href={detailUrl} tabIndex={-1} className="block focus:outline-none">
+      <Link onNavigate={onOpen} href={detailUrl} tabIndex={-1} className="block focus:outline-none">
         <SkillVisualPreview name={card.name} source={card.source} locale={locale} cover={card.cover} />
       </Link>
 
@@ -230,7 +236,7 @@ function PlaybookCard({
 
           <div className="flex flex-col gap-1">
             <h2 className="text-[17px] leading-snug font-semibold tracking-[-0.015em] text-foreground">
-              <Link href={detailUrl} className="hover:text-primary">
+              <Link onNavigate={onOpen} href={detailUrl} className="hover:text-primary">
                 {card.title}
               </Link>
             </h2>
@@ -257,7 +263,7 @@ function PlaybookCard({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3.5">
             <div className="flex flex-wrap items-center gap-1.5">
               {card.shadowed ? (
-                <Link href={skillHref(card.name)} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                <Link onNavigate={onOpen} href={skillHref(card.name)} className={buttonVariants({ variant: "outline", size: "sm" })}>
                   {t("skillsOpenTeamVersion")}
                   <ArrowUpRight className="size-3.5" aria-hidden />
                 </Link>
@@ -301,7 +307,7 @@ function PlaybookCard({
                 </Link>
               ) : null}
               <Link
-                href={detailUrl}
+                onNavigate={onOpen} href={detailUrl}
                 className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
               >
                 {t("skillsDetailsFiles")}

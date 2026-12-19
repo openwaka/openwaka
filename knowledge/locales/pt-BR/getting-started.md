@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: dee60bcaeb80
+source: 0f7f066a3231
 ---
 
 ## O que faz
@@ -36,8 +36,8 @@ Se começar na página do Slack, clique em Adicionar ao Slack e entre na sua con
 - No login com senha não há como redefinir a senha, então guarde-a bem.
 - Um link de entrada na equipe sempre faz de você membro; só um convite pode fazer de você admin. Um convite só funciona para o endereço de e-mail para o qual foi enviado.
 - Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, quem se cadastra sem convite ou link de entrada vê "Peça um convite" em vez de criar uma equipe.
-- Uma equipe pode ter até 100 membros, sem contar quem usa a Waka só pelo Slack.
-- Onde a cobrança está ativada (em openwaka.com está), a primeira equipe que você cria pode receber créditos iniciais: por padrão US$ 2,50 no começo, mais US$ 10 ao conectar o Slack, mais US$ 2,50 ao vincular um app de mensagem e mais US$ 10 quando alguém entra na equipe ou a equipe assina um plano. Veja [Créditos e cobrança](credits-and-billing.md). As próximas começam com saldo zero.
+- Uma equipe pode ter até 100 membros, sem contar quem usa a Waka só pelo Slack ou pelo Microsoft Teams.
+- Onde a cobrança está ativada (em openwaka.com está), a primeira equipe que você cria pode receber créditos iniciais: por padrão US$ 2,50 no começo, mais US$ 10 uma única vez ao conectar o Slack ou o Microsoft Teams (se disponível), mais US$ 2,50 ao vincular um app de mensagem e mais US$ 10 quando alguém entra na equipe ou a equipe assina um plano. Veja [Créditos e cobrança](credits-and-billing.md). As próximas começam com saldo zero.
 
 ## Equívocos comuns
 

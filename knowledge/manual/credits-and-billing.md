@@ -24,7 +24,7 @@ Credits are used by:
 A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in four steps, by default up to US$25 in total:
 
 - US$2.50 when you start.
-- US$10 more once the team connects Slack.
+- US$10 once for Slack or Microsoft Teams (if enabled), even with both.
 - US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
 - US$10 more once a second member joins the team, or the team upgrades to a paid plan.
 

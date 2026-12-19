@@ -14,8 +14,16 @@ export function isSlackPlaceholderEmail(email: string | null | undefined): boole
   return hasDomain(email, SLACK_EMAIL_DOMAIN);
 }
 
+export function isTeamsPlaceholderEmail(email: string | null | undefined): boolean {
+  return hasDomain(email, "teams.invalid");
+}
+
+export function isTeamPlaceholderEmail(email: string | null | undefined): boolean {
+  return isSlackPlaceholderEmail(email) || isTeamsPlaceholderEmail(email);
+}
+
 export function isPlaceholderEmail(email: string | null | undefined): boolean {
-  return isWhatsappPlaceholderEmail(email) || isSlackPlaceholderEmail(email);
+  return isWhatsappPlaceholderEmail(email) || isTeamPlaceholderEmail(email);
 }
 
 /** Lets scheduled Slack delivery check the workspace without storing a second identity. */

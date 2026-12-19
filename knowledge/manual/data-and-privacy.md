@@ -25,7 +25,7 @@ Shared with your team:
 - Team files, skills, connected accounts, scheduled tasks and memory. Waka can read team memory in every internal chat.
 - Every Doc starts team-only, including during Slack review. Anyone with the link can read it after the creator or an admin makes it public, including via the approval button in Slack.
 - The Members page: each member's name, email, role, join date and whether they linked WhatsApp, Telegram or iMessage (yes or no only, never the number or username).
-- In verified internal chats, the [directory](team-members-and-roles.md) can show colleagues’ names, emails and Slack IDs, including full Slack workspace members who haven’t joined Waka.
+- In verified internal chats, the [directory](team-members-and-roles.md) shows names, emails and Slack IDs, including full Slack members outside Waka. In Teams, only room participants’ names and available emails appear.
 
 ## Availability and prerequisites
 
@@ -37,8 +37,8 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 ## How to use it
 
-- Keep something private: ask Waka to save it in your private files or personal memory, or connect a private account on the Integrations page.
-- Share something: ask Waka to save it in the team files or team memory, publish it as a Doc, or have an admin add a team account.
+- For privacy, use private files, personal memory or a private account on Integrations.
+- To share, use team files or memory, publish a Doc or ask an admin to add a team account.
 - Forget a memory: "Forget my report format." Removing it in one chat removes it everywhere that memory applies.
 - Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.

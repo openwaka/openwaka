@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 2cf16b66a7c4
+source: 3628306a6fe6
 ---
 
 ## Überblick
@@ -21,6 +21,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
+- Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Teamverbindungen sind dort nicht verfügbar. Diese Einstellungen lassen sich nur ansehen.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.
 - Hängen Sie im privaten Chat eine Datei an oder fügen Sie ein Bild im Format PNG, JPEG, GIF oder WebP ein. Sie können auch eine Frage mitschicken. Pro Nachricht sind bis zu 10 Dateien mit insgesamt höchstens 25 MiB möglich. Kann Waka eine Datei nicht lesen, senden Sie sie erneut oder laden Sie sie im Web-Chat hoch.
 - Wenn Sie in einem internen Kanal oder Gruppenchat eine Frage zu einer Datei haben, hängen Sie sie an und erwähnen Sie **@Waka**. Bei aktiviertem Dateizugriff kann Waka im Thread antworten, wenn der Freigabelink Personen in Ihrer Microsoft-Organisation den Download erlaubt und Waka alle Beteiligten als intern bestätigen kann. Andernfalls bietet Waka eine Uploadkarte an. Für eine private Antwort senden Sie die Datei im persönlichen Chat erneut. Für eine Antwort im ursprünglichen Thread öffnen Sie die Uploadkarte und melden sich bei Waka an. Nur wer Waka erwähnt hat, kann den Link innerhalb von 15 Minuten einmal verwenden. Laden Sie 1–10 Dateien mit insgesamt höchstens 25 MiB hoch. Waka speichert eine Kopie in Ihrem persönlichen Arbeitsbereich im Posteingang und prüft vor der Antwort, wer noch an der Unterhaltung teilnimmt. Ohne Waka-Webzugang nutzen Sie den persönlichen Chat.

@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [list_team_members]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/auth-and-teams.md
 ---
 
@@ -19,7 +19,9 @@ A team is the group of people who share one Waka: its skills, team files, team c
 - Where Microsoft Teams setup is enabled, a Waka admin who is also a Microsoft Global Administrator can link an organization. Any Waka team admin can disconnect it or change who may [join through Teams](channel-teams.md) in Chat apps.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
 
-The creator is an admin. Every team needs at least one. In verified internal chats, ask Waka for your role, the admins’ names and emails, or a colleague’s email or Slack ID.
+In a verified internal [Teams](channel-teams.md) group chat or channel, search by name or email to see participants’ names and available emails from that room only. Private chats, external or unverified rooms and scheduled tasks cannot use this lookup.
+
+Each team needs an admin. Its creator starts as one. In verified internal chats outside Microsoft Teams, ask Waka for your role, the admins’ names and emails, or a colleague’s email or Slack ID.
 
 Search by name, email or Slack handle. Waka can also find full members of the connected Slack workspace who have never used Waka. Results may be incomplete in large workspaces. A match tells you nothing about channel membership. Lookup is unavailable in Slack Connect, guest and unverified chats.
 

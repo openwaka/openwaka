@@ -4,7 +4,7 @@ import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type Te
 import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { currentTeamsSender } from "./teams-member";
+import { currentTeamsRoster } from "./teams-member";
 
 // Access can change during a Connector Retry-After delay.
 export const teamsRetryCheck = new AsyncLocalStorage<() => Promise<boolean>>();
@@ -39,7 +39,7 @@ const conversation = z.object({
 });
 
 // Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
-export async function verifiedTeamsConversation(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
+async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
   const settings = readTeamsSettings();
   if (attrs.teamsExternalFingerprint !== undefined) return;
   const id = conversation.safeParse(attrs).data;
@@ -59,10 +59,23 @@ export async function verifiedTeamsConversation(orgId: string, userId: string, a
     tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
     serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
   }, timeout);
-  const valid = await currentTeamsSender({ from, recipient, scope, conversation: { id: room } }, handle,
+  const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, userId });
-  if (!valid || timeout.aborted) return;
-  return { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId };
+  if (!roster || timeout.aborted) return;
+  return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
+}
+
+export async function verifiedTeamsConversation(...args: Parameters<typeof verifyRoom>) {
+  return (await verifyRoom(...args))?.destination;
+}
+
+// Keep contacts out of the destination object used for delivery and scheduling.
+export async function teamsRoomContacts(...args: Parameters<typeof verifyRoom>) {
+  const result = await verifyRoom(...args);
+  if (!result?.roster.length) return;
+  return result.roster.map(({ name, email }) => ({
+    name: name?.trim() || "Teams member", ...(email?.trim() && { email: email.trim() }),
+  }));
 }
 
 // Use the same destination checks for replies and private-chat hints.

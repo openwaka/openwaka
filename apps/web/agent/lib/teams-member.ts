@@ -107,14 +107,14 @@ async function verifySender(activity: SenderActivity, target: TeamsHandle, tenan
       [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
   const person = await senderProfile(target, room.room, tenant, activity.from);
   if (!person) return null;
-  if (activity.scope === "personal") return { person, fingerprint: null };
+  if (activity.scope === "personal") return { person, fingerprint: null, roster: [] };
   if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
   const result = await audience(target, room, tenant, activity.recipient.id);
   if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
-  return { person, fingerprint: result.fingerprint };
+  return { person, fingerprint: result.fingerprint, roster: result.internal };
 }
 
-export async function teamsSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
+async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
   const room = await installedRoom(tenant, activity.conversation.id.split(";messageid=")[0]!);
   if (!room) return null;
   if (teamsSharedChannel(activity.raw)) {
@@ -122,7 +122,11 @@ export async function teamsSender(activity: SenderActivity, target: TeamsHandle,
     return null;
   }
   const result = await verifySender(activity, target, tenant, room);
-  return result && !result.fingerprint ? result.person : null;
+  return result && !result.fingerprint ? result : null;
+}
+
+export async function teamsSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
+  return (await internalSender(activity, target, tenant))?.person ?? null;
 }
 
 export async function teamsExternalFingerprint(target: TeamsHandle, room: string, tenant: string, botId: string,
@@ -146,14 +150,18 @@ export function teamsProfileMatchesUser(person: Profile, user: { email: string; 
     (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
 }
 
-export async function currentTeamsSender(
+export async function currentTeamsRoster(
   activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
   id: { teamsTenantId: string; userId: string },
 ) {
-  const person = await teamsSender(activity, target, id.teamsTenantId).catch(() => null);
-  if (!person) return false;
+  const verified = await internalSender(activity, target, id.teamsTenantId).catch(() => null);
+  if (!verified) return null;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
-  return !!user && teamsProfileMatchesUser(person, user);
+  return user && teamsProfileMatchesUser(verified.person, user) ? verified.roster : null;
+}
+
+export async function currentTeamsSender(...args: Parameters<typeof currentTeamsRoster>) {
+  return (await currentTeamsRoster(...args)) !== null;
 }
 
 function directoryEmail(tenant: string, directoryId: string) {

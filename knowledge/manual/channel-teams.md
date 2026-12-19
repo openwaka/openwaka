@@ -5,7 +5,7 @@ summary: Use Waka privately or in an internal Teams room. Learn how to review a 
 category: chat-apps
 visibility: public
 status: shipped
-coversTools: []
+coversTools: [teams_channel_settings]
 coversSkills: []
 coversChannels: [teams]
 ownerDoc: docs/channels.md
@@ -17,7 +17,7 @@ Pilot team employees can message Waka privately or mention @Waka in an internal 
 
 ## Availability and prerequisites
 
-Your team needs pilot access. A Waka admin who is also a Microsoft Global Administrator links the organization in **Chat apps**. A Teams admin installs the app and the operator configures delivery. On installation or upgrade, the owner grants access to all new channel or group chat messages, including those without a mention. For private files, install or upgrade the personal app with the latest package.
+A Waka admin with the Microsoft Global Administrator role links the pilot team in **Chat apps**. A Teams admin installs the app and the operator sets up delivery. On install or upgrade, the owner grants access to every new channel or group message, including those without a mention. Private files require the latest personal app.
 
 By default, an eligible employee can join as a Teams-only member by messaging Waka privately or mentioning it in an internal room. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
 
@@ -27,16 +27,17 @@ A Waka team admin can turn on direct file access in Chat apps. A Microsoft admin
 
 ## How to use it
 
+- In a verified internal group chat or channel, ask “Who here is named Alex?” to [find participants](team-members-and-roles.md). Ask “What can Waka do here?” to see the read-only settings. Waka can reply directly in the thread and send scheduled posts. Team connections are unavailable here.
 - For an external room, review the draft in your private Teams chat. If it hasn’t arrived, message Waka privately. You have 24 hours to approve sharing the text in the original thread. If the audience has changed or cannot be verified, Waka keeps the draft out of the room.
 - In a private chat, attach a file or paste a PNG, JPEG, GIF or WebP image. You can send it on its own or include a question. Each message can include up to 10 files totaling 25 MiB. If Waka cannot read a file, resend it or upload it in web chat.
 - In an internal group chat or channel, attach the file and mention **@Waka**. Direct reads require a verified internal room, direct file access and a sharing link that allows downloads across your organization. Otherwise Waka offers an upload card. For a private answer, resend the file privately. For a reply in the thread, sign in on the card. Only you can use the link, once within 15 minutes, for 1–10 files totaling up to 25 MiB. Waka saves a copy in your workspace inbox and rechecks the audience before replying. Without a Waka web login, use private chat.
 - Ask Waka for a finished file, such as a spreadsheet. In a private chat, accept the file card within 15 minutes to save it to your OneDrive (up to 25 MiB). In an internal group chat or channel, open the download card and sign in to Waka to get the file (up to 100 MiB). The card expires after seven days. After sign-in the download starts automatically. If needed, choose **Retry download** or **Open workbench**.
 - Small PNG, JPEG, GIF and WebP images appear directly in the conversation, without a card. Each image can be up to 1 MiB and 1,024 pixels in both width and height.
 - Choose **@Waka** from the mention menu to address it in a room.
-- After Waka answers or posts a scheduled result in an internal room, existing Waka team members can follow up without a mention in that channel thread or group chat for seven days from Waka’s latest such post. Waka can stay silent. Mention it to ask directly.
-- To stop your current request, send just `!stop` in the same private chat, internal group chat or internal channel thread. You may mention @Waka. Leave out attachments. If you have no active request there, Waka stays silent. Completed actions and future scheduled runs are unaffected.
-- If you ask Waka directly and work continues after 30 seconds, you may see one brief update without task details.
-- For usage tips, send just `help` privately, or mention @Waka followed by just `help` in an internal room. Tips use the team’s reply language (English, Chinese, Brazilian Portuguese or German), defaulting to English.
+- In an internal room, team members can follow up without a mention for seven days after Waka’s last reply or scheduled post in that thread or group chat. Waka may stay silent. Mention it to ask directly.
+- Send `!stop` alone or with @Waka, without attachments, in the same private chat, internal group or internal thread. It stops only your active request there and stays silent if you have none.
+- Direct requests lasting over 30 seconds may get one brief progress update without task details.
+- For tips, send `help` privately or `@Waka help` in an internal room. Tips use your team’s reply language (English by default, Chinese, Brazilian Portuguese or German).
 - Check your private chat with Waka for approval and sign-in cards. If you see a hint in the original thread, send Waka a private message to receive the card. If Waka can no longer verify access to that conversation, it skips the hint and stops trying to deliver the pending card. Ask to use a connected account in the private chat.
 - Ask for a [scheduled task](scheduled-tasks.md) in the chat where you want the result. Private chats support personal tasks. Internal channels and group chats support team tasks, delivered to the original thread.
 

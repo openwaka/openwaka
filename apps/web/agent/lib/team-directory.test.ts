@@ -199,3 +199,44 @@ test("ambiguous verified accounts do not claim Slack identities and another team
   assert.equal(result.members[1].source, "slack_workspace");
   assert.doesNotMatch(JSON.stringify(result), /Other team/);
 });
+
+test("Teams exposes only current room contacts and rechecks access after discovery", async t => {
+  const orgId = await makeTestOrg(), userId = randomUUID(), tenantId = randomUUID(), installation = randomUUID();
+  const email = userId + "@example.test";
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+  });
+  t.mock.property(process, "env", { ...process.env, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+    BETTER_AUTH_URL: "https://example.test", WAKA_FLAG_TEAMS_CHANNEL: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Owner", email, emailVerified: true });
+  await makeTestMember(orgId, userId);
+  await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenantId,
+    botId: "bot", serviceUrl: "https://smba.trafficmanager.net/emea/" });
+  const from = { id: "sender", tenantId, aadObjectId: randomUUID(), email, userPrincipalName: email, userRole: "member" };
+  const peer = { id: "peer", tenantId, aadObjectId: randomUUID(), name: "Alex", userRole: "member" };
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input);
+    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (url.pathname === "/emea/v3/conversations/internal/members/sender") return Response.json(from);
+    assert.equal(url.pathname, "/emea/v3/conversations/internal/members");
+    return Response.json([from, peer]);
+  });
+  const attrs = { orgId, userId, memberId: `m-${orgId}-${userId}`, teamsConversationType: "channel",
+    teamsConversationId: "internal;messageid=root", teamsConnectionId: installation, teamsTenantId: tenantId,
+    teamsUserId: from.id, teamsAadObjectId: from.aadObjectId };
+  const ctx = { session: { auth: { current: { principalType: "user", principalId: userId, authenticator: "waka-teams",
+    attributes: attrs } } }, abortSignal: new AbortController().signal };
+  const tools = await evaluate(ctx);
+  assert.deepEqual(await tools.list_team_members.execute({ query: "aLeX" }, ctx),
+    { members: [{ name: "Alex" }], totalMatched: 1, truncated: false });
+  assert.equal((await tools.list_team_members.execute({ limit: 1 }, ctx)).truncated, true);
+  Object.assign(attrs, { scheduledSegmentId: "scheduled" });
+  assert.equal(await evaluate(ctx), null);
+  Reflect.deleteProperty(attrs, "scheduledSegmentId");
+  peer.userRole = "guest";
+  assert.equal(await evaluate(ctx), null);
+  for (const tool of [tools.list_team_members, tools.teams_channel_settings]) {
+    await assert.rejects(tool.execute({}, ctx), /verified internal Teams/);
+  }
+});

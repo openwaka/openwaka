@@ -169,8 +169,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
       // Cross the real progress threshold before the first tool event.
       if (write && delivery === "personal") await new Promise(resolve => setTimeout(resolve, 31_000));
-      if (schedule || quiet || stockPath || deliver) {
+      const lookup = input.includes("group test") && !fullPrompt.includes("lookup-room");
+      const settings = input.includes("group test") && !lookup && !fullPrompt.includes("read-settings");
+      if (lookup || settings || schedule || quiet || stockPath || deliver) {
         const frames = [
+          lookup ? { type: "tool-call", toolCallId: "lookup-room", toolName: "list_team_members", input: '{"query":"COLLEAGUE"}' } :
+          settings ? { type: "tool-call", toolCallId: "read-settings", toolName: "teams_channel_settings", input: "{}" } :
           write ? { type: "tool-call", toolCallId: "create-" + delivery, toolName: "write_file", input: JSON.stringify({ filePath, content: documentText }) } :
           deliver ? { type: "tool-call", toolCallId: "deliver-" + delivery, toolName: "send_file", input: JSON.stringify({ path: filePath }) } :
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
@@ -279,6 +283,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
     t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities, attachments: [{ contentType: "text/html" }] }), 200);
     t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
+    const roomTools = ["list_team_members", "teams_channel_settings"];
+    for (const tool of roomTools) {
+      t.assert.ok(!prompts[0].tools.includes(tool));
+      t.assert.ok(prompts[1].tools.includes(tool));
+    }
+    const result = prompts.at(-1).fullPrompt;
+    t.assert.ok(result.includes(colleague.email) && !result.includes(teammate.aadObjectId), "only public contact fields");
+    t.assert.ok(result.includes("original_thread") && result.includes("teamConnections"), "read-only posting settings");
     await waitForFollowed(2);
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
     t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
@@ -512,6 +524,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         a.content?.actions?.some(action => action.data?.decision === "post"))),
     { message: "private Teams draft for the requester", timeout: 50_000 });
     t.assert.equal(preview.path, directPath);
+    for (const tool of roomTools) t.assert.ok(!prompts.at(-1).tools.includes(tool));
     const draftCard = preview.attachments.find(a => a.contentType === "application/vnd.microsoft.card.adaptive").content;
     t.assert.ok(JSON.stringify(draftCard.body).includes(draftAnswer), "the requester sees the draft before posting");
     t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);

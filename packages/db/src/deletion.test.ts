@@ -67,6 +67,10 @@ describe("packages/db deletion primitives", () => {
         chatType: "p2p",
         threadRootId: memberAdmin,
       }).returning();
+      await db.insert(tables.chat).values({
+        organizationId: orgA, platform: "teams", channelId: JSON.stringify(["tenant", "room"]),
+        chatType: "group", threadRootId: "disconnected",
+      });
       const [slackChat] = await db.insert(tables.chat).values({
         organizationId: orgA,
         platform: "slack",
@@ -110,10 +114,11 @@ describe("packages/db deletion primitives", () => {
 
       const orgMemKey = eveMemoryObjectKey("organization", [orgA]);
       const personalMemKey = eveMemoryObjectKey("personal", [orgA, memberAdmin]);
+      const teamsMemKey = eveMemoryObjectKey("channel", [orgA, "teams", "tenant", "room"]);
       const channelMemKey = eveMemoryObjectKey("channel", [orgA, "slack", "T_DEL_1", "C_CHAN_1"]);
       const taskMemKey = eveMemoryObjectKey("task", [orgA, rem!.id, "org", "slack", "public", slackChat!.id]);
       const keepOrgMemKey = eveMemoryObjectKey("organization", [orgB]);
-      for (const k of [orgMemKey, personalMemKey, channelMemKey, taskMemKey, keepOrgMemKey]) {
+      for (const k of [orgMemKey, personalMemKey, channelMemKey, teamsMemKey, taskMemKey, keepOrgMemKey]) {
         await putText(k, "memory");
       }
 
@@ -172,6 +177,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await objects.head(orgMemKey), null);
       assert.equal(await objects.head(personalMemKey), null);
       assert.equal(await objects.head(channelMemKey), null);
+      assert.equal(await objects.head(teamsMemKey), null);
       assert.equal(await objects.head(taskMemKey), null);
       assert.ok(await objects.head(keepOrgMemKey));
     } finally {

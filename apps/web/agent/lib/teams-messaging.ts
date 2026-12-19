@@ -11,6 +11,7 @@ import { z } from "zod";
 import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./teams-interactions";
 import { stopTeamsTyping, teamsNotice, teamsTypingEvents } from "./teams-feedback";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
+import { teamsHandle, validService } from "./teams-directory";
 import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
@@ -25,12 +26,6 @@ type Options = {
   // Resolve the active installation, membership and audience before starting a turn.
   admit?: (activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>) => Promise<Admission | null>;
 };
-
-function validService(value: string) {
-  const url = URL.parse(value);
-  return !!url && url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash && !url.port &&
-    (url.hostname === "smba.trafficmanager.net" || url.hostname.endsWith(".botframework.com"));
-}
 
 function addressedToBot(activity: TeamsMessageActivity, target: TeamsHandle) {
   const { conversation, from, recipient, tenantId, scope } = activity;
@@ -108,14 +103,10 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
   if (scope === "personal" && (silent || data.conversation.isGroup)) return;
   if (!silent && (!data.from.aadObjectId || data.from.id === data.recipient.id ||
       (data.from.role && data.from.role.toLowerCase() !== "user"))) return;
-  const adapter = Reflect.get(channel, "adapter") as {
-    state: TeamsChannelState;
-    createAdapterContext(input: { state: TeamsChannelState }): { teams: TeamsHandle };
-  };
-  const { teams } = adapter.createAdapterContext({ state: {
-    ...adapter.state, tenantId, conversationType: scope, conversationId: data.conversation.id,
+  const teams = teamsHandle(channel, {
+    tenantId, conversationType: scope, conversationId: data.conversation.id,
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
-  } });
+  });
   if (scope !== "personal") {
     await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
       kind: "hello", verified: async () => !!await teamsSender({ ...data, scope }, teams, tenantId).catch(() => null),

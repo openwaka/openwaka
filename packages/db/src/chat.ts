@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 
 
 /** whatsapp: a WhatsApp conversation; web: a member's console chat (apps/web/agent/channels/web.ts). */
-export type ChatPlatform = "whatsapp" | "web" | "telegram" | "slack" | "imessage";
+export type ChatPlatform = "whatsapp" | "web" | "telegram" | "slack" | "imessage" | "teams";
 export type ChatType = "p2p" | "group";
 
 /** One web conversation per member, scoped to that user's membership in a team. */
@@ -25,7 +25,7 @@ export const CHARGE_ROW_ID_PREFIX = "eve-";
 /**
  * Find or create the chat for an inbound message or a due reminder.
  * Store the Chat SDK adapter's channelIdFromThreadId result as an opaque channelId.
- * threadRootId identifies the member or, for team-owned Slack Connect tasks, the installation.
+ * threadRootId identifies the member or the installation for team-owned Slack Connect tasks and shared Teams rooms.
  * Use the latest inbound message's chatType.
  */
 export async function ensureChat(input: {

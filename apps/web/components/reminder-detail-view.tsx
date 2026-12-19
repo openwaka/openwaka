@@ -55,7 +55,8 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const channelReady = useChannelReady();
   const actions = useReminderActions();
 
-  const selectedRunId = useSearchParams().get("run");
+  const params = useSearchParams();
+  const selectedRunId = params.get("run");
   const resource = useOrgResource(organizationId ? orgResources.reminder(organizationId, reminderId, selectedRunId) : null);
   const reminderBody = resource.data?.reminder;
   const readyItem = React.useMemo(
@@ -73,10 +74,12 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           : resource.data
             ? { kind: "error", error: "rejected" }
             : { kind: "loading" };
-  // Open run history when arriving from Run now in the list. The workbench confirms the session on the client before rendering, so window exists here.
-  const [tab, setTab] = React.useState<Tab>(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "runs" ? "runs" : "instructions",
-  );
+  const tab: Tab = params.get("tab") === "runs" ? "runs" : "instructions";
+  function setTab(next: Tab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+  }
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
   const menuRef = React.useRef<HTMLButtonElement | null>(null);
@@ -155,9 +158,10 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const handleRun = () => {
     void actions.run(item).then((result) => {
       if (!result) return;
-      setTab("runs");
-      if (result.occurrenceId === selectedRunId) void load();
-      else router.replace(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`, { scroll: false });
+      if (result.occurrenceId === selectedRunId) {
+        setTab("runs");
+        void load();
+      } else router.replace(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`, { scroll: false });
     });
   };
 

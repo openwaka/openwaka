@@ -19,11 +19,11 @@ async function setupPage(t, admin, teams) {
 }
 
 /** Hold a single response after reading it, leaving subsequent requests free to finish. */
-async function holdResponse(page, path, failure) {
+async function holdResponse(page, path) {
   const captured = Promise.withResolvers();
   const gate = Promise.withResolvers();
   await page.route(path, async (route) => {
-    const response = failure ?? { response: await route.fetch() };
+    const response = { response: await route.fetch() };
     captured.resolve(route.request());
     await gate.promise;
     await route.fulfill(response);
@@ -67,19 +67,32 @@ test("setup: a late snapshot cannot undo a completed invitation", async (t) => {
 test("setup: a late failure cannot replace the latest error or block retry", async (t) => {
   const admin = await t.user("Setup admin");
   const team = await t.team(admin, "Retry team");
-  const path = `**/api/orgs/${team.id}/setup`;
   const page = await setupPage(t, admin, [team]);
-  const older = await holdResponse(page, path, { status: 503, json: { error: "request_failed" } });
+  // Only the two synthetic errors are intercepted. Retry goes to the real API.
+  await page.addInitScript(path => {
+    const original = window.fetch;
+    let count = 0;
+    window.fetch = async (input, init) => {
+      if (input === path) {
+        count++;
+        if (count === 1) {
+          await new Promise(resolve => { window.releaseError = resolve; });
+          return Response.json({ error: "request_failed" }, { status: 503 });
+        }
+        if (count === 2) return Response.json({ error: "not_found" }, { status: 404 });
+      }
+      return original(input, init);
+    };
+  }, `/api/orgs/${team.id}/setup`);
   await page.goto("/setup");
-  await older.captured;
+  await page.waitForFunction(() => typeof window.releaseError === "function");
+  await focus(page);
   const latestError = page.getByRole("alert").filter({ hasText: "It can't be found" });
-  try {
-    await page.route(path, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }), { times: 1 });
-    await focus(page);
-    await latestError.waitFor();
-  } finally {
-    await older.release();
-  }
+  await latestError.waitFor();
+  await page.evaluate(() => {
+    window.releaseError();
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
   t.assert.equal(await latestError.count(), 1);
   await latestError.getByRole("button", { name: "Retry" }).click();
   await teammateStep(page).getByRole("link", { name: "Invite", exact: true }).waitFor();

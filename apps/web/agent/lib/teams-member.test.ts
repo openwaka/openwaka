@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
+import { recordTeamsPost } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
@@ -12,19 +13,18 @@ test("Teams verifies the sender and audience before matching or creating a membe
   const tenant = randomUUID();
   const owner = randomUUID();
   const email = owner + "@example.test";
-  const previous = process.env.WAKA_FLAG_TEAMS_CHANNEL;
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: org });
   const users = [owner];
-  process.env.WAKA_FLAG_TEAMS_CHANNEL = org;
   t.after(async () => {
-    if (previous === undefined) delete process.env.WAKA_FLAG_TEAMS_CHANNEL;
-    else process.env.WAKA_FLAG_TEAMS_CHANNEL = previous;
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + org));
     await db.delete(tables.organization).where(eq(tables.organization.id, org));
     await db.delete(tables.user).where(inArray(tables.user.id, users));
   });
   await db.insert(tables.organization).values({ id: org, name: org, slug: org, replyLanguage: "zh" });
   await db.insert(tables.user).values({ id: owner, name: "Admin", email, emailVerified: true });
   await db.insert(tables.member).values({ id: owner, userId: owner, organizationId: org, role: "admin" });
-  await db.insert(tables.teamsConnection).values({ organizationId: org, teamsTenantId: tenant });
+  const connectionId = randomUUID();
+  await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: org, teamsTenantId: tenant });
   const alice = { id: "alice", tenantId: tenant, aadObjectId: randomUUID(), userRole: "user", name: "Alice" };
   const admin = { ...alice, id: "admin", aadObjectId: randomUUID(), email, userPrincipalName: email };
   const guest = { ...admin, id: "guest", aadObjectId: randomUUID(), userRole: "guest" };
@@ -47,18 +47,22 @@ test("Teams verifies the sender and audience before matching or creating a membe
   const route = channel.routes[0]!;
   assert.ok(route.transport !== "websocket");
   let serviceUrl = "https://smba.trafficmanager.net/emea/";
-  async function message(from: typeof alice, room = "room", type = "channel") {
+  let waiting = false;
+  async function message(from: typeof alice, room = "room", type = "channel", follow = false) {
     const pending: Promise<unknown>[] = [];
     await route.handler(new Request("https://example.test/eve/v1/teams", {
       method: "POST",
       body: JSON.stringify({
         id: randomUUID(), from, serviceUrl, channelId: "msteams", type: "message",
-        recipient: { id: "bot" }, text: "<at>Bot</at> hello",
+        recipient: { id: "bot" }, text: follow ? "hello" : "<at>Bot</at> hello",
         conversation: { id: room, conversationType: type, tenantId: tenant },
-        entities: [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
+        entities: follow ? [] : [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
       }),
     }), {
       waitUntil: (work: Promise<unknown>) => pending.push(work),
+      resolveSession: async () => waiting ? {
+        async *stream() { yield { type: "interaction.opened", data: { interactionId: "approval" } }; },
+      } : undefined,
       from: () => ({
         async send(_text: unknown, options: { auth: { principalId: string } }) {
           messages.push(options.auth.principalId);
@@ -67,6 +71,19 @@ test("Teams verifies the sender and audience before matching or creating a membe
     } as unknown as Parameters<typeof route.handler>[1]);
     await Promise.all(pending);
   }
+  await recordTeamsPost({ orgId: org, connectionId, room: "room" }, "root");
+  const follow = (sender: typeof alice) => message(sender, "room;messageid=root", "channel", true);
+  await follow(alice);
+  await follow(guest);
+  waiting = true;
+  await follow(admin);
+  assert.equal(messages.length, 0);
+  assert.equal(notices.length, 0);
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, org)), 1);
+  waiting = false;
+  await follow(admin);
+  assert.deepEqual(messages, [owner]);
+  messages.length = 0;
   await message(admin, "dm", "personal");
   assert.deepEqual(messages, [owner]);
   await Promise.all([message(alice), message(alice)]);

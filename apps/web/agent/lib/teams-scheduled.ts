@@ -4,6 +4,7 @@ import { teamsContinuationToken, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { teamsEnabled } from "../../lib/teams-config";
+import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
 import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
@@ -131,6 +132,7 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
         return !!active && !active.error && await authorized(active, handle);
       }, () => handle.sendActivity(text));
       if (!id) throw new Error("Missing Teams receipt");
+      if (!sent.length) await noteTeamsReply(claim.attrs, handle);
       sent.push({ type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } });
     } catch {
       // The Connector may have accepted the message. Never retry an ambiguous send.

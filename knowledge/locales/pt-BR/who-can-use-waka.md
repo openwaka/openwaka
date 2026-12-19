@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: Quem pode falar com a Waka em cada app e quando o Slack Connect permite participantes externos.
-source: c3705d975502
+source: 09751a7eab7d
 ---
 
 ## O que faz
@@ -23,7 +23,7 @@ Quem pode falar com a Waka, em cada app:
 
 O WhatsApp, o Telegram e o iMessage precisam estar configurados na sua instalação, e o Slack precisa ser conectado por um admin da equipe, antes que alguém possa usá-los.
 
-No [piloto do Microsoft Teams](channel-teams.md), funcionários podem falar com a Waka em particular ou mencioná-la em conversas internas verificadas. A Waka usa a conta verificada correspondente da equipe ou cria uma associação exclusiva do Teams para funcionários elegíveis. Convidados e participantes externos não podem usar o piloto.
+No [piloto do Microsoft Teams](channel-teams.md), funcionários podem falar com a Waka em particular ou mencioná-la em conversas internas verificadas. A Waka usa a conta verificada correspondente da equipe ou cria uma associação exclusiva do Teams para funcionários elegíveis. Convidados e participantes externos não podem usar o piloto. Só quem já é membro pode continuar sem menção depois que a Waka responde ou publica um resultado agendado. Outras mensagens sem menção não inscrevem ninguém nem geram aviso público de acesso.
 
 ## Como usar
 

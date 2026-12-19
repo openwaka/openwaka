@@ -8,13 +8,20 @@ const model = "anthropic/claude-sonnet-5.5";
 const serviceUrl = "https://smba.trafficmanager.net/emea/";
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-test("Teams: signed private chat, room mentions, duplicate delivery and changed membership", async t => {
+test("Teams: signed private chat, room mentions and follow-ups, duplicate delivery and changed membership", async t => {
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
+  const colleague = await t.member(admin, team, "Pilot colleague");
   const tenant = randomUUID(), appId = randomUUID();
   const from = { id: "sender", aadObjectId: randomUUID(), name: "Pilot admin" };
   const bot = { id: "28:" + appId, name: "Waka" };
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
+  const bystander = { id: "colleague", aadObjectId: randomUUID(), name: "Pilot colleague" };
+  const teammate = { ...bystander, email: colleague.email, userPrincipalName: colleague.email, tenantId: tenant, userRole: "user" };
+  const contextLine = "The inventory count is 37.";
+  const chatter = "Alex, lunch is on the table.";
+  const question = "Waka, which shelf should I check?";
+  const groupQuestion = "Waka, when is the group count?";
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwt = audience => {
     const now = Math.floor(Date.now() / 1000);
@@ -26,6 +33,7 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
     [randomUUID(), team.id, tenant, admin.userId]);
   const posts = [], prompts = [], requests = [];
   let guest = false;
+  let quietToolCalled = false;
   const fake = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -40,12 +48,16 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
       providerAliases: {},
     });
     if (path.endsWith("/language-model")) {
-      const { prompt } = JSON.parse(body);
+      const { prompt, tools = [] } = JSON.parse(body);
       const input = JSON.stringify(prompt.filter(m => m.role === "user").at(-1));
-      prompts.push(input);
-      const schedule = input.includes("#e2e schedule") && !JSON.stringify(prompt).includes("weekly-check");
-      if (schedule) {
+      const fullPrompt = JSON.stringify(prompt);
+      prompts.push({ input, fullPrompt, tools: tools.map(tool => tool.name) });
+      const schedule = input.includes("#e2e schedule") && !fullPrompt.includes("weekly-check");
+      const quiet = !quietToolCalled && input.includes(chatter);
+      if (quiet) quietToolCalled = true;
+      if (schedule || quiet) {
         const frames = [
+          quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
             input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory." }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -56,7 +68,9 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
       const delta = revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
-        input.includes("[Scheduled task") ? "Inventory ready" : JSON.stringify(prompt).includes("weekly-check") ? "Reminder saved" : "Room reply";
+        input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
+        input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
+        input.includes("group test") ? "Group reply" : "Room reply";
       const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
         { type: "finish", finishReason: { unified: "stop" }, providerMetadata: { gateway: { cost: "0.000080" } },
           usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } }];
@@ -64,9 +78,10 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
     }
     if (req.headers.authorization !== "Bearer local-token") return json({}, 401);
     if (path.endsWith("/members/sender")) return json(member);
+    if (path.endsWith("/members/colleague")) return json(teammate);
     if (path.endsWith("/members")) {
       requests.push({ path, guest });
-      return json(guest ? [member, { ...member, id: "guest", userRole: "guest" }] : [member]);
+      return json(guest ? [member, teammate, { ...member, id: "guest", userRole: "guest" }] : [member, teammate]);
     }
     if (path === "/emea/v3/conversations") return json({ id: "direct" });
     if (path.includes("/activities")) {
@@ -91,7 +106,7 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
     const send = async (text, fields = {}, audience = appId) => {
       const response = await fetch(route, { method: "POST", headers: {
         authorization: "Bearer " + jwt(audience), "content-type": "application/json",
-      }, body: JSON.stringify({ id: randomUUID(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
+      }, body: JSON.stringify({ id: randomUUID(), timestamp: new Date().toISOString(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
         conversation: { id: "direct", conversationType: "personal", tenantId: tenant },
         channelData: { tenant: { id: tenant } }, text, ...fields }) });
       await response.text();
@@ -108,11 +123,40 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
     t.assert.equal((await posted("Private reply")).path, "/emea/v3/conversations/direct/activities");
     await send("private test", { id: "private" });
     const room = { id: "room", tenantId: tenant, conversationType: "channel", isGroup: true };
-    await send("unmentioned", { conversation: room });
+    const historyPrefix = "openwaka:teams-history:" + team.id;
+    const waitForFollowed = count => waitFor(async () => {
+      const rows = await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value = '1'", [historyPrefix]);
+      return rows[0].n >= count;
+    }, { message: "Teams followed conversations: " + count });
+    t.assert.equal(await send(contextLine, { id: "ambient", conversation: room, from: bystander }), 200);
+    await waitFor(async () => (await t.query("SELECT 1 FROM chat_state_cache WHERE key_prefix = $1 AND value <> '1' LIMIT 1", [historyPrefix])).length,
+      { message: "observed Teams channel message" });
     const entities = [{ type: "mention", mentioned: bot, text: "<at>Waka</at>" }];
     await send("<at>Waka</at> room test", { id: "root", conversation: room, entities });
     t.assert.equal((await posted("Room reply")).path, "/emea/v3/conversations/room/activities/root");
     t.assert.equal(prompts.length, 2);
+    t.assert.ok(prompts[1].input.includes("room test"));
+    t.assert.ok(prompts[1].fullPrompt.includes(contextLine), "the top-level mention sees the previous unmentioned message");
+    await waitForFollowed(1);
+
+    const rootPath = "/emea/v3/conversations/room/activities/root";
+    const beforeFollow = prompts.length;
+    t.assert.equal(await send("Chatter in another thread", { conversation: room, replyToId: "other-root" }), 200);
+    t.assert.equal(await send(chatter, { conversation: room, replyToId: "root", from: bystander }), 200);
+    const quietCall = await waitFor(() => prompts.slice(beforeFollow).find(call => call.input.includes(chatter)),
+      { timeout: 50_000, message: "bystander follow-up reaches the model" });
+    t.assert.ok(quietCall.tools.includes("no_reply"), "the model can choose silence for a followed reply");
+    t.assert.equal(await send(question, { conversation: room, replyToId: "root" }), 200);
+    t.assert.equal((await posted("Check shelf B")).path, rootPath);
+    t.assert.equal(prompts.length, beforeFollow + 2, "only the two replies under the followed root reached the model");
+
+    const group = { id: "group", tenantId: tenant, conversationType: "groupChat", isGroup: true };
+    t.assert.equal(await send("<at>Waka</at> group test", { id: "group-start", conversation: group, entities }), 200);
+    t.assert.equal((await posted("Group reply")).path, "/emea/v3/conversations/group/activities/group-start");
+    await waitForFollowed(2);
+    t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
+    t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
+
     await send("<at>Waka</at> #e2e schedule", { id: "schedule", conversation: room, entities });
     const card = await waitFor(() => posts.find(p => p.attachments?.[0]?.content?.actions), { message: "private approval", timeout: 40_000 });
     t.assert.equal(card.path, "/emea/v3/conversations/direct/activities");
@@ -137,6 +181,9 @@ test("Teams: signed private chat, room mentions, duplicate delivery and changed 
     t.assert.equal(prompts.length, beforeChange + 1);
     t.assert.equal(posts.filter(p => p.text === "Private reply").length, 1);
     t.assert.ok(!posts.some(p => p.text === "Do not deliver"));
+    t.assert.deepEqual(posts.filter(p => p.path === rootPath).map(p => p.text), ["Room reply", "Check shelf B"],
+      "the bystander turn posts nothing in the followed thread");
+    t.assert.ok(!posts.some(p => p.path.endsWith("/activities/other-root")), "an unrelated thread stays silent");
   } finally {
     await web?.stop();
     fake.closeAllConnections();

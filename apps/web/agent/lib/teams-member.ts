@@ -7,6 +7,7 @@ import { z } from "zod";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled } from "../../lib/teams-config";
+import { followsTeamsThread, rememberTeamsMessage, teamsChannelContext } from "./teams-history";
 
 const profile = z.object({
   id: z.string().min(1), tenantId: z.string().min(1), aadObjectId: z.string().min(1),
@@ -73,7 +74,7 @@ function directoryEmail(tenant: string, directoryId: string) {
   return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
 }
 
-async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string) {
+async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string, enroll: boolean) {
   const { organizationId, teamsTenantId } = link;
   const placeholder = directoryEmail(teamsTenantId, person.aadObjectId);
   const email = person.email?.trim().toLowerCase();
@@ -116,6 +117,7 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     if (blocked.length) return null;
     const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
     if (existing) return admitted(existing);
+    if (!enroll) return null;
     await tx.insert(tables.user).values({
       id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
     }).onConflictDoNothing({ target: tables.user.email });
@@ -148,17 +150,38 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
+  const follow = activity.scope !== "personal" && !activity.isBotMentioned;
+  const timestamp = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : Date.now();
+  // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
+  if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;
+  const room = { orgId: link.organizationId, connectionId: link.id, room: activity.conversation.id.split(";messageid=")[0]! };
+  const root = activity.scope === "channel" ? target.replyToActivityId : "";
+  const topLevel = activity.scope === "channel" && root === activity.id && !activity.replyToId;
+  // Unaddressed top-level posts supply background only. Other messages outside
+  // an active thread need neither a directory lookup nor a membership write.
+  if (follow && !topLevel && (root == null || !await followsTeamsThread(room, root))) return null;
   const person = await teamsSender(activity, target, link.teamsTenantId).catch(() => null);
-  const member = person && await resolveMember(link, person, activity.recipient.id, activity.serviceUrl);
+  const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
+    .catch(() => console.warn("Could not cache Teams channel context"));
+  if (follow && topLevel) {
+    if (person) await remember();
+    return null;
+  }
+  const member = person && await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !follow);
   if (!member) {
-    if (await shouldRefuse(link.id, activity)) {
+    if (!follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       if (team) await refuse(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
     }
     return null;
   }
+  let context: string | undefined;
+  if (topLevel && timestamp >= link.createdAt.getTime()) {
+    context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
+    await remember();
+  }
   return {
-    memberId: member.id, connectionId: link.id,
+    context, memberId: member.id, connectionId: link.id,
     auth: {
       authenticator: "waka-teams", principalType: "user" as const, principalId: member.userId,
       attributes: {

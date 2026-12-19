@@ -16,11 +16,12 @@ test("Teams greets only a verified room once and answers exact help without mode
   const email = user + "@example.test";
   const from = { id: "sender", aadObjectId: randomUUID(), userRole: "user", tenantId: tenant, email, userPrincipalName: email };
   const bot = { id: "bot" };
-  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: org });
+  t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: org });
   await db.insert(tables.organization).values({ id: org, name: org, slug: org, replyLanguage: "zh" });
   await db.insert(tables.teamsConnection).values({ teamsTenantId: tenant, organizationId: org });
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-notice:" + org));
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + org));
     await db.delete(tables.organization).where(eq(tables.organization.id, org));
     await db.delete(tables.user).where(eq(tables.user.id, user));
   });
@@ -116,6 +117,9 @@ test("Teams typing follows active work, throttles updates and skips scheduled tu
   stopTeamsTyping(state);
   now += 5000;
   teamsTypingEvents["content.delta"]({} as never, ctx);
+  attributes.teamsFollow = "true";
+  teamsTypingEvents["turn.started"]({} as never, ctx);
+  delete attributes.teamsFollow;
   attributes.scheduledOccurrenceId = "scheduled";
   teamsTypingEvents["turn.started"]({} as never, ctx);
   delete attributes.scheduledOccurrenceId;

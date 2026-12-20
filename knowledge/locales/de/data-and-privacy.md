@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: a3eb28a90c09
+source: 92fded2c3cbb
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Jedes Team hat einen eigenen Bereich, jedes Mitglied einen privaten.
 
 Nur für Sie, auch für Admins gesperrt:
 
-- Chats und offene Freigaben. Alle im Slack-Zielkanal sehen die Beiträge, auch bei Anfragen per Direktnachricht. Prüfen Sie, ob Beiträge und Antworten eine Freigabe erfordern.
+- Ihr Chatverlauf. Beiträge und Freigabekarten in einem Slack-Thread sind dort sichtbar. Nur Sie dürfen Ihre Anfragen freigeben.
 - Private Dateien, verbundene Konten, geplante Aufgaben und persönliches Gedächtnis. Letzteres nutzt Waka nur in Einzelchats.
 
 Mit dem ganzen Team geteilt:
@@ -47,7 +47,7 @@ Wenn Sie über eine Google-Anzeige kommen, können Sie die Erfolgsmessung ablehn
 - Nach Entfernung, Austritt oder Kontolöschung behalten Teams Ihre E-Mail-Adresse in Kleinbuchstaben, um den automatischen Slack-Beitritt zu blockieren, bis Sie wieder aufgenommen werden oder das Team gelöscht wird.
 - Wer Start-Guthaben erhielt, kann es nach Kontolöschung nicht erneut beziehen. Dafür bleibt nur ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID.
 - Admins haben keinen Zugriff auf Ihre privaten Dateien, Konten, Chats oder Ihr persönliches Gedächtnis.
-- Nutzen Sie für Privates eine DM. Waka kann frühere Nachrichten und Threads im Slack-Kanal als Kontext lesen. Der Verlauf gilt nie als Freigabe.
+- Nutzen Sie für Privates eine Direktnachricht. Waka kann den Verlauf eines Slack-Kanals, in dem er Mitglied ist, in einem anderen internen Chat wiedergeben. Der Verlauf gilt nie als Freigabe.
 - Die KI sieht die Namen der Absender in Slack. Die E-Mail-Adresse aus dem Profil sieht sie nur in Direktnachrichten zwischen zwei Personen und in Chats, die Waka als intern bestätigt hat.
 - Slack-Kanäle nutzen nie persönliches Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Teamressourcen nutzen und das Team-Gedächtnis lesen und ändern.
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.

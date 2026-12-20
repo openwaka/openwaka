@@ -1,4 +1,4 @@
-import { rejectedApproval } from "../lib/product-events";
+import { sameMemberResponder } from "../lib/approval-ux";
 import {
   createReminder,
   db,
@@ -42,7 +42,7 @@ import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentImessageLink } from "../lib/imessage-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
-import { verifiedExternalSlackRoom, sameInteractiveRequester, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { verifiedExternalSlackRoom, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
 
 const channelDestination = {
   en: (channel: string) => `Destination: ${channel} (new top-level channel post)`,
@@ -282,17 +282,6 @@ function usdToBudgetMicros(value: number | null | undefined): number | null | un
   const parsed = parseAisaBudgetMicros(Math.round(value * 1_000_000));
   if (!parsed.ok) throw new Error("aisaBudgetUsd must be a non-negative number.");
   return parsed.value;
-}
-
-function sameMemberResponder({ request, response }: {
-  request: { principal?: MemberAuth["current"] };
-  response: { principal: MemberAuth["current"] };
-}) {
-  if (sameInteractiveRequester(request.principal, response.principal)) {
-    return { status: "allowed" as const };
-  }
-  rejectedApproval(response.principal, "wrong_requester");
-  return { status: "rejected" as const, reason: "Only the person who requested this scheduled task change can answer." };
 }
 
 const UPDATE_APPROVAL_REQUIRED =

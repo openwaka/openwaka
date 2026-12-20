@@ -1,15 +1,15 @@
 ---
 id: channel-slack
 title: Waka in Slack
-summary: Slack verbinden, Waka direkt anschreiben oder erwähnen, in Kanälen posten und Entwürfe prüfen. Waka folgt Threads 7 Tage lang.
-source: 4e3cdae3b812
+summary: Slack-Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten und Direktnachrichten an Kollegen freigeben.
+source: 0339f0cb5649
 ---
 
 ## Überblick
 
 Mitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen oder in einem Thread antworten, dem er folgt. Waka liest den Thread und führt für jede Person eine eigene Sitzung.
 
-Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten aus den letzten 24 Stunden einbeziehen. Bei nicht gelisteten Apps für mehrere Teams sind es höchstens 15 Nachrichten pro Minute. Sie können auch nach früheren Nachrichten und Threads im selben Kanal fragen, ebenso nach Bildern und Dateien, die dort geteilt wurden. Waka erfährt, wenn Slack den Zugriff einschränkt oder verweigert.
+Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten der letzten 24 Stunden einbeziehen (bei manchen Installationen 15 pro Minute). Fragen Sie nach früheren Nachrichten, Threads, Bildern und Dateien. Waka kann Ihnen sagen, wenn Slack den Zugriff einschränkt.
 
 Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person, dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßung und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 
@@ -29,6 +29,8 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 4. Nach jeder Antwort, Datei, Begrüßung oder geplanten Nachricht folgt Waka dem Thread 7 Tage lang. Sie können ohne erneute @Erwähnung antworten. Waka reagiert auf Fragen an ihn und hält sich aus Gesprächen zwischen anderen heraus.
 5. Freigaben und Anmeldelinks finden Sie in Ihren Direktnachrichten. Antworten und [geplante Ergebnisse](scheduled-tasks.md) gehen standardmäßig in den ursprünglichen Thread oder Direktchat.
 6. Bitten Sie Waka im Direktchat oder Kanal etwa „Poste die Zusammenfassung in #vertrieb“ oder „Starte hier einen neuen Beitrag“. Waka muss im Kanal sein. In privaten oder geteilten Kanälen müssen auch Sie Mitglied sein. Externe können nur im aktuellen Kanal posten lassen, wenn neue Beiträge automatisch veröffentlicht werden.
+7. Fragen Sie per Direktnachricht oder in einem geprüften internen Chat „In welchen Kanälen bist du?“ oder „Fasse die gestrige Diskussion in #vertrieb zusammen.“ Nennen Sie in einer Direktnachricht den Kanal. Ohne Namen liest Waka den aktuellen Kanal. In privaten oder geteilten Kanälen müssen Sie und Waka Mitglied sein. Die Liste kann unvollständig sein.
+8. Probieren Sie „Schick Anna die Zusammenfassung als Direktnachricht.“ Prüfen Sie vor der Freigabe Empfänger und Vorschau. Geben Sie bei Namensgleichheit den Benutzernamen an. Bei Nachrichten an andere Vollmitglieder desselben Workspaces nennt Waka Ihren Namen. Sie können sich auch selbst schreiben. In externen oder ungeprüften Räumen und Räumen mit Gästen kann Waka nur den aktuellen Kanal lesen, keine Kanäle suchen und keine Direktnachrichten an Kollegen senden. Andere Direktnachrichten kann Waka nicht lesen.
 
 Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Eine Neuinstallation aktualisiert den Zugang.
 

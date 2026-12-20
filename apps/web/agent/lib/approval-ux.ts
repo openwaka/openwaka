@@ -12,6 +12,20 @@ import {
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
 
+import { rejectedApproval } from "./product-events";
+import { sameInteractiveRequester, type MemberAuth } from "./tool-support";
+
+export function sameMemberResponder({ request, response }: {
+  request: { principal?: MemberAuth["current"] };
+  response: { principal: MemberAuth["current"] };
+}) {
+  if (sameInteractiveRequester(request.principal, response.principal)) {
+    return { status: "allowed" as const };
+  }
+  rejectedApproval(response.principal, "wrong_requester");
+  return { status: "rejected" as const, reason: "Only the person who requested this action can answer." };
+}
+
 export type PendingApprovalRecord = {
   interactionId: string;
   locale: Locale;
@@ -372,10 +386,10 @@ function localizeSlackSettledControls(
   };
 }
 
-function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean): readonly SlackBlock[] {
+function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, locale: Locale, structured: boolean, dm: boolean): readonly SlackBlock[] {
   const localized = localizeSlackOpenBlock(blocks, locale) as SlackBlock[];
-  const offer = offeredBudget(prompt);
-  const lines = prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const offer = dm ? undefined : offeredBudget(prompt);
+  const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
@@ -429,13 +443,14 @@ export function localizeSlackApprovalCard(
   const locale = inferApprovalLocale(card.interaction.request.prompt, fallbackLocale);
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
-  const structured = tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc";
+  const dm = tool === "send_slack_dm";
+  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc";
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   if (locale === "en" && !structured && !scheduledTask) return parts;
 
   if (card.interaction.status === "open" && card.interaction.answer === undefined) {
     const prompt = card.interaction.request.prompt;
-    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured);
+    const blocks = localizeSlackOpenBlocks(parts.controls.blocks, prompt, locale, structured, dm);
     return { ...parts, controls: { ...parts.controls, blocks:
       tool === "connector_execute_batch" && card.interaction.interactionId
         ? slackBatchControls(blocks, prompt, card.interaction.interactionId, locale) : blocks } };

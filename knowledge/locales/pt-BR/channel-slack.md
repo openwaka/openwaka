@@ -1,15 +1,15 @@
 ---
 id: channel-slack
 title: A Waka no Slack
-summary: Conecte o Slack, envie DMs, mencione a Waka, publique em canais e revise rascunhos. A Waka acompanha threads por 7 dias.
-source: 4e3cdae3b812
+summary: Liste canais do Slack, consulte mensagens e arquivos, publique novidades e aprove DMs para colegas.
+source: 0339f0cb5649
 ---
 
 ## O que faz
 
 Membros podem enviar uma DM à Waka, mencioná-la com @ nos canais em que ela está ou responder nas threads que ela acompanha. A Waka lê a thread e mantém uma sessão separada para cada pessoa.
 
-Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas. Apps de várias equipes sem aprovação no Marketplace podem ler até 15 mensagens uma vez por minuto. Você também pode perguntar sobre mensagens e threads anteriores do mesmo canal, incluindo imagens e arquivos compartilhados ali. A Waka sabe quando o Slack limita ou nega a leitura.
+Uma nova @menção fora de uma thread pode incluir até 20 mensagens das últimas 24 horas (15 por minuto em algumas instalações). Pergunte sobre mensagens, threads, imagens e arquivos anteriores. A Waka pode avisar se o Slack limitar o acesso.
 
 Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (conectores, Docs, skills, memória, pesquisa e arquivos e tarefas agendadas) e, em canais internos verificados com contas da equipe ativadas, também lista as ferramentas já conectadas da equipe. Ela usa o idioma de resposta da equipe; quando estiver em Automático, segue o idioma da conta de quem a convidou, depois o de um admin da equipe e, por fim, inglês. Quando outra pessoa entra em um canal em que a Waka já está, ela reage ao aviso de entrada com um aceno. Envie `help` por DM para receber instruções e links sem consumir créditos, mesmo com saldo zero; a apresentação e a reação de boas-vindas também são gratuitas. Nos canais, `help` segue para a Waka como qualquer outra mensagem para usar o contexto da conversa.
 
@@ -29,6 +29,8 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 4. A Waka acompanha a thread por 7 dias após cada resposta, arquivo, apresentação ou resultado agendado que envia. Nesse período, você pode responder sem @menção. Ela responde a perguntas dirigidas a ela e não interfere nas conversas entre pessoas.
 5. Confira suas DMs para aprovar ou entrar. Por padrão, as respostas e os [resultados agendados](scheduled-tasks.md) voltam à thread ou DM de origem.
 6. Em uma DM ou canal, peça “Publique este resumo em #vendas” ou “Crie uma nova mensagem neste canal”. A Waka precisa estar no canal. Se for privado ou compartilhado, você também precisa participar. Pessoas externas só podem pedir novas mensagens no canal atual com publicação automática ativada.
+7. Em uma DM ou conversa interna verificada, pergunte “De quais canais você participa?” ou “Resuma a conversa de ontem em #vendas”. Na DM, indique o canal. Em um canal, omita o nome para consultar o canal atual. Em canais privados ou compartilhados, você e a Waka precisam participar. A lista pode estar incompleta.
+8. Tente “Envie o resumo para a Ana por DM”. Confira o destinatário e a prévia antes de aprovar. Se houver nomes iguais, especifique o nome de usuário. A Waka inclui seu nome ao escrever a outro membro pleno do mesmo workspace. Você também pode enviar para si. Em salas externas, com convidados ou não verificadas, só é possível consultar o canal atual, sem buscar canais ou enviar DMs a colegas. A Waka não pode consultar outras DMs.
 
 Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o app no Slack. A Waka para de responder e limpa o cache. DMs e threads relevantes mantêm até 50 mensagens por 30 dias (7 dias para uma mensagem isolada). Reinstalar atualiza a conexão.
 

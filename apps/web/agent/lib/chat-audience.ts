@@ -12,6 +12,7 @@ type ChatAudience = {
   audience: SlackAudience;
   room?: [string, string];
   channelName?: string;
+  isGroupDm?: boolean;
   teamAllowed: boolean;
   personalAccountsOnly?: boolean;
   policy?: Awaited<ReturnType<typeof resolveSlackChannelPolicy>>;
@@ -69,7 +70,8 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const audience = await verifiedSlackAudience(room.audience, botToken, team, channelId, verified, signal);
   const policy = audience === "external" ? await resolveSlackChannelPolicy(identity.orgId, team, channelId) : undefined;
   const teamAllowed = teamAudience(audience) || !!(policy?.enabled && policy.workspaceAllowExternal);
-  return { audience, room: [team, channelId], ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
+  return { audience, room: [team, channelId], ...(room.isGroupDm && { isGroupDm: true }),
+    ...(room.channelName ? { channelName: room.channelName } : {}), teamAllowed, policy, recipient: reviewRecipient,
     personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
 
@@ -204,6 +206,24 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
 
 export function teamAudience(audience: SlackAudience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
+}
+
+// Team resources can also be enabled in Slack Connect. Workspace discovery and DMs cannot.
+export function internalSlackMember(auth: MemberAuth, room: ChatAudience) {
+  const scope = memberScope(auth);
+  const current = auth.current;
+  const sender = current?.attributes.slackUserId;
+  if (current?.authenticator !== "waka-slack" || current.attributes.scheduledOccurrenceId ||
+      current.attributes.scheduledSegmentId || isExternalSlackSender(auth) || !scope?.userId || !scope.memberId ||
+      typeof sender !== "string" || !sender || !room.room || !teamAudience(room.audience)) return null;
+  return { orgId: scope.orgId, userId: scope.userId, slackUserId: sender, teamId: room.room[0] };
+}
+
+export async function liveInternalSlackChat(auth: MemberAuth) {
+  const member = internalSlackMember(auth, await chatAudience(auth));
+  if (!member) return null;
+  const connection = await slackConnectionForTeam(member.teamId, true);
+  return connection?.organizationId === member.orgId ? { ...member, connection } : null;
 }
 
 export async function requireTeamAudience(auth: MemberAuth) {

@@ -17,7 +17,7 @@ Each team has shared space and each member has private space.
 
 Private to you (teammates and admins cannot open it):
 
-- Chats and approvals. Everyone in the destination Slack channel sees posts, even when requested by DM. Check whether posts and replies need review.
+- Your chat history. Slack channel posts and approvals in a thread are visible there. Only you can approve your requests.
 - Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with the whole team:
@@ -53,7 +53,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
 - Admins cannot open your private files, accounts, memory or chats.
-- Use DMs for private requests. Waka can read earlier Slack channel messages and threads for context. History never grants approval.
+- Ask privately in a DM. Joined Slack channel history can appear in another internal chat. History never grants approval.
 - The AI sees Slack sender names. It sees profile emails only in one-to-one DMs and verified internal chats.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.

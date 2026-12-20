@@ -114,14 +114,15 @@ To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/eva
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 102 offline cases in two parallel jobs with independent PostgreSQL services and a cached Eve image. Each job runs its suites sequentially in its own checkout. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 128 offline cases in three parallel jobs with independent PostgreSQL services and a cached Eve image. Each job runs its suites sequentially in its own checkout. No Gateway credentials are required.
 
 | Required job | First suite | Second suite | Total |
 | --- | --- | --- | --- |
 | `slack-baseline` | Slack (24) | User cases (26) | 50 |
 | `everyday-baseline` | Everyday (26) | Workflows (26) | 52 |
+| `core-baseline` | Core (26) | — | 26 |
 
-The second job also installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires both jobs and the test matrix to succeed on code changes and all three to skip on docs-only changes. [The script test](../scripts/ci-baselines.test.mjs) exercises the actual gate.
+Only `everyday-baseline` installs Firefox and its Linux dependencies with the locked Playwright Core CLI. The `ci-pass` gate requires all three jobs and the test matrix to succeed on code changes and skip on docs-only changes. [The script test](../scripts/ci-baselines.test.mjs) exercises the actual gate.
 
 ### Slack evals
 
@@ -174,6 +175,13 @@ The Wave 4 [workflow manifest](../apps/web/evals/workflows/baseline.json) covers
 - Run `CI=true pnpm evals:workflows:baseline` for the complete offline suite. For a small pilot, use `pnpm evals:workflows:baseline W01 W43`. Select distinct protocol IDs. The [runner](../scripts/run-workflows-baseline.mjs) runs the 23 core cases together and the three billing cases with local Stripe in a second process.
 - Prepare the cached base sandbox image, local PostgreSQL and the Firefox build pinned by Playwright Core in the web package before running. Browser cases launch headless Firefox with fresh contexts and allow only local fixture routes and the local SDK collector. A missing runtime fails the case. No browser or model downloads occur during a run.
 - Each group uses a disposable database, local storage, signed channel fixtures and scripted turns. Offline model and judge cost is zero. Each case must pass every registered gate and log zero external, model and transcription calls. Skips, unexpected judge results, stale summaries, failed child processes and cleanup errors fail the run. Inspect the per-case JSON in the printed Eve folder even on a nonzero exit.
+
+### Core evals
+
+The [core manifest](../apps/web/evals/core/baseline.json) lists 50 cases and every required gate. The [runner](../scripts/run-core-baseline.mjs) checks fresh local results. Run one baseline command at a time per checkout.
+
+- `pnpm evals:core:baseline` uses local PostgreSQL, the cached Eve image and scripted responses. It runs 20 shared cases, one first-team race in an empty deployment and five billing cases. All 26 cases and 434 deterministic gates must pass with zero skips, errors or paid calls. No browser is required.
+- For live checks, prepare the [Office image](#everyday-evals) and run `node apps/web/scripts/build-docs-runtime.mjs`. Use `vercel env run --environment development --project openwaka -- pnpm evals:core:live` for the 24 cases or append distinct live IDs for a subset. Only agent and judge inference uses paid services. The full run checks 493 deterministic gates and 24 individual scores of at least 0.90. Each case permits up to 11 agent calls including copies and one judge batch.
 
 ### Member and connector evals
 
@@ -288,7 +296,7 @@ test("web: a member sees the team name", async (t) => {
 
 ### GitHub workflow
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [Slack](#slack-evals), [user case](#user-case-evals) and [everyday](#everyday-evals) baselines on code PRs and pushes to `main`. Each shard and the baseline job use a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires both database jobs to be skipped for those PRs and successful otherwise.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs production dependency audit, lint, typecheck, Knip and eval discovery alongside four test shards and the [parallel offline baselines](#parallel-offline-ci) on code PRs and pushes to `main`. Each shard and baseline job uses a local Postgres 16 service and disposable test databases. Run one shard locally with `node scripts/run-tests-shard.mjs 1/4`. PRs changing only root Markdown files, `docs/` or `LICENSE` run the fast guard tests and Gitleaks. The `ci-pass` check requires all database jobs to be skipped for those PRs and successful otherwise.
 
 After green push CI on `main`, [the release workflow](../.github/workflows/release.yml) publishes an annotated UTC date tag (`vYYYY.MM.DD-N`) and a GitHub Release with generated notes for the tested commit. Rerunning the workflow can finish an interrupted publication. Manual dispatch releases the selected `main` revision.
 

@@ -10,6 +10,7 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import historyTools from "../tools/slack_channel_history";
 import channelTools from "../tools/slack_channels";
 import dmTools from "../tools/slack_dm";
+import { readSlackChannelFile } from "./slack-channel-history";
 import { slackWorkspace } from "./slack-room-fixture";
 import { readWakaSlackPost } from "./slack-thread-cache";
 import { memberAuth } from "./whatsapp-auth";
@@ -140,6 +141,28 @@ for (const source of ["DDM", "CROOM"]) test("joined history and files are verifi
   assert.equal((await download("CSHARED")).error, "slack_external_paused");
   assert.equal(f.all("files.info").length, 2);
   assert.equal(writes.length, 1);
+});
+
+test("a DM file read rechecks the original private channel before download and sandbox write", async t => {
+  const f = await setup(t, "DDM");
+  const writeFiles = t.mock.fn(async () => {});
+  for (const revokeAt of ["lookup", "sandbox"]) {
+    f.joined.add("CSECRET");
+    const result = await readSlackChannelFile(f.ctx.session.auth.current, { channel: "#plan", fileId: f.file.id }, {
+      request: async () => {
+        if (revokeAt === "lookup") f.joined.delete("CSECRET");
+        return { ok: true, file: f.file };
+      },
+      getSandbox: async () => {
+        f.joined.delete("CSECRET");
+        return { writeFiles };
+      },
+    });
+    assert.equal(result.error, "not_in_channel");
+    assert.equal(f.all("report").length, revokeAt === "lookup" ? 0 : 1);
+    assert.equal(writeFiles.mock.callCount(), 0);
+  }
+  assert.equal(f.all("conversations.list").length, 2);
 });
 
 test("a verified group DM can name a channel but cannot be a history or file source", async t => {

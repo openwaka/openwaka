@@ -30,7 +30,7 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 
 ## How to use it
 
-- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses at once, separated by commas, spaces or new lines, and pick Admin or Member. Each address gets its own invitation.
+- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses at once, separated by commas, spaces or new lines, and pick Admin or Member. Use each person's own email address. Each address can have one pending invitation at a time.
 - On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link. The old link stops working immediately and existing members stay. When someone leaves or is removed, the link turns off automatically.
 - The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added when you return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline an invitation.

@@ -164,6 +164,42 @@ describe("organization members through Better Auth", () => {
     assert.equal(await db.query.member.findFirst({ where: { id: bobMember.id } }).then((row) => row ?? null), null);
   });
 
+  it("checks duplicate invitations even without mail and allows a new one after expiry", async () => {
+    const auth = await getAuth();
+    assert.equal(auth.options.emailAndPassword.enabled, true);
+    const admin = await signUp("invite-owner");
+    const organizationId = await createOrg(admin.headers);
+    const invite = (email: string, resend = false) => call(() => auth.api.createInvitation({
+      body: { email, role: "member", organizationId, resend }, headers: admin.headers, asResponse: true,
+    }));
+    await assert.rejects(invite("channel@WhatsApp.Invalid", true), { body: { code: "INVALID_EMAIL", message: "Invalid email address" } });
+    const email = `a_b-${randomUUID()}@example.test`;
+    const results = await Promise.all([invite(email), invite(email.toUpperCase())]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
+    assert.equal(results.find(r => r.status === 400)?.body.code, "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION");
+    const original = results.find(r => r.status === 200)!.body.id as string;
+    assert.equal((await invite(email, true)).body.id, original);
+    await db.update(tables.invitation).set({ expiresAt: new Date(0) }).where(eq(tables.invitation.id, original));
+    assert.equal((await invite(email)).status, 200);
+    assert.equal(await db.$count(tables.verification, eq(tables.verification.identifier, `openwaka-invite-email:${organizationId}`)), 0);
+  });
+
+  it("serializes competing role changes when both admins use their active team", async () => {
+    const auth = await getAuth();
+    const admins = [await signUp("first"), await signUp("second")];
+    const organizationId = await createOrg(admins[0].headers);
+    await auth.api.addMember({ body: { organizationId, userId: admins[1].userId, role: "admin" } });
+    const members = await Promise.all(admins.map(async ({ headers, userId }) => {
+      await auth.api.setActiveOrganization({ body: { organizationId }, headers });
+      return db.query.member.findFirst({ where: { organizationId, userId } }).then(requireRow);
+    }));
+    const results = await Promise.all(admins.map(({ headers }, i) => auth.api.updateMemberRole({
+      body: { memberId: members[1 - i].id, role: "member" }, headers, asResponse: true,
+    })));
+    assert.equal(results.filter(r => r.ok).length, 1);
+    assert.equal(await db.$count(tables.member, whereSql("member", { organizationId, role: "admin" })), 1);
+  });
+
   it("emails the right person about an accepted invitation, a role change and a removal", async t => {
     const auth = await getAuth();
     const admin = await signUp("notice-admin");

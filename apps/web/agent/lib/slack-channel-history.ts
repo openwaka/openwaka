@@ -5,13 +5,13 @@ import { z } from "zod";
 
 import { readImportBytes, SkillImportTooLarge } from "../../lib/api/skill-import-body";
 import { slackHistoryLimits } from "../../lib/slack-config";
-import { resolveSlackBotToken } from "../../lib/slack-connection";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience } from "./chat-audience";
 import { resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
 import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
-import { requestSlack, slackWebhookContext } from "./slack-webhook";
-import { isExternalSlackSender, memberScope, record, type MemberAuth } from "./tool-support";
+import { requestSlack } from "./slack-webhook";
+import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
 import { CHAT_FILE_LIMIT } from "./whatsapp-files";
 
 export const historyLimits = slackHistoryLimits();
@@ -227,23 +227,25 @@ async function channelSource(
 ): Promise<Source | { error: string; message?: string }> {
   const channel = currentSlackChannel(current, true);
   if (!channel) return { error: "This action requires an interactive Slack channel." };
+  let { channelId } = channel;
+  let label: string | undefined;
   if (requested || channel.channelId.startsWith("D")) {
     const target = await resolveSlackChannelTarget({ current }, "read", requested, signal);
     if (!target.ok) return { error: target.error, message: target.message };
-    const label = target.channelId === channel.channelId ? undefined :
-      target.channelName ? "#" + target.channelName : `<#${target.channelId}>`;
-    return { channelId: target.channelId, slackTeamId: channel.slackTeamId, botToken: target.connection.botToken, label, request };
+    channelId = target.channelId;
+    if (channelId !== channel.channelId) label = target.channelName ? "#" + target.channelName : `<#${channelId}>`;
+  } else if (!isExternalSlackSender({ current }) && (await chatAudience({ current })).isGroupDm) {
+    return { error: "channel_required", message: "Specify a joined Slack channel. Group DMs cannot be read." };
   }
-  // A restricted room can still read its own history. External participants must retain live access.
-  const live = await chatAudience({ current });
-  if (live.isGroupDm) return { error: "channel_required", message: "Specify a joined Slack channel. Group DMs cannot be read." };
-  if (isExternalSlackSender({ current }) && live.audience !== "external") {
-    return { error: "External Slack access is no longer available." };
+  // Target resolution may take several Slack calls. Recheck membership or external access and installation ownership afterwards.
+  const scope = await requireMember({ current }).catch(() => null);
+  if (!scope) {
+    return { error: isExternalSlackSender({ current })
+      ? "External Slack access is no longer available." : "Slack channel access is no longer available." };
   }
-  const connection = slackWebhookContext.getStore()?.connection;
-  const botToken = connection?.slackTeamId === channel.slackTeamId
-    ? connection.botToken : await resolveSlackBotToken({ teamId: channel.slackTeamId });
-  return { ...channel, botToken, request };
+  const connection = await slackConnectionForTeam(channel.slackTeamId, true);
+  if (connection?.organizationId !== scope.orgId) return { error: "Slack channel access is no longer available." };
+  return { channelId, slackTeamId: channel.slackTeamId, botToken: connection.botToken, label, request };
 }
 
 export async function readCurrentSlackChannelHistory(
@@ -363,13 +365,19 @@ export async function readSlackChannelFile(
 
     const type = typeof file.mimetype === "string" ? file.mimetype.split(";", 1)[0].trim().toLowerCase() : "";
     const mediaType = /^[\w.+-]+\/[\w.+-]+$/.test(type) ? type : "application/octet-stream";
-    const result = await downloadSlackFile(file.url_private ?? file.url_private_download, source.botToken, mediaType, maxBytes, abortSignal);
+    // Pin a named target to the channel that shared this file, even if the name changes.
+    const target = parsed.data.channel ? source.channelId : undefined;
+    const download = await channelSource(current, target, options.request, abortSignal);
+    if ("error" in download) return { error: download.error, message: download.message };
+    const result = await downloadSlackFile(file.url_private ?? file.url_private_download, download.botToken, mediaType, maxBytes, abortSignal);
     if (!result.bytes) return { error: result.error };
     abortSignal?.throwIfAborted();
     const name = file.name || file.title;
     const filename = win32.basename(typeof name === "string" ? name : "").replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "").slice(0, 100) || "file";
     const path = `/tmp/waka-slack-files/${fileId}/${filename}`;
     const sandbox = await options.getSandbox();
+    const write = await channelSource(current, target, options.request, abortSignal);
+    if ("error" in write) return { error: write.error, message: write.message };
     await sandbox.writeFiles({ files: [{ path, content: result.bytes }], signal: abortSignal });
     return {
       path, filename, mediaType, size: result.bytes.byteLength,

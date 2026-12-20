@@ -839,11 +839,11 @@ export async function reminderTools(ctx: DynamicContext) {
           throw new Error(UPDATE_APPROVAL_REQUIRED);
         }
         try {
-          await editTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, update.patch, now, (lockedExisting) => {
+          await editTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, update.patch, now, async (lockedExisting, tx) => {
             if (actor.teamOnly && lockedExisting.visibility !== "org") {
               throw new Error("Scheduled task was not found in this workspace.");
             }
-            assertLockedReminderUpdateAllowed(actor, lockedExisting, update.patch);
+            await assertLockedReminderUpdateAllowed(tx, actor, lockedExisting, update.patch);
             if (!ctx.approval && needsUpdateApproval(lockedExisting, update.patch)) {
               throw new Error(UPDATE_APPROVAL_REQUIRED);
             }
@@ -891,8 +891,17 @@ export async function reminderTools(ctx: DynamicContext) {
       async execute({ id }, ctx) {
         const actor = await reminderActor(ctx.session.auth);
         const row = await lookup(actor, id);
-        if (!canManageReminder(actor, row)) throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to cancel it.`);
-        if (!await cancelTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, row.visibility)) throw new Error("Scheduled task was not found in this workspace.");
+        try {
+          if (!await cancelTrackedReminder(actor, "agent", row.chat?.platform ?? "whatsapp", id, row.visibility)) {
+            throw new Error("Scheduled task was not found in this workspace.");
+          }
+        } catch (error) {
+          if (error instanceof LockedReminderUpdateRejection) {
+            if (error.code === "not_found") throw new Error("Scheduled task was not found in this workspace.");
+            throw new Error(`This task is unchanged. Ask ${row.createdBy?.name ?? "the creator or a workspace admin"} to cancel it.`);
+          }
+          throw error;
+        }
         return { ok: true, title: row.title };
       },
     }),

@@ -154,6 +154,9 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     attempts, revokes, overrides, revocationHolds,
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    accountLookup() {
+      state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
+    },
     everydayReads() {
       services.push({ ...DETAIL, service: "calendar", displayName: "Calendar", searchAliases: ["calendar"] });
       state.catalog.push({ service: "calendar", actionId: "calendar.list_events", operationType: "read",

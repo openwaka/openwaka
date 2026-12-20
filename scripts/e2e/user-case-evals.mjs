@@ -143,7 +143,13 @@ export async function startUserCaseEvals() {
     const stack = register(await startLocalEvals(credit ? "billing" : mode, { services }));
     const liveEveryday = (everyday || extended) && mode === "live";
     const pages = new Map(), visits = [];
-    const office = liveEveryday ? await officeFixture(stack.blobs, extended) : undefined;
+    const pagePath = "/notice/" + randomUUID();
+    mcp.routes.set(pagePath, (req, res) => {
+      const page = pages.get(req.headers["x-fixture-page"]);
+      if (!page) return res.writeHead(404).end();
+      res.writeHead(page.status ?? 200, { "content-type": page.type ?? "text/html; charset=utf-8" }).end(page.body ?? page);
+    });
+    const office = liveEveryday ? await officeFixture(stack.blobs, extended, core) : undefined;
     if (liveEveryday) stack.connector.everydayReads();
     if (liveEveryday && extended) stack.connector.workflowActions();
     // Chat SDK adapters create independent pools. Drain them before dropping the
@@ -168,6 +174,9 @@ export async function startUserCaseEvals() {
       if (liveEveryday && init?.redirect === "manual" && pages.has(url.href) &&
           url.protocol === "https:" && url.hostname.endsWith(".example")) {
         visits.push(url.href);
+        if (core) return localFetch(new URL(pagePath, mcp.url), {
+          headers: { "x-fixture-page": url.href }, redirect: "manual", signal: init.signal,
+        });
         return new Response(pages.get(url.href), { headers: { "content-type": "text/html; charset=utf-8" } });
       }
       if (mode === "live" && url.origin === whatsapp.url && !url.pathname.startsWith("/bytes/") &&

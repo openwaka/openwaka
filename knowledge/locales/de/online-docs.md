@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Waka kann formatierte Online-Docs mit Diagrammen, Codeblöcken, Bildern, Anhängen zum Download, Versionsverlauf und PDF-Export veröffentlichen, finden, aktualisieren und löschen.
-source: 9b4fb872a281
+source: 33a20bf6f61b
 ---
 
 ## Überblick
@@ -41,6 +41,6 @@ Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwa
 
 ## Häufige Irrtümer
 
-- Aktivierte Slack-Connect-Kanäle können Team-Docs lesen. Berechtigte externe Teilnehmer können Team-Docs veröffentlichen und Docs ohne Mitglied als Ersteller überarbeiten. Sie erhalten keinen Konsolenzugriff. Im Vorschaumodus und in Slack-Räumen mit Gästen oder nicht verifizierten Teilnehmenden sendet Waka neue Doc-Links per Direktnachricht. Melden Sie sich mit Ihrem Teamkonto an, um sie in der Vorschau zu sehen. Die Freigabe der Slack-Prüfung macht die Docs für alle mit dem Link öffentlich und teilt sie im ursprünglichen Thread. Ändert sich ein Doc nach der Vorschau, postet Waka nichts und bittet per Direktnachricht um eine neue Prüfung. **Ablehnen** löscht nur unveränderte Entwürfe. Läuft die Prüfung nach 24 Stunden ab, entfernt Waka diese Entwürfe bei der nächsten Prüfung oder beim nächsten Klick auf eine Schaltfläche. Anderswo machen Sie Docs in der Web-App öffentlich.
+- Aktivierte Slack-Connect-Kanäle können Team-Docs lesen. Berechtigte externe Teilnehmer können Team-Docs veröffentlichen und Docs ohne Mitglied als Ersteller überarbeiten. Sie erhalten keinen Konsolenzugriff. Im Vorschaumodus und in Slack-Räumen mit Gästen oder nicht verifizierten Teilnehmenden sendet Waka neue Doc-Links per Direktnachricht. Melden Sie sich mit Ihrem Teamkonto an, um sie in der Vorschau zu sehen. Die Freigabe der Slack-Prüfung macht die Docs für alle mit dem Link öffentlich und teilt sie im Thread aus der Vorschau. Ein separater Kanalbeitrag macht ein Team-Doc nicht öffentlich. Ändert sich ein Doc nach der Vorschau, postet Waka nichts und bittet per Direktnachricht um eine neue Prüfung. **Ablehnen** löscht nur unveränderte Entwürfe. Läuft die Prüfung nach 24 Stunden ab, entfernt Waka diese Entwürfe bei der nächsten Prüfung oder beim nächsten Klick auf eine Schaltfläche. Anderswo machen Sie Docs in der Web-App öffentlich.
 - Das Umbenennen eines Docs ändert seinen Link nicht.
 - Ein Doc ist keine Datei in Ihren Team- oder privaten Dateien. Es liegt auf der Seite Docs.

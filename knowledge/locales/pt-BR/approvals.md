@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: a4129905a81d
+source: 6b944c1097aa
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Em todos os apps, só quem pediu pode aprovar ou recusar. Botões e status segue
 - No WhatsApp, toque no botão no seu idioma, envie o número da lista ou responda com uma palavra de confirmação ou recusa.
 - iMessage: como no WhatsApp, mas sempre como lista numerada, sem botões.
 - No Telegram, use sua conta vinculada no chat privado com a Waka. Toque no botão abaixo da mensagem ou confirme ou recuse com uma palavra. Botões antigos não valem para novos pedidos.
-- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Ao digitar uma decisão, mencione apenas a Waka. Se mencionar um colega ao responder sim ou não, o pedido continuará aberto. No [Slack Connect](channel-slack.md), respostas e publicações agendadas passam por revisão na DM, salvo no modo automático. Só o membro que recebe a prévia pode decidir, em até 24 horas. Aprovar envia o rascunho e os arquivos à thread original e libera os novos Docs para quem tem o link. Um Doc alterado exige outra revisão. **Rejeitar** exclui o rascunho e os novos Docs sem alterações.
+- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Ao digitar uma decisão, mencione apenas a Waka. Se mencionar um colega ao responder sim ou não, o pedido continuará aberto. No [Slack Connect](channel-slack.md), respostas e novas publicações passam por revisão na DM, salvo no modo automático. Só o membro que recebe a prévia pode decidir, em até 24 horas. Aprovar envia o rascunho e os arquivos à thread ou ao canal da prévia e libera os novos Docs para quem tem o link. Um Doc alterado exige outra revisão. **Rejeitar** exclui o rascunho e os novos Docs sem alterações.
 
 ## Como usar
 

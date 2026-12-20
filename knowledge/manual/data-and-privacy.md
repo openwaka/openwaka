@@ -17,7 +17,7 @@ Each team has shared space and each member has private space.
 
 Private to you (teammates and admins cannot open it):
 
-- Chats and approvals. Slack channel posts and replies are visible to the room. Check whether replies need DM review.
+- Chats and approvals. Everyone in the destination Slack channel sees posts, even when requested by DM. Check whether posts and replies need review.
 - Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with the whole team:

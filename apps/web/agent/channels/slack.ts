@@ -58,7 +58,7 @@ import { deliverFinalReply } from "../lib/final-reply";
 import { sessionIdentity } from "../lib/identity";
 import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { verifySlackScheduledRun } from "../lib/slack-auth";
+import { slackDeliveryTarget, verifySlackScheduledRun } from "../lib/slack-auth";
 import {
   discardSlackTurn, handleSlackReviewAction, isExternalSlackTurn, markExternalSlackTurn, privateSlackNotice, reviewSlackReply,
   SLACK_EXT_REVIEW_ACTION_IDS,
@@ -255,8 +255,8 @@ export const uploadDocPdf: SlackRenderHandler<"call.settled"> = async (event, ct
   const { orgId, userId } = await requireMember({ current: ctx.session.auth.current });
   const principal = ctx.session.auth.current;
   const attrs = principal?.attributes;
-  const thread = attrs?.scheduledOccurrenceId ? attrs.threadId : attrs?.slackThreadId;
-  if ((!userId && !isExternalSlackSender(ctx.session.auth)) || principal?.authenticator !== "waka-slack" || thread !== slackContinuationToken(ctx.channel.slack) ||
+  const target = slackDeliveryTarget(attrs, ctx.channel.slack);
+  if ((!userId && !isExternalSlackSender(ctx.session.auth)) || principal?.authenticator !== "waka-slack" || !target ||
       attrs?.slackTeamId !== ctx.channel.state.installationTeamId ||
       slackNeedsReview(await chatAudience({ current: principal }), !!attrs?.scheduledOccurrenceId)) return next();
   const { bytes } = await exportDocPdf({
@@ -276,6 +276,20 @@ type ReviewState = SlackChannelState & { wakaExternal?: boolean; wakaReviewId?: 
 
 function externalTurn(ctx: { channel: { state: ReviewState } }) {
   return ctx.channel.state.wakaExternal;
+}
+
+async function scheduledReviewRecipient(ctx: ChannelEventContext<SlackEventContext>, segmentId: string) {
+  const auth = ctx.session.auth.current;
+  const target = slackDeliveryTarget(auth?.attributes, ctx.channel.slack);
+  if (!auth || !target || auth.attributes.slackTeamId !== ctx.channel.state.installationTeamId) throw new Error("slack_thread_unavailable");
+  await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, target.id, ctx.channel.state.installationTeamId);
+  return requireScheduledSlackAudience({ current: auth });
+}
+
+async function postScheduledFailure(ctx: ChannelEventContext<SlackEventContext>, segmentId: string, text: string) {
+  if (!await scheduledReviewRecipient(ctx, segmentId)) {
+    await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(text));
+  }
 }
 
 // Once a turn requires review, a subsequent directory lookup cannot make its output public.
@@ -710,10 +724,8 @@ const slack = slackChannel({
         }
         const text = linkifySlackMarkdown(data.value);
         const tablePayload = buildSlackReplyPayload(text);
-        const threadId = slackContinuationToken(ctx.channel.slack);
         try {
-          await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId, ctx.channel.state.installationTeamId);
-          const recipient = await requireScheduledSlackAudience({ current: auth });
+          const recipient = await scheduledReviewRecipient(ctx, segmentId);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
@@ -724,12 +736,7 @@ const slack = slackChannel({
         } catch (error) {
           const reason = error instanceof Error && /^slack_[a-z_]+$/.test(error.message) ? error.message : "slack_send_failed";
           if (reason === "slack_send_failed") {
-            await failScheduledRun(segmentId, reason, async (failureText) => {
-              await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId, ctx.channel.state.installationTeamId);
-              if (!await requireScheduledSlackAudience({ current: auth })) {
-                await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(failureText));
-              }
-            });
+            await failScheduledRun(segmentId, reason, text => postScheduledFailure(ctx, segmentId, text));
           } else {
             await finishScheduledRun(segmentId, reason);
           }
@@ -747,7 +754,7 @@ const slack = slackChannel({
             // A turn with only files or Docs has no content.completed event. Drain even if the audience has since changed.
             if (typeof segmentId === "string" && state.wakaExternal) {
               try {
-                const recipient = await requireScheduledSlackAudience({ current: auth });
+                const recipient = await scheduledReviewRecipient(ctx, segmentId);
                 if (recipient) await reviewSlackReply(ctx, data.turnId, "", recipient);
               } catch (error) {
                 await discardSlackTurn(ctx, data.turnId).catch(() => undefined);
@@ -766,12 +773,7 @@ const slack = slackChannel({
           }
           if (auth && typeof segmentId === "string") {
             if (state.wakaExternal) await discardSlackTurn(ctx, data.turnId);
-            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", async (failureText) => {
-              await verifySlackScheduledRun(sessionIdentity({ current: auth }), segmentId, slackContinuationToken(ctx.channel.slack), ctx.channel.state.installationTeamId);
-              if (!await requireScheduledSlackAudience({ current: auth })) {
-                await postCompletedSlackReply(ctx.channel, linkifySlackMarkdown(failureText));
-              }
-            });
+            await failScheduledRun(segmentId, data.error?.code ?? "eve_turn_cancelled", text => postScheduledFailure(ctx, segmentId, text));
             return;
           }
           await discardSlackTurn(ctx, data.turnId, state.wakaReviewId);
@@ -1129,6 +1131,8 @@ export default {
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { slackTeamId: true } }).then((row) => row ?? null);
     if (connection?.slackTeamId !== slackTeamId) throw new Error("slack_not_configured");
+    const target = slackDeliveryTarget(input.auth?.attributes, input.target);
+    if (!target || (!target.threadTs && input.target.threadTs)) throw new Error("slack_thread_unavailable");
     return slack.receive!({ ...input, target: { ...input.target, installationTeamId: slackTeamId } }, {
       ...ctx,
       // Conversation-mode scheduled turns share the member's Slack thread session; task-mode runs (every team run) stay isolated.

@@ -1,13 +1,13 @@
 ---
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
-summary: Bitten Sie Waka, etwas später oder nach einem wiederkehrenden Zeitplan zu erledigen. Die Ergebnisse kommen in den Chat zurück, in dem Sie gefragt haben.
-source: 7049d1eb1c1c
+summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
+source: b3b5fd557c32
 ---
 
 ## Überblick
 
-Eine geplante Aufgabe weist Waka an, später eine gespeicherte Anweisung auszuführen, etwa eine Erinnerung, einen Wochenbericht oder eine regelmäßige Prüfung. Das Ergebnis geht an den Chat, in dem die Aufgabe erstellt wurde: Ihren Web-, WhatsApp-, Telegram- oder iMessage-Chat oder den Slack-Thread bzw. die Slack-Direktnachricht.
+Waka kann später eine gespeicherte Anweisung ausführen, etwa eine Erinnerung oder einen Wochenbericht. Ergebnisse erscheinen standardmäßig im selben Chat, Slack-Thread oder Direktchat. Sagen Sie in Slack zum Beispiel „Poste den Wochenbericht jeden Montag um 9 Uhr in #vertrieb“. Ein neuer Beitrag in diesem oder einem anderen Kanal, dem Waka beigetreten ist, erfordert immer die Freigabe als Teamaufgabe. Prüfen Sie vorher den Kanal.
 
 Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), monatlich (Tag 1 bis 31; kürzere Monate nutzen ihren letzten Tag) oder alle N Minuten. Uhrzeiten richten sich nach Ihrer Zeitzone bei der Erstellung (Konto, sonst Team, sonst UTC).
 
@@ -35,7 +35,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 
 ## Grenzen
 
-- Persönliche Slack-Aufgaben erfordern eine verifizierte Direktnachricht. Mitglieder können Team-Aufgaben in verifizierten internen Kanälen, Gruppen-Direktnachrichten und aktivierten [Slack-Connect-Kanälen](channel-slack.md) planen. Beiträge gehen standardmäßig zur Prüfung an das Mitglied, das die Aufgabe angelegt hat, in die Direktnachricht. Sind externe Anfragen und automatische Beiträge aktiviert, können externe Teilnehmer Team-Aufgaben in der Zeitzone des Workspaces planen und in diesem Kanal verwalten. Die Umstellung auf Vorschau blockiert diese Beiträge, bis ein Mitglied eine Aufgabe anlegt oder das automatische Posten wieder aufgenommen wird. Pausierte oder nicht verifizierte externe Ziele blockieren die Zustellung.
+- Persönliche Slack-Aufgaben erfordern eine verifizierte Direktnachricht. Mitglieder können Team-Aufgaben in verifizierten internen Kanälen, Gruppen-Direktnachrichten und aktivierten [Slack-Connect-Kanälen](channel-slack.md) planen. In Slack Connect erhält das Mitglied, das die Aufgabe erstellt hat, standardmäßig eine Vorschau per Direktnachricht. Sind externe Anfragen und automatische Beiträge aktiviert, können externe Teilnehmer nur in diesem Kanal Team-Aufgaben in der Zeitzone des Workspaces planen und verwalten. Die Umstellung auf Vorschau blockiert diese Beiträge, bis ein Mitglied eine Aufgabe anlegt oder das automatische Posten wieder aufgenommen wird. Pausierte oder nicht verifizierte externe Ziele blockieren die Zustellung.
 - Beim Erstellen aus dem Chat sind bis zu 30 aktive oder pausierte Aufgaben pro Mitglied in einem Team möglich.
 - Wiederholung alle N Minuten: mindestens 10 Minuten (30 Minuten bei manchen selbst gehosteten Installationen), höchstens 31 Tage.
 - Titel bis zu 60 Zeichen, Anweisungen bis zu 2.000.
@@ -43,7 +43,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Eine Aufgabe kann ein vorab freigegebenes AIsa-Datenbudget pro Lauf haben, das mit Ihrer Freigabe im Chat oder auf der Seite Geplante Aufgaben festgelegt wird. Kostenpflichtige AIsa-Abfragen innerhalb dieses Budgets laufen bei jedem geplanten Lauf automatisch. Das Erhöhen oder Aktivieren des Budgets, das Ändern der Anweisung, des Zeitplans oder der Sichtbarkeit einer Aufgabe oder das Fortsetzen im Chat erfordert Ihre Freigabe. Wird eine Team-Aufgabe wieder auf persönlich gestellt, müssen Sie außerdem die vollständige Anweisung angeben, damit Sie prüfen können, was in Ihrem Namen läuft.
 - Ein Lauf kann keine Aufgaben erstellen und keine anderen Aktionen ausführen, die eine Freigabe brauchen. Er kann seine eigene persönliche Aufgabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Aufgabe kein ausdrückliches positives AIsa-Datenbudget hat).
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
-- Bei einer Aufgabe, die in WhatsApp, Telegram, iMessage oder Slack erstellt wurde, kann nur die erstellende Person die Anweisung ändern (im Chat oder auf der Seite Geplante Aufgaben). Sie können in der Web-App weder ändern, wohin sie zugestellt wird, noch sie sofort ausführen. Um sie in einen anderen Chat zu verlegen, brechen Sie sie ab und erstellen eine neue. Sie können sie weiterhin umbenennen, ihren Zeitplan oder ihr AIsa-Datenbudget ändern und sie pausieren oder fortsetzen. Das gilt auch für eine Aufgabe, die Sie auf der Seite Geplante Aufgaben an Telegram oder iMessage senden.
+- Bei einer Aufgabe, die in WhatsApp, Telegram, iMessage oder Slack erstellt wurde, kann nur die erstellende Person die Anweisung ändern (im Chat oder auf der Seite Geplante Aufgaben). Das Ziel ist fest. In der Web-App können Sie die Aufgabe nicht sofort ausführen. Um sie in einen anderen Chat zu verlegen, brechen Sie sie ab und erstellen eine neue. Sie können sie weiterhin umbenennen, ihren Zeitplan oder ihr AIsa-Datenbudget ändern und sie pausieren oder fortsetzen. Das gilt auch für eine Aufgabe, die Sie auf der Seite Geplante Aufgaben an Telegram oder iMessage senden.
 
 ## Häufige Irrtümer
 

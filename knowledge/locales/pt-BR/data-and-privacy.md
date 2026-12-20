@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: aeed8fdd82e0
+source: a3eb28a90c09
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ Cada equipe tem um espaço separado. Cada membro tem um espaço privado.
 
 Privado para você (colegas e admins não conseguem abrir):
 
-- Conversas e aprovações pendentes. Todos no canal do Slack veem as publicações. Em canais compartilhados, confira se as respostas passam por revisão na DM ou saem automaticamente.
+- Conversas e aprovações pendentes. Todos no canal de destino no Slack veem as publicações, mesmo quando pedidas por DM. Confira se mensagens e respostas exigem revisão.
 - Arquivos privados, contas conectadas, tarefas agendadas e memória pessoal. A Waka só usa essa memória em chats individuais.
 
 Compartilhado com a equipe toda:

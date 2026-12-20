@@ -1,13 +1,13 @@
 ---
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
-summary: Peça para a Waka fazer algo mais tarde ou de forma recorrente; os resultados voltam para o chat onde você pediu.
-source: 7049d1eb1c1c
+summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
+source: b3b5fd557c32
 ---
 
 ## O que faz
 
-Uma tarefa agendada faz a Waka executar uma instrução salva mais tarde, como um lembrete, um relatório semanal ou uma checagem periódica. O resultado vai para o chat onde a tarefa foi criada: seu chat na web, no WhatsApp, no Telegram ou no iMessage, ou a thread ou DM no Slack.
+A Waka pode executar uma instrução salva mais tarde, como um lembrete ou um relatório semanal. Por padrão, o resultado volta ao chat, à thread ou à DM de origem. No Slack, peça “Publique o relatório de vendas em #vendas toda segunda às 9h”. Uma nova mensagem nesse ou em outro canal do qual a Waka participa sempre exige aprovação como tarefa da equipe. Confira o canal antes de aprovar.
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
@@ -35,7 +35,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 
 ## Limites
 
-- Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. Por padrão, o membro que criou a tarefa recebe uma prévia por DM. Com pedidos externos e envio automático habilitados, participantes externos podem agendar tarefas da equipe no fuso do workspace e gerenciá-las nesse canal. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
+- Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. No Slack Connect, quem criou a tarefa recebe uma prévia por DM por padrão. Com pedidos externos e envio automático habilitados, participantes externos só podem agendar e gerenciar tarefas da equipe nesse canal, no fuso do workspace. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
 - Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.
@@ -43,7 +43,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Uma tarefa pode ter um orçamento pré-aprovado de dados AIsa por execução, definido com sua aprovação no chat ou na página "Tarefas agendadas". Consultas pagas da AIsa dentro desse orçamento rodam automaticamente em cada execução agendada; aumentar ou habilitar o orçamento, ou alterar a instrução, o agendamento, a visibilidade ou retomar a tarefa no chat pede sua aprovação. Voltar uma tarefa da equipe para pessoal também exige informar a instrução completa para você revisar o que rodará em seu nome.
 - Uma execução não pode criar tarefas nem fazer outras ações que precisam de aprovação. Ela pode cancelar a própria tarefa pessoal ou adiar uma tarefa única (até 3 vezes dentro de 7 dias após a criação, quando a tarefa não tem orçamento positivo explícito de dados AIsa).
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
-- Numa tarefa criada no WhatsApp, no Telegram, no iMessage ou no Slack, somente quem a criou pode alterar a instrução (no chat ou na página "Tarefas agendadas"). Você não pode mudar onde ela entrega nem rodá-la agora pelo app web; para mover para outro chat, cancele e crie uma nova. Você ainda pode renomear, mudar o agendamento ou o orçamento de dados AIsa e pausar ou retomar. O mesmo vale para uma tarefa que você envia ao Telegram ou ao iMessage pela página "Tarefas agendadas".
+- Numa tarefa criada no WhatsApp, no Telegram, no iMessage ou no Slack, somente quem a criou pode alterar a instrução (no chat ou na página "Tarefas agendadas"). O destino é fixo. Para mudá-lo, cancele a tarefa e crie outra. A opção de executar agora fica indisponível na web. Você ainda pode renomear, mudar o agendamento ou o orçamento de dados AIsa e pausar ou retomar. O mesmo vale para uma tarefa que você envia ao Telegram ou ao iMessage pela página "Tarefas agendadas".
 
 ## Equívocos comuns
 

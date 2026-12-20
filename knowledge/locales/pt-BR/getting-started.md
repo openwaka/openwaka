@@ -2,7 +2,7 @@
 id: getting-started
 title: Primeiros passos
 summary: Do cadastro ao primeiro resultado: entre, crie uma equipe ou entre numa, converse no console ou num app de mensagem vinculado, conecte um serviço se quiser e faça um pedido à Waka.
-source: c263c93097a3
+source: ce47b15d95d1
 ---
 
 ## O que faz
@@ -27,7 +27,7 @@ Se começar na página do Slack, clique em Adicionar ao Slack e entre na sua con
 6. Se quiser, use um app de mensagem. Em "Apps de mensagens", vincule sua conta do WhatsApp, do Telegram ou do iMessage ou, se você for admin, conecte o workspace do Slack da equipe com "Adicionar ao Slack".
 7. Se quiser, conecte um serviço. Na página "Integrações", conecte uma conta de um serviço externo para a Waka poder ler e agir nele.
 8. Faça um pedido. Escreva o que precisa com palavras simples, por exemplo "Resuma esta página para mim" com um link, ou "Toda segunda às 9h, me mande a lista de tarefas em aberto". Antes de fazer algo que precisa do seu OK, a Waka pede sua aprovação.
-9. Encontre o resultado. A Waka responde no chat onde você pediu. Os arquivos que ela manda chegam como link de download privado no chat na web e como anexo nos apps de mensagem. Resultados agendados voltam para o chat onde você criou a tarefa.
+9. Encontre o resultado. A Waka responde no chat onde você pediu. Os arquivos que ela manda chegam como link de download privado no chat na web e como anexo nos apps de mensagem. Por padrão, os resultados agendados voltam para esse chat. No Slack, você pode pedir novas publicações em um canal.
 
 ## Limites
 

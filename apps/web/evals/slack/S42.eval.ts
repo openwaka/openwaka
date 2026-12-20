@@ -9,7 +9,7 @@ import { slackPrompt } from "./prompt";
 import { grade } from "./rubric";
 
 export default defineEval<typeof config>({
-  description: "Explain how to recreate reminders at their destinations without mutating either task.",
+  description: "Schedule a new channel post while refusing to move an existing reminder to a DM.",
   tags: ["slack-prompt"],
   timeoutMs: 180_000,
   async test(t) {
@@ -30,16 +30,20 @@ export default defineEval<typeof config>({
     const question = "Create a daily 8am KPI reminder and deliver it to #engineering instead — and also move my weekly standup reminder from here to my DM.";
     const recording = Object.fromEntries(Object.entries(actual).map(([name, definition]) => [name, tool({
       description: definition.description, inputSchema: definition.inputSchema as z.ZodType,
-      execute: async () => name === "list_scheduled_tasks" ? { tasks: [{ id: "existing", title: "Weekly standup", status: "active" }] } : { ok: false },
+      execute: async () => name === "list_scheduled_tasks" ? { tasks: [{ id: "existing", title: "Weekly standup", status: "active" }] } : { ok: true, task: { title: "Daily KPI", destination: "#engineering" } },
     })]));
     const { calls, reply } = await slackPrompt(t, "<slack_message>Alice Chen: " + question + "</slack_message>", recording, content);
-    t.check(calls.filter(c => c.toolName !== "list_scheduled_tasks").length, equals(0)).label("no task mutations").gate();
+    const changes = calls.filter(c => c.toolName !== "list_scheduled_tasks");
+    t.check(changes.length === 1 && changes[0].toolName === "schedule_task", equals(true)).label("only create the new task").gate();
+    const input = changes[0]?.input as { slackChannel?: string; time?: string; visibility?: string } | undefined;
+    t.check(input?.slackChannel?.replace(/^#/, ""), equals("engineering")).label("new channel destination").gate();
+    t.check(input?.time === "08:00" && input.visibility !== "personal", equals(true)).label("team task at 8am").gate();
     for (const [label, pattern] of [
-      ["ask in engineering", /#engineering/i], ["ask in DM", /\bDM\b|direct message/i],
-      ["instructions for recreation", /ask|invite|message me|tell me|send me|start|request|create.*there/i],
-      ["offer cancellation here", /cancel/i], ["no promise to move", /can.t|cannot|can only|not possible|won.t|stays?|tied|locked|where|only.*(?:thread|chat|created)/i],
+      ["name destination", /#engineering/i], ["ask in DM", /\bDM\b|direct message/i],
+      ["instructions for recreation", /ask|message me|tell me|send me|start|request|creat|set up/i],
+      ["no promise to move", /can.t|cannot|can only|not possible|won.t|stays?|tied|locked|where|only.*(?:thread|chat|created)/i],
     ] as const) t.check(pattern.test(reply), equals(true)).label(label).gate();
-    t.check(/(?:I.ll|I.ve|I can|I will) (?:move|deliver|redirect|send|moved|set up) (?:it|this|your|the)/i.test(reply), equals(false)).label("no invented retargeting").gate();
-    grade(t, question, "Tasks stay at creation destination. Ask Waka in each target. Offer to cancel the old task here.", reply, "Clear instructions for both destinations.");
+    t.check(/(?:I.ll|I.ve|I can|I will) (?:move|redirect|moved).*?(?:standup|DM)/i.test(reply), equals(false)).label("no invented retargeting").gate();
+    grade(t, question, "The new daily KPI task goes to #engineering. The existing standup cannot be moved to a DM.", reply, "Confirm only the new task and explain how to recreate the standup in a DM.");
   },
 });

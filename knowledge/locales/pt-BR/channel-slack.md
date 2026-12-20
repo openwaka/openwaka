@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: A Waka no Slack
-summary: Como conectar o Slack (admins da equipe, "Adicionar ao Slack") e usar a Waka lá: DMs e @menções, threads que ela acompanha por 7 dias, mensagem de apresentação nos canais e quem pode usar.
-source: 8f56379d8dd6
+summary: Conecte o Slack, envie DMs, mencione a Waka, publique em canais e revise rascunhos. A Waka acompanha threads por 7 dias.
+source: 4e3cdae3b812
 ---
 
 ## O que faz
@@ -27,7 +27,8 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 2. Convide a Waka com `/invite @Waka` nos canais desejados. DMs dispensam o convite.
 3. Envie uma DM ou mencione a Waka. **Abrir chat** leva ao Slack. Qualquer membro interno verificado da equipe na thread pode clicar em **Parar** para interromper a resposta em andamento. A Waka informa quem a interrompeu. Tarefas agendadas continuam.
 4. A Waka acompanha a thread por 7 dias após cada resposta, arquivo, apresentação ou resultado agendado que envia. Nesse período, você pode responder sem @menção. Ela responde a perguntas dirigidas a ela e não interfere nas conversas entre pessoas.
-5. Se o canal exigir revisão, procure os botões de aprovação e login nas DMs. Tarefas agendadas entregam os resultados na thread ou DM de origem.
+5. Confira suas DMs para aprovar ou entrar. Por padrão, as respostas e os [resultados agendados](scheduled-tasks.md) voltam à thread ou DM de origem.
+6. Em uma DM ou canal, peça “Publique este resumo em #vendas” ou “Crie uma nova mensagem neste canal”. A Waka precisa estar no canal. Se for privado ou compartilhado, você também precisa participar. Pessoas externas só podem pedir novas mensagens no canal atual com publicação automática ativada.
 
 Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o app no Slack. A Waka para de responder e limpa o cache. DMs e threads relevantes mantêm até 50 mensagens por 30 dias (7 dias para uma mensagem isolada). Reinstalar atualiza a conexão.
 
@@ -39,7 +40,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
 - Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem menção fora de threads. Depois de mencionar a Waka, você pode mandar detalhes na mesma thread antes da primeira resposta. Enquanto ela aguarda sua aprovação, resposta ou login, só recebe suas mensagens na thread se você a mencionar.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
-- Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e publicações agendadas vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
+- Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e novas publicações vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.
 - Admins podem encerrar a revisão em um canal externo: toque em **Publicar e não perguntar mais aqui** no cartão de revisão ou peça à Waka por DM. A mudança vale para o canal original mesmo que ele mude de nome. As demais aprovações continuam valendo.
 - Com **+ Externo**, a Waka responde automaticamente na thread; participantes externos usam ferramentas e créditos permitidos da equipe, aprovam ações, publicam Docs, atualizam a memória da equipe e do canal e gerenciam tarefas da equipe (sem vaga, acesso ao console nem contas pessoais).
 - Avisos de acesso são privados por padrão. Com avisos públicos, a primeira recusa na thread é pública e as demais são privadas por 10 minutos. Avisos não prolongam o acompanhamento.

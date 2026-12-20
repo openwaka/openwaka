@@ -25,6 +25,7 @@ import {
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, type Schedule } from "@waka/db/reminder-schedule";
+import { defineState } from "eve/context";
 import { calls } from "eve/events";
 import { defineDynamic, defineTool, type DynamicContext, type DynamicToolSet } from "eve/tools";
 import { z } from "zod";
@@ -36,11 +37,36 @@ import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa
 import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
+import { resolveSlackPostTarget } from "../lib/slack-post";
 import { checkSlackScheduledMember } from "../lib/slack-auth";
 import { currentImessageLink } from "../lib/imessage-auth";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { checkScheduledRecipient } from "../lib/whatsapp-auth";
 import { verifiedExternalSlackRoom, sameInteractiveRequester, isExternalSlackSender, memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+
+const channelDestination = {
+  en: (channel: string) => `Destination: ${channel} (new top-level channel post)`,
+  zh: (channel: string) => `发送位置：${channel}（频道顶层新消息）`,
+  "pt-BR": (channel: string) => `Destino: ${channel} (nova mensagem no canal)`,
+  de: (channel: string) => `Ziel: ${channel} (neuer Beitrag im Kanal)`,
+};
+
+// Persist the channel shown in the approval across Eve steps. A name can be reassigned before the click.
+type SlackDestination = { channelId: string; connectionId: string; requested: string; label: string };
+const slackDestinations = defineState<{ turnId: string; calls: Record<string, SlackDestination> }>(
+  "waka.reminders.slackDestinations", () => ({ turnId: "", calls: {} }),
+);
+
+async function scheduleDestination(auth: MemberAuth, requested: string, pinned?: SlackDestination) {
+  const target = await resolveSlackPostTarget(auth, pinned?.channelId ?? (requested === "current" ? undefined : requested));
+  if (!target.ok) throw new Error(target.message);
+  if (!target.schedulable) throw new Error("Choose a verified internal channel or an enabled Slack Connect channel for scheduled posts.");
+  if (pinned && (pinned.requested !== requested || pinned.connectionId !== target.connection.id)) {
+    throw new Error("The approved Slack destination changed. Request a new approval.");
+  }
+  return { requested, channelId: target.channelId, connectionId: target.connection.id,
+    label: target.channelName ? "#" + target.channelName : `<#${target.channelId}>` };
+}
 
 const scheduleQuestion = {
   en: (title: string) => `Schedule ${title}?`,
@@ -217,7 +243,7 @@ function timingSchema(minInterval: number) {
 const visibility = z.enum(["personal", "org"]);
 const contextMode = z.enum(["conversation", "task"]);
 const aisaBudgetUsd = z.number().finite().min(0);
-function newTaskSchema(minInterval: number) {
+function newTaskSchema(minInterval: number, slack: boolean) {
   return z.object({
     ...timingSchema(minInterval),
     title: z.string(),
@@ -225,6 +251,9 @@ function newTaskSchema(minInterval: number) {
     visibility: visibility.optional(),
     contextMode: contextMode.optional(),
     aisaBudgetUsd: aisaBudgetUsd.optional(),
+    ...(slack && { slackChannel: z.string().trim().min(1).max(120).optional().describe(
+      'Only for explicit new top-level Slack posts on each run. Use "current" for this channel or specify a joined channel by #name, ID or <#C...|name>. No DM targets. Always a team (org, task mode) task requiring approval. Omit to keep this thread or DM.',
+    ) }),
   }).strict();
 }
 type NewTaskInput = z.infer<ReturnType<typeof newTaskSchema>>;
@@ -313,11 +342,16 @@ const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. U
 
 const PREVIEW_REQUIRES_MEMBER = "New posts require DM preview. Ask a workspace member to create this task or an admin to enable auto-send for new posts.";
 
-async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", creating = false) {
+async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", creating = false, post?: SlackDestination) {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
   const destination = reminderChatOf(auth.current);
   if (!scope || !destination || attrs?.scheduledOccurrenceId) throw new Error("A linked member's chat is required to manage reminders.");
+  if (post) {
+    if (destination.platform !== "slack") throw new Error("A Slack session is required.");
+    destination.channelId = post.channelId;
+    destination.chatType = "group";
+  }
   if (isExternalSlackSender(auth)) {
     const verified = await verifiedExternalSlackRoom(auth);
     if (!verified || destination.platform !== "slack") throw new Error("External Slack access is no longer available.");
@@ -329,10 +363,11 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       where: { organizationId, slackTeamId: team }, columns: { id: true },
       with: { organization: { columns: { timeZone: true } } },
     }).then(requireRow);
+    if (post && (channel !== post.channelId || installation.id !== post.connectionId)) throw new Error("Slack destination changed.");
     // A team-owned destination uses the installation as its root. Reinstalling cannot inherit old tasks.
     const chat = await ensureChat({ ...destination, organizationId, threadRootId: installation.id });
     const chats = await db.query.chat.findMany({
-      where: { organizationId, platform: "slack", threadRootId: installation.id, channelId: { like: channel + ":%" } },
+      where: { organizationId, platform: "slack", threadRootId: installation.id, OR: [{ channelId: channel }, { channelId: { like: channel + ":%" } }] },
       columns: { id: true },
     });
     return { teamOnly: true, organizationId, userId: null, slackChatIds: chats.map(c => c.id),
@@ -379,7 +414,7 @@ function view(task: Task) {
   const schedule = scheduleFromColumns(task);
   const platform = task.chat?.platform;
   const destination = platform === "slack"
-    ? (task.chat?.chatType === "p2p" || task.chat?.channelId?.startsWith("D") ? "Slack DM" : "Slack thread")
+    ? (task.chat?.chatType === "p2p" || task.chat?.channelId?.startsWith("D") ? "Slack DM" : task.chat?.channelId?.includes(":") ? "Slack thread" : "Slack channel")
     : platform === "web" ? "creator's Web chat" :
     `creator's ${platform === "telegram" ? reminderChannelNames.telegram : platform === "imessage" ? reminderChannelNames.imessage : reminderChannelNames.whatsapp} chat`;
   return {
@@ -402,7 +437,8 @@ function createInput(
   const title = textField(input.title, TITLE_MAX);
   const instruction = textField(input.instruction, INSTRUCTION_MAX);
   if (!title || !instruction) throw new Error(`Provide a title up to ${TITLE_MAX} characters and an instruction up to ${INSTRUCTION_MAX} characters.`);
-  const visibility = input.visibility ?? defaultVisibility;
+  if (input.slackChannel && input.visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
+  const visibility = input.slackChannel ? "org" : input.visibility ?? defaultVisibility;
   const mode = contextModeFor(input.contextMode, visibility);
   if (!mode.ok) throw new Error("A team task always runs separately each time. Use contextMode task or omit it.");
   const aisaBudgetMicros = usdToBudgetMicros(input.aisaBudgetUsd) ?? null;
@@ -564,7 +600,8 @@ export async function reminderTools(ctx: DynamicContext) {
   const minIntervalDesc = minInterval > MIN_INTERVAL_MINUTES
     ? `at least ${minInterval} on this Vercel Hobby deployment's 15-minute scheduler cadence`
     : `at least ${minInterval}`;
-  const newTask = newTaskSchema(minInterval);
+  const slack = destination.platform === "slack";
+  const newTask = newTaskSchema(minInterval, slack);
   const updateTask = updateTaskSchema(minInterval);
   const cancelTargets = new Map<string, { title: string; nextRun: string | null }>();
   const updateTargets = new Map<string, {
@@ -580,23 +617,34 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. Each task always delivers to the current chat (in Slack, this exact thread or DM) and cannot be retargeted to another channel or DM. Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Existing tasks cannot be retargeted to another channel or DM. Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
-        async request({ toolInput, session }) {
+        async request({ toolInput, session, callId }) {
           let task;
           try {
             const { audience: liveAudience, teamAllowed, policy } = await chatAudience(session.auth);
             if (!teamAllowed) return { type: "denied", reason: "Team resources are unavailable in this chat." };
             const parsedInput = parseToolInput(newTask, toolInput);
-            if (liveAudience !== "direct" && parsedInput.visibility === "personal") {
+            const slackChannel = typeof parsedInput.slackChannel === "string" ? parsedInput.slackChannel : undefined;
+            if ((liveAudience !== "direct" || slackChannel !== undefined) && parsedInput.visibility === "personal") {
               return { type: "denied", reason: PERSONAL_TASK_DIRECT_CHAT_ERROR };
             }
             if (isExternalSlackSender(session.auth) && policy?.newPostsMode !== "auto") {
               return { type: "denied", reason: PREVIEW_REQUIRES_MEMBER };
             }
-            task = createInput(parsedInput, timeZone, ctx.now, minInterval, liveAudience === "direct" ? "personal" : "org");
+            task = createInput(parsedInput, timeZone, ctx.now, minInterval, liveAudience === "direct" && slackChannel === undefined ? "personal" : "org");
+            if (slackChannel !== undefined) {
+              const turnId = session.turn.id;
+              const state = slackDestinations.get();
+              const pinned = state.turnId === turnId ? state.calls[callId] : undefined;
+              const target = await scheduleDestination(session.auth, slackChannel, pinned);
+              slackDestinations.update(previous => ({
+                turnId, calls: { ...(previous.turnId === turnId && previous.calls), [callId]: pinned ?? target },
+              }));
+              return "user-approval";
+            }
           } catch (error) {
             return { type: "denied", reason: (error as Error).message };
           }
@@ -605,13 +653,16 @@ export async function reminderTools(ctx: DynamicContext) {
           return await activeOnceTasks(db, caller.orgId, caller.userId) < FOLLOW_UP_LIMIT ? "not-applicable" : "user-approval";
         },
         response: sameMemberResponder,
-        prompt({ input }) {
-          const task = createInput(input, timeZone, ctx.now, minInterval, defaultVisibility);
+        prompt({ input, callId }) {
+          const target = input.slackChannel ? slackDestinations.get().calls[callId] : undefined;
+          if (input.slackChannel && !target) throw new Error("Slack destination unavailable.");
+          const task = createInput(input, timeZone, ctx.now, minInterval, target ? "org" : defaultVisibility);
           const promptLocale = inferApprovalLocale(`${task.title}\n${task.instruction}`, locale);
           const timingLine = formatScheduleTiming(task.schedule, task.nextRunAt, timeZone, promptLocale);
           return [
             scheduleQuestion[promptLocale](task.title),
             timingLine,
+            ...(target ? [channelDestination[promptLocale](target.label)] : []),
             task.instruction,
             ...(task.aisaBudgetMicros !== null && turnQuote ? [quotePromptLine[promptLocale](turnQuote)] : []),
             ...(task.aisaBudgetMicros !== null ? [budgetPromptLine[promptLocale](task.aisaBudgetMicros)] : []),
@@ -619,7 +670,16 @@ export async function reminderTools(ctx: DynamicContext) {
         },
       },
       async execute(input, ctx) {
-        const actor = await reminderActor(ctx.session.auth, input.visibility, true);
+        let post;
+        if (typeof input.slackChannel === "string") {
+          if (input.visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
+          if (!ctx.approval) throw new Error("Creating this scheduled task requires the user's approval.");
+          const state = slackDestinations.get();
+          const pinned = state.calls[ctx.callId];
+          if (!slack || state.turnId !== ctx.session.turn.id || !pinned) throw new Error("Request a new Slack destination approval.");
+          post = await scheduleDestination(ctx.session.auth, input.slackChannel, pinned);
+        }
+        const actor = await reminderActor(ctx.session.auth, input.visibility, true, post);
         const now = new Date();
         const task = createInput(input, actor.timeZone, now, minInterval, actor.teamOnly ? "org" : "personal");
         if (task.aisaBudgetMicros !== null && !ctx.approval) {

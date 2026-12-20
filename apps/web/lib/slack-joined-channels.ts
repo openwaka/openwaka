@@ -1,16 +1,16 @@
 import { callSlackApi } from "eve/channels/slack";
 
-import { slackAudience } from "../agent/lib/slack-channel-meta";
+import { slackAudience, verificationApi } from "../agent/lib/slack-channel-meta";
 
 /** Channels the Waka bot has joined, external ones first. At most 10 pages. */
-export async function joinedSlackChannels(botToken: string) {
+export async function joinedSlackChannels(botToken: string, signal?: AbortSignal) {
   const channels = new Map<string, { id: string; name: string; isPrivate: boolean; isExternal: boolean }>();
   const seen = new Set<string>();
   let cursor = "";
   do {
     seen.add(cursor);
     const page = await callSlackApi({
-      botToken, operation: "conversations.list",
+      botToken, api: verificationApi(signal), operation: "conversations.list",
       body: { types: "public_channel,private_channel", exclude_archived: true, limit: 200, cursor },
     });
     if (!page.ok || !Array.isArray(page.channels)) throw new Error("Slack channel list unavailable");

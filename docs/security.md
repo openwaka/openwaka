@@ -9,6 +9,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
 - use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
+- post explicitly requested messages to [joined Slack channels](channels.md#thread-behavior) subject to destination checks and review,
 - send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
 

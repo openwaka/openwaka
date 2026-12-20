@@ -1,8 +1,8 @@
 ---
 id: channel-slack
 title: Waka in Slack
-summary: Slack verbinden (Team-Admins, Zu Slack hinzufügen) und Waka dort nutzen: Direktnachrichten und @-Erwähnungen, Threads, denen er 7 Tage folgt, seine Vorstellung in Kanälen und wer ihn nutzen kann.
-source: 8f56379d8dd6
+summary: Slack verbinden, Waka direkt anschreiben oder erwähnen, in Kanälen posten und Entwürfe prüfen. Waka folgt Threads 7 Tage lang.
+source: 4e3cdae3b812
 ---
 
 ## Überblick
@@ -27,7 +27,8 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 2. Laden Sie Waka mit `/invite @Waka` in die gewünschten Kanäle ein. Direktnachrichten brauchen keine Einladung.
 3. Schreiben Sie Waka direkt oder erwähnen Sie ihn. „Chat öffnen“ führt zu Slack. Jedes verifizierte interne Teammitglied im Thread kann die laufende Antwort mit **Stopp** abbrechen. Waka nennt die Person. Geplante Aufgaben laufen weiter.
 4. Nach jeder Antwort, Datei, Begrüßung oder geplanten Nachricht folgt Waka dem Thread 7 Tage lang. Sie können ohne erneute @Erwähnung antworten. Waka reagiert auf Fragen an ihn und hält sich aus Gesprächen zwischen anderen heraus.
-5. Bei aktivierter Prüfung finden Sie Freigaben und Anmeldelinks in Ihren Direktnachrichten. Geplante Ergebnisse gehen in den ursprünglichen Thread oder Direktchat.
+5. Freigaben und Anmeldelinks finden Sie in Ihren Direktnachrichten. Antworten und [geplante Ergebnisse](scheduled-tasks.md) gehen standardmäßig in den ursprünglichen Thread oder Direktchat.
+6. Bitten Sie Waka im Direktchat oder Kanal etwa „Poste die Zusammenfassung in #vertrieb“ oder „Starte hier einen neuen Beitrag“. Waka muss im Kanal sein. In privaten oder geteilten Kanälen müssen auch Sie Mitglied sein. Externe können nur im aktuellen Kanal posten lassen, wenn neue Beiträge automatisch veröffentlicht werden.
 
 Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Eine Neuinstallation aktualisiert den Zugang.
 
@@ -39,7 +40,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf starten Sie die Verbindung erneut.
 - Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne Erwähnung werden ignoriert. Nach einer @Erwähnung können Sie vor der ersten Antwort im Thread Details ergänzen. Wenn Waka auf Ihre Freigabe, Antwort oder Anmeldung wartet, erreichen ihn Ihre Nachrichten im Thread nur mit @Erwähnung.
 - Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Sobald ein verifiziertes Webkonto mit gleicher Adresse im Team ist, nutzt Waka dieses.
-- Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen (Antworten und geplante Beiträge laufen standardmäßig über private Prüfung). Externe Kanäle nutzen nur Teamkonten und [eigene MCP-Server](custom-mcp-servers.md), die von einem Admin als **External** markiert wurden (standardmäßig deaktiviert), niemals persönliche Konten oder Verbinden/Trennen per Chat.
+- Wenn verfügbar, können Admins Slack Connect pausieren oder Teamressourcen zulassen (Antworten und neue Beiträge laufen standardmäßig über private Prüfung). Externe Kanäle nutzen nur Teamkonten und [eigene MCP-Server](custom-mcp-servers.md), die von einem Admin als **External** markiert wurden (standardmäßig deaktiviert), niemals persönliche Konten oder Verbinden/Trennen per Chat.
 - Admins können die Prüfung in einem externen Kanal beenden: auf der Prüfkarte **Posten und hier nicht mehr fragen** tippen oder Waka per Direktnachricht bitten. Die Änderung gilt auch nach einer Umbenennung für den ursprünglichen Kanal. Andere Freigaben bleiben bestehen.
 - Mit **+ Extern** antwortet Waka automatisch; Externe nutzen erlaubte Teamtools und Guthaben, bestätigen Aktionen, veröffentlichen Docs, aktualisieren Team- und Kanalgedächtnis und verwalten Teamaufgaben (weder Sitz noch Konsolenzugang oder persönliche Konten).
 - Zugriffshinweise sind standardmäßig privat. Bei öffentlichen Hinweisen ist nur die erste Ablehnung im Thread öffentlich, weitere sind 10 Minuten lang privat. Hinweise verlängern die Frist zum Folgen nicht.

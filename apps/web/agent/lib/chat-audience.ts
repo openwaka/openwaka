@@ -3,7 +3,7 @@ import { db } from "@waka/db";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { slackThreadTarget } from "./slack-auth";
-import { readSlackRoom, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
+import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
 import { isExternalSlackSender, memberScope, requireMember, verifiedExternalSlackRoom, type MemberAuth } from "./tool-support";
 
@@ -31,7 +31,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const scheduled = !!attrs.scheduledOccurrenceId;
   const thread = scheduled ? attrs.threadId : attrs.slackThreadId;
   if (typeof thread !== "string") return unknown;
-  const { channelId } = slackThreadTarget(thread);
+  const { channelId, threadTs } = slackThreadTarget(thread);
   const connection = await slackConnectionForTeam(team, true);
   if (connection?.organizationId !== identity.orgId) return unknown;
   const { botToken, botUserId } = connection;
@@ -40,6 +40,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const verified = [botUserId];
   let reviewRecipient: SlackReviewRecipient | undefined;
   if (scheduled) {
+    if (!threadTs && (!room.isMember || room.archived || room.isGroupDm)) return unknown;
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (recipient === undefined && attrs.scheduledVisibility === "org" && room.audience === "external") {
@@ -56,6 +57,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     const peer = room.audience === "direct" ? room.peer : undefined;
     const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer, signal);
     if (linked?.id !== recipient) return unknown;
+    if (!threadTs && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;

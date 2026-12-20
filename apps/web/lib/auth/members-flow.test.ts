@@ -2,6 +2,7 @@ import { createSlackSenderResolver, scheduledSlackMember, setSlackAccountBlock }
 import { slackRoomFixture } from "../../agent/lib/slack-room-fixture";
 import { db, requireRow, tables, whereSql } from "@waka/db";
 
+import { getCurrentAuthEndpointContext } from "@better-auth/core/context";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -198,6 +199,80 @@ describe("organization members through Better Auth", () => {
     })));
     assert.equal(results.filter(r => r.ok).length, 1);
     assert.equal(await db.$count(tables.member, whereSql("member", { organizationId, role: "admin" })), 1);
+  });
+
+  it("isolates overlapping role changes across teams without replacing the auth adapter", async t => {
+    const auth = await getAuth();
+    const context = await auth.$context;
+    const { adapter, internalAdapter } = context;
+    const { findOne, transaction, options } = adapter;
+    const admin = await signUp("admin");
+    const setup = async (name: string) => {
+      const { userId } = await signUp(name);
+      const organizationId = await createOrg(admin.headers);
+      const { id: memberId } = await auth.api.addMember({ body: { organizationId, userId, role: "member" } });
+      return { userId, name, organizationId, memberId, entered: Promise.withResolvers<void>(), resume: Promise.withResolvers<void>() };
+    };
+    const a = await setup("first");
+    const b = await setup("second");
+    const check = async (person: typeof a, promoted: boolean) => {
+      assert.ok(context.adapter === adapter);
+      assert.equal(adapter.id, "drizzle");
+      assert.equal(adapter.options, options);
+      const name = promoted ? person.organizationId : person.name;
+      const where = [{ field: "id", value: person.userId }];
+      assert.equal((await findOne<{ name: string }>({ model: "user", where }))?.name, name);
+      assert.equal((await internalAdapter.findUserById(person.userId))?.name, name);
+      const member = await transaction(tx => tx.findOne<{ role: string }>({
+        model: "member", where: [{ field: "id", value: person.memberId }],
+      }));
+      assert.equal(member?.role, promoted ? "admin" : "member");
+    };
+    const hooks = context.getPlugin("organization")?.options.organizationHooks;
+    assert.ok(hooks);
+    t.mock.property(hooks, "afterUpdateMemberRole", async ({ user }) => {
+      const person = user.id === a.userId ? a : b;
+      const request = getCurrentAuthEndpointContext().context;
+      // Mark the user inside the same transaction as the role change, before either commits.
+      await request.adapter.update({
+        model: "user", where: [{ field: "id", value: user.id }], update: { name: person.organizationId },
+      });
+      person.entered.resolve();
+      await person.resume.promise;
+      assert.ok(request.adapter === adapter);
+      await check(person, true);
+      if (person === a) await check(b, false);
+      else await check(a, true);
+      const where = [{ field: "organizationId", value: person.organizationId }];
+      assert.equal((await adapter.findMany({ model: "member", where, limit: 1 })).length, 2);
+    });
+    const start = async ({ memberId, organizationId, entered }: typeof a) => {
+      const done = auth.api.updateMemberRole({
+        body: { memberId, organizationId, role: "admin" }, headers: admin.headers,
+      });
+      await Promise.race([entered.promise, done.then(() => assert.fail("Role change skipped the barrier"))]);
+      return { done };
+    };
+    const first = await start(a);
+    try {
+      const second = await start(b);
+      // Outside both requests, only committed changes should be visible.
+      await check(a, false);
+      await check(b, false);
+      a.resume.resolve();
+      await first.done;
+      await check(a, true);
+      await check(b, false);
+      b.resume.resolve();
+      await second.done;
+    } finally {
+      a.resume.resolve();
+      b.resume.resolve();
+    }
+    await check(b, true);
+    const where = [{ field: "organizationId", value: a.organizationId }];
+    assert.equal((await adapter.findMany({ model: "member", where, limit: 1 })).length, 1);
+    assert.equal((await auth.api.getSession({ headers: admin.headers }))?.user.id, admin.userId);
   });
 
   it("emails the right person about an accepted invitation, a role change and a removal", async t => {

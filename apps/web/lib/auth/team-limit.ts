@@ -3,7 +3,7 @@ import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } f
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db, requireRow, starterClaimHashes, tables, transaction, type Database } from "@waka/db";
 import { isPlaceholderEmail } from "@waka/db/placeholder-email";
-import type { BetterAuthOptions } from "better-auth";
+import type { BetterAuthOptions, DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -12,13 +12,17 @@ import { captureProductEvent } from "../analytics/product-server";
 import { hasResendKey } from "../email";
 import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 
-const creationTransaction = new AsyncLocalStorage<Database>();
+const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
 const MAX_TEAMS_PER_USER = 3;
 
 /** Return the active auth endpoint transaction when inside a transactionalOrganization wrapper, else top-level db. */
 export function currentAuthTransaction(): Database {
-  return creationTransaction.getStore() ?? db;
+  return authTransaction.getStore()?.tx ?? db;
+}
+
+export function activeAuthAdapter() {
+  return authTransaction.getStore()?.adapter;
 }
 
 /** Record an invalid pending invitation inside beforeAcceptInvitation so it is cancelled after tx rollback. */
@@ -80,8 +84,8 @@ async function runInAuthTransaction<T>(
   const pendingHooks: PendingTransactionHook[] = [];
   const result = await transaction(async (tx) => {
     const adapter = drizzleAdapter(tx, { provider: "pg", schema: tables })(options);
-    const { body, context } = getCurrentAuthEndpointContext();
     if (mutation) {
+      const { body } = getCurrentAuthEndpointContext();
       // Acceptance must use the stored invitation, never an organization supplied by the recipient.
       const organizationId = mutation === "accept"
         ? typeof body?.invitationId === "string" && (await tx.query.invitation.findFirst({
@@ -105,16 +109,10 @@ async function runInAuthTransaction<T>(
         }
       }
     }
-    // Leave and self-demotion read context.adapter directly. Removal uses the adapter in ALS.
-    const original = context.adapter;
-    context.adapter = adapter;
-    try {
-      return await creationTransaction.run(tx, () =>
-        als.run({ adapter, pendingHooks, isTransactionActive: true }, () => work(tx)),
-      );
-    } finally {
-      context.adapter = original;
-    }
+    // Direct adapter calls and Better Auth's internal getCurrentAdapter must see the same transaction.
+    return authTransaction.run({ tx, adapter }, () =>
+      als.run({ adapter, pendingHooks, isTransactionActive: true }, () => work(tx)),
+    );
   });
   for (const hook of pendingHooks) {
     await (typeof hook === "function" ? hook() : hook.run());
@@ -221,7 +219,7 @@ export function transactionalOrganization<const O extends OrganizationOptions>(o
 }
 
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {
-  const tx = creationTransaction.getStore();
+  const tx = authTransaction.getStore()?.tx;
   if (!tx) throw new Error("Team creation requires a transaction");
   const multiTeam = process.env.WAKA_MULTI_TEAM === "1";
   // Lock the creator row for the duration of team creation so concurrent requests serialize cleanly.

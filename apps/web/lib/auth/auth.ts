@@ -20,6 +20,7 @@ import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-lim
 import { isFreshAuthSession } from "./session-freshness";
 import { stripePlugins } from "./stripe";
 import {
+  activeAuthAdapter,
   cancelPendingInvitations,
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
@@ -208,7 +209,7 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
       });
     }
 
-    return {
+    const base: typeof adapter = {
       ...adapter,
       create(args) {
         if (args.model === "invitation") {
@@ -250,6 +251,19 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
         return adapter.update(args);
       },
     };
+
+    // Better Auth retains this adapter in both context and internalAdapter. Resolve methods at
+    // call time, even when captured before a request, and keep metadata such as id and options intact.
+    return new Proxy(base, {
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const current = activeAuthAdapter() ?? target;
+          return Reflect.apply(Reflect.get(current, key), current, args);
+        };
+      },
+    });
   };
 }
 

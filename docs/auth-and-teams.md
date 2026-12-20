@@ -78,7 +78,7 @@ On deployments with email codes enabled, a signed-in user with a legacy `@whatsa
 
 ### One team per deployment
 
-A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one team needs a commercial license from AIPAY INC. (dba AIsa) under [LICENSE](../LICENSE) condition 1a. [team-limit.ts](../apps/web/lib/auth/team-limit.ts)
+A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one team needs a commercial license from AIPay, Inc. (dba AIsa) under [LICENSE](../LICENSE) condition 1a. [team-limit.ts](../apps/web/lib/auth/team-limit.ts)
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |

@@ -46,7 +46,7 @@ test("balance and plan are shared, usage follows the live role, and shared rooms
   assert.equal(tool.inputSchema.safeParse({ userId: other }).success, false);
   const admin = await tool.execute({ range: "cycle" }, ctx);
   assert.equal(admin.balanceCredits, "330");
-  assert.equal(admin.balanceMicros, "825000");
+  assert.equal("balanceMicros" in admin, false);
   assert.deepEqual(admin.plan, { name: "Team", status: "active", periodEnd: periodEnd.toISOString() });
   assert.equal(admin.dailyAverageCredits, "10");
   assert.equal(admin.periodSpentCredits, "70");

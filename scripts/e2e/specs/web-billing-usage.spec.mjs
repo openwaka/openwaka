@@ -60,6 +60,7 @@ test("billing: team and personal usage, date ranges and the mobile layout", asyn
   const bars = page.getByRole("group", { name: /Daily credits/ }).getByRole("button");
   await t.waitFor(async () => await bars.count() === 30);
   await t.waitFor(async () => !await page.locator("dl").getByText("—").count());
+  t.assert.doesNotMatch(await page.locator("dl").innerText(), /\$/);
   await t.screenshot(page, "admin-30d", { caption: "Admins see team spend by member, scheduled task and channel. Other members’ personal tasks share one row." });
   await page.getByRole("button", { name: "7d", exact: true }).click();
   await t.waitFor(async () => await bars.count() === 7);

@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { BillingReport } from "@/lib/api/billing";
 import type { UsageBreakdown } from "@/lib/api/billing-usage";
-import { minorOf, usageRanges, type UsageRange } from "@/lib/billing-model";
+import { usageRanges, type UsageRange } from "@/lib/billing-model";
 import { formatCredits } from "@/lib/credits";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { useBillingFormat, type BillingFormat } from "./billing-format";
@@ -125,7 +125,7 @@ export function BillingUsageView({ orgId, creditUsd, admin, report }: {
   };
   const runOut = report?.runway.runOutAt;
   const metrics = [
-    { label: copy.periodSpend, value: spend(total, format), detail: "≈ " + format.money(minorOf(total), true) },
+    { label: copy.periodSpend, value: spend(total, format) },
     { label: copy.turns, value: format.number(usage?.totals.turnCount ?? 0) },
     { label: copy.teamBalance, value: report ? format.credits(report.balanceMicros) : "—",
       detail: runOut && report.balanceMicros !== "0" && format.creditCount(report.runway.dailyMicros) >= 1

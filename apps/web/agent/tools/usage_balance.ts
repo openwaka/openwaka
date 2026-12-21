@@ -78,7 +78,7 @@ const usageBalance = defineTool({
 
     const [runway, periodUsage] = team;
     return {
-      ...common, balanceMicros: balance.toString(), periodSpentCredits: spent(periodUsage),
+      ...common, periodSpentCredits: spent(periodUsage),
       dailyAverageCredits: spent(runway.dailyMicros), estimatedRunoutDate: runway.runOutAt,
       range: summary, byTask, byChannel,
       byMember: usage.byMember.slice(0, 10).map(({ name, totalMicros, turnCount }) => ({ name, totalCredits: spent(totalMicros), turnCount })),

@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { localizeSlackApprovalCard } from "./approval-ux";
 import workspaceTools from "../tools/workspace_instructions";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -91,4 +92,75 @@ test("scheduled runs and rooms with outside or unverified listeners cannot use w
   assert.equal(await tools(f.makeContext("CGUEST")), null);
   f.room.unavailable = true;
   assert.equal(await tools(f.makeContext("CUNKNOWN")), null);
+});
+
+test("approval preview shows full initial text, exact line diff beyond 320 chars, rejects no-ops, and chunks long Slack cards", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const ctx = f.makeContext("CROOM");
+  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
+  const { update_workspace_instructions: update } = await tools(ctx);
+  await contextStorage.run(new ContextContainer(), async () => {
+    const request = (toolInput: unknown) => update.approval.request({ session: ctx.session, callId: "diff", toolInput });
+    const approved = { ...ctx, callId: "diff", approval: {} };
+
+    // 1. Initial long text (> 320 chars and > 2,900 chars) is shown in full without truncation.
+    const longLines = Array.from({ length: 55 }, (_, idx) => `Rule ${idx + 1}: ${"alpha ".repeat(9)}end-${idx + 1}`);
+    const initialText = longLines.join("\n");
+    assert.ok(initialText.length > 3100 && initialText.length <= 4000);
+    assert.equal(await request({ workspaceInstructions: initialText, language: "en" }), "user-approval");
+    const initialPrompt = update.approval.prompt({ callId: "diff" });
+    assert.ok(initialPrompt.includes("Rule 1:"), "first line included");
+    assert.ok(initialPrompt.includes("Rule 55:") && initialPrompt.includes("end-55"), "tail beyond 320 chars included");
+    assert.ok(!initialPrompt.endsWith("…"), "never truncated");
+
+    // Slack structured card splits >2,900-char prompt across multiple plain_text section blocks without losing tail.
+    const slackCard = localizeSlackApprovalCard(
+      {
+        interaction: {
+          status: "open",
+          call: { name: "update_workspace_instructions" },
+          request: { kind: "approval", prompt: initialPrompt },
+        },
+      },
+      {
+        controls: {
+          text: initialPrompt,
+          blocks: [{
+            type: "container",
+            title: { type: "plain_text", text: initialPrompt },
+            child_blocks: [
+              { type: "rich_text", elements: [] },
+              { type: "actions", elements: [{ type: "button", value: "approve", text: { type: "plain_text", text: "Approve" } }] },
+            ],
+          }],
+        },
+      },
+      "en",
+    );
+    const childBlocks = (slackCard.controls.blocks[0] as { child_blocks: Array<{ type: string; text?: { type: string; text: string } }> }).child_blocks;
+    const sections = childBlocks.filter(b => b.type === "section");
+    assert.ok(sections.length >= 2, "long prompt splits into multiple Slack section blocks");
+    assert.ok(sections.every(s => s.text?.type === "plain_text" && Array.from(s.text.text).length <= 2900));
+    const combined = sections.map(s => s.text!.text).join("\n");
+    assert.ok(combined.includes("Rule 1:") && combined.includes("Rule 55:") && combined.includes("end-55"));
+
+    // Save initial text, then test no-op rejection.
+    await update.execute({ workspaceInstructions: initialText }, approved);
+    const noop = await request({ workspaceInstructions: initialText, language: "en" });
+    assert.equal(noop.type, "denied");
+    assert.match(noop.reason, /No changes/);
+
+    // 2. Editing after char 320 (deleting Rule 50 and appending a new tail line) surfaces exact - / + diff lines.
+    const editedLines = [
+      ...longLines.slice(0, 49),
+      ...longLines.slice(50),
+      "Start every weekly report with three highlights.",
+    ];
+    assert.equal(await request({ workspaceInstructions: editedLines.join("\n"), language: "en" }), "user-approval");
+    const diffPrompt = update.approval.prompt({ callId: "diff" });
+    assert.ok(diffPrompt.includes(`- ${longLines[49]}`), "deleted line beyond char 320 shown with -");
+    assert.ok(diffPrompt.includes("+ Start every weekly report with three highlights."), "added tail line shown with +");
+    assert.ok(!diffPrompt.includes("Rule 1:"), "unchanged prefix lines omitted from diff");
+  });
 });

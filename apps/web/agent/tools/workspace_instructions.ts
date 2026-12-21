@@ -58,15 +58,69 @@ function change(input: unknown) {
   return { personality, workspaceInstructions, language: parsed.language };
 }
 
+function diffLines(before: string, after: string): string[] {
+  const aAll = before.split("\n");
+  const bAll = after.split("\n");
+  let prefix = 0;
+  while (prefix < aAll.length && prefix < bAll.length && aAll[prefix] === bAll[prefix]) prefix++;
+  let aEnd = aAll.length;
+  let bEnd = bAll.length;
+  while (aEnd > prefix && bEnd > prefix && aAll[aEnd - 1] === bAll[bEnd - 1]) {
+    aEnd--;
+    bEnd--;
+  }
+  const a = aAll.slice(prefix, aEnd);
+  const b = bAll.slice(prefix, bEnd);
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp = new Uint32Array(rows * cols);
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      dp[i * cols + j] = a[i] === b[j]
+        ? dp[(i + 1) * cols + (j + 1)]! + 1
+        : Math.max(dp[(i + 1) * cols + j]!, dp[i * cols + (j + 1)]!);
+    }
+  }
+  const out: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+    } else if (dp[(i + 1) * cols + j]! >= dp[i * cols + (j + 1)]!) {
+      out.push(`- ${a[i++]!}`);
+    } else {
+      out.push(`+ ${b[j++]!}`);
+    }
+  }
+  while (i < a.length) out.push(`- ${a[i++]!}`);
+  while (j < b.length) out.push(`+ ${b[j++]!}`);
+  return out;
+}
+
+function hasEffectiveChange(before: Awaited<ReturnType<typeof settings>>, next: ReturnType<typeof change>) {
+  const styleChanged = next.personality !== undefined && (next.personality ?? "standard") !== before.personality;
+  const instructionsChanged = next.workspaceInstructions !== undefined && next.workspaceInstructions !== before.workspaceInstructions;
+  return { styleChanged, instructionsChanged };
+}
+
 function prompt(before: Awaited<ReturnType<typeof settings>>, next: ReturnType<typeof change>, locale: Locale) {
   const labels = WORKSPACE_APPROVAL_COPY[locale];
+  const { styleChanged, instructionsChanged } = hasEffectiveChange(before, next);
   const lines = [labels.question];
-  if (next.personality !== undefined) {
+  if (styleChanged) {
     lines.push(`${labels.style} · ${labels[before.personality]} → ${labels[next.personality ?? "standard"]}`);
   }
-  if (next.workspaceInstructions !== undefined) {
-    const chars = Array.from(next.workspaceInstructions ?? "");
-    lines.push(labels.instructions, chars.length > 320 ? chars.slice(0, 320).join("") + "…" : next.workspaceInstructions ?? labels.clear);
+  if (instructionsChanged) {
+    lines.push(labels.instructions);
+    if (typeof next.workspaceInstructions !== "string") {
+      lines.push(labels.clear);
+    } else if (!before.workspaceInstructions) {
+      lines.push(next.workspaceInstructions);
+    } else {
+      lines.push(...diffLines(before.workspaceInstructions, next.workspaceInstructions));
+    }
   }
   return lines.join("\n");
 }
@@ -100,6 +154,10 @@ export function workspaceInstructionTools() {
             next = change(toolInput);
           } catch (error) {
             return { type: "denied", reason: (error as Error).message };
+          }
+          const delta = hasEffectiveChange(current, next);
+          if (!delta.styleChanged && !delta.instructionsChanged) {
+            return { type: "denied", reason: "No changes requested." };
           }
           const card = prompt(current, next, next.language ?? await memberLocale(current.userId));
           const turnId = session.turn.id;

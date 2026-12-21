@@ -119,6 +119,8 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   try {
     const ack = await Promise.race([response, putStarted.promise]);
     assert.equal(ack?.status, 200, "Teams must get its acknowledgment before the pending upload finishes");
+    assert.ok(ack instanceof Response);
+    assert.deepEqual(await ack.json(), {});
     assert.equal(jobs.length, 1);
     await Promise.race([putStarted.promise, Promise.all(jobs).then(() => assert.fail("expected upload"))]);
     await handleTeamsConsent(accepted, ctx);

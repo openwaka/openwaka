@@ -220,7 +220,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
         scope.waitUntil(handleTeamsConsent(activity, ctx).catch(() => {
           logEvent("channel.send_failed", { platform: "teams", reason: "file_consent_failed" }, "ERROR");
         }));
-      } else if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, scope.resolve);
+        // The default Eve acknowledgment is plain text. Teams invokes expect a JSON response.
+        return Response.json({});
+      }
+      if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, scope.resolve);
     },
     async onMessage(ctx, activity) {
       const resolve = incoming.getStore()?.resolve;

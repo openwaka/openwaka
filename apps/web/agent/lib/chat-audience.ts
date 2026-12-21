@@ -248,7 +248,25 @@ export function automatedTurn(auth: MemberAuth) {
   return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
 
-const interactiveChecks = new Map<string, Promise<{ organizationId: string; userId: string; id: string; sharedRoom: boolean } | null>>();
+const memberChecks = new Map<string, Promise<boolean>>();
+
+async function checkInteractiveMember(
+  session: { id?: string; auth: MemberAuth },
+  turnId: string | undefined,
+  scope: { orgId: string; memberId: string; userId: string },
+) {
+  const verify = () => requireMember(session.auth).then(() => true, () => false);
+  if (!session.id || !turnId) return verify();
+  const key = `${session.id}:${turnId}:${scope.orgId}:${scope.memberId}:${scope.userId}`;
+  let pending = memberChecks.get(key);
+  if (!pending) {
+    pending = verify().finally(() => {
+      if (memberChecks.get(key) === pending) memberChecks.delete(key);
+    });
+    memberChecks.set(key, pending);
+  }
+  return pending;
+}
 
 export async function verifiedInteractiveChat(
   session: { id?: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
@@ -268,27 +286,20 @@ type TurnInteractiveContext = TurnAudienceContext & {
 };
 
 /**
- * Resolve verified interactive chat once per turn for `defineDynamic` assembly.
- * Deduplicates concurrent instruction/tool evaluations within a step and reuses Eve's turn memo across steps.
+ * Resolve verified interactive chat for `defineDynamic` assembly without nesting or sharing `ctx.memo` across definitions.
+ * Each caller resolves `turnChatAudience(ctx)` on its own context, while concurrent `requireMember` DB lookups share one in-flight query.
  */
 export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
   const { auth } = ctx.session;
   const scope = memberScope(auth);
   if (!scope?.memberId || !scope.userId || ctx.session.schedule || automatedTurn(auth)) return null;
-  const load = () => verifiedInteractiveChat(ctx.session, ctx.turn?.id, () => turnChatAudience(ctx));
-  if (!ctx.turn?.id || !ctx.session.id) return load();
-  const key = `${ctx.session.id}:${ctx.turn.id}:${scope.orgId}:${scope.memberId}:${scope.userId}`;
-  const run = () => ctx.memo
-    ? ctx.memo(["verified-interactive-chat", scope.orgId, scope.memberId, scope.userId, ctx.turn!.id], load)
-    : load();
-  let pending = interactiveChecks.get(key);
-  if (!pending) {
-    pending = run().finally(() => {
-      if (interactiveChecks.get(key) === pending) interactiveChecks.delete(key);
-    });
-    interactiveChecks.set(key, pending);
-  }
-  return pending;
+  const [isMember, room] = await Promise.all([
+    checkInteractiveMember(ctx.session, ctx.turn?.id, { orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId }),
+    turnChatAudience(ctx),
+  ]);
+  if (!isMember || !room.teamAllowed || !teamAudience(room.audience)) return null;
+  if (ctx.session.id && await hasSlackReview({ id: ctx.session.id, auth }, ctx.turn?.id)) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */

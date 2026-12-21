@@ -86,9 +86,7 @@
     ".next-e2e-web-turn-limits/types/**/*.ts",
     ".next-e2e-web-turn-limits/dev/types/**/*.ts",
     ".next-e2e-slack-marketplace/types/**/*.ts",
-    ".next-e2e-slack-marketplace/dev/types/**/*.ts",
-    ".next-e2e-web-aisa-budget/types/**/*.ts",
-    ".next-e2e-web-aisa-budget/dev/types/**/*.ts"
+    ".next-e2e-slack-marketplace/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -1005,6 +1005,31 @@ test("AIsa reports each lookup in fully rejected and mixed batches", async t => 
 
   entries = [{ call_id: "c1", successful: true, data: { total: 7, data: { results: [] } } }];
   assert.equal((await run(1)).report?.items[0].outcome, "unknown");
+
+  await t.test("paid batch analytics report execution independently of usable data and confirmed charges", async t => {
+    const events = captureProductEvents(t);
+    const first = { call_id: "c1", successful: true, data: null, customer_cost_micros_usd: 7 };
+    const rejected = { call_id: "c2", successful: false };
+    const scenarios = [
+      { replies: [first], count: 1, report: "unknown", execution: "completed", chargeKnown: true },
+      { replies: [{ ...first, data: {} }], count: 1, report: "unknown", execution: "completed", chargeKnown: true },
+      { replies: [first, rejected], count: 2, report: "unknown", execution: "partial", chargeKnown: true },
+      { replies: [{ ...rejected, call_id: "c1" }], count: 1, report: "failed", execution: "failed", chargeKnown: true },
+      { replies: [first], count: 2, report: "unknown", execution: "unknown", chargeKnown: false },
+      { replies: [{ call_id: "c1", successful: true, data: [1] }], count: 1, report: "completed", execution: "completed", chargeKnown: false },
+    ];
+    for (const scenario of scenarios) {
+      entries = scenario.replies;
+      const raw = await run(scenario.count);
+      assert.equal(raw.report?.outcome, scenario.report);
+      assert.equal((await events.next()).event, "waka_paid_call_quoted");
+      const finished = await events.next();
+      assert.equal(finished.event, "waka_paid_call_finished");
+      assert.equal(finished.properties.outcome, scenario.execution);
+      assert.equal(finished.properties.charge_known, scenario.chargeKnown);
+    }
+    await events.none();
+  });
 });
 
 test("AIsa quotes and runs show only bounded, redacted reasons for provider and lookup failures", async t => {

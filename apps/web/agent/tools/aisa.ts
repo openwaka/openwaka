@@ -1036,7 +1036,8 @@ export function aisaTools(
           const knownCharge = unknownCharges === 0;
           const report = batchReport(result.calls);
           const output = { ...result, ok: report.outcome === "completed", report };
-          const outcome = unknown.length ? "unknown" : report.outcome;
+          const executed = result.calls.filter(call => call.ok).length;
+          const outcome = unknown.length ? "unknown" : executed === result.calls.length ? "completed" : executed ? "partial" : "failed";
           captureProductEvent("waka_paid_call_finished", agentActor(ctx.session.auth.current, ctx.session.id + ":" + ctx.callId), {
             outcome, charge_known: knownCharge, cost_band: knownCharge ? priceBand(usd(output.billedMicros ?? 0)) : undefined,
             approved: !!ctx.approval,

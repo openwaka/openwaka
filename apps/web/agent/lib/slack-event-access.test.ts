@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { db } from "@waka/db";
-import { readableSlackSource, slackEventMessage } from "./slack-event-access";
+import { sql } from "drizzle-orm";
+import { readableSlackSource, SLACK_EVENT_ACCESS_CACHE_PREFIX, slackEventMessage } from "./slack-event-access";
 import { slackWorkspace } from "./slack-room-fixture";
 
 after(() => db.$client.end());
@@ -31,4 +32,37 @@ test("Slack access is checked against the owner and current internal audience", 
   room.guest = false;
   room.unavailable = true;
   assert.equal(await read(), null);
+});
+
+test("cached Slack listener access reuses both allow and deny results until expiry", async t => {
+  const { orgId, memberId, room } = await slackWorkspace(t);
+  t.after(() => db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key LIKE ${`${orgId}:%`}`));
+  const realFetch = globalThis.fetch;
+  let slackCalls = 0;
+  globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("slack.com/api/")) slackCalls += 1;
+    return realFetch(input, init);
+  }) as typeof fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+
+  // Positive result is cached: second call makes zero Slack API requests.
+  assert.equal((await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }))?.slackChannelId, "CPUBLIC");
+  const afterAllow = slackCalls;
+  assert.ok(afterAllow > 0);
+  room.external = true;
+  assert.equal((await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }))?.slackChannelId, "CPUBLIC");
+  assert.equal(slackCalls, afterAllow);
+
+  // Expiring the cache forces a live re-check, and the resulting deny is also cached.
+  await db.execute(sql`
+    UPDATE chat_state_cache SET expires_at = now() - interval '1 second'
+    WHERE key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key LIKE ${`${orgId}:%`}
+  `);
+  assert.equal(await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }), null);
+  const afterDeny = slackCalls;
+  assert.ok(afterDeny > afterAllow);
+  room.external = false;
+  assert.equal(await readableSlackSource(orgId, memberId, "CPUBLIC", undefined, { useCache: true }), null);
+  assert.equal(slackCalls, afterDeny);
 });

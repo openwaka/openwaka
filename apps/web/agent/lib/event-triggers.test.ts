@@ -7,7 +7,7 @@ import {
   issueWebhookSetup, openChannelSecret, tables, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -15,6 +15,7 @@ import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import triggers from "../tools/event_triggers";
 import { receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -182,9 +183,11 @@ test("Slack sources including all-channel listeners remain private from admins a
   await fire();
   assert.equal(send.mock.callCount(), 0);
   room.members.push("USENDER");
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key LIKE ${`${orgId}:%`}`);
   await fire();
   assert.equal(send.mock.callCount(), 1);
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SLACK_EVENT_ACCESS_CACHE_PREFIX} AND cache_key LIKE ${`${orgId}:%`}`);
   assert.equal(await db.$count(tables.eventSource, eq(tables.eventSource.id, sourceId)), 0);
   assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.handlerId, handlerId)), 0);
 });

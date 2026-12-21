@@ -64,7 +64,7 @@ export async function receiveSlackMessage(
   const payload = JSON.stringify(message);
   await Promise.all(matches.map(async ({ id, memberId, types }) => {
     if (!memberId || !types?.includes("message")) return;
-    const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId);
+    const access = checks.get(memberId) ?? readableSlackSource(organizationId, memberId, message.channel, slackTeamId, { useCache: true });
     checks.set(memberId, access);
     if (!await access.catch(() => null)) return;
     const { runs } = await enqueueEvent(organizationId, id, Buffer.byteLength(payload));

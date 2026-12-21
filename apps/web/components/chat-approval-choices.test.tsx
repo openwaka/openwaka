@@ -7,7 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BatchApprovalChoices, ChatApprovalCard, ChatApprovalChoices } from "@/components/chat-approval-choices";
 import { ChatSignInCard } from "@/components/chat-sign-in-card";
 import { LocaleProvider } from "@/lib/i18n";
-import type { ChatPromptOption } from "@/lib/web-chat";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "@/lib/connector-always-approve";
+import { APPROVAL_COPY } from "@/lib/approval-copy";
+import { parseChatPromptOptions, type ChatPromptOption } from "@/lib/web-chat";
 
 const APPROVAL_OPTIONS: ChatPromptOption[] = [
   { index: 1, label: "Approve", tone: "primary" },
@@ -361,5 +363,25 @@ it("settles either AIsa approval as approved and only the last choice as denied"
       assert.doesNotMatch(render(label), /<button /);
       assert.ok(render(label).includes(`data-outcome="${label === no ? "declined" : "approved"}"`));
     }
+  }
+});
+
+it("restores the localized tool approval card and distinguishes automatic and one-time approval", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const copy = APPROVAL_COPY[locale];
+    const offer = offeredAlwaysApprove(alwaysOffer[locale])!;
+    const text = ["<!--waka-always:session.request-->  ", "Confirm?  ", alwaysOffer[locale], "",
+      "1. " + copy.approve, "2. " + offer.label, "3. " + copy.deny].join("\n");
+    const parsed = parseChatPromptOptions(text)!;
+    assert.equal(parsed.kind, "approval");
+    assert.equal(parsed.options[1].always?.alwaysApprove, "session.request");
+    assert.doesNotMatch(parsed.body, /waka-always/);
+    const render = (selectedLabel?: string) => renderToStaticMarkup(<ChatApprovalCard heading="Confirm?" details={[alwaysOffer[locale]]}
+      options={parsed.options} disabled={!!selectedLabel} selectedLabel={selectedLabel} groupLabel="Choices" onSelect={() => {}} />);
+    assert.equal(render().match(/<button /g)?.length, 3);
+    assert.ok(render(offer.label).includes(alwaysApproved(locale)));
+    assert.ok(render(copy.approve).includes(copy.approved));
+    assert.ok(render(copy.deny).includes(copy.denied));
+    assert.doesNotMatch(render(offer.label), /<button /);
   }
 });

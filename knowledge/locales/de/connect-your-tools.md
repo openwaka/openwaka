@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Ihre Tools verbinden
 summary: Verbinden Sie Konten bei externen Diensten auf der Seite Integrationen, damit Waka darin lesen und handeln kann, wenn Sie im Chat darum bitten.
-source: 292cd7c53fef
+source: 8453c69320d3
 ---
 
 ## Überblick
@@ -39,7 +39,7 @@ Füllen Sie alle zusätzlichen App-Einstellungen aus, die der Dienst verlangt. L
 
 - Dienste, die einen API-Schlüssel oder eingegebene Zugangsdaten brauchen, werden auf der Seite Integrationen verbunden. Ein Chat-Link kann sie nicht hinzufügen.
 - Erkennt Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Fordern Sie für abgelaufene oder verwendete Links einen neuen an. Geplante Aufgaben senden keine Anmeldelinks.
-- Waka führt nur Aktionen aus, die der Dienst anbietet. Waka wartet auf Freigabe vor ausgehenden Aktionen wie dem Senden von Nachrichten und vor Aktionen, die der Dienst als zerstörerisch kennzeichnet.
+- Waka nutzt nur Aktionen, die der Dienst anbietet. Ausgehende und destruktive Aktionen fragen standardmäßig nach. Prüfen Sie die [Tool-Berechtigungen pro Konto](connected-accounts.md).
 - Läuft eine Änderung in ein Zeitlimit, kann Waka nicht sagen, ob sie stattgefunden hat. Er prüft das Ergebnis, bevor er es erneut versucht.
 - API-Schlüssel und Zugangsdaten gehen an den Integrationsanbieter, der die Anmeldung und die Aktionen ausführt. Waka speichert sie nicht.
 

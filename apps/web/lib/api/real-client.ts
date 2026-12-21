@@ -161,6 +161,18 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
+function toolsUrl(orgId: string, service: string, id: string) {
+  return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
+}
+
+export function fetchConnectorAccountTools(orgId: string, service: string, id: string) {
+  return getJson(toolsUrl(orgId, service, id));
+}
+
+export function saveConnectorAccountTools(orgId: string, service: string, id: string, payload: unknown) {
+  return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
+}
+
 export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
 }

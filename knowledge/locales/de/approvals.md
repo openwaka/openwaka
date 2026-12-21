@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: c55d9fb1fde5
+source: 0f876a0948f4
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Diese Aktionen warten auf Freigabe:
 
 - Jede Slack-Direktnachricht, die Waka für Sie sendet, auch Antworten an Kollegen und Nachrichten an Sie selbst. Prüfen Sie Empfänger und Vorschau.
 - Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
-- Verbundene Apps fragen vor dem Senden, Weiterleiten, Posten, Rundsenden, Einladen von Personen, Teilen von Zugriff, Anfordern von Zahlungen, Ausstellen von Steuerbelegen wie brasilianischen NF-e- oder NFS-e-Rechnungen oder vor zerstörerischen Aktionen. Auch Kalenderänderungen mit Teilnehmenden oder aktivierten Benachrichtigungen fragen nach.
+- Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
 - Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
 - Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
 - Das Erstellen geplanter Aufgaben. Ausgenommen ist ein einmaliger persönlicher Folgetermin in diesem Chat innerhalb von 7 Tagen ohne eigenes AIsa-Budget, wenn Sie weniger als 5 aktive Einzelaufgaben haben.
@@ -25,7 +25,7 @@ Diese Aktionen warten auf Freigabe:
 
 Standardmäßig pausiert Waka nach 15 Minuten Arbeit. Wählen Sie **Freigeben**, um fortzufahren, oder **Stoppen**. Der Hinweis erscheint in der Antwortsprache des Teams oder, falls keine festgelegt ist, in Ihrer Kontosprache. Ausgabenlimits sind optional. Geplante Aufgaben stoppen ohne Rückfrage.
 
-Waka bietet Tasten oder nummerierte Optionen an. Passen mehrere Konten, wählen Sie vor der Freigabe eines aus. Prüfen Sie Name und Kontotyp. Ein Wechsel oder erneutes Verbinden erfordert eine neue Freigabe.
+Prüfen Sie Konto und Kontotyp. Ein Wechsel oder erneutes Verbinden macht ausstehende Freigaben ungültig.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -55,7 +55,7 @@ Ohne Antwort oder neue Nachricht bleibt die Anfrage offen. Es gibt kein Zeitlimi
 
 ## Häufige Irrtümer
 
-- Entwürfe speichern und Dateien schreiben geht ohne Freigabe. Der Versand eines Entwurfs erfordert eine Freigabe.
+- Standardmäßig läuft das Speichern eines Entwurfs automatisch. Vor dem Versand fragt Waka.
 - „Ein Kollege kann meine Anfrage freigeben.“ Nur die Person, die gefragt hat, kann sie beantworten.
-- „Ich kann Waka sagen, dass er die Freigabe überspringen soll.“ Die Regeln sind fest. Eine Bitte im Chat schaltet sie nicht ab.
+- **Dieses Tool immer genehmigen** führt die Aktion aus und aktiviert Auto für dieses Tool auf diesem Konto. Nur Inhaber privater Konten oder Teamadmins sehen die Option bei Einzelanfragen in internen Chats im Web, in Slack, Telegram oder WhatsApp. Ändern Sie dies unter [Tools](connected-accounts.md).
 - „Meine geplante Aufgabe wartet, bis ich freigebe.“ Sie wird stattdessen abgelehnt. Fordern Sie die Aktion im Chat an.

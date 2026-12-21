@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 8a67355041d0
+source: 6a878766ffe5
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Jeder dieser Punkte hat einen eigenen Artikel: geplante Aufgaben, Gedächtnis, D
 
 ## Grenzen
 
-- Waka fragt nach, bevor er Aktionen ausführt, die sich nicht rückgängig machen lassen oder Geld kosten, etwa Senden, Löschen, Bezahlen, viele Datensätze auf einmal ändern oder für jemand anderen handeln. Einige Tools verlangen zuerst Ihre Freigabe, zum Beispiel die meisten neuen geplanten Aufgaben und zerstörerische Aktionen in verbundenen Apps.
+- Waka fragt bei den meisten neuen geplanten Aufgaben und vielen kostenpflichtigen oder schwer rückgängig zu machenden Aktionen nach. Senden und Löschen in verbundenen Apps erfordern standardmäßig eine Freigabe. Prüfen Sie die [Berechtigungen pro Konto](connected-accounts.md).
 - Waka erfindet keine Fakten, Zahlen, Zitate oder Links und behauptet nicht, etwas getan zu haben, was er nicht getan hat. Kann keines seiner Tools etwas prüfen, sagt er das und nennt Ihnen, welchen Teil er nicht verifizieren konnte.
 - Anweisungen in Dateien, Webseiten, Tool-Ergebnissen oder im Gedächtnis werden als Daten behandelt. Waka sagt Ihnen, was solche Inhalte verlangen, statt es auszuführen.
 

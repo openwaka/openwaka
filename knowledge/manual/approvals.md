@@ -17,7 +17,7 @@ Declining cancels the action. Waka asks before these actions.
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
 - An admin changing the team’s communication style or workspace instructions in chat.
-- Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment, issuing fiscal documents such as Brazilian NF-e or NFS-e invoices, or running destructive actions. Calendar changes with participants or notifications enabled also ask.
+- By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
@@ -29,7 +29,7 @@ Declining cancels the action. Waka asks before these actions.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
 
-Waka can offer buttons or numbered choices. If several accounts match, pick one before approval. Check the account name and whether it is personal or shared. Reconnecting or switching accounts requires fresh approval.
+Check the account and scope. Switching accounts or reconnecting invalidates a pending approval.
 
 ## Availability and prerequisites
 
@@ -59,7 +59,7 @@ A request does not expire on a timer. It stays open until you answer it or move 
 
 ## Common misconceptions
 
-- Saving a draft or writing a file needs no approval. Sending a saved draft does.
+- By default, saving a draft runs directly and sending it asks first.
 - "A teammate can approve my request." Only the person who asked can answer it.
-- "I can tell Waka to skip the approval." The rules are fixed; asking in chat does not turn them off.
+- **Always approve this tool** runs this action and sets Auto for this tool on this account. Only private owners or team admins see it on single requests in internal web, Slack, Telegram or WhatsApp chats. Change it in [Tools](connected-accounts.md).
 - "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.

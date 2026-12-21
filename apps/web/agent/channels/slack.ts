@@ -26,7 +26,7 @@ import {
   extractPlainMessageText,
   interactionLocale,
   isRedirectedSlackDecision,
-  localizeSlackApprovalCard,
+  localizeSlackApprovalCard, settledAlwaysApprove,
   resolveTypedApprovalInput,
   shouldKeepSlackInteractionOpen,
   stripSlackBotMention,
@@ -34,7 +34,7 @@ import {
   trackSettledInteraction,
   type ApprovalUxState,
 } from "../lib/approval-ux";
-import { slackBatchSelection, slackBudgetSelection } from "../lib/batch-channel-controls";
+import { slackBatchSelection, slackBudgetSelection, slackAlwaysSelection } from "../lib/batch-channel-controls";
 import {
   SLACK_SIGN_IN_CANCEL_ACTION_ID,
   SLACK_SIGN_IN_OPEN_ACTION_ID,
@@ -116,7 +116,7 @@ function slackMemberAuth(connection: SlackWebhookConnection, member: NonNullable
 function externalAuth(orgId: string, slackTeamId: string, slackUserId: string, slackThreadId: string) {
   const store = slackWebhookContext.getStore();
   return { auth: memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
-    slackTeamId, slackUserId, slackThreadId, slackExternalSender: "true", ...store?.batch, ...store?.budget,
+    slackTeamId, slackUserId, slackThreadId, slackExternalSender: "true", ...store?.batch, ...store?.approvalChoice,
   }) };
 }
 
@@ -510,7 +510,7 @@ const slack = slackChannel({
       return false;
     };
     if (member) {
-      const auth = slackMemberAuth(connection, member, slackUserId, slackThreadId, { ...store.batch, ...store.budget });
+      const auth = slackMemberAuth(connection, member, slackUserId, slackThreadId, { ...store.batch, ...store.approvalChoice });
       return await ownsRequest(auth) ? { auth } : null;
     }
     if (!strict || !teamId || channelId.startsWith("D")) return null;
@@ -525,7 +525,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard(card, next(card), pending?.locale) as ReturnType<typeof next>;
+      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved }, next(card), pending?.locale) as ReturnType<typeof next>;
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -748,6 +748,8 @@ const slack = slackChannel({
           return;
         }
         const pending = state.wakaPendingApprovals;
+        const card = pending?.[event.data.interactionId];
+        if (card) card.alwaysApproved = await settledAlwaysApprove(ctx, event.data.interactionId);
         trackSettledInteraction(state, event.data.interactionId);
         await renderingApprovals.run(pending, next);
         if (event.data.outcome !== "withdrawn" && !state.wakaPromptOrder?.length && !state.wakaSignIns) {
@@ -1188,10 +1190,10 @@ const routes = slack.routes.map((route) => {
           const selection = slackBatchSelection(payload);
           const store = slackWebhookContext.getStore();
           if (store && selection) store.batch = selection;
-          const budget = slackBudgetSelection(action);
-          if (store && action && budget) {
-            store.budget = budget.attributes;
-            action.action_id = budget.actionId;
+          const choice = slackBudgetSelection(action) ?? slackAlwaysSelection(action);
+          if (store && action && choice) {
+            store.approvalChoice = choice.attributes;
+            action.action_id = choice.actionId;
             const params = new URLSearchParams(body);
             params.set("payload", JSON.stringify(payload));
             routedBody = params.toString();

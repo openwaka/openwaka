@@ -8,7 +8,13 @@ import { isLocale } from "./locale";
 
 type Workspace = { organizationId: string; slackTeamId: string; slackTeamName: string; botToken: string };
 
-export async function welcomeSlackUser(app: Workspace, slackUser: string, userId: string, trigger: "install" | "first_dm", dmChannelId?: string) {
+export async function welcomeSlackUser(
+  app: Workspace,
+  slackUser: string,
+  userId: string,
+  trigger: "install" | "first_dm",
+  dm?: { channelId: string; beforeTs: string },
+) {
   const orgId = app.organizationId;
   const cacheKey = createHash("sha256").update(JSON.stringify([app.slackTeamId, slackUser])).digest("hex");
   try {
@@ -17,12 +23,13 @@ export async function welcomeSlackUser(app: Workspace, slackUser: string, userId
       keyPrefix: "slack-welcome-dm", cacheKey, value: "1",
     }).onConflictDoNothing().returning({ key: tables.chatStateCache.cacheKey });
     if (!claimed.length) return;
-    if (trigger === "first_dm" && dmChannelId) {
-      const prior = await db.query.chat.findFirst({
-        where: { organizationId: orgId, platform: "slack", OR: [{ channelId: dmChannelId }, { channelId: { like: `${dmChannelId}:%` } }] },
-        columns: { id: true },
+    if (trigger === "first_dm" && dm) {
+      const history = await callSlackApi({
+        botToken: app.botToken, operation: "conversations.history",
+        api: verificationApi(AbortSignal.timeout(2000)),
+        body: { channel: dm.channelId, latest: dm.beforeTs, inclusive: false, limit: 1 },
       });
-      if (prior) return;
+      if (!history.ok || (Array.isArray(history.messages) && history.messages.length > 0)) return;
     }
     const [team, user] = await Promise.all([
       db.query.organization.findFirst({ where: { id: orgId }, columns: { replyLanguage: true } }),

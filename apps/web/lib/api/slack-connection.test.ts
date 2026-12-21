@@ -497,11 +497,17 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   const failed = Promise.withResolvers<void>();
   let installer = "UINSTALL";
   t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
-    if (new URL(input).pathname.endsWith("/oauth.v2.access")) {
+    const op = new URL(input).pathname;
+    if (op.endsWith("/oauth.v2.access")) {
       return Response.json({ ...fixture, authed_user: { id: installer } });
     }
-    assert.equal(new URL(input).pathname, "/api/chat.postMessage");
     const fields = new URLSearchParams(String(init?.body));
+    if (op.endsWith("/conversations.history")) {
+      assert.equal(fields.get("inclusive"), "false");
+      assert.equal(fields.get("limit"), "1");
+      return Response.json({ ok: true, messages: fields.get("channel") === "DVETERAN" ? [{ ts: "1699999999.000100" }] : [] });
+    }
+    assert.equal(op, "/api/chat.postMessage");
     const recipient = fields.get("channel")!;
     posts.push(recipient);
     if (recipient === "UBROKEN") {
@@ -519,10 +525,9 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   await finish(await start(), "connected");
   const connection = await slackConnectionForTeam("TPRIMARY");
   assert.ok(connection);
-  await welcomeSlackUser(connection, installer, admin, "first_dm", "DINSTALL");
-  await db.insert(tables.chat).values({ id: "prior-dm-chat", organizationId: orgId, platform: "slack", channelId: "DVETERAN:1700000000.000100", chatType: "p2p" });
-  await welcomeSlackUser(connection, "UVETERAN", member, "first_dm", "DVETERAN");
-  await Promise.all([1, 2].map(() => welcomeSlackUser(connection, "UTEAMMATE", member, "first_dm", "DNEW")));
+  await welcomeSlackUser(connection, installer, admin, "first_dm", { channelId: "DINSTALL", beforeTs: "1700000001.000100" });
+  await welcomeSlackUser(connection, "UVETERAN", member, "first_dm", { channelId: "DVETERAN", beforeTs: "1700000001.000100" });
+  await Promise.all([1, 2].map(() => welcomeSlackUser(connection, "UTEAMMATE", member, "first_dm", { channelId: "DNEW", beforeTs: "1700000001.000100" })));
   installer = "UBROKEN";
   await finish(await start(), "connected");
   await failed.promise;

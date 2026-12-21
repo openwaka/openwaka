@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: c55d9fb1fde5
+source: 0f876a0948f4
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Estas ações esperam aprovação:
 
 - Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
 - Mudar o [estilo de comunicação ou as instruções](personalization-and-brand-kit.md) no chat exige aprovação de quem pediu a mudança, que deve ser administrador.
-- Num serviço conectado, enviar ou encaminhar mensagens e e-mails, publicar posts ou boletins, transmitir atualizações, notificar pessoas, postar comentários, solicitar pagamentos, emitir documentos fiscais (como NF-e ou NFS-e), convidar pessoas ou compartilhar acesso. Alterações no calendário com participantes ou notificações ativadas também pedem aprovação. Ações marcadas como destrutivas também pedem aprovação.
+- Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
 - Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
 - Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
@@ -25,7 +25,7 @@ Estas ações esperam aprovação:
 
 Por padrão, após 15 minutos de trabalho, a Waka faz uma pausa. Escolha **Aprovar** para continuar ou **Parar**. O aviso usa o idioma de resposta da equipe ou, na falta dele, o da sua conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar.
 
-A Waka pode oferecer botões ou uma lista numerada. Se várias contas corresponderem, escolha uma antes de aprovar. Confira o nome e se a conta é pessoal ou da equipe. Reconectar ou trocar a conta exige nova aprovação.
+Confira a conta e o tipo. Trocar ou reconectar a conta invalida uma aprovação pendente.
 
 ## Disponibilidade e pré-requisitos
 
@@ -55,7 +55,7 @@ Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir 
 
 ## Equívocos comuns
 
-- Salvar um rascunho ou gravar um arquivo dispensa aprovação. Enviar um rascunho salvo exige aprovação.
+- Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - "Um colega pode aprovar o meu pedido." Só quem pediu pode responder.
-- "Posso mandar a Waka pular a aprovação." As regras são fixas; pedir no chat não as desliga.
+- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só titulares de contas privadas ou admins de contas da equipe veem essa opção em pedidos individuais em chats internos na web, Slack, Telegram ou WhatsApp. Altere em [Ferramentas](connected-accounts.md).
 - "Minha tarefa agendada vai esperar eu aprovar." Ela é recusada. Peça a ação no chat.

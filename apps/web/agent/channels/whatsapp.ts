@@ -10,7 +10,7 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { whatsappBudgetSelection } from "../lib/batch-channel-controls";
+import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
 import { creditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
@@ -72,8 +72,8 @@ function createBridge(settings: WhatsappSettings) {
     streaming: false,
     async resolveInputAuth(event) {
       const auth = await resolveWhatsappInputAuth(event);
-      const budget = whatsappBudgetSelection(event.actionId, event.value);
-      return auth && budget ? { ...auth, attributes: { ...auth.attributes, ...budget } } : auth;
+      const choice = whatsappBudgetSelection(event.actionId, event.value) ?? whatsappAlwaysSelection(event.actionId, event.value);
+      return auth && choice ? { ...auth, attributes: { ...auth.attributes, ...choice } } : auth;
     },
     events: {
       async "content.completed"({ data }, { channel, session }) {
@@ -166,7 +166,11 @@ function createBridge(settings: WhatsappSettings) {
     state,
     label: "WhatsApp",
     renderPrompt: (localized) => localized.buttons.length ? {
-      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => Button(button)))] }),
+      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => {
+        // WhatsApp limits reply button titles to 20 characters. The full offer stays in the card body.
+        const short = { "Always approve this tool": "Always approve", "Sempre aprovar esta ferramenta": "Sempre aprovar", "Dieses Tool immer genehmigen": "Immer genehmigen" };
+        return Button({ ...button, label: Object.hasOwn(short, button.label) ? short[button.label as keyof typeof short] : button.label });
+      }))] }),
       fallbackText: localized.fallbackText,
     } : localized.fallbackText,
   });

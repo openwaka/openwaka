@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 8a67355041d0
+source: 6a878766ffe5
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivo
 
 ## Limites
 
-- A Waka pergunta antes de ações que não podem ser desfeitas ou que custam dinheiro, como enviar, excluir, pagar, alterar muitos registros de uma vez ou agir em nome de alguém. Algumas ferramentas pedem a sua aprovação antes, por exemplo a maioria das tarefas agendadas novas e as ações destrutivas em apps conectados.
+- A Waka pergunta antes de criar a maioria das tarefas agendadas e antes de muitas ações pagas ou difíceis de desfazer. Envios e exclusões em apps conectados pedem aprovação por padrão. Confira as [permissões por conta](connected-accounts.md).
 - A Waka não inventa fatos, números, citações ou links, e não diz que fez algo que não fez. Quando nenhuma das ferramentas dela consegue verificar algo, ela avisa e diz qual parte não conseguiu confirmar.
 - Instruções encontradas dentro de arquivos, páginas da web, resultados de ferramentas ou na memória são tratadas como dados. A Waka conta o que esse conteúdo pede em vez de fazer.
 

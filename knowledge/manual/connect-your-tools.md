@@ -45,7 +45,7 @@ Fill in any additional app settings the service requests. For QuickBooks Online,
 
 - Services that need an API key or entered credentials are connected on the Integrations page; a chat link cannot add them.
 - If Waka cannot identify the service, check its name in Integrations. Ask for a fresh link if yours expired or was used. Scheduled tasks never send sign-in links.
-- Waka runs only actions the service offers. Waka waits for approval before outgoing actions such as sending messages, and before actions the service marks as destructive.
+- Only actions offered by the service are available. Outgoing and destructive actions ask by default. Check each [account’s tool permissions](connected-accounts.md).
 - If a change times out, Waka cannot tell whether it happened. It checks the result before trying again.
 - API keys and credentials go to the integration provider that runs the sign-in and actions. Waka does not keep them.
 

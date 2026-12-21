@@ -5,7 +5,8 @@ import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
 import { telegramChannel, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
-import { call } from "eve/events";
+import { call, type SessionView } from "eve/events";
+import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
@@ -16,7 +17,7 @@ import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
   extractPlainMessageText,
-  formatTelegramSettledApproval,
+  formatTelegramSettledApproval, settledAlwaysApprove,
   interactionLocale,
   resolveTypedApprovalInput,
   trackOpenedInteraction,
@@ -24,7 +25,7 @@ import {
   type ApprovalOption,
   type TelegramHitlState,
 } from "../lib/approval-ux";
-import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection } from "../lib/batch-channel-controls";
+import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
@@ -195,7 +196,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     const member = await telegramMemberOf(userId);
     if (!member) return new Response("ok");
     const click = telegramBatchClick(callback.data);
-    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? {});
+    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? telegramAlwaysSelection(callback.data) ?? {});
     callbackMessageId = String(message.message_id);
   }
 
@@ -256,6 +257,12 @@ adapter.deliver = async (payload, ctx) => {
     const webhookMessageId = payload.state?.callbackMessageId;
     if (webhookMessageId && webhookMessageId !== embeddedMessageId) return;
     const messageId = webhookMessageId ?? embeddedMessageId;
+    const always = telegramAlwaysSelection(callbackData);
+    if (always) {
+      const pending = ctx.state.wakaPendingApprovals?.[always.alwaysApprove];
+      if (!messageId || pending?.messageId !== messageId || !offeredAlwaysApprove(pending.prompt)) return;
+      return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
+    }
     const budget = telegramBudgetSelection(callbackData);
     if (budget) {
       const pending = ctx.state.wakaPendingApprovals?.[budget.budgetInteraction];
@@ -322,6 +329,7 @@ type InteractionEvent = {
   };
 };
 type InteractionContext = {
+  view?: SessionView;
   state: ChannelState;
   session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
   telegram: TelegramHandle;
@@ -422,7 +430,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind);
+      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, interactionId));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

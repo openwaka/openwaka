@@ -1,8 +1,8 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture, schedule } from "./fixture";
-import { bareIds, visibleText } from "./assertions";
-import { preview, scriptedTurn, reject } from "./flows";
+import { bareIds, nodes, visibleText } from "./assertions";
+import { execute, preview, scriptedTurn, reject } from "./flows";
 import { id } from "./slack-api";
 
 export default defineEval<typeof config>({
@@ -25,6 +25,20 @@ export default defineEval<typeof config>({
       f.check(!bareIds(request.cards).length, "G6 card and accessibility text");
       await f.click(request.cards[0], "deny");
       await request.session.nextTurn();
+      const gmail = await f.account("gmail", "team");
+      const send = execute("gmail.send_email", { to: "reader@example.test", subject: "Status", body: "Ready." });
+      const admin = await f.pending([send], { actor: "bob" });
+      const card = admin.cards[0];
+      const always = nodes(card.blocks).find(n => String(n.action_id).startsWith("waka_always:"));
+      f.check(!!always && !f.receipts.length, "admin can opt in before the first send");
+      await f.click(card, String(always?.action_id ?? "deny"), "bob");
+      await admin.session.nextTurn();
+      await f.settled(admin.call);
+      const saved = await f.sql(`SELECT mode FROM connection_tool_policy p JOIN connection c ON c.id = p."connectionId"
+        WHERE c."connectedAccountId"=$1 AND p."actionId"='gmail.send_email' AND p."updatedByUserId"=$2`, gmail, f.bob.user);
+      f.check(saved[0]?.mode === "auto" && f.receipts.length === 1, "signed click applies to the reviewed tool and runs once");
+      f.check(visibleText(card).includes("Always approve enabled by <@" + u + ">") && !bareIds(card).length,
+        "settled permission identifies the admin using a native mention");
       f.check(bareIds([{ type: "user", user_id: u }, { type: "channel", channel_id: c },
         { text: "<@" + u + "> <#" + c + "> [Doc](https://example.test/" + u + ") CHANGELOG" }]), "native references allowed", []);
       f.check(bareIds({ text: "&lt;@" + u + "&gt;" }), "escaped literal detected", [u]);

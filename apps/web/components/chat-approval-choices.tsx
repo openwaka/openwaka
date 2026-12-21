@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { alwaysApproved } from "@/lib/connector-always-approve";
 import { batchCopy, type webBatchCard } from "@/lib/batch-selection";
 import { APPROVAL_COPY, inferApprovalLocale } from "@/lib/approval-copy";
 import type { Locale } from "@/lib/locale";
@@ -121,7 +122,7 @@ export function ChatApprovalCard({
   const copy = APPROVAL_COPY[locale];
   const outcome = !disabled
     ? "open"
-    : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget))
+    : options.some(option => option.label === selectedLabel && (option.index === 1 || option.budget || option.always))
       ? "approved"
       : selectedLabel === options.at(-1)?.label
         ? "declined"
@@ -129,7 +130,7 @@ export function ChatApprovalCard({
   const isStopOption = options.at(-1)?.label.trim().toLowerCase() === copy.stop.toLowerCase();
   const settledText =
     outcome === "approved"
-      ? copy.approved
+      ? options.some(option => option.always && option.label === selectedLabel) ? alwaysApproved(locale) : copy.approved
       : outcome === "declined"
         ? (isStopOption ? copy.stopped : copy.denied)
         : copy.expired;

@@ -10,6 +10,7 @@ import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
 
+import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
@@ -309,8 +310,10 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   if (!member || (!message.text.trim() && !uploads.length)) return;
   const intro = !uploads.length && message.text.trim() === WEB_CHAT_INTRO;
   if (intro && !await claimIntroduction(thread.id)) return;
-  const raw = message.raw as { metadata?: { budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown } };
+  const raw = message.raw as { metadata?: { alwaysApprove?: unknown; budgetInteraction?: unknown; budgetMicros?: unknown; batchInteraction?: unknown; batchSelection?: unknown; batchPreview?: unknown } };
   const meta = raw.metadata;
+  const alwaysId = typeof meta?.alwaysApprove === "string" ? meta.alwaysApprove.split(".") : [];
+  const always = alwaysId.length === 2 ? { alwaysSession: alwaysId[0]!, alwaysApprove: alwaysId[1]! } : null;
   const budgetId = typeof meta?.budgetInteraction === "string" ? meta.budgetInteraction.split(".") : [];
   const budget = budgetId.length === 2 && typeof meta?.budgetMicros === "string"
     ? { budgetSession: budgetId[0]!, budgetInteraction: budgetId[1]!, budgetMicros: meta.budgetMicros } : null;
@@ -326,7 +329,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
   }
   const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
     thread,
-    auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget }),
+    auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   });
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
   await state.set(`receipt:${thread.id}:${message.id}`, `${delivery.sessionId}:${delivery.deliveryId}`, RECEIPT_TTL);
@@ -352,6 +355,16 @@ webAdapter.deliver = async (payload, ctx) => {
     // Web chat renders one FIFO prompt at a time and clicks send plain text (no per-card interactionId callback),
     // so resolve the head approval directly when it is the active prompt rather than deadlocking on "click the button".
     const attrs = payload.auth?.attributes;
+    if (typeof attrs?.alwaysApprove === "string") {
+      const pending = ctx.state.wakaPendingApprovals?.[attrs.alwaysApprove];
+      const offer = pending && offeredAlwaysApprove(pending.prompt);
+      if (!pending || !offer || attrs.alwaysSession !== ctx.session.id || pending.interactionId !== ctx.state.wakaPromptOrder?.[0] ||
+          extractPlainMessageText(payload.message) !== offer.label) {
+        rejectedApproval({ authenticator: "waka-web", attributes: attrs }, "stale_card");
+        return;
+      }
+      return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
+    }
     if (typeof attrs?.budgetInteraction === "string") {
       const pending = ctx.state.wakaPendingApprovals?.[attrs.budgetInteraction];
       const offer = pending && offeredBudget(pending.prompt);
@@ -509,7 +522,9 @@ function promptText(
   }
   const locale = request.kind === "approval" ? inferApprovalLocale(request.prompt, fallbackLocale) : fallbackLocale;
   const offer = interactionId && request.kind === "approval" && offeredBudget(request.prompt);
+  const always = interactionId && request.kind === "approval" && offeredAlwaysApprove(request.prompt);
   const choices = [...(request.options ?? [])];
+  if (always) choices.splice(1, 0, { id: "always", label: always.label });
   if (offer) choices.splice(1, 0, { id: "budget", label: offer.label });
   const options = choices.map((option, index) => {
     const label = request.kind === "approval" ? localizeApprovalOptionLabel(option, locale) : option.label;
@@ -526,6 +541,7 @@ function promptText(
       .map((line) => line.trim())
       .filter(Boolean);
     const optionBlock = options.length > 0 ? options.join("\n") : null;
+    if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
     if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
     return [lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }

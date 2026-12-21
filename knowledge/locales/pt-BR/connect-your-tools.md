@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 292cd7c53fef
+source: 8453c69320d3
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Preencha os outros campos do app que o serviço solicitar. No QuickBooks Online,
 
 - Serviços que exigem chave de API ou credenciais são conectados na página "Integrações"; um link do chat não consegue adicioná-los.
 - Se a Waka não reconhecer o serviço, confira o nome em Integrações. Peça outro link se o seu expirou ou já foi usado. Tarefas agendadas nunca enviam links de login.
-- A Waka só executa ações que o serviço oferece. A Waka espera sua aprovação antes de enviar mensagens, agir em seu nome junto a outras pessoas ou executar ações marcadas como destrutivas.
+- A Waka só usa ações oferecidas pelo serviço. Envios e ações destrutivas pedem aprovação por padrão. Veja as [permissões por conta](connected-accounts.md).
 - Se uma alteração passar do tempo limite, a Waka não tem como saber se ela foi feita. Ela confere o resultado antes de tentar de novo.
 - Chaves de API e credenciais vão para o provedor de integração que cuida do login e das ações. A Waka não as guarda.
 

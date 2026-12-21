@@ -13,11 +13,12 @@ ownerDoc: docs/auth-and-teams.md
 
 ## What it does
 
-A team is the group of people who share one Waka: its skills, team files, team connections and team memory. Everyone on a team has one of two roles:
+A team shares Waka’s skills, files, connections and memory. It has two roles:
 
-- Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
+- Admins manage members, roles, settings, Slack, team skills, team connections and custom MCP servers. With billing on, they change plans and buy credits.
 - A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
-- Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
+- Members chat on the web or in linked apps, view members and team settings, connect private accounts and manage their scheduled tasks.
+- Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
 In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and scheduled runs cannot use this lookup.
 
@@ -29,7 +30,7 @@ Search by name, email or Slack handle. Waka can also find full members of the co
 
 Manage your team in Settings (the gear beside your name). Use Members for people and roles, Team for settings and admin transfers, and Profile for your teams.
 
-If email is set up, Waka sends each invitation by email. Otherwise, the admin copies the link and sends it privately.
+Waka emails invitations when email is set up. Otherwise, admins share the links privately.
 
 ## How to use it
 

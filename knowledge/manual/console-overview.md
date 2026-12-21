@@ -13,7 +13,7 @@ ownerDoc: docs/architecture.md
 
 ## What it does
 
-The web console is where you chat with Waka in the browser and set up everything around it. The sidebar has the pages for daily work. The gear next to your name at the bottom opens Settings, with the pages for the team, its members, billing and your profile; Back to Waka returns to the main pages.
+Chat with Waka in the browser and use the sidebar for daily work. The gear beside your name opens Settings for the team, members, billing and your profile. Choose Back to Waka to return.
 
 Main pages:
 
@@ -26,7 +26,7 @@ Main pages:
 
 Settings pages:
 
-- Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone.
+- Team: the team's name and avatar, the name Waka uses in chats, its reply language and the team time zone. Set the [communication style and workspace instructions or start a brand kit](personalization-and-brand-kit.md).
 - Members: everyone on the team, with their role, join date and whether they linked WhatsApp, Telegram or iMessage.
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.

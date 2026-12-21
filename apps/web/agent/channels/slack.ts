@@ -171,7 +171,7 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       return null;
     }
     if (isDirectMessage && !ctx.edit && !message.threadTs && sender && "member" in sender) {
-      await welcomeSlackUser(connection, userId, sender.member.userId, "first_dm");
+      await welcomeSlackUser(connection, userId, sender.member.userId, "first_dm", channelId);
     }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;

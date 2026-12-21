@@ -519,8 +519,10 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   await finish(await start(), "connected");
   const connection = await slackConnectionForTeam("TPRIMARY");
   assert.ok(connection);
-  await welcomeSlackUser(connection, installer, admin, "first_dm");
-  await Promise.all([1, 2].map(() => welcomeSlackUser(connection, "UTEAMMATE", member, "first_dm")));
+  await welcomeSlackUser(connection, installer, admin, "first_dm", "DINSTALL");
+  await db.insert(tables.chat).values({ id: "prior-dm-chat", organizationId: orgId, platform: "slack", channelId: "DVETERAN:1700000000.000100", chatType: "p2p" });
+  await welcomeSlackUser(connection, "UVETERAN", member, "first_dm", "DVETERAN");
+  await Promise.all([1, 2].map(() => welcomeSlackUser(connection, "UTEAMMATE", member, "first_dm", "DNEW")));
   installer = "UBROKEN";
   await finish(await start(), "connected");
   await failed.promise;

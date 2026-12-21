@@ -589,7 +589,12 @@ test("connector calls see team and own accounts and only send server-selected se
       const denied = await run({ project_id: 1, query: "SELECT 2" });
       assert.equal(record(denied)?.error, "scope_missing");
       assert.match(String(record(denied)?.guidance), /Integrations/);
-      assert.match(String(record(denied)?.guidance), /reports.read/);
+      const guidance = String(record(denied)?.guidance);
+      assert.match(guidance, /reports.read/);
+      assert.match(guidance, /If your team uses its own OAuth app.*admin.*permission.*settings.*Reconnect your private account/);
+      await event("failed");
+      const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, { ...ctx, session });
+      assert.match(String(record(deniedTeam)?.guidance), /settings.*Ask a team admin to reconnect the team account/);
       await event("failed");
       failureResponse = { status: 408, body: { errorCode: "timeout" } };
       await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);

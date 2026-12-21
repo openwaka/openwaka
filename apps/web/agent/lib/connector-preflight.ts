@@ -30,6 +30,6 @@ export function connectorInputProblem(action: Record<string, unknown>, input: Re
 
 export function scopeGuidance(action: Record<string, unknown>, scope: "personal" | "team") {
   const required = Array.isArray(action.requiredScopes) && fieldNames(action.requiredScopes);
-  const who = scope === "team" ? "Ask a team admin to reconnect the team account" : "Ask the owner to reconnect their private account";
-  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} ${who} on Integrations with the required permission, or ask the requester to choose an authorized account before trying again.`;
+  const reconnect = scope === "team" ? "Ask a team admin to reconnect the team account" : "Reconnect your private account";
+  return `The service denied permission.${required ? ` This action requires: ${required}.` : ""} Choose an account with access, or reconnect on Integrations. If your team uses its own OAuth app, first ask a team admin to enable the required permission in the service’s connection settings. ${reconnect} with that permission before trying again.`;
 }

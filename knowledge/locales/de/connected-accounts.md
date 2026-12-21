@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private Konten und Teamkonten
 summary: Verbundene Konten sind privat für ein Mitglied oder mit dem Team geteilt. Ein Dienst kann mehrere benannte Konten haben, und Sie können sie im Chat verbinden oder trennen.
-source: 0440eea12f6a
+source: af42342a0575
 ---
 
 ## Überblick
@@ -29,7 +29,7 @@ Admins können ein Konto, das sie sehen können, auch zwischen privat und Team u
 
 Findet Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Verbinden Sie Ihre privaten Konten dort oder im Chat erneut. Bei Teamkonten verweist Waka Mitglieder an einen Admin und sendet ihnen keinen Anmeldelink. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es mit demselben Namen und denselben Zugriffsrechten erneut, außer Sie bitten um ein weiteres Konto. Bei mehreren abgelaufenen Konten geben Sie das gewünschte Konto an. Schließen Sie eine laufende Anmeldung innerhalb einer Stunde ab.
 
-Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fehlende Angabe hinweisen. Lehnt der Dienst eine Abfrage wegen fehlerhafter Angaben ab, fordert Waka eine Korrektur an. Fehlt eine Berechtigung, wählen Sie ein Konto mit Zugriff oder verbinden Sie Ihr privates Konto unter Integrationen erneut. Bei einem Teamkonto hilft ein Teamadmin.
+Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fehlende Angabe hinweisen. Lehnt der Dienst eine Abfrage wegen fehlerhafter Angaben ab, fordert Waka eine Korrektur an. Fehlt eine Berechtigung, wählen Sie ein Konto mit Zugriff oder verbinden Sie Ihr privates Konto unter Integrationen erneut. Bei einem Teamkonto hilft ein Teamadmin. Verwendet Ihr Team für diesen Dienst eine eigene Anmelde-App, bitten Sie zuerst einen Teamadmin, die erforderliche Berechtigung unter Integrationen in den Verbindungseinstellungen des Dienstes zu aktivieren.
 
 ## Grenzen
 

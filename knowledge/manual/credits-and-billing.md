@@ -32,7 +32,7 @@ Unlock steps in any order. Earned credits stay if you disconnect an app or a mem
 
 ## Availability and prerequisites
 
-Billing exists only when the installation turns it on. It is on for the hosted service at openwaka.com. When it is off, nothing is metered, there is no Billing page and no credits are shown. Plans, top-ups and invoices also need online payments (Stripe) set up; without them, the Billing page shows only the balance and credits are added by whoever runs the installation.
+Billing is on at openwaka.com. With billing off, workspace usage is unmetered, no top-up is needed and the Billing page and credits are hidden. Other services may still charge. Plans, top-ups and invoices require online payments (Stripe). Without Stripe, Billing shows the balance and the operator adds credits.
 
 Where to see your credits:
 

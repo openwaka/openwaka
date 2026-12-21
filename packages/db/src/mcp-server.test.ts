@@ -89,8 +89,11 @@ describe("mcp servers", () => {
     assert.equal(await deleteMcpServer(organizationId, other.id), false);
     assert.equal((await readMcpServer(otherOrg, other.id))?.enabled, true);
 
-    // Omit headersCiphertext to preserve it; pass null to clear it.
-    await updateMcpServer(organizationId, second.id, { url: "https://a2.example.com/mcp" });
+    // An omitted credential can be kept on the same origin only.
+    assert.deepEqual(await updateMcpServer(organizationId, second.id, { url: "https://a2.example.com/mcp" }),
+      { ok: false, error: "auth_required" });
+    assert.equal((await readMcpServer(organizationId, second.id))?.url, "https://a.example.com/mcp");
+    await updateMcpServer(organizationId, second.id, { url: "https://a.example.com/new" });
     assert.equal((await readMcpServer(organizationId, second.id))?.headersCiphertext, "v1:x");
     await updateMcpServer(organizationId, second.id, { headersCiphertext: null });
     assert.equal((await readMcpServer(organizationId, second.id))?.headersCiphertext, null);

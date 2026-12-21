@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 0151039460ea
+source: ad31e70fb6fa
 ---
 
 ## O que faz
@@ -15,7 +15,7 @@ Uma equipe é o grupo de pessoas que compartilha uma Waka: as habilidades, os ar
 
 No [Microsoft Teams](channel-teams.md), procure participantes pelo nome ou e-mail em um grupo ou canal interno verificado. A Waka mostra apenas os nomes das pessoas daquela conversa e seus e-mails, quando disponíveis. A busca fica indisponível em chats privados, conversas externas ou não verificadas e tarefas agendadas.
 
-Quem cria a equipe é admin. A equipe precisa de pelo menos um. Em conversas internas verificadas fora do Microsoft Teams, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega.
+Quem cria a equipe é admin. A equipe precisa de pelo menos um. Em conversas internas verificadas fora do Microsoft Teams, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega. Tarefas agendadas nessas conversas também podem consultar colegas.
 
 Busque por nome, e-mail ou nome de usuário do Slack. A busca inclui membros plenos do workspace conectado que nunca usaram a Waka. Em workspaces grandes, pode ser parcial. Ela não indica quem participa de um canal e fica indisponível no Slack Connect e em conversas com convidados ou participantes não verificados.
 
@@ -27,7 +27,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Como usar
 
-- Em "Membros", admins escolhem "Convidar pessoas". Na aba "E-mail", cole até 20 endereços separados por vírgula, espaço ou quebra de linha. Escolha "Administrador" ou "Membro". Cada pessoa recebe seu convite.
+- Em "Membros", admins escolhem "Convidar pessoas". Na aba "E-mail", cole até 20 endereços separados por vírgula, espaço ou quebra de linha. Escolha "Administrador" ou "Membro". Use o endereço de e-mail da própria pessoa. Cada endereço pode ter apenas um convite pendente por vez.
 - Na aba "Link de convite", admins criam um link para qualquer pessoa com conta na Waka entrar como membro. Se vazar, gere outro ou desative-o. O antigo para de funcionar na hora, sem afetar quem já entrou. Se alguém sair ou for removido, o link é desativado.
 - A aba "Convites" mostra função, remetente e validade. Admins podem copiar links, revogar convites ou reenviá-los por e-mail se configurado. Convites pendentes expiram se o remetente sair ou perder a administração, ou se o destinatário sair ou for removido.
 - Abra o link e entre ou crie uma conta para aceitar. Use o endereço convidado se recebeu o convite por e-mail. Troque de conta se necessário. Você também pode recusar.

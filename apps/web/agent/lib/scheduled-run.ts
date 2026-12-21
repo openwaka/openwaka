@@ -92,12 +92,12 @@ export function scheduledTriggerText(job: ScheduledRunJob): string {
   const common = `Your reply goes to this ${channel} conversation. For a periodic check, review current data first. Reply only if a notification is needed, otherwise use no_reply.${budgetNote} If an action needs human approval, ask the owner to request it in chat and skip it on this run.`;
   if (job.contextMode === "conversation") {
     return [
-      `[Scheduled task “${job.title}” is due at ${when}. Continue with the context of the original ${channel} conversation and follow the instruction below. ${common}]`,
+      `[Scheduled task “${job.title}” is due at ${when}. Continue in the language of the original ${channel} conversation. For a follow-up, begin even the final handoff with a short localized follow-up label. ${common}]`,
       `Instruction: ${job.instruction}`,
     ].join("\n");
   }
   return [
-    `[Scheduled task “${job.title}” is due at ${when}. This run starts in a new session without earlier chat history. Follow the instruction below, using this task's memory and its recent run outcomes (recalled with task memory) for context. Save durable findings that help later runs to task memory. ${common}]`,
+    `[Scheduled task “${job.title}” is due at ${when}. This run starts in a new session without earlier chat history. Follow the instruction below, using this task's memory and its recent run outcomes (recalled with task memory) for context. Record unit conventions as conditional conversion rules in words, without examples or observed values. When a new unit appears, keep previous rules intact and add only missing guidance. Use authorized history for previous readings and bash for calculations. ${common}]`,
     `Instruction: ${job.instruction}`,
   ].join("\n");
 }

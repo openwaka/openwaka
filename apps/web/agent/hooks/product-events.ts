@@ -3,7 +3,8 @@ import { defineHook } from "eve/hooks";
 
 import { analyticsConfig } from "../../lib/analytics/config";
 import { captureProductEvent } from "../../lib/analytics/product-server";
-import { batchRows, selectedIndices } from "../../lib/batch-selection";
+import { approvedBatchCount } from "../../lib/connector-approval-target";
+import { batchRows } from "../../lib/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
 
 // Interaction timing is optional when a decision reaches a different worker.
@@ -54,10 +55,11 @@ export default defineHook({
         ...agentDimensions(caller), approval_kind, batch_size: rows,
       });
     },
-    "interaction.settled"({ data }, ctx) {
+    async "interaction.settled"({ data }, ctx) {
       if (!enabled()) return;
       const caller = ctx.session.auth.current;
-      const request = interaction(ctx.view, data.interactionId)?.request;
+      const settled = interaction(ctx.view, data.interactionId);
+      const request = settled?.request;
       if (request?.kind === "question" && data.outcome === "accepted") {
         captureProductEvent("waka_follow_up_received", agentActor(caller, ctx.session.id + ":" + data.interactionId, ctx.now), { ...agentDimensions(caller), kind: "question_answer" });
       }
@@ -66,11 +68,15 @@ export default defineHook({
       const opened = openedAt.get(key);
       openedAt.delete(key);
       const rows = batchRows(request.prompt)?.rows.length;
-      const attrs = caller?.attributes;
-      const selection = rows && attrs?.batchInteraction === data.interactionId ? selectedIndices(attrs.batchSelection, rows) : null;
-      captureProductEvent("waka_approval_resolved", agentActor(caller, key, ctx.now), {
+      // On an answer-only step Eve retains the original turn principal, without the responder's selection.
+      const actor = agentActor(caller, key, ctx.now);
+      const callId = settled?.call?.callId;
+      const count = rows && data.outcome === "accepted" && callId && actor.orgId && actor.userId
+        ? await approvedBatchCount(actor.orgId, actor.userId, ctx.session.id, callId, rows).catch(() => undefined)
+        : undefined;
+      captureProductEvent("waka_approval_resolved", actor, {
         ...agentDimensions(caller), decision: data.outcome, wait_ms: opened === undefined ? undefined : ctx.now.getTime() - opened,
-        selected_count: rows && data.outcome === "declined" ? 0 : selection?.length,
+        selected_count: rows && data.outcome === "declined" ? 0 : count,
         replaced: data.outcome === "withdrawn" ? data.reason === "superseded-by-message" : undefined,
       });
     },

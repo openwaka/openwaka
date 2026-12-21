@@ -4,6 +4,7 @@ import { z } from "zod";
 import { shareChatFile } from "../../lib/api/chat-file";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, requireScheduledSlackAudience, slackNeedsReview } from "../lib/chat-audience";
+import { slackDeliveryTarget } from "../lib/slack-auth";
 import { recordWakaSlackPost } from "../lib/slack-thread-cache";
 import { isExternalSlackTurn, stageSlackFile } from "../lib/slack-external-review";
 import { localEvalWebChat } from "../lib/eval-environment";
@@ -13,7 +14,7 @@ import { requireWhatsappFileThread, resolveChatFile, workspaceUpload } from "../
 import { SCRATCH_WORKSPACE, workspaceDirectory } from "../lib/workspace";
 
 export default defineTool({
-  description: "Send a workspace file to the current chat. Save permitted deliverables in outputs/ and use the path relative to the working directory. Web chat gives the member a download link only they can open. The file must be 25 MB or smaller, except Teams group and channel downloads (100 MB).",
+  description: "Send a workspace file to the current chat. Save permitted deliverables in outputs/ and use the path relative to the working directory. In Web chat this delivers the private download link automatically. No additional publication is needed. The file must be 25 MB or smaller, except Teams group and channel downloads (100 MB).",
   inputSchema: z.object({ path: z.string().min(1) }),
   outputSchema: z.object({ sent: z.string(), filename: z.string().optional(), url: z.url().optional() }),
   toModelOutput: (output) => toolOutput.json({ sent: output.sent }),
@@ -78,12 +79,13 @@ export default defineTool({
         const allowed = audience === "direct" ? directory === "/member/workspace" || directory === "/workspace"
           : teamAllowed ? directory === "/team/workspace" : directory === SCRATCH_WORKSPACE;
         if (!allowed) throw new Error("The Slack audience changed before file delivery.");
-        const { channelId, threadTs } = metadata ?? {};
+        const target = slackDeliveryTarget(attrs, metadata ?? {});
         const teamId = attrs?.slackTeamId;
-        if (typeof channelId !== "string" || typeof threadTs !== "string" || typeof teamId !== "string" ||
+        if (!target || typeof teamId !== "string" ||
             (metadata?.teamId && metadata.teamId !== teamId) ||
-            `${channelId}:${threadTs}` !== (attrs?.slackThreadId ?? attrs?.threadId)) throw new Error("Slack thread is unavailable.");
-        const connection = await slackConnectionForTeam(teamId);
+            (metadata?.installationTeamId && metadata.installationTeamId !== teamId)) throw new Error("Slack thread is unavailable.");
+        const { channelId, threadTs } = target;
+        const connection = await slackConnectionForTeam(teamId, true);
         if (connection?.organizationId !== identity.orgId) throw new Error("Slack workspace is no longer connected.");
         const stickyExternal = !attrs?.scheduledOccurrenceId && Boolean(
           ctx.session.id && ctx.session.turn.id &&
@@ -103,9 +105,9 @@ export default defineTool({
             requestInterceptor: request => ({ ...request, signal: ctx.abortSignal }),
           },
         });
-        await adapter.postMessage(adapter.encodeThreadId({ channel: channelId, threadTs }), { markdown: "", files: [upload] });
-        // The file adapter bypasses fetchSlack. Record acceptance now, before Slack echoes the share.
-        await recordWakaSlackPost(connection.id, channelId, threadTs)
+        await adapter.postMessage(adapter.encodeThreadId({ channel: channelId, threadTs: threadTs ?? "" }), { markdown: "", files: [upload] });
+        // The adapter returns file IDs only. For a new top-level share, the echo supplies the root timestamp.
+        if (threadTs) await recordWakaSlackPost(connection.id, channelId, threadTs)
           .catch(() => console.warn("Could not record Waka's Slack file share"));
         break;
       }

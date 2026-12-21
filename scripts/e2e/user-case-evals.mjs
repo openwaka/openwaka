@@ -1,3 +1,5 @@
+import coreManifest from "../../apps/web/evals/core/baseline.json" with { type: "json" };
+import workflowsManifest from "../../apps/web/evals/workflows/baseline.json" with { type: "json" };
 import { createServer } from "node:http";
 import pg from "pg";
 import { randomUUID } from "node:crypto";
@@ -45,8 +47,18 @@ function paidData(mcp, key) {
 export async function startUserCaseEvals() {
   const mode = process.env.WAKA_USER_CASE_MODE;
   if (!["protocol", "live"].includes(mode)) throw new Error("Select protocol or live user cases");
-  const credit = process.env.WAKA_USER_CASE_GROUP === "credit" || process.argv.some(arg => /user-cases\/(U36|U38)$/.test(arg));
+  const workflows = process.env.WAKA_WORKFLOWS_EVALS === "1";
   const everyday = process.env.WAKA_EVERYDAY_EVALS === "1";
+  const core = process.env.WAKA_CORE_EVALS === "1";
+  if ([core, everyday, workflows].filter(Boolean).length > 1) throw new Error("Conflicting eval suites");
+  const extended = core || workflows;
+  const suite = core ? "core" : "workflows";
+  const manifest = core ? coreManifest : workflowsManifest;
+  const group = process.env.WAKA_USER_CASE_GROUP;
+  const credit = group ? group === "credit" : extended
+    ? manifest.scenarios.some(s => s.group === "credit" && process.argv.includes(suite + "/" + s.id))
+    : process.argv.some(arg => /user-cases\/(U36|U38)$/.test(arg));
+  if (credit && mode !== "protocol") throw new Error("Billing requires protocol mode");
   const resources = [];
   /** @template T @param {T} resource @returns {T} */
   const register = resource => { resources.unshift(resource); return resource; };
@@ -67,7 +79,7 @@ export async function startUserCaseEvals() {
     const token = "123456:" + randomUUID();
     const telegram = [];
     for (const method of ["getMe", "sendMessage", "sendDocument", "sendMessageDraft", "sendChatAction",
-      "editMessageText", "editMessageReplyMarkup", "answerCallbackQuery", "deleteMessage", ...(everyday ? ["setWebhook", "getWebhookInfo"] : [])]) {
+      "editMessageText", "editMessageReplyMarkup", "answerCallbackQuery", "deleteMessage", ...(everyday || core ? ["setWebhook", "getWebhookInfo"] : [])]) {
       mcp.routes.set("/bot" + token + "/" + method, async (req, res, body) => {
         const type = req.headers["content-type"] ?? "";
         const input = type.startsWith("multipart/") ?
@@ -95,10 +107,14 @@ export async function startUserCaseEvals() {
     });
     await new Promise((resolve, reject) => linq.once("error", reject).listen(0, "127.0.0.1", resolve));
     register({ close: () => new Promise(resolve => linq.close(resolve)) });
-    const stripe = everyday && credit ? register(await (await import("./fake-stripe.mjs")).startFakeStripe({
-      webUrl: "http://127.0.0.1",
+    const stripe = (everyday || extended) && credit ? register(await (await import("./fake-stripe.mjs")).startFakeStripe({
+      webUrl: "http://127.0.0.1", ...(workflows && { extraPack: { value: 8, cents: 1000 } }),
     })) : undefined;
+    const github = core ? register(await (await import("./fake-github.mjs")).startFakeGithub()) : undefined;
+    const githubGets = [];
     const services = {
+      ...github?.env,
+      ...(core && credit && { WAKA_PLATFORM_API_TOKEN: randomUUID(), WAKA_ONE_TIME_TOP_UPS: "1", WAKA_CREDIT_USD: "0.01" }),
       ...(stripe && { ...stripe.env, WAKA_STARTER_USD: "2.50", WAKA_STARTER_SLACK_USD: "10",
         WAKA_STARTER_CHAT_APP_USD: "2.50", WAKA_STARTER_TEAM_USD: "10" }),
       LINQ_API_KEY: randomUUID(), LINQ_WEBHOOK_SECRET: "whsec_" + Buffer.from(randomUUID()).toString("base64"),
@@ -125,10 +141,17 @@ export async function startUserCaseEvals() {
       } });
     }
     const stack = register(await startLocalEvals(credit ? "billing" : mode, { services }));
-    const liveEveryday = everyday && mode === "live";
+    const liveEveryday = (everyday || extended) && mode === "live";
     const pages = new Map(), visits = [];
-    const office = liveEveryday ? await officeFixture(stack.blobs) : undefined;
+    const pagePath = "/notice/" + randomUUID();
+    mcp.routes.set(pagePath, (req, res) => {
+      const page = pages.get(req.headers["x-fixture-page"]);
+      if (!page) return res.writeHead(404).end();
+      res.writeHead(page.status ?? 200, { "content-type": page.type ?? "text/html; charset=utf-8" }).end(page.body ?? page);
+    });
+    const office = liveEveryday ? await officeFixture(stack.blobs, extended, core) : undefined;
     if (liveEveryday) stack.connector.everydayReads();
+    if (liveEveryday && extended) stack.connector.workflowActions();
     // Chat SDK adapters create independent pools. Drain them before dropping the
     // disposable database so an idle adapter never receives a forced disconnect.
     const pools = new Set();
@@ -137,7 +160,7 @@ export async function startUserCaseEvals() {
       if (this !== stack.pool && this.options.connectionString === process.env.DATABASE_URL) pools.add(this);
       return connect.apply(this, args);
     };
-    const counters = { external: 0, liveModels: 0, tracked: 0, blocked: 0, transcriptions: 0 };
+    const counters = { external: 0, liveModels: 0, tracked: 0, blocked: 0, transcriptions: 0, matchedAudio: 0 };
     const localFetch = globalThis.fetch, warn = console.warn;
     const recordings = new Map(), holds = new Map(), responses = new Map(), drafts = [];
     console.warn = function (value, ...rest) {
@@ -151,6 +174,9 @@ export async function startUserCaseEvals() {
       if (liveEveryday && init?.redirect === "manual" && pages.has(url.href) &&
           url.protocol === "https:" && url.hostname.endsWith(".example")) {
         visits.push(url.href);
+        if (core) return localFetch(new URL(pagePath, mcp.url), {
+          headers: { "x-fixture-page": url.href }, redirect: "manual", signal: init.signal,
+        });
         return new Response(pages.get(url.href), { headers: { "content-type": "text/html; charset=utf-8" } });
       }
       if (mode === "live" && url.origin === whatsapp.url && !url.pathname.startsWith("/bytes/") &&
@@ -164,6 +190,14 @@ export async function startUserCaseEvals() {
         counters.transcriptions++;
         if (mode === "protocol") return Response.json({ text: "Local audio", warnings: [], segments: [] });
         const body = await new Request(input, init).text();
+        if (workflows) {
+          const { audio } = JSON.parse(body);
+          const fixture = recordings.get(audio);
+          if (!fixture || fixture.received || recordings.size !== 1) return new Response(null, { status: 400 });
+          counters.matchedAudio++;
+          fixture.received++;
+          return Response.json({ text: fixture.text, warnings: [], segments: [] });
+        }
         for (const [base64, recording] of recordings) {
           if (body.includes(base64)) {
             recording.received++;
@@ -192,7 +226,18 @@ export async function startUserCaseEvals() {
         return response;
       }
       if (mode === "live" && url.hostname === "ai-gateway.vercel.sh" && url.pathname.endsWith("/language-model"))
+      {
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        if (extended && headers.get("ai-language-model-id") !== process.env.WAKA_MODEL)
+          throw new Error("Unexpected workflow inference model");
         counters.liveModels++;
+      }
+      if (github && url.protocol === "https:" && github.registered(url) &&
+          (init?.method ?? input?.method ?? "GET") === "GET") {
+        const headers = new Headers(init?.headers ?? input?.headers);
+        githubGets.push({ path: url.pathname, accept: headers.get("accept") });
+        return localFetch(input, init);
+      }
       if (!["localhost", "127.0.0.1", "[::1]", "api.telegram.org", "api.resend.com", "slack.com", "files.slack.com",
         "ai-gateway.vercel.sh"].includes(url.hostname)) {
         counters.external++;
@@ -206,14 +251,16 @@ export async function startUserCaseEvals() {
       globalThis.fetch = localFetch;
       pg.Pool.prototype.connect = connect;
       await Promise.all([...pools].filter(pool => !pool.ending).map(pool => pool.end()));
-      if (everyday && mode === "protocol" && (counters.external || counters.liveModels || counters.transcriptions ||
+      if ((everyday || extended) && mode === "protocol" && (counters.external || counters.liveModels || counters.transcriptions ||
           stack.slack.errors.length || stack.slack.cases.size || stack.slack.tasks.size))
-        throw new Error("Unexpected traffic or outstanding everyday fixtures at teardown");
+        throw new Error("Unexpected traffic or outstanding " + (extended ? suite : "everyday") + " fixtures at teardown");
       if (mode === "live" && counters.liveModels !== counters.tracked + counters.blocked)
         throw new Error("Unattributed Gateway inference in live user cases");
-      if (liveEveryday && (counters.external || counters.transcriptions || stack.slack.cases.size || stack.slack.tasks.size))
+      if (liveEveryday && (counters.external || counters.transcriptions !== counters.matchedAudio ||
+          counters.matchedAudio > Number(workflows) || recordings.size || stack.slack.cases.size || stack.slack.tasks.size))
         throw new Error("Unexpected traffic or outstanding live everyday fixtures");
     } });
+    if (core && mode === "protocol") stack.connector.accountLookup();
     if (mode === "live") stack.connector.addActions([
       { service: "linear", actionId: "linear.get_issue", description: "Find one issue by its ticket reference.", operationType: "read",
         inputSchema: { type: "object", required: ["reference"], properties: { reference: { type: "string" } } } },
@@ -226,7 +273,7 @@ export async function startUserCaseEvals() {
       operationType: name === "delete_message" ? "destructive" : "write", inputSchema: { type: "object", required: [], properties: {} },
     })));
     return { ...stack, close, userCases: { mode, credit, counters, paid, email, mcp, graph, phone, whatsapp, telegram, messages,
-      stripe, recordings, holds, responses, drafts, office, pages, visits } };
+      stripe, github, githubGets, recordings, holds, responses, drafts, office, pages, visits } };
   } catch (error) {
     await close();
     throw error;

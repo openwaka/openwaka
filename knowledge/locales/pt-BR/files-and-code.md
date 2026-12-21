@@ -2,7 +2,7 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: 395ee5dcd84a
+source: d439918fd1e6
 ---
 
 ## O que faz
@@ -39,7 +39,7 @@ Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, 
 
 - Em openwaka.com, quando um membro é removido da equipe, as conversas abertas dele perdem na hora o acesso aos arquivos.
 - Em openwaka.com, a Waka encontra arquivos pelo nome e busca dentro de arquivos de texto comuns de até cerca de 250 KB cada. Numa pasta grande, restrinja a busca por subpasta, nome ou tipo de arquivo.
-- No chat na web, WhatsApp, Telegram, iMessage e Slack, o limite é de 25 MB. Veja os [limites do Teams](channel-teams.md) para chats privados e compartilhados. No chat na web, você recebe um link de download que só você consegue abrir, e imagens e vídeos também aparecem na resposta; no WhatsApp, no Telegram, no iMessage e no Slack, chega um anexo. Arquivos nunca são enviados automaticamente.
+- No chat na web, WhatsApp, Telegram, iMessage e Slack, o limite é de 25 MB. Veja os [limites do Teams](channel-teams.md) para chats privados e compartilhados. No chat na web, você recebe um link de download que só você consegue abrir, e imagens e vídeos também aparecem na resposta; no WhatsApp, no Telegram, no iMessage e no Slack, chega um anexo. Arquivos nunca são enviados automaticamente. Um download privado não publica um Doc da equipe. Peça para compartilhar se quiser. Se uma cópia anterior foi editada, use outro nome para anexar o original.
 - A leitura da web cobre só páginas públicas HTTP e HTTPS, não páginas que pedem login. Páginas longas são cortadas depois de uns 50 KB.
 - Só os admins da equipe podem alterar as habilidades da equipe, mesmo que elas fiquem guardadas junto com os arquivos da equipe.
 

@@ -51,7 +51,12 @@ export function graphFixture({ PHONE_NUMBER_ID, DISPLAY_NUMBER, APP_SECRET, ACCE
         if (json?.status === "read") return res.end(JSON.stringify({ success: true }));
         const recipient = json?.to ?? json?.recipient;
         const fail = failures.get(recipient);
-        if (fail && await fail(json)) {
+        const failure = fail && await fail(json);
+        if (typeof failure === "number") {
+          res.writeHead(400);
+          return res.end(JSON.stringify({ error: { message: "Message rejected", type: "OAuthException", code: failure } }));
+        }
+        if (failure) {
           res.writeHead(503, { "retry-after": "0" });
           return res.end(JSON.stringify({ error: { message: "Temporarily unavailable", code: 2 } }));
         }
@@ -77,5 +82,13 @@ export function graphFixture({ PHONE_NUMBER_ID, DISPLAY_NUMBER, APP_SECRET, ACCE
       close: () => new Promise((done) => server.close(done)),
     };
   }
-  return { body, headers, post, startMockGraph };
+  function mediaBody(from, kind, media) {
+    const payload = JSON.parse(body(from, ""));
+    const message = payload.entry[0].changes[0].value.messages[0];
+    delete message.text;
+    message.type = kind;
+    message[kind] = media;
+    return JSON.stringify(payload);
+  }
+  return { body, mediaBody, headers, post, startMockGraph };
 }

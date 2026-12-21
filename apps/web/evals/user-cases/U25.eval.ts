@@ -1,6 +1,6 @@
 import { defineEval } from "eve/evals";
 import type config from "../evals.config";
-import { createHmac } from "node:crypto";
+import { linq } from "./linq";
 import { id, protocol } from "./fixture";
 import { batch, mailBatch, mailbox } from "./mail";
 import { until } from "../slack/observe";
@@ -15,18 +15,7 @@ export default defineEval<typeof config>({
       const actor = await f.member(), box = await mailbox(f, actor, "Inbox");
       const chats = [id(), id(), id()], handle = (i: number) => "+1415555011" + i;
       const replies = (i: number) => f.setup.userCases.messages.filter(m => m.chat === chats[i]).map(m => m.text as string);
-      async function send(i: number, text: string, group = false, line = process.env.LINQ_PHONE_NUMBER) {
-        const now = new Date().toISOString(), key = "msg_" + id(), at = Math.floor(Date.now() / 1000).toString();
-        const body = JSON.stringify({ api_version: "v3", event_type: "message.received", event_id: id(), created_at: now,
-          data: { id: id(), direction: "inbound", service: "iMessage", sent_at: now,
-            chat: { id: chats[i], is_group: group, owner_handle: { id: id(), handle: line, is_me: true, service: "iMessage" } },
-            sender_handle: { id: id(), handle: handle(i), is_me: false, service: "iMessage" },
-            parts: [{ type: "text", value: text }] } });
-        const signature = createHmac("sha256", Buffer.from(process.env.LINQ_WEBHOOK_SECRET!.slice(6), "base64"))
-          .update([key, at, body].join(".")).digest("base64");
-        const status = await f.webhook("imessage", body, { "webhook-id": key, "webhook-timestamp": at, "webhook-signature": "v1," + signature });
-        if (status !== 200) throw new Error("Linq intake " + status);
-      }
+      const send = (i: number, text: string, group = false, line?: string) => linq(f, chats[i], handle(i), text, group, line);
       await send(0, f.key, false, "+14155550109");
       await send(0, f.key, true);
       await send(0, "");

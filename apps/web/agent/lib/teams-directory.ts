@@ -26,7 +26,7 @@ export function teamsHandle(channel: ReturnType<typeof teamsChannel>, state: Par
 
 export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof readTeamsSettings>>, state: Partial<TeamsChannelState>, signal: AbortSignal, fetcher: typeof fetch = fetch) {
   const channel = teamsChannel({
-    credentials: { appId: settings.appId, appPassword: settings.appPassword },
+    credentials: { appId: settings.appId, appPassword: settings.appPassword, tenantId: settings.connectorTenant },
     api: { fetch: (url, options) => fetcher(url, { ...options, signal, redirect: "error" }) },
   });
   return teamsHandle(channel, state);

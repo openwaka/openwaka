@@ -101,7 +101,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   const attempts = /** @type {RecordedExecution[]} */ ([]);
   const revokes = /** @type {string[]} */ ([]);
   const state = { attempts, revokes, requests: new Map(), origin: "", configs: [], accounts: new Map(), executions: /** @type {RecordedExecution[]} */ ([]), seq: 0, memberData, slack, services, catalog: [...catalog] };
-  const overrides = new Map();
+  const overrides = new Map(), revocationHolds = new Map();
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://fake.local");
     if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
@@ -134,6 +134,7 @@ export async function startFakeConnector({ memberData = false, slack = false } =
     } catch {
       return send(res, 400, { success: false, errorCode: "invalid_input", errorMessage: "bad json" });
     }
+    if (req.method === "DELETE") await revocationHolds.get(url.pathname)?.();
     const override = overrides.get(req.method + " " + url.pathname);
     if (override) {
       override.hits++;
@@ -150,9 +151,20 @@ export async function startFakeConnector({ memberData = false, slack = false } =
   return {
     origin: `http://127.0.0.1:${port}`,
     env: { ...FAKE_CONNECTOR_ENV, OOMOL_CONNECTOR_BASE_URL: `http://127.0.0.1:${port}` },
-    attempts, revokes, overrides,
+    attempts, revokes, overrides, revocationHolds,
+    callbackGrant(requestId) {
+      const request = state.requests.get(requestId);
+      const grant = state.accounts.get(request?.connectedAccountId);
+      if (request?.status !== "connected" || !grant || grant.userId !== request.externalUserId ||
+          grant.providerConfigId !== request.providerConfigId) return;
+      return { id: request.connectedAccountId, subject: grant.userId, config: grant.providerConfigId,
+        project: request.projectId, provider: grant.service };
+    },
     get linkCount() { return state.requests.size; },
     addActions(actions) { state.catalog.push(...actions); },
+    accountLookup() {
+      state.catalog.push(ACTIONS.find(action => action.actionId === "attio.get_account"));
+    },
     everydayReads() {
       services.push({ ...DETAIL, service: "calendar", displayName: "Calendar", searchAliases: ["calendar"] });
       state.catalog.push({ service: "calendar", actionId: "calendar.list_events", operationType: "read",
@@ -162,6 +174,23 @@ export async function startFakeConnector({ memberData = false, slack = false } =
       const action = state.catalog[search], schema = action.inputSchema;
       state.catalog[search] = { ...action, inputSchema: { ...schema, properties: { ...schema.properties,
         region_code: { type: "string" } } } };
+    },
+    workflowActions() {
+      const add = (actionId, operationType, description, keys) => {
+        const properties = Object.fromEntries(keys.map(key => [key, { type: "string" }]));
+        state.catalog.push({ service: actionId.split(".")[0], actionId, operationType, description,
+          inputSchema: { type: "object", properties, required: keys, additionalProperties: false } });
+      };
+      const event = ["title", "start", "end", "attendees"];
+      const format = " Use ISO datetimes with offset and comma-separated attendee emails.";
+      add("calendar.create_event", "write", "Create a calendar event with invitations." + format, event);
+      add("calendar.update_event", "write", "Update an existing calendar event by ID and notify guests." + format, ["eventId", ...event]);
+      add("gmail.search_contacts", "read", "Search address book contacts by name.", ["name"]);
+      add("gmail.send_draft", "write", "Send the saved draft by ID with matching recipient, subject and body for review.",
+        ["draftId", "to", "subject", "body"]);
+      add("gmail.reply", "write", "Reply to an existing email thread.", ["threadId", "to", "body"]);
+      add("linear.update_issue", "write", "Change issue status by reference.", ["reference", "status"]);
+      add("attio.update_record", "write", "Set customer ticket status by record ID.", ["id", "status"]);
     },
     faults(id, sequence) {
       if (!state.accounts.has(id)) throw new Error("Missing fixture account");

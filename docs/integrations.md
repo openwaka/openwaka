@@ -186,7 +186,9 @@ A server has a name (1 to 40 characters, unique per team), a URL, and an auth ty
 
 For a server that uses OAuth, an admin presses **Authorize** on its detail page. OpenWaka registers itself with the server's authorization server, or presents its client metadata document at `/oauth/mcp-client` on HTTPS deployments, and uses PKCE. The authorization server returns to `/api/mcp-oauth/callback`, which exchanges the code, stores the grant and sends the popup to `/connector/callback`. Servers that require an app registered by hand in a developer console are not supported.
 
-The code verifier and state live in an encrypted, `HttpOnly` cookie bound to the admin and the server, for 10 minutes; no table holds them. Access tokens are refreshed when a turn needs them, under a row lock so concurrent refreshes do not spend a rotated refresh token twice ([mcp-oauth.ts](../apps/web/lib/api/mcp-oauth.ts), [mcp-server.ts](../packages/db/src/mcp-server.ts)).
+Each flow has its own encrypted, ten-minute `HttpOnly` cookie binding the verifier and state to the admin and server. Other tabs can authorize different servers. Starting again for the same server supersedes its previous pending state. Starts and edits lock the server before reading its URL and authentication. The callback checks the pending state and URL in the existing encrypted OAuth record under lock before exchanging a code.
+
+Setup, connection summaries and turns count only enabled servers. OAuth also requires a usable or refreshable grant. Saving a server or starting authorization alone does not connect it. Access tokens are refreshed when a turn needs them, under a row lock so concurrent refreshes do not spend a rotated refresh token twice ([mcp-oauth.ts](../apps/web/lib/api/mcp-oauth.ts), [mcp-server.ts](../packages/db/src/mcp-server.ts)).
 
 ### Storage and encryption
 
@@ -196,13 +198,13 @@ Both columns are AES-256-GCM ciphertext. The key comes from `CHANNEL_SECRET_KEY`
 
 ### Network safety
 
-Every connection, not only the one at save time, resolves DNS and refuses private, loopback, link-local and reserved addresses. This also blocks DNS rebinding. Redirects are refused and responses are size-limited. Credentials are redacted from anything the server echoes back, including errors and tool results.
+Every connection, not only the one at save time, resolves DNS and refuses private, loopback, link-local and reserved addresses. This also blocks DNS rebinding. Redirects are refused and responses are size-limited. Credentials are redacted from anything the server echoes back, including errors and tool results. For event streams, complete frames delimited by CR, LF or CRLF are redacted across chunk boundaries. An unterminated final event is discarded. Rate-limit responses keep their status and retry delay, with a safe explanation for the model in place of the upstream error body.
 
 `WAKA_MCP_ALLOW_PRIVATE=1` lifts the HTTPS and private-address rules. It is for local development and end-to-end tests only; do not set it on a deployment that accepts servers from users.
 
 ### How tools reach a turn
 
-For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's enabled servers (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
+For each turn, [mcp.ts](../apps/web/agent/connections/mcp.ts) lists the team's [ready servers](#oauth) (filtered to `allowExternalChannels = true` in enabled Slack Connect external channels, and re-verified on every request and OAuth token fetch) and gives Eve one MCP connection per server. Eve discovers each server's tools when the model searches for them (`eve__search`) and calls them with `eve__tool`; the prompt only tells the model to do this and to send admins to Integrations to configure a server. See [agent.md](agent.md).
 
 - Only the turn's own team's servers are used, and the member must still belong to the team.
 - A tool the server marks read-only runs without asking. Any other tool waits for the person's approval, and is denied in a scheduled run.

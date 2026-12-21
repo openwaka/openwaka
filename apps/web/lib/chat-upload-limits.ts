@@ -66,7 +66,7 @@ export async function uploadChatFile(
           continue;
         }
       }
-      throw new ChatUploadFailed(response.status === 413 ? "too_large" : response.status === 507 ? "quota" : "failed");
+      throw new ChatUploadFailed(response.status === 413 ? "too_large" : response.status === 507 ? "quota" : response.status === 409 ? "conflict" : "failed");
     }
     if (!response?.ok) throw new ChatUploadFailed("failed");
     if (part === parts - 1) return await response.json() as ChatUpload;
@@ -75,7 +75,7 @@ export async function uploadChatFile(
 }
 
 export class ChatUploadFailed extends Error {
-  constructor(readonly reason: "too_large" | "quota" | "failed") {
+  constructor(readonly reason: "too_large" | "quota" | "conflict" | "failed") {
     super(reason);
   }
 }

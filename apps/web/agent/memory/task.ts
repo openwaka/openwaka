@@ -3,6 +3,6 @@ import { taskRunRecall } from "../lib/task-runs";
 
 export default conversationMemory(
   "task",
-  "Task memory carried across future isolated runs of this scheduled task only. Use for durable findings, verified source changes, recurring constraints, and lessons that improve later runs (e.g., vendor changed release day to Wednesday). Do not store single-run execution logs, delivery statuses, or raw payloads—recent run outcomes are supplied separately.",
+  "Rules for future runs of this task. Describe how to interpret a source in words alone. Add new conventions separately. Do not replace or remove an earlier conversion rule when a source switches units. Never include readings, worked examples or run logs.",
   taskRunRecall,
 );

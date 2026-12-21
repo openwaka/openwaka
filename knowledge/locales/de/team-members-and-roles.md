@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 0151039460ea
+source: ad31e70fb6fa
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Ein Team teilt sich Wakas Skills, Team-Dateien, Verbindungen und Team-Gedächtni
 
 In [Microsoft Teams](channel-teams.md) können Sie in einem verifizierten internen Gruppenchat oder Kanal nach Namen oder E-Mail-Adressen suchen. Waka zeigt nur Teilnehmende dieser Unterhaltung mit Namen und, falls verfügbar, E-Mail-Adresse an. Die Suche ist in privaten Chats, externen oder ungeprüften Unterhaltungen und geplanten Aufgaben nicht verfügbar.
 
-Wer das Team erstellt, wird Admin. Jedes Team braucht mindestens einen Admin. In verifizierten internen Chats außerhalb von Microsoft Teams nennt Waka Ihre Rolle, Namen und E-Mail-Adressen der Admins sowie E-Mail-Adressen oder Slack-IDs von Kollegen.
+Wer das Team erstellt, wird Admin. Jedes Team braucht mindestens einen Admin. In verifizierten internen Chats außerhalb von Microsoft Teams nennt Waka Ihre Rolle, Namen und E-Mail-Adressen der Admins sowie E-Mail-Adressen oder Slack-IDs von Kollegen. Auch geplante Aufgaben in diesen Chats können Kollegen suchen.
 
 Suchen Sie nach Namen, E-Mail-Adresse oder Slack-Benutzernamen. Auch Vollmitglieder des verbundenen Slack-Workspaces ohne bisherige Waka-Nutzung sind auffindbar. In großen Workspaces können Ergebnisse fehlen. Die Suche zeigt keine Kanalmitgliedschaften. In Slack Connect und in Chats mit Gästen oder ungeprüften Teilnehmern ist sie gesperrt.
 
@@ -27,7 +27,7 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 
 ## Verwendung
 
-- Admins wählen unter Mitglieder die Option Personen einladen. Im Tab E-Mail bis zu 20 Adressen mit Kommas, Leerzeichen oder Zeilenumbrüchen trennen und Admin oder Mitglied wählen. Jede Adresse erhält eine Einladung.
+- Admins wählen unter Mitglieder die Option Personen einladen. Im Tab E-Mail bis zu 20 Adressen mit Kommas, Leerzeichen oder Zeilenumbrüchen trennen und Admin oder Mitglied wählen. Verwenden Sie die eigene E-Mail-Adresse der Person. Pro Adresse kann jeweils nur eine Einladung offen sein.
 - Im Tab Einladungslink können Admins einen Link erstellen. Damit tritt jeder mit Waka-Konto als Mitglied bei. Bei Weitergabe an Unbefugte deaktivieren oder ersetzen Sie ihn. Der alte Link verfällt sofort, bestehende Mitgliedschaften bleiben. Austritte und Entfernungen deaktivieren den Link automatisch.
 - Unter Einladungen sehen Admins Rolle, Absender und Ablaufdatum. Sie können Links kopieren, Einladungen widerrufen oder bei eingerichtetem E-Mail-Versand erneut senden. Offene Einladungen verfallen, wenn der Absender ausscheidet oder die Admin-Rechte verliert oder der Empfänger ausscheidet.
 - Öffnen Sie den Link und melden Sie sich an oder erstellen Sie ein Konto. Bei E-Mail-Einladungen muss die Adresse stimmen. Wechseln Sie bei Bedarf das Konto. Sie können auch ablehnen.

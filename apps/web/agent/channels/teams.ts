@@ -1,5 +1,5 @@
 import { withWebhookEvent } from "../../lib/event-log";
-import { readTeamsSettings } from "../../lib/teams-config";
+import { readTeamsAuthority, readTeamsSettings } from "../../lib/teams-config";
 import { GET, POST, type RouteHandlerArgs } from "eve/channels";
 import { teamsUpload } from "../lib/teams-upload";
 import type { TeamsChannel, TeamsChannelState } from "eve/channels/teams";
@@ -8,6 +8,11 @@ import { teamsMessaging } from "../lib/teams-messaging";
 import { teamsRun } from "../lib/teams-scheduled";
 
 const bridge = teamsMessaging({ credentials: {
+  tenantId: () => {
+    const authority = readTeamsAuthority();
+    if (!authority) throw new Error("Invalid TEAMS_TENANT_ID");
+    return authority.connectorTenant;
+  },
   appId: () => process.env.TEAMS_APP_ID?.trim() ?? "",
   appPassword: () => process.env.TEAMS_APP_PASSWORD?.trim() ?? "",
 } });

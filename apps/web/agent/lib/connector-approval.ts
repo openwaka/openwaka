@@ -69,17 +69,33 @@ export function connectorNeedsApproval(action: Record<string, unknown>, actionId
   return action.operationType === "destructive" || outgoingConnectorAction(action, actionId, input);
 }
 
-export function outgoingConnectorAction(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
-  if (action.operationType !== "write" && action.operationType !== "destructive") return false;
+function operationLabels(action: Record<string, unknown>, actionId: string) {
   const labels = [words(action.name), words(action.displayName), words(action.description)];
   const servicePrefix = words(action.service) + " ";
   for (const id of new Set([actionId, action.actionId])) {
     if (typeof id !== "string") continue;
     const path = id.split(/[.:/]/);
     if (words(path[0]) === words(action.service)) path.shift();
+    else if (path.length > 1) {
+      const unprefixed = words(path.slice(1).join(" "));
+      if (sendDraft.test(unprefixed)) labels.push(unprefixed);
+    }
     const operation = words(path.join(" "));
     labels.push(operation.startsWith(servicePrefix) ? operation.slice(servicePrefix.length) : operation, words(path.at(-1)));
   }
+  return labels;
+}
+
+const sendDraft = /^(?:sends? (?:(?:an?|the|saved|email) )*drafts?\b|(?:users )?drafts? send$)/;
+
+export function sendsDraft(action: Record<string, unknown>, actionId: string) {
+  return operationLabels(action, actionId).some(label => sendDraft.test(label));
+}
+
+export function outgoingConnectorAction(action: Record<string, unknown>, actionId: string, input: Record<string, unknown> = {}) {
+  if (action.operationType !== "write" && action.operationType !== "destructive") return false;
+  const labels = operationLabels(action, actionId);
+  if (labels.some(label => sendDraft.test(label))) return true;
   if (action.operationType === "write" && labels.some(label => outgoingWriteVerb.test(label) && !postDraftOrTemplate.test(label))) return true;
   if (labels.some(label => outgoing.some(pattern => pattern.test(label)))) return true;
   return labels.some(label => /\b(?:calendar events?|events?|meetings?)\b/.test(label)) && eventHasInvitees(input);

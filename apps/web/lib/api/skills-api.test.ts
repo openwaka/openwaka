@@ -252,6 +252,12 @@ describe("skills api", () => {
       assert.equal(await errorOf(response), "not_found");
     }
 
+    const limit = t.mock.property(process, "env", { ...process.env, FILE_MAX_PATHS: "1" });
+    const full = await patch(name, { enabled: false });
+    limit.mock.restore();
+    assert.equal(full.status, 413);
+    assert.equal(await errorOf(full), "path_limit_exceeded");
+    assert.equal(await has(`skills/${name}/${SKILL_DISABLED_FILE}`), false);
     await events.none();
     let previous = true;
     const marker = `skills/${name}/${SKILL_DISABLED_FILE}`;
@@ -891,6 +897,11 @@ describe("importing a skill", () => {
     assert.deepEqual(fetched, ["SKILL.md", "run.sh", "SKILL.md", "run.sh"]);
     assert.equal(listed, 4);
     const calls = fetchMock.mock.callCount();
+    for (const bad of ["https://[", github + "/tree/main/%FF"]) {
+      const response = await importSkillWith(form(bad), "?dryRun=1");
+      assert.equal(response.status, 400);
+      assert.deepEqual(await response.json(), { error: "invalid_input", reason: "Use a public github.com repository or directory URL." });
+    }
     for (const bad of ["http://github.com/a/b", "https://github.com.example/a/b", "https://guest@github.com/a/b", github + "/blob/main/SKILL.md"]) {
       assert.equal((await importSkillWith(form(bad), "?dryRun=1")).status, 400);
     }

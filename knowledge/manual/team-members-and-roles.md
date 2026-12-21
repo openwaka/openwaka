@@ -16,12 +16,12 @@ ownerDoc: docs/auth-and-teams.md
 A team is the group of people who share one Waka: its skills, team files, team connections and team memory. Everyone on a team has one of two roles:
 
 - Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
-- Where Microsoft Teams setup is enabled, a Waka admin who is also a Microsoft Global Administrator can link an organization. Any Waka team admin can disconnect it or change who may [join through Teams](channel-teams.md) in Chat apps.
+- A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
 
-In a verified internal [Teams](channel-teams.md) group chat or channel, search by name or email to see participants’ names and available emails from that room only. Private chats, external or unverified rooms and scheduled tasks cannot use this lookup.
+In verified internal [Teams](channel-teams.md) groups and channels, search by name or email for participants’ names and available emails. Private, external or unverified chats and scheduled runs cannot use this lookup.
 
-Each team needs an admin. Its creator starts as one. In verified internal chats outside Microsoft Teams, ask Waka for your role, the admins’ names and emails, or a colleague’s email or Slack ID.
+The creator starts as admin. Every team needs one. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Scheduled tasks there can also look up colleagues.
 
 Search by name, email or Slack handle. Waka can also find full members of the connected Slack workspace who have never used Waka. Results may be incomplete in large workspaces. A match tells you nothing about channel membership. Lookup is unavailable in Slack Connect, guest and unverified chats.
 
@@ -33,7 +33,7 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 
 ## How to use it
 
-- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses at once, separated by commas, spaces or new lines, and pick Admin or Member. Each address gets its own invitation.
+- Invite by email (admins): on Members, choose Invite people. On the Email tab, paste up to 20 addresses at once, separated by commas, spaces or new lines, and pick Admin or Member. Use each person's own email address. Each address can have one pending invitation at a time.
 - On the Invite link tab, admins can create a link that lets anyone with a Waka account join as a member. Reset or disable a leaked link. The old link stops working immediately and existing members stay. When someone leaves or is removed, the link turns off automatically.
 - The Invites tab shows roles, senders and expiration dates. Admins can copy links, revoke invitations or resend by email if configured. Pending invitations lapse when the sender loses admin rights or leaves, or when the recipient leaves or is removed.
 - Accepting: open the link. If you are signed out, sign in or create an account on that page and you are added when you return. An email invitation works only for the invited address; signed in with another account, you are asked to switch. You can also decline an invitation.

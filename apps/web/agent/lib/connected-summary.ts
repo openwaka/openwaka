@@ -1,5 +1,5 @@
+import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { listEnabledMcpServers } from "@waka/db";
 
 import type { Locale } from "../../lib/locale";
 import { chatConnectionAccounts } from "./connector-accounts";
@@ -101,7 +101,7 @@ export async function activeConnectedSummary(input: {
       ? chatConnectionAccounts(input.orgId, input.userId, personalOnly).catch(() => [])
       : Promise.resolve([]),
     includeMcp
-      ? listEnabledMcpServers(input.orgId).catch(() => [])
+      ? listReadyMcpServers(input.orgId).catch(() => [])
       : Promise.resolve([]),
   ]);
 

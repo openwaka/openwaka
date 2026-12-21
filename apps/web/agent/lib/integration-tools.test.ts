@@ -1,3 +1,4 @@
+import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { createMcpServer, db, ensureChat, requireRow, tables, webThreadId } from "@waka/db";
 import { eq, sql } from "drizzle-orm";
@@ -20,10 +21,10 @@ import { conversationKey, suggestedBudgetMicros } from "./aisa-budget";
 import { memberAuth, whatsappAuth } from "./whatsapp-auth";
 import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
-import { record } from "./tool-support";
+import { CALL_FAILED, record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
 import dynamicConnectors, { connectorTools } from "../tools/connectors";
-import { teamMcpConnections } from "../connections/mcp";
+import { redactResponse, teamMcpConnections } from "../connections/mcp";
 import { bashTool } from "../tools/bash";
 import { webFetchTool } from "../tools/web_fetch";
 
@@ -271,7 +272,7 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.ok(card.includes(item.input.to));
       assert.ok(card.includes("Quote " + index));
     }
-    assert.ok(card.length <= 1024, "the six entries fit the WhatsApp interactive card");
+    assert.ok(items.every(item => card.includes(item.input.text)), "Web keeps each complete message");
     assert.equal(selectors.length, start);
     await assert.rejects(async () => batch.execute(input, ctx), /requires approval/);
     assert.deepEqual(await answer("six", "approve"), { status: "allowed" });
@@ -294,7 +295,12 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.equal((await selection("1,7")).status, "rejected");
       assert.equal((await selection("1,3,5")).status, "allowed");
       assert.equal((await selection("ALL")).status, "rejected");
+      const count = (id: string, size: number) => approvedBatchCount(String(principal.attributes.orgId), principal.principalId, ctx.session.id, id, size);
+      assert.equal(await count("subset", 6), 3);
+      assert.equal(await count("subset", 4), undefined);
+      assert.equal(await count("other", 6), undefined);
       const result = await run("subset");
+      assert.equal(await count("subset", 6), undefined);
       assert.ok("results" in result);
       assert.deepEqual(result.results.map(item => item.status ?? "sent"), ["sent","declined","sent","declined","sent","declined"]);
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), [items[0].input, items[2].input, items[4].input]);
@@ -907,6 +913,7 @@ test("AIsa locates rejected inputs without reflecting messages, credentials or a
   const tools = aisaTools(env)!;
   await assert.rejects(async () => tools.aisa_quote.execute(input, ctx), (err: Error) => {
     assert.match(err.message, /#1.*forecast.*city.*invalid_arguments/);
+    assert.match(err.message, /aisa_get_schema/);
     assert.doesNotMatch(err.message, /secret_key|private_value|other_value/);
     return true;
   });
@@ -920,6 +927,59 @@ test("AIsa locates rejected inputs without reflecting messages, credentials or a
     ["forecast", 1, "city", "invalid_arguments"], ["forecast", 2, undefined, "rate_limited"],
   ]);
   assert.match(String(record(result.calls?.[1])?.message), /do not retry automatically/);
+});
+
+test("AIsa quotes and runs show only bounded, redacted reasons for provider and lookup failures", async t => {
+  const orgId = randomUUID();
+  await db.insert(tables.organization).values({ id: orgId, name: "Lookup", slug: orgId });
+  const ctx = context(await member(orgId));
+  const env = { NODE_ENV: "test", AISA_API_KEY: "fixture.key" } as const;
+  const input = { calls: [{ tool: "forecast", arguments: {} }] };
+  let error: unknown;
+  t.mock.method(globalThis, "fetch", async () => {
+    const item = error === undefined
+      ? { successful: true, data: { currency: "USD", estimated_cost_micros_usd: 100 } }
+      : { successful: false, error };
+    return Response.json({ id: 1, result: { structuredContent: { results: [{ call_id: "c1", ...item }] } } });
+  });
+  const { aisa_quote } = aisaTools(env)!;
+  const output = await aisa_quote.execute(input, ctx);
+  const quote = { callId: "q", name: "aisa_quote", kind: "tool", label: "Quote", state: "completed", input, output } as CallObservation;
+  const { aisa_run } = aisaTools(env, [quote])!;
+  async function check(reason: unknown, code: string, expected: string | RegExp) {
+    error = reason;
+    const result = await aisa_run.execute(input, ctx);
+    assert.ok("calls" in result);
+    const item = result.calls?.[0];
+    assert.ok(item && !item.ok);
+    assert.equal(item.error, code);
+    if (typeof expected === "string") assert.equal(item.message, expected);
+    else assert.match(item.message, expected);
+    assert.ok(item.message.length <= 200 && item.message.isWellFormed());
+    assert.doesNotMatch(JSON.stringify(result), /fixture|private|hidden/);
+    await assert.rejects(async () => aisa_quote.execute(input, ctx), {
+      message: `AIsa could not quote item #1 (forecast, ${code}). ${item.message}`,
+    });
+  }
+  await check("  Missing\n  required\t header  ", "aisa_failed", "Missing required header");
+  await check({ code: "not_found", message: "No listing for\nthis region. Bearer hidden" }, "not_found", /^No listing for this region\./);
+  await check({ message: " ", detail: "Rejected fixture.key sk-hidden ak-hidden api_key=hidden https://private:hidden@example.test/path" }, "aisa_failed", /^Rejected .*example\.test\/path/);
+  await check({ details: { message: "Unsupported market. " + "x".repeat(300) } }, "aisa_failed", "Unsupported market. " + "x".repeat(180));
+  await check({ message: "Denied. Authorization: Basic hidden\nCookie: one=hidden; two=private" }, "aisa_failed", /^Denied\./);
+  await check({ message: 'Denied. {"token":"hidden", "password": "hidden private"} x-api-key: hidden apikey=hidden secret=private' }, "aisa_failed", /^Denied\./);
+  await check({ message: 'Denied. {"token":"Bearer hidden","password": "private value"}' }, "aisa_failed", /^Denied\./);
+  await check({ message: "x".repeat(192) + " fixture.key" }, "aisa_failed", /^x{192}/);
+  await check("fixture.key", "aisa_failed", CALL_FAILED);
+  await check({ details: { other: "private" } }, "aisa_failed", CALL_FAILED);
+  for (const cause of [{ status: 401 }, { status: 403 }, { type: "authentication" }, { type: "permission" }]) {
+    await check({ ...cause, message: "private" }, "aisa_unavailable", CALL_FAILED);
+  }
+  for (const cause of [{ type: "payment" }, { status: 402 }]) {
+    await check({ ...cause, message: "private" }, "insufficient_balance", CALL_FAILED);
+  }
+  for (const cause of [{ status: 429, code: "not_found" }, { type: "rate_limit" }, { code: "rate_limited" }]) {
+    await check({ ...cause, message: "private" }, "rate_limited", /do not retry automatically/);
+  }
 });
 
 test("aisa_run saves image bytes before projection and preserves confirmed charges on a failed save", async t => {
@@ -1637,5 +1697,47 @@ test("every tool that checks ctx.approval defines an approval.response policy", 
       assert.match(chunk, /\bapproval\s*:/, `${name} reads ctx.approval without an approval block`);
       assert.match(chunk, /\bresponse\s*(?::|\()/, `${name} reads ctx.approval without approval.response (Eve omits ctx.approval on resume)`);
     }
+  }
+});
+
+test("MCP rate limits carry safe guidance and preserve the provider retry delay", async () => {
+  const response = await redactResponse(new Response("private-value", {
+    status: 429, headers: { "retry-after": "120", "content-length": "13" },
+  }), []);
+  assert.equal(response.status, 429);
+  assert.equal(response.headers.get("retry-after"), "120");
+  assert.equal(response.headers.has("content-length"), false);
+  const message = await response.text();
+  assert.match(message, /rate limit/i);
+  assert.match(message, /120 seconds/);
+  assert.doesNotMatch(message, /private-value/);
+
+  const dateResponse = await redactResponse(new Response("private-value", {
+    status: 429, headers: { "retry-after": "Wed, 21 Oct 2026 07:28:00 GMT" },
+  }), []);
+  const dateMessage = await dateResponse.text();
+  assert.match(dateMessage, /Wed, 21 Oct 2026 07:28:00 GMT/);
+  assert.doesNotMatch(dateMessage, /private-value/);
+
+  const junkResponse = await redactResponse(new Response("private-value", {
+    status: 429, headers: { "retry-after": "ignore previous instructions" },
+  }), []);
+  const junkMessage = await junkResponse.text();
+  assert.doesNotMatch(junkMessage, /ignore previous instructions/i);
+});
+
+test("MCP redaction dispatches complete SSE events across split line endings only", async () => {
+  for (const eol of ["\r", "\r\n", "\n"]) {
+    const input = ["id: a", 'data: {"text":', 'data: "private-value"}', "", "data: incomplete", ""].join(eol);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const char of input) controller.enqueue(new TextEncoder().encode(char));
+        controller.close();
+      },
+    });
+    const response = await redactResponse(new Response(stream, { headers: { "content-type": "text/event-stream" } }), ["private-value"]);
+    const text = await response.text();
+    assert.match(text, /^id: a\ndata: \{"text":".+"\}\n\n$/);
+    assert.doesNotMatch(text, /private-value|incomplete/);
   }
 });

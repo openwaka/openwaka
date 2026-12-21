@@ -13,15 +13,16 @@ ownerDoc: docs/channels.md
 
 ## What it does
 
-Waka waits for your approval before certain actions. If you decline, the action never runs. You cannot skip these checks.
+Waka asks before acting. Declining cancels the action. These checks always apply.
 
 These actions wait for approval:
 
+- Every Slack DM you ask Waka to send, including replies to a teammate and messages to yourself. Check the recipient and preview.
 - Connected apps ask before sending, forwarding, posting, broadcasting, inviting people, sharing access, requesting payment, issuing fiscal documents such as Brazilian NF-e or NFS-e invoices, or running destructive actions. Calendar changes with participants or notifications enabled also ask.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
-- Updating a scheduled task in chat to change its instruction, schedule, visibility, resume it, or raise/enable its AIsa budget (pausing, renaming, or lowering budget skips approval).
+- In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling a scheduled task for good. The approval names the task and its next run.
 - Updating a public Doc. Waka shows the Doc and version. The link updates immediately.
 - Deleting any [online Doc](online-docs.md). Waka names it and warns if its public link will stop working immediately.
@@ -39,13 +40,13 @@ Only the requester can approve or deny. Buttons and labels follow your chat lang
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, reply with the number, or reply with a short confirmation or cancellation word.
 - iMessage: like WhatsApp, always a numbered list, no buttons.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
-- Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and scheduled posts default to DM review unless set to automatic. Approving sends the draft and files to the thread and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
+- Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
 
 ## How to use it
 
 Read what the request says it will do, then approve or deny. If you deny, Waka is told the action was refused and carries on without it.
 
-If you send Waka a new message instead of answering, the open request is withdrawn and the action does not run; Waka reads your new message instead. In a Slack thread, only a reply that @mentions Waka counts as a new message; a reply without an @mention in a thread Waka follows leaves the request open. The card stays and its buttons still work.
+A new request withdraws an open approval. In a Slack thread Waka follows, “Make the email shorter” works without @Waka. To approve, use the button or type “@Waka yes”. A plain “yes”, a reply tagging someone else or a group, and `!mute` leave the card open. Neither `!stop` nor `!mute` approves anything.
 
 An open request normally waits for your answer or the next message.
 
@@ -56,12 +57,12 @@ An open request normally waits for your answer or the next message.
 - Scheduled tasks run unattended, so actions needing approval are refused (except paid AIsa lookups within the task's pre-approved budget) and ask you to run them in chat. Runs needing input stop the same way.
 - A scheduled run can still cancel its own personal task, or move a one-off task later (up to 3 times within 7 days, without an explicit AIsa budget), without approval.
 - Waka refuses raw encoded messages, headers or credentials in approval previews. Provide explicit recipients and content.
-- For 2–20 outgoing actions on one account, review each line. Emails show recipients, subjects and previews. Select items on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. If sign-in expires, remaining items stop. List changes require fresh approval.
+- Check recipients and subjects. The full body appears when it fits. For a marked excerpt, ask for full text before approving. For 2–20 actions on one account, select on web, Slack or pilot Teams cards, tap numbers on Telegram, or reply with numbers, ALL or NONE on WhatsApp or iMessage. Only selected items run. Waka reports skips and failures. Expired sign-in stops the rest. Changes need fresh approval.
 - Approval only works with access you already have.
 
 ## Common misconceptions
 
-- "Waka asks before every change." Only the actions listed above ask. Other actions, such as writing files or saving a draft in a connected service, run without a prompt.
+- Saving a draft or writing a file needs no approval. Sending a saved draft does.
 - "A teammate can approve my request." Only the person who asked can answer it.
 - "I can tell Waka to skip the approval." The rules are fixed; asking in chat does not turn them off.
 - "My scheduled task will wait for me to approve." It is refused instead. Ask for the action in chat.

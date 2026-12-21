@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: ae347f6648a1
+source: f0a616afaa2e
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua v
 
 ## Disponibilidade e pré-requisitos
 
-A cobrança só existe quando a instalação a ativa. Ela está ativada no serviço hospedado em openwaka.com. Quando está desativada, nada é medido, não há página "Cobrança" e nenhum crédito aparece. Planos, recargas e faturas também exigem pagamentos online (Stripe) configurados. Sem isso, a página "Cobrança" mostra só o saldo, e os créditos são adicionados por quem administra a instalação.
+A cobrança está ativa em openwaka.com. Com a cobrança desativada, o uso do espaço não é medido, não é preciso recarregar e a página de Cobrança e os créditos ficam ocultos. Outros serviços ainda podem cobrar. Planos, recargas e faturas exigem pagamentos online (Stripe). Sem o Stripe, a página mostra o saldo e o administrador da instalação adiciona os créditos.
 
 Onde ver seus créditos:
 

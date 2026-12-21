@@ -42,7 +42,7 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
   };
   const post = async (attachment: TeamsAttachment) => {
     const channel = teamsChannel({
-      credentials: { appId: settings.appId, appPassword: settings.appPassword },
+      credentials: { appId: settings.appId, appPassword: settings.appPassword, tenantId: settings.connectorTenant },
       api: { fetch: (url, options) => connectorFetch(url, { ...options, signal }) },
     });
     const handle = teamsHandle(channel, {

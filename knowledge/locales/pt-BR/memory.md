@@ -2,7 +2,7 @@
 id: memory
 title: O que a Waka lembra
 summary: A Waka guarda fatos curtos e duradouros nas memórias da equipe, pessoal, de canal e de tarefa, e quais delas valem depende do chat.
-source: 82a39d18e073
+source: 4f00f55d9692
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ A memória exige armazenamento de arquivos configurado na instalação (em openw
 - Salas compartilhadas, com convidados ou público não verificado normalmente só têm memória do canal. Em [canais do Slack Connect](channel-slack.md) habilitados, membros e participantes externos autorizados podem ler e atualizar a memória da equipe e do canal.
 - Convidados do Slack sem conta correspondente na equipe e remetentes que a Waka não consegue identificar: a Waka não atende essas pessoas, então não há memória.
 
-As execuções agendadas leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. Uma tarefa que roda no chat lê o que aquele chat leria. Uma tarefa que roda separadamente lê a memória da equipe (e a pessoal, quando o resultado vai para um chat individual), não a de canal, e pode ler e escrever a própria memória de tarefa. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma tarefa que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Tarefas criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe.
+As execuções agendadas leem a memória, mas nunca alteram a memória da equipe, pessoal ou de canal. Uma tarefa que roda no chat lê o que aquele chat leria. Uma tarefa que roda separadamente lê a memória da equipe (e a pessoal, quando o resultado vai para um chat individual), não a de canal, e pode ler e escrever a própria memória de tarefa. Em um canal ou DM em grupo que pertence apenas ao seu workspace do Slack, uma tarefa que roda separadamente fica sem acesso à memória se a Waka encontrar um convidado ou não conseguir verificar os participantes. Tarefas criadas por alguém que até agora usa só o Slack não recebem nenhuma memória quando rodam, nem a da equipe, até que essa pessoa tenha uma conta verificada na equipe. A memória da tarefa guarda convenções duradouras, como a interpretação de unidades. Para leituras anteriores, a Waka consulta o histórico acessível à tarefa.
 
 No [piloto do Teams](channel-teams.md), quem tem uma conta verificada correspondente pode usar a memória pessoal no chat privado. Quem usa apenas o Teams não tem memória pessoal. Canais e grupos internos podem ler a memória da equipe e manter a memória da própria conversa. Ela é compartilhada entre as discussões daquela conversa na organização Microsoft. Tarefas agendadas no Teams não leem a memória da conversa.
 

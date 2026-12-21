@@ -34,6 +34,8 @@ import { useSkillsList } from "@/lib/use-skills";
 import { cn } from "@/lib/utils";
 import {
   WEB_CHAT_INTRO,
+  canRestoreDraft,
+  stopWebSend,
   parseApprovalCardContent,
   parseChatSignIn,
   resolveChatMessagePrompt,
@@ -95,6 +97,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const pending = interrupted.find(send => send.confirmed);
   const [introReply, setIntroReply] = React.useState<string | null>(null);
   const [seenStarters] = React.useState(() => new Set<string>());
+  const [rejected, setRejected] = React.useState<UIMessage[]>([]);
   const [sendFailed, setSendFailed] = React.useState(false);
   const timedOut = React.useRef(false);
   const [request, setRequest] = React.useState<{ id: string; started: number; reply?: string } | null>(null);
@@ -143,12 +146,23 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       setPromptHistory(prev => priorId in prev ? { ...prev, [priorId]: { selectedLabel: null } } : prev);
     }
     setMessages(current => current.filter(message => message.id !== user.id && message.id !== emptyReplyId));
-    setDraft(typed => typed || textOf(user));
+    if (canRestore.current) restoreDraft(user);
+    else setRejected(current => current.some(item => item.id === user.id) ? current : [...current, user]);
+  }
+
+  function restoreDraft(user: UIMessage) {
+    // Reserve the composer synchronously when several interrupted sends settle together.
+    canRestore.current = false;
+    setDraft(textOf(user));
     attachments.restore(fileParts(user));
+    setRejected(current => current.filter(item => item.id !== user.id));
   }
 
   const { orgId } = useWorkbenchOrg();
   const attachments = useChatAttachments(orgId);
+  const emptyDraft = canRestoreDraft(draft, attachments.items.length, attachments.skipped);
+  const canRestore = React.useRef(emptyDraft);
+  React.useLayoutEffect(() => { canRestore.current = emptyDraft; });
   const filePicker = React.useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = React.useState(false);
   const input = React.useRef<HTMLTextAreaElement>(null);
@@ -367,16 +381,22 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     void Promise.resolve(sendMessage({ id, parts: [{ type: "text", text: option.label }], metadata })).finally(() => {
       submittingOptionRef.current = false;
     });
-  }, [busy, sendMessage]);
+  }, [busy, sendMessage, setRequest, setStopFailed]);
+
+  const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : undefined);
+  const currentTarget = React.useRef(stopTarget);
+  React.useLayoutEffect(() => {
+    currentTarget.current = stopTarget;
+    return () => { currentTarget.current = undefined; };
+  }, [stopTarget]);
 
   async function stopTurn() {
-    const messageId = pending?.user.id ?? messages.findLast(message => message.role === "user")?.id;
+    const messageId = stopTarget;
     if (!messageId || stopping) return;
     setStopping(true);
     setStopFailed(false);
     try {
-      const response = await fetch(`${CHAT_API}?messageId=${encodeURIComponent(messageId)}`, { method: "DELETE" });
-      if (!response.ok) throw new Error(String(response.status));
+      if (!await stopWebSend(messageId, () => currentTarget.current === messageId)) return;
       if (!pending) await stop();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
     } catch {
@@ -466,6 +486,9 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         </section>
       ) : null}
       {stopFailed && (busy || pending) ? <p role="alert" className="mb-2 text-sm text-destructive">{t("chatStopError")}</p> : null}
+      <RejectedDrafts drafts={rejected} canRestore={emptyDraft}
+        restore={user => { restoreDraft(user); input.current?.focus(); }}
+        discard={id => setRejected(current => current.filter(item => item.id !== id))} />
       <ChatAppsHint chatApps={chatApps} />
       <form
         className={cn(
@@ -606,6 +629,32 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           )}
         </div>
       </form>
+    </div>
+  );
+}
+
+function RejectedDrafts({ drafts, canRestore, restore, discard }: {
+  drafts: UIMessage[];
+  canRestore: boolean;
+  restore: (user: UIMessage) => void;
+  discard: (id: string) => void;
+}) {
+  const { t } = useLocale();
+  if (!drafts.length) return null;
+  return (
+    <div className="mb-2 max-h-44 space-y-2 overflow-auto">
+      {drafts.map(user => (
+        <div key={user.id} className="rounded-xl border p-3 text-sm">
+          <p className="whitespace-pre-wrap break-words">{textOf(user)}</p>
+          <p className="break-all text-muted-foreground">{fileParts(user).map(file => file.filename).join(" · ")}</p>
+          <div className="mt-2 flex gap-4">
+            <button type="button" disabled={!canRestore} className="font-medium disabled:opacity-50"
+              onClick={() => restore(user)}>{t("chatRestoreDraft")}</button>
+            <button type="button" className="text-muted-foreground"
+              onClick={() => discard(user.id)}>{t("chatDiscardDraft")}</button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,6 @@
+import { listReadyMcpServers } from "../../lib/mcp-oauth-lock";
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, isCurrentImessageLink, isCurrentWhatsappLink, listEnabledMcpServers, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, isCurrentImessageLink, isCurrentWhatsappLink, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } from "../../lib/auth/placeholder-email";
@@ -87,7 +88,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };
     }),
     teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
-      snapshot(async () => ({ names: (await listEnabledMcpServers(orgId)).map(({ name }) => name) })),
+      snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];

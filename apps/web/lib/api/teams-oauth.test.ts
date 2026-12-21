@@ -113,7 +113,7 @@ test("First-team fallback completes a signed organizational login and denies a t
   const tenant = randomUUID();
   const origin = "https://app.example.test";
   const env = {
-    BETTER_AUTH_URL: origin, TEAMS_APP_ID: app, TEAMS_APP_PASSWORD: randomUUID(),
+    BETTER_AUTH_URL: origin, TEAMS_TENANT_ID: "", TEAMS_APP_ID: app, TEAMS_APP_PASSWORD: randomUUID(),
     WAKA_FLAG_TEAMS_CHANNEL: orgId, CHANNEL_SECRET_KEY: randomUUID(),
   };
   const saved = Object.entries(env).map(([key]) => [key, process.env[key]] as const);
@@ -142,29 +142,48 @@ test("First-team fallback completes a signed organizational login and denies a t
     id: randomUUID(), userId, organizationId, role: "admin", createdAt: new Date(1000 * (index + 1)),
   })));
   setSessionResolverForTests(async () => userId);
+  const legacy = await start(orgId);
+  assert.equal(new URL(legacy.headers.get("location")!).pathname, "/organizations/oauth2/v2.0/authorize");
+  process.env.TEAMS_TENANT_ID = "invalid";
+  assert.equal((await start(orgId)).status, 404);
+  process.env.TEAMS_TENANT_ID = tenant.toUpperCase();
   const response = await start(orgId);
   assert.equal(response.status, 303);
   const auth = new URL(response.headers.get("location")!);
+  assert.equal(auth.pathname, "/" + tenant + "/oauth2/v2.0/authorize");
   assert.equal(auth.hostname, "login.microsoftonline.com");
-  const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
-  const complete = () => GET(new Request(auth.searchParams.get("redirect_uri")! + "?code=local&state=" +
-    auth.searchParams.get("state"), { headers: { cookie } }));
+  const complete = (started = response) => {
+    const params = new URL(started.headers.get("location")!).searchParams;
+    const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
+    return GET(new Request(params.get("redirect_uri")! + "?code=local&state=" + params.get("state"), { headers: { cookie } }));
+  };
   active = other;
   assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=forbidden");
   active = null;
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const issuer = "https://login.microsoftonline.com/{tenantid}/v2.0";
   const key = { ...await exportJWK(publicKey), kid: "local", issuer };
-  const token = await new SignJWT({
-    tid: tenant, ver: "2.0", nonce: auth.searchParams.get("nonce"), wids: ["62e90394-69f5-4237-9190-012177145e10"],
+  const sign = (tid: string, nonce = auth.searchParams.get("nonce")) => new SignJWT({
+    tid, ver: "2.0", nonce, wids: ["62e90394-69f5-4237-9190-012177145e10"],
   }).setProtectedHeader({ alg: "RS256", kid: key.kid }).setAudience(app).setSubject("admin")
-    .setIssuer(issuer.replace("{tenantid}", tenant)).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+    .setIssuer(issuer.replace("{tenantid}", tid)).setIssuedAt().setExpirationTime("5m").sign(privateKey);
+  let token = await sign(randomUUID());
   t.mock.method(globalThis, "fetch", async (input: string | URL) => {
     const url = new URL(input);
     if (url.pathname === "/common/discovery/v2.0/keys") return Response.json({ keys: [key] });
-    if (url.pathname === "/organizations/oauth2/v2.0/token") return Response.json({ id_token: token });
+    const tokenTenant = process.env.TEAMS_TENANT_ID?.toLowerCase() || "organizations";
+    if (url.pathname === "/" + tokenTenant + "/oauth2/v2.0/token") return Response.json({ id_token: token });
     throw new Error("Unexpected request");
   });
+  assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=admin_required");
+  assert.equal((await teamsStatus(orgId, true)).connected, false);
+  token = await sign(tenant);
+  process.env.TEAMS_TENANT_ID = "";
+  assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=invalid_state");
+  process.env.TEAMS_TENANT_ID = tenant;
   assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=connected");
   assert.equal((await teamsStatus(orgId, true)).tenantId, tenant);
+  process.env.TEAMS_TENANT_ID = "";
+  token = await sign(tenant, new URL(legacy.headers.get("location")!).searchParams.get("nonce"));
+  assert.equal((await complete(legacy)).headers.get("location"), origin + "/channels?teams=conflict");
 });

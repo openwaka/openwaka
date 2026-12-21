@@ -150,7 +150,14 @@ export async function setSkillEnabledForOrg(
     if (!previous) return failure(404, "not_found");
     const marker = `${SKILLS_DIR}/${name}/${SKILL_DISABLED_FILE}`;
     if (enabled) await fs.rm(marker, { force: true });
-    else await fs.writeFile(marker, "");
+    else {
+      try { await fs.writeFile(marker, ""); }
+      catch (error) {
+        const full = spaceFailure(error);
+        if (full) return full;
+        throw error;
+      }
+    }
     return { ok: true as const, enabled, changed: previous.enabled !== enabled };
   });
 }

@@ -29,6 +29,8 @@ const CHANNEL_REASONS = new Set([
   "channel_not_connected",
   "whatsapp_not_linked",
   "whatsapp_not_paired",
+  "telegram_not_linked",
+  "telegram_not_configured",
   "imessage_not_linked",
   "imessage_not_configured",
   "slack_not_configured",

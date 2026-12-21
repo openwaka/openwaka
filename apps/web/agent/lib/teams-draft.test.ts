@@ -22,7 +22,7 @@ async function fixture(t: TestContext) {
   const guest = { id: "guest", aadObjectId: randomUUID(), tenantId, userRole: "guest" };
   t.mock.property(process, "env", { ...process.env, CHANNEL_SECRET_KEY: randomUUID(), WAKA_FLAG_TEAMS_CHANNEL: orgId,
     WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS: orgId, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
-    BETTER_AUTH_URL: "https://example.test" });
+    TEAMS_TENANT_ID: tenantId, MICROSOFT_TENANT_ID: randomUUID(), BETTER_AUTH_URL: "https://example.test" });
   await db.insert(tables.user).values({ id: userId, email, emailVerified: true, name: "Planner", locale: "zh" });
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
@@ -37,7 +37,10 @@ async function fixture(t: TestContext) {
   const controls = { noDm: false, limit: false, failSecond: false };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
-    if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (hostname === "login.microsoftonline.com") {
+      assert.equal(pathname, "/" + tenantId + "/oauth2/v2.0/token");
+      return Response.json({ access_token: "fixture", expires_in: 3600 });
+    }
     if (pathname.endsWith("/members/sender")) return Response.json(from);
     if (pathname.endsWith("/members")) return Response.json([from, guest]);
     if (pathname.endsWith("/v3/conversations")) return Response.json({ id: dm }, { status: controls.noDm ? 403 : 200 });

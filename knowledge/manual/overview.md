@@ -49,6 +49,6 @@ Each of these has its own article: scheduled tasks, memory, files and Docs, conn
 
 ## Common misconceptions
 
-- "Everyone on the team sees my chat." No. Each member has a private conversation. Only things deliberately saved to team space, team memory or a team Doc are shared.
+- "Everyone on the team sees my chat." No. Each member has a private conversation. Only team space, team memory and team Docs are shared. Waka publishes a long report, research or analysis as a team Doc even when you ask for it in your private chat.
 - "Each chat app is a different assistant." No. Each app reaches your team’s Waka. The tools it can use depend on the conversation.
 - "Waka can see any of my accounts." No. It can use only the connections you or your team have added.

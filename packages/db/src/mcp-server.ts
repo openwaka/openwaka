@@ -120,7 +120,7 @@ export async function createMcpServer(input: {
   }
 }
 
-/** Update only supplied fields; null clears a credential column, while omission preserves it. Switching auth types sets both columns. */
+/** Retention decisions must see credentials committed by any editor ahead of this one. */
 export async function updateMcpServer(
   organizationId: string,
   id: string,
@@ -132,14 +132,26 @@ export async function updateMcpServer(
     headersCiphertext?: string | null;
     oauthCiphertext?: string | null;
   },
-): Promise<McpServerWriteResult> {
+): Promise<McpServerWriteResult | { ok: false; error: "auth_required" | "secret_unavailable" }> {
   try {
-    const result = await db
-      .update(tables.mcpServer)
-      .set(patch)
-      .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)))
-      .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
-    return result.count === 1 ? { ok: true, id } : { ok: false, error: "not_found" };
+    return await transaction(async tx => {
+      const [current] = await tx.execute<{ url: string; headersCiphertext: string | null; oauthCiphertext: string | null }>(sql`
+        SELECT url, "headersCiphertext", "oauthCiphertext" FROM mcp_server
+        WHERE id = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      if (!current) return { ok: false, error: "not_found" } as const;
+      if (patch.url && patch.url !== current.url) {
+        if (patch.headersCiphertext === undefined && current.headersCiphertext && new URL(current.url).origin !== new URL(patch.url).origin) {
+          return { ok: false, error: "auth_required" } as const;
+        }
+        if (patch.oauthCiphertext === undefined && current.oauthCiphertext) {
+          try { patch = { ...patch, oauthCiphertext: sealMcpOAuth({}) }; }
+          catch { return { ok: false, error: "secret_unavailable" } as const; }
+        }
+      }
+      await tx.update(tables.mcpServer).set(patch)
+        .where(and(eq(tables.mcpServer.organizationId, organizationId), eq(tables.mcpServer.id, id)));
+      return { ok: true, id } as const;
+    });
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, error: "name_taken" };
     throw error;
@@ -155,17 +167,17 @@ export async function updateMcpServer(
 export async function withMcpOAuthLock<T>(
   organizationId: string,
   id: string,
-  fn: (state: Record<string, unknown> | null) => Promise<{ value: T; next?: object }>,
+  fn: (state: Record<string, unknown> | null, server: { url: string; enabled: boolean; allowExternalChannels: boolean }) => Promise<{ value: T; next?: object }>,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ value: T } | null> {
   // fn makes outbound OAuth requests while this transaction holds a pool connection; cap how many do so at once.
   const held = await mcpOAuthSlots(() => transaction(
     async (tx) => {
-      const rows = await tx.execute<{ oauthCiphertext: string | null }>(sql`
-        SELECT "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
+      const rows = await tx.execute<{ url: string; enabled: boolean; allowExternalChannels: boolean; oauthCiphertext: string | null }>(sql`
+        SELECT url, enabled, "allowExternalChannels", "oauthCiphertext" FROM "mcp_server" WHERE "id" = ${id} AND "organizationId" = ${organizationId} FOR UPDATE`, "objects");
       if (rows.length === 0) return null;
       const current = rows[0]!.oauthCiphertext;
-      const { value, next } = await fn(current ? openMcpOAuth(current, env) : null);
+      const { value, next } = await fn(current ? openMcpOAuth(current, env) : null, rows[0]!);
       if (next !== undefined) await tx
         .update(tables.mcpServer)
         .set({ oauthCiphertext: sealMcpOAuth(next, env) })

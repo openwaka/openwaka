@@ -344,6 +344,10 @@ describe("scheduled task scheduler", { concurrency: 1 }, () => {
     const later = await runNow();
     assert.ok(later.ok);
     assert.notEqual(later.occurrenceId, first.id);
+    assert.deepEqual(await runReminderNow({ organizationId: orgId, userId: randomUUID(), role: "admin" }, reminder),
+      { ok: false, error: "not_found" });
+    await db.update(tables.reminder).set({ status: "paused" }).where(eq(tables.reminder.id, reminder.id));
+    assert.deepEqual(await runNow(), { ok: false, error: "not_runnable" });
     assert.equal(await db.$count(tables.reminderOccurrence, and(eq(tables.reminderOccurrence.reminderId, reminder.id), eq(tables.reminderOccurrence.trigger, "manual"))), 2);
   });
 

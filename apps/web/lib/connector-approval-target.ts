@@ -1,3 +1,4 @@
+import { selectedIndices } from "./batch-selection";
 import { db, type ConnectionAccount } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -21,6 +22,19 @@ export async function rememberConnectorTarget(prefix: ConnectorPin, orgId: strin
     VALUES (${prefix}, ${targetKey(orgId, userId, callId)}, ${target})
     ON CONFLICT (key_prefix, cache_key) DO NOTHING
   `);
+}
+
+/** Read only the validated selection count at settlement. Execution still owns the one-time claim. */
+export async function approvedBatchCount(orgId: string, userId: string, sessionId: string, callId: string, rows: number) {
+  const key = targetKey(orgId, userId, JSON.stringify([sessionId, callId]));
+  const [pin] = await db.execute<{ value: string }>(sql`
+    SELECT value FROM chat_state_cache
+    WHERE key_prefix = 'connector-batch-target' AND cache_key = ${key}
+      AND (expires_at IS NULL OR expires_at > now())
+  `, "objects");
+  const [status, fingerprint, selection, extra] = pin?.value.split(":") ?? [];
+  if (status !== "approved" || !fingerprint || extra !== undefined) return undefined;
+  return selectedIndices(selection, rows)?.length || undefined;
 }
 
 /** Atomically claim the target pinned before the approval opened. */

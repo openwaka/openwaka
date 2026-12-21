@@ -31,7 +31,7 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count.
+A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, complete authorization in Integrations to finish the tool step.
 
 ## Availability and prerequisites
 
@@ -44,7 +44,7 @@ The team menu at the top of the sidebar shows the current team. Use it to switch
 What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
-- If available, choose **Connect Microsoft Teams** in Chat apps. A Waka admin signs in as a Microsoft Global Administrator to link one Microsoft organization to one Waka team and download the package for the Teams admin. Chat requires [pilot access](channel-teams.md), installation and a configured bot. On install or upgrade, the team or group chat owner approves access to new messages there. For private files, install or upgrade the personal app too. Admins manage shared file access and automatic membership here. Auto-join defaults on per installation. Turning it off keeps all current members, including Teams-only members.
+- Under Chat apps, a Waka admin with Microsoft Global Administrator access can use **Connect Microsoft Teams** to link one organization and download its package. The [pilot](channel-teams.md) needs installation and a configured bot. Owners approve new-message access at installation or upgrade; install or upgrade the personal app for private files. Admins manage shared file access and auto-join here. Auto-join defaults on; disabling it keeps existing members.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
 - Integrations: everyone can add private accounts that only they can use. Only admins add or manage team accounts and custom MCP servers.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.

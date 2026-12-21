@@ -254,6 +254,12 @@ test("Teams checks the shared credential once for active pilots without logging 
   });
   assert.equal(result.calls.length, 1);
   assert.deepEqual(result.events, [{ attributes: { platform: "teams", ok: true }, failed: false }]);
+  const tenant = "d31af3d0-ad5b-41d3-9c52-46ae930fba93";
+  const scoped = await run({ ...env, TEAMS_TENANT_ID: tenant.toUpperCase() }, () => json({ access_token: "fixture" }));
+  assert.deepEqual(scoped.calls, [`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`]);
+  const invalid = await run({ ...env, TEAMS_TENANT_ID: "invalid" }, () => json({}));
+  assert.equal(invalid.calls.length, 0);
+  assert.equal(invalid.events[0].attributes.reason, "incomplete_config");
   const disabled = await run({ ...env, WAKA_FLAG_TEAMS_CHANNEL: "0" }, () => json({}));
   assert.deepEqual(disabled, { events: [], calls: [] });
   const missing = await run({ ...env, TEAMS_APP_PASSWORD: "" }, () => json({}));

@@ -20,12 +20,20 @@ export function readTeamsGraphSettings() {
   return { appId, certificate, privateKey };
 }
 
+export function readTeamsAuthority(env: NodeJS.ProcessEnv = process.env) {
+  const value = env.TEAMS_TENANT_ID?.trim().toLowerCase();
+  const tenantId = value ? z.uuid().safeParse(value).data : undefined;
+  if (value && !tenantId) return null;
+  return { tenantId, connectorTenant: tenantId ?? "botframework.com" };
+}
+
 export function readTeamsSettings() {
   const appId = process.env.TEAMS_APP_ID?.trim();
   const appPassword = process.env.TEAMS_APP_PASSWORD?.trim();
   const appOrigin = teamsAppOrigin();
-  if (!appId || !appPassword || !appOrigin) return null;
-  return { appId, appPassword, appOrigin };
+  const authority = readTeamsAuthority();
+  if (!appId || !appPassword || !appOrigin || !authority) return null;
+  return { appId, appPassword, appOrigin, ...authority };
 }
 
 export function teamsExternalEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env) {

@@ -11,14 +11,15 @@ import {
   hydrateSlackThreadCache, readSlackThreadCache, recordSlackOutboundMessage, recordWakaSlackPost, sliceCachedThreadReplies,
 } from "./slack-thread-cache";
 
-type Connection = NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>;
+export type SlackWebhookConnection = NonNullable<Awaited<ReturnType<typeof slackConnectionForTeam>>>;
 export const slackWebhookContext = new AsyncLocalStorage<{
-  connection?: Connection;
+  connection?: SlackWebhookConnection;
   resolveSession?: (address: string) => Promise<SessionReader | undefined>;
   channelId?: string;
   channelType?: string;
   allowSenderEmail?: Promise<boolean>;
   typedText?: string;
+  keepInteractionOpen?: boolean;
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { batchInteraction: string; batchSelection: string };
   isDirectMessage?: boolean;

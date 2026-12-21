@@ -15,7 +15,11 @@ const SEARCH_HINT = "Use search_files for recursive grep, rg or find across a wo
 export function bashTool(session: OutputSession) {
   return {
     ...workspaceBash,
-    description: process.env.VERCEL ? workspaceBash.description + " " + SEARCH_HINT : workspaceBash.description,
+    description: [
+      workspaceBash.description,
+      "Run a skill script as the final command, without a pipeline, stderr redirection or trailing status print. The tool reports its exit code.",
+      ...(process.env.VERCEL ? [SEARCH_HINT] : []),
+    ].join(" "),
     toModelOutput: externalOutput<BashToolOutput>({
       session, folder: "bash",
       inline: (result, ctx) => bash.toModelOutput!(

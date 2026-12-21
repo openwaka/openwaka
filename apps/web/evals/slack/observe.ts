@@ -7,7 +7,7 @@ export async function bounded<T>(work: Promise<T>, stage: string, signal: AbortS
   timeout.throwIfAborted();
   let abort: () => void;
   const end = new Promise<never>((_, reject) => {
-    abort = () => reject(new Error("Timed out or cancelled at " + stage));
+    abort = () => reject(signal.aborted ? signal.reason : new Error("Timed out or cancelled at " + stage));
     timeout.addEventListener("abort", abort, { once: true });
   });
   try { return await Promise.race([work, end]); }

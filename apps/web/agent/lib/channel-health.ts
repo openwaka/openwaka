@@ -3,7 +3,7 @@ import { db, imessageProvidersConflict, openChannelSecret, readImessageSettings,
 import { appBaseURL } from "../../lib/auth/origin";
 import { logEvent, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, recordChannelHealth } from "../../lib/event-metrics";
-import { teamsEnabled } from "../../lib/teams-config";
+import { readTeamsAuthority, teamsEnabled } from "../../lib/teams-config";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken } from "../../lib/telegram-bot";
 import { imessageProvider } from "./imessage-provider";
 
@@ -62,8 +62,8 @@ async function whatsappHealth(phoneNumberId: string, accessToken: string, fetchF
 
 // The same deployment-wide Bot Connector credentials and grant as Eve's Teams
 // adapter. This probes credentials only. It does not deliver any activities.
-async function teamsHealth(appId: string, password: string, fetchFn: Fetch): Promise<Health> {
-  const { status, ok, body } = await getJson(fetchFn, "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token", {
+async function teamsHealth(appId: string, password: string, tenant: string, fetchFn: Fetch): Promise<Health> {
+  const { status, ok, body } = await getJson(fetchFn, `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
     method: "POST", redirect: "error", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: appId, client_secret: password,
       grant_type: "client_credentials", scope: "https://api.botframework.com/.default" }),
@@ -152,7 +152,7 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
   }
 
   const appId = env.TEAMS_APP_ID?.trim(), password = env.TEAMS_APP_PASSWORD?.trim();
-  if (appId || password) {
+  if (appId || password || env.TEAMS_TENANT_ID?.trim()) {
     checks.push((async () => {
       let organizations: string[];
       try {
@@ -163,8 +163,9 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
       }
       for (const orgId of organizations) {
         if (!await teamsEnabled(orgId, env)) continue;
-        const health = appId && password
-          ? await guarded(() => teamsHealth(appId, password, fetchFn))
+        const authority = readTeamsAuthority(env);
+        const health = appId && password && authority
+          ? await guarded(() => teamsHealth(appId, password, authority.connectorTenant, fetchFn))
           : { ok: false, reason: "incomplete_config" };
         await report("teams", health);
         break;

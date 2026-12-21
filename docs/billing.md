@@ -1,6 +1,6 @@
 # Billing
 
-Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, nothing is metered and the Billing page does not exist.
+Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, workspace usage is unmetered, no top-up is needed and the Billing page does not exist. Third-party services can still charge separately.
 
 ## Switching billing on
 
@@ -34,7 +34,7 @@ Deduction spends the grants in this order: grants that expire, earliest expiry f
 - `WAKA_TURN_USD_LIMIT` (default 1): what one turn spends since it started or since its last approval ([turn-limits.ts](../apps/web/agent/lib/turn-limits.ts)).
 - `WAKA_TURN_MINUTES_LIMIT` (default 15): how long one turn has worked since it started or since a member last answered one of its prompts. It also bounds a step that the runtime replays after a crash or timeout, whose lost calls Eve's usage totals no longer include.
 
-A scheduled run cannot be asked, so it fails at a cap (`SESSION_USAGE_LIMIT_REACHED`), or is cancelled as needing input when it runs in a chat's session. See [agent.md](agent.md#entry-point).
+Scheduled runs stop at any of these limits. The [failure notice](scheduled-tasks.md#delivery) suggests splitting the task into smaller steps or asking an admin to raise the limit.
 
 With `WAKA_MODEL_BASE_URL` no cost is reported, so the two USD caps never pause a turn; `WAKA_TURN_MINUTES_LIMIT` still does ([env.md](deploy/env.md)).
 
@@ -151,7 +151,7 @@ Endpoint: `{origin}/api/auth/stripe/webhook`, with the signing secret in `STRIPE
 
 Both kinds buy one top-up pack as a Stripe invoice and grant its `waka_value_usd` when paid, with no expiry. Both need an active subscription.
 
-- **One-time top-up** is off unless `WAKA_ONE_TIME_TOP_UPS=1`. Cards are charged immediately; if the bank asks for action, or the team pays with Pix, the admin gets a hosted invoice page. The dialog confirms a specific price and reuses its purchase ID across retries. A paid invoice returns its original grant, an open one returns its payment link, and a changed price requires a fresh confirmation.
+- **One-time top-up** is off unless `WAKA_ONE_TIME_TOP_UPS=1`. Cards are charged immediately; if the bank asks for action, or the team pays with Pix, the admin gets a hosted invoice page. The dialog confirms a specific price and reuses its purchase ID across retries. A paid invoice returns its original grant, an open one returns its payment link, and a changed price requires a fresh confirmation. For a new purchase, a missing or malformed `amountMicros` returns `400 invalid_top_up_amount`. A valid amount confirmed against a stale or retired price returns `409 price_changed`.
 - **Automatic top-up** (admin setting) buys one pack when a charge takes the balance from above the threshold to or below it. Saving changed settings also checks an already-low balance. The threshold must be below the pack's credit value and at most the credit equivalent of US$1,000. Admins can choose any eligible pack except the largest. The billing-period limit must cover at least one pack and can be up to 10,000 units of the team's currency. Initial choices use the team's plan credits and local price.
 - The charge transaction computes crossings from the balances before and after deduction. Only a newly recorded charge starts the background check after commit. A spend check skips a busy team billing lock. A card that needs action turns automatic top-up off and emails admins the hosted invoice. Pix teams receive a hosted invoice by email and get credits when they pay. The saved reminder only authorizes reminders. After switching to a card, an admin must enable card purchases and confirm the displayed period limit. Existing settings without a recorded mode also require confirmation before card charges.
 - Card admins get an email when paid automatic purchases reach 80% of the period limit. If the next pack would exceed the limit, they get the pause notice instead, even if the percentage spent is below 100%. A pack that brings spending exactly to the limit is allowed. The budget resets in the next billing period.

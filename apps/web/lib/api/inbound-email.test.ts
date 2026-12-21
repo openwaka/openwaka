@@ -172,13 +172,38 @@ test("a paid turn charges the team once and releases its low-balance lease", asy
   assert.equal((await f.history(0)).length, 1);
 });
 
-test("a model failure leaves the receipt in place and never retries a partially completed turn", async t => {
+test("a pre-charge model failure clears the receipt so a relay retry can succeed", async t => {
   const f = await setup(t);
   await f.allow();
-  const model = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unavailable"); });
+  const realFetch = globalThis.fetch;
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    attempts += 1;
+    if (attempts === 1) throw new Error("Unavailable");
+    return realFetch(input, init);
+  });
+  const mail = { from: "buyer@acme.com", cc: f.to, messageId: randomUUID(), text: "Request" };
+  assert.equal(await send(mail), 502);
+  assert.deepEqual(await f.history(0), []);
+  assert.equal(await send(mail), 204);
+  assert.equal(attempts, 2);
+  const rows = await f.history(0);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].value, /Shipment is due Friday/);
+});
+
+test("a post-charge empty summary keeps the receipt to prevent double billing and posts a fallback notice", async t => {
+  const f = await setup(t);
+  await f.allow();
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    id: "empty", object: "chat.completion", created: 1, model: "fixture/inbox",
+    choices: [{ index: 0, message: { role: "assistant", content: "   " }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 1, completion_tokens: 0, total_tokens: 1 },
+  }), { headers: { "content-type": "application/json" } }));
   const mail = { from: "buyer@acme.com", cc: f.to, messageId: randomUUID(), text: "Request" };
   assert.equal(await send(mail), 502);
   assert.equal(await send(mail), 204);
-  assert.equal(model.mock.callCount(), 1);
-  assert.deepEqual(await f.history(0), []);
+  const rows = await f.history(0);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].value, /Could not generate a summary/);
 });

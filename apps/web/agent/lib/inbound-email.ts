@@ -59,12 +59,15 @@ export async function runInboxTurn(orgId: string, mail: Mail) {
   const started = Date.now();
   const lease = { orgId, sessionId: "inbox:" + orgId, turnId: messageKey };
   let held = false;
+  let charged = false;
+  let fallbackLocale: ReturnType<typeof emailLocale> = "en";
   try {
     const team = await db.query.organization.findFirst({
       where: { id: orgId },
       columns: { defaultModel: true, replyLanguage: true, personality: true, workspaceInstructions: true },
     });
     if (!team) return report("blocked");
+    fallbackLocale = emailLocale(team.replyLanguage);
     if (billingEnabled()) {
       await ensureStarterGrants(orgId, null, "agent");
       const { status } = await acquireOrRenewLowBalanceLease(lease);
@@ -74,7 +77,7 @@ export async function runInboxTurn(orgId: string, mail: Mail) {
 
     // This isolated team turn has no member credentials, tools, history, sandbox or approval channel.
     const selection = modelSelection(process.env, isAllowedModelId(team.defaultModel, process.env) ? { modelId: team.defaultModel } : undefined);
-    const locale = emailLocale(team.replyLanguage);
+    const locale = fallbackLocale;
     const result = await generateText({
       model: typeof selection === "string" ? selection : selection.model,
       maxRetries: 0, abortSignal: AbortSignal.timeout(90_000),
@@ -87,6 +90,7 @@ export async function runInboxTurn(orgId: string, mail: Mail) {
       ].join("\n"),
       prompt: mail.prompt,
     });
+    charged = true;
     if (billingEnabled()) {
       const costMicrosUsd = costMicros(Number(result.providerMetadata?.gateway?.cost), 1_000_000);
       await recordTurnCharge({ ...lease, inboxOrgId: orgId, chargeId: "model:email", costMicrosUsd });
@@ -103,6 +107,24 @@ export async function runInboxTurn(orgId: string, mail: Mail) {
     logEvent("turn.completed", { org_id: orgId, platform: "email", duration_ms: Date.now() - started });
     return report("delivered");
   } catch {
+    if (!charged) {
+      // Model never completed or billed: clear receipt so the relay retry can re-attempt cleanly.
+      await state.delete(messageKey).catch(() => {});
+    } else {
+      // Model already ran/billed: keep receipt to prevent double-billing and post a static fallback notice.
+      const current = await listWorkspaceInboxSenders(orgId).catch(() => []);
+      const rule = current.find(s => s.kind === "email" && s.pattern === from) ?? current.find(s => isAllowedInboxSender([s], from));
+      const target = rule ? await recipient(orgId, from, rule.id).catch(() => undefined) : undefined;
+      if (target) {
+        const notice = {
+          en: `Workspace inbox · ${from}\n\nCould not generate a summary for this email.`,
+          zh: `工作区收件箱 · ${from}\n\n未能为此邮件生成摘要。`,
+          de: `Team-Posteingang · ${from}\n\nFür diese E-Mail konnte keine Zusammenfassung erstellt werden.`,
+          "pt-BR": `Caixa de entrada da equipe · ${from}\n\nNão foi possível gerar um resumo para este e-mail.`,
+        };
+        await deliver(target, "inbound-email:" + messageKey + ":failed", notice[fallbackLocale]).catch(() => {});
+      }
+    }
     logEvent("turn.failed", { org_id: orgId, platform: "email", reason: "inbox_failed" }, "ERROR");
     return report("failed");
   } finally {

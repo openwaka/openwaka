@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 80480166ab6a
+source: 0440eea12f6a
 ---
 
 ## O que faz
@@ -28,6 +28,8 @@ Admins também podem mudar uma conta que conseguem ver entre privada e da equipe
 - Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar uma conta de terceiros pelo chat (a Waka pede sua confirmação antes; membros desconectam apenas as próprias contas privadas e admins desconectam contas da equipe). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
 
 Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte suas contas privadas ali ou no chat. Para contas da equipe, a Waka orienta os membros a procurar um admin e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
+
+Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes de consultar o serviço. Se o serviço rejeitar a consulta por causa dos dados informados, a Waka pede uma correção antes de repeti-la. Se faltar permissão, escolha uma conta com acesso ou reconecte sua conta privada em Integrações. Para uma conta da equipe, peça a um administrador que faça a reconexão.
 
 ## Limites
 

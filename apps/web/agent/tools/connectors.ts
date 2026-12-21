@@ -22,10 +22,11 @@ import { approveConnectorTarget, connectorGrant, consumeConnectorTarget, remembe
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
-import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { batchFingerprint, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
+import { connectorInputProblem, rejectedQueries, scopeGuidance } from "../lib/connector-preflight";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -107,7 +108,7 @@ type ActionResult = { ok: true; service: string; account: string; operationType:
 const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
-type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account: string; error: string; httpStatus?: number; detail?: string };
+type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
 type FailedResult = ActionFailedResult | { ok: false; status: "scope_required"; service: string; error: string };
 
 function accountViews(accounts: ConnectionAccount[]) {
@@ -360,12 +361,22 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   }
 
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
-    operationType: string, signedIn = false): Promise<ActionResult | ActionFailedResult> {
+    action: Record<string, unknown>, signedIn = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
+    const operationType = String(action.operationType);
     const { connectedAccountId, providerConfigId } = account;
     if (!connectedAccountId || !providerConfigId) throw new Error("Reconnect the account before running this action.");
     const scope = memberScope(ctx.session.auth);
     const actor = { orgId: scope?.orgId, userId: scope?.userId, source: "agent" as const };
+    const queryKey = operationType === "read" && (input.actionId.endsWith(".run_query") || Object.hasOwn(input.input ?? {}, "query"))
+      ? connectorFingerprint([input.actionId, connectorGrant(account), input.input ?? {}]) : null;
+    if (queryKey) {
+      const previous = rejectedQueries.get();
+      if (previous.turnId === ctx.session.turn.id && previous.keys.includes(queryKey)) {
+        return { ok: false, status: "action_failed", service: account.provider, account: account.label,
+          error: "invalid_input", detail: "The service already rejected these query arguments. Revise them before trying again." };
+      }
+    }
     const started = Date.now();
     const finished = (outcome: "success" | "failed" | "unknown") => captureProductEvent("waka_connector_action_finished", actor, {
       provider_class: "catalog", operation_class: operationType === "read" ? "read" : operationType === "destructive" ? "destructive" : "write", scope: account.scope, outcome, duration_ms: Date.now() - started,
@@ -390,6 +401,18 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       logOomolFailure(error, memberScope(ctx.session.auth)?.orgId, ctx.abortSignal);
       try {
         if (error instanceof OomolConnectorError) {
+          if (error.errorCode === "scope_missing") {
+            return { ok: false, status: "action_failed", service: account.provider, account: account.label,
+              error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account.scope) };
+          }
+          if (queryKey && (error.status === 400 || error.status === 422) &&
+            (error.errorCode === "invalid_input" || error.errorCode === "provider_error")) {
+            const turnId = ctx.session.turn.id;
+            rejectedQueries.update(previous => ({ turnId, keys: [...(previous.turnId === turnId ? previous.keys : []), queryKey] }));
+            return { ok: false, status: "action_failed", service: account.provider, account: account.label,
+              error: publicErrorCode(error.errorCode), httpStatus: error.status,
+              detail: error.detail, guidance: "Revise the query arguments before trying again." };
+          }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.
             if (await markConnectionExpired({ id: account.id, connectedAccountId }).catch(() => false)) {
@@ -447,7 +470,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       throw new Error("Select an active account by exact name and scope. Connect or reconnect it before requesting the batch.");
     }
     const actions = new Map<string, Record<string, unknown>>();
-    for (const item of input.items) {
+    for (const [index, item] of input.items.entries()) {
       let action = actions.get(item.actionId);
       if (!action) {
         const found = await getAction(item.actionId, ctx.abortSignal);
@@ -455,6 +478,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         action = found.action;
         actions.set(item.actionId, action);
       }
+      const problem = connectorInputProblem(action, item.input);
+      if (problem) throw new Error(`Item ${index + 1}: ${problem}`);
       if (!outgoingConnectorAction(action, item.actionId, item.input)) {
         throw new Error("Only outgoing connector writes can be sent together.");
       }
@@ -531,8 +556,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (required && decision !== "user-approval") return decision;
           try {
             const account = await resolveActionAccount(session.auth, input, provider, external);
-            // With no active grant, execute can start sign-in only. A write needs review of the resulting account.
-            if (!required || !account || account.status === "expired") return "not-applicable";
+            // Invalid arguments return a repairable result in execute. A new grant needs its own review.
+            if (!required || !account || account.status === "expired" || connectorInputProblem(action, input.input)) return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
             const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, language }, session.auth.current?.authenticator, action);
@@ -572,6 +597,9 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience === "external-team");
+        const problem = connectorInputProblem(action, input.input);
+        if (problem) return { ok: false, status: "action_failed", service: provider, ...(account && { account: account.label }),
+          error: "invalid_input", detail: problem };
         if (required && ctx.approval) {
           const { orgId } = memberScope(ctx.session.auth)!;
           const target = await consumeConnectorTarget("connector-action-target", orgId, ctx.session.auth.current!.principalId,
@@ -622,7 +650,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           return { ok: false, service: provider, status: "action_failed", account: account.label,
             error: "Sign-in completed. The connector action requires approval for the newly connected account." };
         }
-        return dispatchAction(input, ctx, account, operationType, signedIn);
+        return dispatchAction(input, ctx, account, action, signedIn);
       },
     }),
     connector_execute_batch: defineTool({
@@ -702,8 +730,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             continue;
           }
           try {
-            const result = await dispatchAction(item, ctx, account, String(actions.get(item.actionId)!.operationType));
-            const outcome = result.ok ? { ok: true } : { ok: false, error: result.error, detail: result.detail, httpStatus: result.httpStatus };
+            const result = await dispatchAction(item, ctx, account, actions.get(item.actionId)!);
+            const outcome = result.ok ? { ok: true } : { ok: false, error: result.error, detail: result.detail, guidance: result.guidance, httpStatus: result.httpStatus };
             results.push({ index: index + 1, actionId: item.actionId, ...outcome });
           } catch (error) {
             if (error instanceof TerminalAccountError) expired = true;

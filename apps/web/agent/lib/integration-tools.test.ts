@@ -324,6 +324,21 @@ test("connector calls see team and own accounts and only send server-selected se
       assert.deepEqual(selectors.slice(before).map(row => record(row)?.input), edited.items.map(item => item.input));
     });
 
+    await t.test("an invalid batch item identifies its position before approval", async () => {
+      Object.assign(action, { inputSchema: { type: "object", required: ["to"] } });
+      const before = selectors.length;
+      try {
+        const invalid = { ...input, items: [items[0], { ...items[1], input: { text: "example-private" } }] };
+        const rejection = await request({ ...ctx, toolInput: invalid } as never);
+        assert.equal(record(rejection)?.type, "denied");
+        assert.match(String(record(rejection)?.reason), /Item 2.*required.*to/);
+        assert.doesNotMatch(JSON.stringify(rejection), /example-private/);
+        assert.equal(selectors.length, before);
+      } finally {
+        Reflect.deleteProperty(action, "inputSchema");
+      }
+    });
+
     await t.test("scheduled runs, invalid lists and a swapped account send nothing", async () => {
       const before = selectors.length;
       const scheduled = { ...ctx, session: { auth: { current: whatsappAuth({ orgId: me.organizationId, userId: null, memberId: null },
@@ -512,6 +527,80 @@ test("connector calls see team and own accounts and only send server-selected se
     const started = await provider!.startAuthorization({ principal: { type: "user", id: newcomer.userId }, connection: { url: "" }, callbackUrl: "https://waka.test/cb" });
     assert.match(started.challenge.instructions ?? "", /^Abra o link para conectar sua própria conta/);
   });
+  await t.test("catalog fields are checked before a provider action", async (t) => {
+    const events = captureProductEvents(t);
+    const before = selectors.length;
+    const schema = { type: "object", required: ["project_id"], properties: { project_id: {} }, additionalProperties: false };
+    Object.assign(action, { inputSchema: schema });
+    t.after(() => Reflect.deleteProperty(action, "inputSchema"));
+    const run = (fields: Record<string, unknown>) => execute.execute({ ...input, input: fields }, context(me));
+    const missing = await run({ project: "example-secret-value" });
+    assert.equal(record(missing)?.error, "invalid_input");
+    assert.match(String(record(missing)?.detail), /project_id/);
+    const extra = await run({ project_id: 1, extra: "example-secret-value" });
+    assert.match(String(record(extra)?.detail), /project_id/);
+    assert.doesNotMatch(JSON.stringify([missing, extra]), /example-secret-value/);
+    assert.equal(selectors.length, before);
+    await events.none();
+    schema.additionalProperties = true;
+    assert.equal(record(await run({ project_id: 1, extra: false }))?.ok, true);
+    assert.equal((await events.next()).properties.outcome, "success");
+    await events.none();
+  });
+
+  await t.test("query rejection requires changed input in this turn and missing scope gives authorization guidance", async (t) => {
+    const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+    const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+    const events = captureProductEvents(t);
+    const ctx = context(me);
+    let session = { ...ctx.session, turn: { id: "query-turn" } } as ToolContext["session"];
+    const query = { actionId: "github.run_query", scope: "personal" as const };
+    const originalId = action.actionId;
+    Object.assign(action, { actionId: query.actionId, requiredScopes: ["reports.read"] });
+    t.after(() => {
+      failureResponse = undefined;
+      action.actionId = originalId;
+      Reflect.deleteProperty(action, "requiredScopes");
+    });
+    const run = (fields: Record<string, unknown>) => execute.execute({ ...query, input: fields }, { ...ctx, session });
+    const event = async (outcome: string) => {
+      const sent = await events.next();
+      assert.deepEqual([sent.event, sent.properties.operation_class, sent.properties.outcome], ["waka_connector_action_finished", "read", outcome]);
+      assert.doesNotMatch(JSON.stringify(sent), /SELECT|reports.read|example-private/);
+    };
+    await contextStorage.run(new ContextContainer(), async () => {
+      failureResponse = { status: 400, body: { errorCode: "invalid_input", message: "Unknown column" } };
+      assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.error, "invalid_input");
+      await event("failed");
+      failureResponse = undefined;
+      const unchanged = await run({ query: "SELECT example-private", project_id: 1 });
+      assert.equal(record(unchanged)?.ok, false);
+      assert.match(String(record(unchanged)?.detail), /change|revise/i);
+      await events.none();
+      assert.equal(record(await run({ project_id: 1, query: "SELECT 1" }))?.ok, true);
+      await event("success");
+      const otherAccount = await execute.execute({ ...query, scope: "team", input: { query: "SELECT example-private", project_id: 1 } }, { ...ctx, session });
+      assert.equal(record(otherAccount)?.ok, true);
+      await event("success");
+      session = { ...session, turn: { ...session.turn, id: "another-turn" } };
+      assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.ok, true);
+      await event("success");
+      failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
+      const denied = await run({ project_id: 1, query: "SELECT 2" });
+      assert.equal(record(denied)?.error, "scope_missing");
+      assert.match(String(record(denied)?.guidance), /Integrations/);
+      assert.match(String(record(denied)?.guidance), /reports.read/);
+      await event("failed");
+      failureResponse = { status: 408, body: { errorCode: "timeout" } };
+      await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);
+      await event("failed");
+      failureResponse = undefined;
+      assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
+      await event("success");
+      await events.none();
+    });
+  });
+
   badCatalog = true;
   await assert.rejects(async () => tools.connector_search_actions.execute({ q: "search" }, context(me)), /response was invalid/);
   const events = captureEvents(t);

@@ -22,6 +22,8 @@ export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise
     if (!await admin(tx, actor)) return "forbidden";
     // A new login must never replace an existing team or tenant binding.
     const [created] = await tx.insert(connection).values({
+      // The inbound freshness check reads this timestamp without time zone as UTC.
+      createdAt: sql`clock_timestamp() AT TIME ZONE 'UTC'`,
       organizationId: actor.organizationId, teamsTenantId: actor.tenantId, createdById: actor.userId,
     }).onConflictDoNothing().returning({ id: connection.id });
     return created ? "connected" : "conflict";

@@ -62,6 +62,7 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
 
   const events = captureProductEvents(t);
   const actors = [first, second].map(organizationId => ({ organizationId, userId, tenantId }));
+  const start = Date.now();
   const results = await Promise.all(actors.map(bindTeams));
   assert.deepEqual([...results].sort(), ["conflict", "connected"]);
   const actor = actors[results.indexOf("connected")]!;
@@ -71,6 +72,9 @@ test("Teams links are exclusive, survive a stale disconnect and require a curren
   assert.equal(initial.tenantId, tenantId);
   assert.equal(initial.createdBy, "Installer");
   assert.ok(initial.connectionId);
+  const link = await db.query.teamsConnection.findFirst({ where: { id: initial.connectionId }, columns: { createdAt: true } });
+  assert.ok(link && link.createdAt.getTime() >= start - 5000 && link.createdAt.getTime() <= Date.now() + 5000,
+    "installation time must match incoming UTC timestamps regardless of database time zone");
   const member = await teamsStatus(orgId, false);
   assert.equal(member.connectionId, null);
   assert.equal(member.tenantId, null);

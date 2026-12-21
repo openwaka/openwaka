@@ -3,12 +3,12 @@
   grid-template-columns: 1.14fr 1fr;
   gap: 5%;
   align-items: center;
-  padding-block: clamp(40px, 4vw, 72px);
+  padding-block: clamp(24px, 2.4vw, 40px);
 }
 .cp-kicker { margin-bottom: 22px; font-weight: 650; font-size: 15px; color: var(--blue); }
 .cp-lead { margin: 24px 0 28px; max-width: 48ch; font-size: clamp(17px, 1.3vw, 20px); line-height: 1.65; text-wrap: pretty; }
 .cp-form-note, .cp-fine, #cp-result { margin-top: 14px; color: #645f53; font-size: 14px; line-height: 1.6; }
-.editorial .cp-hero .task-art { max-width: 560px; aspect-ratio: auto; height: auto; justify-self: center; object-fit: contain; }
+.editorial .cp-hero .task-art { max-width: 500px; aspect-ratio: auto; height: auto; justify-self: center; object-fit: contain; }
 .cp-steps { list-style: none; padding-block: 44px; display: grid; grid-template-columns: repeat(3,1fr); gap: 4%; }
 .cp-steps li { display: flex; align-items: baseline; gap: 16px; }
 .cp-steps span { color: var(--blue); font: 400 36px/1 var(--display); }
@@ -48,6 +48,23 @@
 .cp-guidelines li { display: flex; gap: 12px; text-wrap: pretty; }
 .cp-guidelines li + li { margin-top: 15px; }
 .cp-guidelines li svg { color: var(--blue); flex-shrink: 0; margin-top: 4px; }
+/* Keep the shared navigation visible in tablet and split-screen windows.
+   The drawer still contains every link, including the language picker. */
+@media (40rem <= width < 64rem) {
+  .editorial:has(.cp-hero) > header nav { display: flex; margin-inline: auto; }
+  .editorial:has(.cp-hero) > header nav > a { display: none; }
+  .editorial:has(.cp-hero) > header nav + div { margin-left: 0; }
+  .editorial:has(.cp-hero) > header [role="group"] { display: none; }
+}
+@media (40rem <= width < 44rem) {
+  .editorial:has(.cp-hero) > header a[href="/login"]:not(.ink-button) { display: none; }
+}
+@media (48rem <= width < 64rem) {
+  .editorial:lang(zh):has(.cp-hero) > header nav > a { display: inline-flex; }
+}
+@media (61rem <= width < 64rem) {
+  .editorial:has(.cp-hero) > header nav > a { display: inline-flex; }
+}
 @media (max-width: 960px) {
   .cp-steps li { gap: 10px; }
   .cp-breakdown, .cp-guidelines { gap: 4%; }

@@ -5,12 +5,13 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { INTEGRATIONS, INTEGRATION_ROWS, LandingFooter } from "@/components/landing/channel-links";
 import { CompareTabs } from "@/components/landing/compare-tabs";
 import { SURFACES, type LandingCopy, type Surface } from "@/components/landing/copy";
-import { EntryLink } from "@/components/landing/entry-link";
+import { DemoBookingLink, EntryLink } from "@/components/landing/entry-link";
 import { HomeDemo } from "@/components/landing/home-demo";
 import { Illustration } from "@/components/landing/illustration";
 import { LandingNav } from "@/components/landing/landing-nav";
 import { LandingClosingCta } from "@/components/landing/landing-primitives";
 import { LaunchFilm } from "@/components/landing/launch-film";
+import { AISA_CONTACT_URL } from "@/components/landing/legal-content";
 import { getLandingMessages } from "@/components/landing/messages";
 import { OpenSource } from "@/components/landing/open-source";
 import { LANDING_FRAME as FRAME, MUTED, PRIMARY_BUTTON, SUBTLE } from "@/components/landing/palette";
@@ -22,7 +23,7 @@ import { StillCard, TeamMemoryCard } from "@/components/landing/sample-cards";
 import { TeamExamples } from "@/components/landing/team-examples";
 import { WakaMark } from "@/components/waka-mark";
 import { Link } from "@/i18n/navigation";
-import { OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
+import { demoBookingUrl, OPENWAKA_REPOSITORY_URL, PRICING_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import "./landing-hero.css";
 
@@ -38,6 +39,7 @@ const HERO_CHANNELS = ["slack", "whatsapp", "telegram"] as const;
 
 export async function LandingView({ locale }: { locale: Locale }) {
   const [{ landing: copy, product, pricing }, hero] = await Promise.all([getLandingMessages(), getTranslations("Landing.hero")]);
+  const bookingUrl = demoBookingUrl(process.env.WAKA_DEMO_BOOKING_URL);
 
   return (
     <div className="editorial home min-h-svh overflow-x-clip [color-scheme:light] selection:bg-[#1029D6]/15">
@@ -84,9 +86,12 @@ export async function LandingView({ locale }: { locale: Locale }) {
                   ),
                 })}
               </p>
-              <div className="hero-actions">
+              <div className={bookingUrl ? "hero-actions with-booking" : "hero-actions"}>
                 <EntryLink placement="hero" className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`} start={copy.start} openConsole={copy.openConsole} />
-                <LaunchFilm label={copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
+                {bookingUrl && <DemoBookingLink href={bookingUrl} label={copy.liveDemo.book} placement="hero" />}
+                <div className={bookingUrl ? "basis-full" : "contents"}>
+                  <LaunchFilm label={bookingUrl ? copy.liveDemo.video : copy.seeMore} close={locale === "zh" ? "关闭" : locale === "pt-BR" ? "Fechar" : locale === "de" ? "Schließen" : "Close"} />
+                </div>
               </div>
             </div>
           </div>
@@ -237,6 +242,21 @@ export async function LandingView({ locale }: { locale: Locale }) {
             <PlanGrid locale={locale} />
           </div>
         </section>
+        {bookingUrl && (
+          <section id="live-demo" aria-labelledby="live-demo-title" className={FRAME}>
+            <Illustration scene="schedule" />
+            <div>
+              <h2 id="live-demo-title">{copy.liveDemo.title[0]} <em>{copy.liveDemo.title[1]}</em></h2>
+              <p>{copy.liveDemo.body}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 lg:flex-col">
+              <DemoBookingLink href={bookingUrl} label={copy.liveDemo.book} placement="after_plans" />
+              <a href={AISA_CONTACT_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">
+                {copy.liveDemo.contact} <ArrowUpRight aria-hidden size={15} />
+              </a>
+            </div>
+          </section>
+        )}
         <FaqSection faq={copy.faq} />
         <div id="start">
           <LandingClosingCta title={copy.cta.title} body={copy.cta.body} start={copy.start}

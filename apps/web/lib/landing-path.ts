@@ -3,6 +3,16 @@ import { isLocale, LOCALES, type Locale } from "@/lib/locale";
 
 export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
 
+/** Accept Google Calendar's public sharing links, never a private calendar or account URL. */
+export function demoBookingUrl(value: string | undefined) {
+  if (!value || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password) return;
+  const short = url.origin === "https://calendar.app.google" && /^\/[\w-]+\/?$/.test(url.pathname);
+  const schedule = url.origin === "https://calendar.google.com" && /^\/calendar\/(?:u\/\d+\/)?appointments\/schedules\/[\w-]+\/?$/.test(url.pathname);
+  if (short || schedule) return url.origin + url.pathname;
+}
+
 /** Solution pages (`/solutions/<page>`), in menu order: the primary team audiences that Waka serves. */
 export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];

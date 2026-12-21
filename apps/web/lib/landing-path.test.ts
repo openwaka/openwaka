@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PHASE_TEST } from "next/constants";
-import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+import { demoBookingUrl, isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
+
+describe("demoBookingUrl", () => {
+  it("keeps only the Google Calendar booking address from a shared link", () => {
+    for (const url of [
+      "https://calendar.app.google/Abc123",
+      "https://calendar.google.com/calendar/appointments/schedules/Abc-12_3",
+      "https://calendar.google.com/calendar/u/0/appointments/schedules/Abc-12_3/",
+    ]) assert.equal(demoBookingUrl(`${url}?authuser=owner@example.com#details`), url);
+  });
+
+  it("hides booking when unset or given a private calendar, sign-in or unrelated URL", () => {
+    for (const value of [
+      undefined, "", "  ", "not a URL", "http://calendar.app.google/demo", "blob:https://calendar.app.google/demo",
+      "https://user:pass@calendar.app.google/demo", "https://calendar.app.google.example.com/demo",
+      "https://calendar.app.google/", "https://calendar.google.com/calendar/u/0/r/week",
+      "https://calendar.google.com/calendar/appointments/schedules/", "https://meet.google.com/abc-defg-hij",
+    ]) assert.equal(demoBookingUrl(value), undefined, `Rejected link: ${value}`);
+  });
+});
 
 describe("legacyLandingPath", () => {
   it("sends each old language address to its public address", () => {

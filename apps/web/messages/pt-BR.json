@@ -18,6 +18,13 @@
       "empty": "Não encontramos nenhum artigo. Tente outro termo ou fale com a gente."
     },
     "seeMore": "Ver demo",
+    "liveDemo": {
+      "book": "Agendar demo ao vivo",
+      "video": "Assistir ao vídeo",
+      "title": ["Veja a Waka em ação", "na sua rotina."],
+      "body": "Escolha uma tarefa que sua equipe repete, como preparar o relatório semanal de vendas. Em 30 minutos no Google Meet, mostramos o passo a passo com dados de exemplo e tiramos suas dúvidas.",
+      "contact": "Falar com a equipe de vendas"
+    },
     "tagline": "Sua colega de IA no navegador e nos apps de mensagem",
     "byAisa": "Feito pela AIsa",
     "nav": {

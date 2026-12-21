@@ -4,10 +4,21 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import type { PlaybookCategory } from "@/lib/skill-categories";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays } from "lucide-react";
+import { PRIMARY_BUTTON } from "@/components/landing/palette";
 import { useSignedIn } from "@/components/landing/use-signed-in";
 import { CONSOLE_HOME, loginHref } from "@/lib/auth/post-auth-destination";
 import { captureEntryClick, type EntryPlacement } from "@/lib/analytics/client";
+
+export function DemoBookingLink({ href, label, placement }: { href: string; label: string; placement: "hero" | "after_plans" }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`demo-booking h-[52px] px-5 text-base ${PRIMARY_BUTTON}`}
+      onClick={() => trackProductEvent("waka_demo_booking_clicked", { placement })}>
+      <CalendarDays aria-hidden size={18} />
+      {label}
+    </a>
+  );
+}
 
 /**
  * The landing page entry sends visitors to sign-in and signed-in users to the console.

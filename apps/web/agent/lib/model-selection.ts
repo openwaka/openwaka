@@ -32,16 +32,22 @@ export const turnModel = defineState<(TurnModel & { turnId: string }) | null>("w
 type ModelContext = Pick<DynamicContext, "messages" | "session" | "turn" | "memo">;
 
 async function latestCommand(ctx: ModelContext) {
-  const attrs = ctx.session.auth.current?.attributes;
+  const auth = ctx.session.auth.current;
+  const attrs = auth?.attributes;
+  if (auth?.authenticator === "waka-teams") {
+    // Eve keeps the opening delivery parts separate from injected channel context and conversation history.
+    const text = ctx.turn?.input.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
+    return parseModelCommand(text ?? "");
+  }
   // Slack wraps prior replies and channel history in the same user message. Only the signed trigger counts.
-  if (ctx.session.auth.current?.authenticator === "waka-slack" && attrs?.slackMessageTs) {
+  if (auth?.authenticator === "waka-slack" && attrs?.slackMessageTs) {
     const name = attrs.slackModelCommand;
     return name === "fast" || name === "deep" ? name : null;
   }
   const latest = (await ctx.messages()).findLast(message => message.role === "user");
   const content = latest?.content;
   const text = typeof content === "string" ? content : content?.map(part => part.type === "text" ? part.text : "").join("\n");
-  if (ctx.session.auth.current?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
+  if (auth?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
   return parseModelCommand(text ?? "");
 }
 
@@ -60,7 +66,9 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     const target = scheduledOccurrenceId ? threadId : slackThreadId;
     const channelId = slack && typeof target === "string" ? /^([CG][A-Z0-9]+)(?::|$)/.exec(target)?.[1] : undefined;
     const command = scheduledOccurrenceId ? null : await latestCommand(ctx);
-    const internal = !slack || (!scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience));
+    const internal = slack
+      ? !scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience)
+      : auth.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint === undefined;
     const org = await db.query.organization.findFirst({
       where: { id: scope.orgId },
       columns: { defaultModel: true, fastModel: true, deepModel: true, replyLanguage: true },

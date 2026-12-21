@@ -31,14 +31,14 @@ export default {
   async receive({ target, message, ...options }, ctx) {
     const { auth } = options;
     const checked = await teamsRun(auth).catch(() => undefined);
-    if (!checked || !auth || target.serviceUrl !== checked.serviceUrl || target.conversationId !== checked.room ||
+    if (!checked || !auth || target.serviceUrl !== checked.serviceUrl || target.conversationId !== checked.conversationId ||
         target.tenantId !== checked.tenant || target.conversationType !== checked.scope || target.initialMessage ||
         (target.replyToActivityId ?? null) !== checked.replyToActivityId ||
         options.idempotencyKey !== auth.attributes.scheduledOccurrenceId) throw new Error("teams_recipient_unavailable");
-    const { address, room, scope, serviceUrl, tenant, botId, replyToActivityId } = checked;
+    const { address, conversationId, scope, serviceUrl, tenant, botId, replyToActivityId } = checked;
     return ctx.from(scheduledSessionAddress("teams", address, auth)).send(message, {
       ...options, turnPolicy: "queue", state: {
-        bot: { id: botId }, channelId: null, conversationId: room, conversationType: scope,
+        bot: { id: botId }, channelId: null, conversationId, conversationType: scope,
         replyToActivityId, serviceUrl, teamId: null, tenantId: tenant, triggeringUser: null,
       },
     });

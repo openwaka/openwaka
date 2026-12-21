@@ -104,7 +104,7 @@ export async function teamsUpload(request: Request, args: RouteHandlerArgs<Teams
   await args.from(attrs.teamsAddress).send(parts, {
     auth: { authenticator: "waka-teams", principalType: "user", principalId: userId, attributes: attrs },
     state: {
-      conversationType: attrs.teamsConversationType, conversationId: attrs.teamsConversationId.split(";messageid=")[0]!,
+      conversationType: attrs.teamsConversationType, conversationId: attrs.teamsConversationId,
       replyToActivityId: attrs.teamsReplyToId, bot: { id: item.botId }, serviceUrl: item.serviceUrl,
       tenantId: attrs.teamsTenantId, triggeringUser: { id: attrs.teamsUserId, aadObjectId: attrs.teamsAadObjectId },
       channelId: null, teamId: null,

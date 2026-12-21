@@ -119,11 +119,11 @@ export async function reviewTeamsDraft(auth: NonNullable<MemberAuth["current"]>,
       attrs.scheduledOccurrenceId || attrs.scheduledSegmentId || !key || !text.trim()) return;
   const dest = teamsDestination(attrs);
   const { teams } = channel;
-  if (!dest || teams.conversationId.split(";messageid=")[0] !== dest.fields.teamsConversationId ||
+  if (!dest || teams.conversationId !== dest.fields.teamsConversationId ||
       teams.tenantId !== attrs.teamsTenantId || teams.conversationType !== attrs.teamsConversationType ||
       teams.replyToActivityId !== attrs.teamsReplyToId || !channel.state.bot?.id) return;
   const item: Draft = {
-    attrs, bot: channel.state.bot.id, room: dest.fields.teamsConversationId, service: teams.serviceUrl, text,
+    attrs, bot: channel.state.bot.id, room: dest.room, service: teams.serviceUrl, text,
     token: digest(attrs.teamsAddress, key), locale: await memberLocale(attrs.userId), lease: Date.now() + 60_000,
   };
   if (!await live(item)) return;

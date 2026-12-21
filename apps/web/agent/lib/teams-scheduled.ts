@@ -26,8 +26,8 @@ export function teamsDestination(attrs: Record<string, unknown>) {
   if (!room || extra !== undefined || (anchor !== undefined &&
       (parsed.teamsConversationType !== "channel" || anchor !== parsed.teamsReplyToId))) return null;
   if (personal ? !!parsed.teamsReplyToId : !parsed.teamsReplyToId.trim()) return null;
-  const fields = { ...parsed, teamsConversationId: room };
-  return { fields, channelId: JSON.stringify(fields), chatType: personal ? "p2p" as const : "group" as const };
+  // Directory checks use the room. Connector sends must retain the original conversation ID.
+  return { room, fields: parsed, channelId: JSON.stringify(parsed), chatType: personal ? "p2p" as const : "group" as const };
 }
 
 export function readTeamsDestination(value: string) {
@@ -100,7 +100,7 @@ async function verifyRecipient({ attrs, userId }: Claim) {
     tenantId: tenant, conversationId: room, replyToActivityId: scope === "channel" ? replyToActivityId : null,
   });
   const address = JSON.stringify([token, installation, memberId, attrs.teamsUserId]);
-  return { address, room, scope, tenant, serviceUrl, botId, replyToActivityId, threadId: attrs.threadId };
+  return { address, conversationId: attrs.teamsConversationId, scope, tenant, serviceUrl, botId, replyToActivityId, threadId: attrs.threadId };
 }
 
 export async function teamsRun(auth: Principal) {
@@ -111,7 +111,7 @@ export async function teamsRun(auth: Principal) {
 async function authorized(claim: Claim, handle: TeamsHandle) {
   const target = await verifyRecipient(claim).catch(() => undefined);
   return !!target && target.serviceUrl === handle.serviceUrl && target.tenant === handle.tenantId &&
-    target.scope === handle.conversationType && target.room === handle.conversationId &&
+    target.scope === handle.conversationType && target.conversationId === handle.conversationId &&
     target.replyToActivityId === (handle.replyToActivityId ?? null);
 }
 

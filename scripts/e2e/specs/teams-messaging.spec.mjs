@@ -392,9 +392,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       { message: "OneDrive file card" });
     await send("", invoke);
     t.assert.deepEqual(fileRequests.filter(v => v.startsWith("uploaded:")), ["uploaded:" + documentText]);
-    await send("<at>Waka</at> prepare shared export", { id: "export", conversation: room, entities });
+    const exportRoom = { ...room, id: "room;messageid=export" };
+    await send("<at>Waka</at> prepare shared export", { id: "export", conversation: exportRoom, entities });
     await posted("Prepared shared");
-    const download = posts.find(p => p.path.endsWith("/room/activities/export") && p.attachments?.length);
+    const download = posts.find(p => p.path === "/emea/v3/conversations/room%3Bmessageid%3Dexport/activities/export" && p.attachments?.length);
+    t.assert.equal(download?.conversation.id, exportRoom.id);
+    t.assert.equal(download?.replyToId, "export");
     t.assert.ok(JSON.stringify(download?.attachments ?? []).includes("shared.txt"));
     const downloadPathname = new URL(download.attachments[0].content.buttons[0].value).pathname;
     const getFile = user => fetch(web.url + downloadPathname, {
@@ -453,12 +456,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       "/v1.0/drives/drive1/items/item1/content", "download"]);
     const beforeDenied = graphRequests.length;
     const sharedAttachment = { ...graphAttachment, contentUrl: deniedShare };
-    const roomRequest = { id: "request-file", conversation: room, entities, attachments: [sharedAttachment] };
+    const uploadRoom = { ...room, id: "room;messageid=request-file" };
+    const uploadPath = "/emea/v3/conversations/room%3Bmessageid%3Drequest-file/activities/request-file";
+    const roomRequest = { id: "request-file", conversation: uploadRoom, entities, attachments: [sharedAttachment] };
     const questionText = "<at>Waka</at> Inspect the stock file";
     const initial = prompts.length;
     await send(questionText, roomRequest);
     await send(questionText, roomRequest);
-    const cards = () => posts.filter(p => p.path.endsWith("/room/activities/request-file") && p.attachments?.length);
+    const cards = () => posts.filter(p => p.path === uploadPath && p.attachments?.length);
     const offer = await waitFor(() => cards()[0], { message: "shared attachment upload card" });
     t.assert.equal(cards().length, 1);
     t.assert.deepEqual(graphRequests.slice(beforeDenied).filter(step => step !== "token"),
@@ -506,8 +511,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       t.assert.equal((await submitted).status(), 202);
       await uploader.getByText(/Files submitted/).waitFor();
       await t.screenshot(uploader, "teams-room-sent", { caption: "The upload is accepted for the original Teams conversation." });
-      await waitFor(() => posts.some(p => p.path.endsWith("/room/activities/request-file") && p.text === "Stock file received"),
+      const reply = await waitFor(() => posts.find(p => p.path === uploadPath && p.text === "Stock file received"),
         { message: "uploaded file reply on original root", timeout: 40000 });
+      t.assert.equal(reply.conversation.id, uploadRoom.id);
+      t.assert.equal(reply.replyToId, "request-file");
       t.assert.ok(prompts.slice(initial).some(call => call.fullPrompt.includes(documentText)));
       t.assert.equal((await fetch(endpoint, { headers: { cookie: secure(admin) } })).status, 404);
     } finally {

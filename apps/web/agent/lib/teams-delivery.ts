@@ -47,7 +47,7 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
     });
     const handle = teamsHandle(channel, {
       serviceUrl: target.serviceUrl, bot: { id: target.botId }, tenantId: target.tenant,
-      conversationType: target.scope, conversationId: target.room, replyToActivityId: destination.fields.teamsReplyToId || null,
+      conversationType: target.scope, conversationId: destination.fields.teamsConversationId, replyToActivityId: destination.fields.teamsReplyToId || null,
     });
     if (!await allowed()) throw new Error("Teams delivery is no longer authorized.");
     await teamsRetryCheck.run(allowed, () => handle.sendActivity({ attachments: [attachment] }));

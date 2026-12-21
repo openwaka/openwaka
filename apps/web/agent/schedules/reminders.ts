@@ -33,7 +33,7 @@ export function reminderSender(to: ScheduleToFn): Parameters<typeof dispatchDueR
         const checked = await teamsRun(auth).catch(() => undefined);
         if (!checked || target.threadId !== checked.threadId) throw new Error("teams_recipient_unavailable");
         return to(teams, {
-          conversationId: checked.room, conversationType: checked.scope, serviceUrl: checked.serviceUrl,
+          conversationId: checked.conversationId, conversationType: checked.scope, serviceUrl: checked.serviceUrl,
           tenantId: checked.tenant, replyToActivityId: checked.replyToActivityId ?? undefined,
         }).send(text, options);
       }

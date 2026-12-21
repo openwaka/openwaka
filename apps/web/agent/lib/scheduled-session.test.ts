@@ -698,7 +698,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   process.env.TEAMS_APP_PASSWORD = "";
   assert.equal((await route.handler(request(), {} as never)).status, 404);
   process.env.TEAMS_APP_PASSWORD = password;
-  const { teamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
+  const { teamsDestination, readTeamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
   const { teamsHandle } = await import("./teams-directory");
   const { teamsChannelHost } = await import("./teams-history");
   const { teamsMembership } = await import("./teams-member");
@@ -717,7 +717,12 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     assert.ok(url.startsWith(serviceUrl));
     if (url.endsWith("/members/sender")) return Response.json(sender);
     if (url.endsWith("/members")) return Response.json(outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
-    posts.push({ path: new URL(url).pathname, text: JSON.parse(String(init.body)).text });
+    const body = JSON.parse(String(init.body));
+    if (body.text === "Project update") {
+      assert.deepEqual(body.conversation, { id: "room;messageid=root" });
+      assert.equal(body.replyToId, "root");
+    }
+    posts.push({ path: new URL(url).pathname, text: body.text });
     if (lost) throw new Error("Lost acknowledgement");
     return Response.json({ id: "posted-" + posts.length });
   });
@@ -793,6 +798,12 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.deepEqual(await memoryGrant("personal", { current: dm.command.auth }, signal), { scope: [orgId, memberId], writable: false });
   const channel = await createFromTeams("channel");
   const { auth: teamAuth } = channel.command;
+  const threaded = readTeamsDestination(String(teamAuth.attributes.threadId))!;
+  assert.equal(threaded.fields.teamsConversationId, "room;messageid=root");
+  // Previously stored tasks have only a bare room ID. Deliver exactly the address on record.
+  const bareFields = { ...threaded.fields, teamsConversationId: "room" };
+  assert.deepEqual(readTeamsDestination(JSON.stringify(bareFields))?.fields, bareFields);
+  assert.equal(teamsDestination({ ...threaded.fields, teamsReplyToId: "another-root" }), null);
   assert.equal(teamAuth.principalType, "service");
   assert.equal((await requireMember({ current: teamAuth })).memberId, null);
   assert.equal(await memoryGrant("personal", { current: teamAuth }, signal), undefined);
@@ -804,7 +815,7 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const { recordScheduledOutcome } = await import("./scheduled-result");
   await recordScheduledOutcome(String(teamAuth.attributes.scheduledSegmentId), "partial");
   await deliverTeamsRun(teamAuth, handle(channel), ["Project update"]);
-  assert.deepEqual(posts, [{ path: "/emea/v3/conversations/room/activities/root", text: "Project update" }]);
+  assert.deepEqual(posts, [{ path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root", text: "Project update" }]);
   const result = (auth: typeof teamAuth) => db.query.message.findFirst({ where: { id: String(auth.attributes.scheduledSegmentId) } }).then(requireRow);
   const assessment = async (auth: typeof teamAuth) => {
     const segment = await result(auth);

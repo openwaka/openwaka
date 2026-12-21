@@ -22,7 +22,7 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 The [dynamic model](../apps/web/agent/agent.ts) [resolves the choice](../apps/web/agent/lib/model-selection.ts) once per turn with Eve memoization. Turn-tagged state carries the chosen ID, name, command and whether it applied to the Slack renderer. A change during a tool call takes effect on the next turn.
 
-1. A [reply command](channels.md#reply-model-commands) on the current user message selects its workspace override or the deployment's fast or deep model. The stored value `default` skips this step. Deep requires a verified member and a trusted audience.
+1. A [reply command](channels.md#reply-model-commands) on the current user message selects its workspace override or the deployment's fast or deep model. The stored value `default` skips this step. Deep requires a verified member and a trusted audience. Teams reads commands from the opening delivery’s text parts. A Teams request admitted for an external audience can use the fast command and otherwise uses the workspace default.
 2. A joined Slack channel's model applies to its threads and scheduled deliveries.
 3. Interactive chats with a verified member in a trusted conversation use that member's model for this team.
 4. The workspace default applies to other conversations and scheduled tasks. Scheduled runs ignore commands and personal preferences.

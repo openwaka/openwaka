@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 420a6831b435
+source: ea7d05c31656
 ---
 
 ## O que faz
@@ -30,8 +30,6 @@ Compartilhado com a equipe toda:
 Essas regras valem no chat na web, no WhatsApp, no Telegram e no Slack. Guardar arquivos e memória entre sessões exige armazenamento configurado na sua instalação.
 
 O serviço hospedado em openwaka.com segue a Política de Privacidade, com link no site. Se a sua organização roda a própria instalação, as exportações externas de análise e telemetria vêm desativadas por padrão até que o administrador da instalação as configure, e esse administrador é responsável pelos seus dados, conforme o aviso de privacidade dele.
-
-Envios de criadores compartilham conta, equipe e comprovantes com revisores no Lark. Veja o [guia do console](console-overview.md).
 
 ## Como usar
 

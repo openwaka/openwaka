@@ -37,8 +37,6 @@ Everyone on a team can open every page; the difference is what they can change. 
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 
-When the Creator Program is enabled, you can ask for a draft in [private web chat](web-chat.md). You publish your own post. Sign in or register to submit. The account identifies the author. Approved credits go to the shared balance of one Waka team. Your only team is selected automatically. With several teams, choose one. Review and crediting are separate manual steps. Submitting sends your user ID, email, team name and ID, post details and any analytics image, recording or recording link to reviewers in Lark.
-
 ## How to use it
 
 What members can do, and what is reserved for admins:
@@ -55,6 +53,7 @@ What members can do, and what is reserved for admins:
 
 ## Limits and boundaries
 
+- Open the Creator Program from the website footer. When you submit, the Lark form collects the account, team and post details you enter. Hide private content in screenshots or recordings.
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team. Switching team switches the chat, tasks, Docs, skills, members and billing shown.
 - The console cannot set up WhatsApp, Telegram or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".

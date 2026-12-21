@@ -87,6 +87,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
       title: home.footer.company,
       links: [
         { href: AISA_URL, label: "AIsa", external: true },
+        { href: localePath("/creator-program", locale), label: home.footer.creatorProgram },
         { href: localePath(PRIVACY_PATH, locale), label: home.footer.privacy },
         { href: localePath(TERMS_PATH, locale), label: home.footer.terms },
       ],

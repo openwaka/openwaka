@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: fa32bf57a667
+source: ce306c7d8d88
 ---
 
 ## Überblick
@@ -31,8 +31,6 @@ Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was 
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 
-Bei aktivem Creator-Programm kannst du im [privaten Webchat](web-chat.md) um einen Entwurf bitten. Du veröffentlichst selbst. Melde dich zum Einreichen an oder registriere dich. Dein Waka-Konto identifiziert dich. Die Credits gehen an ein gemeinsames Teamguthaben. Dein einziges Team ist automatisch ausgewählt. Bei mehreren Teams wählst du eines aus. Prüfung und Gutschrift erfolgen manuell. Konto-ID, E-Mail, Teamname und Team-ID, Beitrag und ggf. Screenshot, Bildschirmaufnahme oder Link gehen zur Prüfung an Lark.
-
 ## Verwendung
 
 Was Mitglieder tun können und was Admins vorbehalten ist:
@@ -49,6 +47,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 
 ## Grenzen
 
+- Öffne das Creator-Programm über die Fußzeile der Website. Das Lark-Formular erfasst deine Angaben zu Konto, Team und Beitrag. Verdecke private Inhalte in Screenshots oder Aufnahmen.
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Alles, was Sie sehen, gilt für das aktuelle Team. Wenn Sie das Team wechseln, wechseln auch der angezeigte Chat, die Aufgaben, Docs, Skills, Mitglieder und die Abrechnung.
 - Die Konsole kann WhatsApp, Telegram oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.

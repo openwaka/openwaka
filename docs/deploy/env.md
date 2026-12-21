@@ -39,6 +39,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPAY INC. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
+| `WAKA_CREATOR_FORM_URL` | Optional | Public HTTPS Lark form link for the [Creator Program](creator-reviews.md), read at build time. Defaults to the public OpenWaka form. A blank or invalid override closes submissions without hiding the page. |
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
@@ -133,9 +134,6 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_CREATOR_ENABLED` | Optional | Set to `1` only after approving campaign terms and configuring the four server variables below. Rebuild and redeploy after changing this setting. Missing configuration disables the production page and submission API. Development shows a local-only demo. |
-| `WAKA_CREATOR_LARK_APP_ID`, `WAKA_CREATOR_LARK_APP_SECRET` | Optional | Credentials of a dedicated Lark internal app with access to the private review table and its attachments. Never expose to the browser. |
-| `WAKA_CREATOR_LARK_BASE_TOKEN`, `WAKA_CREATOR_LARK_TABLE_ID` | Optional | Base app token and table ID. Follow the [setup and review guide](creator-reviews.md). This integration never grants credits. |
 | `WAKA_BILLING` | Optional | Exactly `1` enables credits, the billing page and its API, and the per-turn credit hook. Anything else leaves billing off. |
 | `WAKA_CREDIT_USD` | Optional | US dollars per credit. Default `0.0025`. Must be a positive decimal; the build and the app start fail otherwise, and an empty value is invalid rather than the default. |
 | `WAKA_CREDIT_MARKUP` | Optional | Multiplier applied to model cost. Default `1`. Must be a decimal of at least 1; validated like `WAKA_CREDIT_USD`. |

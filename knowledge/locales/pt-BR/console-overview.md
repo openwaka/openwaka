@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: fa32bf57a667
+source: ce306c7d8d88
 ---
 
 ## O que faz
@@ -31,8 +31,6 @@ Todos da equipe podem abrir todas as páginas; a diferença está no que cada um
 
 O menu da equipe, no topo da barra lateral, mostra a equipe atual. Use-o para trocar de equipe, criar uma nova onde a sua instalação permite várias equipes ou gerenciar sua conta e suas equipes. O menu da sua conta, na parte de baixo, mostra os créditos da equipe (quando a cobrança está ativada), "Perfil", o idioma do console e "Sair".
 
-Com o programa de criadores ativo, peça um rascunho no [chat privado](web-chat.md). Você publica o post. Entre ou crie uma conta Waka para enviar o link. A conta identifica quem envia. Os créditos vão para o saldo compartilhado da equipe. Uma única equipe já vem selecionada. Se houver várias, escolha uma. A análise e o crédito são manuais. O envio compartilha o ID e o e-mail da conta, nome e ID da equipe, o post e o comprovante (captura, gravação ou link) com os revisores no Lark.
-
 ## Como usar
 
 O que os membros podem fazer e o que é reservado aos admins:
@@ -49,6 +47,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 
 ## Limites
 
+- Acesse o Programa de Criadores no rodapé do site. O formulário do Lark coleta os dados da conta, da equipe e do post que você informar. Oculte dados privados nas capturas e gravações.
 - O chat na web aceita texto e arquivos anexados de até 25 MB cada. Só o WhatsApp transcreve áudios.
 - Tudo o que você vê é da equipe atual. Trocar de equipe troca o chat, as tarefas, os Docs, as habilidades, os membros e a cobrança exibidos.
 - O console não configura o WhatsApp, o Telegram nem o próprio app do Slack; isso é feito por quem administra a sua instalação. Quando um app não está configurado, os membros veem "Ainda não disponível — fale com seu administrador".

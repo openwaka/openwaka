@@ -596,6 +596,7 @@
       "product": "Produto",
       "resources": "Recursos",
       "company": "Empresa",
+      "creatorProgram": "Programa de Criadores",
       "catalog": "Catálogo de integrações",
       "console": "Console",
       "support": "Suporte",
@@ -1343,10 +1344,11 @@
     "title": "Mostre seu trabalho.",
     "accent": "Ganhe créditos Waka.",
     "description": "Compartilhe um trabalho que fez com a Waka.",
+    "promise": "Mostre o que fez com a Waka. Ganhe {first} créditos a partir de {min} visualizações ou impressões orgânicas e até {max} por post aprovado.",
+    "submit": "Enviar post publicado",
+    "formNote": "O formulário do Lark abre em outra aba.",
+    "closed": "Os envios estão fechados no momento.",
     "how": "Como funciona",
-    "faq": "Dúvidas",
-    "open": "Abrir Waka",
-    "platforms": "Ver recompensas por plataforma",
     "steps": [
       {
         "title": "Publique",
@@ -1354,127 +1356,21 @@
       },
       {
         "title": "Envie o post",
-        "body": "Ao atingir o mínimo, envie o link e os dados em até 30 dias da publicação."
+        "body": "Envie o link e os comprovantes pelo formulário do Lark em até 30 dias após a publicação."
       },
       {
         "title": "Receba créditos",
-        "body": "Após a aprovação, os créditos vão para a equipe escolhida."
+        "body": "Após a aprovação, os créditos vão para a equipe da Waka que você indicar."
       }
     ],
-    "faqTitle": "Dúvidas frequentes",
-    "help": "Acessar suporte",
-    "actions": {
-      "close": "Fechar",
-      "back": "Voltar",
-      "network": "Plataforma",
-      "url": "Link público da publicação",
-      "low": "Aguarde o post chegar a 500 e envie em até 30 dias após a publicação.",
-      "draft": "Criar meu primeiro post",
-      "submit": "Enviar meu post",
-      "submission": "Enviar post",
-      "draftInfo": "O rascunho envia um pedido no chat privado da Waka e pode usar créditos da equipe. Entre ou crie uma conta se necessário. Você publica o post.",
-      "draftDemo": "Prévia local. Sem login, envio de dados ou uso de créditos.",
-      "loading": "Verificando sua conta…",
-      "login": "Entrar ou criar conta",
-      "loginInfo": "Entre na sua conta Waka ou crie uma. Ao voltar, você verá suas equipes.",
-      "loadError": "Não foi possível carregar a conta. Tente novamente.",
-      "retry": "Tentar novamente",
-      "noTeam": "Crie ou entre em uma equipe antes de enviar.",
-      "setup": "Criar equipe",
-      "account": "Conta Waka",
-      "team": "Equipe que receberá os créditos",
-      "choose": "Escolha uma equipe da Waka",
-      "preview": "Demonstração com conta e equipes fictícias. Nenhum dado será enviado.",
-      "confirm": "O post é meu e posso compartilhá-lo. Os dados são reais e não houve impulsionamento.",
-      "proof": "Anexar captura da análise",
-      "proofHint": "Mostre conta, post e números. Oculte dados privados. PNG ou JPG, até 3 MB.",
-      "imageError": "Escolha um PNG ou JPG de até 3 MB.",
-      "sendNote": "Conta, equipe, post, comprovante e preferências vão para a tabela de análise da OpenWaka no Lark.",
-      "demoSubmit": "Simular envio",
-      "send": "Enviar para análise",
-      "sending": "Enviando…",
-      "changed": "A sessão ou a permissão mudou. Feche e abra o formulário novamente.",
-      "duplicate": "Este post já foi enviado. Para atualizar, fale com o suporte.",
-      "invalidForm": "Confira link, data, comprovante e declarações.",
-      "failed": "Não foi possível confirmar o recebimento. Tente mais tarde ou fale com o suporte.",
-      "done": "Enviado para análise",
-      "demoDone": "Simulação concluída. Nada enviado.",
-      "receipt": "Guarde o protocolo. Nossa equipe verifica a publicação e os dados antes de liberar créditos.",
-      "chatTitle": "Conversa com o Waka",
-      "sampleBadge": "Demo",
-      "pickPlatform": "Onde você vai publicar?",
-      "allow": "Posso compartilhar este conteúdo publicamente",
-      "write": "Criar rascunho",
-      "copyDraft": "Copiar rascunho",
-      "copied": "Copiado",
-      "manualCopy": "Copie manualmente",
-      "sampleNote": "A prévia só acrescenta o aviso de créditos e a menção à marca. Revise antes de publicar.",
-      "disclosure": "Posso receber créditos da Waka por este post.",
-      "submitInfo": "Vamos verificar o post e o alcance. Os créditos aprovados vão para a equipe confirmada.",
-      "sampleLink": "Usar exemplo",
-      "next": "Continuar",
-      "checkTitle": "Seu post se qualifica?",
-      "checkIntro": "Escolha a plataforma e confirme os três requisitos antes de enviar os dados.",
-      "where": "Onde você publicou o post?",
-      "reach": "O post chegou a 500 {metric} sem promoção paga?",
-      "source": "Apenas tráfego orgânico. Posts impulsionados não se qualificam.",
-      "tagged": "Marcou a OpenWaka e informou a recompensa?",
-      "recent": "Publicou em {date} ou depois?",
-      "window": "Envie em até 30 dias após a publicação.",
-      "yes": "Sim",
-      "no": "Não",
-      "later": "Volte ao atingir 500, dentro do prazo de 30 dias.",
-      "fix": "Inclua a menção e a divulgação. Se não puder editar, participe com outro post.",
-      "expired": "O prazo terminou. Participe com o próximo post.",
-      "rewrite": "Escrever com o Waka",
-      "cancel": "Cancelar",
-      "how": "Como funciona",
-      "postSection": "Seu post",
-      "username": "Seu usuário no {platform}",
-      "userHint": "Use seu nome de usuário público. No LinkedIn, use o trecho após /in/ ou /company/ no endereço do perfil.",
-      "wrongUser": "Confira o usuário no link do post.",
-      "wrongLink": "Use um link completo do {platform} ou volte para trocar a plataforma.",
-      "reachSection": "Data de publicação e alcance",
-      "date": "Data de publicação",
-      "dateError": "Escolha hoje ou uma data nos últimos 30 dias.",
-      "enter": "Informe as {metric} para estimar os créditos.",
-      "forecast": "Recompensa estimada",
-      "lock": "Verificamos os números do envio. O alcance posterior não aumenta a recompensa.",
-      "nextTier": "Com {reach}, o post pode render {amount} créditos.",
-      "evidenceTitle": "Comprovante e confirmação",
-      "senior": "Esta conta tem um post público de mais de 90 dias. Confira os limites mensais de pessoa, conta e equipe antes de marcar.",
-      "ads": "Aceito contato sobre parceria paga para este post (opcional)",
-      "adsHint": "É apenas um contato. A publicidade exige autorização separada e não afeta a recompensa.",
-      "remove": "Remover arquivo",
-      "metricImpressions": "impressões",
-      "metricViews": "visualizações",
-      "shortLink": "Abra o link curto do TikTok e copie o endereço completo da publicação com @usuário.",
-      "handleHint": "Informe o nome de usuário público que publicou o post.",
-      "checkDate": "Escolha a data de publicação para conferir o prazo de 30 dias.",
-      "work": "O que você fez com a Waka e qual foi o resultado?",
-      "optionalProof": "Adicionar captura (opcional)",
-      "record": "Anexar gravação da análise",
-      "recordHint": "Grave a abertura da análise a partir do post, mostrando conta e impressões. MP4, até 4 MB.",
-      "recordLink": "Ou cole o link da gravação para a equipe de análise",
-      "linkError": "Insira um link HTTPS completo da gravação.",
-      "recordError": "Use um MP4 de até 4 MB ou envie o link da gravação.",
-      "removeSample": "Limpar comprovante de teste",
-      "demoProof": "Comprovante de teste (prévia)",
-      "quota": "Por mês de publicação, 2 por pessoa, 2 por conta e 4 por equipe, incluindo posts em análise, de patrocínio e embaixadores.",
-      "oneTeam": "Encontramos uma equipe. Os créditos aprovados entram no saldo compartilhado da equipe.",
-      "teamHelp": "Você faz parte de várias equipes. Os créditos aprovados entram no saldo compartilhado da equipe escolhida."
-    },
     "rewards": {
       "nav": "Recompensas",
       "title": "Quanto vale cada post?",
-      "preview": "Simulação de créditos",
-      "rules": "Cada post recebe uma única faixa pelo alcance verificado no envio. Não somamos posts nem pagamos por visualizações posteriores.",
       "views": "Visualizações",
       "impressions": "Impressões",
       "estimate": "Créditos estimados",
       "max": "Você chegou à faixa máxima.",
       "invalid": "Digite um número inteiro de 0 a 999.999.999.999.",
-      "minimum": "Alcance mínimo",
       "credits": "Créditos da equipe",
       "next": "Se chegar a {reach} antes do envio, este post pode render {credits} créditos.",
       "checks": [
@@ -1482,8 +1378,7 @@
         "Mostre um resultado real da equipe em captura ou gravação de tela. Oculte nomes, dados de clientes e informações privadas.",
         "Só vale o alcance orgânico. Posts impulsionados, anúncios e tráfego comprado não se qualificam.",
         "A conta deve ter pelo menos uma publicação pública de mais de 90 dias.",
-        "Envie em até 30 dias após publicar, com pelo menos 500 visualizações ou impressões orgânicas.",
-        "Por mês de publicação, são até 2 posts por pessoa, 2 por conta social e 4 por equipe no total. Posts em análise, patrocinados e de embaixadores contam."
+        "Envie em até 30 dias após publicar, com pelo menos 500 visualizações ou impressões orgânicas."
       ],
       "byPlatform": {
         "LinkedIn": {
@@ -1514,103 +1409,30 @@
       "low": "Abaixo do mínimo de 500 por post.",
       "priceNote": "Abaixo de 500 não há recompensa. O valor em dólar segue a tarifa de recarga da Waka. Os créditos são para uso na equipe e não podem ser sacados.",
       "required": "Requisitos de cada post",
-      "requiredNav": "Requisitos",
       "postLabel": "Ao publicar",
       "proofLabel": "Ao enviar"
     },
-    "promise": "Ganhe {first} créditos a partir de {min} visualizações ou impressões orgânicas, até {max} por post aprovado.",
-    "groups": [
+    "faqTitle": "Dúvidas frequentes",
+    "questions": [
       {
-        "title": "Participação",
-        "questions": [
-          {
-            "q": "Quem pode participar? Há um mínimo de seguidores?",
-            "a": "Quem tem uma equipe na Waka e pode publicar seus próprios resultados pode participar. Não há mínimo de seguidores. A conta precisa ter um post público com mais de 90 dias."
-          },
-          {
-            "q": "Basta ter uma conta há 90 dias?",
-            "a": "Verificamos o histórico público. Data de cadastro, posts privados e excluídos não comprovam o requisito. Mantenha um post antigo visível na análise."
-          },
-          {
-            "q": "Preciso de aprovação antes de publicar?",
-            "a": "Não. Confira a divulgação e a marcação da plataforma, publique e entre na Waka para enviar quando atingir o mínimo. O rascunho não publica por você."
-          },
-          {
-            "q": "Quantos posts posso enviar por mês?",
-            "a": "Vale o mês da publicação. Os limites são simultâneos, com 2 por pessoa, 2 por conta e 4 por equipe. Posts em análise, patrocinados e de embaixadores ocupam vagas."
-          }
-        ]
+        "q": "Preciso ter um número mínimo de seguidores?",
+        "a": "Não há mínimo de seguidores. Compartilhe seu trabalho com a Waka em uma conta com pelo menos um post público de mais de 90 dias."
       },
       {
-        "title": "Publicação",
-        "questions": [
-          {
-            "q": "O que o post deve mostrar?",
-            "a": "Destaque a OpenWaka, explique a tarefa e mostre o resultado real por captura ou gravação. Republicações, resultados inventados e listas de ferramentas não valem."
-          },
-          {
-            "q": "Preciso sinalizar a parceria se receber só créditos?",
-            "a": "Sim. Informe desde o início que pode receber créditos da Waka e use os recursos de divulgação da plataforma. Em vídeo, fale ou mostre em texto no início."
-          },
-          {
-            "q": "Posso descontar o tráfego pago de um post impulsionado?",
-            "a": "Não. Posts com distribuição paga não se qualificam. A identificação de parceria paga apenas informa a relação e não impulsiona o post por si só."
-          },
-          {
-            "q": "Posso publicar o mesmo trabalho em várias plataformas?",
-            "a": "Sim. Envie um link original por plataforma. Cada link usa uma vaga, com contagem separada. Não reenvie o mesmo link nem some visualizações."
-          },
-          {
-            "q": "Posso mostrar conteúdo de clientes ou colegas?",
-            "a": "Compartilhe apenas conteúdo autorizado. Oculte nomes, contatos, links internos e dados sensíveis, inclusive nos comprovantes."
-          }
-        ]
+        "q": "O que preciso para preencher o formulário do Lark?",
+        "a": "Informe seu e-mail de acesso à Waka, equipe, perfil, link, data de publicação e visualizações ou impressões. Anexe os comprovantes da plataforma e oculte dados privados."
       },
       {
-        "title": "Envio",
-        "questions": [
-          {
-            "q": "Quando devo enviar?",
-            "a": "Envie depois de alcançar 500 visualizações ou impressões orgânicas, em até 30 dias da publicação. Pode esperar se os números estiverem crescendo. Não há complemento após o envio."
-          },
-          {
-            "q": "Qual comprovante cada plataforma exige?",
-            "a": "No LinkedIn envie uma captura ou, a partir de 15.000 impressões, uma gravação. Instagram e TikTok exigem captura da análise do post. X e YouTube usam visualizações públicas."
-          },
-          {
-            "q": "O que gravar no LinkedIn?",
-            "a": "Abra a análise a partir do post público. Mostre conta, post e impressões. Envie um MP4 de até 4 MB ou um link HTTPS acessível à equipe."
-          },
-          {
-            "q": "Por que o link foi recusado?",
-            "a": "Confirme a plataforma e cole o link HTTPS completo de um post público. Perfis e painéis não servem. Abra links curtos do TikTok e copie o endereço com @usuário."
-          }
-        ]
+        "q": "Tenho várias equipes. Qual recebe os créditos?",
+        "a": "Informe uma equipe da Waka da qual você faz parte. Verificamos seu e-mail e vínculo antes de conceder os créditos compartilhados à equipe."
       },
       {
-        "title": "Análise e créditos",
-        "questions": [
-          {
-            "q": "As faixas se acumulam?",
-            "a": "Cada link recebe uma vez pela maior faixa atingida. Usamos o menor valor entre o declarado e o verificado."
-          },
-          {
-            "q": "Onde recebo os créditos?",
-            "a": "Sua conta Waka identifica você. Os créditos entram no saldo compartilhado da equipe. Se houver uma única equipe, ela já vem selecionada. Se houver várias, escolha uma no envio."
-          },
-          {
-            "q": "Posso sacar o valor da recarga?",
-            "a": "Não. O valor em dólar é uma referência da tarifa de recarga. Os créditos aprovados vão para a equipe escolhida e podem ser usados em tarefas da Waka."
-          },
-          {
-            "q": "Como acompanho ou corrijo o envio?",
-            "a": "Guarde o protocolo. Verificamos post, números e vagas. Para acompanhar ou corrigir, envie o protocolo e o link original pelo suporte, sem reenviar o post."
-          },
-          {
-            "q": "Manifestar interesse já autoriza anúncios?",
-            "a": "Não. Você só autoriza o contato. Isso não altera a recompensa. O uso em anúncios exige autorização específica."
-          }
-        ]
+        "q": "Posso ganhar mais créditos se o post tiver mais visualizações depois?",
+        "a": "Cada post recebe uma única faixa pelo alcance verificado no envio. Não somamos posts nem pagamos por visualizações posteriores."
+      },
+      {
+        "q": "Quantos posts posso enviar por mês?",
+        "a": "Por mês de publicação, são até 2 posts por pessoa, 2 por conta social e 4 por equipe no total. Posts em análise, patrocinados e de embaixadores contam."
       }
     ]
   },

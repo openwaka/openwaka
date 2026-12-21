@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 420a6831b435
+source: ea7d05c31656
 ---
 
 ## Überblick
@@ -30,8 +30,6 @@ Mit dem ganzen Team geteilt:
 Diese Regeln gelten im Web-Chat, in WhatsApp, Telegram und Slack. Damit Dateien und Gedächtnis zwischen Sitzungen erhalten bleiben, muss auf Ihrer Installation Speicher eingerichtet sein.
 
 Der gehostete Dienst auf openwaka.com unterliegt seiner Datenschutzerklärung, die auf der Website verlinkt ist. Betreibt Ihre Organisation eine eigene Installation, sind externe Analysen und Telemetrie-Exporte standardmäßig aus, bis die Administration dieser Installation sie einrichtet. Die Administration ist dann unter ihrer eigenen Datenschutzerklärung für Ihre Daten verantwortlich.
-
-Bei Einreichungen im Creator-Programm sehen Prüfer in Lark Konto- und Teamdaten sowie Nachweise. Siehe [Konsole](console-overview.md).
 
 ## Verwendung
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { creditSteps, estimate, normalizeReach, platforms, postLink, postPlatform, reachSteps } from "@/components/landing/creator-program/post";
+import { creatorFormUrl } from "@/lib/creator-form";
+import { creditSteps, estimate, normalizeReach, platforms, reachSteps } from "@/components/landing/creator-program/post";
 import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, type LandingCopy } from "@/components/landing/copy";
 import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
 import type { ProductMessages } from "@/components/landing/product-copy";
@@ -25,17 +26,14 @@ describe("creator program", () => {
       const copy = MESSAGES[locale].CreatorProgram;
       assert.deepEqual(shape(copy), shape(en.CreatorProgram));
       assert.equal(copy.steps.length, 3);
-      assert.ok(copy.actions.reach.includes("{metric}"));
-      assert.ok(copy.actions.recent.includes("{date}"));
-      assert.ok(copy.actions.tagged.includes("OpenWaka"));
-      assert.equal(copy.groups.flatMap(g => g.questions).length, 18);
-      assert.equal(copy.rewards.checks.length, 6);
+      assert.equal(copy.questions.length, 5);
+      assert.ok(copy.submit && copy.formNote.includes("Lark") && copy.closed && MESSAGES[locale].Landing.footer.creatorProgram);
+      assert.ok(!("actions" in copy));
+      assert.equal(copy.rewards.checks.length, 5);
       for (const name of platforms) {
         const guide = copy.rewards.byPlatform[name];
         assert.ok(/openwaka/i.test(guide.post) && guide.proof.trim());
       }
-      assert.ok(copy.actions.oneTeam.trim() && copy.actions.teamHelp.trim());
-      assert.ok(copy.actions.proofHint.trim() && copy.actions.team.trim());
       assert.ok(copy.rewards.next.includes("{reach}") && copy.rewards.next.includes("{credits}"));
       assert.ok(!("samples" in copy) && !("examples" in copy) && !("film" in copy));
     }
@@ -65,24 +63,14 @@ describe("creator program", () => {
       for (const invalid of ["", "-100", "1.2", "1e9", "NaN", "1234567890123"]) assert.equal(estimate(platform, invalid), null);
     }
   });
-  it("accepts post links and removes tracking without losing the video ID", () => {
-    const cases = [
-      ["https://www.linkedin.com/feed/update/urn:li:activity:1234/", "LinkedIn"],
-      ["https://www.linkedin.com/posts/waka-activity-1234/", "LinkedIn"],
-      ["https://x.com/example/status/1234?s=20", "X"],
-      ["https://www.instagram.com/reel/test123/", "Instagram"],
-      ["https://www.youtube.com/shorts/abc12345678", "YouTube"],
-      ["https://youtu.be/abc12345678?si=abc", "YouTube"],
-      ["https://www.tiktok.com/@example/video/1234", "TikTok"],
-    ];
-    for (const [url, platform] of cases) {
-      assert.equal(postPlatform(url), platform);
-      assert.equal(postPlatform(postLink(url)), platform);
-    }
-    assert.equal(postLink("https://youtube.com/watch?si=test&v=abc12345678#t=2"), "https://youtube.com/watch?v=abc12345678");
-    for (const invalid of ["", "ftp://x.com/u/status/1", "https://x.com/u", "https://x.com.example.com/u/status/2",
-      "https://youtube.com/watch", "https://instagram.com/user", "https://u:p@x.com/u/status/1"]) {
-      assert.equal(postPlatform(invalid), null);
+  it("uses only public Lark response URLs, without appending visitor data", () => {
+    const url = "https://example.jp.larksuite.com/share/base/shrExample";
+    assert.ok(creatorFormUrl(undefined)?.startsWith("https://aisateam.jp.larksuite.com/share/base/shr"));
+    assert.equal(creatorFormUrl(url), url);
+    for (const invalid of ["", "https://example.larksuite.com/base/abc123", "http://example.larksuite.com/share/base/shrExample",
+      "https://example.larksuite.com.other.org/share/base/shrExample", "https://user@example.larksuite.com/share/base/shrExample",
+      "https://example.larksuite.com/share/base/", "javascript:alert(1)"]) {
+      assert.equal(creatorFormUrl(invalid), undefined);
     }
   });
 });

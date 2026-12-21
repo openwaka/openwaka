@@ -596,6 +596,7 @@
       "product": "Produkt",
       "resources": "Ressourcen",
       "company": "Unternehmen",
+      "creatorProgram": "Creator-Programm",
       "catalog": "Integrationskatalog",
       "console": "Konsole",
       "support": "Support",
@@ -1343,10 +1344,11 @@
     "title": "Zeig deine Arbeit.",
     "accent": "Hol dir Waka-Credits.",
     "description": "Zeige, was du mit Waka erledigt hast.",
+    "promise": "Zeige, was du mit Waka erledigt hast. Ab {min} organischen Aufrufen oder Impressionen erhältst du {first} Credits, bis zu {max} pro angenommenem Beitrag.",
+    "submit": "Veröffentlichten Beitrag einreichen",
+    "formNote": "Das Lark-Formular öffnet sich in einem neuen Tab.",
+    "closed": "Zurzeit sind keine Einreichungen möglich.",
     "how": "So geht’s",
-    "faq": "FAQ",
-    "open": "Waka öffnen",
-    "platforms": "Prämien nach Plattform ansehen",
     "steps": [
       {
         "title": "Veröffentlichen",
@@ -1354,127 +1356,21 @@
       },
       {
         "title": "Beitrag einreichen",
-        "body": "Reiche Link und Zahlen innerhalb von 30 Tagen nach Veröffentlichung ein."
+        "body": "Sende den Link zum Beitrag und die Nachweise innerhalb von 30 Tagen über das Lark-Formular."
       },
       {
         "title": "Credits erhalten",
-        "body": "Nach der Prüfung gehen die Credits an das gewählte Team."
+        "body": "Nach der Freigabe gehen die Credits an das Waka-Team, das du im Formular angibst."
       }
     ],
-    "faqTitle": "Häufige Fragen",
-    "help": "Zum Support",
-    "actions": {
-      "close": "Schließen",
-      "back": "Zurück",
-      "network": "Plattform",
-      "url": "Öffentlicher Link",
-      "low": "Warte, bis der Beitrag 500 erreicht hat, und reiche ihn innerhalb von 30 Tagen nach Veröffentlichung ein.",
-      "draft": "Ersten Beitrag entwerfen",
-      "submit": "Beitrag einreichen",
-      "submission": "Beitrag einreichen",
-      "draftInfo": "Ein Klick sendet eine Anfrage im privaten Waka-Chat und kann Team-Credits kosten. Melde dich bei Bedarf an oder registriere dich. Du veröffentlichst selbst.",
-      "draftDemo": "Lokale Vorschau ohne Anmeldung, Uploads oder Credit-Verbrauch.",
-      "loading": "Konto wird geprüft…",
-      "login": "Anmelden oder registrieren",
-      "loginInfo": "Melde dich bei Waka an oder erstelle ein Konto. Danach zeigen wir deine Teams an.",
-      "loadError": "Das Konto konnte nicht geladen werden. Versuche es erneut.",
-      "retry": "Erneut versuchen",
-      "noTeam": "Erstelle ein Team oder tritt einem bei.",
-      "setup": "Team erstellen",
-      "account": "Waka-Konto",
-      "team": "Team für die Gutschrift",
-      "choose": "Waka-Team auswählen",
-      "preview": "Demo mit Beispieldaten. Es wird nichts hochgeladen.",
-      "confirm": "Ich darf diesen eigenen Beitrag teilen. Er ist echt und wurde nicht beworben.",
-      "proof": "Analyse-Screenshot hochladen",
-      "proofHint": "Konto, Beitrag und Zahlen sichtbar lassen. Private Daten ausblenden. PNG oder JPG bis 3 MB.",
-      "imageError": "Wähle ein PNG oder JPG bis 3 MB.",
-      "sendNote": "Konto, Team, Beitrag, Nachweis und freiwillige Angaben gehen zur Prüfung an OpenWakas Lark-Tabelle.",
-      "demoSubmit": "Einreichung simulieren",
-      "send": "Zur Prüfung senden",
-      "sending": "Wird gesendet…",
-      "changed": "Anmeldung oder Zugriff geändert. Schließe und öffne das Formular erneut.",
-      "duplicate": "Dieser Beitrag wurde bereits eingereicht. Für Änderungen wende dich an den Support.",
-      "invalidForm": "Prüfe Link, Datum, Nachweis und Erklärungen.",
-      "failed": "Eingang unbestätigt. Versuche es später erneut oder kontaktiere den Support.",
-      "done": "Zur Prüfung eingereicht",
-      "demoDone": "Demo beendet. Nichts gesendet.",
-      "receipt": "Bewahre die Nummer auf. Wir prüfen den Beitrag und die Zahlen vor der Gutschrift.",
-      "chatTitle": "Privater Chat mit Waka",
-      "sampleBadge": "Demo",
-      "pickPlatform": "Wo möchtest du den Beitrag veröffentlichen?",
-      "allow": "Ich darf diesen Inhalt öffentlich teilen",
-      "write": "Entwurf erstellen",
-      "copyDraft": "Entwurf kopieren",
-      "copied": "Kopiert",
-      "manualCopy": "Manuell kopieren",
-      "sampleNote": "Die Vorschau ergänzt nur den Hinweis auf Credits und die Markenerwähnung. Prüfe den Beitrag vor der Veröffentlichung.",
-      "disclosure": "Für diesen Beitrag kann ich Waka-Credits erhalten.",
-      "submitInfo": "Wir prüfen Beitrag und Reichweite. Die Credits gehen nach Freigabe an das bestätigte Team.",
-      "sampleLink": "Beispiel verwenden",
-      "next": "Weiter",
-      "checkTitle": "Erfüllt dein Beitrag die Kriterien?",
-      "checkIntro": "Wähle die Plattform und bestätige die drei Voraussetzungen, bevor du die Angaben einreichst.",
-      "where": "Wo hast du den Beitrag veröffentlicht?",
-      "reach": "Hat der Beitrag 500 organische {metric} erreicht?",
-      "source": "Nur organisch. Beworbene Beiträge sind ausgeschlossen.",
-      "tagged": "Hast du OpenWaka markiert und die Prämie offengelegt?",
-      "recent": "Hast du den Beitrag am {date} oder später veröffentlicht?",
-      "window": "Reiche ihn innerhalb von 30 Tagen ein.",
-      "yes": "Ja",
-      "no": "Nein",
-      "later": "Komm bei 500 innerhalb der 30 Tage zurück.",
-      "fix": "Ergänze die Erwähnung und Kennzeichnung. Ist das nicht möglich, nutze einen neuen Beitrag.",
-      "expired": "Die Frist ist vorbei. Versuche es mit dem nächsten Beitrag.",
-      "rewrite": "Mit Waka schreiben",
-      "cancel": "Abbrechen",
-      "how": "So geht’s",
-      "postSection": "Dein Beitrag",
-      "username": "Dein Benutzername auf {platform}",
-      "userHint": "Gib den öffentlichen Nutzernamen ein. Bei LinkedIn ist das der Teil hinter /in/ oder /company/ in der Profiladresse.",
-      "wrongUser": "Prüfe den Benutzernamen im Link.",
-      "wrongLink": "Gib einen vollständigen {platform}-Link ein oder wechsle die Plattform.",
-      "reachSection": "Veröffentlichungsdatum und Reichweite",
-      "date": "Veröffentlicht am",
-      "dateError": "Wähle heute oder ein Datum der letzten 30 Tage.",
-      "enter": "Gib die {metric} für die Schätzung ein.",
-      "forecast": "Voraussichtliche Gutschrift",
-      "lock": "Wir prüfen den eingereichten Wert. Spätere Aufrufe erhöhen die Gutschrift nicht.",
-      "nextTier": "Ab {reach} sind {amount} Credits möglich.",
-      "evidenceTitle": "Nachweis und Bestätigung",
-      "senior": "Das Konto hat einen öffentlichen Beitrag über 90 Tage. Ich habe die Monatsgrenzen für mich, mein Konto und mein Team geprüft.",
-      "ads": "Ich bin an Werbung mit diesem Beitrag interessiert (optional)",
-      "adsHint": "Nur zur Kontaktaufnahme. Werbung erfordert eine gesonderte Einwilligung. Die Prämie bleibt gleich.",
-      "remove": "Datei entfernen",
-      "metricImpressions": "Impressionen",
-      "metricViews": "Aufrufe",
-      "shortLink": "Öffne den TikTok-Kurzlink und kopiere die vollständige Beitragsadresse mit @Nutzername aus der Adressleiste.",
-      "handleHint": "Gib den öffentlichen Nutzernamen des Beitrags an.",
-      "checkDate": "Wähle das Veröffentlichungsdatum, um die Frist von 30 Tagen zu prüfen.",
-      "work": "Was hast du mit Waka gemacht und was war das Ergebnis?",
-      "optionalProof": "Screenshot ergänzen (optional)",
-      "record": "Bildschirmaufnahme hochladen",
-      "recordHint": "Zeige den Weg vom Beitrag zur Analyse mit Konto und Impressionen. MP4 bis 4 MB.",
-      "recordLink": "Oder Link zur Aufnahme für das Prüfteam einfügen",
-      "linkError": "Gib einen vollständigen HTTPS-Link zur Aufnahme ein.",
-      "recordError": "Nutze eine MP4 bis 4 MB oder einen Link zur Aufnahme.",
-      "removeSample": "Testnachweis entfernen",
-      "demoProof": "Testnachweis (nur Vorschau)",
-      "quota": "Je Veröffentlichungsmonat 2 pro Person, 2 pro Konto und 4 pro Team, inklusive offener, gesponserter und Botschafterbeiträge.",
-      "oneTeam": "Du gehörst zu einem Waka-Team. Die genehmigten Credits fließen in euer gemeinsames Guthaben.",
-      "teamHelp": "Du gehörst zu mehreren Waka-Teams. Die genehmigten Credits fließen in das gemeinsame Guthaben des gewählten Teams."
-    },
     "rewards": {
       "nav": "Credits",
       "title": "Wie viel bringt ein Beitrag?",
-      "preview": "Rechenbeispiel",
-      "rules": "Pro Beitrag gilt einmalig die höchste bei Einreichung belegte Stufe. Beiträge werden einzeln gewertet. Spätere Aufrufe ändern die Prämie nicht.",
       "views": "Aufrufe",
       "impressions": "Impressionen",
       "estimate": "Geschätzte Credits",
       "max": "Die höchste Stufe ist erreicht.",
       "invalid": "Gib eine ganze Zahl von 0 bis 999.999.999.999 ein.",
-      "minimum": "Mindestreichweite",
       "credits": "Team-Credits",
       "next": "Erreicht dieser Beitrag vor Einreichung {reach}, sind {credits} Credits möglich.",
       "checks": [
@@ -1482,8 +1378,7 @@
         "Zeige echte Ergebnisse per Screenshot oder Aufnahme. Mache Namen, Kundendaten und private Details unkenntlich.",
         "Nur organische Reichweite zählt. Beworbene Beiträge und gekaufte Aufrufe sind ausgeschlossen.",
         "Auf dem Konto muss ein öffentlicher Beitrag älter als 90 Tage sein.",
-        "Reiche den Beitrag ab 500 organischen Aufrufen oder Impressionen innerhalb von 30 Tagen nach Veröffentlichung ein.",
-        "Pro Veröffentlichungsmonat gelten 2 Beiträge je Person und je Social-Media-Konto sowie 4 je Team. Offene, gesponserte und Botschafterbeiträge zählen mit."
+        "Reiche den Beitrag ab 500 organischen Aufrufen oder Impressionen innerhalb von 30 Tagen nach Veröffentlichung ein."
       ],
       "byPlatform": {
         "LinkedIn": {
@@ -1514,103 +1409,30 @@
       "low": "Die Mindestzahl von 500 ist noch nicht erreicht.",
       "priceNote": "Unter 500 gibt es keine Prämie. Der USD-Wert entspricht dem Waka-Aufladepreis. Credits gelten im Team und sind nicht auszahlbar.",
       "required": "Anforderungen an jeden Beitrag",
-      "requiredNav": "Vorgaben",
       "postLabel": "Veröffentlichung",
       "proofLabel": "Einreichung"
     },
-    "promise": "Ab {min} organischen Aufrufen oder Impressionen gibt es {first} Credits, bis zu {max} pro freigegebenem Beitrag.",
-    "groups": [
+    "faqTitle": "Häufige Fragen",
+    "questions": [
       {
-        "title": "Teilnahme",
-        "questions": [
-          {
-            "q": "Wer kann mitmachen? Gibt es eine Mindestzahl an Followern?",
-            "a": "Mit einem Waka-Team und eigenen, öffentlich teilbaren Ergebnissen kannst du teilnehmen. Es gibt keine Mindestzahl an Followern. Ein öffentlicher Beitrag im Konto muss älter als 90 Tage sein."
-          },
-          {
-            "q": "Reicht ein 90 Tage altes Konto?",
-            "a": "Wir prüfen öffentliche Beiträge. Registrierungsdatum, private und gelöschte Beiträge reichen nicht. Lass einen älteren Beitrag zur Prüfung sichtbar."
-          },
-          {
-            "q": "Brauche ich vorab eine Freigabe?",
-            "a": "Nein. Prüfe die Plattformvorgaben, veröffentliche selbst und melde dich nach Erreichen der Schwelle an. Waka veröffentlicht keine Entwürfe für dich."
-          },
-          {
-            "q": "Wie viele Beiträge sind pro Monat erlaubt?",
-            "a": "Der Veröffentlichungsmonat zählt. Gleichzeitig gelten 2 Beiträge pro Person, 2 pro Konto und 4 pro Team. Offene, gesponserte und Botschafterbeiträge belegen Plätze."
-          }
-        ]
+        "q": "Brauche ich eine Mindestzahl an Followern?",
+        "a": "Nein. Zeige deine eigene Arbeit mit Waka. Auf deinem Konto muss mindestens ein öffentlicher Beitrag älter als 90 Tage sein."
       },
       {
-        "title": "Veröffentlichung",
-        "questions": [
-          {
-            "q": "Was soll mein Beitrag zeigen?",
-            "a": "Stelle OpenWaka in den Mittelpunkt. Zeige Aufgabe und Ergebnis per Screenshot oder Aufnahme. Reposts, erfundene Ergebnisse und Toolsammlungen zählen nicht."
-          },
-          {
-            "q": "Muss ich auch bei Credits die Kooperation kennzeichnen?",
-            "a": "Ja. Nenne die möglichen Credits gleich zu Beginn und nutze die Kennzeichnung der Plattform. Bei Videos genügt ein klarer mündlicher oder sichtbarer Hinweis am Anfang."
-          },
-          {
-            "q": "Kann ich bezahlte Aufrufe abziehen?",
-            "a": "Nein. Bezahlte Verbreitung schließt den ganzen Beitrag aus. Die Kennzeichnung als bezahlte Partnerschaft allein ist keine Bewerbung."
-          },
-          {
-            "q": "Darf ich denselben Inhalt auf mehreren Plattformen teilen?",
-            "a": "Ja. Reiche pro Plattform einen eigenen Link ein. Jeder belegt einen Platz und wird separat gewertet. Keine doppelten Links oder zusammengezählten Aufrufe."
-          },
-          {
-            "q": "Darf ich Daten von Kunden oder Kollegen zeigen?",
-            "a": "Zeige nur freigegebene Inhalte. Entferne Namen, Kontaktdaten, interne Links und vertrauliche Daten auch aus den Nachweisen."
-          }
-        ]
+        "q": "Welche Angaben brauche ich für das Lark-Formular?",
+        "a": "Halte deine Waka-Anmelde-E-Mail, Teamnamen, Profilnamen, Link, Veröffentlichungsdatum und Aufrufe oder Impressionen bereit. Füge die geforderten Nachweise hinzu und verdecke private Details."
       },
       {
-        "title": "Einreichung",
-        "questions": [
-          {
-            "q": "Wann sollte ich einreichen?",
-            "a": "Reiche ab 500 organischen Aufrufen oder Impressionen innerhalb von 30 Tagen ein. Bei weiterem Wachstum kannst du warten. Spätere Aufrufe erhöhen die Prämie nicht."
-          },
-          {
-            "q": "Welche Nachweise sind je Plattform nötig?",
-            "a": "LinkedIn verlangt einen Analyse-Screenshot, ab 15.000 Impressionen eine Aufnahme. Instagram und TikTok benötigen Screenshots. Bei X und YouTube zählen öffentliche Aufrufe."
-          },
-          {
-            "q": "Was muss die LinkedIn-Aufnahme zeigen?",
-            "a": "Öffne die Analyse vom öffentlichen Beitrag aus. Konto, Beitrag und Impressionen müssen sichtbar sein. Lade eine MP4 bis 4 MB hoch oder nutze einen für das Prüfteam zugänglichen HTTPS-Link."
-          },
-          {
-            "q": "Warum wird mein Link abgelehnt?",
-            "a": "Prüfe die Plattform und kopiere den vollständigen HTTPS-Link eines öffentlichen Beitrags. Profil- und Analyselinks sind ungültig. Öffne TikTok-Kurzlinks und kopiere den Link mit @Benutzername."
-          }
-        ]
+        "q": "Welches meiner Teams bekommt die Credits?",
+        "a": "Nenne ein Waka-Team, dem du angehörst. Wir prüfen deine E-Mail-Adresse und Mitgliedschaft, bevor wir dem Team die gemeinsamen Credits gutschreiben."
       },
       {
-        "title": "Prüfung und Credits",
-        "questions": [
-          {
-            "q": "Werden Stufen addiert?",
-            "a": "Jeder Link erhält einmal die höchste passende Stufe. Maßgeblich ist die niedrigere der gemeldeten und geprüften Zahlen."
-          },
-          {
-            "q": "Wer erhält die Credits?",
-            "a": "Dein Waka-Konto identifiziert dich. Credits werden dem gemeinsamen Teamguthaben gutgeschrieben. Dein einziges Team ist automatisch ausgewählt. Bei mehreren Teams entscheidest du bei der Einreichung."
-          },
-          {
-            "q": "Kann ich den Aufladewert auszahlen lassen?",
-            "a": "Nein. Der USD-Wert ist ein Vergleich zum Aufladepreis. Credits gehen nach Freigabe an das gewählte Team und sind für Waka-Aufgaben nutzbar."
-          },
-          {
-            "q": "Wie prüfe oder ergänze ich eine Einreichung?",
-            "a": "Bewahre die Vorgangsnummer auf. Das Team prüft Beitrag, Zahlen und Plätze. Wende dich bei Fragen oder Ergänzungen mit Nummer und Link an den Support, ohne erneut einzureichen."
-          },
-          {
-            "q": "Erlaubt mein Interesse bereits Werbeanzeigen?",
-            "a": "Nein. Du erlaubst nur die Kontaktaufnahme. Deine Prämie bleibt unverändert. Werbung erfordert eine gesonderte Zustimmung."
-          }
-        ]
+        "q": "Kann ich für spätere Aufrufe weitere Credits erhalten?",
+        "a": "Pro Beitrag gilt einmalig die höchste bei Einreichung belegte Stufe. Beiträge werden einzeln gewertet. Spätere Aufrufe ändern die Prämie nicht."
+      },
+      {
+        "q": "Wie viele Beiträge kann ich monatlich einreichen?",
+        "a": "Pro Veröffentlichungsmonat gelten 2 Beiträge je Person und je Social-Media-Konto sowie 4 je Team. Offene, gesponserte und Botschafterbeiträge zählen mit."
       }
     ]
   },

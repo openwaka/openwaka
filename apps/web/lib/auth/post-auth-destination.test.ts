@@ -40,6 +40,24 @@ describe("resolvePostAuthDestination", () => {
   const one = [{ id: "org-1" }];
   const two = [{ id: "org-1" }, { id: "org-2" }];
 
+  it("keeps the Slack install target through sign-in, team creation and team selection", () => {
+    const next = "/channels?install=slack";
+    assert.equal(sanitizeNextPath(next), next);
+    assert.equal(loginHref(next), "/login?next=%2Fchannels%3Finstall%3Dslack");
+    assert.equal(sanitizeNextPath(next + "&next=https%253A%252F%252Fevil.example"), null);
+    for (const allowCreateTeam of [true, false]) {
+      assert.deepEqual(resolvePostAuthDestination({ next, organizations: [], allowCreateTeam }), {
+        path: "/onboarding/org?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
+      });
+    }
+    assert.deepEqual(resolvePostAuthDestination({ next, organizations: one }), {
+      path: next, activateOrganizationId: "org-1", createTeam: false,
+    });
+    assert.deepEqual(resolvePostAuthDestination({ next, organizations: two }), {
+      path: "/orgs?next=%2Fchannels%3Finstall%3Dslack", activateOrganizationId: null, createTeam: false,
+    });
+  });
+
   it("lets a safe next win over the organization count", () => {
     assert.deepEqual(resolvePostAuthDestination({ next: "/channels", organizations: two }), {
       path: "/channels",
@@ -87,9 +105,9 @@ describe("resolvePostAuthDestination", () => {
 
   it("ignores open redirects and applies the organization rule", () => {
     assert.deepEqual(resolvePostAuthDestination({ next: "https://evil.example", organizations: [] }), {
-      path: "/chat",
+      path: "/onboarding/org",
       activateOrganizationId: null,
-      createTeam: true,
+      createTeam: false,
     });
     assert.deepEqual(resolvePostAuthDestination({ next: "//evil.example", organizations: one }), {
       path: "/chat",
@@ -108,12 +126,15 @@ describe("resolvePostAuthDestination", () => {
     });
   });
 
-  it("creates a team for zero organizations, activates one, and lets many choose", () => {
-    assert.deepEqual(resolvePostAuthDestination({ next: null, organizations: [] }), {
-      path: "/chat",
-      activateOrganizationId: null,
-      createTeam: true,
-    });
+  it("asks a new user to name their team, activates one, and lets many choose", () => {
+    // A plain sign-in, or one headed for the console home, opens team creation instead of making a Default team.
+    for (const next of [null, "/chat"]) {
+      assert.deepEqual(resolvePostAuthDestination({ next, organizations: [] }), {
+        path: "/onboarding/org",
+        activateOrganizationId: null,
+        createTeam: false,
+      }, String(next));
+    }
     assert.deepEqual(resolvePostAuthDestination({ next: "  ", organizations: one }), {
       path: "/chat",
       activateOrganizationId: "org-1",

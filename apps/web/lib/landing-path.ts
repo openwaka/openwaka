@@ -15,6 +15,8 @@ export const PLAYBOOKS_PATH = "/playbooks";
 
 /** The public pricing page's path in English: Free, Team, Self-Hosted and top-up packs. */
 export const PRICING_PATH = "/pricing";
+export const EXPERTS_PATH = "/experts";
+export const SLACK_PATH = "/slack";
 
 /** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
 export const PRIVACY_PATH = "/privacy";
@@ -34,12 +36,12 @@ export function isSolutionPage(value: unknown): value is SolutionPageId {
 /**
  * The public address that replaces a page's address from before locale prefixes: `/landing/<locale>` and
  * `/landing/<locale>/integrations/<channel>` were the language versions' canonical URLs and sitemap entries, so they now
- * redirect permanently (proxy.ts). The chat-app pages are gone (the homepage demo shows each app), so their old addresses
- * go straight to that language's homepage instead of through a second redirect (next.config.ts). Anything else returns null.
+ * redirect permanently (proxy.ts). Send Slack to its install page and other chat apps to the homepage demo in one hop.
  */
 export function legacyLandingPath(pathname: string): string | null {
-  const match = /^\/landing\/([^/]+)(?:\/integrations\/(?:whatsapp|slack|telegram))?\/?$/.exec(pathname);
+  const match = /^\/landing\/([^/]+)(?:\/integrations\/(whatsapp|slack|telegram))?\/?$/.exec(pathname);
   if (!match || !isLocale(match[1])) return null;
+  if (match[2] === "slack") return localePrefix(match[1]) + SLACK_PATH;
   return localePrefix(match[1]) || "/";
 }
 

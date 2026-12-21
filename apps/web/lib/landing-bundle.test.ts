@@ -17,6 +17,8 @@ const ENTRIES = [
   "app/(landing)/[locale]/page.tsx",
   "app/(landing)/[locale]/product/page.tsx",
   "app/(landing)/[locale]/pricing/page.tsx",
+  "app/(landing)/[locale]/experts/page.tsx",
+  "app/(landing)/[locale]/slack/page.tsx",
   "app/(landing)/[locale]/creator-program/page.tsx",
   "app/(landing)/[locale]/integrations/page.tsx",
   "app/(landing)/[locale]/solutions/[page]/page.tsx",
@@ -112,8 +114,8 @@ describe("landing first-load JS", () => {
     assert.match(fs.readFileSync(path.join(webDir, "app/docs.css"), "utf8"), /^@import "\.\/globals\.css";$/m);
   });
 
-  it("keeps the Product, Solutions and Pricing pages server-rendered, without the animated chat sample", () => {
-    const { files } = staticGraph(ENTRIES.filter((entry) => /\/(product|solutions|playbooks|pricing)\//.test(entry)));
+  it("keeps Product, Solutions, Pricing and Slack server-rendered without the animated chat sample", () => {
+    const { files } = staticGraph(ENTRIES.filter((entry) => /\/(product|solutions|playbooks|pricing|slack)\//.test(entry)));
     assert.equal(files.has("components/landing/home-demo.tsx"), false, "the product pages draw a still WhatsApp sample");
     assert.doesNotMatch(fs.readFileSync(path.join(webDir, "components/landing/product-view.tsx"), "utf8"), /^["']use client["']/);
     assert.doesNotMatch(fs.readFileSync(path.join(webDir, "components/landing/pricing-view.tsx"), "utf8"), /^["']use client["']/);

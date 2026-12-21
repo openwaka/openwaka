@@ -1,8 +1,6 @@
-// The .js entry also loads in the Eve agent, which imports the auth config for web chat (Node ESM needs the extension).
-import { waitUntil } from "@vercel/functions";
-import { after } from "next/server.js";
 import { PostHog } from "posthog-node";
 
+import { afterResponse } from "../after-response";
 import { analyticsConfig } from "./config";
 
 type Conversion =
@@ -52,11 +50,5 @@ export function captureConversion(
       console.warn("Product analytics delivery failed");
     }
   };
-  try {
-    after(send);
-  } catch {
-    // Outside a Next.js request: the Eve agent and local scripts.
-    const sent = send();
-    if (process.env.VERCEL) waitUntil(sent);
-  }
+  afterResponse(send);
 }

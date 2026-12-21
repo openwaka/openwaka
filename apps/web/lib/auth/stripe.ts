@@ -3,8 +3,10 @@ import { stripe } from "@better-auth/stripe";
 
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import type { Dub } from "dub";
 import type Stripe from "stripe";
 
+import { firstTeamCreator } from "../analytics/dub";
 import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
@@ -19,7 +21,7 @@ export async function authorizeStripeReference(userId: string, referenceId: stri
   return isOrgAdminRole(member?.role);
 }
 
-export function stripePlugins() {
+export function stripePlugins(dub?: Dub) {
   const connection = getStripeConnection();
   if (!connection) return [];
   const { stripe: stripeClient, webhookSecret } = connection;
@@ -33,9 +35,16 @@ export function stripePlugins() {
       plans: getStripePluginPlans,
       authorizeReference: ({ user, referenceId }, ctx) =>
         authorizeStripeReference(user.id, referenceId, ctx.body?.customerType ?? ctx.query?.customerType),
-      getCheckoutSessionParams: async (_data, request, ctx) => ({
-        params: await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
-      }),
+      getCheckoutSessionParams: async ({ subscription }, request, ctx) => {
+        // Dub links this Stripe customer to the creator's customer from sign-up, then handles all invoices and reversals itself.
+        const creator = dub && await firstTeamCreator(db, subscription.referenceId);
+        return {
+          params: {
+            ...await stripeCheckoutParams(requestCurrency(ctx.headers ?? request?.headers)),
+            ...(creator && { metadata: { dubCustomerExternalId: creator } }),
+          },
+        };
+      },
     },
     onEvent: async (event) => {
       if (event.type === "invoice.paid" || event.type === "invoice.finalized" || event.type === "invoice.payment_failed") {
@@ -147,6 +156,8 @@ export function stripePlugins() {
           }
           const body = {
             ...ctx.body,
+            // Better Auth otherwise forwards caller metadata to the Stripe customer, subscription and Checkout.
+            metadata: Object.fromEntries(Object.entries(ctx.body.metadata ?? {}).filter(([key]) => !/^dub/i.test(key))),
             plan: target.name,
             referenceId,
             annual: false,

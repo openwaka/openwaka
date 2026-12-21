@@ -1,6 +1,6 @@
 import type { TranslationKey } from "@/lib/i18n";
 
-/** The team's Slack connection as `GET/DELETE /api/orgs/{orgId}/channels/slack` return it. */
+/** The team's Slack connection as `GET/PATCH/DELETE /api/orgs/{orgId}/channels/slack` return it. */
 export type SlackConnection = {
   /** The deployment has a Slack app (client ID, client secret and signing secret). */
   configured: boolean;
@@ -16,6 +16,7 @@ export type SlackConnection = {
   externalPermissionsEnabled: boolean;
   /** Workspace-wide switch for operating in Slack Connect external channels. */
   allowExternalChannels: boolean;
+  allowTeamAccountsInChannels: boolean;
 };
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : null);
@@ -51,6 +52,7 @@ export function parseSlackConnection(body: unknown): SlackConnection | null {
     installUrl: installUrl && /^\/(?![/\\])/.test(installUrl) ? installUrl : null,
     openUrl: value.connected ? validSlackOpenUrl(text(value.openUrl)) : null,
     externalPermissionsEnabled: typeof value.externalPermissionsEnabled === "boolean" ? value.externalPermissionsEnabled : false,
+    allowTeamAccountsInChannels: value.allowTeamAccountsInChannels !== false,
     allowExternalChannels: typeof value.allowExternalChannels === "boolean" ? value.allowExternalChannels : true,
   };
 }

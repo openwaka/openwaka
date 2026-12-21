@@ -49,8 +49,12 @@ test("locale: Portuguese browser suggestion, landing, sign-up email and saved pr
   await page.getByLabel("Código recebido por e-mail", { exact: true }).waitFor();
   await t.screenshot(page, "02-sign-in-pt", { caption: "The Portuguese sign-in form requests a code and the test inbox receives a matching email." });
   await page.getByLabel("Código recebido por e-mail", { exact: true }).fill(code);
-  // A plain sign-in opens the console home, web chat (CONSOLE_HOME in lib/auth/post-auth-destination.ts).
-  await page.waitForURL("**/chat", { timeout: 60_000 });
+  // A new account names its team first, in Portuguese, then lands on the setup page.
+  await page.waitForURL("**/onboarding/org", { timeout: 60_000 });
+  await page.getByLabel("Nome da equipe", { exact: true }).fill("Padaria Boa");
+  await page.getByRole("button", { name: "Criar e continuar", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
+  await page.getByRole("heading", { name: "Coloque a Waka para trabalhar" }).waitFor({ timeout: 60_000 });
   t.assert.equal((await t.query('SELECT locale FROM "user" WHERE email=$1', [email]))[0].locale, "pt-BR");
   await page.goto("/does-not-exist");
   await page.getByRole("heading", { name: "Página não encontrada" }).waitFor();

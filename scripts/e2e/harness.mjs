@@ -184,6 +184,7 @@ export function createContext({ stack, runOptions, artifacts }) {
     mail: stack.mail,
     /** Fake GitHub archive downloads. Register a public repo with t.github.repo(owner, repo, ref, files). See fake-github.mjs. */
     github: stack.github,
+    dub: stack.dub,
     posthog: stack.posthog,
     base,
     options: runOptions,
@@ -279,6 +280,18 @@ export function createContext({ stack, runOptions, artifacts }) {
       await page.getByLabel("Code").fill(otp);
       await page.waitForURL((url) => !url.pathname.startsWith("/login"), { timeout: 60_000 });
       return email;
+    },
+
+    /**
+     * After a new account signs in with no team, wait for /onboarding/org, name the team, keep the first chat app
+     * offered (web chat when none is set up), create it and wait for the setup page. Return the name.
+     */
+    async createTeamInBrowser(page, name = "E2E Team") {
+      await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 90_000 });
+      await page.getByLabel("Team name").fill(name);
+      await page.getByRole("button", { name: "Create and continue" }).click();
+      await page.waitForURL((url) => url.pathname === "/setup", { timeout: 90_000 });
+      return name;
     },
 
     /**

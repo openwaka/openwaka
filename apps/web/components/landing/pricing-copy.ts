@@ -1,7 +1,10 @@
 /**
  * Shipped hosted pricing catalog and copy contract for `/pricing` (`Pricing` in messages/<locale>.json).
  * Reflects live openwaka.com plans and top-up packs only; do not add unshipped tiers or discounts.
+ * The free plan's starter figures are placeholders, filled from the deployment's settings (starter-offer-copy.ts).
  */
+
+import type { StarterStage } from "@waka/db/credits";
 
 export type PricingTierId = "20k" | "40k" | "80k" | "200k" | "400k";
 
@@ -49,7 +52,9 @@ export type PricingCopy = {
       cadence: string;
       ctaStart: string;
       ctaSignedIn: string;
+      /** `features[0]` lists the starter stages through `{freeSteps}`, built from `steps` (starter-offer-copy.ts). */
       features: readonly string[];
+      steps: Record<StarterStage, string>;
     };
     team: {
       name: string;

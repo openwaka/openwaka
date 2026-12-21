@@ -655,6 +655,10 @@
           "support": {
             "menu": "Suporte",
             "blurb": "Resolva problemas ou fale com o suporte"
+          },
+          "partners": {
+            "menu": "Programa de parceiros",
+            "blurb": "Indique clientes e simule sua comissão."
           }
         }
       },
@@ -805,7 +809,7 @@
         },
         {
           "q": "Quanto custa?",
-          "a": "A primeira equipe que você criar pode receber créditos grátis uma única vez. Eles nunca expiram. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
+          "a": "A primeira equipe que você criar recebe créditos grátis que nunca expiram, liberados em etapas quando a equipe conecta o Slack e convida alguém. O saldo é compartilhado. Em Cobrança, um administrador pode consultar preços e assinar o plano Team, que inclui créditos mensais e permite recargas."
         }
       ]
     },
@@ -1172,7 +1176,7 @@
   "Pricing": {
     "hero": {
       "title": "Um só saldo de créditos para a equipe toda.",
-      "body": "A primeira equipe que você criar ganha 20.000 créditos que nunca expiram. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
+      "body": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram, liberados conforme você configura a Waka. O plano Team oferece créditos mensais. Veja os preços em reais na página Cobrança ou hospede a Waka por conta própria."
     },
     "plans": {
       "sectionLabel": "Planos",
@@ -1180,16 +1184,22 @@
         "name": "Grátis",
         "subtitle": "Experimente a Waka com sua equipe.",
         "price": "US$ 0",
-        "cadence": "20.000 créditos grátis, equivalentes a US$ 25",
+        "cadence": "Até {freeCredits} créditos grátis, equivalentes a {freeUsd}",
         "ctaStart": "Começar grátis",
         "ctaSignedIn": "Abrir o console",
         "features": [
-          "O bônus vale uma vez, para a primeira equipe que você criar. Os créditos não expiram.",
+          "Para a primeira equipe que você criar: {freeSteps}. Os créditos não expiram.",
           "Sem cartão de crédito",
           "Convide quantas pessoas quiser",
           "Converse pelo navegador, Slack, Telegram e WhatsApp. O chat com IA no WhatsApp aceita números do Brasil, da Turquia, da UE e do EEE.",
           "Habilidades prontas, catálogo de integrações, servidores MCP personalizados, tarefas agendadas e documentos compartilhados"
-        ]
+        ],
+        "steps": {
+          "signup": "{credits} créditos para começar",
+          "slack": "mais {credits} ao adicionar o Waka ao Slack",
+          "chat_app": "mais {credits} ao vincular um app de mensagem",
+          "team": "mais {credits} ao convidar alguém ou assinar o Team"
+        }
       },
       "team": {
         "name": "Team",
@@ -1334,7 +1344,7 @@
     },
     "cta": {
       "title": "Comece com os créditos grátis.",
-      "body": "A primeira equipe que você criar ganha 20.000 créditos. Se precisar de mais, um administrador pode escolher a quantidade mensal e conferir o preço em Cobrança antes de assinar.",
+      "body": "A primeira equipe que você criar ganha até {freeCredits} créditos. Se precisar de mais, um administrador pode escolher a quantidade mensal e conferir o preço em Cobrança antes de assinar.",
       "start": "Ir para Cobrança",
       "openConsole": "Abrir Cobrança"
     }
@@ -1479,7 +1489,7 @@
     },
     "pricing": {
       "title": "Preços · Waka",
-      "description": "A primeira equipe que você criar ganha 20.000 créditos que nunca expiram. Compare o Team a partir de US$ 25 por mês, as recargas e a hospedagem própria."
+      "description": "A primeira equipe que você criar ganha até {freeCredits} créditos que nunca expiram. Compare o Team a partir de US$ 25 por mês, as recargas e a hospedagem própria."
     },
     "info": {
       "privacy": {
@@ -1498,11 +1508,150 @@
         "title": "Segurança e confiança · Waka",
         "description": "Saiba como a Waka separa os dados pessoais dos dados da equipe, controla o acesso às contas conectadas e pede autorização para ações sensíveis."
       }
+    },
+    "slack": {
+      "title": "Waka para Slack · Sua colega de IA",
+      "description": "Adicione a Waka ao Slack para tirar dúvidas em canais e mensagens diretas, buscar arquivos da equipe, conectar ferramentas e agendar relatórios."
+    },
+    "experts": {
+      "title": "Programa de parceiros da Waka · OpenWaka",
+      "description": "Conheça o programa de parceiros da Waka. Simule comissões sobre o plano Team e recargas, veja como indicar clientes por e-mail e confira os repasses."
     }
   },
   "LanguageBar": {
     "text": "Esta página também está disponível em português.",
     "action": "Ver em português",
     "dismiss": "Fechar"
+  },
+  "Slack": {
+    "headline": "Sua colega de IA",
+    "accent": "no Slack",
+    "intro": "Faça uma pergunta à Waka em um canal ou por mensagem direta. Ela pode buscar e ler arquivos e documentos da equipe, conectar suas ferramentas e agendar tarefas, como publicar um relatório semanal de vendas.",
+    "add": "Adicionar ao Slack",
+    "help": "Ajuda do Slack",
+    "how": "Como adicionar a Waka ao Slack",
+    "steps": [
+      {
+        "title": "Entre na Waka",
+        "body": "Clique em Adicionar ao Slack e entre na sua conta. Escolha uma equipe que você administra ou crie uma nova."
+      },
+      {
+        "title": "Escolha o workspace",
+        "body": "Em Apps de mensagens, clique em Adicionar ao Slack. Confira se o Slack mostra o workspace certo."
+      },
+      {
+        "title": "Confira as permissões",
+        "body": "Clique em Permitir no Slack. Se o workspace exigir aprovação, peça a um admin do Slack que aprove o app."
+      }
+    ],
+    "accuracy": "As respostas geradas por IA podem conter erros. Confira as informações importantes antes de agir.",
+    "plan": "Dependendo do plano do workspace e das políticas do Slack, pode ser necessário um plano pago do Slack para usar todos os recursos do assistente de IA e do workspace."
+  },
+  "Experts": {
+    "intro": "Indique a Waka a uma nova equipe e ganhe 20% sobre assinaturas do plano Team e recargas de créditos elegíveis por 12 meses a partir do primeiro pagamento.",
+    "pilot": "Piloto · De hoje até 30 de junho de 2027",
+    "headline": "Traga seus clientes",
+    "accent": "para a Waka.",
+    "apply": "Quero me inscrever",
+    "estimate": "Simular comissão",
+    "example": "Se um cliente gastar {spend} por mês, você pode ganhar <amount>{total} em um ano</amount>.",
+    "show": "O que mostrar ao cliente?",
+    "agency": {
+      "title": "Consultores e agências",
+      "body": "Comece pela reunião de vendas de segunda-feira. Peça à Waka que publique no Slack a receita, os novos cadastros e as principais mudanças da semana anterior.",
+      "link": "Veja a Waka no Slack"
+    },
+    "creator": {
+      "title": "Criadores e líderes de comunidade",
+      "body": "Mostre ao seu público como encontrar clientes. Escolha um setor e uma cidade e veja quais empresas a Waka encontra e por que elas combinam com o perfil.",
+      "link": "Conheça o guia de prospecção"
+    },
+    "calc": {
+      "title": "Quanto você pode ganhar?",
+      "intro": "A simulação começa sem saldo acumulado. Todos os clientes começam a pagar no mesmo mês e gastam o mesmo valor todo mês.",
+      "pricing": "Ver preços do plano Team",
+      "clients": "Novos clientes",
+      "plan": "Mensalidade do plano Team por cliente",
+      "topups": "Recargas mensais por cliente",
+      "months": "Meses pagos no primeiro ano",
+      "monthly": "Comissão mensal",
+      "total": "Comissão estimada",
+      "eligible": "Pagamentos elegíveis por mês",
+      "threshold": "Primeiro mês com US$ 50 acumulados",
+      "carry": "Abaixo de US$ 50 · saldo acumulado",
+      "month": "Mês {n}",
+      "reset": "Restaurar exemplo",
+      "note": "A estimativa em dólares americanos exclui impostos, reembolsos e estornos. Para o pagamento, só contam as comissões liberadas após 30 dias de retenção.",
+      "invalid": "Digite um número inteiro de 1 a 9.999.",
+      "topUpHint": "Soma das recargas avulsas e automáticas em USD",
+      "invalidTopUp": "Digite 0 ou um múltiplo positivo de {step}."
+    },
+    "steps": "Da inscrição à primeira comissão",
+    "flow": [
+      {
+        "title": "Inscreva-se no Dub",
+        "body": "Envie seu site ou perfil nas redes sociais e descreva uma tarefa que mostraria ao cliente. Se a inscrição for aprovada, alguém da equipe vai ajudar você a registrar as indicações."
+      },
+      {
+        "title": "Indique um cliente",
+        "body": "Envie seu link pessoal antes de o cliente se cadastrar. Ainda não tem um link? Mande para a equipe de parcerias o nome da empresa, o e-mail de cadastro e o nome do contato. Respondemos em até um dia útil."
+      },
+      {
+        "title": "Confira o extrato",
+        "body": "Até o dia 10, você recebe o extrato do mês anterior. Cada comissão é liberada após 30 dias. No dia 15 de cada mês, processamos o pagamento se o saldo disponível for de pelo menos US$ 50."
+      }
+    ],
+    "support": "O que os parceiros recebem",
+    "benefits": "O piloto inclui uma conta de demonstração, uma apresentação da Waka e um guia de vendas de uma página. Uma pessoa da equipe de parcerias vai ajudar com indicações, extratos e dúvidas.",
+    "faq": {
+      "title": "Detalhes do programa",
+      "items": [
+        {
+          "q": "Quais pagamentos geram comissão?",
+          "a": "Todos os parceiros recebem os mesmos 20% sobre o valor efetivamente pago pelo plano Team, pelos pacotes de recarga e pelas recargas automáticas, sem contar impostos e reembolsos. Créditos grátis, instalações em infraestrutura própria e contas usadas pela sua empresa não geram comissão."
+        },
+        {
+          "q": "Quando a indicação por e-mail começa a valer?",
+          "a": "A equipe de parcerias precisa confirmar a indicação antes do primeiro pagamento do cliente. A partir da confirmação, a indicação fica reservada para você por 60 dias. Se o cliente não pagar nesse prazo, a reserva expira."
+        },
+        {
+          "q": "Quais clientes não podem ser indicados?",
+          "a": "Clientes que já pagaram e empresas que nossa equipe de vendas já está atendendo não são elegíveis. Contas usadas pela sua própria empresa também não geram comissão."
+        },
+        {
+          "q": "Continuo recebendo comissão depois do piloto?",
+          "a": "Sim. O piloto vai de hoje até 30 de junho de 2027. Para cada cliente atribuído a você durante o piloto, os 12 meses completos contam a partir do primeiro pagamento. Mesmo que o cliente comece a pagar em junho, você continua recebendo 20% sobre os pagamentos elegíveis após 30 de junho até o fim desse prazo."
+        },
+        {
+          "q": "Quando recebo a comissão?",
+          "a": "Cada comissão é liberada após 30 dias. Você recebe o extrato do mês anterior até o dia 10. No dia 15 de cada mês, processamos o pagamento se o saldo disponível for de pelo menos US$ 50. Valores menores passam para o mês seguinte. O prazo para receber o dinheiro depende da forma de pagamento, que a equipe financeira ainda vai confirmar."
+        },
+        {
+          "q": "O que acontece em caso de reembolso ou estorno?",
+          "a": "Se houver reembolso ou estorno em até 60 dias após o pagamento, a comissão correspondente será descontada no mês seguinte."
+        },
+        {
+          "q": "Quais são as regras de venda?",
+          "a": "Use os preços do site da Waka. Não ofereça descontos nem cashback. Prometa apenas recursos que constem no site. Não envie spam nem e-mails de marketing em nome da Waka sem autorização. O descumprimento dessas regras leva à devolução das comissões correspondentes e ao fim da parceria."
+        },
+        {
+          "q": "Posso cobrar pela configuração ou pelo treinamento?",
+          "a": "Sim. Você define o preço e cobra diretamente do cliente. A comissão de 20% só incide sobre os pagamentos elegíveis que ele faz à Waka."
+        },
+        {
+          "q": "Posso compartilhar um link de indicação?",
+          "a": "Sim, assim que seu link estiver ativo. Vale o último link de parceiro em que o cliente clicou nos 90 dias anteriores ao cadastro. Se também houver uma indicação por e-mail, vale o que aconteceu primeiro, a confirmação por e-mail ou o cadastro."
+        }
+      ]
+    },
+    "closing": "A quem você apresentaria a Waka?",
+    "closingBody": "Conte com quem você trabalha e o que mostraria primeiro. Se tiver um exemplo público, envie o link. Não inclua informações confidenciais dos clientes.",
+    "template": {
+      "label": "Ver modelo de e-mail de indicação",
+      "download": "Baixar modelo em branco",
+      "note": "Preencha os dados do cliente no seu e-mail. Baixar o modelo não registra a indicação.",
+      "subject": "Indicação para a Waka · [Nome da empresa]",
+      "body": "Olá, equipe de parcerias da Waka!\n\nGostaria de indicar um novo cliente que ainda não fez nenhum pagamento.\n\nEmpresa  [Nome da empresa]\nE-mail de cadastro  [Endereço de e-mail]\nContato  [Nome da pessoa]\n\nPor favor, confirmem se a indicação é válida e informem o horário da confirmação. Obrigado!"
+    }
   }
 }

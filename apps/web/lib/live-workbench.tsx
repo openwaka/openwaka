@@ -110,7 +110,7 @@ export function LiveWorkbenchProvider({
       ? (reminders.body.items as Parameters<typeof mapApiReminderToDemo>[0][]).map(mapApiReminderToDemo)
       : [];
     const targets = Array.isArray(reminders.body.targets) ? (reminders.body.targets as Array<{ platform?: unknown }>) : [];
-    const reminderTargets = (["web", "whatsapp"] as const).filter((platform) =>
+    const reminderTargets = (["web", "whatsapp", "telegram", "imessage"] as const).filter((platform) =>
       platform === "web" || targets.some((target) => target.platform === platform),
     );
     const rawMinInterval = reminders.body.minIntervalMinutes;
@@ -146,7 +146,9 @@ export function LiveWorkbenchProvider({
   }, [applyChannelPayload, orgId]);
 
   // Only these pages read the tasks and channels: they are first read when one of them opens, and polled while it is open.
-  const usesWorkbenchData = pathname === "/chat" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
+  // Setup reads them for the targets of its first task.
+  const usesWorkbenchData =
+    pathname === "/chat" || pathname === "/setup" || pathname.startsWith("/channels") || pathname.startsWith("/reminders");
   const loadedRef = useRef(false);
   useEffect(() => {
     loadedRef.current = loaded;

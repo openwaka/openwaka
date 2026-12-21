@@ -1,4 +1,4 @@
-import { createReminder, db, requireRow, tables, whereSql } from "@waka/db";
+import { createReminder, db, readStarterOffer, requireRow, tables, whereSql } from "@waka/db";
 
 import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -55,7 +55,7 @@ describe("org API tenancy", () => {
     await seed();
   });
 
-  it("serves Billing to team members while enabled and creates one lazy starter grant", async () => {
+  it("serves Billing to team members while enabled and grants each unlocked starter stage once", async () => {
     const prior = process.env.WAKA_BILLING;
     const params = { params: Promise.resolve({ orgId: orgA }) };
     const request = new Request(`http://localhost/api/orgs/${orgA}/billing`);
@@ -72,10 +72,15 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), {
-          balanceMicros: "25000000", periodMicros: "25000000",
-          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "25000000" },
+          // Two members unlock the team stage with signup; Slack and the other chat apps are still to do.
+          balanceMicros: "12500000", periodMicros: "12500000",
+          breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "12500000" },
           freeExpiresAt: null,
           runway: { dailyMicros: "0", runOutAt: null },
+          starter: {
+            totalMicros: "25000000",
+            locked: [{ stage: "slack", amountMicros: "10000000" }, { stage: "chat_app", amountMicros: "2500000" }],
+          },
           subscription: null,
         });
       }
@@ -87,16 +92,36 @@ describe("org API tenancy", () => {
       for (const response of await Promise.all([getBilling(request, params), getBilling(request, params)])) {
         assert.equal(response.status, 200);
         const body = await response.json();
-        assert.equal(body.balanceMicros, "9007199279740993");
-        assert.equal(body.periodMicros, "25000000");
-        assert.deepEqual(body.grants.map(({ source }: { source: string }) => source), ["manual", "starter"]);
+        assert.equal(body.balanceMicros, "9007199267240993");
+        assert.equal(body.periodMicros, "12500000");
+        assert.deepEqual(body.grants.map(({ source }: { source: string }) => source), ["manual", "starter", "starter_team"]);
         assert.equal(body.grants[0].amountMicros, String(large.amountMicros));
         assert.equal(body.grants[0].expiresAt, null);
       }
-      assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, orgA), eq(tables.creditGrant.source, "starter"))), 1);
+      for (const source of ["starter", "starter_team"] as const) {
+        assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, orgA), eq(tables.creditGrant.source, source))), 1);
+      }
     } finally {
       if (prior === undefined) delete process.env.WAKA_BILLING;
       else process.env.WAKA_BILLING = prior;
+      setSessionResolverForTests();
+    }
+  });
+
+  it("shows no starter offer when every starter stage is set to 0", async () => {
+    const prior = { ...process.env };
+    const params = { params: Promise.resolve({ orgId: orgB }) };
+    const off = { WAKA_STARTER_USD: "0", WAKA_STARTER_SLACK_USD: "0", WAKA_STARTER_CHAT_APP_USD: "0", WAKA_STARTER_TEAM_USD: "0" };
+    try {
+      Object.assign(process.env, { WAKA_BILLING: "1", ...off });
+      assert.ok(await readStarterOffer(orgB), "the team is eligible; only the amounts are off");
+      setSessionResolverForTests(async () => userB);
+      const response = await getBilling(new Request(`http://localhost/api/orgs/${orgB}/billing`), params);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).starter, null);
+      assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, orgB)), 0);
+    } finally {
+      process.env = prior;
       setSessionResolverForTests();
     }
   });

@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: fc318eb523cf
+source: 31070b0b3f6f
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 
 ## Verwendung
 
-- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer Eins-zu-eins-Slack-Direktnachricht, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps, wählen Sie Telegram verknüpfen, dann Telegram öffnen und tippen Sie auf Start. Der Code funktioniert einmal und läuft nach 10 Minuten ab. Der Bot bestätigt, mit welchem Team Sie verknüpft sind. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit der verifizierten E-Mail-Adresse anmelden, die zu ihrem Slack-Profil passt, und dem Team beitreten.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer Eins-zu-eins-Slack-Direktnachricht, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps und wählen Sie Telegram verknüpfen. Wählen Sie dann Telegram öffnen, scannen Sie den QR-Code mit Ihrem Telefon oder kopieren Sie den Link auf das Gerät, auf dem Sie Telegram nutzen, und tippen Sie auf Starten (Start). Der Link funktioniert einmal und läuft nach 10 Minuten ab. Der Bot begrüßt Sie mit dem Namen Ihres Teams und ein paar Beispielen zum Ausprobieren, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit der verifizierten E-Mail-Adresse anmelden, die zu ihrem Slack-Profil passt, und dem Team beitreten.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was den Bot öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos und Dokumente, mit oder ohne Bildunterschrift.

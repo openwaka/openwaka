@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Como funcionam os créditos pré-pagos da equipe: o que consome créditos, onde ver o saldo, os planos Grátis e Team, quem usa a página "Cobrança" e o que acontece no zero.
-source: ca3f55d2147e
+source: 3463f11e447e
 ---
 
 ## O que faz
@@ -12,10 +12,17 @@ Quando a cobrança está ativada, cada equipe gasta de um único saldo compartil
 Consomem créditos:
 
 - O trabalho do modelo de IA em cada pedido: cada resposta, incluindo os passos que a Waka dá com as ferramentas no caminho.
-- Consultas pagas de dados da web, pelo custo real de cada consulta.
+- Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções de tarefas agendadas, pessoais e da equipe, do mesmo jeito que um pedido no chat.
 
-Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. O valor padrão é US$ 25 e os créditos nunca expiram. Quem administra a instalação pode alterar o valor ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
+Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
+
+- US$ 2,50 ao começar.
+- Mais US$ 10 quando a equipe conecta o Slack.
+- Mais US$ 2,50 quando um membro vincula um app de mensagem (WhatsApp, Telegram ou iMessage).
+- Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
+
+As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
 
 ## Disponibilidade e pré-requisitos
 
@@ -32,8 +39,10 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
+- Ao iniciar uma assinatura do Team, um admin pode inserir um código promocional no checkout da Stripe. Os códigos não valem para recargas nem mudanças de plano.
+- No teste do Team, a equipe compartilha os créditos do menor plano Team, sem cartão nem renovação automática. A página de cobrança mostra o saldo e o fim do teste. Mesmo após um upgrade, os créditos do teste vencem na data original.
 - Acúmulo: os créditos não usados do plano Team ficam acumulados por um mês e depois expiram.
-- Ordem de gasto: a Waka gasta primeiro os créditos acumulados, depois os do plano deste mês, depois os de recarga e, por último, os grátis.
+- A Waka usa primeiro os créditos que vencem mais cedo, depois os de recarga e por último os grátis.
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
 - Membros com pouco saldo escolhem "Pedir mais a um administrador". A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
@@ -48,11 +57,11 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - Enquanto uma fatura de renovação do Team não é paga, a Waka libera apenas uma carência temporária limitada (10% dos créditos mensais do plano, com teto de US$ 25) por até 7 dias e mostra um aviso com o prazo em "Cobrança". O pagamento adiciona o restante dos créditos do plano e restaura o prazo normal; sem pagamento, a carência não usada expira. Um reembolso parcial ou contestação de pagamento limita o saldo restante da fatura à parcela não reembolsada e não contestada. Um reembolso total, contestação total, fatura anulada ou marcada como incobrável retira os créditos restantes dessa fatura.
 - Pedir créditos a um admin exige e-mail configurado na instalação e pelo menos um admin com e-mail verificado.
 - Uma equipe com assinatura Stripe pendente ou ativa ou fatura Pix de upgrade pendente não pode ser excluída (inclusive por exclusão de conta de admin único) até cancelar a assinatura em "Cobrança"; veja [Dados e privacidade](data-and-privacy.md).
-- Independentemente dos créditos, uma única conversa que já consumiu muito pausa com uma pergunta sobre o limite de uso. Aprove para continuar.
+- Independentemente dos créditos, a Waka pausa com uma pergunta sobre o limite de uso quando um único pedido já usou US$ 1 de custo do modelo de IA ou trabalhou por 15 minutos, e quando uma conversa já consumiu muito no total. Aprove para continuar ou pare. Quem administra a instalação pode alterar esses limites. Veja [Aprovações](approvals.md).
 
 ## Equívocos comuns
 
 - "Cada membro tem os próprios créditos." Não. O saldo é da equipe, e os pedidos de todos saem dele.
-- "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e consultas pagas de dados também gastam.
+- "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e chamadas pagas da AIsa também gastam.
 - "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança".
 - "A Waka pode adicionar créditos para mim." Não. Os créditos são adicionados por um admin na página "Cobrança".

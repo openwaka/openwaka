@@ -105,7 +105,7 @@ export type ReminderDraft = Pick<ReminderItem, "title" | "instruction" | "chatId
 };
 
 /** A destination the console can create a task for (GET reminders' targets). Web chat is always one. */
-export type ReminderTarget = "web" | "whatsapp";
+export type ReminderTarget = "web" | "whatsapp" | "telegram" | "imessage";
 
 type WorkbenchDataSource = "live" | "loading";
 

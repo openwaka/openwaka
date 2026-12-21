@@ -195,10 +195,11 @@ export function roughly(value: number): number {
   return Math.round(value / scale) * scale;
 }
 
-/** Credits in the order Waka spends them, with what ends each. */
+/** Balance categories. Actual spending order depends on the expiry of each grant. */
 export const SEGMENTS = [
   { key: "rolledOverMicros", label: "segRolledOver", color: "bg-credit-1" },
   { key: "planMicros", label: "segPlan", color: "bg-credit-2" },
+  { key: "trialMicros", label: "teamTrial", color: "bg-emerald-500" },
   { key: "topUpMicros", label: "segTopUp", color: "bg-credit-3" },
   { key: "freeMicros", label: "segFree", color: "bg-credit-4" },
 ] as const;

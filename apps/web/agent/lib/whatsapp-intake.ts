@@ -15,10 +15,12 @@ import {
 import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { consumeWhatsappConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
+import { linkedWelcome, memberLocale } from "./chat-link-copy";
 
 /**
  * What the WhatsApp channel does with an inbound message, decided before any model call:
- * - a short message carrying a link code links the sender's WhatsApp account and gets a fixed reply;
+ * - a short message carrying a link code links the sender's WhatsApp account and gets the fixed welcome in the
+ *   language Waka speaks with that member;
  * - a sender outside the WhatsApp AI markets gets the availability notice unless their linked team is exempt;
  * - a sender with no linked member gets the sign-in link (nothing when BETTER_AUTH_URL is unset);
  * - a linked member's message starts or continues an Eve turn as that member.
@@ -83,12 +85,8 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin) };
     }
     if (outcome.status === "linked") {
-      const orgName = outcome.organizationName.trim().replace(/\s+/g, " ");
-      return {
-        kind: "reply",
-        reason,
-        text: portuguese ? `Sua conta Waka está vinculada à equipe ${orgName}. Pode conversar por aqui!` : `Linked to Waka for ${orgName}. You can chat here now.`,
-      };
+      const locale = await memberLocale(outcome) ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
+      return { kind: "reply", reason, text: linkedWelcome[locale](outcome.organizationName) };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;

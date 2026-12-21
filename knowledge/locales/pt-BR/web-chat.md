@@ -2,12 +2,12 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 9731cc2eca09
+source: 407324b82932
 ---
 
 ## O que faz
 
-A página "Chat" do console na web da Waka é uma conversa privada, só entre você e a Waka da sua equipe. Ela usa as mesmas habilidades, arquivos e conexões do WhatsApp, do Telegram e do Slack. As respostas aparecem enquanto a Waka escreve, e os resultados das tarefas agendadas que você criou aqui chegam na mesma conversa.
+A página "Chat" do console na web da Waka é uma conversa privada, só entre você e a Waka da sua equipe. Ela usa as mesmas habilidades, arquivos e conexões do WhatsApp, do Telegram, do iMessage e do Slack. As respostas aparecem enquanto a Waka escreve, e os resultados das tarefas agendadas que você criou aqui chegam na mesma conversa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -17,16 +17,22 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 ## Como usar
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
+- Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
+- Digite / no início da caixa de mensagem para escolher uma habilidade pelo nome; o nome da habilidade fica destacado na sua mensagem. Na página "Habilidades", "Testar no chat" abre o "Chat" com o pedido de exemplo daquela habilidade já preenchido, pronto para você enviar.
 - Aprovações e perguntas aparecem como botões abaixo da resposta da Waka. Clique num deles, digite o número ou o texto dele ou responda com uma palavra curta de confirmação ou cancelamento no seu idioma para a aprovação ativa (veja [Aprovações](approvals.md)). Os botões travam depois que você escolhe ou quando a conversa segue adiante. Pedidos para entrar num serviço conectado ou conectar o WhatsApp, o Telegram ou o Slack (para admins) aparecem como link ou card com botão no chat.
 - Para mandar imagens ou arquivos para a Waka, clique no botão de clipe, arraste-os para a caixa de mensagem ou cole uma captura de tela. Cada arquivo é enviado na hora; mande a mensagem quando estiverem prontos, com ou sem texto. Suas imagens e vídeos aparecem na sua mensagem, e os outros arquivos viram links que só você consegue abrir.
 - Interrompa uma resposta em andamento com "Parar".
 - Se a resposta for interrompida, por exemplo por queda de conexão, a página mostra "Ainda trabalhando…" e continua buscando a resposta por até 30 minutos. Enquanto isso, você pode mandar outra mensagem.
-- Os arquivos que a Waka envia chegam como um link de download que só você consegue abrir. Imagens (PNG, JPEG, GIF, WebP) e vídeos (MP4, WebM, MOV) também aparecem na resposta: clique na imagem, ou no botão de ampliar do vídeo, para ver em tamanho maior. Outros arquivos, incluindo SVG, continuam só como link.
+- Os arquivos que a Waka envia chegam como um link de download que só você consegue abrir. Imagens (PNG, JPEG, GIF, WebP) e vídeos (MP4, WebM, MOV) também aparecem na resposta: clique na imagem, ou no botão de ampliar do vídeo, para ver em tamanho maior. Outros arquivos, incluindo SVG, mostram um ícone do tipo antes do link e ganham um card com o nome e o tipo do arquivo no fim da resposta; clique em qualquer um dos dois para baixar.
+- Um link para um [Doc online](online-docs.md) que a Waka envia mostra o ícone de Doc antes do link e ganha um card no fim da resposta; clique em qualquer um dos dois para abrir o Doc em uma nova aba.
+- Cada arquivo ou Doc ganha um único card, na ordem em que a resposta o cita pela primeira vez, não importa quantas vezes apareça. Os cards aparecem quando a resposta termina.
+- Endereços de e-mail na resposta são copiados quando você clica neles, com um aviso rápido de "Copiado". Eles não abrem o seu app de e-mail.
+- Abaixo de cada resposta concluída, "Copiar" copia a resposta inteira em Markdown. Respostas que pedem uma aprovação ou um login não têm esse botão.
 - Acima da caixa de mensagem, um aviso pode indicar apps de mensagem que a sua equipe oferece e que você ainda não vinculou. Você pode fechar o aviso.
 
 ## Limites
 
-- Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Áudios anexados no chat na web não são transcritos; para mandar um áudio para a Waka, use o WhatsApp, o Telegram ou o Slack.
+- Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Você pode anexar áudios, mas a Waka não os transcreve no chat na web. Para ter um áudio transcrito, envie pelo WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
 - Cada arquivo que a Waka envia tem limite de 25 MB.
 - "Parar" pede para a Waka cancelar; uma resposta quase pronta ainda pode terminar.
 - As respostas exibem Markdown, inclusive tabelas.

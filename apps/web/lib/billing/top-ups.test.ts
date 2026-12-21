@@ -36,6 +36,11 @@ before(() => {
   delete process.env.WAKA_ONE_TIME_TOP_UPS;
   process.env.RESEND_API_KEY = "re_test_fixture";
   process.env.RESEND_EMAIL_DOMAIN = "example.test";
+  // These tests are about plans and top-ups: the whole starter offer arrives at signup.
+  process.env.WAKA_STARTER_USD = "25";
+  process.env.WAKA_STARTER_SLACK_USD = "0";
+  process.env.WAKA_STARTER_CHAT_APP_USD = "0";
+  process.env.WAKA_STARTER_TEAM_USD = "0";
   resetStripeForTests();
   resetAuthForTests();
 });
@@ -245,6 +250,7 @@ it("reports balances, runway and period spending with role-scoped fields", async
     breakdown: { rolledOverMicros: "0", planMicros: "0", topUpMicros: "0", freeMicros: "25000000" },
     freeExpiresAt: null,
     runway: { dailyMicros: "0", runOutAt: null },
+    starter: { totalMicros: "25000000", locked: [] },
     subscription: {
       plan: "basic", status: "active", periodEnd: null, cancelAt: null,
       price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },
@@ -970,7 +976,7 @@ it("gives members the plan card's summary and no admin field", async (t) => {
     return response.json();
   };
   const report = await read(member);
-  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "freeExpiresAt", "periodMicros", "runway", "subscription"]);
+  assert.deepEqual(Object.keys(report).sort(), ["balanceMicros", "breakdown", "freeExpiresAt", "periodMicros", "runway", "starter", "subscription"]);
   assert.deepEqual(report.subscription, {
     plan: "basic", status: "active", periodEnd: periodEnd.toISOString(), cancelAt: cancelAt.toISOString(),
     price: { priceCents: 2000, valueMicros: "25000000", currency: "usd" },
@@ -986,6 +992,40 @@ it("gives members the plan card's summary and no admin field", async (t) => {
   const adminReport = await read(admin);
   assert.equal("price" in adminReport.subscription!, false);
   assert.equal(adminReport.stripe, undefined);
+});
+
+it("shows the team trial to both roles, including a spent grant, without treating it as a subscription", async (t) => {
+  const { organizationId, subscriptionId } = await team();
+  const admin = await memberOf(organizationId, "admin");
+  const member = await memberOf(organizationId, "member");
+  t.after(() => setSessionResolverForTests());
+  const read = async (id: string): Promise<BillingReport> => {
+    setSessionResolverForTests(async () => id);
+    const response = await getOrgBilling(new Request(baseUrl + "/api/orgs/" + organizationId + "/billing"), organizationId);
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  const expiresAt = new Date(Date.now() + 86_400_000);
+  const grant = await grantManualCredits(organizationId, BigInt(1_000_000), expiresAt, "trial-v1-" + randomUUID());
+  const upgraded = await read(admin);
+  assert.ok(upgraded.subscription);
+  assert.equal(upgraded.breakdown.trialMicros, "1000000");
+  assert.equal(upgraded.teamTrial?.expiresAt, expiresAt.toISOString());
+  await db.update(tables.subscription).set({ status: "canceled" }).where(eq(tables.subscription.id, subscriptionId));
+  const trial = { amountMicros: "1000000", remainingMicros: "1000000", expiresAt: expiresAt.toISOString() };
+  const report = await read(admin);
+  assert.deepEqual(report.teamTrial, trial);
+  assert.equal(report.subscription, null);
+  assert.equal(report.breakdown.freeMicros, "25000000");
+  assert.equal(report.breakdown.trialMicros, "1000000");
+  assert.equal(report.freeExpiresAt, null);
+  assert.equal(report.stripe?.autoTopUp, undefined);
+  assert.ok(report.stripe?.plans.length);
+  assert.deepEqual((await read(member)).teamTrial, trial);
+  await db.update(tables.creditGrant).set({ remainingMicros: BigInt(0) }).where(eq(tables.creditGrant.id, grant.id));
+  assert.deepEqual((await read(member)).teamTrial, { ...trial, remainingMicros: "0" });
+  await db.update(tables.creditGrant).set({ expiresAt: new Date(0) }).where(eq(tables.creditGrant.id, grant.id));
+  assert.equal((await read(member)).teamTrial, undefined);
 });
 
 it("reads the account menu's balance from the database without calling Stripe", async (t) => {

@@ -1,5 +1,6 @@
 // Only for the local web process the e2e stack starts: a `node --import` preload that sends fetches aimed at external
 // services to fake services on this machine:
+// - api.dub.co -> the fake Dub collector (fake-dub.mjs, WAKA_E2E_DUB_ORIGIN)
 // - api.resend.com -> the fake Resend inbox (fake-email.mjs, WAKA_E2E_RESEND_ORIGIN)
 // - codeload.github.com -> the fake GitHub archive download (fake-github.mjs, WAKA_E2E_GITHUB_ORIGIN)
 // - slack.com/api -> the fake Slack Web API (WAKA_E2E_SLACK_ORIGIN)
@@ -18,6 +19,7 @@ function localOrigin(name) {
   return target;
 }
 
+const dub = localOrigin("WAKA_E2E_DUB_ORIGIN");
 const resend = localOrigin("WAKA_E2E_RESEND_ORIGIN");
 const github = localOrigin("WAKA_E2E_GITHUB_ORIGIN");
 const telegram = localOrigin("WAKA_E2E_TELEGRAM_ORIGIN");
@@ -28,6 +30,10 @@ const gateway = localOrigin("WAKA_E2E_GATEWAY_ORIGIN");
 function targetFor(url) {
   if (url.protocol !== "https:") return null;
   const host = url.hostname.toLowerCase();
+  if (host === "api.dub.co") {
+    if (!dub) throw new Error("e2e Dub requires a local fake");
+    return dub;
+  }
   if (resend && host === "api.resend.com") return resend;
   if (github && ["codeload.github.com", "api.github.com", "raw.githubusercontent.com"].includes(host)) return github;
   if (host === "api.telegram.org") {

@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-Mails von Waka
 summary: Welche E-Mails Waka sendet (Anmeldecodes, Einladungen, Team- und Kontoänderungen, Abrechnung, geplante Aufgaben, abgelaufene Konten), wer sie erhält und in welcher Sprache.
-source: 59f106e70d34
+source: 11f55042c341
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ E-Mails an die Admins des Teams:
 
 - Wenn jemand dem Team über den Einladungslink beitritt.
 - Wenn ein verbundenes Teamkonto abläuft.
-- Abrechnung: Zahlung erhalten (Tarif-Guthaben oder eine Aufladung), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Aufladerechnungen und -erinnerungen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
+- Abrechnung: Zahlung erhalten (Tarif-Guthaben oder aufgeladenes Guthaben), eine fehlgeschlagene Verlängerung, eine Erinnerung etwa einen Tag bevor die Kulanzfrist einer unbezahlten Verlängerung endet, ein beendetes Abonnement, Rechnungen und Erinnerungen zum Aufladen, Budget- und Verbrauchswarnungen sowie Anfragen von Mitgliedern nach mehr Guthaben.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -49,4 +49,4 @@ Abrechnungs-E-Mails gehen an bis zu fünf der am längsten im Team vertretenen A
 
 - Eine Antwort auf eine E-Mail von Waka erreicht weder Waka noch Ihr Team. Nutzen Sie die Web-App oder eine verknüpfte Chat-App.
 - Eine E-Mail gewährt keinen Zugriff. Ein entferntes Mitglied bleibt entfernt, auch wenn es eine ältere Einladungs-E-Mail öffnet.
-- Ergebnisse von Aufgaben, die in WhatsApp, Telegram oder Slack liefern, kommen in diesem Chat an, nicht per E-Mail.
+- Ergebnisse von Aufgaben, die in WhatsApp, Telegram, iMessage oder Slack liefern, kommen in diesem Chat an, nicht per E-Mail.

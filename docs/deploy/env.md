@@ -11,7 +11,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 ## Development and production instances
 
-- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Slack app, Stripe, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
+- Every external service (Neon database, S3 bucket, Resend, Meta/WhatsApp app, Telegram bot, Linq line or Photon project, Slack app, Stripe, Dub, PostHog, OOMOL, OAuth apps) has a separate development instance. Local `.env` files use development instances only.
 - Never copy a production value into a local `.env`. Automated tests and `pnpm e2e` refuse non-local databases and run against local fakes (see [Local development and tests](#local-development-and-tests)).
 - Telegram keeps one webhook per bot, so each environment needs its own bot.
 - Preview deployments use a separate Neon branch. The build ([vercel-build.mjs](../../scripts/vercel-build.mjs)) checks the environment and migrates only when `VERCEL_ENV` is `production` or `preview`, and for `preview` it requires `WAKA_PRODUCTION_DB_ENDPOINT` (the production Neon endpoint ID) and exits before migrating when it is missing or when `DATABASE_URL` or `DATABASE_URL_UNPOOLED` contains that endpoint ID. Give Preview its own provider credentials as well.
@@ -29,6 +29,9 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `BETTER_AUTH_URL` | Optional | Public origin of the app. Used for OAuth callbacks, webhook and chat reply links, and [search metadata](../observability.md#search-metadata). When unset, Production uses `VERCEL_PROJECT_PRODUCTION_URL` and Preview uses `VERCEL_BRANCH_URL`, with `VERCEL_URL` as a fallback. Without a configured origin, auth defaults to `http://localhost:$PORT` (port 3000 by default) and search metadata defaults to `https://openwaka.com`. Set the origin at build time for prerendered pages. Set it locally to a public HTTPS origin when a development Meta, Slack or Telegram app must reach the local server. |
+| `WAKA_PARTNER_APPLICATION_URL` | Optional | The [partner page](../../apps/web/app/(landing)/[locale]/experts/page.tsx) links to the [OpenWaka channel](https://partners.dub.co/openwaka/channel) by default. To override it, supply an HTTPS program URL on `partners.dub.co` at build time. An explicitly empty or invalid value hides the route, navigation and sitemap entries. |
+| `DUB_API_KEY` | Optional | Server secret for [partner attribution](dub.md). Set at build and runtime. Use a staging key for testing. Without it the public application link still works, but the browser script, signup plugin and Stripe attribution are off. Connect the corresponding Stripe account in Dub before enabling. |
+| `DUB_REFERRAL_DOMAIN` | Optional | Dub short domain such as `go.example.com` for direct `?via=key` links. Allowlist the landing hostname in Dub and rebuild. Standard Dub redirects with `dub_id` work without this setting. |
 | `WAKA_DOCS_PUBLIC_ORIGIN` | Optional | Separate origin for anonymous [public Docs](../architecture.md#published-docs). Route both domains to this deployment and set the app origin explicitly. For hosted OpenWaka use `BETTER_AUTH_URL=https://openwaka.com` and `WAKA_DOCS_PUBLIC_ORIGIN=https://openwaka.ai`. Set these at build time and runtime, including the agent. Use a domain outside the app cookie scope and configure your reverse proxy to overwrite `X-Forwarded-Host` with the original host. |
 | `NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN` | Optional | Public build-time value for the same origin. The server setting takes precedence and the app passes the resolved origin to the browser. Only the origin is used. Leave both settings empty for single-domain hosting. A matching app host (including port) also keeps single-domain behavior. |
 | `BETTER_AUTH_SECRET` | Optional | Session and token signing secret. When unset it is derived from the `DATABASE_URL` password if that has at least 12 characters (a managed database such as Neon generates one); otherwise auth fails to start, so set it whenever the password is short or chosen by hand. Rotating the database password signs everyone out when the secret is derived. Also keys the Telegram webhook secret, and the fallback for `CHANNEL_SECRET_KEY`. |
@@ -49,9 +52,13 @@ The first account creates the deployment's team. Later accounts join it through 
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the project's OIDC identity is used instead. Read by the AI SDK, not by repository code. |
-| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`. Also named in the readiness guidance shown in **Chat apps**. |
-| `WAKA_MODEL_CONTEXT_TOKENS` | Optional | Context window of `WAKA_MODEL` in tokens, a positive decimal integer read at run time ([model-selection.ts](../../apps/web/agent/lib/model-selection.ts)). Eve reads the window from the AI Gateway model catalog recorded by `eve build` and fails every turn for a model that catalog does not list. Set this for a model published after the build, or when the build could not reach `ai-gateway.vercel.sh`. Unset or malformed keeps the catalog lookup. The build also reads it to convert `WAKA_COMPACTION_TOKENS`. |
-| `WAKA_SESSION_USD_LIMIT` | Optional | Model spend per agent session, in US dollars, at which the session first pauses for a continuation prompt. Default `5`. Each approval doubles the next threshold ($5, $10, $20, ...). A non-numeric or zero value falls back to `5`. |
+| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`; with `WAKA_MODEL_BASE_URL`, the model ID that endpoint serves. Also named in the readiness guidance shown in **Chat apps**. |
+| `WAKA_MODEL_BASE_URL` | Optional | Base URL of an OpenAI-compatible endpoint (`/chat/completions`, usage in streams) that serves `WAKA_MODEL` instead of the AI Gateway, for example `https://llm.example.com/v1`. An `http(s)` URL without credentials, query or fragment. Setting it makes `WAKA_MODEL` and `WAKA_MODEL_CONTEXT_TOKENS` required and refuses `WAKA_BILLING=1`, because credits are charged from the cost only the AI Gateway reports. An invalid setting is reported with the variable's name, never its value ([model-endpoint.ts](../../apps/web/lib/model-endpoint.ts)): the app answers every request with HTTP 500, and the Docker Compose stack stops with exit code 78. Chat turns then need no `AI_GATEWAY_API_KEY`. Limits of your own endpoint: Eve's `web_search` is not offered (it needs an AI Gateway, OpenAI, Anthropic or Google model), `WAKA_SESSION_USD_LIMIT` and `WAKA_TURN_USD_LIMIT` never pause a turn because only the AI Gateway reports a cost (`WAKA_TURN_MINUTES_LIMIT` still applies), WhatsApp voice notes are still transcribed through the AI Gateway (`WAKA_TRANSCRIBE_MODEL`), and the model must support tool calls. |
+| `WAKA_MODEL_API_KEY` | Optional | Bearer key sent to `WAKA_MODEL_BASE_URL`. Omit it for an endpoint without authentication. |
+| `WAKA_MODEL_CONTEXT_TOKENS` | Optional | Context window of `WAKA_MODEL` in tokens, a positive decimal integer read at run time ([model-selection.ts](../../apps/web/agent/lib/model-selection.ts)). Eve reads the window from the AI Gateway model catalog recorded by `eve build` and fails every turn for a model that catalog does not list. Required with `WAKA_MODEL_BASE_URL`. Set this for a model published after the build, or when the build could not reach `ai-gateway.vercel.sh`. Unset or malformed keeps the catalog lookup. The build also reads it to convert `WAKA_COMPACTION_TOKENS`. |
+| `WAKA_SESSION_USD_LIMIT` | Optional | Model spend per agent session, in US dollars, at which the session first pauses for a continuation prompt. Default `5`. Each approval doubles the next threshold ($5, $10, $20, ...). A non-numeric or zero value falls back to `5`. Never reached with `WAKA_MODEL_BASE_URL`, which reports no cost. |
+| `WAKA_TURN_USD_LIMIT` | Optional | Model spend in US dollars that one turn may use, since it started or since its last approval, before it pauses for a continuation prompt ([turn-limits.ts](../../apps/web/agent/lib/turn-limits.ts)). Default `1`. `0` turns the check off; a negative or non-numeric value falls back to `1`. Redeploy after changing it. Never reached with `WAKA_MODEL_BASE_URL`, which reports no cost. |
+| `WAKA_TURN_MINUTES_LIMIT` | Optional | Minutes one turn may work, since it started or since a member last answered one of its prompts, before it pauses for a continuation prompt. Default `15`. `0` turns the check off; a negative or non-numeric value falls back to `15`. Redeploy after changing it. |
 | `WAKA_AISA_TURN_USD_LIMIT` | Optional | AIsa data spend in US dollars that one chat turn or scheduled run may use without an approved budget ([aisa-limit.ts](../../apps/web/lib/aisa-limit.ts)). Default `0.30`. Above it, chat asks for approval and a scheduled run refuses the lookup. `0` does this for every paid lookup. An invalid value falls back to `0.30`. Redeploy after changing it. |
 | `WAKA_COMPACTION_TOKENS` | Optional | Optional fixed input budget for [history compaction](../agent.md#history-compaction), a decimal integer from 1 to 1,000,000. Unset or invalid keeps Eve\'s default: compact at 90% of the model window. Rebuild after changing it. The conversion assumes a 1,000,000-token model window, unless `WAKA_MODEL_CONTEXT_TOKENS` states the window: then the budget applies as written, up to that window. |
 | `WAKA_TRANSCRIBE_MODEL` | Optional | AI Gateway model that transcribes WhatsApp voice notes. Default `openai/gpt-4o-mini-transcribe`. |
@@ -73,6 +80,29 @@ WhatsApp is enabled only when all five Cloud API variables are set. See [Connect
 | `WHATSAPP_AI_REGION_RESTRICTION` | Optional | Anything other than `false` (case-insensitive) restricts AI replies to senders from the countries listed in Meta's WhatsApp AI provider terms. `false` removes the restriction. |
 | `WHATSAPP_AI_EXEMPT_ORGS` | Optional | Comma-separated organization IDs whose linked WhatsApp members can use AI chat in any region. IDs must match exactly after trimming. Empty entries are ignored. |
 
+### iMessage
+
+Messages go through one provider, [Linq](https://linqapp.com) or [Photon](https://photon.codes); the webhook is `POST /eve/v1/imessage` for either. The channel is off until one provider's required variables are set, and stays off while variables of both are set (channel health reports `provider_conflict`). See [iMessage](self-host-on-vercel.md#imessage).
+
+For Linq, set `LINQ_API_KEY`, `LINQ_WEBHOOK_SECRET` and `LINQ_PHONE_NUMBER`. Subscribe the webhook to `message.received` and `message.failed`.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `LINQ_API_KEY` | Optional | Linq partner API token; sends messages. |
+| `LINQ_WEBHOOK_SECRET` | Optional | Signing secret of the Linq webhook subscription (`whsec_…`); verifies webhook signatures. |
+| `LINQ_PHONE_NUMBER` | Optional | The Linq line with its country code. Members link their own number or Apple ID to it. Messages to other lines of the account are ignored. |
+| `LINQ_API_BASE_URL` | Optional | Another Linq API endpoint. Local tests only. |
+
+For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET`. Add `PHOTON_PHONE_NUMBER` for a dedicated line.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `PHOTON_PROJECT_ID` | Optional | Photon project ID. |
+| `PHOTON_API_KEY` | Optional | Photon API key with `project:read` and `project:write`; sends messages. |
+| `PHOTON_WEBHOOK_SECRET` | Optional | Signing secret of the Photon webhook; verifies webhook signatures. |
+| `PHOTON_PHONE_NUMBER` | Optional | The project's dedicated line with its country code. Messages to other lines are ignored. Unset on shared lines: members get a link code without a number and text it to the number their admin gives them. |
+| `PHOTON_API_BASE_URL` | Optional | Another Photon API endpoint. Local tests only. |
+
 ### Telegram
 
 | Variable | Required | What it does |
@@ -88,6 +118,7 @@ Set all three variables to enable installation of the deployment's shared app. S
 | `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation. |
 | `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
+| `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 
 ### Reminder cadence
 
@@ -140,6 +171,10 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Optional | Both enable Stripe subscriptions and payments. Use a test-mode key in development. |
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Optional | Stripe billing-portal configuration used for Pix subscriptions in BRL. Without it, the Pix portal is unavailable. |
 | `WAKA_ONE_TIME_TOP_UPS` | Optional | Exactly `1` shows one-time top-up packs. |
+| `WAKA_STARTER_USD` | Optional | Starter credit in US dollars that an eligible team gets at once ([credits.ts](../../packages/db/src/credits.ts)). Default `2.5`. A non-negative decimal with at most six fractional digits; the app start fails otherwise. `0` grants nothing for this stage. The four starter amounts also set the free plan figures on the pricing page at build time. See [billing.md](../billing.md#balance-and-zero-balance). |
+| `WAKA_STARTER_SLACK_USD` | Optional | Starter credit unlocked when the team connects a Slack workspace. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for `starter_credit_claim` identity digests. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
 | `WAKA_STARTER_CLAIM_PREVIOUS_SECRET` | Optional | Comma-separated previous HMAC secrets checked on lookup during `WAKA_STARTER_CLAIM_SECRET` key rotation. |
 | `WAKA_SALES_URL` | Optional | Contact link shown on the billing page. |

@@ -47,7 +47,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Privacy Policy",
     subtitle:
       "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 14, 2026",
+    updated: "Last updated: December 17, 2026",
     tocTitle: "On this page",
     sections: [
       {
@@ -80,9 +80,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           headers: ["Slack bot scope", "Why Waka uses it"],
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receive @Waka mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
-            ["channels:history, groups:history, im:history, mpim:history", "Read context in the specific thread or DM where a team member messages or @mentions Waka so replies stay accurate across the conversation."],
+            ["channels:history, groups:history, im:history, mpim:history", "Read the thread or DM where a team member messages or @mentions Waka. In channels, Waka can also read recent messages and earlier threads from that same channel: when a member mentions it in a new message, or when a request needs earlier discussion."],
             ["channels:read, groups:read, im:read, mpim:read", "Read conversation details to determine who can see a reply and which memories Waka may use there."],
             ["files:read, files:write", "Read files a member shares with Waka in a prompt and upload requested deliverables (spreadsheets, PDFs, documents) back to the thread."],
+            ["reactions:write", "Add a wave reaction when a member joins a Slack channel that Waka is in."],
             ["users:read, users:read.email", "Identify the Slack sender, block bot/external/deleted accounts, and match verified emails to your OpenWaka team membership."],
           ],
         },
@@ -126,6 +127,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "Encrypted private storage for workspace files, deliverables, and memory notes."],
             ["Resend", "Transactional sign-in verification codes and team invitation emails."],
             ["Stripe", "Subscription billing and payment processing (when billing is enabled)."],
+            ["Dub", "When you follow a partner link, a first-party cookie remembers the click for up to 90 days. Dub uses referral details, your account ID, signup time, team creation and Stripe payment events to attribute commissions."],
             ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
             ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
@@ -204,7 +206,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "隐私政策",
     subtitle:
       "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 14 日",
+    updated: "最后更新：2026 年 12 月 17 日",
     tocTitle: "本页目录",
     sections: [
       {
@@ -237,9 +239,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           headers: ["Slack 权限范围", "具体用途"],
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Waka 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
-            ["channels:history, groups:history, im:history, mpim:history", "仅在成员私聊或 @Waka 时读取当前话题/私聊上下文，确保回复准确衔接讨论。"],
+            ["channels:history, groups:history, im:history, mpim:history", "读取成员私聊或 @Waka 的当前话题/私聊上下文。在频道中，Waka 还可以读取同一频道的近期消息和更早的话题：当成员在新消息中 @Waka 时，或当请求需要参考更早的讨论时。"],
             ["channels:read, groups:read, im:read, mpim:read", "读取会话信息，判断谁可以看到回复，以及 Waka 可以在该会话中使用哪些记忆。"],
             ["files:read, files:write", "读取你在提问中附带的文件，并将你要求生成的表格、PDF 或文档上传回该话题。"],
+            ["reactions:write", "当有成员加入 Waka 所在的 Slack 频道时，给加入提示消息添加挥手表情回应。"],
             ["users:read, users:read.email", "识别发送者身份、拦截机器人或已删账号，并通过已验证邮箱匹配 OpenWaka 团队成员。"],
           ],
         },
@@ -281,6 +284,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "工作区文件、产物与记忆笔记的加密私有存储。"],
             ["Resend", "发送登录验证码与团队邀请邮件。"],
             ["Stripe", "开启计费后的订阅与支付处理。"],
+            ["Dub", "通过合作伙伴链接访问时，网站会用第一方 Cookie 记录这次点击，最长保留 90 天。Dub 会根据推荐信息、账号 ID、注册时间、创建团队和 Stripe 支付记录确认佣金归属。"],
             ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
             ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
@@ -355,7 +359,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     title: "Política de Privacidade",
     subtitle:
       "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 14 de dezembro de 2026",
+    updated: "Última atualização: 17 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
@@ -388,9 +392,10 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           headers: ["Escopo de bot do Slack", "Finalidade"],
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receber menções @Waka, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
-            ["channels:history, groups:history, im:history, mpim:history", "Ler o contexto do tópico ou DM específico em que o membro conversa com a Waka para manter respostas precisas."],
+            ["channels:history, groups:history, im:history, mpim:history", "Ler o tópico ou a DM em que o membro conversa ou menciona a Waka. Nos canais, a Waka também pode ler mensagens recentes e tópicos anteriores desse mesmo canal: quando um membro a menciona em uma nova mensagem ou quando um pedido precisa de uma discussão anterior."],
             ["channels:read, groups:read, im:read, mpim:read", "Consultar os dados da conversa para identificar quem pode ver a resposta e quais memórias a Waka pode usar ali."],
             ["files:read, files:write", "Ler arquivos enviados ao pedir ajuda à Waka e anexar entregas solicitadas (planilhas, PDFs, documentos) de volta ao tópico."],
+            ["reactions:write", "Adicionar uma reação de aceno quando um membro entra em um canal do Slack em que a Waka está."],
             ["users:read, users:read.email", "Identificar o remetente, bloquear bots/contas externas ou excluídas e associar e-mails verificados à equipe na OpenWaka."],
           ],
         },
@@ -432,6 +437,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Amazon Web Services (S3)", "Armazenamento privado criptografado de arquivos, entregas e notas de memória."],
             ["Resend", "Envio de códigos de login e convites de equipe por e-mail."],
             ["Stripe", "Cobrança de assinaturas e pagamentos (quando ativado)."],
+            ["Dub", "Ao acessar um link de parceiro, um cookie próprio registra o clique por até 90 dias. A Dub usa os dados da indicação, o ID da sua conta, a data de cadastro, a criação da equipe e os pagamentos da Stripe para atribuir comissões."],
             ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
             ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],

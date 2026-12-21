@@ -11,6 +11,7 @@ import { LOCAL_HOSTS, createMigratedDatabase, dropDatabase, ensurePostgres, loca
 import { envPath, loadRootEnv, root } from "../root-env.mjs";
 import { startFakeMcp } from "./fake-mcp.mjs";
 import { startFakeConnector } from "./fake-connector.mjs";
+import { startFakeDub } from "./fake-dub.mjs";
 import { startFakeEmail } from "./fake-email.mjs";
 import { startFakeGithub } from "./fake-github.mjs";
 import { startFakeOtlp } from "./fake-otlp.mjs";
@@ -19,9 +20,14 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
+  "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
   "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",
   "TELEGRAM_BOT_TOKEN",
+  "LINQ_PHONE_NUMBER", "LINQ_API_KEY", "LINQ_WEBHOOK_SECRET", "LINQ_API_BASE_URL",
+  "PHOTON_PROJECT_ID", "PHOTON_API_KEY", "PHOTON_WEBHOOK_SECRET", "PHOTON_PHONE_NUMBER", "PHOTON_API_BASE_URL",
+  // Photon's adapter reads these itself when an option is left out.
+  "PHOTON_API_URL", "PHOTON_AGENT_USER_ID",
   "WAKA_E2E_TELEGRAM_ORIGIN",
   "WAKA_E2E_SLACK_ORIGIN",
   "SLACK_CLIENT_ID",
@@ -123,6 +129,8 @@ export function buildStackEnv({
   for (const key of INHERITED) if (shell[key]) env[key] = shell[key];
   Object.assign(env, dev);
   for (const key of BLANKED) env[key] = "";
+  // Test the built-in public link, regardless of any local override. The stack uses a local Dub collector.
+  delete env.WAKA_PARTNER_APPLICATION_URL;
   Object.assign(env, {
     DATABASE_URL: databaseUrl,
     BETTER_AUTH_URL: `http://localhost:${webPort}`,
@@ -307,6 +315,8 @@ export async function startStack(opts) {
     cleanups.push(() => stack.mail.close());
     stack.github = await startFakeGithub();
     cleanups.push(() => stack.github.close());
+    stack.dub = await startFakeDub();
+    cleanups.push(() => stack.dub.close());
     stack.posthog = await startFakePosthog();
     cleanups.push(() => stack.posthog.close());
 
@@ -326,7 +336,7 @@ export async function startStack(opts) {
       distDir: opts.distDir,
       // Point OOMOL only at the in-process fake connector with fixed dummy keys to keep the real catalog and project isolated.
       // Use a fake Resend key and redirect mail to the in-process inbox. Redirect GitHub archive downloads to fake GitHub too.
-      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "", ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.github.env, ...stack.mcp.env },
+      extra: { WAKA_ONE_TIME_TOP_UPS: opts.oneTimeTopUps ? "1" : "", ...stack.stripe?.env, ...stack.connector.env, ...stack.mail.env, ...stack.posthog.env, ...stack.dub.env, ...stack.github.env, ...stack.mcp.env },
     });
     stack.env = env;
     stack.webUrl = `http://localhost:${webPort}`;

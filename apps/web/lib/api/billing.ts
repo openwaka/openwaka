@@ -6,15 +6,17 @@ import {
   listActiveCreditGrants,
   readCreditBalance,
   readCreditPeriod,
+  readStarterOffer,
   type Database,
   type TopUpSource,
 } from "@waka/db";
 import { sql } from "drizzle-orm";
 
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
 
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
+import { findTeamTrial } from "../billing/team-trial";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
 import { emailCreditRequest, notifyCreditsAdded } from "../billing/billing-email";
@@ -24,7 +26,7 @@ import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";
 
 const WEEK_MS = 7 * 86_400_000;
-type Breakdown = Record<"rolledOverMicros" | "planMicros" | "topUpMicros" | "freeMicros", string>;
+type Breakdown = Record<"rolledOverMicros" | "planMicros" | "topUpMicros" | "freeMicros", string> & { trialMicros?: string };
 
 async function readRunway(db: Database, organizationId: string, balance: bigint, now: Date) {
   const since = new Date(now.getTime() - WEEK_MS);
@@ -60,7 +62,14 @@ export type BillingReport = {
   breakdown: Breakdown;
   /** The earliest expiry among the free (starter and manual) credits, or null when none of them expires. */
   freeExpiresAt: string | null;
+  /** Already included in the balance. An unexpired trial stays visible even after the last credit is spent. */
+  teamTrial?: { expiresAt: string; amountMicros: string; remainingMicros: string };
   runway: Awaited<ReturnType<typeof readRunway>>;
+  /**
+   * The team's one-time starter offer, null when the team is not eligible or every stage is set to `0`: its total (received plus still locked)
+   * and the stages still locked, each with the credits it adds.
+   */
+  starter: { totalMicros: string; locked: { stage: Exclude<StarterStage, "signup">; amountMicros: string }[] } | null;
   /**
    * The team's plan from the database, for every member. Members also get `price` from the plan catalog when it is
    * available; admins read prices from `stripe.plans`.
@@ -73,7 +82,7 @@ export type BillingReport = {
     price?: { priceCents: number; valueMicros: string; currency: BillingCurrency };
   } | null;
   grants?: {
-    source: "starter" | "manual" | "subscription" | TopUpSource;
+    source: StarterSource | "manual" | "subscription" | TopUpSource;
     amountMicros: string;
     remainingMicros: string;
     expiresAt: string | null;
@@ -165,9 +174,11 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     return undefined;
   })) : undefined;
   // One snapshot for the grants and the credit period, so a grant committed between two reads is not misfiled.
-  const [[active, period], subscription] = await Promise.all([
-    transaction((db) => Promise.all([listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db)]),
-      { isolationLevel: "repeatable read" }),
+  const [[active, period, offer, trial], subscription] = await Promise.all([
+    transaction((db) => Promise.all([
+      listActiveCreditGrants(organizationId, db), readCreditPeriod(organizationId, db),
+      readStarterOffer(organizationId, undefined, db), findTeamTrial(organizationId, db),
+    ]), { isolationLevel: "repeatable read" }),
     subscriptionPromise,
   ]);
 
@@ -176,6 +187,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   let freeExpiresAt: Date | null = null;
   for (const grant of active) {
     balance += grant.remainingMicros;
+    if (grant.id === trial?.id) continue;
     if (period.subscriptionGrantIds.has(grant.id)) totals.planMicros += grant.remainingMicros;
     else if (grant.source === "subscription") totals.rolledOverMicros += grant.remainingMicros;
     else if (grant.source === "top_up" || grant.source === "auto_top_up") totals.topUpMicros += grant.remainingMicros;
@@ -189,6 +201,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     planMicros: totals.planMicros.toString(),
     topUpMicros: totals.topUpMicros.toString(),
     freeMicros: totals.freeMicros.toString(),
+    ...(trial && { trialMicros: trial.remainingMicros.toString() }),
   };
   const [runway, unpaid, memberPlan] = await Promise.all([
     readRunway(database, organizationId, balance, new Date()),
@@ -205,7 +218,13 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     periodMicros: period.amountMicros.toString(),
     breakdown,
     freeExpiresAt: freeExpiresAt?.toISOString() ?? null,
+    teamTrial: trial ? {
+      expiresAt: trial.expiresAt.toISOString(),
+      amountMicros: trial.amountMicros.toString(),
+      remainingMicros: trial.remainingMicros.toString(),
+    } : undefined,
     runway,
+    starter: offer ? starterReport(offer) : null,
     subscription: subscription && {
       plan: subscription.plan,
       status: subscription.status,
@@ -224,6 +243,14 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
     stripe: stripeReport && { ...stripeReport, periodPlanChanged: period.subscriptionGrantIds.size > 1 },
   };
   return json(report);
+}
+
+/** The starter credits granted plus those still to unlock, or null when there are none (every stage set to `0`). */
+function starterReport(offer: NonNullable<Awaited<ReturnType<typeof readStarterOffer>>>): BillingReport["starter"] {
+  const locked = offer.stages.flatMap(({ stage, amountMicros, unlocked }) =>
+    stage === "signup" || unlocked || amountMicros <= BigInt(0) ? [] : [{ stage, amountMicros: amountMicros.toString() }]);
+  const total = locked.reduce((sum, { amountMicros }) => sum + BigInt(amountMicros), offer.grantedMicros);
+  return total > BigInt(0) ? { totalMicros: total.toString(), locked } : null;
 }
 
 function stripeBestEffortConnection() {

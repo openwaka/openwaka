@@ -1,9 +1,10 @@
-import { db, openChannelSecret, readWhatsappSettings } from "@waka/db";
+import { db, imessageProvidersConflict, openChannelSecret, readImessageSettings, readWhatsappSettings } from "@waka/db";
 
 import { appBaseURL } from "../../lib/auth/origin";
 import { logEvent, type EventAttributes } from "../../lib/event-log";
 import { flushMetrics, recordChannelHealth } from "../../lib/event-metrics";
 import { TELEGRAM_WEBHOOK_PATH, telegramBotToken } from "../../lib/telegram-bot";
+import { imessageProvider } from "./imessage-provider";
 
 /** The Graph API version the WhatsApp adapter (@chat-adapter/whatsapp) calls by default. */
 export const WHATSAPP_GRAPH_VERSION = "v25.0";
@@ -127,6 +128,14 @@ export async function checkChannelHealth(options: ChannelHealthOptions = {}) {
   if (whatsapp) {
     checks.push(guarded(() => whatsappHealth(whatsapp.phoneNumberId, whatsapp.accessToken, fetchFn))
       .then((health) => report("whatsapp", health)));
+  }
+
+  const imessage = readImessageSettings(env);
+  if (imessage) {
+    checks.push(guarded(() => imessageProvider(imessage).health((url, init) => getJson(fetchFn, url, init)))
+      .then((health) => report("imessage", health)));
+  } else if (imessageProvidersConflict(env)) {
+    checks.push(report("imessage", { ok: false, reason: "provider_conflict" }));
   }
 
   const telegram = telegramBotToken(env);

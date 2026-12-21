@@ -43,7 +43,7 @@ Without Resend, nothing is emailed. Invitations are still created; the Members p
 
 Local scripts and tests can mint a code without email: `pnpm --filter @waka/web sign-in-code <email>` ([sign-in-code.ts](../apps/web/lib/auth/sign-in-code.ts)). It refuses to run in production or against a non-local `DATABASE_URL`.
 
-First-time email verification clears existing WhatsApp and Telegram bindings and pending link codes across all of the user’s teams. The verified user can link their chat accounts again from Chat apps.
+First-time email verification clears existing WhatsApp, Telegram and iMessage bindings and pending link codes across all of the user’s teams. The verified user can link their chat accounts again from Chat apps.
 
 ### Google and AIsa
 
@@ -82,19 +82,36 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
-| First account | Becomes the admin of a new team named `Default` | Same |
-| Later self-registered account | Gets no team. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Becomes the admin of its own `Default` team |
+| First account | Names a new team on `/onboarding/org` and becomes its admin. A sign-in that opens a deep link creates a team named `Default` instead | Same |
+| Later self-registered account | Gets no team. It lands on `/onboarding/org`, which asks for an invitation link instead of a team name | Names its own team, or gets `Default` through a deep link, and becomes its admin |
 | Create team (account menu, `/orgs`, `/account`) | Hidden; creating a team answers `403 TEAM_LIMIT_REACHED` | Available below the account’s administered-team limit. At the limit the API returns `403 USER_TEAM_LIMIT_REACHED`. |
 
 With several teams enabled, an account can create a team while it administers fewer than three teams. Joining as a regular member uses no slot. Leaving an admin role or deleting a team frees its slot. Concurrent creations by the same account serialize on its user row until the team and its admin membership commit.
 
-Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating `Default` and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. Two sign-ups at the same moment on an empty deployment can both create a team.
+Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating a team (named on `/onboarding/org`, or `Default` for a deep link) and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. Two sign-ups at the same moment on an empty deployment can both create a team.
 
 ### Sign-up and post-sign-in flow
 
-After sign-in, OpenWaka creates the `Default` team when the deployment accepts a new team and makes it active. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google and AIsa sign-ups.
+After sign-in, a user with no team names one on `/onboarding/org` when the deployment accepts a new team. An email invitation (`/invite/{id}`) or team share link (`/join/{token}`) takes the new user straight to the inviting team's accept or join flow, so they start with membership in that team only. The same rules apply to password, email-code, Google and AIsa sign-ups.
 
-After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team gets a `Default` team if the deployment accepts a new team, unless the destination is an invitation, a join link or `/onboarding/org`, where the user can name the team. If the deployment accepts no new team, the user goes to `/onboarding/org`. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts)
+After sign-in, a valid in-app `next` path takes priority. Without one, a user with one team goes to `/chat` with that team active, and a user with several teams goes to the `/orgs` picker. A user with no team goes to `/onboarding/org`. Most deep links, such as `/channels?connect=telegram` from an unlinked chat app's reply, create and activate a `Default` team so the link opens directly. Invitations and join links create no team. If the deployment accepts no new team, the user goes to `/onboarding/org`, which asks for an invitation. [Post-sign-in flow](../apps/web/lib/auth/after-sign-in.ts), [destination rules](../apps/web/lib/auth/post-auth-destination.ts)
+
+[Add to Slack](channels.md#slack) uses the exact destination `/channels?install=slack`. Signing in activates the sole team or opens the [team picker](../apps/web/app/(app)/orgs/page.tsx) for several teams. Creating a team from either this picker or a first sign-in asks for its name and opens the Slack card directly, skipping the app choice and setup page. The picker and creation form only forward this specific destination.
+
+### Creating a team and the setup page
+
+`/onboarding/org` asks for the team name and, when the deployment sets up at least one chat app, where the team will talk to Waka: Slack (marked Recommended) when the Slack app is set up, each personal chat app that is set up (WhatsApp, Telegram, iMessage), or web chat for now. The first offered app is preselected. The choice is not stored; it only picks the app the setup page starts with. After creating the team the console opens `/setup?app={choice}`. [create-team-form.tsx](../apps/web/app/(app)/onboarding/org/create-team-form.tsx)
+
+`/setup` lists four steps. Each shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. [setup-view.tsx](../apps/web/components/setup-view.tsx)
+
+| Step | What the page offers | Done when |
+| --- | --- | --- |
+| Link the chosen app | Telegram and iMessage: their link card from Chat apps, in place. WhatsApp: a link to its dialog on Chat apps. Slack: Add to Slack for an admin, else Chat apps. Web or an app the deployment no longer offers: Chat apps | The team has connected Slack, or the member has linked their own WhatsApp, Telegram or iMessage. Without a chosen app, any of these counts |
+| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member can use a connected account, or the team has an enabled custom MCP server |
+| Make it a routine | A link to Scheduled tasks | The member created an active repeating task; a one-off task does not count |
+| Invite your teammates | A link to Members | The team has another member |
+
+Finish setup opens `/chat`. Afterwards, a member who has not linked a chat app sees a **Set up Waka** card at the bottom of the main sidebar, with the number of setup steps done, that opens `/setup` (any team, including teams created before the setup page). It shows while the deployment offers a chat app and none is linked by the member's definition above (Slack counts once the team has connected it); it is hidden on `/setup`, on settings and Skills pages, and once dismissed, which is remembered per team in that browser. The card reads `GET /api/orgs/{orgId}/setup` when the console opens and again on each page change while it shows, so it goes away once a chat app is linked. [setup-card.tsx](../apps/web/components/setup-card.tsx), `setupCard` in [setup-progress.ts](../apps/web/lib/setup-progress.ts)
 
 Creating the first team reserves the account’s one-time starter credits for that team. Deleting the team or deleting and recreating the account does not renew the offer. [Starter credits](billing.md#balance-and-zero-balance)
 
@@ -111,7 +128,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 
 | Action | Member | Admin |
 | --- | --- | --- |
-| Use the agent in web chat and linked chat apps, see the members list, link their own WhatsApp or Telegram | yes | yes |
+| Use the agent in web chat and linked chat apps, see the members list, link their own WhatsApp, Telegram or iMessage | yes | yes |
 | Leave the team (from `/account`) | yes | yes, unless the last admin |
 | Invite people, cancel or resend invitations, create or reset the join link | no | yes |
 | Change roles, remove members | no | yes |
@@ -128,7 +145,7 @@ Better Auth refuses to let the last admin leave, be removed or be demoted, so a 
 
 ## Members page
 
-`/members` ([members-view.tsx](../apps/web/components/members-view.tsx)) lists every member with role, join date and whether they linked WhatsApp and Telegram (yes or no only, never the number). Members can read it. Admins also get:
+`/members` ([members-view.tsx](../apps/web/components/members-view.tsx)) lists every member with role, join date and whether they linked WhatsApp, Telegram and iMessage (yes or no only, never the number). Members can read it. Admins also get:
 
 - **Invite people.** Paste emails (comma, semicolon, space or newline separated; up to 20 unique addresses at once; `Name <a@b.com>` works) and choose a role. The dialog shows a live count (`N / 20`), warns immediately and disables submit when more than 20 addresses are entered, and submits the batch in a single request to `POST /api/orgs/{orgId}/invitations/batch`. One invitation is created per address through Better Auth so role, membership-cap and 24-hour team email limits still apply. With email configured each invitee is emailed; without it the dialog lists a link per address to copy.
 - **Invites tab.** Pending invitations with expiry, plus Resend (email mode only), copy link and cancel. Only admins can list invitations; the full-organization response omits them.
@@ -192,7 +209,7 @@ Users can delete their own account from `/account`, and team admins can permanen
 
 Deleting a team stops active/paused reminders, calls `uninstallSlack` and clears Slack thread cache, deletes `{orgId}/` workspace/Doc files and all 4-layer Eve memory objects (`_eve-memory/v1/`) for that org, deletes `chat_state_*` rows (including any low-balance `credit-turn-hold` lock), cascades all org-scoped DB tables (enqueuing OOMOL connections into `connector_revocation` via the database delete trigger and draining best-effort), and removes org-exclusive `@slack.invalid` placeholder users. Deleting an account additionally clears `verification` rows for that email/user and matching `whatsapp_login` rows. If the deleted account previously received starter credits, OpenWaka retains keyed HMAC-SHA256 digests of its verified email and OAuth provider identities in `starter_credit_claim` solely to detect repeat starter-credit claims (no plaintext email or third-party account ID is stored in that table).
 
-Messages already delivered to external Slack, WhatsApp, or Telegram servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, OTLP) cannot be deleted retroactively by OpenWaka.
+Messages already delivered to external Slack, WhatsApp, Telegram, Linq or Photon (iMessage) servers and any telemetry forwarded to external services configured by the deployment operator (PostHog, OTLP) cannot be deleted retroactively by OpenWaka.
 
 ### Self-hosted operator fallback (CLI / SQL)
 
@@ -255,4 +272,5 @@ Chat channels resolve the person behind a message to a member of a team. Setup p
 - **Web chat**: the signed-in session, in the active team ([`#web-chat`](channels.md#web-chat)).
 - **WhatsApp**: each member links their own number from Chat apps by sending a code to the team's business number ([`#whatsapp`](channels.md#whatsapp)).
 - **Telegram**: each member links from Chat apps by opening the bot and pressing Start ([`#telegram`](channels.md#telegram)).
+- **iMessage**: each member texts a code from Chat apps to the deployment's iMessage line (on Photon shared lines, to the number their admin gave them), then replies YES to confirm the team ([`#imessage`](channels.md#imessage)). There is no sign-in to the web with iMessage.
 - **Slack**. Workspace senders use their verified OpenWaka account if it is already on the connected team. Other full workspace members get a Slack-only membership for chat; Slack guests get none and cannot use Waka. Slack-only members appear on the Members page with a Slack label and have no web sign-in or administrator role. [Slack](channels.md#slack)

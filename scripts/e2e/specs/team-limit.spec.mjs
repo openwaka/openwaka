@@ -25,12 +25,12 @@ test("one team: the first account creates the team, a later sign-up asks for an 
       await page.waitForURL((next) => !next.pathname.startsWith("/login"), { timeout: 90_000 });
     }
 
-    // The first account on an empty deployment gets the Default team, as before.
+    // The first account on an empty deployment names and creates the team.
     const admin = await t.page(null);
     await signIn(admin, `${t.uid("e2e-")}@example.test`);
-    await admin.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
+    await t.createTeamInBrowser(admin, "Only Team");
     const [team, ...others] = await teams();
-    t.assert.equal(team?.name, "Default");
+    t.assert.equal(team?.name, "Only Team");
     t.assert.deepEqual(others, []);
 
     // The team menu no longer offers Create team.
@@ -73,7 +73,7 @@ test("one team: the first account creates the team, a later sign-up asks for an 
     await visitor.goto(`${web.url}/join/${token}`);
     await visitor.getByRole("button", { name: "Join team" }).click({ timeout: 60_000 });
     await visitor.waitForURL((next) => next.pathname === "/chat", { timeout: 90_000 });
-    await visitor.getByText("You joined Default.").waitFor({ timeout: 30_000 });
+    await visitor.getByText("You joined Only Team.").waitFor({ timeout: 30_000 });
     await admin.goto(`${web.url}/members`);
     await admin.getByRole("row").filter({ hasText: visitorEmail }).waitFor({ timeout: 60_000 });
     await t.screenshot(admin, "成员页-新账号用加入链接进了这个唯一的团队");
@@ -91,18 +91,34 @@ test("one team: the first account creates the team, a later sign-up asks for an 
   }
 }, { timeout: 480_000 });
 
-test("hosted teams: billing shows the starter grant on the first team and zero on the second", async (t) => {
+test("hosted teams: billing unlocks the starter offer in stages on the first team and shows zero on the second", async (t) => {
   const user = await t.user("Team creator");
-  await t.team(user, "First team");
+  const first = await t.team(user, "First team");
   const page = await t.page(user);
   await page.goto("/billing");
   const plan = page.getByRole("region", { name: "Plan", exact: true });
-  await plan.getByText(/Free gives 10,000 credits/).waitFor({ timeout: 60_000 });
-  await t.screenshot(page, "first-team-credits", { caption: "The first team has a one-time grant of 10,000 credits at the default price." });
+  const credits = page.getByRole("region", { name: "Credits", exact: true });
+  await plan.getByText(/Free gives up to 10,000 credits/).waitFor({ timeout: 60_000 });
+  // At the default price: US$2.50 now, US$10 with Slack, US$2.50 with a chat app and US$10 with a teammate or a plan.
+  await credits.getByText("1,000", { exact: true }).first().waitFor();
+  const unlocks = credits.getByRole("list");
+  t.assert.deepEqual(await unlocks.getByRole("link").allInnerTexts(), [
+    "Add Waka to Slack\n+4,000", "Link a chat app\n+1,000", "Invite a teammate or start Team\n+4,000",
+  ]);
+  t.assert.equal(await unlocks.getByRole("link", { name: /Add Waka to Slack/ }).getAttribute("href"), "/channels");
+  t.assert.equal(await unlocks.getByRole("link", { name: /Link a chat app/ }).getAttribute("href"), "/channels");
+  await t.screenshot(page, "first-team-starter", { caption: "A new first team starts with 1,000 free credits and sees what unlocks the rest of the 10,000." });
+
+  await t.member(user, first, "First teammate");
+  await page.reload();
+  await credits.getByText("5,000", { exact: true }).first().waitFor();
+  t.assert.deepEqual(await credits.getByRole("list").getByRole("link").allInnerTexts(), ["Add Waka to Slack\n+4,000", "Link a chat app\n+1,000"]);
+  const grants = await t.query('SELECT source, "amountMicros" FROM credit_grant WHERE "organizationId" = $1 ORDER BY source', [first.id]);
+  t.assert.deepEqual(grants.map((grant) => [grant.source, grant.amountMicros]), [["starter", "2500000"], ["starter_team", "10000000"]]);
+  await t.screenshot(page, "first-team-teammate", { caption: "A second member unlocks 4,000 more credits; Slack and the other chat apps are the steps left." });
 
   await t.team(user, "Second team");
   await page.reload();
-  const credits = page.getByRole("region", { name: "Credits", exact: true });
   await credits.getByText("0", { exact: true }).waitFor();
   await plan.getByText("Free", { exact: true }).waitFor();
   t.assert.equal(await plan.getByText(/Free gives/).count(), 0);

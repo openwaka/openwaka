@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import cuid from "cuid";
 import { pgTable, text, timestamp, integer, bigserial, boolean, bigint, jsonb, uniqueIndex, index, foreignKey, primaryKey, check } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
+import { STARTER_SOURCES, STARTER_STAGES } from "./credits";
 
 export const account = pgTable("account", {
   id: text().primaryKey(),
@@ -145,6 +146,13 @@ export const connectorRevocation = pgTable("connector_revocation", {
   index("connector_revocation_remoteProjectId_nextAttemptAt_idx").on(table.remoteProjectId, table.nextAttemptAt),
 ]);
 
+// `ARRAY['a'::text, …]` over fixed names (code constants, never input), for checks and partial indexes.
+const textArray = (values: readonly string[]) => sql.raw(`ARRAY[${values.map((value) => `'${value}'::text`).join(", ")}]`);
+// Grant sources of the starter stages, from STARTER_STAGE_CONFIG in credits.ts. Adding a stage there changes the
+// check and index below, so `pnpm db:generate` writes the migration.
+const STARTER_GRANT_SOURCES = STARTER_STAGES.map((stage) => STARTER_SOURCES[stage]);
+const STARTER_LATER_SOURCES = STARTER_GRANT_SOURCES.filter((source) => source !== STARTER_SOURCES.signup);
+
 export const creditGrant = pgTable("credit_grant", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -163,11 +171,13 @@ export const creditGrant = pgTable("credit_grant", {
     name: "credit_grant_organizationId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("credit_grant_one_starter_per_org").on(table.organizationId).where(sql`(source = 'starter'::text)`),
+  // The later starter stages are each granted at most once per team.
+  uniqueIndex("credit_grant_one_starter_stage_per_org").on(table.organizationId, table.source).where(sql`(source = ANY (${textArray(STARTER_LATER_SOURCES)}))`),
   index("credit_grant_organizationId_idx").on(table.organizationId),
   uniqueIndex("credit_grant_stripeInvoiceId_key").on(table.stripeInvoiceId),
   check("credit_grant_amount_check", sql`("amountMicros" > 0)`),
   check("credit_grant_remaining_check", sql`(("remainingMicros" >= 0) AND ("remainingMicros" <= "amountMicros"))`),
-  check("credit_grant_source_check", sql`(source = ANY (ARRAY['starter'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))`),
+  check("credit_grant_source_check", sql`(source = ANY (${textArray([...STARTER_GRANT_SOURCES, "manual", "subscription", "top_up", "auto_top_up"])}))`),
   check("credit_grant_subscription_check", sql`((source <> 'subscription'::text) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NOT NULL)))`),
   check("credit_grant_top_up_check", sql`((source <> ALL (ARRAY['top_up'::text, 'auto_top_up'::text])) OR (("stripeInvoiceId" IS NOT NULL) AND ("expiresAt" IS NULL OR "remainingMicros" = 0)))`),
 ]);
@@ -502,6 +512,8 @@ export const slackConnection = pgTable("slack_connection", {
   organizationId: text().notNull(),
   slackTeamId: text().notNull(),
   slackTeamName: text().notNull(),
+  // Channel connector scope is independent of who may ask questions in Slack Connect.
+  allowTeamAccountsInChannels: boolean("allow_team_accounts_in_channels").notNull().default(true),
   allowExternalChannels: boolean("allow_external_channels").notNull().default(true),
   appId: text().notNull(),
   botUserId: text().notNull(),
@@ -624,6 +636,31 @@ export const verification = pgTable("verification", {
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
 }, (table) => [
   index("verification_identifier_idx").on(table.identifier),
+]);
+
+// A member's iMessage link (Linq or Photon). `handle` is the sender's phone number or Apple ID email. `threadId` is
+// the provider's chat ID, which names a chat, not a sender: it keeps the member's chat for scheduled deliveries and
+// for the history purge trigger. `line` is what the link was made through: the deployment's number in E.164, or the
+// Photon project ID on Photon's shared pool, which has no number of its own.
+export const imessageBinding = pgTable("imessage_binding", {
+  memberId: text().primaryKey(),
+  handle: text(),
+  threadId: text(),
+  codeHash: text(),
+  codeExpiresAt: timestamp({ precision: 3 }),
+  boundAt: timestamp({ precision: 3 }),
+  line: text(),
+}, (table) => [
+  foreignKey({
+    columns: [table.memberId],
+    foreignColumns: [member.id],
+    name: "imessage_binding_memberId_fkey"
+  }).onUpdate("cascade").onDelete("cascade"),
+  uniqueIndex("imessage_binding_codeHash_key").on(table.codeHash),
+  uniqueIndex("imessage_binding_handle_key").on(table.handle),
+  check("imessage_binding_code_check", sql`(("codeHash" IS NULL) = ("codeExpiresAt" IS NULL))`),
+  check("imessage_binding_linked_check", sql`(("handle" IS NULL) = ("boundAt" IS NULL)) AND (("handle" IS NULL) = ("threadId" IS NULL)) AND (("handle" IS NULL) = ("line" IS NULL))`),
+  check("imessage_binding_state_check", sql`(("handle" IS NOT NULL) OR ("codeHash" IS NOT NULL))`),
 ]);
 
 export const whatsappBinding = pgTable("whatsapp_binding", {

@@ -64,6 +64,7 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | Test file | Flag | Also needs | Checks |
 | --- | --- | --- | --- |
 | [`skills-api.test.ts`](../apps/web/lib/api/skills-api.test.ts) | `WAKA_REAL_GITHUB_SKILL=1` | Public GitHub access | Previews a repository directory, imports its pinned commit into temporary team storage, and reads the installed skill |
+| [`account-flow.test.ts`](../apps/web/lib/auth/account-flow.test.ts) | `WAKA_REAL_DUB=1` | [Dub staging](deploy/dub.md) key `DUB_API_KEY` and fresh `DUB_TEST_CLICK_ID` | Registers by email code with a fresh click, fetches the deferred staging customer by user ID, then creates a team to count the lead. Creates one staging customer and lead. |
 | [`stripe.real.test.ts`](../apps/web/lib/billing/stripe.real.test.ts) | `WAKA_REAL_STRIPE=1` | Test-mode `STRIPE_SECRET_KEY` (a live key throws); test-mode USD and BRL plan and pack prices with the `waka_plan_*` / `waka_topup_*` lookup keys | Subscription and top-up credits are granted once, Checkout sessions and the Pix invoice are created, an unpaid top-up returns a hosted invoice |
 | [`catalog-connection.real.test.ts`](../apps/web/lib/api/catalog-connection.real.test.ts) | `WAKA_REAL_CONNECTOR=1` | `OOMOL_PERSONAL_API_KEY`, `OOMOL_PROJECT_API_KEY`, `OOMOL_PROJECT_ID` | Starts a GitHub OAuth connection through the web API, confirms it, then disconnects it (see below) |
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
@@ -154,8 +155,8 @@ Chrome is found in this order: `CHROME_PATH`, Playwright's cached `chrome-headle
 - A `waka_e2e_<run>` database on the local Postgres, migrated with `pnpm db:migrate`. `WAKA_E2E_DATABASE_URL` overrides the root `.env`'s `DATABASE_URL` as the server to use (CI sets it); both must be loopback.
 - One `next dev` process for `apps/web` on a free port, with its output in `apps/web/.next-e2e`. It also hosts the Eve agent at `/eve/v1/*`.
 - The fake services below, as servers in the runner process.
-- An environment derived from the root `.env` and then overridden: only `PATH`, `HOME` and similar shell variables are inherited; keys and URLs of external services (AI Gateway, OOMOL, Stripe, Resend, PostHog, S3, Slack, Telegram, Google) are blanked or pointed at a fake; WhatsApp is configured with dummy values; `WAKA_LOCAL_BLOB_DIR` points into the run directory in place of S3. The stack refuses to start if any URL-like value is not loopback.
-- `NODE_OPTIONS=--import=scripts/e2e/fetch-redirect.mjs` in the web process. It sends `fetch` calls for `api.resend.com`, `codeload.github.com`, `api.telegram.org`, `slack.com/api` and `ai-gateway.vercel.sh` to the fakes named by `WAKA_E2E_*_ORIGIN` variables, so product code keeps its real URLs. It refuses to run with `NODE_ENV=production` or a non-local target.
+- An environment derived from the root `.env` and then overridden: only `PATH`, `HOME` and similar shell variables are inherited; keys and URLs of external services (AI Gateway, OOMOL, Stripe, Dub, Resend, PostHog, S3, Slack, Telegram, Google) are blanked or pointed at a fake; WhatsApp is configured with dummy values; `WAKA_LOCAL_BLOB_DIR` points into the run directory in place of S3. The stack refuses to start if any URL-like value is not loopback.
+- `NODE_OPTIONS=--import=scripts/e2e/fetch-redirect.mjs` in the web process. It sends `fetch` calls for `api.dub.co`, `api.resend.com`, `codeload.github.com`, `api.telegram.org`, `slack.com/api` and `ai-gateway.vercel.sh` to the fakes named by `WAKA_E2E_*_ORIGIN` variables, so product code keeps its real URLs. It refuses to run with `NODE_ENV=production` or a non-local target.
 
 The Slack and Telegram transport specs use the base Docker sandbox. Slack uploads a cached PDF. Both channels write and send a workspace file and exercise reminder approval and delivery. The [Office skill checks](#office-skill-checks) run in the prepared Office environment.
 
@@ -172,6 +173,7 @@ Output goes to `.e2e/<run>/` (git-ignored): `logs/<process>.log`, `summary.json`
 | MCP server | [`fake-mcp.mjs`](../scripts/e2e/fake-mcp.mjs) | A custom team MCP server | `t.mcp`; bearer-token and OAuth endpoints, tools `lookup_order`, `cancel_order`, `order_photo`, every call recorded |
 | GitHub archives | [`fake-github.mjs`](../scripts/e2e/fake-github.mjs) | `codeload.github.com` | `t.github.repo(owner, repo, ref, files)` registers a public repo for skill imports |
 | OTLP collector | [`fake-otlp.mjs`](../scripts/e2e/fake-otlp.mjs) | The OpenTelemetry backend | `t.otel` returns the spans, metrics and logs the web process exported |
+| Dub | [`fake-dub.mjs`](../scripts/e2e/fake-dub.mjs) | Dub lead tracking | `t.dub.leads` contains the real Node SDK payloads. The referral spec intercepts the CDN script in the browser. |
 | PostHog | [`fake-posthog.mjs`](../scripts/e2e/fake-posthog.mjs) | PostHog ingestion | `t.posthog` returns captured events and requests |
 | Stripe | [`fake-stripe.mjs`](../scripts/e2e/fake-stripe.mjs) | Stripe API and Checkout, with signed webhooks | Started only when a test is registered with `{ stripe: true }`; `t.stack.stripe` |
 
@@ -294,6 +296,23 @@ It creates a `waka_e2e_eve_*` database, starts a mock Meta Graph API and `next d
 It prints `PASS` or `FAIL` and exits 1 on failure (2 when the key is missing). On failure it keeps the temporary directory with `web.log` and `model-calls.jsonl`. Model calls are counted by [`count-model-calls.mjs`](../scripts/e2e/count-model-calls.mjs), a `node --import` preload for the web process.
 
 Real-model output varies, so the assertions are loose. Turn anything the check finds into a deterministic test.
+
+## iMessage checks
+
+`pnpm e2e web-imessage` runs the channel against a fake Linq API and AI Gateway: linking with a code and YES, two messages at once, a photo, a sent file, a typed approval, a scheduled delivery and unlinking. It also links a member and answers on Photon shared lines, against a fake Photon API. There is no real-model script like the WhatsApp one. `pnpm test` covers the channel with these files:
+
+| File | Covers |
+| --- | --- |
+| [`imessage.test.ts`](../packages/db/src/imessage.test.ts), [`imessage-binding.test.ts`](../packages/db/src/imessage-binding.test.ts) | Code format and parsing, handle normalization, linking after the sender confirms, moves, expiry, two senders using one code at once, the history purge on unlink and move |
+| [`imessage-intake.test.ts`](../apps/web/agent/lib/imessage-intake.test.ts) | Group chats, the once-a-day reply to strangers, YES and NO, the wrong-code limit, several messages at once, a tool call after the number was unlinked |
+| [`imessage-channel.test.ts`](../apps/web/agent/lib/imessage-channel.test.ts) | Signed webhooks against a local stand-in for the Linq API: 503 when unconfigured, 401 for a bad signature, a link and then a turn as the member, two messages at once, a received file |
+| [`imessage-photon-channel.test.ts`](../apps/web/agent/lib/imessage-photon-channel.test.ts) | Photon webhooks against a local stand-in for its API: 503 and `provider_conflict` with both providers set, 401 for unsigned, forged, stale and mismatched webhooks, messages in groups, over SMS or RCS, on other platforms and of another project ignored, a link and turns, two messages at once, files in both directions, sends to a stored thread, a failed delivery logged, and the health probe |
+| [`imessage-scheduled.test.ts`](../apps/web/agent/lib/imessage-scheduled.test.ts) | Scheduling from an iMessage chat, and delivery only to a chat that is still linked |
+| [`imessage-binding.test.ts`](../apps/web/lib/api/imessage-binding.test.ts) | The Chat apps API for the caller's own link |
+
+A live check needs a development Linq line and its `LINQ_*` variables in the root `.env`. Create a webhook subscription that reaches the local app over HTTPS, such as through a tunnel, and use its secret. `linq webhooks listen --forward-to` does not work on its own: it signs each event again with a secret it does not show, so the app answers 401.
+
+A live Photon check needs a development Photon project, its `PHOTON_*` variables in the root `.env` and a webhook that reaches the local app over HTTPS, such as a tunnel. A development server never starts scheduled tasks by itself; start the due ones with `curl -X POST http://localhost:3000/eve/v1/dev/schedules/reminders`. Photon on shared lines has been checked live. A dedicated Photon line has run only against the stand-ins above.
 
 ## Verification levels
 

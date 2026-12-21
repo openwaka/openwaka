@@ -8,7 +8,7 @@ import { useMeOrg } from "@/hooks/use-me-org";
 import { decideWorkbenchGate } from "@/lib/api/workbench-gate";
 import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
-import { loginHref } from "@/lib/auth/post-auth-destination";
+import { loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -166,7 +166,8 @@ function NeedsOrgRedirect() {
   const { t } = useLocale();
 
   useEffect(() => {
-    router.replace("/onboarding/org");
+    const target = window.location.pathname + window.location.search;
+    router.replace(target === SLACK_INSTALL_PATH ? SLACK_CREATE_TEAM_PATH : "/onboarding/org");
   }, [router]);
 
   return <p className="text-sm text-muted-foreground">{t("needsOrgRedirect")}</p>;

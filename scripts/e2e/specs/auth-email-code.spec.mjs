@@ -6,7 +6,7 @@ function wrongCode(code) {
   return code === "000000" ? "111111" : "000000";
 }
 
-test("auth: an unknown email signs up by code on one screen and lands on web chat with a Default team", async (t) => {
+test("auth: an unknown email signs up by code on one screen, names the team and lands on setup", async (t) => {
   const page = await t.page(null);
   const email = `${t.uid("e2e-")}@example.test`;
   await page.goto("/login");
@@ -98,19 +98,24 @@ test("auth: an unknown email signs up by code on one screen and lands on web cha
     await t.screenshot(page, "登录页-填了旧码，提示用最新一封邮件里的码");
   }
 
-  // A valid code (including pasted spaces) signs in and registers a verified email. With no team, create Default and open web chat.
+  // A valid code (including pasted spaces) signs in and registers a verified email. With no team, the account names one.
   await code.fill(`${latest.slice(0, 3)} ${latest.slice(3)}`);
-  await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
   const [user] = await t.query(`select id, "emailVerified" from "user" where email = $1`, [email]);
   t.assert.ok(user, "account created on first sign-in");
   t.assert.equal(user.emailVerified, true);
+  t.assert.equal((await t.query(`select id from member where "userId" = $1`, [user.id])).length, 0, "no team before it is named");
+  await page.getByLabel("Team name").fill("Acme Ops");
+  await t.screenshot(page, "create-team", { caption: "A new account names its team before entering Waka." });
+  await page.getByRole("button", { name: "Create and continue" }).click();
+  await page.waitForURL((url) => url.pathname === "/setup", { timeout: 60_000 });
   const teams = await t.query(
     `select o.id, o.name, m.role from member m join organization o on o.id = m."organizationId" where m."userId" = $1`,
     [user.id],
   );
-  t.assert.deepEqual(teams.map(({ name, role }) => ({ name, role })), [{ name: "Default", role: "admin" }]);
-  await page.getByRole("heading", { name: "Chat", exact: true }).waitFor({ timeout: 60_000 });
-  await page.getByText("Default", { exact: true }).first().waitFor();
+  t.assert.deepEqual(teams.map(({ name, role }) => ({ name, role })), [{ name: "Acme Ops", role: "admin" }]);
+  await page.getByRole("heading", { name: "Get Waka working for your team", exact: true }).waitFor({ timeout: 60_000 });
+  await page.getByText("Acme Ops", { exact: true }).first().waitFor();
   // Signing in again does not create another team.
   await page.context().clearCookies({ name: /session/ });
   await t.signInInBrowser(page, email);
@@ -160,7 +165,7 @@ test("auth: after too many wrong codes the page asks for a new code until it is 
   await page.getByText("Code sent again").waitFor();
   const latest = await t.latestSignInCode(email, { after: resendAfter });
   await code.fill(latest);
-  await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context|HTTP 403|HTTP 400/.test(e)), []);
 }, { timeout: 150_000 });
 
@@ -182,7 +187,9 @@ test("auth: zh copy at phone width (screenshots for the change demo)", async (t)
   await page.getByRole("alert").waitFor();
   await t.screenshot(page, "中文 手机宽度-错码提示");
   await code.fill(otp);
-  await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
+  await page.getByLabel("团队名称").waitFor({ timeout: 60_000 });
+  await t.screenshot(page, "中文 手机宽度-给团队起名");
 }, { timeout: 150_000 });
 
 test("auth: a new visitor signs in by email and returns to Chat apps to link WhatsApp", async (t) => {
@@ -306,7 +313,7 @@ test("auth: 429s from the per-email cap and from the Vercel WAF show their own m
   await page.unroute("**/api/auth/sign-in/email-otp");
   // Clear the code field on error. The blocked request never reached the server or counted as a guess, so the same code still works.
   await page.getByLabel("Code from your email").fill(code);
-  await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
   t.assert.deepEqual(page.errors.filter((e) => !/\/api\/me\/context|HTTP 429|status of 429/.test(e)), []);
 }, { timeout: 150_000 });
 
@@ -343,5 +350,5 @@ test("auth: a send rejected by the bot check (BotID 403) shows a plain message",
   // Once unblocked, the same address can receive a code and sign in under next dev.
   await page.unroute("**/api/auth/email-otp/send-verification-otp");
   await t.signInInBrowser(page, email);
-  await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
+  await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
 }, { timeout: 150_000 });

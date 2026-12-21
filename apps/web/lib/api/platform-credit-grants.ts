@@ -6,6 +6,7 @@ import {
   type GetPlatformGrantResponse, type PlatformCreditGrant, type PutPlatformGrantBody, type PutPlatformGrantResponse,
   type RevokePlatformGrantBody, type RevokePlatformGrantResponse,
 } from "../contracts/platform";
+import { issueTeamTrial, TRIAL_PREFIX } from "../billing/team-trial";
 import { wholeCredits } from "../credits";
 import { platformJson, platformRequest } from "./platform-auth";
 
@@ -54,6 +55,13 @@ export async function putPlatformGrant(request: Request, grantId: string): Promi
 
     let grant;
     try {
+      if (grantId.startsWith(TRIAL_PREFIX)) {
+        const result = await issueTeamTrial(organizationId, grantId, amountMicros, credits, expiresAt, creditUsd);
+        if (result.error) return platformJson({ error: result.error }, result.error === "invalid_request" ? 400 : 409);
+        return platformJson<PutPlatformGrantResponse>({
+          grant: serializeGrant(result.grant, creditUsd), created: result.created,
+        }, result.created ? 201 : 200);
+      }
       grant = await grantManualCredits(organizationId, amountMicros, expiresAt, grantId);
     } catch (error) {
       if (hasDatabaseError(error, "23503")) return platformJson({ error: "organization_not_found" }, 404);

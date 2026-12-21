@@ -8,6 +8,38 @@ import { webBatchCard } from "./batch-selection";
  */
 export const WEB_CHAT_INTRO = "[waka:intro]";
 
+/**
+ * Hidden markers around streamed text (agent/channels/web.ts replyText). Each text part opens with narrationStart. Eve
+ * reports whether a part is narration (what Waka writes before it calls a tool) or reply only once the part is
+ * complete, so a narration part is then closed with narrationEnd and the page drops it (withoutNarration), as
+ * history, which keeps the reply only, does.
+ */
+export function narrationStart(partId: string) {
+  return `<!--waka-text:${encodeURIComponent(partId)}-->`;
+}
+
+export function narrationEnd(partId: string) {
+  return `<!--waka-narration:${encodeURIComponent(partId)}-->`;
+}
+
+const NARRATION_END = /<!--waka-narration:([^>]*?)-->/g;
+const TEXT_START = /<!--waka-text:[^>]*?-->(?:\n\n)?/g;
+
+/** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
+export function withoutNarration(text: string): string {
+  if (!text.includes("<!--waka-text:")) return text;
+  let out = text;
+  for (const [end, id] of text.matchAll(NARRATION_END)) {
+    const at = out.indexOf(end);
+    let start = out.lastIndexOf(`<!--waka-text:${id}-->`, at);
+    if (start === -1) start = at;
+    // Take the blank line that separated the part from the one before, so the reply keeps single blank lines.
+    if (out.slice(start - 2, start) === "\n\n") start -= 2;
+    out = out.slice(0, start) + out.slice(at + end.length);
+  }
+  return out.replace(TEXT_START, "").trim();
+}
+
 /** Matches a durable assistant reply to the browser message that requested it. */
 export function webReplyPrefix(messageId: string) {
   return `reply:${encodeURIComponent(messageId)}:`;

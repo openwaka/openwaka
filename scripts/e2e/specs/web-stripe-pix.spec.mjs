@@ -48,14 +48,14 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.equal(await credits.getByRole("button", { name: /Upgrade to Team/ }).count(), 0);
     await plan.getByRole("button", { name: "Upgrade to Team · R$99/mo" }).waitFor();
     await page.getByText("Top-up reminders come with Team. On Free, Waka pauses when the free credits run out.").waitFor();
-    await plan.getByText("Free gives 10,000 credits one time. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
+    await plan.getByText("Free gives up to 10,000 credits one time, unlocked as your team sets up Waka. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
     await sizeGroup.getByRole("radio", { name: /40,000 credits/ }).click();
     await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).waitFor();
     await t.screenshot(page, "Free plan in BRL", { caption: "巴西的免费团队：右侧套餐卡以方正网格展示按雷亚尔定价的 Team 档位（R$99/月起）及通栏升级按钮，左侧专注余额与明细。" });
     await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).click();
     await dialog.getByRole("heading", { name: "Start Team with 40,000 credits a month?" }).waitFor();
     // The mandate Waka creates covers the most expensive plan, so a later upgrade needs no new approval.
-    await dialog.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 10,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
+    await dialog.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 5,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
     await dialog.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
     await t.screenshot(page, "Start Team with Pix", { caption: "开通 Team（Pix）：弹窗内置档位网格可随时切档；确认框写明现在支付 R$399.00，银行还会请你授权每月最多 R$799（最贵套餐的价格）的 Pix Automático。" });
     // Switching tiers directly inside the dialog updates the title, breakdown and CTA live.
@@ -178,14 +178,14 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     t.assert.equal((await request(admin, "/api/auth/subscription/restore", { customerType: "organization", referenceId: team.id })).status, 200);
     t.assert.equal((await billing()).stripe.scheduledPlan, null);
 
-    // The renewal adds this month's credits, then Pix Automático fails: seven days to pay.
+    // A $50 renewal grants $5 of temporary credit. Spend $1.30 before Pix Automático fails.
     const failureTime = Math.floor(Date.now() / 1000) - 2 * 86400;
     const renewal = await stripe.finalizeRenewal(checkout.subscription, { periodStart: failureTime });
     const finalized = await billing();
-    t.assert.equal(finalized.periodMicros, "50000000");
-    t.assert.equal(finalized.unpaid, undefined);
-    t.assert.equal(BigInt(finalized.balanceMicros) - BigInt(upgraded.balanceMicros), 50_000_000n);
-    await t.query('UPDATE credit_grant SET "remainingMicros" = 37000000 WHERE "stripeInvoiceId" = $1', [renewal.id]);
+    t.assert.equal(finalized.periodMicros, "5000000");
+    t.assert.equal(finalized.unpaid?.invoiceUrl, renewal.hosted_invoice_url);
+    t.assert.equal(BigInt(finalized.balanceMicros) - BigInt(upgraded.balanceMicros), 5_000_000n);
+    await t.query('UPDATE credit_grant SET "remainingMicros" = 3700000 WHERE "stripeInvoiceId" = $1', [renewal.id]);
     await stripe.failRenewal(renewal, failureTime);
     const deadline = new Date((failureTime + 7 * 86400) * 1000).toISOString();
     const failed = await billing();
@@ -193,12 +193,12 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     const memberReport = await billing(member);
     t.assert.deepEqual(memberReport.unpaid, { deadline, amountMinor: 19900, currency: "brl" });
     t.assert.equal(memberReport.stripe, undefined);
-    t.assert.equal(BigInt(failed.balanceMicros) - BigInt(upgraded.balanceMicros), 37_000_000n);
+    t.assert.equal(BigInt(failed.balanceMicros) - BigInt(upgraded.balanceMicros), 3_700_000n);
     await page.goto(web.url + "/billing");
     const unpaid = page.getByRole("alert").filter({ hasText: "This month's plan is not paid" });
     await unpaid.getByText(/^Pix Automático could not charge R\$199 on .+\. Pay by .+ to keep this month's plan credits\. After that, Waka removes the plan credits you have not used\.$/).waitFor();
     t.assert.equal(await unpaid.getByRole("link", { name: "Pay R$199 with Pix" }).getAttribute("href"), renewal.hosted_invoice_url);
-    await page.getByRole("listitem").filter({ hasText: "Team plan · 20,000 credits" }).getByText("Unpaid").waitFor();
+    await page.getByRole("listitem").filter({ hasText: "Team plan · 2,000 credits" }).getByText("Unpaid").waitFor();
     await t.screenshot(page, "Unpaid renewal by Pix", { caption: "Pix Automático 续费扣款失败：红色横幅说明哪天没扣到、7 天内付款保留本月套餐积分，按钮直接打开 Stripe 发票上的 Pix 码。" });
     const memberPage = await t.page(member, { headers, viewport: { width: 1440, height: 900 } });
     await memberPage.goto(web.url + "/billing");
@@ -212,8 +212,10 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
     await t.screenshot(mobile, "Phone-width unpaid renewal by Pix in Chinese", { caption: "手机宽度的中文 Pix 续费失败横幅。" });
     await setLocale(admin, "en");
     await stripe.payRenewal(renewal);
-    t.assert.equal((await billing()).unpaid, undefined);
-    t.assert.equal(BigInt((await billing()).balanceMicros) - BigInt(upgraded.balanceMicros), 37_000_000n);
+    const settled = await billing();
+    t.assert.equal(settled.unpaid, undefined);
+    t.assert.equal(settled.periodMicros, "50000000");
+    t.assert.equal(BigInt(settled.balanceMicros) - BigInt(upgraded.balanceMicros), 48_700_000n);
 
     // A one-time top-up pays with a Pix code on Stripe's hosted invoice.
     await page.reload();
@@ -376,3 +378,29 @@ test("billing: the pricing selection follows a free team into its own catalog wi
   t.assert.deepEqual(purchases, []);
   t.assert.deepEqual(page.errors, []);
 }, { billing: true, stripe: true, timeout: 120_000 });
+
+test("billing: a Team trial shows its remaining credits and expiry without starting a subscription", async (t) => {
+  const admin = await t.user("Trial admin");
+  const team = await t.team(admin, "Trial team");
+  const id = "trial-v1-" + team.id;
+  await t.query(`INSERT INTO credit_grant
+    (id, "organizationId", source, "amountMicros", "remainingMicros", "expiresAt")
+    VALUES ($1, $2, 'manual', 25000000, 12500000, now() + interval '30 days')`, [id, team.id]);
+  const page = await t.page(admin, { viewport: { width: 1440, height: 900 } });
+  await page.goto("/billing");
+  await page.getByText(/5,000 of 10,000 trial credits left\. Ends .+ at .+\. No automatic renewal\./).waitFor();
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
+  await t.screenshot(page, "Team trial", { caption: "A team can see the shared trial balance and deadline, with a separate choice to subscribe." });
+
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(/Your 1,000 free credits stay\./).waitFor();
+  await t.screenshot(page, "Trial upgrade", { caption: "The upgrade keeps the team's 1,000 free credits separate from its 5,000 remaining trial credits." });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await t.query(`UPDATE credit_grant SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [id]);
+  await page.reload();
+  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
+  t.assert.equal(await page.getByText(/trial credits left/).count(), 0);
+  t.assert.deepEqual(page.errors, []);
+}, { billing: true, stripe: true, timeout: 90_000 });

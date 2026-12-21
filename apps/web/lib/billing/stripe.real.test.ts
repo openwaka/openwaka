@@ -95,6 +95,7 @@ it("creates a USD Checkout subscription session with Waka's settings in Stripe t
     });
     checkoutId = checkout.id;
     assert.equal(checkout.currency, "usd");
+    assert.equal(checkout.allow_promotion_codes, true);
     assert.deepEqual(checkout.payment_method_types, ["card"]);
     assert.match(checkout.url ?? "", /^https:\/\//);
   } finally {
@@ -129,6 +130,7 @@ it("creates a BRL Checkout subscription mandate and a hosted Pix top-up invoice 
     });
     checkoutId = checkout.id;
     assert.equal(checkout.mode, "subscription");
+    assert.equal(checkout.allow_promotion_codes, true);
     assert.equal(checkout.currency, "brl");
     assert.ok(checkout.payment_method_types.includes("pix"));
     assert.match(checkout.url ?? "", /^https:\/\//);

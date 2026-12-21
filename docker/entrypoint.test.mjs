@@ -124,6 +124,18 @@ describe("docker entrypoint", () => {
     assert.deepEqual(rest, []);
   });
 
+  it("refuses an incomplete model endpoint, or one with billing, without printing a value", () => {
+    const endpoint = { WAKA_MODEL_BASE_URL: "https://llm.example.com/v1", WAKA_MODEL: "m", WAKA_MODEL_CONTEXT_TOKENS: "128000" };
+    assert.deepEqual(unsupportedSettings(endpoint), []);
+    assert.deepEqual(unsupportedSettings({ WAKA_BILLING: "1" }), []);
+    const [billing, ...none] = unsupportedSettings({ ...endpoint, WAKA_BILLING: "1" });
+    assert.match(billing, /WAKA_BILLING=1 cannot be combined with WAKA_MODEL_BASE_URL/);
+    assert.deepEqual(none, []);
+    const [incomplete] = unsupportedSettings({ ...endpoint, WAKA_MODEL: "", WAKA_MODEL_API_KEY: "sk-secret" });
+    assert.match(incomplete, /WAKA_MODEL is required/);
+    assert.doesNotMatch(unsupportedSettings({ ...endpoint, WAKA_MODEL_BASE_URL: "https://user:hunter2@llm.example.com" }).join(), /hunter2/);
+  });
+
   it("changes nothing outside the Compose stack", () => {
     assert.deepEqual(stackEnv({}, undefined), {});
     assert.deepEqual(stackEnv({}, join(tempDir(), "missing")), {});

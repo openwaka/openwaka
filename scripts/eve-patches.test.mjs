@@ -138,7 +138,7 @@ test("Patch 3 (compaction): skips prompt measurement on provider-executed web_se
   assert.notEqual(regularToolRun.finalCompaction, regularToolRun.initialCompaction);
 });
 
-test("Eve 1.16.0 checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
+test("Eve 1.18.0 checkpoint migration upgrades v19 (1.6.1) history and suspended approval state to v20", async () => {
   const { migrateSessionCheckpoint } = await import(eveModule("dist/src/backcompat/checkpoints/checkpoint-migrations.js"));
   const { SESSION_CHECKPOINT_VERSION } = await import(eveModule("dist/src/execution/session/checkpoint.js"));
   const { SESSION_STATE_KEYS } = await import(eveModule("dist/src/kernel/session-state.js"));

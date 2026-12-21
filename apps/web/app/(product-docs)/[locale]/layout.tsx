@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { localePath } from "@/i18n/metadata";
 import { DocsProvider } from "@/components/docs/docs-provider";
 import { HtmlDocument, ROOT_METADATA } from "@/components/html-document";
+import { DubReferralScript } from "@/components/landing/dub-referral-script";
 import { EntryLink } from "@/components/landing/entry-link";
 import { WakaMark } from "@/components/waka-mark";
 import { DOCS_LOCALES, type DocsLocale } from "@/lib/landing-path";
@@ -32,6 +33,7 @@ export default async function ProductDocsLayout({ children, params }: { children
   const copy = DOCS_COPY[locale];
   return (
     <HtmlDocument lang={htmlLanguage(locale)} bodyClassName="flex min-h-screen flex-col">
+      <DubReferralScript />
       <DocsProvider
         locale={locale}
         translations={DOCS_UI_TRANSLATIONS[locale]}

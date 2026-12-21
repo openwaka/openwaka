@@ -6,7 +6,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -184,6 +184,25 @@ export {
 } from "./whatsapp-settings";
 
 export { consumeTelegramCode, resolveTelegramMove, startTelegramBinding, telegramMemberOf, telegramThreadId } from "./telegram-binding";
+export {
+  hashImessageBindCode,
+  imessageBindCodeIn,
+  imessageKeyPrefix,
+  normalizeImessageHandle,
+} from "./imessage";
+export {
+  confirmImessageChat,
+  consumeImessageBindCode,
+  deleteImessageBinding,
+  deleteImessageBindings,
+  imessageBindingView,
+  imessageMemberOf,
+  isCurrentImessageLink,
+  startImessageBinding,
+} from "./imessage-binding";
+export type { ImessageMember } from "./imessage-binding";
+export { imessageProvidersConflict, readImessageSettings } from "./imessage-settings";
+export type { ImessageSettings, LinqSettings, PhotonSettings } from "./imessage-settings";
 
 export {
   cancelOrgReminders,

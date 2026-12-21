@@ -1,5 +1,6 @@
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { clearSlackThreadCache } from "@/agent/lib/slack-thread-cache";
 import { captureConversion } from "@/lib/analytics/server";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
@@ -10,7 +11,7 @@ import { isSlackExternalPermissionsEnabled } from "@/lib/feature-flags";
 import { invalidateSlackConnections } from "@/lib/slack-connection";
 
 type Params = { params: Promise<{ orgId: string }> };
-const statusFields = { allowExternalChannels: true, slackTeamId: true, slackTeamName: true, appId: true, updatedAt: true } as const;
+const statusFields = { allowTeamAccountsInChannels: true, allowExternalChannels: true, slackTeamId: true, slackTeamName: true, appId: true, updatedAt: true } as const;
 
 function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
   if (!connection) return null;
@@ -22,13 +23,14 @@ function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null)
 
 async function connectionStatus(
   orgId: string,
-  connection: { allowExternalChannels: boolean; slackTeamId: string; slackTeamName: string; appId: string; updatedAt: Date } | null,
+  connection: { allowTeamAccountsInChannels: boolean; allowExternalChannels: boolean; slackTeamId: string; slackTeamName: string; appId: string; updatedAt: Date } | null,
   canManage: boolean,
 ) {
   const configured = slackConfigured();
   return json({
     configured,
     externalPermissionsEnabled: await isSlackExternalPermissionsEnabled({ team: { id: orgId } }),
+    allowTeamAccountsInChannels: connection?.allowTeamAccountsInChannels ?? true,
     allowExternalChannels: connection?.allowExternalChannels ?? true,
     connected: Boolean(connection),
     workspaceName: connection?.slackTeamName ?? null,
@@ -47,6 +49,23 @@ export async function GET(request: Request, { params }: Params) {
   return connectionStatus(orgId, connection, isOrgAdminRole(ctx.actor.role));
 }
 
+const settings = z.object({ allowTeamAccountsInChannels: z.boolean() }).strict();
+
+export async function PATCH(request: Request, { params }: Params) {
+  const { orgId } = await params;
+  const ctx = await requireOrgAdmin(request, orgId);
+  if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
+  const parsed = settings.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return json({ error: "invalid_request" }, 400);
+  const connection = tables.slackConnection;
+  // updatedAt is the installation timestamp used to reject stale uninstall events.
+  const [row] = await db.update(connection).set({ ...parsed.data, updatedAt: connection.updatedAt })
+    .where(eq(connection.organizationId, ctx.actor.organizationId)).returning();
+  if (!row) return json({ error: "slack_not_connected" }, 404);
+  invalidateSlackConnections();
+  return connectionStatus(orgId, row, true);
+}
+
 export async function DELETE(request: Request, { params }: Params) {
   const { orgId } = await params;
   const ctx = await requireOrgAdmin(request, orgId);
@@ -56,12 +75,12 @@ export async function DELETE(request: Request, { params }: Params) {
       .where(eq(tables.slackConnection.organizationId, ctx.actor.organizationId))
       .returning({ id: tables.slackConnection.id, botTokenSealed: tables.slackConnection.botTokenSealed });
     await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, ctx.actor.organizationId));
+    if (row) await clearSlackThreadCache(row.id, tx);
     return row;
   });
   invalidateSlackConnections();
   if (removed) {
     captureConversion("waka_channel_disconnected", ctx.actor.userId, undefined, { org_id: ctx.actor.organizationId, channel: "slack" });
-    await clearSlackThreadCache(removed.id).catch(() => {});
     await uninstallSlack(removed.botTokenSealed);
   }
   return connectionStatus(orgId, null, true);

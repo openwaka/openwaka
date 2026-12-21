@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [connector_execute_action, connector_execute_batch]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/integrations.md
 ---
 
@@ -30,7 +30,8 @@ Admins can also switch an account they can see between private and team: an admi
 
 - Name the account when it matters: "post this on the EU shop account".
 - Waka uses your private accounts for your own work and team accounts for shared work. If more than one account matches and the choice matters, Waka asks which one to use.
-- Direct chats can use personal and team accounts. Verified internal Slack rooms and enabled [Slack Connect channels](channel-slack.md) can use team accounts only. Guest and unverified rooms have no connected accounts.
+- Direct chats can use personal and team accounts. Verified internal Slack rooms and enabled [Slack Connect channels](channel-slack.md) use only team accounts by default. If an admin turns off **Team accounts in Slack channels** in Chat apps, only the requester’s personal accounts are available there. External requesters and team tasks then have no accounts. Unverified rooms have no access.
+- Slack allows financial lookups, including balances and invoice lists. Run payments, transfers, refunds, charges, payouts, card issuance and crypto swaps in Waka web chat.
 - To rename, reconnect or disconnect, open the account on the Integrations page. Renaming keeps the account working under its new name. You can also ask Waka in chat to disconnect a third-party account (Waka asks you to confirm first; members disconnect their own private accounts and admins disconnect team accounts). Disconnecting revokes access and removes the account; to use it again, add it again.
 
 If an account's sign-in has expired, Waka sends you a link in the chat to reconnect it, or you reconnect it on the Integrations page. You reconnect your own private accounts; an admin reconnects team accounts. The account keeps its name and who can use it. If a sign-in is already in progress, finish it rather than starting a new one; an unfinished sign-in is abandoned after an hour.

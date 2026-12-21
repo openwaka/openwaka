@@ -3,7 +3,7 @@ import type { SolutionPageId } from "@/lib/landing-path";
 import type { PlaybookCategory } from "@/lib/skill-categories";
 
 type Scene = SolutionPageId | PlaybookCategory | "team" | "schedule" | "approval" | "legal"
-  | "product" | "library" | "security" | "pricing" | "support";
+  | "product" | "library" | "security" | "pricing" | "support" | "experts" | "partner-kit";
 
 /** Decorative spot illustrations sit directly on the paper, with no image frame. */
 export function Illustration({ scene, className = "", eager = false }: { scene: Scene; className?: string; eager?: boolean }) {

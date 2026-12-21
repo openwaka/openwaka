@@ -17,6 +17,12 @@
     "pt-BR": "Planos e\npreços",
     "de": "Tarife und\nPreise"
   },
+  "/slack": {
+    "en": "Your AI teammate\nin Slack",
+    "zh": "Slack 里的\nAI 同事",
+    "pt-BR": "Sua colega de IA\nno Slack",
+    "de": "Ihr KI-Kollege\nin Slack"
+  },
   "/integrations": {
     "en": "Connect the tools\nyou already use",
     "zh": "把常用应用\n接入 Waka",
@@ -148,5 +154,11 @@
     "zh": "顾客在评论里\n说了什么？",
     "pt-BR": "O que dizem\nas avaliações?",
     "de": "Was sagen Kunden\nin Bewertungen?"
+  },
+  "/experts": {
+    "en": "Bring your clients\nto Waka.",
+    "zh": "把 Waka 介绍给\n你的客户",
+    "pt-BR": "Traga seus clientes\npara a Waka.",
+    "de": "Bringen Sie Kunden\nzu Waka."
   }
 }

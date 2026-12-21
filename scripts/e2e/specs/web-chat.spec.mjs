@@ -399,7 +399,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
 
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      t.assert.equal(grant?.remainingMicros, String(25_000_000 - modelRequests.length * 100));
+      t.assert.equal(grant?.remainingMicros, String(2_500_000 - modelRequests.length * 100));
       return true;
     }, { message: "the web turn's model cost to be deducted with markup" });
     const { messages: connectedHistory } = await (await page.request.get(web.url + "/eve/v1/web")).json();
@@ -557,7 +557,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     const report = recovered.filter(m => m.role === "assistant" && m.parts[0].text.startsWith(disconnectedPrefix));
     t.assert.equal(report.length, 1);
     t.assert.ok(report[0].parts[0].text.includes(disconnectedPrefix + disconnectedSuffix));
-    const file = closingPage.locator('[data-streamdown="link"]').filter({ hasText: "report.txt" });
+    const file = closingPage.locator('[data-chat-card="file"]', { hasText: "report.txt" });
     t.assert.equal(await file.count(), 1);
     const fileUrl = report[0].parts[0].text.match(/\[report\.txt\]\((https?:\/\/[^)]+)\)/)?.[1];
     t.assert.ok(fileUrl);
@@ -1028,7 +1028,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const owner = await t.user("AIsa Approver");
   await t.team(owner, "AIsa Approvals");
   const task = "#e2e quote and run the paid lookup";
-  const approval = "Run this data lookup for an estimated US$0.11?";
+  const approval = "Run this paid request for an estimated US$0.11?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
   const budget = "This session has hit its usage limit";
@@ -1086,6 +1086,8 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
       AI_GATEWAY_API_KEY: "test-gateway-key",
       AISA_API_KEY: "test-aisa-key",
       AISA_MCP_URL: origin + "/mcp",
+      // Keep the US$0.11 quote above the automatic limit, whatever its default.
+      WAKA_AISA_TURN_USD_LIMIT: "0.10",
       WAKA_SESSION_USD_LIMIT: "0.010",
       RESEND_API_KEY: "",
     }, { cleanEnv: true });

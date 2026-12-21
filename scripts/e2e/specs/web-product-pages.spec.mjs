@@ -274,6 +274,12 @@ test("web: Team prices, credits and entry labels change together on desktop and 
   await trigger.waitFor({ timeout: 60_000 });
   t.assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   t.assert.match(await trigger.innerText(), /40,000/);
+  // The free plan states this deployment's starter offer (the e2e stack's default price: US$0.0025 a credit).
+  const free = page.locator(".plan-grid article").first();
+  t.assert.match(await free.innerText(), /Up to 10,000 free credits worth \$25/);
+  t.assert.match(await free.innerText(), /1,000 credits to start, 4,000 more when you add Waka to Slack, 1,000 more when you link a chat app, and 4,000 more when you invite a teammate or start Team\./);
+  await free.scrollIntoViewIfNeeded();
+  await t.screenshot(page, "free-plan", { fullPage: false, caption: "The free plan's starter figures come from the deployment's starter settings and credit price." });
   await page.setViewportSize({ width: 1280, height: 720 });
   await trigger.evaluate(el => el.scrollIntoView({ block: "end" }));
   await trigger.press("ArrowDown");

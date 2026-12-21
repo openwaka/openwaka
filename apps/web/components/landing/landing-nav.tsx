@@ -85,13 +85,18 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
   const docsHref = menus.resources.docs.localized ? getPathname({ href: menus.resources.docs.href, locale }) : menus.resources.docs.href;
   const localized = (href: string) => getPathname({ href, locale });
   const trustHref = localized(SECURITY_PATH);
+  const directLinks = [
+    { href: "/integrations", label: copy.nav.integrations },
+    { href: PRICING_PATH, label: copy.nav.pricing },
+    ...(menus.resources.partners ? [menus.resources.partners] : []),
+  ];
   /** A menu page as a drawer link: its address in the page's language, marked when it is the current page. */
   const drawerLink = (item: { href: string; label: string }) => ({ href: localized(item.href), label: item.label, current: pathname === item.href });
 
   return (
     <header className="sticky top-0 z-30">
       {/* `relative`: the Solutions menu's panel spans this frame (NavDropdown anchor="frame"). */}
-      <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-x-2 lg:pt-0 xl:gap-x-4`}>
+      <div className={`${LANDING_FRAME} relative flex items-center gap-x-2 lg:grid lg:min-w-max lg:grid-cols-[auto_1fr_auto] lg:gap-x-3 lg:pt-0 xl:gap-x-5`}>
         <LocaleLink href="/" className="flex shrink-0 items-center gap-2">
           <WakaMark className="size-8 xl:size-9" />
           <span className="leading-none">Waka</span>
@@ -156,6 +161,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   <span className="text-sm text-[#5E5E5E]">{menus.resources.docs.blurb}</span>
                 </a>
                 <a href={`${OPENWAKA_REPOSITORY_URL}/releases`} className={MENU_LINK}>{copy.source.releases} ↗</a>
+                {menus.resources.partners && <MenuLink item={menus.resources.partners} current={pathname === menus.resources.partners.href} />}
                 <MenuLink item={menus.resources.support} current={pathname === menus.resources.support.href} />
               </div>
               <div>
@@ -173,14 +179,11 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
               </LocaleLink>
             </div>
           </NavDropdown>
-          <LocaleLink href="/integrations" aria-current={pathname === "/integrations" ? "page" : undefined} className={NAV_LABEL}>{copy.nav.integrations}</LocaleLink>
-          <LocaleLink
-            href={PRICING_PATH}
-            aria-current={pathname === PRICING_PATH ? "page" : undefined}
-            className={`${NAV_LABEL} aria-[current=page]:font-semibold aria-[current=page]:text-[#111111]`}
-          >
-            {copy.nav.pricing}
-          </LocaleLink>
+          {directLinks.map(({ href, label }) => (
+            <LocaleLink key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={NAV_LABEL}>
+              {label}
+            </LocaleLink>
+          ))}
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap sm:gap-2 lg:ml-0 lg:gap-1 xl:gap-2">
@@ -238,9 +241,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                   groups: menus.solutions.categories.map((category) => ({ title: category.label, links: category.items.map(drawerLink) })),
                   more: drawerLink(menus.solutions.all),
                 },
-                {
-                  links: [drawerLink({ href: "/integrations", label: copy.nav.integrations }), drawerLink({ href: PRICING_PATH, label: copy.nav.pricing })],
-                },
+                { links: directLinks.map(drawerLink) },
                 {
                   title: menus.resources.label,
                   links: [

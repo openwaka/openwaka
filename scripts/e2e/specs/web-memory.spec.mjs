@@ -195,7 +195,7 @@ test("memory follows a bound member across four chat channels and only reaches t
       check(tag, tools, notes);
     }
     for (const [room, user, tag] of [["CPUBLIC", "UGUEST", "guest"], ["DGUEST", "USINGLE", "singleGuest"]]) {
-      await slack(room, user, tag, "Slack guests can't use Waka yet.");
+      await slack(room, user, tag, "Slack guests need a verified Waka team account with the same email to use Waka.");
       t.assert.equal(first.has(tag), false, "unmatched guests never reach the model or its memory");
     }
     const invitation = await t.api(owner, "/api/auth/organization/invite-member", {

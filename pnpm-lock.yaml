@@ -185,6 +185,7 @@ overrides:
   cross-spawn@7: ^7.1.0
   undici@7: ^7.30.1
   body-parser@2: ^2.4.0
+  '@dub/better-auth@0.0.6>zod': 4.6.7
   '@vercel/cli-config@0.3.1>zod': 4.6.7
   dompurify@3: ^3.5.0
 
@@ -192,7 +193,7 @@ pnpmfileChecksum: sha256-ykIzg+7/vXeIf9cZLs82CokFplb5X4Gjqie5WddUjjs=
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': 859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12
-  eve@1.16.0: ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44
+  eve@1.18.0: 899998f7f49e46376b443536429461eeb4b033ff7ab1179d24ca43cbcc12bb6f
 
 importers:
 
@@ -210,6 +211,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@ai-sdk/openai-compatible':
+        specifier: 3.0.101
+        version: 3.0.101(zod@4.6.7)
       '@ai-sdk/react':
         specifier: 4.0.203
         version: 4.0.203(react@19.3.0)(zod@4.6.7)
@@ -240,9 +244,18 @@ importers:
       '@chat-adapter/whatsapp':
         specifier: 4.45.0
         version: 4.45.0(patch_hash=859dcfe67cae72f542f2410644bca84fe38ca8ec17f6c4f10cf8ec165a760b12)(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      '@dub/analytics':
+        specifier: 0.0.33
+        version: 0.0.33
+      '@dub/better-auth':
+        specifier: 0.0.6
+        version: 0.0.6
       '@fontsource-variable/noto-sans-sc':
         specifier: 5.3.1
         version: 5.3.1
+      '@linqapp/chat-sdk-adapter':
+        specifier: 0.6.0
+        version: 0.6.0(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))
       '@opentelemetry/api':
         specifier: 1.9.1
         version: 1.9.1
@@ -276,6 +289,9 @@ importers:
       '@opentelemetry/sdk-trace-base':
         specifier: 2.12.0
         version: 2.12.0(@opentelemetry/api@1.9.1)
+      '@photon-ai/chat-adapter':
+        specifier: 0.5.1
+        version: 0.5.1(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)
       '@shikijs/core':
         specifier: ^4.6.0
         version: 4.6.0
@@ -348,9 +364,12 @@ importers:
       drizzle-orm:
         specifier: 1.0.0-rc.6
         version: 1.0.0-rc.6(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.7)
+      dub:
+        specifier: 0.75.0
+        version: 0.75.0
       eve:
-        specifier: 1.16.0
-        version: 1.16.0(patch_hash=ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
+        specifier: 1.18.0
+        version: 1.18.0(patch_hash=899998f7f49e46376b443536429461eeb4b033ff7ab1179d24ca43cbcc12bb6f)(@linqapp/sdk@0.47.1)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0)
       fumadocs-core:
         specifier: 16.19.11
         version: 16.19.11(@types/estree-jsx@1.0.5)(@types/hast@3.0.5)(@types/mdast@4.0.4)(@types/react@19.3.0)(lucide-react@1.55.0(@types/react@19.3.0)(react@19.3.0))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(zod@4.6.7)
@@ -567,11 +586,27 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/openai-compatible@3.0.101':
+    resolution: {integrity: sha512-GpdlOmFV9ws8+a2j7Dm+thnlApoCBa4ygiitUsgUoiQgaJnqz6N91cM/z+g/7cfH/ejB9J5pAcpuW+yPTBn5Kw==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider-utils@5.0.89':
+    resolution: {integrity: sha512-yFnWd+eHQzdVjytY1GoPTqzQ/ZWbCTioG9ksAJQdvW5PWffUnN8xcjKWqpD+idzgwmXfOiqhFsFwA3zP6jOTXA==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/provider-utils@5.0.93':
     resolution: {integrity: sha512-wPd8qMulxy9ygjbJjycHeHtg+OdhaAmWICojEt/PpHwmU8wBvSdMuULcYmh7TRyfed9YoHLrRYmWgbBGJydSWQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/provider@4.0.40':
+    resolution: {integrity: sha512-NtOF+ZFG6L1LIADoPAWy3yKMJgUOMlnB26eF/Qo9G5rMT6QkorqjJ03jX+i0t0Qm8fpC6ZkL7cInn92r6cmngA==}
+    engines: {node: '>=22'}
 
   '@ai-sdk/provider@4.0.41':
     resolution: {integrity: sha512-C2Wb6SWavyql/QIN08f0DQy6h+1RPTIg9ux0t4WTb6t8DI12M30Lwg1lEGJ/WpLUu2Kclnt1jbex8B39tP0BZQ==}
@@ -920,6 +955,12 @@ packages:
 
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
+
+  '@dub/analytics@0.0.33':
+    resolution: {integrity: sha512-gR162jQYKMRqSsYbg64xj695FG0vIhmlmIFhE8Mz9cHvN5P44tP9cWgnqpx94Z5eo5xPkgiWUIeZTy0Ilm9w5Q==}
+
+  '@dub/better-auth@0.0.6':
+    resolution: {integrity: sha512-l7k1PVro6Ib6buBvB/ONlHl1xBH/nU0nbF9m0NawMYNeGhJwmw73JTg6HbhuBgfSRuzZUhI4jRhnldPzejWubg==}
 
   '@eloqnt/config@0.1.2':
     resolution: {integrity: sha512-0pdjiCFur3M1fxuoPIoLS/ElTNerOdmkjToiLi399ITOLE/HRvHxJ5OjuOPQqPIZcbYXr2+WAWu3dnXMjt/WZg==}
@@ -1431,6 +1472,14 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
+  '@linqapp/chat-sdk-adapter@0.6.0':
+    resolution: {integrity: sha512-kodovGynKDVpm2SpjZPsAGL1gXPdENKueuWgScarHGGiZBGpWR9ZRsl7bAo4Zj1YLnnJAKYLZQ+LyPnXlMbfWg==}
+    peerDependencies:
+      chat: ^4.34.0
+
+  '@linqapp/sdk@0.47.1':
+    resolution: {integrity: sha512-jXBZdXccuL5Sm3s9URtxzSnhQdSFQhZ1R2W2Aw33+RhAzKIsplPmQcyBKdXhv9tY7n17xitjO6MPv+mSk0Ytcg==}
+
   '@mermaid-js/parser@1.2.1':
     resolution: {integrity: sha512-n12NohV3mrUyUL2o93IgG/ifeW9FTyeJn3zDxkhwa8MJ9Fxg3HQMlA3RiGmD/3UnJvheztkjjQAjA2T4LmUcpw==}
 
@@ -1934,6 +1983,16 @@ packages:
   '@parcel/watcher@2.6.0':
     resolution: {integrity: sha512-7FNeNl8NCE7aINx7WXiKQrPYZWC/hvrTsmk6zmxbI7LTXE7hVek/n8AfVgpe2y82zl3w0HvCHN0bVKMBoJcC0w==}
     engines: {node: '>= 10.0.0'}
+
+  '@photon-ai/api@0.12.0':
+    resolution: {integrity: sha512-mdJqGXp1SRGN55Lb8NYt5v6hmZVI5JW03AnLGmf3uvB/Wj4qHxbAmGlr+3VtS+5z/qeFM6S5/CK5yQV8ONXmLA==}
+    engines: {node: '>=22'}
+
+  '@photon-ai/chat-adapter@0.5.1':
+    resolution: {integrity: sha512-2ThF5WwW7sC+sFJJz+cDoF2N9FfYagwdUcNWseHL5v1TrJ6Z2+zxRejw/rLVuwPByXaDMQDKlv1U2SDugmYMdg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      chat: ^4.44.0
 
   '@posthog/browser-common@0.12.0':
     resolution: {integrity: sha512-P1CubrDp1xwYi2DQxjzJITEeMJpZ7qYcbHuhtXLHgkG8bE6gLy0JwkykjRtEFbElvJNbHQO1jQi7Cbb3JyazNw==}
@@ -2495,6 +2554,9 @@ packages:
   '@smithy/types@4.20.0':
     resolution: {integrity: sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A==}
     engines: {node: '>=18.0.0'}
+
+  '@socket.io/component-emitter@3.1.2':
+    resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
 
   '@sparticuz/chromium@153.0.0':
     resolution: {integrity: sha512-jiGWqSvPMdu4+P9TilYqAR7yEGPEHINx+lCvE/NqNO/EHYzF/x1hUiI5T6ioVIt7dEy7n88byyT0vk+dnsgQwA==}
@@ -4162,6 +4224,9 @@ packages:
       zod:
         optional: true
 
+  dub@0.75.0:
+    resolution: {integrity: sha512-2EIs/26v79mHLCkdXc9ZSLw6S9/9RioYnUnh/RuYvXL2aQI5VPi9AUn/onxTz2y26DVuKQBNeBHJhEOTqq9Wog==}
+
   dunder-proto@1.0.1:
     resolution: {integrity: sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==}
     engines: {node: '>= 0.4'}
@@ -4187,6 +4252,13 @@ packages:
 
   end-of-stream@1.4.5:
     resolution: {integrity: sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==}
+
+  engine.io-client@6.6.9:
+    resolution: {integrity: sha512-SW56tqPLLcpG30Jgq0wWmVrV7RPNmREu7H4u0OAxU8XBcuZW8QAZdILWX/tJlX1QrfzhbSU5Zdk5QQEuwuTqOQ==}
+
+  engine.io-parser@5.2.3:
+    resolution: {integrity: sha512-HqD3yTBfnBxIrbnM1DoD6Pcq8NECnh8d4As1Qgh0z5Gg3jRRIqijury0CL3ghu/edArpUYiYqQiDUQBIs4np3Q==}
+    engines: {node: '>=10.0.0'}
 
   enhanced-resolve@5.26.0:
     resolution: {integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==}
@@ -4391,8 +4463,8 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
-  eve@1.16.0:
-    resolution: {integrity: sha512-JCLEB3xspz39t5aB9pYXOVLQCYuQPXJQOEWvQrsAvr4gmaJAZt0svAJ1wKSqsZAQCdzwxe1Ywu0GrHvcuWhLiQ==}
+  eve@1.18.0:
+    resolution: {integrity: sha512-cqkOuUbSw+QbCXm1YzMsXRohxcxRE9N3xgWO16fq8Ca8ux0pZRpqkRUJXrHJ2GnlWH/DYPYfZ7xqT3IOhSMuYQ==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -4400,6 +4472,7 @@ packages:
       '@nuxt/kit': ^4.0.0
       '@nuxt/schema': ^4.0.0
       '@opentelemetry/api': ^1.0.0
+      '@workflow/world-postgres': '>=5.5.0 <5.9.0'
       ai: ^7.1.4
       braintrust: ^3.0.0
       chat: ^4.42.0
@@ -4418,6 +4491,8 @@ packages:
       '@nuxt/schema':
         optional: true
       '@opentelemetry/api':
+        optional: true
+      '@workflow/world-postgres':
         optional: true
       braintrust:
         optional: true
@@ -5128,6 +5203,10 @@ packages:
 
   jsonlines@0.1.1:
     resolution: {integrity: sha512-ekDrAGso79Cvf+dtm+mL8OBI2bmAOt3gssYs833De/C9NmIpWDWyUO4zPgB5x2/OhY366dkhgfPMYfwZF7yOZA==}
+
+  jsonpath-rfc9535@1.1.0:
+    resolution: {integrity: sha512-Bj8ldGo67FNvj5nNsxGN7frkUcHZWqszNkfBOvfxOM1+WUa5J0PiGaflroTKOjGo2JQhOC1DZUaTv4tGzBaQLQ==}
+    engines: {node: '>=20'}
 
   jsx-ast-utils@3.3.5:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
@@ -5873,6 +5952,7 @@ packages:
 
   po-parser@2.2.0:
     resolution: {integrity: sha512-NdTrKgh0oO7+y+RFX8KKhOB438x/j94UGXEFzl/7pHH0JjWSn42iJ9tgmPksIO6n1JKDHmNDcejPJfKspljB9g==}
+    deprecated: Moved to @eloqnt/po-parser, which continues from 2.2.1 with the same API
 
   points-on-curve@0.2.0:
     resolution: {integrity: sha512-0mYKnYYe9ZcqMCWhUjItv/oHjvgEsfKvnUTg8sAtnHr3GVy7rGkXCb6d5cSyqrWqL4k81b9CPg3urd+T7aop3A==}
@@ -6225,6 +6305,9 @@ packages:
     resolution: {integrity: sha512-xRXBn0pPqQTVQiC8wyQrKs2MOlX24zQ0POGaj0kultvoOCstBQM5yvOhAVSUwOMjQtTvsPWoNCHfPGwaaQJhTw==}
     engines: {node: '>= 18'}
 
+  server-only@0.0.1:
+    resolution: {integrity: sha512-qepMx2JxAa5jjfzxG79yPPq+8BuFToHd1hm7kI+Z4zAq1ftQiP7HcxMhDDItrbtwVeLg/cY2JnKnrcFkmiswNA==}
+
   set-blocking@2.0.0:
     resolution: {integrity: sha512-KiKBS8AnWGEyLzofFfmvKwpdPzqiy16LvQfK3yv/fVH7Bj13/wl3JSR1J+rfgRE9q7xUJK4qvgS8raSOeLUehw==}
 
@@ -6290,6 +6373,14 @@ packages:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
 
+  socket.io-client@4.8.4:
+    resolution: {integrity: sha512-7wjKAvVXYOJsbmUgkWbnhPD4bFpkqrUR0++XOjpGFmqDqsqV1CI93VTraeExLxpjxEqrWgFoSRZu1ihjLWfkAA==}
+    engines: {node: '>=10.0.0'}
+
+  socket.io-parser@4.2.7:
+    resolution: {integrity: sha512-IH/iSeO9T6gz1KkFleGDWkG9N3dl4jXVYUtMhIqH10Md0ttMer8nUNWiP1DKuNrybD2xBrixLJdCC9J6ECoYkg==}
+    engines: {node: '>=10.0.0'}
+
   sonner@2.0.8:
     resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
     peerDependencies:
@@ -6318,6 +6409,9 @@ packages:
 
   stable-hash@0.0.5:
     resolution: {integrity: sha512-+L3ccpzibovGXFK+Ap/f8LOS0ahMrHTf3xu7mMLSpEGU0EO9ucaysSylKo9eRDFNhWve/y275iPmIZ4z39a9iA==}
+
+  standardwebhooks@1.4.2:
+    resolution: {integrity: sha512-o+vfJtMhDfyEYh9d8qdPcr4OWN7uhru7CARM+sGaGtvc4c8+Sc/tCCFIsixuZK+lGFexM1TRXY4rAKUe7QUHbA==}
 
   statuses@2.0.2:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
@@ -6727,6 +6821,10 @@ packages:
     resolution: {integrity: sha512-sqMMuL1rc0FmMBOzCpd0yuy9trqF2yTTVe+E9ogwCSWQCdDEtQUwrZPT6AxqtsFGRNxycgncbP/xmOOSPw5ZUw==}
     engines: {node: '>= 6.0'}
 
+  xmlhttprequest-ssl@2.1.3:
+    resolution: {integrity: sha512-M6UMVO8dVCAxBudZ02FsKGXXxp//bKBqockRsXq81w4jfpvJuODR/6ZusSFeKma+5ozKgH3zeUKWyytaAP9eAA==}
+    engines: {node: '>=0.4.0'}
+
   xtend@4.0.2:
     resolution: {integrity: sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==}
     engines: {node: '>=0.4'}
@@ -6806,6 +6904,20 @@ snapshots:
       pkce-challenge: 5.0.1
       zod: 4.6.7
 
+  '@ai-sdk/openai-compatible@3.0.101(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.89(zod@4.6.7)
+      zod: 4.6.7
+
+  '@ai-sdk/provider-utils@5.0.89(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@standard-schema/spec': 1.1.0
+      '@workflow/serde': 4.1.0
+      eventsource-parser: 3.1.1
+      zod: 4.6.7
+
   '@ai-sdk/provider-utils@5.0.93(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.41
@@ -6813,6 +6925,10 @@ snapshots:
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
+
+  '@ai-sdk/provider@4.0.40':
+    dependencies:
+      json-schema: 0.4.0
 
   '@ai-sdk/provider@4.0.41':
     dependencies:
@@ -7291,6 +7407,14 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
+  '@dub/analytics@0.0.33':
+    dependencies:
+      server-only: 0.0.1
+
+  '@dub/better-auth@0.0.6':
+    dependencies:
+      zod: 4.6.7
+
   '@eloqnt/config@0.1.2': {}
 
   '@eloqnt/extractor@0.1.0(@swc/helpers@0.5.23)':
@@ -7690,6 +7814,16 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
+  '@linqapp/chat-sdk-adapter@0.6.0(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))':
+    dependencies:
+      '@linqapp/sdk': 0.47.1
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      standardwebhooks: 1.4.2
+
+  '@linqapp/sdk@0.47.1':
+    dependencies:
+      standardwebhooks: 1.4.2
+
   '@mermaid-js/parser@1.2.1':
     dependencies:
       '@chevrotain/types': 11.1.2
@@ -8065,6 +8199,28 @@ snapshots:
       '@parcel/watcher-linux-x64-musl': 2.6.0
       '@parcel/watcher-win32-arm64': 2.6.0
       '@parcel/watcher-win32-x64': 2.6.0
+
+  '@photon-ai/api@0.12.0':
+    dependencies:
+      '@opentelemetry/api': 1.9.1
+      standardwebhooks: 1.4.2
+      zod: 4.6.7
+
+  '@photon-ai/chat-adapter@0.5.1(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(zod@4.6.7)':
+    dependencies:
+      '@chat-adapter/shared': 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      '@opentelemetry/api': 1.9.1
+      '@photon-ai/api': 0.12.0
+      chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
+      mime-types: 3.0.2
+      socket.io-client: 4.8.4
+    transitivePeerDependencies:
+      - ai
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+      - workflow
+      - zod
 
   '@posthog/browser-common@0.12.0':
     dependencies:
@@ -8621,6 +8777,8 @@ snapshots:
   '@smithy/types@4.20.0':
     dependencies:
       tslib: 2.8.1
+
+  '@socket.io/component-emitter@3.1.2': {}
 
   '@sparticuz/chromium@153.0.0(bare-buffer@3.7.3)':
     dependencies:
@@ -10041,6 +10199,11 @@ snapshots:
       pg: 8.23.1
       zod: 4.6.7
 
+  dub@0.75.0:
+    dependencies:
+      jsonpath-rfc9535: 1.1.0
+      zod: 4.6.7
+
   dunder-proto@1.0.1:
     dependencies:
       call-bind-apply-helpers: 1.0.2
@@ -10062,6 +10225,20 @@ snapshots:
   end-of-stream@1.4.5:
     dependencies:
       once: 1.4.0
+
+  engine.io-client@6.6.9:
+    dependencies:
+      '@socket.io/component-emitter': 3.1.2
+      debug: 4.4.3
+      engine.io-parser: 5.2.3
+      ws: 8.23.1
+      xmlhttprequest-ssl: 2.1.3
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  engine.io-parser@5.2.3: {}
 
   enhanced-resolve@5.26.0:
     dependencies:
@@ -10440,13 +10617,14 @@ snapshots:
 
   etag@1.8.1: {}
 
-  eve@1.16.0(patch_hash=ae03a155df0394d1fa3b36e5fa78ad3986cb8f5207d1e1b24d93a452d0d5cf44)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
+  eve@1.18.0(patch_hash=899998f7f49e46376b443536429461eeb4b033ff7ab1179d24ca43cbcc12bb6f)(@linqapp/sdk@0.47.1)(@opentelemetry/api@1.9.1)(ai@7.1.7(zod@4.6.7))(chat@4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7))(next@16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react@19.3.0):
     dependencies:
       ai: 7.1.7(zod@4.6.7)
       nitro: 3.0.261103-rc
       rolldown: 1.3.2
       undici: 8.12.4
     optionalDependencies:
+      '@linqapp/sdk': 0.47.1
       '@opentelemetry/api': 1.9.1
       chat: 4.45.0(ai@7.1.7(zod@4.6.7))(zod@4.6.7)
       next: 16.4.6(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -11226,6 +11404,8 @@ snapshots:
   json5@2.2.3: {}
 
   jsonlines@0.1.1: {}
+
+  jsonpath-rfc9535@1.1.0: {}
 
   jsx-ast-utils@3.3.5:
     dependencies:
@@ -12691,6 +12871,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  server-only@0.0.1: {}
+
   set-blocking@2.0.0: {}
 
   set-cookie-parser@3.1.3: {}
@@ -12802,6 +12984,24 @@ snapshots:
 
   smol-toml@1.9.1: {}
 
+  socket.io-client@4.8.4:
+    dependencies:
+      '@socket.io/component-emitter': 3.1.2
+      debug: 4.4.3
+      engine.io-client: 6.6.9
+      socket.io-parser: 4.2.7
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  socket.io-parser@4.2.7:
+    dependencies:
+      '@socket.io/component-emitter': 3.1.2
+      debug: 4.4.3
+    transitivePeerDependencies:
+      - supports-color
+
   sonner@2.0.8(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
@@ -12818,6 +13018,8 @@ snapshots:
   srvx@1.0.8: {}
 
   stable-hash@0.0.5: {}
+
+  standardwebhooks@1.4.2: {}
 
   statuses@2.0.2: {}
 
@@ -13349,6 +13551,8 @@ snapshots:
   xdg-portable@7.3.0:
     dependencies:
       os-paths: 4.4.0
+
+  xmlhttprequest-ssl@2.1.3: {}
 
   xtend@4.0.2: {}
 

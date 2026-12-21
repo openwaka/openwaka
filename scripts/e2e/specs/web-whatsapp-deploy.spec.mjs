@@ -95,7 +95,12 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await page.getByLabel("Password", { exact: true }).fill(password);
     await t.screenshot(page, "password-sign-up", { caption: "A deployment without a Resend key accepts password sign-up." });
     await page.getByRole("button", { name: "Create account", exact: true }).click();
-    await page.waitForURL("**/chat", { timeout: 60_000 });
+    // A new account names its team first. With no chat app set up, the only choice is web.
+    await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
+    t.assert.equal(await page.getByRole("radio").count(), 0);
+    await t.createTeamInBrowser(page, "Owner Team");
+    await page.getByRole("link", { name: "Finish setup" }).click();
+    await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     // Web chat is the home page; with no chat app set up it shows no chat-app hint.
     await page.getByRole("textbox", { name: "Message Waka" }).waitFor({ timeout: 30_000 });
     t.assert.equal(await page.getByRole("note").count(), 0);
@@ -113,7 +118,9 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await newcomer.getByLabel("Password", { exact: true }).fill(password);
     await t.screenshot(newcomer, "public-sign-up", { caption: "The existing installation shows account creation on its login page." });
     await newcomer.getByRole("button", { name: "Create account", exact: true }).click();
-    await newcomer.waitForURL("**/chat", { timeout: 60_000 });
+    await t.createTeamInBrowser(newcomer, "Newcomer Team");
+    await newcomer.getByRole("link", { name: "Finish setup" }).click();
+    await newcomer.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     await newcomer.locator(".is-assistant").filter({ hasText: introduction }).waitFor({ timeout: 60_000 });
     t.assert.equal(await newcomer.getByRole("note").count(), 0);
     const { rows: memberships } = await db.query(
@@ -123,7 +130,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal(memberships.length, 1);
     t.assert.notEqual(memberships[0].organizationId, orgId);
     t.assert.equal(memberships[0].role, "admin");
-    await t.screenshot(newcomer, "public-sign-up-chat", { caption: "An account created without an invitation opens their own team's chat and sees Waka's introduction." });
+    await t.screenshot(newcomer, "public-sign-up-chat", { caption: "An account created without an invitation names its own team, finishes setup and sees Waka's introduction in chat." });
     const signedIn = await t.page(null);
     await signedIn.goto(web.url + "/login");
     await signedIn.getByLabel("Work email").fill(ownerEmail);
@@ -263,7 +270,8 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     t.assert.equal((await post(appSecret)).status, 200);
     await waitFor(() => sent.length > 0, { message: "WhatsApp reply sent through mock Graph API" });
     t.assert.equal(sent[0].to, sender);
-    t.assert.match(sent[0].text.body, /vinculada/);
+    // The welcome follows the owner's account language (English here), not the phone number's country.
+    t.assert.match(sent[0].text.body, /^Linked to Waka for Owner Team\. I'm your team's AI assistant\./);
 
     t.assert.equal((await post(appSecret, "Hello Waka")).status, 200);
     await waitFor(() => sent.find((message) => /needs a payment method/.test(message.text?.body)), { message: "payment setup WhatsApp reply", timeout: 45_000 });

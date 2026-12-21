@@ -1,0 +1,1 @@
+ALTER TABLE "slack_connection" ADD COLUMN "allow_team_accounts_in_channels" boolean DEFAULT true NOT NULL;

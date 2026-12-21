@@ -655,6 +655,10 @@
           "support": {
             "menu": "Support",
             "blurb": "Troubleshoot a problem or contact us"
+          },
+          "partners": {
+            "menu": "Partner program",
+            "blurb": "Refer clients and estimate your commission."
           }
         }
       },
@@ -805,7 +809,7 @@
         },
         {
           "q": "What does it cost?",
-          "a": "The first team you create is eligible for a one-time grant of free credits that never expire. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
+          "a": "The first team you create gets free credits that never expire, unlocked in steps as the team connects Slack and invites a teammate. Everyone shares one balance. An admin can review prices in Billing and upgrade to Team for monthly credits. Active Team subscribers can also buy top-ups."
         }
       ]
     },
@@ -1172,7 +1176,7 @@
   "Pricing": {
     "hero": {
       "title": "One credit balance for the whole team.",
-      "body": "Your first team gets 20,000 free credits that never expire. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
+      "body": "Your first team gets up to {freeCredits} free credits that never expire, unlocked as you set Waka up. Add teammates at no extra cost. Choose Team for monthly credits or host Waka yourself."
     },
     "plans": {
       "sectionLabel": "Plans",
@@ -1180,16 +1184,22 @@
         "name": "Free",
         "subtitle": "Try Waka with your team.",
         "price": "$0",
-        "cadence": "20,000 free credits worth $25",
+        "cadence": "Up to {freeCredits} free credits worth {freeUsd}",
         "ctaStart": "Start free",
         "ctaSignedIn": "Open console",
         "features": [
-          "A one-time grant for the first team you create. These credits never expire.",
+          "For the first team you create: {freeSteps}. They never expire.",
           "No credit card required",
           "Unlimited team members",
           "Chat on the web, Slack, Telegram and WhatsApp. WhatsApp AI chat supports numbers from Brazil, Türkiye, the EU and the EEA.",
           "Built-in skills, integrations catalog, custom MCP servers, scheduled tasks, and shared Docs"
-        ]
+        ],
+        "steps": {
+          "signup": "{credits} credits to start",
+          "slack": "{credits} more when you add Waka to Slack",
+          "chat_app": "{credits} more when you link a chat app",
+          "team": "{credits} more when you invite a teammate or start Team"
+        }
       },
       "team": {
         "name": "Team",
@@ -1334,7 +1344,7 @@
     },
     "cta": {
       "title": "Start with free credits.",
-      "body": "Your first team gets 20,000 credits. When you need more, an admin can choose a monthly amount and review the price in Billing before subscribing.",
+      "body": "Your first team gets up to {freeCredits} credits. When you need more, an admin can choose a monthly amount and review the price in Billing before subscribing.",
       "start": "Go to Billing",
       "openConsole": "Open Billing"
     }
@@ -1479,7 +1489,7 @@
     },
     "pricing": {
       "title": "Pricing · Waka",
-      "description": "Your first team gets 20,000 free credits that never expire. Compare monthly Team plans from $25 a month, top-ups and self-hosting options."
+      "description": "Your first team gets up to {freeCredits} free credits that never expire. Compare monthly Team plans from $25 a month, top-ups and self-hosting options."
     },
     "info": {
       "privacy": {
@@ -1498,11 +1508,150 @@
         "title": "Security & trust · Waka",
         "description": "See how Waka separates private and shared data, limits access to connected accounts and requests approval for sensitive actions."
       }
+    },
+    "slack": {
+      "title": "Waka for Slack · Your AI teammate",
+      "description": "Add Waka to Slack to answer questions in channels and DMs, search team files, connect tools and send scheduled reports back to the thread."
+    },
+    "experts": {
+      "title": "Waka partner program · OpenWaka",
+      "description": "Explore the Waka partner program. Estimate commissions on Team plans and top-ups, see how to refer a client by email and check payout rules."
     }
   },
   "LanguageBar": {
     "text": "This page is also available in English.",
     "action": "View in English",
     "dismiss": "Close"
+  },
+  "Slack": {
+    "headline": "Your AI teammate",
+    "accent": "in Slack",
+    "intro": "Ask Waka a question in a channel or a direct message. Waka can find and read team files and docs, connect to your tools and run scheduled tasks like posting a weekly sales report.",
+    "add": "Add to Slack",
+    "help": "Slack Help",
+    "how": "How to add Waka to Slack",
+    "steps": [
+      {
+        "title": "Sign in to Waka",
+        "body": "Select Add to Slack and sign in. Choose a Waka team you administer or create a new one."
+      },
+      {
+        "title": "Choose your workspace",
+        "body": "In Chat apps, select Add to Slack. Check that Slack shows the workspace you want to connect."
+      },
+      {
+        "title": "Review permissions",
+        "body": "Select Allow in Slack. If your workspace requires approval, ask a Slack admin to approve the app."
+      }
+    ],
+    "accuracy": "AI answers can be inaccurate. Check important details before acting on them.",
+    "plan": "Depending on your workspace tier and Slack’s policies, full AI assistant and workspace features may require a paid Slack plan."
+  },
+  "Experts": {
+    "intro": "Refer a new team and earn 20% on eligible Team subscriptions and credit top-ups for 12 months from the first payment.",
+    "pilot": "Pilot · Now through June 30, 2027",
+    "headline": "Bring your clients",
+    "accent": "to Waka.",
+    "apply": "Apply to join",
+    "estimate": "Estimate commission",
+    "example": "One client spending {spend} a month could earn you <amount>{total} in a year</amount>.",
+    "show": "What would you show a client?",
+    "agency": {
+      "title": "Consultants and agencies",
+      "body": "Start with the Monday sales meeting. Have Waka post last week’s revenue, new signups and the biggest changes in Slack before the team meets.",
+      "link": "See Waka in Slack"
+    },
+    "creator": {
+      "title": "Creators and community leads",
+      "body": "Walk your audience through a prospect search. Pick an industry and a city, then show how Waka finds companies and explains why each one fits.",
+      "link": "Explore the prospecting playbook"
+    },
+    "calc": {
+      "title": "What could you earn?",
+      "intro": "This example starts with no carryover. All clients start paying in the same month and spend the same amount each month.",
+      "pricing": "See Team pricing",
+      "clients": "New clients",
+      "plan": "Monthly Team plan per client",
+      "topups": "Monthly top-ups per client",
+      "months": "Paid months in the first year",
+      "monthly": "Monthly commission",
+      "total": "Estimated commission",
+      "eligible": "Eligible payments per month",
+      "threshold": "First month at or above $50",
+      "carry": "Below $50 · rolls over",
+      "month": "Month {n}",
+      "reset": "Reset example",
+      "note": "Estimates in USD exclude tax, refunds and chargebacks. The $50 milestone tracks total earnings. Only commissions that have cleared the 30-day hold count toward a payout.",
+      "invalid": "Enter a whole number from 1 to 9,999.",
+      "topUpHint": "Total of one-time and automatic top-ups in USD",
+      "invalidTopUp": "Enter 0 or a positive multiple of {step}."
+    },
+    "steps": "From application to first payout",
+    "flow": [
+      {
+        "title": "Apply on Dub",
+        "body": "Share your website or social profile and a task you’d show a client. Once approved, you’ll have a partner contact to help you register referrals."
+      },
+      {
+        "title": "Refer a client",
+        "body": "Share your personal link before your client signs up. If you don’t have a link yet, email the partner team the company name, signup email and contact person. We’ll reply within one business day."
+      },
+      {
+        "title": "Review your statement",
+        "body": "You’ll receive last month’s statement by the 10th. Each commission becomes available after a 30-day hold. On the 15th of each month, we process payouts for available balances of $50 or more."
+      }
+    ],
+    "support": "What partners get",
+    "benefits": "The pilot includes a demo account, a product overview and a one-page sales guide. A partner contact will help with referrals, statements and questions.",
+    "faq": {
+      "title": "Program details",
+      "items": [
+        {
+          "q": "Which payments count?",
+          "a": "All partners earn the same 20% on actual Team subscription payments, top-up packs and automatic top-ups, excluding taxes and refunds. Free credits, self-hosted deployments and accounts used by your own company do not qualify."
+        },
+        {
+          "q": "When does an email referral count?",
+          "a": "Get confirmation from the partner team before the client’s first payment. The confirmation email reserves the referral for 60 days. If the client hasn’t paid by then, the reservation expires."
+        },
+        {
+          "q": "Which clients are ineligible?",
+          "a": "You can’t register past paying clients or prospects our sales team is already working with. Your own company’s accounts also earn no commission."
+        },
+        {
+          "q": "Will I keep earning after the pilot ends?",
+          "a": "Yes. The pilot is open now through June 30, 2027. For each client attributed to you during the pilot, the full 12 months start on their first payment. Even if they first pay in June, you still earn 20% on eligible payments after June 30 for the rest of that window."
+        },
+        {
+          "q": "When will I get paid?",
+          "a": "Each commission becomes available after a 30-day hold. We send the previous month’s statement by the 10th. On the 15th of each month, we initiate payouts for available balances of $50 or more. Smaller balances carry over. How soon the funds arrive depends on the payment method, which our finance team will confirm."
+        },
+        {
+          "q": "What happens after a refund or chargeback?",
+          "a": "If a payment is refunded or charged back within 60 days, the corresponding commission is deducted the following month."
+        },
+        {
+          "q": "What are the sales rules?",
+          "a": "Use the prices on the Waka website. No discounts or cashback. Only promise features listed on the site. Don’t send spam or unauthorized marketing emails on Waka’s behalf. Violations result in reversal of the related commissions and termination of the partnership."
+        },
+        {
+          "q": "Can I charge for setup or training?",
+          "a": "Yes. You set your fees and bill your client directly. The 20% commission only applies to eligible payments the client makes to Waka."
+        },
+        {
+          "q": "Can I share a referral link?",
+          "a": "Yes, once your link is active. The last partner link a client clicks in the 90 days before signup gets credit. If someone also registered the client by email, the earlier of email confirmation and signup wins."
+        }
+      ]
+    },
+    "closing": "Who would you introduce to Waka?",
+    "closingBody": "Tell us who you work with and what you’d demo first. A public example helps. Keep confidential client details out of your application.",
+    "template": {
+      "label": "View referral email template",
+      "download": "Download blank template",
+      "note": "Fill in client details in your email app. Downloading the template doesn’t register a referral.",
+      "subject": "Waka referral · [Company name]",
+      "body": "Hello Waka partner team,\n\nI’d like to refer a new client who hasn’t paid yet.\n\nCompany  [Company name]\nRegistration email  [Email address]\nContact  [Contact name]\n\nPlease confirm eligibility and the time you approved the referral. Thank you."
+    }
   }
 }

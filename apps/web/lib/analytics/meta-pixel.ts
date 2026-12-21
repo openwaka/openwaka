@@ -1,10 +1,10 @@
+import { PRIVATE_LINK_NEXT, PRIVATE_LINK_PATH } from "./private-links";
+
 const META_PIXEL_ID_PATTERN = /^\d{5,20}$/;
 
-/** Sensitive token-bearing or private document routes that must never be sent to Meta Pixel. */
-const META_PIXEL_EXCLUDED_PATH = /^\/(?:invite|join|connect|p|connector\/callback)(?:\/|$)/i;
-
-/** Redirect targets carrying invitation, join, connect, document, or OAuth callback routes in query strings. */
-const META_PIXEL_EXCLUDED_QUERY = /(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|join|p|connector(?:%2F|\/)callback)(?:%2F|\/|%3F|\?|&|$)/i;
+/** Private routes, and partner click IDs or referral keys, never reach Meta Pixel. */
+const META_PIXEL_EXCLUDED_PATH = PRIVATE_LINK_PATH;
+const META_PIXEL_EXCLUDED_QUERY = new RegExp(`(?:^|[?&])(?:dub_id|via)=|${PRIVATE_LINK_NEXT.source}`, "i");
 
 /**
  * Validate NEXT_PUBLIC_META_PIXEL_ID. Meta Pixel IDs are numeric strings; blank or non-numeric values keep the pixel
@@ -22,22 +22,6 @@ export const META_PIXEL_REGISTRATION_COOKIE = "waka_meta_reg";
 export function isMetaPixelExcludedUrl(pathname: string, search = ""): boolean {
   const cleanPath = pathname.split(/[?#]/)[0] || "/";
   return META_PIXEL_EXCLUDED_PATH.test(cleanPath) || META_PIXEL_EXCLUDED_QUERY.test(search);
-}
-
-/**
- * Return true when an auth request's Referer points to a public sign-up surface rather than an excluded/private route.
- * OAuth callbacks arriving from external providers omit or carry the provider's Referer and are validated again client-side
- * on the landing destination.
- */
-export function isPublicMetaPixelRegistration(headers: Headers | null | undefined): boolean {
-  const referer = headers?.get("referer");
-  if (!referer) return true;
-  try {
-    const url = new URL(referer);
-    return !isMetaPixelExcludedUrl(url.pathname, url.search);
-  } catch {
-    return false;
-  }
 }
 
 /** Check whether the one-shot Meta Pixel registration flag cookie is present in document.cookie. */

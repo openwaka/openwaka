@@ -7,21 +7,28 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/billing.md
 ---
 
 ## What it does
 
-When billing is on, each team spends from one shared balance of prepaid credits. The work Waka does for anyone on the team is paid from that balance, whichever chat app they use.
+With billing on, everyone on a team spends from one prepaid balance across all chat apps.
 
 Credits are used by:
 
 - The AI model's work on each request: every reply, including the steps Waka takes with its tools along the way.
-- Paid web data lookups, by what each lookup actually cost.
+- Paid AIsa calls (data, images, video), at actual cost.
 - Scheduled task runs, personal and team, the same way as a request in chat.
 
-A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. The default grant is US$25 and never expires. Your installation can change the amount or turn it off. Later teams start with zero, even if you delete the first team or delete and recreate your account.
+A request costs more when it involves more work, such as long conversations, big files or many steps. Only the first team you create is eligible for starter credits. They never expire and unlock in four steps, by default up to US$25 in total:
+
+- US$2.50 when you start.
+- US$10 more once the team connects Slack.
+- US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
+- US$10 more once a second member joins the team, or the team upgrades to a paid plan.
+
+Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
 
 ## Availability and prerequisites
 
@@ -37,9 +44,11 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 ## How to use it
 
 - Plans: a team starts on Free. An admin can upgrade to Team, which adds credits every month; the Billing page lists the plan sizes with their prices and monthly credits. Prices are in US dollars, or in Brazilian reais for teams in Brazil.
-- On a free team, choosing a monthly allowance on the homepage or Pricing page preselects that allowance in Billing if it is available. An admin can review the local price, change the selection and confirm the upgrade. Selecting an allowance alone never starts a subscription.
+- On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
+- When starting a Team subscription, an admin can enter a promotion code at Stripe Checkout. Codes do not apply to top-ups or plan changes.
+- A Team trial shares the smallest Team allowance without a card or automatic renewal. Billing shows the balance and end date. Unused trial credits expire on that date even if you upgrade earlier.
 - Rollover: unused Team plan credits roll over for one month, then expire.
-- Spending order: Waka spends rolled-over credits first, then this month's plan credits, then top-up credits, and free credits last.
+- Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
 - Members who run low choose Ask an admin for more. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
@@ -54,11 +63,11 @@ Everyone on the team can open the Billing page. Members see the balance, the cur
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.
 - Asking an admin for credits needs email to be set up on the installation and at least one admin with a verified email.
 - A team with a pending or active Stripe subscription or an unpaid Pix upgrade invoice cannot be deleted (including via solo-admin account deletion) until the subscription is cancelled on Billing; see [Data and privacy](data-and-privacy.md).
-- Separately from credits, a single conversation that has used a lot pauses with a usage-limit question. Approve to keep going.
+- Separately from credits, Waka pauses with a usage-limit question when one request has used US$1 of AI model cost or worked for 15 minutes, and when a conversation has used a lot in total. Approve to keep going, or stop. Your installation can change these limits. See [Approvals](approvals.md).
 
 ## Common misconceptions
 
 - "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
-- "Only chat messages cost credits." Scheduled task runs and paid data lookups use credits too.
+- "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
 - "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
-- "Waka can add credits for me." No. Credits are added on the Billing page by an admin.
+- "Waka can add credits for me." Ask an admin to add credits in Billing.

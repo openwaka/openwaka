@@ -239,7 +239,7 @@ test("web: the homepage plays the workspace demo, switches comparisons and shows
   await t.screenshot(phone, "landing-zh-phone-demo", { caption: "手机 390px · 示意：顶部只显示应用图标，频道变成对话上方的一排按钮，切到 # 周报", locator: phone.locator("#what") });
   t.assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "no horizontal scroll on a phone");
 
-  // Portuguese at 1024px: the three menus and two links fit the header on one line.
+  // Portuguese at 1024px: the three menus and direct links fit the header on one line.
   const pt = await t.page(null, { locale: "pt-BR", viewport: { width: 1024, height: 800 } });
   await pt.goto("/pt-br");
   await pt.getByRole("heading", { level: 1, name: /Conheça a Waka,\s*sua colega de IA\./ }).waitFor({ timeout: 60_000 });

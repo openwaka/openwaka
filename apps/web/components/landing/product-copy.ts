@@ -99,7 +99,7 @@ export type ProductSharedCopy = {
     trust: MenuEntry;
     explore: string;
     /** The Resources menu: Docs, the homepage sections (one line on each) and Support. */
-    resources: { label: string; docs: MenuEntry; channels: string; integrations: string; faq: string; support: MenuEntry };
+    resources: { label: string; docs: MenuEntry; channels: string; integrations: string; faq: string; support: MenuEntry; partners: MenuEntry };
   };
   sample: string;
   you: string;

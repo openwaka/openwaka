@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "566628a4-abc5-4e17-a8a8-76124a500bbf",
+  "prevIds": [
+    "7b2660ce-9a65-4132-9557-8e02e28b4d45"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "credit_grant",
+        "credit_grant_one_starter_stage_per_org"
+      ],
+      "writes": [
+        "s|idx|public.credit_grant_one_starter_stage_per_org",
+        "n|idx|public.credit_grant_one_starter_stage_per_org",
+        "e|idx|public.credit_grant_one_starter_stage_per_org",
+        "n|rel|public.credit_grant_one_starter_stage_per_org"
+      ],
+      "reads": [
+        "n|tbl|public.credit_grant",
+        "n|sch|public",
+        "n|col|public.credit_grant.organizationId",
+        "n|col|public.credit_grant.source"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "credit_grant"
+      ],
+      "writes": [
+        "s|ck|public.credit_grant.credit_grant_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.credit_grant",
+        "n|sch|public",
+        "n|col|public.credit_grant.source",
+        "e|col|public.credit_grant.source"
+      ],
+      "sqlHash": "3c69eb1b1be980ba"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "credit_grant",
+        "name": "credit_grant_one_starter_stage_per_org",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(source = ANY (ARRAY['starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text]))",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"credit_grant\",\"credit_grant_source_check\"]",
+      "set": {
+        "value": "(source = ANY (ARRAY['starter'::text, 'starter_slack'::text, 'starter_chat_app'::text, 'starter_team'::text, 'manual'::text, 'subscription'::text, 'top_up'::text, 'auto_top_up'::text]))"
+      }
+    }
+  ]
+}

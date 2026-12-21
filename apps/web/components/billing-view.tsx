@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -8,6 +9,7 @@ import { PageHeader, PageLoadError } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import type { StarterStage } from "@waka/db/credits";
 import type { BillingReport } from "@/lib/api/billing";
 import { isOrgAdminRole } from "@/lib/api/org-role";
 import { requestOrgCredits } from "@/lib/api/real-client";
@@ -15,7 +17,7 @@ import { moneyFormatter, declinedOn, defaultUpgradePlan, returnSettled, runwayOf
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { capitalize, runwayText, useBillingFormat, type BillingFormat } from "./billing-format";
 import { BillingInvoices } from "./billing-invoices";
-import { MemberPlanCard, PlanCard, PlanDialog } from "./billing-plan";
+import { MemberPlanCard, PlanCard, PlanDialog, TeamTrialSummary } from "./billing-plan";
 import { AutoTopUpSection, TopUpDialog } from "./billing-top-ups";
 
 const RETURN_REFRESHES = 10;
@@ -66,6 +68,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
   }, [reload]);
 
   const free = Boolean(stripe && !subscription);
+  const trialPlan = subscription ? undefined : report?.teamTrial;
   const selectedPlan = (target && stripe?.plans.some((plan) => plan.name === target) ? target : undefined)
     ?? (stripe ? defaultUpgradePlan(stripe.plans, free ? preferredValueMicros : undefined)?.name : undefined);
   // A free team in BRL pays its first plan in Checkout, where Pix comes first.
@@ -106,12 +109,12 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
             {stripe ? (
               <PlanCard
                 key={`${orgId}-${restored}`} orgId={orgId} format={format} data={stripe} pix={pix} waiting={waiting} reload={reload}
-                starterMicros={report.grants?.find(grant => grant.source === "starter")?.amountMicros}
+                starterMicros={report.starter?.totalMicros} teamTrial={trialPlan}
                 target={selectedPlan ?? undefined} onTarget={setTarget} onChange={openPlan}
               />
             ) : !admin && report.subscription ? <MemberPlanCard format={format} subscription={report.subscription} /> : null}
           </div>
-          {stripe && (stripe.autoTopUp || free) ? (
+          {stripe && !trialPlan && (stripe.autoTopUp || free) ? (
             <AutoTopUpSection
               key={`${orgId}-${restored}-${auto?.mode ?? "free"}-${subscription?.plan ?? ""}`}
               orgId={orgId} format={format} data={stripe} pix={pix} reload={reload} creditUsd={creditUsd}
@@ -221,9 +224,10 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
   const renewal = subscription?.periodEnd ?? null;
   const total = BigInt(report.balanceMicros);
   const segments = SEGMENTS.flatMap((segment) => {
-    const amount = BigInt(report.breakdown[segment.key]);
+    const amount = BigInt(report.breakdown[segment.key] ?? "0");
     if (amount <= BigInt(0) || total <= BigInt(0)) return [];
     const rule = segment.key === "topUpMicros" ? copy.neverExpires
+      : segment.key === "trialMicros" && report.teamTrial ? fill(copy.expires, { date: format.day(report.teamTrial.expiresAt) })
       : segment.key === "freeMicros" ? (report.freeExpiresAt ? fill(copy.expires, { date: format.day(report.freeExpiresAt) }) : copy.neverExpires)
         : !renewal ? null
           : fill(segment.key === "rolledOverMicros" ? copy.expires : subscription?.cancelAt ? copy.ends : copy.resets, { date: format.day(renewal) });
@@ -279,8 +283,40 @@ function CreditsCard({ format, report, stripe, admin, free, pix, orgId, capped, 
         ))}
         {segments.length === 0 ? <span className="text-[13px] text-muted-foreground">{copy.noCredits}</span> : null}
       </div>
+      {!stripe && !subscription && report.teamTrial ? <TeamTrialSummary format={format} trial={report.teamTrial} /> : null}
+      {report.starter?.locked.length ? <StarterUnlocks format={format} locked={report.starter.locked} /> : null}
       <RunwayLine runway={runway} format={format} threshold={auto?.settings?.thresholdMicros} />
     </section>
+  );
+}
+
+/** Where each later starter stage (STARTER_STAGE_CONFIG in @waka/db/credits) is unlocked. */
+const UNLOCK_LINKS = {
+  slack: { href: "/channels", label: "unlockSlack" },
+  chat_app: { href: "/channels", label: "unlockChatApp" },
+  team: { href: "/members", label: "unlockTeam" },
+} as const satisfies Record<Exclude<StarterStage, "signup">, { href: string; label: string }>;
+
+/** The starter credits a team can still unlock, each linking to the page where it does so. */
+function StarterUnlocks({ format, locked }: { format: BillingFormat; locked: NonNullable<BillingReport["starter"]>["locked"] }) {
+  const { copy, fill } = format;
+  return (
+    <div className="flex flex-col gap-1 border-t border-border pt-3.5">
+      <h3 className="text-[13px] font-medium text-foreground">{copy.unlockTitle}</h3>
+      <ul className="flex flex-col">
+        {locked.map(({ stage, amountMicros }) => (
+          <li key={stage}>
+            <Link
+              href={UNLOCK_LINKS[stage].href}
+              className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 text-[13px] text-foreground underline-offset-4 hover:underline"
+            >
+              <span className="truncate">{copy[UNLOCK_LINKS[stage].label]}</span>
+              <span className="text-muted-foreground tabular-nums">{fill(copy.unlockAmount, { credits: format.credits(amountMicros) })}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

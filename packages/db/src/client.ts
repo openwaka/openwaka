@@ -100,7 +100,16 @@ export async function transaction<T>(
       await tx.execute(sql`select set_config('statement_timeout', ${String(timeout)}, true), set_config('idle_in_transaction_session_timeout', ${String(timeout)}, true)`);
       return work(tx);
     }, config);
+    // Avoid an unhandled rejection if the deadline fires before Drizzle finishes rolling back.
+    void result.catch(() => {});
     return await Promise.race([result, deadline]);
+  } catch (error) {
+    // Postgres's idle_in_transaction_session_timeout shares this deadline; normalize it when it beats the JS timer.
+    if (hasDatabaseError(error, "25P03")) {
+      discard = true;
+      throw new Error("Transaction timed out", { cause: error });
+    }
+    throw error;
   } finally {
     clearTimeout(timer);
     client.off("error", failConnection);

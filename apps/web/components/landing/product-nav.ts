@@ -1,5 +1,6 @@
 import { PRODUCT_SECTIONS, type ProductMessages } from "@/components/landing/product-copy";
-import { DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref, SUPPORT_PATH } from "@/lib/landing-path";
+import { showPartnerProgram } from "@/lib/partner-program";
+import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRODUCT_OVERVIEW, SOLUTION_PAGES, solutionHref, SUPPORT_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
 import { groupByPlaybookCategory, PLAYBOOK_CATEGORY_COPY } from "@/lib/skill-categories";
 import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -31,6 +32,7 @@ export type NavMenus = {
     /** Homepage sections, by their anchor; the header points them at the homepage in this language. */
     sections: { anchor: "#channels" | "#integrations" | "#faq"; label: string; blurb: string }[];
     support: NavMenuItem;
+    partners?: NavMenuItem;
   };
 };
 
@@ -72,6 +74,7 @@ export function navMenus({ shared, solutions }: ProductMessages, locale: Locale,
         { anchor: "#integrations", label: sections.integrations, blurb: resources.integrations },
         { anchor: "#faq", label: sections.faq, blurb: resources.faq },
       ],
+      partners: showPartnerProgram ? { href: EXPERTS_PATH, label: resources.partners.menu, blurb: resources.partners.blurb } : undefined,
       support: { href: SUPPORT_PATH, label: resources.support.menu, blurb: resources.support.blurb },
     },
   };

@@ -7,12 +7,15 @@ import {
   chatSignInSettledMarkdown,
   isSameOriginUrl,
   matchTypedPromptOption,
+  narrationEnd,
+  narrationStart,
   parseApprovalCardContent,
   parseChatSignIn,
   parseChatPromptOptions,
   resolveChatMessagePrompt,
   scheduledReply,
   splitLeadingSkillCommand,
+  withoutNarration,
 } from "@/lib/web-chat";
 
 /** The reply as the history returns it: heading paragraph first, through markdown (agent/channels/web.ts). */
@@ -532,4 +535,41 @@ it("keeps conversation approvals bound to the displayed session, interaction and
     assert.equal(settled?.disabled, true);
     assert.equal(settled?.selectedLabel, tier);
   }
+});
+
+describe("withoutNarration", () => {
+  // As agent/channels/web.ts replyText streams them: parts joined by a blank line, each text part opening with a marker.
+  const part = (id: string, value: string, narration = false) =>
+    `${narrationStart(id)}\n\n${value}${narration ? `\n\n${narrationEnd(id)}` : ""}`;
+
+  it("drops narration parts and keeps the reply, files and prompts", () => {
+    const streamed = [
+      part("t1.0", "Found the model lister. Checking which video models are available.", true),
+      part("t1.1", "Checking pricing.", true),
+      part("t1.2", "不是，没有全部试过。\n\n| 模型 | 状态 |\n| --- | --- |\n| wan | 不可用 |"),
+      "[clip.mp4](/api/orgs/o/files/" + "a".repeat(64) + "/clip.mp4)",
+    ].join("\n\n");
+    assert.equal(
+      withoutNarration(streamed),
+      "不是，没有全部试过。\n\n| 模型 | 状态 |\n| --- | --- |\n| wan | 不可用 |\n\n[clip.mp4](/api/orgs/o/files/" + "a".repeat(64) + "/clip.mp4)",
+    );
+  });
+
+  it("keeps an acknowledgment left open and joins it to the reply with one blank line", () => {
+    const streamed = [part("t1.0", "我先查一下手册。"), part("t1.1", "Checking the chat apps.", true), part("t1.2", "可以在网页和 Slack 里聊。")]
+      .join("\n\n");
+    assert.equal(withoutNarration(streamed), "我先查一下手册。\n\n可以在网页和 Slack 里聊。");
+  });
+
+  it("shows a part while it streams, before Eve says whether it is narration", () => {
+    assert.equal(withoutNarration(part("t1.0", "Checking the man")), "Checking the man");
+    assert.equal(withoutNarration(part("t1.0", "Checking the manual.", true)), "");
+  });
+
+  it("keeps narration between replies of the same id apart and leaves history text unchanged", () => {
+    const id = "turn:1.0/x";
+    assert.equal(withoutNarration(`${part(id, "a", true)}\n\n${part("turn:1.1", "b")}`), "b");
+    const history = "Plain reply\n\n<!--waka-batch:abc-->\nrows  ";
+    assert.equal(withoutNarration(history), history);
+  });
 });

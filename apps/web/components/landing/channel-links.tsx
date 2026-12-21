@@ -6,7 +6,8 @@ import { getLandingMessages } from "@/components/landing/messages";
 import { LANDING_FRAME as FRAME, MUTED } from "@/components/landing/palette";
 import { PRODUCT_SECTIONS } from "@/components/landing/product-copy";
 import { localePath, type PublicPath } from "@/i18n/metadata";
-import { DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
+import { showPartnerProgram } from "@/lib/partner-program";
+import { EXPERTS_PATH, DOCS_LOCALES, DOCS_PATH, PLAYBOOKS_PATH, PRICING_PATH, PRIVACY_PATH, PRODUCT_OVERVIEW, SECURITY_PATH, SOLUTION_PAGES, solutionHref, SUPPORT_PATH, TERMS_PATH } from "@/lib/landing-path";
 import { LOCALES, type Locale } from "@/lib/locale";
 import { OPENWAKA_SOCIAL_PROFILES } from "@/lib/site";
 import { SKILL_SOLUTIONS, skillSolutionHref } from "@/lib/skill-solutions";
@@ -87,6 +88,7 @@ export async function LandingFooter({ locale, path, locales = LOCALES }: { local
       title: home.footer.company,
       links: [
         { href: AISA_URL, label: "AIsa", external: true },
+        ...(showPartnerProgram ? [{ href: localePath(EXPERTS_PATH, locale), label: product.shared.menu.resources.partners.menu }] : []),
         { href: localePath("/creator-program", locale), label: home.footer.creatorProgram },
         { href: localePath(PRIVACY_PATH, locale), label: home.footer.privacy },
         { href: localePath(TERMS_PATH, locale), label: home.footer.terms },

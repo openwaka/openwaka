@@ -1,19 +1,19 @@
 # Billing
 
-Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a starter grant, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, nothing is metered and the Billing page does not exist.
+Billing is optional. When it is on, each team spends from prepaid **credits**: the agent's model and paid-data costs are deducted from the team's balance, and a team with no balance gets a credit notice in chat until credits are added. Credits come from a staged starter offer, manual grants, Stripe subscription plans and Stripe top-ups. When it is off, nothing is metered and the Billing page does not exist.
 
 ## Switching billing on
 
 | Setting | Effect |
 | --- | --- |
-| `WAKA_BILLING=1` | Turns on metering, the starter grant, the zero-balance stop, the Billing page (`/billing`) and the billing APIs. Any other value is off. |
+| `WAKA_BILLING=1` | Turns on metering, the starter offer, the zero-balance stop, the Billing page (`/billing`) and the billing APIs. Any other value is off. |
 | `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (both) | Turns on Stripe: plans, top-ups, invoices. |
 
 With `WAKA_BILLING` unset, `/billing` and `/api/orgs/{orgId}/billing/*` return 404, the shell shows no credits, turns are never gated or charged, and the Stripe plugin's `/subscription/*` routes answer 404 even if Stripe keys are present. The CLI and the platform API below still work, since they only write grants.
 
 With `WAKA_BILLING=1` but no Stripe keys (a self-host that tops teams up by hand), the Billing page shows the balance, spend breakdown and runway to everyone, and the grant list to admins. There are no plans, invoices or top-up controls. Members can still use **Ask an admin for more**, which needs email ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)).
 
-Settings are validated at server start ([`validateBillingSettings`](../apps/web/instrumentation.ts)): an invalid `WAKA_CREDIT_USD` or `WAKA_CREDIT_MARKUP` stops the server from booting, whether or not billing is on.
+Settings are validated at server start ([`validateBillingSettings`](../apps/web/instrumentation.ts)): an invalid `WAKA_CREDIT_USD`, `WAKA_CREDIT_MARKUP` or starter stage amount stops the server from booting, whether or not billing is on.
 
 ## What is billed
 
@@ -24,23 +24,40 @@ Amounts are stored in micro-USD (`1_000_000` per US$1). Only member-scoped turns
 
 Each charge is multiplied by `WAKA_CREDIT_MARKUP` (a decimal of at least 1, default `1`) and rounded to a whole micro-USD. It is written as a content-free assistant message row (cost only, in the turn's chat) and deducted in the same transaction. The row's id is derived from team, Eve session, turn and run or call id, so a replayed event never charges twice.
 
-Deduction spends the grants in this order: grants that expire, earliest expiry first; then grants without expiry: top-ups, manual grants, starter. Ties go to the older grant. The balance never goes below zero: the part of a charge beyond the remaining balance is not recorded as debt.
+Deduction spends the grants in this order: grants that expire, earliest expiry first; then grants without expiry: top-ups, manual grants, starter stages. Ties go to the older grant. The balance never goes below zero: the part of a charge beyond the remaining balance is not recorded as debt.
 
 **Display.** Credits are a display unit: `credits = USD / WAKA_CREDIT_USD`, with `WAKA_CREDIT_USD` defaulting to `0.0025`. Balances round down, spend rounds to nearest, and anything positive under one credit shows as `<1`. Billing views and emails show credits; the database and APIs keep micro-USD.
 
-**Session cap.** `WAKA_SESSION_USD_LIMIT` (default 5) is separate from credits. It is Eve's per-session spend limit on the raw model cost, in USD, enforced whether or not billing is on: the session pauses for a continuation prompt there, and each approval doubles the next threshold ([agent.ts](../apps/web/agent/agent.ts)).
+**Session and turn caps.** These limits are separate from credits and apply whether or not billing is on. They read the raw model cost in USD that AI Gateway reports, and pause the turn with Eve's continuation prompt (**Approve** or **Stop**) before its next model call ([agent.ts](../apps/web/agent/agent.ts)):
+
+- `WAKA_SESSION_USD_LIMIT` (default 5): the session's total spend. Each approval doubles the next threshold.
+- `WAKA_TURN_USD_LIMIT` (default 1): what one turn spends since it started or since its last approval ([turn-limits.ts](../apps/web/agent/lib/turn-limits.ts)).
+- `WAKA_TURN_MINUTES_LIMIT` (default 15): how long one turn has worked since it started or since a member last answered one of its prompts. It also bounds a step that the runtime replays after a crash or timeout, whose lost calls Eve's usage totals no longer include.
+
+A scheduled run cannot be asked, so it fails at a cap (`SESSION_USAGE_LIMIT_REACHED`), or is cancelled as needing input when it runs in a chat's session. See [agent.md](agent.md#entry-point).
+
+With `WAKA_MODEL_BASE_URL` no cost is reported, so the two USD caps never pause a turn; `WAKA_TURN_MINUTES_LIMIT` still does ([env.md](deploy/env.md)).
 
 ## Balance and zero balance
 
 The balance is the sum of `remainingMicros` on grants that have not expired ([credit-grants.ts](../packages/db/src/credit-grants.ts)). Spent and expired grants stay as history.
 
-The first team an account creates is eligible for a non-expiring **starter grant** of US$25 (10,000 credits at the default price), issued on its first member turn or Billing request. Later teams start with zero credits, including after deletion of the first team or deletion and re-creation of the account. Joining someone else’s team as a member preserves eligibility. To detect repeat claims across account deletion without storing plaintext identifiers, OpenWaka records keyed HMAC-SHA256 digests of the creator's verified email and OAuth provider identities in `starter_credit_claim` (placeholder and unverified accounts are excluded; historical users who already received starter credits are backfilled on account deletion).
+The first team an account creates is eligible for a non-expiring **starter offer** of up to US$25 (10,000 credits at the default price), unlocked in four stages. The stages, their grant sources, settings and defaults are one table, `STARTER_STAGE_CONFIG` in [credits.ts](../packages/db/src/credits.ts); each stage's condition is in `STARTER_CONDITIONS` ([credit-grants.ts](../packages/db/src/credit-grants.ts)), and the grant source check and stage index in [schema.ts](../packages/db/src/schema.ts) are built from the same table. Each stage is its own grant, issued at most once per team on its next member turn or Billing request after its condition holds; losing the condition later does not take the grant back:
+
+| Stage | Grant source | Default | Unlocked when |
+| --- | --- | --- | --- |
+| Sign-up | `starter` | US$2.50 (`WAKA_STARTER_USD`) | Always |
+| Slack | `starter_slack` | US$10 (`WAKA_STARTER_SLACK_USD`) | The team connects a Slack workspace |
+| Chat app | `starter_chat_app` | US$2.50 (`WAKA_STARTER_CHAT_APP_USD`) | A member links WhatsApp, Telegram or iMessage |
+| Team | `starter_team` | US$10 (`WAKA_STARTER_TEAM_USD`) | A second member joins, or the team has an active or past-due paid plan |
+
+The stages are independent: a team that adds a teammate before connecting Slack gets the team stage first. A stage set to `0` is never granted; with all four at `0`, the Billing page shows no starter offer. All four are capped by the configured total: a team that already holds starter grants (for example a US$25 grant from before the stages) gets only what is left of the total. The Billing page lists the stages a team has not unlocked yet, with links to Chat apps (for Slack and the chat apps members link) and Members. The public pricing page states the same offer: its total, its value in US dollars and each stage with an amount, converted with `WAKA_CREDIT_USD` ([starter-offer-copy.ts](../apps/web/components/landing/starter-offer-copy.ts)). The page is prerendered, so a changed amount shows there after the next deployment; a stage set to `0` is not listed. Later teams start with zero credits, including after deletion of the first team or deletion and re-creation of the account. Joining someone else’s team as a member preserves eligibility. To detect repeat claims across account deletion without storing plaintext identifiers, OpenWaka records keyed HMAC-SHA256 digests of the creator's verified email and OAuth provider identities in `starter_credit_claim` (placeholder and unverified accounts are excluded; historical users who already received starter credits are backfilled on account deletion).
 
 Teams that predate the migration keep their eligibility and existing grants. For accounts that currently administer a team with a recorded starter grant, the earliest such grant counts as their one-time offer.
 
 At the start of every member turn the agent reads the balance and cancels the turn before calling the model if the balance is zero. When a model or AIsa charge leaves the balance at zero, the agent cancels the turn before calling the model again.
 
-- **Web chat** shows a localized out-of-credits notice if no reply text has streamed yet. **WhatsApp, Telegram and Slack** show the notice when the turn stops before the first model call. Admins get a Billing link. Other members are asked to contact an admin.
+- **Web chat** shows a localized out-of-credits notice if no reply text has streamed yet. **WhatsApp, Telegram, iMessage and Slack** show the notice when the turn stops before the first model call. Admins get a Billing link. Other members are asked to contact an admin.
 - A **scheduled task** run ends with the reason `credits_exhausted`.
 
 When a team's balance is positive but at or below US$0.50 and card automatic top-up is not enabled, paid turns serialize on a single organization-scoped lease (`chat_state_locks`, prefix `credit-turn-hold`, 10-minute TTL, renewed before paid steps and released on pause or settlement). A concurrent turn is cancelled with a low-balance busy notice (`low_balance_busy`) rather than an out-of-credits error. Above US$0.50 or with card automatic top-up enabled, turns run concurrently without acquiring this lease.
@@ -71,7 +88,7 @@ The account menu shows the balance, read from the database only. APIs: `GET /api
 
 | Way | Who | Notes |
 | --- | --- | --- |
-| Starter grant | automatic | Once per account, on its first created team. See [Balance and zero balance](#balance-and-zero-balance). |
+| Starter offer | automatic | Once per account, on its first created team, in four stages. See [Balance and zero balance](#balance-and-zero-balance). |
 | CLI | operator with database access | `pnpm credits:grant --org <organizationId> --usd <amount> [--expires <ISO date or timestamp with time zone>]` ([grant-credits.ts](../packages/db/scripts/grant-credits.ts)). `DATABASE_URL` must be set. The amount is a positive decimal with at most six fractional digits. Prints the new balance in USD. |
 | Platform API | an operator's service, with `WAKA_PLATFORM_API_TOKEN` | See below. Grants are source `manual`, same as the CLI. |
 | Stripe subscription plan | admin, paid | One grant per paid subscription invoice. |
@@ -91,9 +108,17 @@ Clients can pin a date with `Waka-Version: 2026-12-10`. Omitting the header or s
 | `GET /api/platform/credit-grants/{grantId}` | Read a manual grant (status `active`, `spent` or `expired`). |
 | `POST /api/platform/credit-grants/{grantId}/revoke` with `{}` | Revoke the unspent remainder of a manual grant, one-time top-up, or automatic top-up. Repeating the request returns zero newly revoked credits. Other sources return 409. |
 
+### Team trials
+
+The grant ID prefix `trial-v1-` is reserved for Team trials. Add `?trial=1` to the organization detail request for the current trial and eligible allowance. Only an installation with billing enabled and a readable entry-level USD Team plan can offer a new trial. The allowance is the plan's included value in whole credits, independent of discounts.
+
+Use the existing grant PUT with a unique prefixed ID, the exact allowance, and an expiry up to 30 days away. Under the team billing lock, the writer rejects active subscriptions, overlapping trials (even when spent), and changed offers. Regular grants are unaffected. The trial is one expiring manual grant, shared across the organization. It has no Stripe invoice, subscription, renewal, or rollover. Billing shows the remaining amount and deadline until expiry or revocation. Upgrading takes display priority and preserves unspent trial credits until their deadline. The existing revoke operation removes the remainder.
+
 ## Stripe
 
 Stripe is only for team subscriptions and top-ups. It runs inside Better Auth's Stripe plugin ([auth/stripe.ts](../apps/web/lib/auth/stripe.ts)) plus the handlers in [billing/](../apps/web/lib/billing). Subscriptions belong to teams only, and only a team admin can start, change or cancel one.
+
+New subscription Checkout sessions enable `allow_promotion_codes`. Stripe checks eligibility and applies the discount. The included credit allowance still comes from the plan. Invoice-based top-ups and changes to an existing subscription use separate flows.
 
 ### Plans and prices
 
@@ -138,7 +163,7 @@ Teams billed in BRL can subscribe with Pix Automático or a card. Pix subscripti
 
 ## Emails
 
-When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%). Usage compares the total remaining balance with the current period’s plan credits, or starter credits without a current plan grant. Teams with a configured, available auto top-up pack receive only the 100% usage alert. Without email, none are sent, and the credit request returns 503 `email_unavailable`.
+When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%). Usage compares the total remaining balance with the current period’s plan credits, or all starter stages granted so far without a current plan grant. Teams with a configured, available auto top-up pack receive only the 100% usage alert. Without email, none are sent, and the credit request returns 503 `email_unavailable`.
 
 The same admins also get:
 
@@ -155,7 +180,8 @@ Names only; values and defaults are in [deploy/env.md](deploy/env.md).
 | `WAKA_BILLING` | Master switch (`1`). |
 | `WAKA_CREDIT_USD` | USD per displayed credit. |
 | `WAKA_CREDIT_MARKUP` | Multiplier (at least 1) applied to deducted cost. |
-| `WAKA_SESSION_USD_LIMIT` | Eve per-session spend cap in USD. |
+| `WAKA_SESSION_USD_LIMIT`, `WAKA_TURN_USD_LIMIT`, `WAKA_TURN_MINUTES_LIMIT` | Eve session and turn caps that pause for a continuation prompt. |
+| `WAKA_STARTER_USD`, `WAKA_STARTER_SLACK_USD`, `WAKA_STARTER_CHAT_APP_USD`, `WAKA_STARTER_TEAM_USD` | Starter offer stages in USD. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe connection; both required. |
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Billing Portal configuration for Pix teams. |
 | `WAKA_ONE_TIME_TOP_UPS` | Enables one-time top-ups (`1`). |

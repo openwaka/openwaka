@@ -2,7 +2,7 @@
 
 ## Platform
 
-Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram and Slack. In the UI the product and the agent are called "Waka".
+Web (modern desktop and mobile browsers) for the console and the public pages. The agent itself is also reachable in WhatsApp, Telegram, iMessage and Slack. In the UI the product and the agent are called "Waka".
 
 ## Users
 
@@ -15,7 +15,7 @@ OpenWaka is a team AI coworker. People ask it for work in web chat or in a chat 
 ## Positioning
 
 OpenWaka is a coworker, not a tool.
-- **Chat first**: the main surface is conversation. Web chat is built into the console; WhatsApp, Telegram and Slack are chat apps an admin connects once and members then link to their own accounts.
+- **Chat first**: the main surface is conversation. Web chat is built into the console; WhatsApp, Telegram, iMessage and Slack are chat apps an admin connects once and members then link to their own accounts.
 - **Team-scoped**: everything the console shows belongs to the current team. A person can belong to several teams and switch between them.
 - **Honest about state**: a chat app is "connected" only when a real link exists; the console does not present unconfigured or unavailable things as working.
 
@@ -26,7 +26,7 @@ The console opens on Chat (`/chat`). The sidebar has the main modules; Settings 
 Main modules:
 
 1. **Chat** (`/chat`): web chat with Waka for the current team.
-2. **Chat apps** (`/channels`): WhatsApp and Telegram as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Unconfigured apps show an admin setup hint.
+2. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Unconfigured apps show an admin setup hint.
 3. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
 4. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with team or personal accounts, plus custom MCP servers (`/connector/mcp/[id]`).
 5. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.
@@ -43,7 +43,7 @@ Standalone pages (no sidebar): sign-in, create team, pick team, accept invitatio
 
 ## Localization
 
-- **Locales**: English (`en`), Simplified Chinese (`zh`) and Brazilian Portuguese (`pt-BR`).
+- **Locales**: English (`en`), Simplified Chinese (`zh`), Brazilian Portuguese (`pt-BR`) and German (`de`).
 - **Console and Docs reader**: the first paint is rendered in the right language on the server: cookie `waka_locale`, then the browser's `Accept-Language`, then English. A signed-in account's saved language is adopted once the session loads.
 - **Switching**: the account menu, the Profile page and the sign-in pages switch without a reload. The choice is stored in the `waka_locale` cookie and in `localStorage` (`waka_locale_preference`), and, when signed in, on the account, which also picks the language of emails. `<html lang>` and the page title follow.
 - **Public pages** (`/`, `/product…`, `/solutions…`, `/playbooks`; the old `/integrations/<channel>` pages redirect to the homepage): the address picks the language (English unprefixed, `/zh`, `/pt-br`). There is no redirect by cookie or browser language; a suggestion bar offers the browser's language instead. Visiting a page does not change the stored preference.

@@ -1,9 +1,10 @@
 import { oomolTeamConfigFromEnv } from "@waka/connector-client";
-import { billingEnabled, db, listConnectionAccounts, listEnabledMcpServers, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
+import { billingEnabled, db, isCurrentImessageLink, listEnabledMcpServers, readImessageSettings, readWhatsappSettings, whatsappLinkedMemberOf } from "@waka/db";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { isPlaceholderEmail, isSlackPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { slackConfigured } from "../../lib/chat-apps";
+import { chatConnectionAccounts } from "./connector-accounts";
 import { chatAudience } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
@@ -40,7 +41,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const scope = await requireMember(auth);
   const { orgId, userId } = scope;
   const chat = reminderChatOf(auth.current);
-  let { audience } = await chatAudience(auth, signal);
+  const room = await chatAudience(auth, signal);
+  let { audience } = room;
   if (!chat) audience = "unknown";
   if (chat?.platform === "whatsapp") {
     const waUserId = auth.current?.attributes.waUserId;
@@ -64,16 +66,18 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       user: { columns: { email: true } },
       telegramBinding: { columns: { boundAt: true } },
       whatsappBinding: { columns: { waUserId: true, teamNumber: true } },
+      imessageBinding: { columns: { handle: true, line: true } },
     },
   });
   if (!member) throw new Error("A current workspace member is required.");
   const memberRole = isOrgAdminRole(member.role) ? "admin" as const : "member" as const;
   const slackOnly = isSlackPlaceholderEmail(member.user.email);
-  const personal = audience === "direct" && !slackOnly;
+  const personal = (audience === "direct" || room.personalAccountsOnly) && !slackOnly;
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
+  const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, skills, memory, teamAdmins, slackConnection] = await Promise.all([
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
-      const accounts = await listConnectionAccounts(orgId, undefined, personal ? userId : null);
+      const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };
     }),
     snapshot(async () => ({ names: (await listEnabledMcpServers(orgId)).map(({ name }) => name) })),
@@ -111,6 +115,10 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       whatsapp: {
         configured: Boolean(whatsappDisplayNumber),
         ...(audience === "direct" && { linked: whatsappLinked }),
+      },
+      imessage: {
+        configured: Boolean(imessageSettings),
+        ...(audience === "direct" && { linked: isCurrentImessageLink(member.imessageBinding, imessageSettings?.line ?? null) }),
       },
     },
     personalConnectorsVisibility: personal ? "visible" : slackOnly ? "requires_link" : "dm_only",

@@ -56,7 +56,7 @@ export function proxy(request: NextRequest) {
   }
 
   // Only the original landing routes participate in locale handling on the app host.
-  if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|pricing|creator-program)?$/.test(pathname) &&
+  if (!/^\/(?:privacy|terms|support|security|playbooks|integrations|experts|pricing|slack|creator-program)?$/.test(pathname) &&
       !/^\/(?:docs|product|solutions|en|zh|pt-br|pt-BR|de|landing)(?:\/|$)/.test(pathname)) {
     return NextResponse.next();
   }

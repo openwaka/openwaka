@@ -23,7 +23,7 @@ Linking Telegram gives you a private one-to-one chat with your team's Waka throu
 
 ## How to use it
 
-- Link: ask Waka in web chat or a one-to-one Slack DM to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps, choose Link Telegram, then Open Telegram, and tap Start. The code works once and expires after 10 minutes. The bot confirms which team you are linked to. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
+- Link: ask Waka in web chat or a one-to-one Slack DM to connect Telegram (Waka sends a private connect button in chat and confirms once you tap Start in Telegram), or open Chat apps and choose Link Telegram. Then choose Open Telegram, scan the QR code with your phone, or copy the link to the device where you use Telegram, and tap Start. The link works once and expires after 10 minutes. The bot welcomes you with your team's name and a few things to try, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
 - Once linked, Chat apps shows Open chat, which opens the bot.
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos and documents, with or without a caption.

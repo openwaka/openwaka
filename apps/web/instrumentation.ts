@@ -2,6 +2,7 @@ import type { Instrumentation } from "next";
 
 import { validateBillingSettings } from "./lib/billing/settings";
 import { validateConnectorOAuthApps } from "./lib/connector-oauth-apps";
+import { validateModelEndpoint } from "./lib/model-endpoint";
 import { stripQuerySpanProcessor, WEB_SERVICE_NAME, webTelemetryEnabled } from "./lib/telemetry";
 
 /**
@@ -14,6 +15,7 @@ import { stripQuerySpanProcessor, WEB_SERVICE_NAME, webTelemetryEnabled } from "
 export async function register() {
   validateBillingSettings();
   validateConnectorOAuthApps();
+  validateModelEndpoint();
   if (!webTelemetryEnabled(process.env)) return;
   const { registerOTel } = await import("@vercel/otel");
   registerOTel({

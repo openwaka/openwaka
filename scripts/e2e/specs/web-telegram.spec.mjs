@@ -161,9 +161,15 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const page = await t.page(member);
     await page.goto(web.url + "/channels");
     await page.getByRole("button", { name: "Link Telegram", exact: true }).click();
-    const open = page.getByRole("link", { name: "Open Telegram" });
+    const dialog = page.getByRole("dialog", { name: "Telegram" });
+    const open = dialog.getByRole("link", { name: "Open Telegram" });
     await open.waitFor();
-    await t.screenshot(page, "open-telegram", { caption: "The member's one-time link is ready to open in Telegram." });
+    // The start code cannot be typed, so the same link comes as a QR code for a phone and as a link to copy.
+    await dialog.getByRole("img", { name: "Scan to open Waka in Telegram" }).waitFor();
+    await dialog.getByText(/^Waiting for you to tap Start\s*·\s*Expires in \d+:\d\d$/).waitFor();
+    t.assert.equal(await dialog.locator("code").textContent(), await open.getAttribute("href"));
+    await dialog.getByRole("button", { name: "Copy link" }).waitFor();
+    await t.screenshot(page, "open-telegram", { caption: "The member's one-time link opens Telegram here, as a QR code for a phone, or as a link to copy." });
     const link = new URL(await open.getAttribute("href"));
     t.assert.equal(link.origin + link.pathname, "https://t.me/WakaE2eBot");
     const start = `/start ${link.searchParams.get("start")}`;
@@ -171,6 +177,10 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal((await webhook(text(sender, start, "supergroup"))).status, 200);
     t.assert.equal((await webhook(text(sender, start))).status, 200);
     await findReply(sender, "Linked to Waka for Telegram shop");
+    await dialog.getByText("Message Waka in Telegram to start chatting.").waitFor();
+    t.assert.equal(await dialog.getByRole("link", { name: "Open chat", exact: true }).getAttribute("href"), "https://t.me/WakaE2eBot");
+    await t.screenshot(page, "linked-dialog", { caption: "Once the member taps Start, the dialog shows the link is done." });
+    await page.keyboard.press("Escape");
     const telegramCard = page.getByRole("region", { name: "Personal chat apps" }).getByRole("region", { name: "Telegram" });
     const unlink = telegramCard.getByRole("button", { name: "Unlink", exact: true });
     await unlink.waitFor();
@@ -179,6 +189,23 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.equal(await openChat.getAttribute("href"), "https://t.me/WakaE2eBot");
     await t.screenshot(page, "linked", { caption: "Chat apps reflects the completed Telegram link with Open chat and Unlink." });
     t.assert.deepEqual(botCalls.filter(({ method }) => method === "getMe" || method === "setWebhook").map(({ method }) => method), ["getMe", "setWebhook"]);
+
+    // A linked Telegram is a delivery target on Scheduled tasks. The task goes to the same private chat Waka replies in.
+    const tasks = await t.page(member);
+    await tasks.goto(web.url + "/reminders");
+    await tasks.getByRole("button", { name: "New task", exact: true }).first().click();
+    const taskDialog = tasks.getByRole("dialog");
+    await taskDialog.getByLabel("Title").fill("Morning orders");
+    await taskDialog.getByLabel("What should Waka do?").fill("Remind me to check today's orders.");
+    await taskDialog.getByRole("combobox", { name: "Send to" }).click();
+    await tasks.getByRole("option", { name: "Telegram" }).click();
+    await t.screenshot(tasks, "telegram-task", { caption: "With Telegram linked, a new scheduled task can be sent to the member's Telegram chat." });
+    await taskDialog.getByRole("button", { name: "Create task" }).click();
+    await tasks.getByRole("button", { name: "Open Morning orders", exact: true }).waitFor({ timeout: 30_000 });
+    const { items: scheduled } = await t.api(member, `/api/orgs/${team.id}/reminders`);
+    t.assert.deepEqual(scheduled.map(({ title, channel, visibility }) => ({ title, channel, visibility })),
+      [{ title: "Morning orders", channel: "telegram", visibility: "personal" }]);
+    t.assert.deepEqual(tasks.errors, []);
 
     t.assert.equal((await webhook(text(sender, "/aisa Hello Waka"))).status, 200);
     await findReply(sender, "Hello from Telegram.");
@@ -191,7 +218,7 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     t.assert.ok(botCalls.some(({ method, input }) => method === "sendChatAction" && input.action === "typing"));
     await waitFor(async () => {
       const [grant] = await t.query('SELECT "remainingMicros" FROM credit_grant WHERE "organizationId" = $1 AND source = $2', [team.id, "starter"]);
-      return grant?.remainingMicros === "24999900";
+      return grant?.remainingMicros === "2499900";
     }, { message: "a 100-microcredit deduction" });
     const chats = await t.query('SELECT platform, "threadRootId" FROM chat WHERE "organizationId" = $1', [team.id]);
     const [expectedMember] = await t.query('SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2', [team.id, member.userId]);
@@ -218,10 +245,10 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     const staleId = approval.id - 1;
     t.assert.equal((await callback(staleId)).status, 200);
     await waitFor(() => botCalls.some(({ method, input }) => method === "answerCallbackQuery" && input.callback_query_id === "cb-" + staleId));
-    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1', [team.id])).length, 0);
+    t.assert.equal((await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"])).length, 0);
     t.assert.equal((await callback(approval.id)).status, 200);
     await findReply(sender, "Telegram task saved.");
-    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND "chatId" IS NOT NULL', [team.id]);
+    const [task] = await t.query('SELECT id FROM reminder WHERE "organizationId" = $1 AND title = $2', [team.id, "Telegram test"]);
     t.assert.ok(task);
     await t.query(
       `UPDATE reminder SET "timeZone" = 'UTC', "localStart" = date_trunc('minute', now()),
@@ -292,7 +319,14 @@ test("Telegram links a member, charges replies, approves and delivers a task, an
     await telegramCard.getByRole("button", { name: "Link Telegram", exact: true }).waitFor();
     t.assert.equal(await telegramCard.getByRole("link", { name: "Open chat", exact: true }).count(), 0);
     t.assert.equal((await webhook(text(sender, "After unlink"))).status, 200);
-    await findReply(sender, "link your Telegram account from Chat apps first");
+    const relink = await findReply(sender, "link your Telegram account from Chat apps first");
+    t.assert.ok(relink.input.text.includes("/login?next=%2Fchannels%3Fconnect%3Dtelegram"));
+    // That sign-in link lands on Chat apps with the Telegram dialog open and a fresh link (in Chinese: the member's
+    // account language changed for the credit notice above).
+    await page.goto(web.url + "/channels?connect=telegram");
+    await dialog.getByRole("link", { name: "打开 Telegram" }).waitFor();
+    await page.waitForURL((url) => url.pathname === "/channels" && url.search === "");
+    await t.screenshot(page, "connect-telegram", { caption: "A link to Chat apps with connect=telegram opens the Telegram dialog directly." });
     t.assert.deepEqual(page.errors, []);
   } finally {
     await web?.stop();

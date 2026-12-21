@@ -1,3 +1,4 @@
+import { usesModelEndpoint } from "../../lib/model-endpoint";
 import { aiReadinessError, recordAiReadiness } from "../../lib/ai-readiness";
 
 export type TurnFailure = { outcome: string; error?: { code: string; message: string; hint?: string; id?: string } };
@@ -11,8 +12,9 @@ export async function turnFailureNotice({ outcome, error }: TurnFailure, session
   const readiness = aiReadinessError(error);
   if (readiness) {
     await recordAiReadiness(readiness).catch(() => console.warn("Could not record AI Gateway readiness"));
-    return readiness === "payment_required"
-      ? "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway."
+    if (readiness === "payment_required") return "Waka’s AI needs a payment method before it can reply. Ask your deployment admin to add one in Vercel AI Gateway.";
+    return usesModelEndpoint(process.env)
+      ? "Waka’s current AI model is unavailable at the configured model endpoint. Ask your deployment admin to choose an available model."
       : "Waka’s current AI model is unavailable on this plan. Ask your deployment admin to choose an available model.";
   }
   const message = sessionEnded

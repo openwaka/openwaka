@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 49b097973840
+source: 95a623082b3a
 ---
 
 ## Überblick
@@ -12,7 +12,7 @@ In der Web-Konsole chatten Sie im Browser mit Waka und richten alles drumherum e
 Hauptseiten:
 
 - Chat: Ihre private Web-Unterhaltung mit Waka für das aktuelle Team.
-- Chat-Apps (`/channels`): Verknüpfen Sie Ihr eigenes WhatsApp- oder Telegram-Konto und sehen Sie die Slack-Verbindung des Teams.
+- Chat-Apps: Verknüpfen Sie Ihr eigenes WhatsApp-, Telegram- oder iMessage-Konto und sehen Sie die Slack-Verbindung des Teams.
 - Geplante Aufgaben: Ihre Aufgaben und die Aufgaben des Teams, als Liste oder Kalender. Erstellen Sie eine Aufgabe mit Neue Aufgabe, oder Sie können eine bestehende Aufgabe bearbeiten, duplizieren, pausieren, fortsetzen oder abbrechen.
 - Integrationen: Verbinden Sie externe Dienste als private oder Teamkonten und sehen Sie die eigenen MCP-Server des Teams.
 - Docs: die Online-Docs, die Ihr Team mit Waka veröffentlicht hat. Suchen, filtern, öffnen, herunterladen oder teilen Sie sie.
@@ -21,13 +21,15 @@ Hauptseiten:
 Einstellungsseiten:
 
 - Team: der Name und das Avatar-Bild des Teams, der Name, den Waka in Chats verwendet, seine Antwortsprache und die Zeitzone des Teams.
-- Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp oder Telegram verknüpft haben.
+- Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp, Telegram oder iMessage verknüpft haben.
 - Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
-- Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
+- Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache (Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch oder Deutsch) und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
+
+Ein neues Team beginnt auf der Einrichtungsseite mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Einrichtung abschließen öffnet den Chat. Bis Sie eine Chat-App verknüpfen, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind, und öffnet die Einrichtung erneut; das × blendet sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
+Alle in einem Team können jede Seite öffnen. Der Unterschied liegt darin, was sie ändern können. Mitglieder, die nur über Slack dabei sind, können sich nicht in der Konsole anmelden. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 
@@ -50,7 +52,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 - Öffne das Creator-Programm über die Fußzeile der Website. Das Lark-Formular erfasst die E-Mail-Adresse deines Waka-Kontos und die Angaben zu deinem Beitrag. Verdecke private Inhalte in Screenshots oder Aufnahmen.
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Alles, was Sie sehen, gilt für das aktuelle Team. Wenn Sie das Team wechseln, wechseln auch der angezeigte Chat, die Aufgaben, Docs, Skills, Mitglieder und die Abrechnung.
-- Die Konsole kann WhatsApp, Telegram oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
+- Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.
 - Das Löschen eines Teams auf der Seite Team oder das Löschen Ihres Kontos unter Profil erfolgt sofort und endgültig und verlangt eine zweite Verifizierung. Verifizierungsmethoden, Regeln für alleinige Admins und Sperren durch die Abrechnung finden Sie unter [Daten und Datenschutz](data-and-privacy.md).
 
 ## Häufige Irrtümer

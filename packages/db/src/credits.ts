@@ -1,6 +1,5 @@
 export const MICROS_PER_USD = BigInt(1_000_000);
 export const MICROS_PER_CENT = BigInt(10_000);
-export const STARTER_USD = BigInt(25);
 export const AUTO_TOP_UP_LIMITS = { maxThresholdUsd: BigInt(1_000), maxPeriodMoney: BigInt(10_000) } as const;
 
 export function billingEnabled(env = process.env): boolean {
@@ -42,3 +41,45 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
 }
 
 export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string };
+
+/**
+ * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
+ * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
+ * Telegram or iMessage, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
+ * grant with its own source, issued once; its amount comes from its environment variable, and `0` turns it off.
+ *
+ * This table is the one list of stages, in order. A new stage also needs its unlock condition in
+ * `STARTER_CONDITIONS` (credit-grants.ts), a Billing link and label (apps/web billing-view.tsx and billing-copy.ts)
+ * and a pricing-page step (`Pricing.plans.free.steps` in apps/web/messages), and `pnpm db:generate` for the grant
+ * source check and index that schema.ts builds from this table.
+ */
+export const STARTER_STAGE_CONFIG = {
+  signup: { source: "starter", env: "WAKA_STARTER_USD", defaultUsd: "2.5" },
+  slack: { source: "starter_slack", env: "WAKA_STARTER_SLACK_USD", defaultUsd: "10" },
+  chat_app: { source: "starter_chat_app", env: "WAKA_STARTER_CHAT_APP_USD", defaultUsd: "2.5" },
+  team: { source: "starter_team", env: "WAKA_STARTER_TEAM_USD", defaultUsd: "10" },
+} as const satisfies Record<string, { source: string; env: string; defaultUsd: string }>;
+export type StarterStage = keyof typeof STARTER_STAGE_CONFIG;
+export type StarterSource = (typeof STARTER_STAGE_CONFIG)[StarterStage]["source"];
+export const STARTER_STAGES = Object.keys(STARTER_STAGE_CONFIG) as StarterStage[];
+export const STARTER_SOURCES = Object.fromEntries(
+  STARTER_STAGES.map((stage) => [stage, STARTER_STAGE_CONFIG[stage].source]),
+) as { [S in StarterStage]: (typeof STARTER_STAGE_CONFIG)[S]["source"] };
+
+/** A non-negative US dollar amount with at most six fractional digits, in micro-USD. */
+function usdMicros(value: string, name: string): bigint {
+  const decimal = value.trim();
+  if (!/^(?:\d+(?:\.\d{0,6})?|\.\d{1,6})$/.test(decimal)) {
+    throw new Error(name + " must be a non-negative decimal number of US dollars with at most six fractional digits");
+  }
+  const [whole = "", fraction = ""] = decimal.split(".");
+  return BigInt(whole || "0") * MICROS_PER_USD + BigInt(fraction.padEnd(6, "0"));
+}
+
+/** Each starter stage's amount in micro-USD; `0` turns a stage off. */
+export function readStarterStages(env: Record<string, string | undefined> = process.env): Record<StarterStage, bigint> {
+  return Object.fromEntries(STARTER_STAGES.map((stage) => {
+    const { env: name, defaultUsd } = STARTER_STAGE_CONFIG[stage];
+    return [stage, usdMicros(env[name] ?? defaultUsd, name)];
+  })) as Record<StarterStage, bigint>;
+}

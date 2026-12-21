@@ -156,8 +156,8 @@ function ReminderFormBody({
       everyMinutes: schedule?.everyMinutes ?? 60,
       intervalStart: schedule?.kind === "interval" && editing ? (schedule.at ?? null) : null,
       aisaBudget: formatBudgetInput(source?.aisaBudgetMicros),
-      // New tasks go to web chat; a copy keeps its source's WhatsApp target while WhatsApp is available.
-      platform: (source?.channel === "whatsapp" && targets.includes("whatsapp") ? "whatsapp" : "web") as ReminderTarget,
+      // New tasks go to web chat; a copy keeps its source's chat app while that app is still a target.
+      platform: (targets.find((target) => target !== "web" && target === source?.channel) ?? "web") as ReminderTarget,
     };
   });
 
@@ -452,8 +452,9 @@ function ReminderFormBody({
               <Select
                 value={platform}
                 onValueChange={(value) => {
-                  if (value !== "web" && value !== "whatsapp") return;
-                  setPlatform(value);
+                  const target = targets.find((target) => target === value);
+                  if (!target) return;
+                  setPlatform(target);
                   if (errors.target) setErrors((prev) => ({ ...prev, target: undefined }));
                 }}
               >

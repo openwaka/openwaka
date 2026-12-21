@@ -2,7 +2,7 @@
 id: memory
 title: Was Waka sich merkt
 summary: Waka behält kurze, dauerhafte Fakten im Team-, persönlichen, Kanal- und Aufgaben-Gedächtnis. Welche gelten, hängt vom Chat ab.
-source: 37030137a12e
+source: 3e082c306f1c
 ---
 
 ## Überblick
@@ -18,12 +18,12 @@ Waka behält kurze, dauerhafte Fakten, damit Sie sie nicht wiederholen müssen, 
 
 Das Gedächtnis braucht eingerichteten Dateispeicher in der Installation (auf openwaka.com ist er es). Welches Gedächtnis gilt, hängt davon ab, wo Sie sprechen:
 
-- Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp oder Telegram, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
+- Ihr Eins-zu-eins-Chat (Web, verknüpftes WhatsApp, Telegram oder iMessage, Slack-Direktnachricht): Team und persönlich, jeweils lesen und schreiben.
 - Nutzen Sie nur Slack, können Sie das Team-Gedächtnis für Team-Fakten und das Kanal-Gedächtnis für Fakten nutzen, die in einem internen Slack-Kanal geteilt werden. In einer Slack-Direktnachricht steht nur das Team-Gedächtnis zur Verfügung. Für persönliche Vorlieben melden Sie sich mit derselben verifizierten E-Mail-Adresse wie in Ihrem Slack-Profil bei Waka an und treten dem verbundenen Team bei (nutzen Sie bei Bedarf dessen Einladung oder Einladungslink). Waka ordnet das Konto automatisch zu, sobald Sie ihm das nächste Mal schreiben. Ein Verknüpfungscode ist nicht nötig.
 - Interner öffentlicher Slack-Kanal: Team und Kanal, jeweils lesen und schreiben.
 - Interner privater Slack-Kanal oder Gruppen-Direktnachricht: Kanal lesen und schreiben. Das Team-Gedächtnis kann gelesen, aber nicht geändert werden.
 - Geteilte Slack-Räume, Räume mit Gästen und nicht verifizierte Räume haben normalerweise nur das Kanal-Gedächtnis. In aktivierten [Slack-Connect-Kanälen](channel-slack.md) können Mitglieder und berechtigte externe Teilnehmer sowohl das Team- als auch das Kanal-Gedächtnis lesen und aktualisieren.
-- Slack-Gäste und Absender, die Waka nicht identifizieren kann: Waka bedient sie nicht, daher gibt es kein Gedächtnis.
+- Slack-Gäste ohne passendes Teamkonto und Absender, die Waka nicht identifizieren kann: Waka bedient sie nicht, daher gibt es kein Gedächtnis.
 
 Geplante Läufe lesen das Gedächtnis, ändern aber nie das Team-, persönliche oder Kanal-Gedächtnis. Eine Aufgabe, die im Chat läuft, liest, was dieser Chat lesen würde. Eine Aufgabe, die getrennt läuft, liest das Team-Gedächtnis (und das persönliche Gedächtnis, wenn sie an einen Eins-zu-eins-Chat zugestellt wird), nicht das Kanal-Gedächtnis, und kann ihr eigenes Aufgaben-Gedächtnis lesen und schreiben. In einem Slack-Kanal oder einer Gruppen-Direktnachricht nur für den Workspace hat eine getrennte Aufgabe kein Gedächtnis, wenn Waka einen Gast findet oder die Teilnehmenden nicht verifizieren kann. Aufgaben von Personen, die bisher nur Slack nutzen, erhalten beim Lauf kein Gedächtnis, auch nicht das Team-Gedächtnis, bis diese Person ein verifiziertes Konto im Team hat.
 

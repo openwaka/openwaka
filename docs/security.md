@@ -27,6 +27,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
 | Session spending | The session pauses at `WAKA_SESSION_USD_LIMIT` (default $5) until the member continues | [agent.md](agent.md#entry-point) |
+| Turn spending and duration | A turn pauses after `WAKA_TURN_USD_LIMIT` (default $1) or `WAKA_TURN_MINUTES_LIMIT` (default 15 minutes) until the member continues | [agent.md](agent.md#entry-point) |
 
 The connector checks the [outgoing action patterns](../apps/web/agent/lib/connector-approval.ts) before dispatch. Reads and other writes, such as saving a draft (including a draft invoice), updating a CRM field or creating a private calendar hold, run directly. Single and batch previews refuse inputs containing raw encoded payloads, headers or credential fields. The tool asks for explicit destination and content fields before it can request approval. The [instructions](../apps/web/agent/instructions.md) also tell the model to clarify ambiguous recipients and show a whole batch before sending. For 2–20 outgoing actions on one connected account, `connector_execute_batch` shows the count and a separate line for each target in one native approval. Email approvals show the recipient, subject and a short body excerpt when supplied. The requesting member selects which items to send or declines everything. Approval binds those positions to the original list and account and can be consumed once. Unchecked items are returned to the model as declined. Changing the list or connected account requires a fresh review. If a target list cannot fit on a channel’s card even with short content excerpts, the tool stops before opening the approval. Results identify each item, including failures. Scheduled runs cannot approve a batch.
 
@@ -65,14 +66,14 @@ Before an import is confirmed, the preview lists the files and flags scripts, ex
 | Connector accounts (OAuth tokens, API keys) | At OOMOL; OpenWaka stores only account identifiers ([integrations](integrations.md#what-is-stored)) | No |
 | Custom MCP headers and OAuth grants | Postgres, AES-256-GCM encrypted; the browser gets header names only ([mcp-server.ts](../packages/db/src/mcp-server.ts), [channel-secret.ts](../packages/db/src/channel-secret.ts)) | No, the transport adds them |
 | Slack bot tokens | Postgres, encrypted the same way ([slack-connection.ts](../apps/web/lib/slack-connection.ts)) | No |
-| Deployment keys (WhatsApp, Telegram, Slack app, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
+| Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
 | Model and AWS access on Vercel | Short-lived OIDC tokens, no stored keys | No |
 
 The instructions also tell the model never to save credentials or secrets to memory.
 
 ## Where data lives
 
-A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
 ## How is this different from OpenClaw's security problems?
 

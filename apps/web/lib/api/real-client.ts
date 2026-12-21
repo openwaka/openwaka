@@ -65,6 +65,10 @@ export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
 }
 
+export async function fetchOrgSetup(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/setup`);
+}
+
 export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
@@ -95,8 +99,16 @@ export async function fetchOrgChannels(orgId: string) {
 
 export function readWhatsappLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/whatsapp`); }
 export function startWhatsappLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/whatsapp`, "POST"); }
+export function readTelegramLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/telegram`); }
+export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/telegram`, "POST"); }
+export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
+export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
+
+export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
+}
 
 export function readSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`);

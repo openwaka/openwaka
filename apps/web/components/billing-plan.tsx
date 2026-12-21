@@ -34,7 +34,22 @@ export function openBillingPortal(orgId: string) {
   return redirectToStripe(() => authClient.subscription.billingPortal({ ...reference(orgId), returnUrl: "/billing" }));
 }
 
-export function PlanCard({ orgId, starterMicros, format, data, pix, waiting, reload, target, onTarget, onChange }: {
+export function TeamTrialSummary({ format, trial }: { format: BillingFormat; trial: NonNullable<BillingReport["teamTrial"]> }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-xl font-semibold">{format.copy.teamTrial}</span>
+      <p className="text-[13px] leading-normal text-muted-foreground">
+        {format.fill(format.copy.trialDetails, {
+          remaining: format.credits(trial.remainingMicros), total: format.credits(trial.amountMicros),
+          date: format.date(trial.expiresAt), time: format.time(trial.expiresAt),
+        })}
+      </p>
+    </div>
+  );
+}
+
+export function PlanCard({ orgId, starterMicros, teamTrial, format, data, pix, waiting, reload, target, onTarget, onChange }: {
+  teamTrial?: BillingReport["teamTrial"];
   orgId: string; starterMicros?: string; format: BillingFormat; data: StripeBilling; pix: boolean; waiting: boolean; reload: () => Promise<unknown>;
   target?: string; onTarget: (plan: string) => void; onChange: (plan: string) => void;
 }) {
@@ -91,11 +106,13 @@ export function PlanCard({ orgId, starterMicros, format, data, pix, waiting, rel
       <section aria-labelledby="billing-plan" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-card p-5">
         <div className="flex flex-col gap-2">
           <h2 id="billing-plan" className="text-sm font-medium text-muted-foreground">{copy.plan}</h2>
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-xl font-semibold">{copy.free}</span>
-            <span className="text-sm text-foreground/80 tabular-nums">{money(0)}</span>
-          </div>
-          {starterMicros && (
+          {teamTrial ? <TeamTrialSummary format={format} trial={teamTrial} /> : (
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-xl font-semibold">{copy.free}</span>
+              <span className="text-sm text-foreground/80 tabular-nums">{money(0)}</span>
+            </div>
+          )}
+          {!teamTrial && starterMicros && (
             <p className="text-[13px] leading-normal text-muted-foreground">
               {fill(copy.ruleFree, { credits: format.credits(starterMicros) })}
             </p>
@@ -239,7 +256,7 @@ export function PlanCard({ orgId, starterMicros, format, data, pix, waiting, rel
 /** `openedAt` is when the admin opened it: the prorated estimate and the first renewal count from then. */
 export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, target, onTarget, freeMicros, openedAt }: {
   open: boolean; onOpenChange: (open: boolean) => void; orgId: string; format: BillingFormat; data: StripeBilling;
-  pix: boolean; target: string; onTarget: (plan: string) => void; freeMicros: string; openedAt: number;
+  pix: boolean; target: string; onTarget: (plan: string) => void; freeMicros?: string; openedAt: number;
 }) {
   const { copy, fill, money } = format;
   const [pending, setPending] = useState(false);
@@ -266,7 +283,7 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
     // The Pix Automático mandate covers the most expensive plan, so a later upgrade needs no new approval.
     const mandate = data.plans.at(-1)?.priceCents ?? plan.priceCents;
     note = (pix ? fill(copy.startNotePix, { price: money(mandate) }) : "")
-      + (BigInt(freeMicros) > BigInt(0) ? fill(copy.startNote, { credits: format.credits(freeMicros) }) : "");
+      + (freeMicros && BigInt(freeMicros) > BigInt(0) ? fill(copy.startNote, { credits: format.credits(freeMicros) }) : "");
     cta = fill(pix ? copy.payWithPix : copy.payAndStart, { price: money(plan.priceCents, true) });
   } else if (isCurrent) {
     title = copy.changePlanTitle;

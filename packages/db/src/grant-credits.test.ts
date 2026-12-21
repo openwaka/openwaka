@@ -1,17 +1,20 @@
-import { db, hasDatabaseError, requireRow } from "./client";
+import { db, hasDatabaseError, requireRow, transaction } from "./client";
 import * as tables from "./schema";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { after, it } from "node:test";
 
-import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, readCreditBalance, readCreditPeriod } from "./credit-grants";
-import { dropTestOrgs, makeTestOrg } from "@waka/db/testing";
+import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, readCreditBalance, readCreditPeriod, readStarterOffer } from "./credit-grants";
+import { readStarterStages } from "./credits";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 const organizations: string[] = [];
+const users: string[] = [];
 after(async () => {
   await dropTestOrgs(organizations);
+  await dropTestUsers(users);
   await db.$client.end();
 });
 
@@ -23,9 +26,123 @@ it("issues starter credits once through concurrent billing checks and skips inel
   await ensureStarterCredits(ineligible);
   assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, ineligible)), 0);
   assert.equal((await readCreditPeriod(ineligible)).amountMicros, 0n);
+  assert.equal(await readStarterOffer(ineligible), null);
+  await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
+  assert.equal(await readCreditBalance(org), 2_500_000n);
+  assert.equal((await readCreditPeriod(org)).amountMicros, 2_500_000n);
+});
+
+it("unlocks the Slack, chat app and team stages once each, in any order, up to the configured total", async () => {
+  const org = await makeTestOrg();
+  const owner = await makeTestUser();
+  const teammate = await makeTestUser();
+  organizations.push(org);
+  users.push(owner, teammate);
+  await makeTestMember(org, owner);
+  await ensureStarterCredits(org);
+  assert.equal((await readStarterOffer(org))?.grantedMicros, 2_500_000n);
+  assert.deepEqual((await readStarterOffer(org))?.stages, [
+    { stage: "signup", amountMicros: 0n, unlocked: true },
+    { stage: "slack", amountMicros: 10_000_000n, unlocked: false },
+    { stage: "chat_app", amountMicros: 2_500_000n, unlocked: false },
+    { stage: "team", amountMicros: 10_000_000n, unlocked: false },
+  ]);
+
+  // A second member unlocks the team stage before any chat app is connected.
+  await makeTestMember(org, teammate);
+  await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
+  assert.equal(await readCreditBalance(org), 12_500_000n);
+
+  // A member's linked Telegram account unlocks the chat app stage, not the Slack one.
+  await db.insert(tables.telegramBinding).values({ memberId: `m-${org}-${teammate}`, telegramUserId: `tg-${org}`, boundAt: new Date() });
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 15_000_000n);
+  assert.deepEqual((await readStarterOffer(org))?.stages.map(({ unlocked }) => unlocked), [true, false, true, true]);
+
+  // A connected Slack workspace unlocks the Slack stage.
+  await db.insert(tables.slackConnection).values({
+    organizationId: org, slackTeamId: `T-${org}`, slackTeamName: "Starter", appId: "A_STARTER", botUserId: "B_STARTER", botTokenSealed: "sealed",
+  });
   await Promise.all([ensureStarterCredits(org), ensureStarterCredits(org)]);
   assert.equal(await readCreditBalance(org), 25_000_000n);
-  assert.equal((await readCreditPeriod(org)).amountMicros, 25_000_000n);
+  const sources = await db.query.creditGrant.findMany({ where: { organizationId: org }, columns: { source: true, amountMicros: true } });
+  assert.deepEqual(sources.map(({ source, amountMicros }) => [source, amountMicros]).sort(), [
+    ["starter", 2_500_000n], ["starter_chat_app", 2_500_000n], ["starter_slack", 10_000_000n], ["starter_team", 10_000_000n],
+  ]);
+  // Unlinking later never takes a stage back or grants it again.
+  await db.delete(tables.telegramBinding).where(eq(tables.telegramBinding.memberId, `m-${org}-${teammate}`));
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, org));
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 25_000_000n);
+  // The stages are spent after manual credits, oldest first, like the signup grant.
+  await db.insert(tables.creditGrant).values({ organizationId: org, source: "manual", amountMicros: 1_000_000n, remainingMicros: 1_000_000n });
+  await transaction((tx) => deductCredits(tx, org, 1_500_000n, 1_500_000));
+  const left = await db.query.creditGrant.findMany({ where: { organizationId: org }, columns: { source: true, remainingMicros: true } });
+  assert.deepEqual(Object.fromEntries(left.map(({ source, remainingMicros }) => [source, remainingMicros])), {
+    manual: 0n, starter: 2_000_000n, starter_chat_app: 2_500_000n, starter_slack: 10_000_000n, starter_team: 10_000_000n,
+  });
+});
+
+it("unlocks the chat app stage for a linked iMessage handle, not for a pending link code", async () => {
+  const org = await makeTestOrg();
+  const owner = await makeTestUser();
+  organizations.push(org);
+  users.push(owner);
+  await makeTestMember(org, owner);
+  const memberId = `m-${org}-${owner}`;
+  await db.insert(tables.imessageBinding).values({ memberId, codeHash: `code-${org}`, codeExpiresAt: new Date(Date.now() + 600_000) });
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 2_500_000n);
+
+  await db.update(tables.imessageBinding)
+    .set({ codeHash: null, codeExpiresAt: null, handle: `+1555${org.slice(-7)}`, threadId: `chat-${org}`, line: "+15550000000", boundAt: new Date() })
+    .where(eq(tables.imessageBinding.memberId, memberId));
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 5_000_000n);
+  assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, org), eq(tables.creditGrant.source, "starter_chat_app"))), 1);
+});
+
+it("gives no further stages to a team whose earlier starter grant already covers the total", async () => {
+  const org = await makeTestOrg();
+  const owner = await makeTestUser();
+  const teammate = await makeTestUser();
+  organizations.push(org);
+  users.push(owner, teammate);
+  await db.insert(tables.creditGrant).values({ organizationId: org, source: "starter", amountMicros: 25_000_000n, remainingMicros: 25_000_000n });
+  await makeTestMember(org, owner);
+  await makeTestMember(org, teammate);
+  await ensureStarterCredits(org);
+  assert.equal(await readCreditBalance(org), 25_000_000n);
+  assert.deepEqual((await readStarterOffer(org))?.stages.map(({ amountMicros }) => amountMicros), [0n, 0n, 0n, 0n]);
+
+  // Turning a stage off (amount 0) and capping the rest at what is left of the total.
+  const capped = await makeTestOrg();
+  organizations.push(capped);
+  const amounts = { signup: 1_000_000n, slack: 0n, chat_app: 0n, team: 2_000_000n };
+  await ensureStarterCredits(capped, amounts);
+  await db.insert(tables.creditGrant).values({ organizationId: capped, source: "manual", amountMicros: 1n, remainingMicros: 1n });
+  await makeTestMember(capped, owner);
+  await makeTestMember(capped, teammate);
+  await ensureStarterCredits(capped, amounts);
+  assert.equal(await readCreditBalance(capped), 3_000_001n);
+  assert.equal(await db.$count(tables.creditGrant, and(eq(tables.creditGrant.organizationId, capped), eq(tables.creditGrant.source, "starter_chat_app"))), 0);
+});
+
+it("rejects a second grant of the same stage and reads stage amounts as decimal dollars", async () => {
+  const org = await makeTestOrg();
+  organizations.push(org);
+  for (const source of ["starter_slack", "starter_team"] as const) {
+    const stage = { organizationId: org, source, amountMicros: 1n, remainingMicros: 1n };
+    await db.insert(tables.creditGrant).values(stage);
+    await assert.rejects(db.insert(tables.creditGrant).values(stage).returning().then(([row]) => requireRow(row)),
+      (error: unknown) => hasDatabaseError(error, "23505", "credit_grant_one_starter_stage_per_org"));
+  }
+  assert.deepEqual(readStarterStages({}), { signup: 2_500_000n, slack: 10_000_000n, chat_app: 2_500_000n, team: 10_000_000n });
+  assert.deepEqual(readStarterStages({ WAKA_STARTER_USD: "25", WAKA_STARTER_SLACK_USD: "0", WAKA_STARTER_CHAT_APP_USD: "0", WAKA_STARTER_TEAM_USD: ".000001" }),
+    { signup: 25_000_000n, slack: 0n, chat_app: 0n, team: 1n });
+  for (const value of ["", "-1", "1e3", "0.0000001", "five"]) {
+    assert.throws(() => readStarterStages({ WAKA_STARTER_TEAM_USD: value }), /WAKA_STARTER_TEAM_USD/, value);
+  }
 });
 
 it("grants exact decimal USD from the CLI and rejects invalid amounts", async () => {

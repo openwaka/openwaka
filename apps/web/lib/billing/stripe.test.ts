@@ -42,7 +42,8 @@ before(async () => {
   ]);
   await db.insert(tables.user).values([adminId, memberId].map((id) => ({ id, email: id + "@example.test", name: id })));
   await db.insert(tables.member).values([
-    { id: randomUUID(), organizationId: teamId, userId: adminId, role: "admin" },
+    // The admin created the team: Checkout names the earliest member as Dub's customer.
+    { id: randomUUID(), organizationId: teamId, userId: adminId, role: "admin", createdAt: new Date(Date.now() - 60_000) },
     { id: randomUUID(), organizationId: teamId, userId: memberId, role: "member" },
   ]);
 });
@@ -87,6 +88,14 @@ for (const currency of ["brl", "usd"] as const) {
       resetAuthForTests();
     });
 
+    const previousKey = process.env.DUB_API_KEY;
+    if (currency === "brl") process.env.DUB_API_KEY = "dub_test_fixture";
+    else delete process.env.DUB_API_KEY;
+    resetAuthForTests();
+    t.after(() => {
+      if (previousKey === undefined) delete process.env.DUB_API_KEY;
+      else process.env.DUB_API_KEY = previousKey;
+    });
     const selected = currency === "brl" ? brazil : basic;
     const stripe = getStripeConnection()!.stripe;
     t.mock.method(stripe.prices, "list", async function* () {
@@ -112,7 +121,7 @@ for (const currency of ["brl", "usd"] as const) {
       },
       body: JSON.stringify({
         plan: currency === "brl" ? "brazil" : "basic", customerType: "organization", referenceId: teamId,
-        metadata: { origin: "billing_test" },
+        metadata: { origin: "billing_test", dubCustomerExternalId: otherId, dubClickId: "forged" },
         currency: currency === "brl" ? "usd" : "brl",
       }),
     }));
@@ -123,6 +132,7 @@ for (const currency of ["brl", "usd"] as const) {
     const [params] = checkout.mock.calls[0].arguments;
     assert.ok(params);
     assert.equal(params.mode, "subscription");
+    assert.equal(params.allow_promotion_codes, true);
     assert.equal(params.currency, currency);
     assert.deepEqual(params.managed_payments, { enabled: false });
     assert.deepEqual(params.adaptive_pricing, { enabled: false });
@@ -132,7 +142,7 @@ for (const currency of ["brl", "usd"] as const) {
     } : undefined);
     const subscription = await db.query.subscription.findFirst({ where: { referenceId: teamId } }).then(requireRow);
     const metadata = { subscriptionId: subscription.id, userId: adminId, referenceId: teamId, origin: "billing_test" };
-    assert.deepEqual(params.metadata, metadata);
+    assert.deepEqual(params.metadata, currency === "brl" ? { ...metadata, dubCustomerExternalId: adminId } : metadata);
     assert.deepEqual(params.subscription_data?.metadata, metadata);
     assert.deepEqual(params.subscription_data?.billing_mode, currency === "brl" ? { type: "classic" } : undefined);
   });
@@ -232,16 +242,22 @@ describe("subscription invoice credits", () => {
     mock.method(stripe.prices, "retrieve", retrieve);
     mock.method(getStripeConnection()!.stripe.prices, "retrieve", retrieve);
   });
-  for (const [label, reason, currency, entries, expectedMicros] of [
+  for (const [label, reason, currency, entries, expectedMicros, paid] of [
     ["first USD invoice", "subscription_create", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000)],
     ["bonus renewal", "subscription_cycle", "usd", [{ price: bonus, amount: 30_000 }], BigInt(312_500_000)],
     ["prorated upgrade", "subscription_update", "usd", [{ price: basic, amount: -1_000 }, { price: bonus, amount: 15_000 }], BigInt(146_250_000)],
     ["BRL invoice", "subscription_cycle", "brl", [{ price: brazil, amount: 9_900 }], BigInt(25_000_000)],
     ["USD invoice on a BRL-primary price", "subscription_cycle", "usd", [{ price: brazil, amount: 2_500 }], BigInt(25_000_000)],
-    ["fully discounted renewal", "subscription_cycle", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000)],
+    ["discounted first USD invoice", "subscription_create", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000), 1_600],
+    ["discounted first BRL invoice", "subscription_create", "brl", [{ price: brazil, amount: 9_900 }], BigInt(25_000_000), 7_920],
+    ["fully discounted renewal", "subscription_cycle", "usd", [{ price: basic, amount: 2_000 }], BigInt(20_000_000), 0],
   ] as const) {
     it(`grants the value of subscription lines for a ${label} through the next calendar month`, async () => {
-      const data = invoice({ billing_reason: reason, currency, ...(label === "fully discounted renewal" ? { total: 0 } : {}) }, [...entries]);
+      const subtotal = entries.reduce<number>((sum, entry) => sum + entry.amount, 0);
+      const data = invoice({
+        billing_reason: reason, currency, subtotal, subtotal_excluding_tax: subtotal,
+        total: paid ?? subtotal, amount_paid: paid ?? subtotal,
+      }, [...entries]);
       await handleSubscriptionInvoice(stripe, data, "invoice.paid", monthEnd);
       const grant = await readGrant(data.id);
       assert.equal(grant?.organizationId, teamId);

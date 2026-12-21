@@ -9,6 +9,8 @@ overrides:
   'undici@7': ^7.30.1
   # Keep Express on a fixed 2.x request parser.
   'body-parser@2': ^2.4.0
+  # The Dub plugin uses the shared object and URL validators. Keep it on the patched Zod version.
+  '@dub/better-auth@0.0.6>zod': 4.6.7
   # The Sandbox CLI config pins a vulnerable Zod 4 release.
   '@vercel/cli-config@0.3.1>zod': 4.6.7
   # Keep DOMPurify on a patched 3.x release (GHSA-hrxw-jjj6-2g2j) in mermaid and posthog-js.
@@ -35,10 +37,10 @@ minimumReleaseAgeExclude:
   - '@ai-sdk/provider@4.0.41'
   - '@ai-sdk/react@4.0.203'
   - ai@7.1.7
-  - eve@1.16.0
+  - eve@1.18.0
 
 patchedDependencies:
   '@chat-adapter/whatsapp@4.45.0': patches/@chat-adapter__whatsapp@4.45.0.patch
-  eve@1.16.0: patches/eve@1.16.0.patch
+  eve@1.18.0: patches/eve@1.18.0.patch
 
 pnpmfile: pnpmfile.cjs

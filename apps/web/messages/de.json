@@ -655,6 +655,10 @@
           "support": {
             "menu": "Support",
             "blurb": "Probleme beheben oder Kontakt aufnehmen"
+          },
+          "partners": {
+            "menu": "Partnerprogramm",
+            "blurb": "Kunden empfehlen und Provision berechnen."
           }
         }
       },
@@ -805,7 +809,7 @@
         },
         {
           "q": "Was kostet Waka?",
-          "a": "Das erste Team, das Sie erstellen, hat Anspruch auf eine einmalige Gutschrift kostenloser Credits, die nie verfallen. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
+          "a": "Das erste Team, das Sie erstellen, erhält kostenlose Credits, die nie verfallen. Sie werden schrittweise freigeschaltet, wenn das Team Slack verbindet und jemanden einlädt. Alle teilen sich ein Guthaben. Ein Admin kann die Preise in der Abrechnung prüfen und für monatliche Credits auf den Team-Tarif upgraden. Aktive Team-Abonnenten können zusätzlich Aufladepakete kaufen."
         }
       ]
     },
@@ -1172,7 +1176,7 @@
   "Pricing": {
     "hero": {
       "title": "Ein Credit-Guthaben für das ganze Team.",
-      "body": "Ihr erstes Team erhält 20.000 kostenlose Credits, die nie verfallen. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
+      "body": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen, freigeschaltet beim Einrichten von Waka. Fügen Sie Teammitglieder ohne Zusatzkosten hinzu. Wählen Sie den Team-Tarif für monatliche Credits oder hosten Sie Waka selbst."
     },
     "plans": {
       "sectionLabel": "Tarife",
@@ -1180,16 +1184,22 @@
         "name": "Kostenlos",
         "subtitle": "Testen Sie Waka mit Ihrem Team.",
         "price": "0 $",
-        "cadence": "20.000 kostenlose Credits im Wert von 25 $",
+        "cadence": "Bis zu {freeCredits} kostenlose Credits im Wert von {freeUsd}",
         "ctaStart": "Kostenlos starten",
         "ctaSignedIn": "Konsole öffnen",
         "features": [
-          "Eine einmalige Gutschrift für das erste Team, das Sie erstellen. Diese Credits verfallen nie.",
+          "Für das erste Team, das Sie erstellen: {freeSteps}. Sie verfallen nie.",
           "Keine Kreditkarte erforderlich",
           "Unbegrenzt viele Teammitglieder",
           "Chatten im Web sowie in Slack, Telegram und WhatsApp. Der KI-Chat in WhatsApp unterstützt Nummern aus Brasilien, der Türkei, der EU und dem EWR.",
           "Integrierte Skills, Integrationskatalog, eigene MCP-Server, geplante Aufgaben und gemeinsame Docs"
-        ]
+        ],
+        "steps": {
+          "signup": "{credits} Credits zum Start",
+          "slack": "{credits} weitere, wenn Sie Waka zu Slack hinzufügen",
+          "chat_app": "{credits} weitere beim Verknüpfen einer Chat-App",
+          "team": "{credits} weitere, wenn Sie jemanden einladen oder Team starten"
+        }
       },
       "team": {
         "name": "Team",
@@ -1334,7 +1344,7 @@
     },
     "cta": {
       "title": "Starten Sie mit kostenlosen Credits.",
-      "body": "Ihr erstes Team erhält 20.000 Credits. Wenn Sie mehr benötigen, kann ein Admin in der Abrechnung ein monatliches Kontingent wählen und den Preis vor Abschluss prüfen.",
+      "body": "Ihr erstes Team erhält bis zu {freeCredits} Credits. Wenn Sie mehr benötigen, kann ein Admin in der Abrechnung ein monatliches Kontingent wählen und den Preis vor Abschluss prüfen.",
       "start": "Zur Abrechnung",
       "openConsole": "Abrechnung öffnen"
     }
@@ -1479,7 +1489,7 @@
     },
     "pricing": {
       "title": "Preise · Waka",
-      "description": "Ihr erstes Team erhält 20.000 kostenlose Credits, die nie verfallen. Vergleichen Sie Team-Tarife ab 25 $/Monat, Aufladungen und Selbsthosting."
+      "description": "Ihr erstes Team erhält bis zu {freeCredits} kostenlose Credits, die nie verfallen. Vergleichen Sie Team-Tarife ab 25 $/Monat, Aufladungen und Selbsthosting."
     },
     "info": {
       "privacy": {
@@ -1498,11 +1508,150 @@
         "title": "Sicherheit & Vertrauen · Waka",
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
       }
+    },
+    "slack": {
+      "title": "Waka für Slack · Ihr KI-Kollege",
+      "description": "Fügen Sie Waka zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
+    },
+    "experts": {
+      "title": "Waka-Partnerprogramm · OpenWaka",
+      "description": "Das Waka-Partnerprogramm. Berechnen Sie Provisionen für Team-Tarife und Aufladungen und erfahren Sie, wie Sie Kunden per E-Mail anmelden."
     }
   },
   "LanguageBar": {
     "text": "Diese Seite ist auch auf Deutsch verfügbar.",
     "action": "Auf Deutsch ansehen",
     "dismiss": "Schließen"
+  },
+  "Slack": {
+    "headline": "Ihr KI-Kollege",
+    "accent": "in Slack",
+    "intro": "Fragen Sie Waka in einem Channel oder per Direktnachricht. Waka findet und liest Teamdateien und Dokumente, verbindet Ihre Tools und erledigt geplante Aufgaben wie den wöchentlichen Verkaufsbericht.",
+    "add": "Zu Slack hinzufügen",
+    "help": "Slack-Hilfe",
+    "how": "So fügen Sie Waka zu Slack hinzu",
+    "steps": [
+      {
+        "title": "Bei Waka anmelden",
+        "body": "Wählen Sie „Zu Slack hinzufügen“ und melden Sie sich an. Wählen Sie ein Waka-Team, das Sie verwalten, oder erstellen Sie ein neues."
+      },
+      {
+        "title": "Workspace auswählen",
+        "body": "Klicken Sie unter „Chat-Apps“ auf „Zu Slack hinzufügen“. Prüfen Sie, ob Slack den richtigen Workspace anzeigt."
+      },
+      {
+        "title": "Berechtigungen prüfen",
+        "body": "Klicken Sie in Slack auf „Zulassen“. Falls eine Genehmigung nötig ist, bitten Sie einen Slack-Admin, die App freizugeben."
+      }
+    ],
+    "accuracy": "KI-Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben, bevor Sie danach handeln.",
+    "plan": "Je nach Workspace-Tarif und den Richtlinien von Slack kann für alle Funktionen des KI-Assistenten und des Workspace ein kostenpflichtiger Slack-Tarif erforderlich sein."
+  },
+  "Experts": {
+    "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",
+    "pilot": "Pilotphase · Ab sofort bis zum 30. Juni 2027",
+    "headline": "Bringen Sie Kunden",
+    "accent": "zu Waka.",
+    "apply": "Jetzt bewerben",
+    "estimate": "Provision berechnen",
+    "example": "Gibt ein Kunde monatlich {spend} aus, können Sie <amount>{total} im Jahr</amount> verdienen.",
+    "show": "Was zeigen Sie Ihren Kunden?",
+    "agency": {
+      "title": "Berater und Agenturen",
+      "body": "Nehmen Sie das Vertriebsmeeting am Montag. Waka postet vorher den Umsatz, die Neuanmeldungen und die wichtigsten Veränderungen der Vorwoche in Slack.",
+      "link": "Waka in Slack ansehen"
+    },
+    "creator": {
+      "title": "Content Creator und Community-Leiter",
+      "body": "Zeigen Sie Ihrem Publikum, wie Sie Neukunden finden. Wählen Sie eine Branche und eine Stadt. Waka sucht passende Firmen und begründet die Auswahl.",
+      "link": "Leitfaden zur Neukundensuche"
+    },
+    "calc": {
+      "title": "Wie viel können Sie verdienen?",
+      "intro": "Das Beispiel startet ohne Restguthaben. Alle Kunden zahlen ab demselben Monat jeden Monat den gleichen Betrag.",
+      "pricing": "Preise für den Team-Tarif",
+      "clients": "Neukunden",
+      "plan": "Team-Tarif pro Kunde und Monat",
+      "topups": "Aufladungen pro Kunde und Monat",
+      "months": "Bezahlte Monate im ersten Jahr",
+      "monthly": "Monatliche Provision",
+      "total": "Geschätzte Provision",
+      "eligible": "Anrechenbare Zahlungen pro Monat",
+      "threshold": "Erster Monat mit mindestens 50 USD",
+      "carry": "Unter 50 USD · Übertrag in den Folgemonat",
+      "month": "Monat {n}",
+      "reset": "Beispiel zurücksetzen",
+      "note": "Die Schätzung in USD schließt Steuern, Erstattungen und Rückbuchungen aus. Für die Auszahlung zählen nur Provisionen, die nach 30 Tagen freigegeben wurden.",
+      "invalid": "Geben Sie eine ganze Zahl von 1 bis 9.999 ein.",
+      "topUpHint": "Einmalige und automatische Aufladungen zusammen in USD",
+      "invalidTopUp": "Geben Sie 0 oder ein positives Vielfaches von {step} ein."
+    },
+    "steps": "Von der Bewerbung zur ersten Auszahlung",
+    "flow": [
+      {
+        "title": "Bei Dub bewerben",
+        "body": "Verlinken Sie Ihre Website oder Ihr Social-Media-Profil und beschreiben Sie eine Aufgabe für die Demo. Nach der Zusage hilft Ihnen eine feste Ansprechperson, Empfehlungen anzumelden."
+      },
+      {
+        "title": "Kunden empfehlen",
+        "body": "Schicken Sie Ihrem Kunden vor der Registrierung Ihren persönlichen Link. Noch keinen Link erhalten? Senden Sie uns den Firmennamen, die E-Mail-Adresse für die Registrierung und den Namen der Kontaktperson per E-Mail. Wir antworten innerhalb eines Werktags."
+      },
+      {
+        "title": "Abrechnung prüfen",
+        "body": "Bis zum 10. erhalten Sie die Abrechnung für den Vormonat. Jede Provision wird nach 30 Tagen freigegeben. Am 15. jedes Monats veranlassen wir die Auszahlung, wenn Ihr verfügbares Guthaben mindestens 50 USD beträgt."
+      }
+    ],
+    "support": "Was Sie als Partner erhalten",
+    "benefits": "In der Pilotphase erhalten Sie ein Demokonto, eine Produktübersicht und einen einseitigen Vertriebsleitfaden. Eine feste Ansprechperson im Partnerteam hilft Ihnen bei Empfehlungen, Abrechnungen und Fragen.",
+    "faq": {
+      "title": "Details zum Partnerprogramm",
+      "items": [
+        {
+          "q": "Welche Zahlungen zählen?",
+          "a": "Alle Partner erhalten einheitlich 20 % auf die tatsächlich gezahlten Beträge für den Team-Tarif, Aufladepakete und automatische Aufladungen. Steuern und Erstattungen werden abgezogen. Kostenlose Credits, selbst gehostete Installationen und Konten Ihres eigenen Unternehmens sind ausgeschlossen."
+        },
+        {
+          "q": "Ab wann gilt eine Empfehlung per E-Mail?",
+          "a": "Lassen Sie sich die Empfehlung vor der ersten Zahlung vom Partnerteam bestätigen. Ab der Bestätigung ist die Empfehlung 60 Tage lang für Sie reserviert. Geht bis dahin keine Zahlung ein, verfällt die Reservierung."
+        },
+        {
+          "q": "Welche Kunden sind ausgeschlossen?",
+          "a": "Sie können keine Kunden anmelden, die bereits bezahlt haben oder mit denen unser Vertrieb schon im Gespräch ist. Für Konten Ihres eigenen Unternehmens erhalten Sie ebenfalls keine Provision."
+        },
+        {
+          "q": "Erhalte ich nach der Pilotphase weiter Provision?",
+          "a": "Ja. Die Pilotphase läuft ab sofort bis zum 30. Juni 2027. Für die Ihnen in dieser Zeit zugeordneten Kunden gelten ab der ersten Zahlung die vollen 12 Monate. Auch bei einer ersten Zahlung im Juni erhalten Sie nach dem 30. Juni bis zum Ende dieser Frist 20 % auf anrechenbare Zahlungen."
+        },
+        {
+          "q": "Wann erhalte ich meine Auszahlung?",
+          "a": "Jede Provision wird nach 30 Tagen freigegeben. Bis zum 10. jedes Monats erhalten Sie die Abrechnung für den Vormonat. Am 15. jedes Monats veranlassen wir die Auszahlung, wenn Ihr verfügbares Guthaben mindestens 50 USD beträgt. Kleinere Beträge werden in den Folgemonat übertragen. Unser Finanzteam bestätigt Ihnen die Auszahlungsmethode. Davon hängt ab, wann das Geld bei Ihnen eingeht."
+        },
+        {
+          "q": "Was passiert bei einer Erstattung oder Rückbuchung?",
+          "a": "Wird eine Zahlung innerhalb von 60 Tagen erstattet oder zurückgebucht, ziehen wir die entsprechende Provision im Folgemonat ab."
+        },
+        {
+          "q": "Welche Regeln gelten für den Vertrieb?",
+          "a": "Es gelten die Preise auf der Waka-Website. Rabatte und Cashback sind ausgeschlossen. Versprechen Sie nur Funktionen, die auf der Website stehen. Versenden Sie weder Spam noch unerlaubte Werbe-E-Mails im Namen von Waka. Bei Verstößen fordern wir die betroffenen Provisionen zurück und beenden die Partnerschaft."
+        },
+        {
+          "q": "Kann ich Einrichtung und Schulung separat abrechnen?",
+          "a": "Ja. Sie legen die Preise fest und rechnen direkt mit Ihren Kunden ab. Die 20 % Provision gelten nur für anrechenbare Zahlungen an Waka."
+        },
+        {
+          "q": "Kann ich einen Empfehlungslink teilen?",
+          "a": "Ja, sobald Ihr Link aktiv ist. Entscheidend ist der letzte Partnerlink, den der Kunde in den 90 Tagen vor der Registrierung angeklickt hat. Liegt auch eine Empfehlung per E-Mail vor, zählt der frühere der beiden Zeitpunkte, also die Bestätigung per E-Mail oder die Registrierung."
+        }
+      ]
+    },
+    "closing": "Wem würden Sie Waka vorstellen?",
+    "closingBody": "Erzählen Sie uns, mit welchen Teams Sie arbeiten und was Sie zuerst zeigen würden. Ein öffentliches Beispiel hilft. Geben Sie keine vertraulichen Kundendaten an.",
+    "template": {
+      "label": "E-Mail-Vorlage ansehen",
+      "download": "Leere Vorlage herunterladen",
+      "note": "Tragen Sie die Kundendaten in Ihrem E-Mail-Programm ein. Der Download meldet keinen Kunden an.",
+      "subject": "Kundenempfehlung für Waka · [Firmenname]",
+      "body": "Hallo Waka-Partnerteam,\n\nich möchte einen Neukunden anmelden, der bisher noch nicht bezahlt hat.\n\nFirma  [Firmenname]\nE-Mail-Adresse der Registrierung  [E-Mail-Adresse]\nAnsprechperson  [Name]\n\nBitte prüfen Sie die Voraussetzungen und bestätigen Sie mir den Zeitpunkt der Zuordnung. Vielen Dank."
+    }
   }
 }

@@ -112,7 +112,7 @@ test("Teams memory rechecks the directory and never brings personal facts into a
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
   });
   let permitted = true;
-  t.mock.method(teamsMembership, "channelMembers", async (tenant, teamId, channel) => {
+  t.mock.method(teamsMembership, "channelMembers", async (tenant: string, teamId: string, channel: string) => {
     assert.deepEqual([tenant, teamId, channel], [teamsTenantId, host, "project"]);
     if (!permitted) throw new Error("Forbidden");
     return [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }];

@@ -5,7 +5,7 @@ import { db, deleteOrganizationDatabaseRecords, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { disconnectTeams } from "../../lib/api/teams-connection";
-import { followsTeamsThread, isTeamsShared, markTeamsShared, recordTeamsPost, rememberTeamsMessage, teamsChannelContext } from "./teams-history";
+import { followsTeamsThread, isTeamsShared, markTeamsShared, recordTeamsPost, rememberTeamsMessage, teamsChannelContext, teamsChannelHost } from "./teams-history";
 
 after(async () => { await db.$client.end(); });
 
@@ -70,6 +70,23 @@ test("Teams history keeps at most 20 distinct recent activities and isolates the
   assert.ok(bounded && bounded.length <= 8000);
   assert.match(bounded, /&lt;\/teams_channel_context&gt;/);
   assert.equal(bounded.match(/<\/teams_channel_context>/g)?.length, 1);
+
+  const host = randomUUID();
+  const evidence = (team: string, channel = room.room) => ({
+    channelData: { team: { aadGroupId: team }, channel: { id: channel }, teamsChannelId: room.room },
+  });
+  assert.equal(await teamsChannelHost(room), null);
+  assert.equal(await teamsChannelHost(room, { channelData: { team: { id: host } } }), null);
+  assert.equal(await teamsChannelHost(room, evidence(host, "another-room")), null);
+  assert.equal(await teamsChannelHost(room, evidence(host.toUpperCase())), host);
+  assert.equal(await teamsChannelHost(room, evidence("invalid-host")), null);
+  assert.equal(await teamsChannelHost(room, { channelData: { teamsChannelId: "other" } }), null);
+  assert.equal(await teamsChannelHost(room), host);
+  assert.equal(await teamsChannelHost({ ...room, room: "other" }), null);
+  assert.equal(await teamsChannelHost({ ...room, connectionId: randomUUID() }), null);
+  assert.equal(await teamsChannelHost(room, evidence(randomUUID())), null);
+  assert.equal(await teamsChannelHost(room), null);
+  assert.equal(await teamsChannelHost(room, evidence(host)), null);
 
   await markTeamsShared(room);
   assert.ok(await isTeamsShared(room));

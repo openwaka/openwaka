@@ -55,6 +55,45 @@ export function teamsSharedChannel(raw: unknown) {
     data?.channel?.membershipType?.toLowerCase() === "shared";
 }
 
+const hostEvidence = z.object({
+  channelData: z.object({
+    team: z.object({ aadGroupId: z.uuid().optional() }).optional(),
+    channel: z.object({ id: z.string().min(1).optional() }).optional(),
+    teamsChannelId: z.string().min(1).optional(),
+  }).optional(),
+});
+
+// Only the verified Teams activity can establish a host. A resumed operation
+// can reuse the room binding, but must fetch the current Graph audience itself.
+export async function teamsChannelHost(room: TeamsRoom, raw?: unknown): Promise<string | null> {
+  const evidence = hostEvidence.safeParse(raw === undefined ? {} : raw);
+  if (!evidence.success) return null;
+  const data = evidence.data.channelData;
+  if ([data?.channel?.id, data?.teamsChannelId].some(id => id !== undefined && id !== room.room)) return null;
+  const host = data?.team?.aadGroupId?.toLowerCase();
+  const keyPrefix = prefix(room);
+  const cacheKey = "host:" + digest(room.connectionId, room.room);
+  const marker = and(eq(cache.keyPrefix, keyPrefix), eq(cache.cacheKey, cacheKey));
+  if (!host) {
+    const [row] = await db.select({ value: cache.value }).from(cache)
+      .innerJoin(connection, installation(room)).where(marker);
+    return z.uuid().safeParse(row?.value).data ?? null;
+  }
+  let result: string | null = null;
+  await write(room, async tx => {
+    const [row] = await tx.select({ value: cache.value }).from(cache).where(marker);
+    if (!row) {
+      await tx.insert(cache).values({ keyPrefix, cacheKey, value: host });
+    } else if (row.value !== host) {
+      // Subsequent raw-less deliveries cannot choose between two attested hosts.
+      if (row.value !== "conflict") await tx.update(cache).set({ value: "conflict" }).where(marker);
+      return;
+    }
+    result = host;
+  });
+  return result;
+}
+
 function sharedKey(room: TeamsRoom) {
   return "shared:" + digest(room.connectionId, room.room);
 }

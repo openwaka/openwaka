@@ -7,7 +7,8 @@ import { z } from "zod";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
-import { followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
+import { channelMembers } from "./teams-channel-members";
+import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
 const profile = z.object({
@@ -52,19 +53,40 @@ async function readMembers(target: TeamsHandle, room: string, suffix = "") {
   return response.ok ? response.body : null;
 }
 
-async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string) {
+export const teamsMembership = { channelMembers };
+
+function directoryKey(tenant: string, user: string) {
+  return JSON.stringify([tenant.toLowerCase(), user.toLowerCase()]);
+}
+
+async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
+  scope: "channel" | "groupChat", raw?: unknown) {
   const roster = await readMembers(target, room.room);
   if (!Array.isArray(roster)) return null;
   const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));
   if (!parsed.success || !parsed.data.length) return null;
+  // Connector supplies conversation identities. Graph independently includes indirect channel members.
+  // Do not expose contacts, start a turn or send a draft when either list is incomplete.
+  const channel = scope === "channel";
+  const host = channel ? await teamsChannelHost(room, raw) : null;
+  if (channel && !host) return null;
+  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room).catch(() => null) : null;
+  if (channel && members?.length !== parsed.data.length) return null;
+  const graph = new Map(members?.map(member => [directoryKey(member.tenantId, member.aadObjectId), member]));
   const internal: Profile[] = [];
   const ids = new Set<string>();
   const directoryIds = new Set<string>();
   const identities: string[] = [];
   for (const person of parsed.data) {
     const type = kind(person, tenant);
-    const directoryId = person.aadObjectId && JSON.stringify([person.tenantId, person.aadObjectId]);
+    const directoryId = person.tenantId && person.aadObjectId && directoryKey(person.tenantId, person.aadObjectId);
     if (!type || ids.has(person.id) || (directoryId && directoryIds.has(directoryId))) return null;
+    if (channel) {
+      const entry = directoryId && graph.get(directoryId);
+      if (!entry) return null;
+      const outside = entry.tenantId.toLowerCase() !== tenant.toLowerCase() || entry.roles.includes("guest");
+      if (outside !== (type === "external")) return null;
+    }
     ids.add(person.id);
     if (directoryId) directoryIds.add(directoryId);
     if (type === "internal") internal.push(profile.parse(person));
@@ -87,7 +109,9 @@ async function installedRoom(tenant: string, room: string) {
 /** A room is eligible only when every human in its current roster is verifiably internal. */
 export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string) {
   const link = await installedRoom(tenant, room);
-  const result = link && await audience(target, link, tenant, botId);
+  const scope = target.conversationType;
+  if (scope !== "channel" && scope !== "groupChat") return null;
+  const result = link && await audience(target, link, tenant, botId, scope);
   return result && !result.fingerprint ? result.internal : null;
 }
 
@@ -113,14 +137,14 @@ async function verifySender(activity: SenderActivity, target: TeamsHandle, tenan
   if (!person) return null;
   if (activity.scope === "personal") return { person, fingerprint: null, roster: [] };
   if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
-  const result = await audience(target, room, tenant, activity.recipient.id);
+  const result = await audience(target, room, tenant, activity.recipient.id, activity.scope, activity.raw);
   if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
   return { person, fingerprint: result.fingerprint, roster: result.internal };
 }
 
-async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
+async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string, installation?: string) {
   const room = await installedRoom(tenant, activity.conversation.id.split(";messageid=")[0]!);
-  if (!room) return null;
+  if (!room || (installation && room.connectionId !== installation)) return null;
   if (teamsSharedChannel(activity.raw)) {
     await markTeamsShared(room);
     return null;
@@ -156,9 +180,9 @@ export function teamsProfileMatchesUser(person: Profile, user: { email: string; 
 
 export async function currentTeamsRoster(
   activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
-  id: { teamsTenantId: string; userId: string },
+  id: { teamsTenantId: string; userId: string; teamsConnectionId?: string },
 ) {
-  const verified = await internalSender(activity, target, id.teamsTenantId).catch(() => null);
+  const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId).catch(() => null);
   if (!verified) return null;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
   return user && teamsProfileMatchesUser(verified.person, user) ? verified.roster : null;

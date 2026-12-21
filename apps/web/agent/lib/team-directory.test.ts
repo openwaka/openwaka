@@ -7,6 +7,8 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/
 import { eq } from "drizzle-orm";
 
 import teamMembers from "../tools/team_members";
+import { teamsMembership } from "./teams-member";
+import { teamsChannelHost } from "./teams-history";
 import { isPublicToolName } from "./agent-telemetry";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -204,6 +206,7 @@ test("Teams exposes only current room contacts and rechecks access after discove
   const orgId = await makeTestOrg(), userId = randomUUID(), tenantId = randomUUID(), installation = randomUUID();
   const email = userId + "@example.test";
   t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await dropTestOrgs([orgId]);
     await dropTestUsers([userId]);
   });
@@ -214,7 +217,9 @@ test("Teams exposes only current room contacts and rechecks access after discove
   await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenantId,
     botId: "bot", serviceUrl: "https://smba.trafficmanager.net/emea/" });
   const from = { id: "sender", tenantId, aadObjectId: randomUUID(), email, userPrincipalName: email, userRole: "member" };
+  await teamsChannelHost({ orgId, connectionId: installation, room: "internal" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   const peer = { id: "peer", tenantId, aadObjectId: randomUUID(), name: "Alex", userRole: "member" };
+  t.mock.method(teamsMembership, "channelMembers", async () => [from, peer].map(p => ({ tenantId, aadObjectId: p.aadObjectId, roles: [] })));
   t.mock.method(globalThis, "fetch", async (input: string) => {
     const url = new URL(input);
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });

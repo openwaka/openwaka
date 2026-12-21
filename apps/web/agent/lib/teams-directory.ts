@@ -60,7 +60,7 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
     serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
   }, timeout);
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
-    { teamsTenantId: id.teamsTenantId, userId });
+    { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId });
   if (!roster || timeout.aborted) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
 }

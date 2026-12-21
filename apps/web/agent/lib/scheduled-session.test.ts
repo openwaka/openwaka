@@ -700,6 +700,13 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   process.env.TEAMS_APP_PASSWORD = password;
   const { teamsDestination, deliverTeamsRun, settleTeamsRun, teamsRun } = await import("./teams-scheduled");
   const { teamsHandle } = await import("./teams-directory");
+  const { teamsChannelHost } = await import("./teams-history");
+  const { teamsMembership } = await import("./teams-member");
+  await teamsChannelHost({ orgId, connectionId: teamsConnectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }]);
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+  });
   const { requireMember } = await import("./tool-support");
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");

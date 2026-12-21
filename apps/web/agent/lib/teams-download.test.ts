@@ -10,6 +10,8 @@ import { eq, inArray } from "drizzle-orm";
 import { GET } from "../../app/api/teams/files/[ticket]/route";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
+import { teamsMembership } from "./teams-member";
+import { teamsChannelHost } from "./teams-history";
 import { teamsDownloadCard } from "./teams-download";
 
 after(async () => { await db.$client.end(); });
@@ -42,9 +44,16 @@ test("Teams room file cards require current Waka and Teams access on every downl
   setSessionResolverForTests(async () => session);
   t.after(async () => {
     setSessionResolverForTests();
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(inArray(tables.user.id, users.map(u => u.id)));
     await rm(dir, { recursive: true, force: true });
+  });
+  await teamsChannelHost({ orgId, connectionId: installation, room: "internal" }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  let graphAvailable = true;
+  t.mock.method(teamsMembership, "channelMembers", async () => {
+    if (!graphAvailable) throw new Error("Graph membership unavailable");
+    return [from, other].map(p => ({ tenantId: tenant, aadObjectId: p.aadObjectId, roles: [] }));
   });
   let roster = [from, other];
   let unavailable = false;
@@ -76,6 +85,9 @@ test("Teams room file cards require current Waka and Teams access on every downl
     assert.equal(login.status, 303);
     assert.equal(new URL(login.headers.get("location")!, url).searchParams.get("next"), url.pathname);
     session = reader.id;
+    graphAvailable = false;
+    assert.equal((await open(url)).status, scope === "channel" ? 404 : 200);
+    graphAvailable = true;
     const ok = await open(url);
     assert.equal(ok.status, 200);
     assert.equal(await ok.text(), "file contents");

@@ -5,7 +5,7 @@ import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { bindTeams, setTeamsAutoJoin, teamsStatus } from "../../lib/api/teams-connection";
-import { admitTeamsMessage, teamsExternalFingerprint, teamsRoster, teamsSender } from "./teams-member";
+import { admitTeamsMessage, teamsExternalFingerprint, teamsMembership, teamsRoster, teamsSender } from "./teams-member";
 import { recordTeamsPost } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
 
@@ -33,7 +33,10 @@ test("Teams verifies the sender and audience before matching or creating a membe
   const admin = { ...alice, id: "admin", aadObjectId: randomUUID(), email, userPrincipalName: email };
   const guest = { ...admin, id: "guest", aadObjectId: randomUUID(), userRole: "guest" };
   const outside = { ...admin, id: "away", aadObjectId: randomUUID(), tenantId: randomUUID() };
+  const team = { aadGroupId: randomUUID() };
   let roster = [alice, admin];
+  t.mock.method(teamsMembership, "channelMembers", async () =>
+    roster.map(p => ({ tenantId: p.tenantId, aadObjectId: p.aadObjectId, roles: [] })));
   const notices: string[] = [];
   const messages: string[] = [];
   const profiles = [alice, admin, guest, outside];
@@ -60,6 +63,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
         id: randomUUID(), from, serviceUrl, channelId: "msteams", type: "message",
         recipient: { id: "bot" }, text: follow ? "hello" : "<at>Bot</at> hello",
         conversation: { id: room, conversationType: type, tenantId: tenant },
+        ...(type === "channel" && { channelData: { team } }),
         entities: follow ? [] : [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
       }),
     }), {
@@ -147,20 +151,30 @@ test("external mentions require a known audience and an existing internal member
   await db.insert(tables.user).values({ id: userId, name: "Member", email, emailVerified: true });
   await db.insert(tables.member).values({ id: userId, userId, organizationId: orgId, role: "member" });
   await db.insert(tables.teamsConnection).values({ id: connectionId, teamsTenantId: tenant, organizationId: orgId });
-  const person = { id: "alice", tenantId: tenant, aadObjectId: "aad-a", userRole: "user", email, userPrincipalName: email };
-  const guest = { id: "guest", tenantId: tenant, aadObjectId: "aad-g", userRole: "guest" };
+  const team = { aadGroupId: randomUUID() };
+  const person = { id: "alice", tenantId: tenant, aadObjectId: randomUUID(), userRole: "user", email, userPrincipalName: email };
+  const guest = { id: "guest", tenantId: tenant, aadObjectId: randomUUID(), userRole: "guest" };
   let roster: unknown = [person, guest];
+  const graphMember = { tenantId: tenant, aadObjectId: person.aadObjectId, roles: [] as string[] };
+  const graphGuest = { tenantId: tenant, aadObjectId: guest.aadObjectId, roles: ["guest"] };
+  let graphRoster = [graphMember, graphGuest];
+  const graph = t.mock.method(teamsMembership, "channelMembers", async (tenantId: string, teamId: string, channelId: string) => {
+    assert.deepEqual([tenantId, teamId, channelId], [tenant, team.aadGroupId, room]);
+    return graphRoster;
+  });
   let sender = person;
   const target = { conversationType: "channel", replyToActivityId: "root",
     request: async (path: string) => ({ ok: true, body: path.endsWith("/members") ? roster : sender }),
   } as unknown as TeamsHandle;
   const activity = { type: "message", scope: "channel", text: "draft", id: "root", tenantId: tenant,
     conversation: { id: room }, isBotMentioned: true, attachments: [], mentions: [], recipient: { id: botId },
-    from: person, raw: {}, channelData: {}, serviceUrl: "https://smba.trafficmanager.net/emea/",
+    from: person, raw: { channelData: { team, channel: { id: room } } }, channelData: {}, serviceUrl: "https://smba.trafficmanager.net/emea/",
   } satisfies TeamsMessageActivity;
   const admit = (changes: Partial<TeamsMessageActivity> = {}) =>
     admitTeamsMessage({ ...activity, ...changes }, target, async () => {});
   const fingerprint = (user = userId) => teamsExternalFingerprint(target, room, tenant, botId, person, connectionId, orgId, user);
+  assert.equal(await admit({ raw: {} }), null);
+  assert.equal(graph.mock.callCount(), 0);
   const admitted = await admit();
   const first = admitted?.auth.attributes.teamsExternalFingerprint;
   assert.match(first!, /^[a-f0-9]{64}$/);
@@ -172,17 +186,38 @@ test("external mentions require a known audience and an existing internal member
   assert.equal(await fingerprint(), first);
   roster = [guest, { ...person, objectId }];
   assert.equal(await fingerprint(), first);
-  roster = [person, { ...guest, aadObjectId: "replacement" }];
-  assert.notEqual(await fingerprint(), first);
-  for (const other of [
-    { ...guest, tenantId: "other", userRole: "user" },
-    { ...guest, userRole: "member", userPrincipalName: "other#EXT#@test" },
-    { id: "anonymous", role: "anonymous" },
-  ]) {
-    roster = [person, other];
-    assert.ok(await fingerprint());
-  }
+  assert.equal(await admit({ raw: { channelData: { team, channel: { id: "another-room" } } } }), null);
+  const replacement = randomUUID();
+  roster = [person, { ...guest, aadObjectId: replacement }];
+  assert.equal(await fingerprint(), null);
+  graphRoster = [graphMember, { ...graphGuest, aadObjectId: replacement }];
+  const changed = await fingerprint();
+  assert.ok(changed);
+  assert.notEqual(changed, first);
+
+  const otherTenant = randomUUID();
+  roster = [person, { ...guest, tenantId: otherTenant, userRole: "user" }];
+  graphRoster = [graphMember, { ...graphGuest, tenantId: otherTenant, roles: [] }];
+  assert.ok(await fingerprint());
+  roster = [person, { ...guest, userRole: "member", userPrincipalName: "other#EXT#@test" }];
+  graphRoster = [graphMember, graphGuest];
+  assert.ok(await fingerprint());
+  roster = [person, { id: "anonymous", role: "anonymous" }];
+  assert.equal(await fingerprint(), null);
+
   roster = [person, guest];
+  for (const invalid of [
+    [graphMember], [graphGuest],
+    [graphMember, graphGuest, { ...graphGuest, aadObjectId: randomUUID() }],
+    [graphMember, { ...graphGuest, tenantId: otherTenant }],
+    [graphMember, { ...graphGuest, roles: [] }],
+    [{ ...graphMember, roles: ["guest"] }, graphGuest],
+  ]) {
+    graphRoster = invalid;
+    assert.equal(await admit(), null);
+    assert.equal(await fingerprint(), null);
+  }
+  graphRoster = [graphMember, graphGuest];
   assert.equal(await admit({ text: " help " }), null);
   assert.equal(await admit({ attachments: [{ contentType: "image/png" }] }), null);
   assert.equal(await admit({ isBotMentioned: false }), null);
@@ -200,11 +235,12 @@ test("external mentions require a known audience and an existing internal member
   }
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), 1);
   roster = [{ ...listedPerson, objectId }];
+  graphRoster = [graphMember];
   assert.equal((await admit())?.memberId, userId);
   assert.equal(await fingerprint(), null);
   assert.equal((await admit())?.auth.attributes.teamsExternalFingerprint, undefined);
   for (const name of ["type", "membershipType"]) {
-    assert.ok((await admit({ raw: { channelData: { channel: { [name]: "shared" } } } }))?.auth.attributes.teamsExternalFingerprint);
+    assert.ok((await admit({ raw: { channelData: { team, channel: { [name]: "shared" } } } }))?.auth.attributes.teamsExternalFingerprint);
   }
   assert.ok(await fingerprint());
   assert.equal(await teamsSender(activity, target, tenant), null);

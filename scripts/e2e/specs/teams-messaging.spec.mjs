@@ -29,7 +29,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const admin = await t.user("Pilot admin");
   const team = await t.team(admin, "Pilot");
   const colleague = await t.member(admin, team, "Pilot colleague");
-  const tenant = randomUUID(), appId = randomUUID(), graphAppId = randomUUID();
+  const hostTeam = randomUUID(), tenant = randomUUID(), appId = randomUUID(), graphAppId = randomUUID();
   const from = { id: "sender", aadObjectId: randomUUID(), name: "Pilot admin" };
   const bot = { id: "28:" + appId, name: "Waka" };
   const member = { ...from, email: admin.email, userPrincipalName: admin.email, tenantId: tenant, userRole: "user" };
@@ -71,8 +71,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       encode({ iss: "https://api.botframework.com", aud: audience, serviceurl: serviceUrl, iat: now, exp: now + 300 });
     return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
   };
-  await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId") VALUES ($1,$2,$3,$4,$5)',
-    [randomUUID(), team.id, tenant, admin.userId, graphAppId]);
+  await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
+    [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date().toISOString()]);
   const posts = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -88,6 +88,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     if (path === `/${tenant}/oauth2/v2.0/token`) {
       const form = new URLSearchParams(body);
       const graph = form.get("scope") === "https://graph.microsoft.com/.default";
+      if (graph && form.get("client_id") === appId && form.get("client_secret")) {
+        return json({ token_type: "Bearer", access_token: "local-roster-token", expires_in: 3600 });
+      }
       if (graph) graphRequests.push("token");
       else fileRequests.push("file-token");
       if (req.method !== "POST" || req.headers["x-e2e-host"] !== "login.microsoftonline.com" ||
@@ -97,6 +100,14 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       return json({ token_type: "Bearer", access_token: graph ? "local-graph-token" : "local-sharepoint-token", expires_in: 3600 });
     }
     if (req.headers["x-e2e-host"] === "graph.microsoft.com") {
+      if (req.method === "GET" && req.headers.authorization === "Bearer local-roster-token" &&
+          path.startsWith(`/v1.0/teams/${hostTeam}/channels/`) && path.endsWith("/allMembers")) {
+        const people = guest ? [member, teammate, visitor] : [member, teammate];
+        return json({ value: people.map(person => ({
+          "@odata.type": "#microsoft.graph.aadUserConversationMember", id: person.id,
+          tenantId: tenant, userId: person.aadObjectId, roles: person === visitor ? ["guest"] : [],
+        })) });
+      }
       if (req.method !== "GET" || req.headers.authorization !== "Bearer local-graph-token") return json({}, 401);
       const { pathname } = new URL(path, "https://graph.microsoft.com");
       graphRequests.push(pathname);
@@ -238,7 +249,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         authorization: "Bearer " + jwt(audience), "content-type": "application/json",
       }, body: JSON.stringify({ id: randomUUID(), timestamp: new Date().toISOString(), type: "message", channelId: "msteams", serviceUrl, from, recipient: bot,
         conversation: { id: "direct", conversationType: "personal", tenantId: tenant },
-        channelData: { tenant: { id: tenant } }, text, ...fields }) });
+        channelData: { tenant: { id: tenant }, ...(fields.conversation?.conversationType === "channel" && { team: { aadGroupId: hostTeam } }) }, text, ...fields }) });
       await response.text();
       return response.status;
     };

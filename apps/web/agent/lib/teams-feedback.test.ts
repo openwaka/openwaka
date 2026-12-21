@@ -4,6 +4,8 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { TeamsChannelState } from "eve/channels/teams";
+import { teamsMembership } from "./teams-member";
+import { teamsChannelHost } from "./teams-history";
 import { createTeamsTypingEvents, stopTeamsTyping } from "./teams-feedback";
 import { captureEvents } from "../../lib/event-log-fixture";
 import { teamsHandle } from "./teams-directory";
@@ -25,6 +27,8 @@ test("Teams greets only a verified room once and answers exact help without mode
     await db.delete(tables.organization).where(eq(tables.organization.id, org));
     await db.delete(tables.user).where(eq(tables.user.id, user));
   });
+  const team = { aadGroupId: randomUUID() };
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: from.aadObjectId, roles: [] }]);
   let external = false;
   let turns = 0;
   const posts: { path: string; text: string }[] = [];
@@ -45,7 +49,7 @@ test("Teams greets only a verified room once and answers exact help without mode
       type: "conversationUpdate", id: randomUUID(), from, recipient: bot, membersAdded: [bot],
       channelId: "msteams", serviceUrl: "https://smba.trafficmanager.net/emea/",
       conversation: { id: room, conversationType: room === "dm" ? "personal" : "channel", tenantId: tenant },
-      channelData: { tenant: { id: tenant } }, ...extra,
+      channelData: { team, tenant: { id: tenant } }, ...extra,
     };
     await route.handler(new Request("https://example.test/eve/v1/teams", {
       method: "POST", body: JSON.stringify(activity), headers: reject ? { reject: "1" } : {},
@@ -56,7 +60,7 @@ test("Teams greets only a verified room once and answers exact help without mode
     } as unknown as Parameters<typeof route.handler>[1]);
     await Promise.all(pending);
   }
-  const share = { membersAdded: [], channelData: { tenant: { id: tenant }, eventType: "channelShared", channel: { id: "shared" } } };
+  const share = { membersAdded: [], channelData: { team, tenant: { id: tenant }, eventType: "channelShared", channel: { id: "shared" } } };
   await event("general", share);
   await event("shared");
   assert.equal(posts.length, 0, "a later local-only roster does not erase the shared channel event");
@@ -64,7 +68,7 @@ test("Teams greets only a verified room once and answers exact help without mode
   await event("dm");
   await event("someone", { membersAdded: [from] });
   await event("admin", { from: bot });
-  const quiet = { channelData: { tenant: { id: tenant }, settings: { backgroundInstall: true } } };
+  const quiet = { channelData: { team, tenant: { id: tenant }, settings: { backgroundInstall: true } } };
   await event("silent", { ...quiet, type: "installationUpdate", action: "add" });
   await event("silent");
   await event("background", quiet);
@@ -169,7 +173,10 @@ test("Teams emits a single localized progress note for active work and rechecks 
   await db.insert(tables.user).values({ id: userId, name: "Sam", email, emailVerified: true, locale: "zh" });
   await db.insert(tables.member).values({ id: userId, userId, role: "member", organizationId: orgId });
   await db.insert(tables.teamsConnection).values({ id: connection, teamsTenantId: tenant, organizationId: orgId, botId: "bot", serviceUrl });
+  await teamsChannelHost({ orgId, connectionId: connection, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: sender.aadObjectId, roles: [] }]);
   t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });

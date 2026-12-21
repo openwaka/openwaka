@@ -5,6 +5,7 @@ import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsMessageActivity } from "eve/channels/teams";
 
+import { teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
 import { isTeamsStop } from "./teams-stop";
 
@@ -36,6 +37,8 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
   await db.insert(tables.user).values(users);
   await db.insert(tables.member).values(users.map(u => ({ id: randomUUID(), organizationId: org, userId: u.id, role: "member" as const })));
   await db.insert(tables.teamsConnection).values({ organizationId: org, teamsTenantId: tenant, botId: bot.id, serviceUrl });
+  const team = { aadGroupId: randomUUID() };
+  t.mock.method(teamsMembership, "channelMembers", async () => people.map(p => ({ tenantId: tenant, aadObjectId: p.aadObjectId, roles: [] })));
   const replies: string[] = [], cancelled: string[] = [], started: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
@@ -54,7 +57,7 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
     const mention = text.startsWith("<at>");
     const activity = { type: "message", id, channelId: "msteams", timestamp: new Date(at).toISOString(), from: people[sender],
       serviceUrl, recipient: bot, text, conversation: { id: type, conversationType: type, tenantId: tenant, isGroup: type !== "personal" },
-      ...(type === "channel" && { replyToId: root }), channelData: { tenant: { id: tenant } },
+      ...(type === "channel" && { replyToId: root }), channelData: { ...(type === "channel" && { team }), tenant: { id: tenant } },
       entities: mention ? [{ type: "mention", mentioned: bot, text: "<at>Bot</at>" }] : [] };
     await route.handler(new Request("https://example.test/eve/v1/teams", { method: "POST", body: JSON.stringify(activity) }), {
       waitUntil: (work: Promise<unknown>) => pending.push(work),

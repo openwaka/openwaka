@@ -12,9 +12,11 @@ test("Teams manifest uses the app identity, supported scopes and public hostname
   const manifest = buildTeamsManifestJson(options);
   assert.equal(manifest.id, options.appId);
   assert.equal(manifest.manifestVersion, "1.25");
+  assert.equal(manifest.supportsChannelFeatures, "tier1");
   assert.equal(manifest.webApplicationInfo.id, options.appId);
   assert.deepEqual(manifest.authorization.permissions.resourceSpecific, [
     { name: "ChannelMessage.Read.Group", type: "Application" },
+    { name: "ChannelMember.Read.Group", type: "Application" },
     { name: "ChatMessage.Read.Chat", type: "Application" },
   ]);
   assert.match(manifest.description.full, /without a mention/);

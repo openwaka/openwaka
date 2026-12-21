@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
+import { teamsMembership } from "./teams-member";
 import { teamsMessaging } from "./teams-messaging";
 import { isTeamsRoomFile, teamsUploadCard } from "./teams-upload-card";
 
@@ -36,9 +37,12 @@ test("Signed room file mentions offer one upload in the original thread and rech
   await db.insert(tables.member).values({ id: user, organizationId: org, userId: user, role: "member" });
   await db.insert(tables.teamsConnection).values({ organizationId: org, teamsTenantId: tenant, botId: bot.id, serviceUrl });
   t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + org));
     await db.delete(tables.organization).where(eq(tables.organization.id, org));
     await db.delete(tables.user).where(eq(tables.user.id, user));
   });
+  const team = { aadGroupId: randomUUID() };
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: from.aadObjectId, roles: [] }]);
   const requests: string[] = [];
   const posts: { path: string; body: string }[] = [];
   let limited = false, guest = false, turns = 0;
@@ -62,7 +66,7 @@ test("Signed room file mentions offer one upload in the original thread and rech
   } }).routes[0]!;
   assert.ok(route.transport !== "websocket");
   const activity = {
-    type: "message", id: "child", channelId: "msteams", from, recipient: bot, serviceUrl,
+    type: "message", id: "child", channelData: { team }, channelId: "msteams", from, recipient: bot, serviceUrl,
     conversation: { id: "room;messageid=root", conversationType: "channel", tenantId: tenant },
     text: "<at>Bot</at>", entities: [{ type: "mention", text: "<at>Bot</at>", mentioned: bot }],
     attachments: [{ contentType: "reference", contentUrl: "https://private.example.test/secret", name: "private.txt" }],

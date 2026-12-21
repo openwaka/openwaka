@@ -167,7 +167,7 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
   });
   if (scope !== "personal") {
     await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
-      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope }, teams, tenantId).catch(() => null),
+      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
     });
     return;
   }

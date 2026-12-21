@@ -8,7 +8,8 @@ import type { TeamsChannelContext, TeamsMessageActivity } from "eve/channels/tea
 import { readTeamsSettings } from "../../lib/teams-config";
 import { installedTeamsHandle } from "./teams-directory";
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
-import { teamsExternalFingerprint } from "./teams-member";
+import { teamsExternalFingerprint, teamsMembership } from "./teams-member";
+import { teamsChannelHost } from "./teams-history";
 import { connectorFetch } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
@@ -29,9 +30,15 @@ async function fixture(t: TestContext) {
   await db.insert(tables.teamsConnection).values({ id: connection, organizationId: orgId, teamsTenantId: tenantId, botId, serviceUrl });
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-draft:" + orgId));
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });
+  await teamsChannelHost({ orgId, connectionId: connection, room }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  t.mock.method(teamsMembership, "channelMembers", async () => [
+    { tenantId, aadObjectId: from.aadObjectId, roles: [] },
+    { tenantId, aadObjectId: guest.aadObjectId, roles: ["guest"] },
+  ]);
   const cards: { id: string; value?: { wakaDraft: string; decision: string }; preview: string }[] = [];
   const statuses: string[] = [], publicPosts: string[] = [];
   const controls = { noDm: false, limit: false, failSecond: false };

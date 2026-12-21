@@ -5,6 +5,8 @@ import { after, test, type TestContext } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import type { InteractionRequest } from "eve/events";
+import { teamsMembership } from "./teams-member";
+import { teamsChannelHost } from "./teams-history";
 import { approveAisaBatch, conversationKey, pinTier } from "./aisa-budget";
 import { budgetOffer } from "../../lib/aisa-choices";
 import { connectLinkUrl } from "../../lib/connect-link";
@@ -46,6 +48,8 @@ async function fixture(t: TestContext) {
   const posts: { path: string; body: string }[] = [];
   const hints: unknown[] = [];
   const roster = [from];
+  await teamsChannelHost({ orgId, connectionId, room: "room" }, { channelData: { team: { aadGroupId: randomUUID() } } });
+  t.mock.method(teamsMembership, "channelMembers", async () => [{ tenantId: tenant, aadObjectId: aad, roles: [] }]);
   let available = true;
   const limits = new Map<string, () => void>();
   const channel = teamsMessaging({ credentials: {
@@ -66,6 +70,7 @@ async function fixture(t: TestContext) {
   }
   t.after(async () => {
     for (const key of opened.keys()) await settle(key);
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
     await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });

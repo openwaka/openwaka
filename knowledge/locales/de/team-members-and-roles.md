@@ -2,25 +2,20 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 754f06f3ecb0
+source: 50036d14e237
 ---
 
 ## Überblick
 
-Ein Team teilt sich Wakas Skills, Team-Dateien, Verbindungen und Team-Gedächtnis. Es gibt zwei Rollen.
+Das Team teilt Skills, Dateien, Verbindungen und Gedächtnis.
 
-- Admins verwalten Mitglieder, Einladungen, Rollen, Einstellungen, Slack, Team-Skills, Teamkonten und eigene MCP-Server. Bei aktiver Abrechnung ändern sie den Tarif und laden Guthaben auf.
-- Wenn die Einrichtung von Microsoft Teams aktiviert ist, kann ein Waka-Admin mit globalen Microsoft-Administratorrechten die Organisation verknüpfen. Jeder Waka-Team-Admin kann sie trennen oder unter Chat-Apps festlegen, wer [über Teams beitreten](channel-teams.md) darf.
-- Mitglieder sehen die Tool-Berechtigungen für Teamkonten. Admins und die Person, die das Konto zuletzt verbunden hat, ändern sie. Bei Ihren eigenen Konten können nur Sie diese ändern.
-- Mitglieder nutzen Waka im Web und in verknüpften Chat-Apps. Sie sehen Mitglieder und Einstellungen, verwalten und [teilen](connected-accounts.md) eigene Konten und verwalten eigene geplante Aufgaben.
-- Alle sehen das Teamguthaben und den eigenen Verbrauch. Nur Admins sehen die Aufschlüsselung für das Team. Siehe [Guthaben und Abrechnung](credits-and-billing.md).
-- Alle können [Stil und Anweisungen](personalization-and-brand-kit.md) lesen und am Markenkit mitarbeiten. Nur Admins dürfen Stil oder Anweisungen ändern.
+- Admins verwalten Personen, Rollen, Einstellungen, Slack, Teamskills, Teamkonten, REST-APIs und MCP-Server, ggf. Tarif und Guthabenkauf. Microsoft Global Administrators mit Waka-Adminrechten verbinden freigeschaltete Organisationen. Alle Waka-Admins trennen sie oder verwalten den [automatischen Beitritt](channel-teams.md) unter Chat-Apps.
+- Mitglieder chatten im Web und in Apps, sehen Mitglieder und Einstellungen, [teilen](connected-accounts.md) eigene Konten und verwalten eigene Aufgaben. Teamtool-Rechte sehen alle. Admins und die zuletzt verbindende Person setzen sie, persönliche Rechte nur Sie.
+- Alle sehen [Saldo und Eigenverbrauch](credits-and-billing.md), lesen [Stil und Anweisungen](personalization-and-brand-kit.md) und helfen beim Markenkit. Nur Admins sehen Teamdetails und ändern Stil oder Anweisungen.
 
-In [Microsoft Teams](channel-teams.md) können Sie in einem verifizierten internen Gruppenchat oder Kanal nach Namen oder E-Mail-Adressen suchen. Waka zeigt nur Teilnehmende dieser Unterhaltung mit Namen und, falls verfügbar, E-Mail-Adresse an. Die Suche ist in privaten Chats, externen oder ungeprüften Unterhaltungen und geplanten Aufgaben nicht verfügbar.
+Der Gründer ist Admin, einer muss bleiben. In geprüften internen Chats nach eigener Rolle, Adminnamen und E-Mails, Kollegen und Slack-IDs fragen. Auch Aufgaben finden Kollegen per Name, E-Mail oder Slack-Handle, einschließlich Vollmitgliedern außerhalb Wakas. Listen ggf. unvollständig, kein Mitgliedschaftsnachweis für Kanäle. Keine Suche in Slack Connect, Gast- oder ungeprüften Räumen.
 
-Wer das Team erstellt, wird Admin. Jedes Team braucht mindestens einen Admin. In verifizierten internen Chats außerhalb von Microsoft Teams nennt Waka Ihre Rolle, Namen und E-Mail-Adressen der Admins sowie E-Mail-Adressen oder Slack-IDs von Kollegen. Auch geplante Aufgaben in diesen Chats können Kollegen suchen.
-
-Suchen Sie nach Namen, E-Mail-Adresse oder Slack-Benutzernamen. Auch Vollmitglieder des verbundenen Slack-Workspaces ohne bisherige Waka-Nutzung sind auffindbar. In großen Workspaces können Ergebnisse fehlen. Die Suche zeigt keine Kanalmitgliedschaften. In Slack Connect und in Chats mit Gästen oder ungeprüften Teilnehmern ist sie gesperrt.
+[Teams](channel-teams.md) sucht nur in geprüften internen Räumen Teilnehmernamen und verfügbare E-Mails per Name oder E-Mail, nie privat, extern oder geplant.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -30,15 +25,13 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 
 ## Verwendung
 
-- Admins wählen unter Mitglieder die Option Personen einladen. Im Tab E-Mail bis zu 20 Adressen mit Kommas, Leerzeichen oder Zeilenumbrüchen trennen und Admin oder Mitglied wählen. Oder bitten Sie Waka [im Chat](change-settings-in-chat.md), Mitglieder einzuladen. Pro Adresse kann jeweils nur eine Einladung offen sein.
-- Im Tab Einladungslink können Admins einen Link erstellen. Damit tritt jeder mit Waka-Konto als Mitglied bei. Bei Weitergabe an Unbefugte deaktivieren oder ersetzen Sie ihn. Der alte Link verfällt sofort, bestehende Mitgliedschaften bleiben. Austritte und Entfernungen deaktivieren den Link automatisch.
-- Unter Einladungen sehen Admins Rolle, Absender und Ablaufdatum. Sie können Links kopieren, Einladungen widerrufen oder bei eingerichtetem E-Mail-Versand erneut senden. Offene Einladungen verfallen, wenn der Absender ausscheidet oder die Admin-Rechte verliert oder der Empfänger ausscheidet.
-- Öffnen Sie den Link und melden Sie sich an oder erstellen Sie ein Konto. Bei E-Mail-Einladungen muss die Adresse stimmen. Wechseln Sie bei Bedarf das Konto. Sie können auch ablehnen.
-- Rolle ändern (Admins): Wählen Sie unter Mitglieder in der Zeile der Person Admin oder Mitglied.
-- Admins entfernen Personen über das Zeilenmenü mit Bestätigung. Teamzugriff und Verknüpfungen zu WhatsApp, Telegram und iMessage für dieses Team enden. Eine neue Einladung ist möglich.
-- Wählen Sie unter Team die Option „Admin-Rolle übertragen“. Das ausgewählte Mitglied wird Admin und Sie werden Mitglied.
-- Wählen Sie unter Profil Team verlassen. Ihre WhatsApp-, Telegram- und iMessage-Verknüpfungen für dieses Team enden. Für die Rückkehr brauchen Sie eine neue Einladung.
-- Wechseln Sie Teams im Seitenmenü oder unter Profil. Wo mehrere Teams erlaubt sind (auch auf openwaka.com), können Sie mit „Team erstellen“ ein Team gründen und verwalten. Die Option entfällt am Admin-Limit (standardmäßig drei Teams). Andere Mitgliedschaften zählen nicht. Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.
+- Admins wählen unter Mitglieder Personen einladen. Per E-Mail bis zu 20 Adressen durch Komma, Leerzeichen oder Zeilenumbruch trennen, Rolle wählen. Auch [im Chat](change-settings-in-chat.md) möglich. Eine offene Einladung pro Adresse.
+- Teamlink für alle mit Waka-Konto als Mitglied erstellen. Zurücksetzen oder Abschalten sperrt alte Links sofort ohne Mitgliederverlust. Bei Austritt oder Entfernung automatisch aus.
+- Einladungen zeigt Rolle, Absender und Ablauf. Link kopieren, widerrufen oder ggf. erneut mailen. Austritt einer Seite oder Verlust der Adminrechte des Absenders beendet offene Einladungen.
+- Link öffnen, dort anmelden oder registrieren, danach automatischer Beitritt. E-Mail-Einladung nur für die Zieladresse, ggf. Konto wechseln. Ablehnen möglich.
+- Admins ändern Rollen in der Mitgliederzeile oder bestätigen im Menü die Entfernung. Zugriff und WhatsApp-, Telegram- und iMessage-Bindungen enden. Neue Einladung möglich.
+- Unter Team Adminrechte übertragen, um Mitglied zu werden. Im Profil Team verlassen löst dieselben Bindungen. Rückkehr per Einladung.
+- Teamwechsel im Profil oder Seitenmenü. Wo erlaubt (etwa openwaka.com) Team erstellen und Admin werden, bis zum Adminlimit (meist drei, Mitgliedschaften zählen nicht). Chats, Dateien, Gedächtnis und Einstellungen bleiben getrennt.
 
 ## Grenzen
 

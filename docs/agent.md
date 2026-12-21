@@ -88,6 +88,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
+| [Custom REST APIs](../apps/web/agent/tools/custom_api.ts) | One tool per allowed method on a configured API. The setup tool issues a private link. | See [permissions](integrations.md#custom-rest-apis). |
 | Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
@@ -157,6 +158,8 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
 | `connector_manage_account` | Account managers with approval, sharing in direct chats | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
+| `create_custom_api` | Team admins | — | — | — |
+| Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 
@@ -177,9 +180,10 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 `skill-creator` and `aisa` are reserved names. Managing skills (console, upload, ZIP and GitHub import, format) is in [skills.md](skills.md).
 
-## Connectors and custom MCP servers
+## Connectors and custom integrations
 
 - **Connectors** are OOMOL-backed accounts, personal or team. The `connector_*` tools search, inspect and execute actions with the member's accounts and the team's. Missing accounts are added on the Integrations page.
+- **[Custom REST APIs](integrations.md#custom-rest-apis)** expose a method tool for each allowed method after credentials are saved. The internal capability inventory and connected summary use names only. Calls use the shared result projection under `drafts/connectors` after redaction.
 - **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. Read-only tools run without approval; every other tool call asks the chat user.
 
 Setup and permissions are in [integrations.md](integrations.md).

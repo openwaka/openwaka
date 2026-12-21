@@ -869,3 +869,43 @@ export const workspaceUsageReport = pgTable("workspace_usage_report", {
 }, (t) => [
   check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
 ]);
+
+export const customApi = pgTable("custom_api", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  name: text().notNull(),
+  slug: text().notNull(),
+  baseUrl: text().notNull(),
+  allowedMethods: jsonb().$type<string[]>().notNull(),
+  authType: text({ enum: ["bearer", "api_key_header", "basic", "api_key_query", "hmac"] }).notNull(),
+  authMeta: jsonb().$type<Record<string, string>>().notNull(),
+  credentialsSealed: text(),
+  docsUrl: text(),
+  enabled: boolean().default(true).notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
+  setupTokenHash: text(),
+  setupTokenExpiresAt: timestamp({ precision: 3 }),
+  setupTokenConsumedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  uniqueIndex("custom_api_org_name_key").on(t.organizationId, sql`lower(${t.name})`),
+  uniqueIndex("custom_api_org_slug_key").on(t.organizationId, t.slug),
+  uniqueIndex("custom_api_setup_token_key").on(t.setupTokenHash),
+  check("custom_api_auth_check", sql`${t.authType} in ('bearer','api_key_header','basic','api_key_query','hmac')`),
+  check("custom_api_methods_check", sql`jsonb_typeof(${t.allowedMethods}) = 'array' and jsonb_array_length(${t.allowedMethods}) between 1 and 5
+    and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
+]);
+
+export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
+  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
+  method: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.customApiId, t.method] }),
+  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
+  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
+]);

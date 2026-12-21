@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: ba97ee989b9c
+source: bfaeda8dc196
 ---
 
 ## O que faz
@@ -10,11 +10,9 @@ source: ba97ee989b9c
 Toda conta conectada pertence à sua equipe e é privada ou compartilhada:
 
 - Contas privadas. Qualquer membro pode adicionar uma. Só esse membro pode usá-la, e só ele pode reconectar, renomear ou desconectar a conta. Ninguém mais na equipe consegue vê-la, nem os admins.
-- Contas da equipe. Só admins podem adicioná-las. Todos os membros podem usá-las, assim como as tarefas agendadas da equipe. Só admins reconectam, renomeiam ou desconectam essas contas.
+- Contas da equipe. Admins podem adicioná-las, e qualquer membro pode compartilhar uma conta privada ativa própria como conta da equipe ao aceitar uma [solicitação da equipe](team-requests.md) (o acesso por canais externos continua desativado). Todos os membros e tarefas agendadas da equipe podem usá-las. Só admins podem reconectar, renomear, voltar para privada ou desconectar essas contas.
 
 Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nome de 1 a 40 caracteres, único para aquele serviço na equipe, considerando contas privadas e da equipe. A Waka usa o nome para escolher a conta certa.
-
-Ao aceitar uma [solicitação da equipe](team-requests.md), qualquer membro pode compartilhar com a equipe uma conta privada ativa que conectou ao aplicativo solicitado. O acesso por canais externos continua desativado.
 
 ## Disponibilidade e pré-requisitos
 

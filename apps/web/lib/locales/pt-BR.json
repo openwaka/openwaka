@@ -247,7 +247,7 @@
   "requestEdited": "Instrução editada",
   "requestDisclosure": "O Waka usará suas permissões. O remetente verá suas edições e um breve resumo.",
   "requestChanges": "Alterações na sua conta",
-  "requestShare": "Escolha uma conta privada de {app} para compartilhar com toda a equipe.",
+  "requestShare": "Escolha uma conta privada de {app} para compartilhar com toda a equipe. Depois de compartilhada, ela vira uma conta da equipe e só admins podem desconectá-la ou voltar para privada.",
   "requestNoAccount": "Você não tem conta privada ativa de {app}. Nada mudará.",
   "requestNoShare": "Não compartilhar",
   "requestWhere": "Onde executar",

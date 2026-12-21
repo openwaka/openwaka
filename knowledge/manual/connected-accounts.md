@@ -16,11 +16,9 @@ ownerDoc: docs/integrations.md
 Every connected account belongs to your team and is either private or shared:
 
 - Private accounts. Any member can add one. Only that member can use it, and only that member can reconnect, rename or disconnect it. Nobody else on the team can see it, admins included.
-- Team accounts. Only admins can add them. Every member can use them, and so can scheduled team tasks. Only admins reconnect, rename or disconnect them.
+- Team accounts. Admins can add them, and any member can share their own active private account as a team account when accepting a [team request](team-requests.md) (external channel access stays off). Every member and scheduled team task can use them. Only admins can reconnect, rename, switch back to private or disconnect them.
 
 A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters that is unique for that service in the team, across private and team accounts. Waka uses the name to pick the right one.
-
-When accepting a [team request](team-requests.md), any member can make their own active private account for the requested app available to the team. External channel access stays off.
 
 ## Availability and prerequisites
 

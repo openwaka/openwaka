@@ -247,7 +247,7 @@
   "requestEdited": "Bearbeitete Anweisung",
   "requestDisclosure": "Waka verwendet deine Berechtigungen. Der Absender sieht deine Änderungen und einen Kurzbericht.",
   "requestChanges": "Änderungen bei dir",
-  "requestShare": "Wähle ein privates Konto für {app} aus, das das ganze Team nutzen darf.",
+  "requestShare": "Wähle ein privates Konto für {app} aus, das das ganze Team nutzen darf. Nach der Freigabe wird es zu einem Teamkonto und nur Admins können es trennen oder wieder auf privat umstellen.",
   "requestNoAccount": "Du hast kein aktives privates Konto für {app}. Es ändert sich nichts.",
   "requestNoShare": "Nicht teilen",
   "requestWhere": "Wo die Aufgabe läuft",

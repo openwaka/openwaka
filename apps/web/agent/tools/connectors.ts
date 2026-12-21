@@ -556,11 +556,12 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (required && decision !== "user-approval") return decision;
           try {
             const account = await resolveActionAccount(session.auth, input, provider, external);
-            // Invalid arguments return a repairable result in execute. A new grant needs its own review.
-            if (!required || !account || account.status === "expired" || connectorInputProblem(action, input.input)) return "not-applicable";
+            // A new grant needs its own review. Validate the preview before deferring repairable schema errors to execute.
+            if (!required || !account || account.status === "expired") return "not-applicable";
             if (account.status !== "active") throw new Error("Finish the sign-in already in progress.");
             const language = await approvalLocale(input.language, session.auth);
             const prompt = singlePrompt({ ...input, account: account.label, scope: account.scope, language }, session.auth.current?.authenticator, action);
+            if (connectorInputProblem(action, input.input)) return "not-applicable";
             const { orgId } = memberScope(session.auth)!;
             await rememberConnectorTarget("connector-action-target", orgId, session.auth.current!.principalId,
               JSON.stringify([session.id, callId]), connectorGrant(account));

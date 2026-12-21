@@ -123,7 +123,12 @@ function* replyParts(text: string) {
 
 // Eve binds operations before onMessage can authorize the sender. Resolve the
 // scoped address lazily, and only inside the admitted activity's async context.
-const incoming = new AsyncLocalStorage<{ resolve: ChannelResolveSession; verifiedBody?: string }>();
+type Incoming = {
+  resolve: ChannelResolveSession;
+  waitUntil: RouteHandlerArgs<TeamsChannelState>["waitUntil"];
+  verifiedBody?: string;
+};
+const incoming = new AsyncLocalStorage<Incoming>();
 const sessionAddress = new AsyncLocalStorage<string>();
 
 function address() {
@@ -208,10 +213,14 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
     api: { fetch: connectorFetch },
     turnPolicy: "steer",
     async onInvoke(ctx, activity) {
-      const resolve = incoming.getStore()?.resolve;
-      if (!resolve || !validService(activity.serviceUrl)) return;
-      if (activity.name === "fileConsent/invoke") await handleTeamsConsent(activity, ctx);
-      else if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, resolve);
+      const scope = incoming.getStore();
+      if (!scope || !validService(activity.serviceUrl)) return;
+      if (activity.name === "fileConsent/invoke") {
+        // Teams expects the signed invoke to be acknowledged before the OneDrive upload completes.
+        scope.waitUntil(handleTeamsConsent(activity, ctx).catch(() => {
+          logEvent("channel.send_failed", { platform: "teams", reason: "file_consent_failed" }, "ERROR");
+        }));
+      } else if (!await submitTeamsDraft(activity, ctx.teams)) await submitTeamsCard(activity, ctx, scope.resolve);
     },
     async onMessage(ctx, activity) {
       const resolve = incoming.getStore()?.resolve;
@@ -352,7 +361,7 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
   const routes = channel.routes.map(route => {
     if (route.transport === "websocket") return route;
     return { ...route, async handler(request: Request, args: RouteHandlerArgs<TeamsChannelState>) {
-      const scope: { resolve: ChannelResolveSession; verifiedBody?: string } = { resolve: args.resolveSession };
+      const scope: Incoming = { resolve: args.resolveSession, waitUntil: args.waitUntil };
       const body = verify ? undefined : request.clone();
       try {
         const result = await incoming.run(scope, () => route.handler(request, {

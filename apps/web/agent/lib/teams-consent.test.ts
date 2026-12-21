@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import type { TeamsAttachment, TeamsContext, TeamsInvokeActivity } from "eve/channels/teams";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { chatFileKey } from "../../lib/api/chat-file";
+import { teamsMessaging } from "./teams-messaging";
 import { handleTeamsConsent, requestTeamsConsent } from "./teams-consent";
 
 after(async () => { await db.$client.end(); });
@@ -52,13 +53,23 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   };
   const sent: TeamsAttachment[] = [];
   let guest = false;
+  const notices: string[] = [];
   const ctx = { teams: {
     async request() { return { ok: true, body: guest ? { ...from, userRole: "guest" } : from }; },
-    async sendActivity(message: { attachments: TeamsAttachment[] }) { sent.push(...message.attachments); },
+    async sendActivity(message: { attachments?: TeamsAttachment[]; text?: string }) {
+      if (message.attachments) sent.push(...message.attachments);
+      if (message.text) notices.push(message.text);
+    },
   } } as unknown as TeamsContext;
   let uploads = 0, status = 201;
+  let duringPut: (() => Promise<void>) | undefined;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url === `https://login.microsoftonline.com/${info.tenantId}/oauth2/v2.0/token`) return Response.json({ access_token: "test" });
+    if (url.startsWith(serviceUrl) && new URL(url).pathname.endsWith("/members/" + from.id)) return Response.json(from);
+    if (url.startsWith(serviceUrl) && init.method === "POST") {
+      sent.push(...JSON.parse(String(init.body)).attachments);
+      return Response.json({ id: "posted" });
+    }
     assert.equal(url, info.uploadUrl);
     assert.deepEqual(Buffer.from(init.body as Uint8Array), file.data);
     assert.equal(new Headers(init.headers).get("content-range"), "bytes 0-4/5");
@@ -66,6 +77,7 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
     assert.equal(new Headers(init.headers).get("authorization"), "Bearer test");
     assert.equal(init.method, "PUT");
     uploads++;
+    await duringPut?.();
     return new Response(null, { status });
   });
   async function offer() {
@@ -93,7 +105,29 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   await handleTeamsConsent(accepted, ctx);
   guest = false;
   assert.equal(uploads, 0);
-  await Promise.all([handleTeamsConsent(accepted, ctx), handleTeamsConsent(accepted, ctx)]);
+  const channel = teamsMessaging({ credentials: { webhookVerifier: () => true, tokenProvider: () => "test" } });
+  const route = channel.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  const jobs: Promise<unknown>[] = [];
+  const putStarted = Promise.withResolvers<void>();
+  const releasePut = Promise.withResolvers<void>();
+  duringPut = () => { putStarted.resolve(); return releasePut.promise; };
+  const response = route.handler(new Request("https://example.test/eve/v1/teams", {
+    method: "POST", body: JSON.stringify({ ...accepted, channelId: "msteams", channelData: { tenant: { id: tenant } } }),
+  }), { resolveSession: async () => undefined, from: () => assert.fail("unexpected session"),
+    waitUntil: (job: Promise<unknown>) => { jobs.push(job); } } as unknown as Parameters<typeof route.handler>[1]);
+  try {
+    const ack = await Promise.race([response, putStarted.promise]);
+    assert.equal(ack?.status, 200, "Teams must get its acknowledgment before the pending upload finishes");
+    assert.equal(jobs.length, 1);
+    await Promise.race([putStarted.promise, Promise.all(jobs).then(() => assert.fail("expected upload"))]);
+    await handleTeamsConsent(accepted, ctx);
+  } finally {
+    releasePut.resolve();
+    await response;
+    await Promise.all(jobs);
+    duringPut = undefined;
+  }
   assert.equal(uploads, 1);
   assert.deepEqual(sent.splice(0), [{ contentType: "application/vnd.microsoft.teams.card.file.info", contentUrl: info.contentUrl,
     name: file.filename, content: { uniqueId: info.uniqueId, fileType: "txt" } }]);
@@ -105,16 +139,25 @@ test("personal Teams file consent binds the immutable bytes, caller and installa
   await handleTeamsConsent(expired, ctx);
   const mutated = await offer();
   await workspaceBlobStore().objects().put(chatFileKey(orgId, userId, sha256Hex(file.data), file.filename), Buffer.from("other"));
-  await assert.rejects(handleTeamsConsent(mutated, ctx), /copy unavailable/);
+  await handleTeamsConsent(mutated, ctx);
+  assert.equal(notices.length, 1);
+  assert.match(notices[0]!, /check OneDrive/);
   const incomplete = await offer();
   status = 202;
-  await assert.rejects(handleTeamsConsent(incomplete, ctx), /upload failed/);
+  await handleTeamsConsent(incomplete, ctx);
   await handleTeamsConsent(incomplete, ctx);
   assert.equal(uploads, 2);
+  assert.deepEqual(notices, [notices[0], notices[0]]);
+  const revoked = await offer();
+  duringPut = async () => { guest = true; };
+  await handleTeamsConsent(revoked, ctx);
+  guest = false;
+  assert.equal(notices.length, 2);
+  assert.equal(uploads, 3);
   const stale = await offer();
   await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, install));
   await db.insert(tables.teamsConnection).values({ id: randomUUID(), organizationId: orgId, teamsTenantId: tenant, botId, serviceUrl });
   await handleTeamsConsent(stale, ctx);
-  assert.equal(uploads, 2);
+  assert.equal(uploads, 3);
   assert.deepEqual(sent, []);
 });

@@ -8,6 +8,8 @@ import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { chatFileKey, shareChatFile } from "../../lib/api/chat-file";
 import { cleanUploadName } from "../../lib/api/chat-upload";
 import { CHAT_UPLOAD_MAX_BYTES } from "../../lib/chat-upload-limits";
+import { logEvent } from "../../lib/event-log";
+import { memberLocale } from "./connector-sign-in";
 import { teamsEnabled } from "../../lib/teams-config";
 import { teamsRetryCheck, validService } from "./teams-directory";
 import { teamsFileRequest } from "./teams-file-auth";
@@ -26,6 +28,12 @@ const upload = z.object({
   uploadUrl: z.string(), contentUrl: z.url(), uniqueId: z.string().min(1), fileType: z.string(),
   tenantId: z.uuid().optional(), name: z.string().optional(),
 });
+const uploadFailure = {
+  en: "I couldn’t confirm that the file was delivered. Please check OneDrive before asking me to send it again.",
+  zh: "我无法确认文件是否已送达。请先查看 OneDrive，如果没找到，再让我重新发送。",
+  "pt-BR": "Não consegui confirmar a entrega do arquivo. Confira o OneDrive antes de me pedir para enviá-lo novamente.",
+  de: "Ich konnte die Zustellung der Datei nicht bestätigen. Bitte schau zuerst in OneDrive nach, bevor du mich bittest, sie erneut zu senden.",
+};
 const cache = tables.chatStateCache;
 const prefix = "openwaka:teams-file-consent";
 const key = (fileId: string) => and(eq(cache.keyPrefix, prefix), eq(cache.cacheKey, fileId));
@@ -104,27 +112,36 @@ export async function handleTeamsConsent(activity: TeamsInvokeActivity, ctx: Tea
   const [claimed] = await db.delete(cache).where(live()).returning({ key: cache.cacheKey });
   if (!claimed || value.action === "decline") return;
 
-  const info = upload.safeParse(activity.value?.uploadInfo).data;
-  if (!info) throw new Error("Invalid Teams upload information");
-  const contentUrl = new URL(info.contentUrl);
-  if (contentUrl.protocol !== "https:" || !contentUrl.hostname.endsWith(".sharepoint.com") || contentUrl.username ||
-      contentUrl.password || contentUrl.port || contentUrl.search || contentUrl.hash || info.contentUrl === info.uploadUrl) {
-    throw new Error("Invalid Teams stored file URL");
+  let preview: TeamsAttachment;
+  try {
+    const info = upload.safeParse(activity.value?.uploadInfo).data;
+    if (!info) throw new Error("Invalid Teams upload information");
+    const contentUrl = new URL(info.contentUrl);
+    if (contentUrl.protocol !== "https:" || !contentUrl.hostname.endsWith(".sharepoint.com") || contentUrl.username ||
+        contentUrl.password || contentUrl.port || contentUrl.search || contentUrl.hash || info.contentUrl === info.uploadUrl) {
+      throw new Error("Invalid Teams stored file URL");
+    }
+    const signal = AbortSignal.timeout(30_000);
+    const stored = await workspaceBlobStore().objects().get(chatFileKey(id.orgId, id.userId, item.hash, item.filename), signal, undefined, item.size);
+    if (!stored || stored.bytes.length !== item.size || sha256Hex(stored.bytes) !== item.hash) throw new Error("Teams file copy unavailable");
+    if (!await allowed()) return;
+    const response = await teamsFileRequest(info.uploadUrl, info.tenantId ?? id.teamsTenantId, {
+      method: "PUT", signal, body: stored.bytes, headers: {
+        "content-type": "application/octet-stream", "content-length": String(item.size),
+        "content-range": `bytes 0-${item.size - 1}/${item.size}`,
+      },
+    });
+    await response.body?.cancel();
+    if (response.status !== 200 && response.status !== 201) throw new Error("Teams file upload failed");
+    preview = {
+      contentType: "application/vnd.microsoft.teams.card.file.info", contentUrl: info.contentUrl,
+      name: info.name ? cleanUploadName(info.name) : item.filename, content: { uniqueId: info.uniqueId, fileType: info.fileType },
+    };
+  } catch {
+    logEvent("channel.send_failed", { platform: "teams", reason: "file_upload_unconfirmed" }, "ERROR");
+    const text = uploadFailure[await memberLocale(id.userId)];
+    if (await allowed()) await teamsRetryCheck.run(allowed, () => ctx.teams.sendActivity({ text, textFormat: "plain" }));
+    return;
   }
-  const signal = AbortSignal.timeout(30_000);
-  const stored = await workspaceBlobStore().objects().get(chatFileKey(id.orgId, id.userId, item.hash, item.filename), signal, undefined, item.size);
-  if (!stored || stored.bytes.length !== item.size || sha256Hex(stored.bytes) !== item.hash) throw new Error("Teams file copy unavailable");
-  if (!await allowed()) return;
-  const response = await teamsFileRequest(info.uploadUrl, info.tenantId ?? id.teamsTenantId, {
-    method: "PUT", signal, body: stored.bytes, headers: {
-      "content-type": "application/octet-stream", "content-length": String(item.size),
-      "content-range": `bytes 0-${item.size - 1}/${item.size}`,
-    },
-  });
-  await response.body?.cancel();
-  if (response.status !== 200 && response.status !== 201) throw new Error("Teams file upload failed");
-  if (await allowed()) await teamsRetryCheck.run(allowed, () => ctx.teams.sendActivity({ attachments: [{
-    contentType: "application/vnd.microsoft.teams.card.file.info", contentUrl: info.contentUrl,
-    name: info.name ? cleanUploadName(info.name) : item.filename, content: { uniqueId: info.uniqueId, fileType: info.fileType },
-  }] }));
+  if (await allowed()) await teamsRetryCheck.run(allowed, () => ctx.teams.sendActivity({ attachments: [preview] }));
 }

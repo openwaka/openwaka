@@ -64,6 +64,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const sharePath = url => "/v1.0/shares/u!" + Buffer.from(url).toString("base64url") + "/driveItem";
   const graphRequests = [];
   const fileRequests = [];
+  const uploadGate = Promise.withResolvers();
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const jwt = audience => {
     const now = Math.floor(Date.now() / 1000);
@@ -132,6 +133,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     }
     if (path === "/upload?sig=" + signatureMarker) {
       if (req.method !== "PUT" || req.headers.authorization !== "Bearer local-sharepoint-token") return json({}, 403);
+      await uploadGate.promise;
       fileRequests.push("uploaded:" + body);
       return json({ id: "stock" }, 201);
     }
@@ -387,7 +389,16 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         uniqueId: randomUUID(), name: attachment.name, fileType: "txt", tenantId: tenant,
       } },
     };
-    t.assert.equal(await send("", invoke), 200);
+    // Teams must receive its acknowledgment even when OneDrive has not answered yet.
+    let ackTimer;
+    try {
+      const deadline = new Promise(resolve => { ackTimer = setTimeout(() => resolve("waiting for upload"), 10_000); });
+      t.assert.equal(await Promise.race([send("", invoke), deadline]), 200);
+      t.assert.ok(!fileRequests.some(v => v.startsWith("uploaded:")));
+    } finally {
+      clearTimeout(ackTimer);
+      uploadGate.resolve();
+    }
     await waitFor(() => posts.some(p => p.path === directPath && p.attachments?.[0]?.contentType === "application/vnd.microsoft.teams.card.file.info"),
       { message: "OneDrive file card" });
     await send("", invoke);

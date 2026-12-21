@@ -8,12 +8,12 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { chatAudience, requireTeamAudience } from "./chat-audience";
+import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
 
 type SandboxRun = Pick<SandboxSession, "run">;
-type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<SandboxSpace, "teamSkillsWritable">;
+type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<SandboxSpace, "teamSkillsWritable" | "automated">;
 type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string; expiration?: Date };
 type Auth = ToolContext["session"]["auth"];
 
@@ -48,6 +48,7 @@ function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Await
   const linked = auth.current?.attributes.linkedUserId;
   return {
     kind: "user", organizationId: identity.orgId, userId: identity.userId,
+    automated: automatedTurn(auth),
     linkedUserId: typeof linked === "string" ? linked : null,
   };
 }
@@ -140,7 +141,7 @@ export async function ensureWorkspaceMounts(
   const env = {
     BASH_ENV: "", ENV: "",
     WAKA_TEAM: mounts.team, WAKA_MEMBER: mounts.member ?? "", WAKA_LINKED: mounts.linkedMember ?? "",
-    WAKA_SKILLS: mounts.teamSkillsWritable ? "rw" : "ro",
+    WAKA_SKILLS: (mounts.teamSkillsWritable ? "rw" : "ro") + (mounts.automated ? ":automated" : ""),
   };
   const check = await sandbox.run({ command: CHECK, env, signal });
   if (check.exitCode === 0) return;
@@ -171,7 +172,7 @@ async function mountWorkspaceSpaces(sandbox: SandboxRun, space: SandboxSpace, si
   const roleArn = config?.roleArn;
   if (!config || config.endpoint || !roleArn) throw new Error("The sandbox requires an AWS S3 bucket and OIDC role. Check WAKA_S3_BUCKET_NAME, WAKA_AWS_REGION and WAKA_AWS_ROLE_ARN.");
   const blobs = workspaceBlobStore(process.env, space.organizationId);
-  const mounts = { ...sandboxSpaceMounts(space), teamSkillsWritable: space.teamSkillsWritable };
+  const mounts = { ...sandboxSpaceMounts(space), teamSkillsWritable: space.teamSkillsWritable, automated: space.automated };
   await ensureWorkspaceMounts(sandbox, mounts, config, async () => {
     // s3fs needs a prefix to exist before mounting it, including for a new organization or member.
     const folders = [mounts.team + "/workspace/"];

@@ -24,6 +24,7 @@ import { GET as exportSkill } from "../../app/api/orgs/[orgId]/skills/[name]/exp
 import { DELETE as deleteSkill, GET as getSkill, PATCH as patchSkill } from "../../app/api/orgs/[orgId]/skills/[name]/route";
 import { GET as getSkillFile, PUT as putSkillFile } from "../../app/api/orgs/[orgId]/skills/[name]/file/route";
 import { DELETE as deleteImportNamed, GET as getImportNamed, PATCH as patchImportNamed, POST as importRoute } from "../../app/api/orgs/[orgId]/skills/import/route";
+import { GET as commandsRoute } from "../../app/api/orgs/[orgId]/skill-commands/route";
 import { GET as listRoute } from "../../app/api/orgs/[orgId]/skills/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { captureProductEvents } from "../analytics/capture-fixture";
@@ -144,6 +145,35 @@ const rawOf = async (path: string) => dec(await team.readFileBuffer(path));
 const modeOf = async (path: string) => (await team.stat(path)).mode & 0o777;
 
 describe("skills api", () => {
+  it("always resolves About you from the signed-in member, including for admins", async () => {
+    const secret = "Use short weekly briefs.";
+    const fs = new ObjectFileSystem({ blobs, scope: { kind: "user", organizationId: orgId, userId: alice } });
+    await fs.mkdir("skills/about-you", { recursive: true });
+    await fs.writeFile("skills/about-you/SKILL.md", skillMd("about-you", "Preferences", secret));
+    for (const user of [bob, carol, alice]) {
+      asUser(user);
+      const response = await listRoute(new Request("http://localhost/api?userId=" + alice + "&memberId=" + alice), { params: Promise.resolve({ orgId }) });
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      const data = await response.json();
+      if (user === alice) {
+        assert.equal(data.personal.instructions, secret);
+        assert.ok(data.personal.updatedAt);
+        assert.equal("reads" in data.personal, false);
+      } else {
+        assert.deepEqual(data.personal, { exists: false });
+        assert.ok(!JSON.stringify(data).includes(secret));
+      }
+      assert.deepEqual(data.recent, []);
+      assert.equal((await detail("about-you")).status, 404);
+      assert.equal((await exportOf("about-you")).status, 404);
+      const menu = await (await commandsRoute(new Request("http://localhost/api"), { params: Promise.resolve({ orgId }) })).json();
+      assert.equal(menu.names.includes("about-you"), false);
+      assert.equal(menu.names.includes("usage"), user === carol);
+      assert.equal(menu.usage, user === carol);
+    }
+    assert.equal((await readSkillReads(blobs.objects(), orgId, "about-you")).count, 0);
+  });
+
   it("lists only the valid folders, by name, with their description, modified time, file count and file paths", async () => {
     asUser(alice);
     const response = await list();
@@ -330,6 +360,7 @@ describe("skills api", () => {
     asUser(alice);
     await recordSkillRead(blobs.objects(), orgId, "daily-brief", new Date("2026-11-17T01:02:03.000Z"));
     await recordSkillRead(blobs.objects(), orgId, "daily-brief", new Date("2026-11-17T04:05:06.000Z"));
+    assert.deepEqual((await (await list()).json()).recent, ["daily-brief"]);
     const body = (await (await detail("daily-brief")).json()) as { reads: unknown };
     assert.deepEqual(body.reads, { count: 2, lastReadAt: "2026-11-17T04:05:06.000Z" });
     assert.deepEqual(await readSkillReads(blobs.objects(), orgId, "weekly-report"), { count: 0, lastReadAt: null });

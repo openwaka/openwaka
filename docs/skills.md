@@ -4,11 +4,22 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 
 | Skill source | Where it lives | How the team manages it |
 | --- | --- | --- |
+| Personal | `/member/skills/about-you/SKILL.md` | Waka learns from the member in chat. Only that member can open the reader. |
 | Team | `/team/skills/<name>/` in team storage | Admins manage these packages in chat or on the Skills page. |
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Waka-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
-There are no per-member skills: a team skill is visible to every member of the team.
+## About you
+
+[Personal skill storage](../apps/web/lib/api/personal-skill.ts) uses the authenticated member’s organization and user IDs. The Skills list keeps its `skills` and `managed` arrays and adds `personal` (`exists`, plus available `updatedAt` and `instructions`) and `recent` (up to five team skill names in descending order of last use). Personal content is private and uncached by HTTP. The reader at `/skills/yours/about-you` has no edit, export or read counter. A shared package named `about-you` remains independent.
+
+[Personal instructions](../apps/web/agent/instructions/personal-skill.ts) use the verified sender in interactive Web, linked messaging and internal Slack conversations, including verified channels. Slack Connect, guests, unverifiable rooms and all scheduled chat turns receive neither the private instructions nor the [update tool](../apps/web/agent/tools/update_personal_skill.ts). The tool checks membership and audience again, appends one new preference without approval, and rejects invalid headers, conflicting writes and files over 16 KiB. A Slack sender’s private notes guide style and must never be quoted in the room.
+
+## Overnight refinement
+
+Eve discovers the [hourly handler](../apps/web/agent/schedules/skill-refining.ts) under `agent/schedules/`. [Refinement](../apps/web/agent/lib/skill-refining.ts) atomically claims each workspace’s local date from 01:00 inclusive to 05:00 exclusive, using UTC if no team time zone is set. One `chat_state_cache` row under `skill-refine:` holds the workspace ID and last claimed date. Organization deletion clears it. Interrupted runs wait until another night.
+
+Each personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter, complete, valid document with the original YAML header and a nonempty body can replace the same file version. Managed packages are excluded.
 
 ## Format
 
@@ -60,7 +71,9 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
-Only a registered built-in, enabled team skill, or enabled managed skill available to this team is recognized. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
+In Web chat, the [command menu](../apps/web/app/api/orgs/%5BorgId%5D/skill-commands/route.ts) puts `/usage` first for admins. [Dispatch](../apps/web/agent/lib/skill-command.ts) uses the authenticated role to request `usage_balance` with an optional follow-up and a credits-only summary. This takes precedence over a shared `usage` skill. Other members and channels retain the shared command.
+
+Other commands must match a registered built-in, enabled team skill or enabled managed skill available to this team. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
 
 ## Creating and changing skills
 
@@ -81,11 +94,11 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### In the console
 
-The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Its home explains skills; admins also get "Teach Waka a new skill" there (a message to copy into chat, and upload). The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
+The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. The home page shows recently read team skills from the [successful load hook](../apps/web/agent/hooks/skill-usage.ts), the playbook gallery and a “Teach Waka in chat” draft. Admins can upload team skills. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |
 | --- | --- |
-| Browse skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
+| Browse team and provided skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
 | Import a skill from a ZIP, folder, or public GitHub repository | Admins |
 | Edit a text file of a skill | Admins |
 | Turn a skill off or on | Admins |

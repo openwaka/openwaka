@@ -118,7 +118,7 @@ test("skills: browse a managed skill, export, switch and copy it; resolve a team
   await t.screenshot(page, "copy-dialog", { fullPage: false, caption: "管理员为独立维护的团队副本命名。" });
   await dialog.getByRole("button", { name: "Copy as team skill" }).click();
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
-  await page.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "catalog-review", exact: true }).waitFor();
+  await page.getByRole("tree", { name: "Shared" }).getByRole("treeitem", { name: "catalog-review", exact: true }).waitFor();
 
   const archive = zipFiles([{ path: "SKILL.md", data: manifest(report, "Team procedure") }]);
   await page.getByRole("button", { name: "Upload skill" }).click();

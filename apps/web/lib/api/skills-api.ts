@@ -58,6 +58,19 @@ export async function listSkillsForOrg(actor: OrgActor, blobs: BlobStore): Promi
   );
 }
 
+/** Recent successful team loads only. Missing counters do not make the list unavailable. */
+export async function recentlyReadSkills(actor: OrgActor, blobs: BlobStore, skills: SkillEntry[]) {
+  const objects = blobs.objects();
+  const reads: { name: string; at: number }[] = [];
+  for (let i = 0; i < skills.length; i += 8) {
+    await Promise.all(skills.slice(i, i + 8).map(async ({ name }) => {
+      const metadata = await readSkillReads(objects, actor.organizationId, name).catch(() => null);
+      if (metadata?.lastReadAt) reads.push({ name, at: Date.parse(metadata.lastReadAt) });
+    }));
+  }
+  return reads.sort((a, b) => b.at - a.at || a.name.localeCompare(b.name)).slice(0, 5).map(read => read.name);
+}
+
 /**
  * One skill: its `SKILL.md` body without the frontmatter, every file of the folder, `SKILL.md` included, and how often Waka
  * has read it (the agent's counter, outside the team's space). Null when there is no valid folder of that name.

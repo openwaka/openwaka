@@ -1,3 +1,5 @@
+export type PersonalSkill = { exists: false } | { exists: true; updatedAt?: string; instructions: string };
+
 /** One team skill in the list: a valid folder `/team/skills/<name>/` of the team's space. */
 export type SkillEntry = {
   /** The folder name, which is also the name in `SKILL.md`. */

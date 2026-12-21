@@ -163,7 +163,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
-| `/skills`, `/skills/{name}` | Team skills: list, view, upload, import, export. |
+| `/skills`, `/skills/{name}`, `/skills/yours/about-you` | [Skills](skills.md) gallery, team package management and the member’s private reader. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}` | Integrations: connector services and accounts, custom MCP servers. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates) and run history. |
 | `/pages` | Published Docs list. |

@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { after, test, type TestContext } from "node:test";
+import { db, grantManualCredits, readCreditBalance, tables } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
+import { and, eq } from "drizzle-orm";
+
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { refineWorkspace, refiningNight } from "./skill-refining";
+import { acquireOrRenewLowBalanceLease, releaseLowBalanceLease } from "./turn-credits";
+
+after(() => db.$client.end());
+const night = () => new Date("2026-10-11T17:00:00Z");
+const file = (name: string, text: string) => "---\nname: " + name + "\ndescription: Keep me\nmetadata:\n  format: short\n---\n" + text;
+const repeated = (name: string, word: string) => file(name, (word + "\n").repeat(700));
+
+async function fixture(t: TestContext, metered = false) {
+  t.mock.property(process, "env", { ...process.env, WAKA_BILLING: metered ? "1" : "0", WAKA_CREDIT_MARKUP: "1" });
+  const id = await makeTestOrg();
+  const workspace = { id, timeZone: "Asia/Singapore" };
+  const users = [await makeTestUser(), await makeTestUser()];
+  for (const user of users) await makeTestMember(id, user);
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "skill-refine:"), eq(tables.chatStateCache.cacheKey, id)));
+    await dropTestOrgs([id]);
+    await dropTestUsers(users);
+  });
+  const blobs = new MemoryBlobStore();
+  const team = (name: string) => id + "/team/skills/" + name + "/SKILL.md";
+  const personal = (index: number) => id + "/member/" + users[index] + "/skills/about-you/SKILL.md";
+  const put = (key: string, text: string) => blobs.objects().put(key, Buffer.from(text));
+  const get = async (key: string) => Buffer.from((await blobs.objects().get(key))!.bytes).toString();
+  return { workspace, blobs, team, personal, put, get };
+}
+
+test("local night includes 01:00 and excludes 05:00, including repeated DST hours", () => {
+  const local = (iso: string) => refiningNight(new Date("2026-10-11T" + iso + "Z"), "Asia/Singapore");
+  assert.equal(local("16:59:59"), null);
+  assert.equal(local("17:00:00"), "2026-10-12");
+  assert.equal(local("20:59:59"), "2026-10-12");
+  assert.equal(local("21:00:00"), null);
+  for (const hour of ["05", "06"]) {
+    assert.equal(refiningNight(new Date("2026-11-01T" + hour + ":15:00Z"), "America/New_York"), "2026-11-01");
+  }
+});
+
+test("competing ticks claim one local night and keep every member and team file separate", async t => {
+  const { workspace, blobs, team, personal, put, get } = await fixture(t);
+  await put(personal(0), repeated("about-you", "Alice"));
+  await put(personal(1), repeated("about-you", "Bobbie"));
+  await put(team("brief"), repeated("brief", "Weekly"));
+  await put(team("small"), file("small", "no").padEnd(4000, "x"));
+  await put(team("off"), repeated("off", "Disabled"));
+  await put(team("off").replace("SKILL.md", ".disabled"), "");
+  const events = captureProductEvents(t);
+  const requests: string[] = [];
+  const run = () => refineWorkspace(workspace, blobs, async raw => {
+    requests.push(raw);
+    return { text: raw.split("\n").slice(0, 7).join("\n"), costMicrosUsd: 0 };
+  }, night);
+  await Promise.all([run(), run(), run()]);
+  await run();
+  assert.deepEqual(requests.sort(), [repeated("about-you", "Alice"), repeated("about-you", "Bobbie"), repeated("brief", "Weekly")].sort());
+  const saved = [await events.next(), await events.next(), await events.next()];
+  assert.deepEqual(saved.map(event => event.properties.source_kind).sort(), ["personal", "personal", "team"]);
+  for (const event of saved) {
+    assert.equal(event.event, "waka_skill_state_changed");
+    assert.equal(event.properties.action, "refine");
+    assert.equal(event.distinct_id, "org:" + workspace.id);
+    assert.doesNotMatch(JSON.stringify(event), /Alice|Bobbie|Weekly|brief|about-you/);
+  }
+  await events.none();
+  assert.equal(await get(team("brief")), file("brief", "Weekly"));
+  assert.equal(await get(personal(0)), file("about-you", "Alice"));
+  assert.equal(await get(personal(1)), file("about-you", "Bobbie"));
+  assert.equal((await db.query.message.findMany({ where: { organizationId: workspace.id } })).length, 0);
+});
+
+test("invalid, empty, expanded and stale outputs leave the original or newer edit intact", async t => {
+  const { workspace, blobs, team, personal, put, get } = await fixture(t);
+  const raw = repeated("brief", "Keep these steps");
+  await put(team("brief"), raw);
+  await put(personal(0), file("about-you", "no").padEnd(3000, "a"));
+  let day = 10;
+  const calls: string[] = [];
+  const outputs = ["", "summary", file("brief", ""), file("wrong", "hello"), file("brief", "hello").replace("Keep me", "Changed"), raw + "more", file("brief", "short")];
+  for (const text of outputs) {
+    await refineWorkspace(workspace, blobs, async input => {
+      calls.push(input);
+      if (text === outputs.at(-1)) await put(team("brief"), file("brief", "newer edit"));
+      return { text, costMicrosUsd: 0 };
+    }, () => new Date(Date.UTC(2026, 9, day, 17)));
+    assert.equal(await get(team("brief")), text === outputs.at(-1) ? file("brief", "newer edit") : raw);
+    day++;
+  }
+  assert.deepEqual(calls, outputs.map(() => raw));
+});
+
+test("exhaustion and competing leases skip generation, and rejected output is still charged silently", async t => {
+  const { workspace, blobs, team, put, get } = await fixture(t, true);
+  const orgId = workspace.id;
+  const raw = repeated("brief", "Important");
+  await put(team("brief"), raw);
+  let calls = 0;
+  const run = (day: number) => refineWorkspace(workspace, blobs, async () => {
+    calls++;
+    return { text: "invalid", costMicrosUsd: 500 };
+  }, () => new Date(Date.UTC(2026, 9, day, 17)));
+  await run(10);
+  assert.equal(calls, 0);
+  await grantManualCredits(orgId, BigInt(1000));
+  const other = { orgId, sessionId: "chat", turnId: "busy" };
+  assert.equal((await acquireOrRenewLowBalanceLease(other)).status, "acquired");
+  await run(11);
+  assert.equal(calls, 0);
+  await releaseLowBalanceLease(other);
+  await run(12);
+  assert.equal(calls, 1);
+  assert.equal(await get(team("brief")), raw);
+  assert.equal(await readCreditBalance(orgId), BigInt(500));
+  assert.equal(await db.query.chatStateLocks.findFirst({ where: { threadId: orgId } }), undefined);
+  const messages = await db.query.message.findMany({ where: { organizationId: orgId } });
+  assert.equal(messages.length, 2);
+  for (const message of messages) assert.deepEqual(message.parts, []);
+});

@@ -3,6 +3,7 @@ import { db } from "@waka/db";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { verifiedTeamsConversation } from "./teams-directory";
+import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
@@ -240,6 +241,24 @@ export async function reminderAudience(auth: MemberAuth, turn?: TurnAudienceCont
 
 export function teamAudience(audience: SlackAudience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
+}
+
+export function automatedTurn(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
+}
+
+export async function verifiedInteractiveChat(
+  session: { id: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
+  audience: () => ReturnType<typeof chatAudience>,
+) {
+  const { auth } = session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || session.schedule || automatedTurn(auth)) return null;
+  if (!await requireMember(auth).catch(() => null)) return null;
+  const room = await audience();
+  if (!room.teamAllowed || !teamAudience(room.audience) || await hasSlackReview(session, turnId)) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */

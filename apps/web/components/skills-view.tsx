@@ -6,7 +6,7 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, Copy, FileText, MessageSquareText, Upload } from "lucide-react";
+import { ArrowUpRight, FileText, MessageSquareText, Upload } from "lucide-react";
 import { cn } from "cn";
 
 import { ChannelLogo } from "@/components/brand-icons";
@@ -15,7 +15,6 @@ import { SkillVisualPreview } from "@/components/skill-visual-preview";
 import { useSkillsWorkspace } from "@/components/skills-workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
@@ -30,7 +29,6 @@ import {
   type SkillShowcaseCard,
 } from "@/lib/skill-showcase";
 import { useConnectedSkillChannels } from "@/lib/use-connected-channels";
-import { useCopy } from "@/lib/use-copy";
 import { skillHref, useSkillsList } from "@/lib/use-skills";
 
 const CHANNEL_USE_KEY: Record<ConnectedSkillChannel["id"], "skillsUseInWhatsapp" | "skillsUseInTelegram" | "skillsUseInSlack"> = {
@@ -49,8 +47,6 @@ export function SkillsView() {
   const connectedChannels = useConnectedSkillChannels();
   const { orgId } = useWorkbenchOrg();
   const [category, setCategory] = React.useState<CategoryFilter>("all");
-  const [chatOpen, setChatOpen] = React.useState(false);
-  const chatTriggerRef = React.useRef<HTMLButtonElement | null>(null);
 
   const cards = React.useMemo<SkillShowcaseCard[]>(() => {
     if (state.status !== "ready") return [];
@@ -91,19 +87,34 @@ export function SkillsView() {
           </h1>
           <p className="max-w-[640px] text-[15px] leading-[1.65] text-muted-foreground">{t("skillsHomeLead")}</p>
         </div>
-        {isAdmin ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <Button ref={chatTriggerRef} variant="outline" size="sm" onClick={() => setChatOpen(true)}>
-              <MessageSquareText className="size-3.5" aria-hidden />
-              {t("skillsTeachChatBtn")}
-            </Button>
-            <Button variant="outline" size="sm" onClick={openUpload}>
-              <Upload className="size-3.5" aria-hidden />
-              {t("skillsUpload")}
-            </Button>
-          </div>
-        ) : null}
       </header>
+
+      <section aria-label={t("skillsTeachTitle")} className="grid gap-4 md:grid-cols-2">
+        <TeachCard
+          title={t("skillsTeachChatBtn")}
+          body={t(isAdmin ? "skillsTeachChatBody" : "skillsTeachPersonalBody")}
+          icon={<MessageSquareText aria-hidden />}
+          href={"/chat?prompt=" + encodeURIComponent(t(isAdmin ? "skillsChatPrompt" : "skillsPersonalPrompt"))}
+        />
+        {isAdmin ? (
+          <TeachCard title={t("skillsUploadCard")} body={t("skillsTeachUploadBody")} icon={<Upload aria-hidden />}
+            onClick={openUpload} />
+        ) : null}
+      </section>
+
+      {state.status === "ready" && state.data.recent.length > 0 ? (
+        <section aria-labelledby="recent-skills" className="flex flex-col gap-3">
+          <h2 id="recent-skills" className="text-base font-semibold">{t("skillsRecentlyRead")}</h2>
+          <div className="flex flex-wrap gap-2">
+            {state.data.recent.map((name, index) => (
+              <Link key={name} href={skillHref(name)} onNavigate={() => openCatalogItem("skills", index, "browse", orgId)}
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-w-full")}>
+                <FileText aria-hidden /><span className="truncate">{name}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {state.status === "error" ? (
         <PageLoadError message={t("syncError", { error: t(errorCopyKey(state.error)) })} onRetry={reload} />
@@ -161,29 +172,6 @@ export function SkillsView() {
         </>
       )}
 
-      {isAdmin ? (
-        <section aria-labelledby="skills-teach-title" className="flex flex-col gap-4 border-t border-border pt-8">
-          <h2 id="skills-teach-title" className="text-base font-semibold tracking-[-0.01em] text-foreground">
-            {t("skillsTeachTitle")}
-          </h2>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <TeachCard title={t("skillsTeachChatTitle")} body={t("skillsTeachChatBody")}>
-              <Button variant="outline" size="sm" onClick={() => setChatOpen(true)}>
-                <MessageSquareText className="size-3.5" aria-hidden />
-                {t("skillsTeachChatBtn")}
-              </Button>
-            </TeachCard>
-            <TeachCard title={t("skillsUpload")} body={t("skillsTeachUploadBody")}>
-              <Button variant="outline" size="sm" onClick={openUpload}>
-                <Upload className="size-3.5" aria-hidden />
-                {t("skillsUpload")}
-              </Button>
-            </TeachCard>
-          </div>
-        </section>
-      ) : null}
-
-      <ChatDialog open={chatOpen} onOpenChange={setChatOpen} finalFocus={chatTriggerRef} />
     </div>
   );
 }
@@ -320,48 +308,21 @@ function PlaybookCard({
   );
 }
 
-function TeachCard({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-5">
-      <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
-      <p className="flex-1 text-sm leading-[1.6] text-muted-foreground">{body}</p>
-      <div className="mt-1.5 self-start">{children}</div>
-    </div>
-  );
-}
-
-/** "Teach in chat": a message to copy into the person's own chat with Waka. Nothing is sent from here. */
-function ChatDialog({
-  open,
-  onOpenChange,
-  finalFocus,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  finalFocus: React.RefObject<HTMLElement | null>;
+function TeachCard({ title, body, icon, href, onClick }: {
+  title: string; body: string; icon: React.ReactNode; href?: string; onClick?: () => void;
 }) {
-  const { t } = useLocale();
-  const { copied, copy } = useCopy();
-  const prompt = t("skillsChatPrompt");
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} finalFocus={finalFocus} className="sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>{t("skillsTeachChatBtn")}</DialogTitle>
-          <DialogDescription>{t("skillsChatDialogBody")}</DialogDescription>
-        </DialogHeader>
-        <p data-testid="skills-chat-prompt" className="border border-border bg-secondary p-3.5 text-[13px] leading-7 text-foreground">
-          {prompt}
-        </p>
-        <p className="text-xs text-muted-foreground">{t("skillsChatNote")}</p>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>{t("close")}</DialogClose>
-          <Button onClick={() => void copy(prompt, "prompt")}>
-            {copied === "prompt" ? <Check /> : <Copy />}
-            {copied === "prompt" ? t("skillsCopied") : t("skillsChatCopy")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+  const className = "flex min-w-0 items-start gap-3 rounded-xl border border-border bg-card p-4 text-left hover:border-foreground/30 focus-visible:outline-ring";
+  const content = (
+    <>
+      <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-5">{icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-[15px] font-semibold">{title}</span>
+        <span className="text-sm leading-relaxed text-muted-foreground">{body}</span>
+      </span>
+      <ArrowUpRight className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden />
+    </>
   );
+  return href
+    ? <Link className={className} href={href} aria-label={title}>{content}</Link>
+    : <button type="button" className={className} onClick={onClick} aria-label={title}>{content}</button>;
 }

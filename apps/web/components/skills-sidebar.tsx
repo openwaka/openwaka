@@ -18,7 +18,7 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { isGalleryManagedSkill } from "@/lib/skill-showcase";
 import { filterSkillTree, resolveSkillFile } from "@/lib/skills-model";
-import { skillHref, skillNameFromPath, useSkillsList } from "@/lib/use-skills";
+import { personalSkillHref, skillHref, skillNameFromPath, useSkillsList } from "@/lib/use-skills";
 
 /**
  * What the shell's sidebar shows on the Skills pages: a back row to the main navigation, a search box, the upload row (admins),
@@ -95,6 +95,24 @@ export function SkillsSidebarContent() {
         </SidebarMenuItem>
       </SidebarMenu>
 
+      {state.status === "ready" && (!query.trim() || t("skillsAboutYou").toLowerCase().includes(query.trim().toLowerCase())) ? (
+        <section className="mt-5 space-y-1" aria-label={t("skillsYours")}>
+          <h2 className="px-2.5 py-1 text-[13px] font-medium text-muted-foreground">{t("skillsYours")}</h2>
+          {state.data.personal.exists ? (
+            <Link
+              href={personalSkillHref}
+              aria-current={pathname === personalSkillHref ? "page" : undefined}
+              onClick={() => setOpenMobile(false)}
+              className="flex min-h-9 items-center justify-between gap-1 rounded-md px-2.5 text-sm hover:bg-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium max-md:min-h-11"
+            >
+              {t("skillsAboutYou")}
+              <Badge variant="secondary" className="font-normal text-muted-foreground">{t("skillsOnlyYou")}</Badge>
+            </Link>
+          ) : (
+            <p className="px-2.5 text-xs leading-relaxed text-muted-foreground">{t("skillsPersonalEmpty")}</p>
+          )}
+        </section>
+      ) : null}
       <SkillTree
         status={state.status}
         error={state.status === "error" ? state.error : null}
@@ -162,7 +180,7 @@ function SkillTree({
   const rootLabel = (
     <div className="flex min-h-8 items-center justify-between px-2.5">
       <span id={labelId} className="text-[13px] font-medium text-muted-foreground">
-        {t(managed ? "skillsManagedRoot" : "skillsRoot")}
+        {t(managed ? "skillsManagedRoot" : "skillsShared")}
       </span>
       {status === "ready" ? (
         <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-accent px-1.5 text-xs font-medium text-foreground/80 tabular-nums">{skills.length}</span>

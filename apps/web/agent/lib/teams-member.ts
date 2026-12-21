@@ -26,7 +26,11 @@ const refusal = {
 
 // Anonymous participants may lack Entra identifiers. They must still have a
 // stable Connector id and explicit external evidence to enter a review audience.
-const participant = profile.extend({ tenantId: identifier.nullish(), aadObjectId: identifier.nullish() });
+// Connector roster entries may use objectId for the Entra identity.
+const participant = profile.extend({
+  tenantId: identifier.nullish(), aadObjectId: identifier.nullish(), objectId: identifier.nullish(),
+}).refine(person => !person.aadObjectId || !person.objectId || person.aadObjectId === person.objectId)
+  .transform(({ objectId, ...person }) => ({ ...person, aadObjectId: person.aadObjectId ?? objectId }));
 type Participant = z.infer<typeof participant>;
 
 function kind(person: Participant, tenant: string) {

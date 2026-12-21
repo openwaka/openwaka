@@ -166,7 +166,10 @@ test("external mentions require a known audience and an existing internal member
   assert.equal(admitted?.context, undefined);
   assert.equal(await fingerprint(), first);
   assert.equal(await fingerprint(randomUUID()), null);
-  roster = [guest, person];
+  const { aadObjectId: objectId, ...listedPerson } = person;
+  roster = [guest, { ...listedPerson, objectId }];
+  assert.equal(await fingerprint(), first);
+  roster = [guest, { ...person, objectId }];
   assert.equal(await fingerprint(), first);
   roster = [person, { ...guest, aadObjectId: "replacement" }];
   assert.notEqual(await fingerprint(), first);
@@ -188,13 +191,15 @@ test("external mentions require a known audience and an existing internal member
   assert.equal(await admit(), null);
   sender = person;
   for (const invalid of [null, [guest], [person, { id: "unknown" }], [person, person, guest],
+    [person, { ...guest, objectId: "different" }],
     [{ ...person, aadObjectId: "wrong" }, guest], [{ ...person, userRole: "guest" }, guest]]) {
     roster = invalid;
     assert.equal(await fingerprint(), null);
     assert.equal(await admit(), null);
   }
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), 1);
-  roster = [person];
+  roster = [{ ...listedPerson, objectId }];
+  assert.equal((await admit())?.memberId, userId);
   assert.equal(await fingerprint(), null);
   assert.equal((await admit())?.auth.attributes.teamsExternalFingerprint, undefined);
   for (const name of ["type", "membershipType"]) {

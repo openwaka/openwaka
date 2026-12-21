@@ -35,7 +35,7 @@ See openwaka.com’s Privacy Policy. Self-hosting admins manage data under their
 
 Product analytics measures team usage, approvals, delivery and billing separately from tracing. Events carry categories, counts and timings, never chat text, filenames or credentials. Approval counts reflect choices even if delivery fails. Save confirmations can state the audience without quoting sensitive notes.
 
-Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google ad click for up to 90 days.
+Ad measurement is optional. With consent, Waka can link sign-up, new subscriptions and manual top-ups to a Google or Meta ad click for up to 90 days.
 
 ## How to use it
 

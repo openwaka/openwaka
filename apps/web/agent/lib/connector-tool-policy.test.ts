@@ -73,7 +73,7 @@ async function setup(t: TestContext, personal = false) {
 }
 
 test("live overrides gate reads, writes, aliases and verified scheduled executions", async t => {
-  const { action, ctx, calls, f, review, set } = await setup(t);
+  const { action, ctx, calls, f, review, set, connectionId } = await setup(t);
   const scheduled = (await scheduledToolsContext(f, "web")).ctx as unknown as ToolContext;
   const query = { actionId: read };
   assert.equal(await review(action, query).request(), "not-applicable");
@@ -100,6 +100,20 @@ test("live overrides gate reads, writes, aliases and verified scheduled executio
     assert.ok("result" in await action.execute(message, context));
   }
   assert.equal(calls.length, 2);
+  const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+  t.after(() => {
+    if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+  });
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.id, connectionId));
+  f.room.external = true;
+  const externalSlack = f.makeContext("CEXT") as unknown as ToolContext;
+  const externalCard = review(action, message, externalSlack);
+  assert.equal(await externalCard.request(), "user-approval");
+  assert.equal(offeredAlwaysApprove(externalCard.prompt()), null);
+  await assert.rejects(async () => action.execute(message, externalSlack), /requires approval/);
+  f.room.external = false;
   await set(send, null);
   await assert.rejects(async () => action.execute(message, scheduled), /needs approval/);
 });

@@ -32,7 +32,7 @@ import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
 import { connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
-import { resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
+import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
 import type { Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
@@ -114,12 +114,12 @@ function requireEnabled(mode: ToolPolicyMode | null | undefined, account: Connec
   if (mode === "off") throw new Error(`Tool ${id} is turned off for ${account.provider} account "${account.label}". An account manager must enable it in Integrations or in chat before it can run.`);
 }
 
-async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>) {
+async function needsActionApproval(account: ConnectionAccount | null, action: Record<string, unknown>, input: z.infer<typeof execution>, external = false) {
   const id = canonicalId(action, input.actionId);
   const override = account ? await readConnectionToolPolicy(account.id, [id, input.actionId]) : null;
   const mode = resolveConnectorToolPolicy(override, action, input.actionId, input.input);
   if (account) requireEnabled(mode, account, id);
-  return mode === "ask";
+  return mode === "ask" || (external && defaultConnectorToolPolicy(action, input.actionId, input.input) === "ask");
 }
 
 async function verifiedPolicyMember(auth: MemberAuth) {
@@ -608,7 +608,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           const { action, provider } = await getAction(input.actionId, abortSignal);
           try {
             const account = await resolveActionAccount(session.auth, input, provider, audience === "external-team");
-            const required = await needsActionApproval(account, action, input);
+            const required = await needsActionApproval(account, action, input, audience === "external-team");
             const decision = needsUserApproval(session.auth);
             if (required && decision !== "user-approval") return decision;
             // A new grant needs its own review. Validate the preview before deferring repairable schema errors to execute.
@@ -679,7 +679,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           throw new Error("The connector did not identify the action's operation type.");
         }
         let account = await resolveActionAccount(ctx.session.auth, input, provider, audience === "external-team");
-        const required = await needsActionApproval(account, action, input);
+        const required = await needsActionApproval(account, action, input, audience === "external-team");
         const approval = needsUserApproval(ctx.session.auth);
         if (required && typeof approval === "object") throw new Error(approval.reason);
         const problem = connectorInputProblem(action, input.input);

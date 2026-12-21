@@ -1353,10 +1353,10 @@
     "program": "OpenWaka Creator Program",
     "title": "Share your work.",
     "accent": "Earn Waka credits.",
-    "description": "Share something you did with Waka.",
     "promise": "Show what you made with Waka. Earn {first} credits at {min} organic views or impressions, up to {max} per approved post.",
     "submit": "Submit a published post",
     "formNote": "Opens the Lark submission form in a new tab.",
+    "deadline": "Submit within 30 days of publishing your post.",
     "closed": "Submissions are currently closed.",
     "how": "How it works",
     "steps": [
@@ -1422,6 +1422,54 @@
       "postLabel": "When posting",
       "proofLabel": "When submitting"
     },
+    "ideas": {
+      "title": "What did you make with Waka?",
+      "lead": "Choose a task you’ve actually done and share how it turned out.",
+      "list": "Work scenarios",
+      "jump": "Post requirements",
+      "items": {
+        "discovery": {
+          "name": "Creator discovery",
+          "title": "Who would you work with next?",
+          "body": "Start with a creator you’ve worked with successfully. Use Waka to find similar creators in your target market, then compare their posts and engagement to explain your pick."
+        },
+        "comments": {
+          "name": "Comment analysis",
+          "title": "What keeps coming up in the comments?",
+          "body": "Have Waka group public comments on one video by theme and count how often each comes up. Share a recurring question that changed your plans for the next video."
+        },
+        "ads": {
+          "name": "Ad creative",
+          "title": "How do competitors open their ads?",
+          "body": "Use Waka to compare the opening lines, offers and calls to action in public ads for similar products. Pick two angles from the spreadsheet and explain which you’d test first."
+        },
+        "trends": {
+          "name": "Social research",
+          "title": "Which trend is worth covering this week?",
+          "body": "Ask Waka to group popular posts from the past week by theme and keep the original links. Choose a topic your audience cares about and share the angle you found."
+        },
+        "sales": {
+          "name": "Sales outreach",
+          "title": "What makes a first email feel personal?",
+          "body": "Use Waka to find prospects by city and industry. Draft an email for one business and share the detail that changed your opening line."
+        },
+        "teamwork": {
+          "name": "Teamwork",
+          "title": "Who’s following up after the meeting?",
+          "body": "Turn meeting notes into a team Doc with decisions, owners and deadlines. Compare one line in the original notes with the task Waka pulled out of it."
+        },
+        "tools": {
+          "name": "Internal tools",
+          "title": "The quantity changed. Do you need to redo the quote?",
+          "body": "Give Waka your services and rates to build a quote spreadsheet with formulas. Change the quantity from 2 to 5 and see the line total and grand total update."
+        },
+        "report": {
+          "name": "Weekly reports",
+          "title": "Which post deserves a second look?",
+          "body": "Give Waka two weeks of social data to chart views and engagement by post. Share an unexpected change from the report and a hunch you want to test next week."
+        }
+      }
+    },
     "faqTitle": "Common questions",
     "questions": [
       {
@@ -1429,8 +1477,8 @@
         "a": "There is no follower minimum. Share your own work with Waka from an account with at least one public post older than 90 days."
       },
       {
-        "q": "Can I submit as soon as I publish?",
-        "a": "Wait until your post reaches 500 organic views or impressions. Submit within 30 days of publication. Boosted posts are ineligible."
+        "q": "How do I earn Waka credits for a social post?",
+        "a": "Share a public post showing what you did with Waka. Once it reaches {min} organic views or impressions, submit it within 30 days of publication. Boosted posts don’t qualify. Approved posts earn {first}–{max} Waka credits, depending on the platform and verified reach."
       },
       {
         "q": "What do I need for the Lark form?",
@@ -1459,6 +1507,10 @@
     ]
   },
   "Meta": {
+    "creatorProgram": {
+      "title": "OpenWaka Creator Program | Earn AI Credits for Social Posts",
+      "description": "Share how you use Waka on LinkedIn, X, Instagram, YouTube or TikTok. Posts with 500+ organic views or impressions can earn up to 160,000 credits after review."
+    },
     "home": {
       "title": "Waka · Your team’s AI coworker",
       "description": "Ask Waka to check orders, flag low stock or prepare a sales report in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."

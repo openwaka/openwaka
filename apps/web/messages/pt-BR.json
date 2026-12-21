@@ -1353,10 +1353,10 @@
     "program": "Programa de Criadores OpenWaka",
     "title": "Mostre seu trabalho.",
     "accent": "Ganhe créditos Waka.",
-    "description": "Compartilhe um trabalho que fez com a Waka.",
     "promise": "Mostre o que fez com a Waka. Ganhe {first} créditos a partir de {min} visualizações ou impressões orgânicas e até {max} por post aprovado.",
     "submit": "Enviar post publicado",
     "formNote": "O formulário do Lark abre em outra aba.",
+    "deadline": "Envie o post em até 30 dias após a publicação.",
     "closed": "Os envios estão fechados no momento.",
     "how": "Como funciona",
     "steps": [
@@ -1422,6 +1422,54 @@
       "postLabel": "Ao publicar",
       "proofLabel": "Ao enviar"
     },
+    "ideas": {
+      "title": "O que você criou com a Waka?",
+      "lead": "Escolha uma tarefa que você já fez e compartilhe o resultado.",
+      "list": "Tarefas",
+      "jump": "Requisitos do post",
+      "items": {
+        "discovery": {
+          "name": "Busca de criadores",
+          "title": "Quem você escolheria para a próxima parceria?",
+          "body": "Mostre à Waka um perfil que já deu bons resultados. Encontre criadores do seu mercado com conteúdo e público parecidos. Compare as publicações e o engajamento para explicar sua escolha."
+        },
+        "comments": {
+          "name": "Comentários",
+          "title": "Que pergunta sempre volta nos comentários?",
+          "body": "Peça à Waka que agrupe os comentários públicos de um vídeo por tema e conte quantas vezes cada tema aparece. Mostre como uma dúvida recorrente mudou a pauta do próximo vídeo."
+        },
+        "ads": {
+          "name": "Criativos de anúncios",
+          "title": "Como a concorrência começa os anúncios?",
+          "body": "Use a Waka para comparar aberturas, ofertas e chamadas para ação em anúncios públicos de produtos parecidos. Escolha dois argumentos da planilha e conte qual testaria primeiro."
+        },
+        "trends": {
+          "name": "Pautas para redes",
+          "title": "Qual tendência vale a pena acompanhar?",
+          "body": "Peça à Waka que agrupe por tema os posts populares da semana e guarde os links originais. Escolha um tema relevante para o seu público e compartilhe a abordagem que encontrou."
+        },
+        "sales": {
+          "name": "Prospecção",
+          "title": "O que torna pessoal o primeiro e-mail?",
+          "body": "Use a Waka para encontrar clientes em potencial por cidade e setor. Prepare um rascunho para uma empresa e explique qual detalhe do negócio mudou a primeira frase."
+        },
+        "teamwork": {
+          "name": "Trabalho em equipe",
+          "title": "Quem ficou de dar o próximo passo?",
+          "body": "Use a Waka para transformar as anotações da reunião em um documento com decisões, responsáveis e prazos. Compare uma frase das anotações com a tarefa que ela gerou."
+        },
+        "tools": {
+          "name": "Ferramentas internas",
+          "title": "Mudou a quantidade. Preciso refazer o orçamento?",
+          "body": "Passe os serviços e preços à Waka e peça uma planilha de orçamento com fórmulas. Mude a quantidade de 2 para 5 e veja o subtotal e o total se atualizarem."
+        },
+        "report": {
+          "name": "Relatório semanal",
+          "title": "Qual post merece uma segunda análise?",
+          "body": "Envie à Waka duas semanas de dados das redes sociais e peça gráficos de visualizações e interações por post. Compartilhe uma mudança inesperada e uma hipótese para testar na próxima semana."
+        }
+      }
+    },
     "faqTitle": "Dúvidas frequentes",
     "questions": [
       {
@@ -1429,8 +1477,8 @@
         "a": "Não há mínimo de seguidores. Compartilhe seu trabalho com a Waka em uma conta com pelo menos um post público de mais de 90 dias."
       },
       {
-        "q": "Posso enviar o post assim que publicar?",
-        "a": "Aguarde até o post atingir 500 visualizações ou impressões orgânicas. Envie em até 30 dias após a publicação. Posts impulsionados não são elegíveis."
+        "q": "Como ganhar créditos da Waka com uma publicação?",
+        "a": "Mostre publicamente o que você fez com a Waka. Quando o post atingir {min} visualizações ou impressões orgânicas, envie-o em até 30 dias após a publicação. Posts impulsionados não são elegíveis. Cada post aprovado rende de {first} a {max} créditos da Waka, conforme a plataforma e o alcance verificado."
       },
       {
         "q": "O que preciso para preencher o formulário do Lark?",
@@ -1459,6 +1507,10 @@
     ]
   },
   "Meta": {
+    "creatorProgram": {
+      "title": "Programa de Criadores OpenWaka | Ganhe créditos por post",
+      "description": "Mostre como usa a Waka nas redes sociais. A partir de 500 visualizações ou impressões orgânicas, ganhe até 160.000 créditos por post aprovado."
+    },
     "home": {
       "title": "Waka · A colega de IA da sua equipe",
       "description": "Peça à Waka que confira pedidos, consulte o estoque e prepare relatórios no navegador, no Slack, no WhatsApp ou no Telegram. Você aprova o envio de e-mails."

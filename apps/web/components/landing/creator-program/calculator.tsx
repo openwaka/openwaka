@@ -7,7 +7,9 @@ import { TOP_UP_PACKS } from "../pricing-copy";
 import { creditSteps, estimate, normalizeReach, platforms, reachSteps, type CreatorCopy, type Platform } from "./post";
 import { SocialIcon } from "./social";
 
-export function RewardCalculator({ copy: c, locale }: { copy: CreatorCopy["rewards"]; locale: Locale }) {
+type Props = { copy: CreatorCopy["rewards"]; locale: Locale; children: React.ReactNode };
+
+export function RewardCalculator({ copy: c, locale, children }: Props) {
   const [platform, choose] = useState<Platform>("LinkedIn");
   const [count, setCount] = useState("");
   useEffect(() => {
@@ -80,6 +82,7 @@ export function RewardCalculator({ copy: c, locale }: { copy: CreatorCopy["rewar
             : c.max}</p>
         </div>
       </div>
+      {children}
       <div id="requirements" className="cp-requirements">
         <h2 id="cp-requirements-title">{c.required}</h2>
         <div className="cp-guidelines">

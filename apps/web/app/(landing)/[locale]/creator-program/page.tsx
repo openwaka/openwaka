@@ -9,11 +9,8 @@ type Props = { params: Promise<{ locale: Locale }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params;
-  const { CreatorProgram: copy } = await getMessages();
-  return {
-    ...publicPageMetadata({ path: "/creator-program", locale, title: copy.program, description: copy.description }),
-    robots: { index: false, follow: false },
-  };
+  const { Meta } = await getMessages();
+  return publicPageMetadata({ path: "/creator-program", locale, ...Meta.creatorProgram });
 }
 
 export default async function CreatorProgramPage({ params }: Props) {

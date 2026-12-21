@@ -2,6 +2,8 @@
 
 The [public page](../../apps/web/app/(landing)/%5Blocale%5D/creator-program/page.tsx) is linked from Company in the shared website footer. Its only submission action opens a Lark form in a new tab. Browsing and estimating rewards work without signing in. The page does not start a chat, submit via a Waka API, or pass identity, team or calculator values to Lark.
 
+The [sitemap](../../apps/web/app/sitemap.ts) includes all four public language versions. Each uses the shared canonical, language and social metadata, with a localized title, description and [share card](../../apps/web/i18n/share-cards.json). Keep the threshold and maximum in the descriptions in sync with the reward tiers.
+
 ## Configure the form
 
 1. In a restricted Lark Base, create a form view. Give outside visitors only the link for filling it out. Keep the grid, response summaries and review fields private. Use a separate test form for staging.
@@ -12,6 +14,6 @@ The [public page](../../apps/web/app/(landing)/%5Blocale%5D/creator-program/page
 
 ## Review and issue credits
 
-Keep status, verified account and workspace IDs, normalized post ID, verified reach, approved credits, reviewer and transaction reference in internal columns only. Treat all form data as self-reported. Confirm ownership and team membership against the account before granting credits. If the account belongs to several teams, confirm the receiving team with the account holder via their verified email before issuing credits.
+Keep submission time, status, verified reach, credits actually issued, credit date, reviewer and review notes in internal columns only. Treat all form data as self-reported. Confirm ownership and team membership against the account before granting credits. If the account belongs to several teams, confirm the receiving team with the account holder via their verified email before issuing credits.
 
-Check for duplicate posts, organic reach, posting date, account history, disclosure and monthly limits. Record the highest eligible single tier, verify no earlier grant, issue credits manually to the verified workspace and log the receipt. The form cannot grant credits or confirm a payout.
+Compare the platform and original post link against prior submissions, ignoring tracking parameters. Check organic reach, posting date, account history, disclosure and monthly limits. Apply the highest eligible single tier and verify the credit history before manually crediting the confirmed workspace. Record the amount actually issued and the credit date. The form cannot grant credits or confirm a payout.

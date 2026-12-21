@@ -321,6 +321,27 @@ test("web: the public language picker fits the header and tablet drawer, and the
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
+test("web: a creator can estimate a post from the localized footer and reach the public form", async (t) => {
+  const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
+  await page.goto("/zh");
+  await page.getByRole("contentinfo").locator('a[href="/zh/creator-program"]').click();
+  const submit = page.locator("#top a[target='_blank']");
+  await submit.waitFor();
+  t.assert.match(await submit.getAttribute("href"), /^https:\/\/[a-z0-9.-]+\.larksuite\.com\/share\/base\/shr[a-zA-Z0-9]+\/?(?:\?.*)?$/);
+  t.assert.match(await submit.getAttribute("rel"), /noreferrer/);
+  await page.getByRole("button", { name: "YouTube", exact: true }).click();
+  const count = page.locator("#cp-count");
+  await count.fill("10,000");
+  await page.locator("#rewards output").filter({ hasText: "32,000" }).waitFor();
+  t.assert.match(await page.locator("#requirements").innerText(), /YouTube/);
+  await t.screenshot(page, "creator-rewards", { caption: "A YouTube post with 10,000 views qualifies for 32,000 credits.", locator: page.locator(".cp-estimator") });
+  await count.fill("10.5");
+  t.assert.equal(await count.getAttribute("aria-invalid"), "true");
+  t.assert.equal(await page.locator("#rewards output").innerText(), "—");
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
 test("web: signed in, the landing entry buttons open the console", async (t) => {
   const user = await t.user("Ada");
   await t.team(user, "Ada Team");

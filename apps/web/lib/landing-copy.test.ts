@@ -27,6 +27,12 @@ describe("creator program", () => {
       const copy = MESSAGES[locale].CreatorProgram;
       assert.deepEqual(shape(copy), shape(en.CreatorProgram));
       assert.equal(copy.steps.length, 3);
+      assert.match(copy.deadline, /30/);
+      assert.equal(Object.keys(copy.ideas.items).length, 8);
+      assert.ok(Object.values(copy.ideas.items).every(({ name, title, body }) => name.trim() && title.trim() && body.trim()));
+      for (const placeholder of ["{min}", "{first}", "{max}"]) {
+        assert.ok(copy.questions.some(({ a }) => a.includes(placeholder)), locale + " FAQ missing " + placeholder);
+      }
       assert.equal(copy.questions.length, 8);
       assert.equal(new Set(copy.questions.map(({ q }) => q)).size, copy.questions.length);
       assert.ok(copy.questions.every(({ q, a }) => q.trim() && a.trim()));

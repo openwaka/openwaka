@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { creditSteps, reachSteps } from "@/components/landing/creator-program/post";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { hreflang, localePath, publicPageMetadata } from "@/i18n/metadata";
@@ -24,6 +25,7 @@ const PATHS = [
   PRICING_PATH,
   EXPERTS_PATH,
   SLACK_PATH,
+  "/creator-program",
   "/integrations",
   ...SOLUTION_PAGES.map(solutionHref),
   PLAYBOOKS_PATH,
@@ -131,6 +133,7 @@ describe("sitemap", () => {
       for (const href of Object.values(languages)) assert.ok(urls.includes(href), `${href} has an entry`);
     }
     assert.ok(urls.includes(SITE_ORIGIN));
+    for (const locale of LOCALES) assert.ok(urls.includes(SITE_ORIGIN + localePath("/creator-program", locale)));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/product`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/pt-br/solutions/b2b-lead-finder`));
     assert.ok(urls.includes(`${SITE_ORIGIN}/zh/solutions/agencies`));
@@ -193,6 +196,7 @@ describe("search snippets", () => {
         ["pricing", meta.pricing],
         ["slack", meta.slack],
         ["experts", meta.experts],
+        ["creator-program", meta.creatorProgram],
         ...SKILL_SOLUTIONS.map(
           (solution) =>
             [`solutions/${solution.slug}`, { title: skillSolutionMetaTitle(solution, locale), description: solution.locales[locale].tagline }] as const,
@@ -206,6 +210,16 @@ describe("search snippets", () => {
         assert.ok(width(shown) >= 70 && width(shown) <= 165, `${locale}/${name} description is ${width(shown)} wide`);
         assert.match(title, /Waka/, `${locale}/${name} title names Waka`);
       }
+    }
+  });
+
+  it("keeps creator search descriptions consistent with the public reward tiers", () => {
+    for (const locale of LOCALES) {
+      const { description } = MESSAGES[locale].Meta.creatorProgram;
+      const format = new Intl.NumberFormat(locale).format;
+      assert.ok(description.includes(format(Math.min(...Object.values(reachSteps).map(([start]) => start)))));
+      assert.ok(description.includes(format(Math.max(...creditSteps))));
+      assert.ok(description.includes("Waka"));
     }
   });
 

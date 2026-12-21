@@ -21,6 +21,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     PRODUCT_OVERVIEW,
     PRICING_PATH,
     SLACK_PATH,
+    "/creator-program",
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
     "/integrations",

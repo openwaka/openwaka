@@ -1353,10 +1353,10 @@
     "program": "OpenWaka Creator-Programm",
     "title": "Zeig deine Arbeit.",
     "accent": "Hol dir Waka-Credits.",
-    "description": "Zeige, was du mit Waka erledigt hast.",
     "promise": "Zeige, was du mit Waka erledigt hast. Ab {min} organischen Aufrufen oder Impressionen erhältst du {first} Credits, bis zu {max} pro angenommenem Beitrag.",
     "submit": "Veröffentlichten Beitrag einreichen",
     "formNote": "Das Lark-Formular öffnet sich in einem neuen Tab.",
+    "deadline": "Reiche deinen Beitrag innerhalb von 30 Tagen nach Veröffentlichung ein.",
     "closed": "Zurzeit sind keine Einreichungen möglich.",
     "how": "So geht’s",
     "steps": [
@@ -1422,6 +1422,54 @@
       "postLabel": "Veröffentlichung",
       "proofLabel": "Einreichung"
     },
+    "ideas": {
+      "title": "Was hast du mit Waka erstellt?",
+      "lead": "Wähle eine Aufgabe aus deinem Alltag und zeig, was dabei herauskam.",
+      "list": "Aufgaben",
+      "jump": "Anforderungen an Beiträge",
+      "items": {
+        "discovery": {
+          "name": "Creator-Suche",
+          "title": "Mit wem würdest du als Nächstes arbeiten?",
+          "body": "Zeig Waka ein Profil aus einer erfolgreichen Kooperation. Finde Creator in deinem Zielmarkt mit ähnlichen Inhalten und Zielgruppen. Vergleiche Beiträge und Reaktionen und begründe deine Wahl."
+        },
+        "comments": {
+          "name": "Kommentare",
+          "title": "Welche Frage kommt immer wieder?",
+          "body": "Lass Waka öffentliche Kommentare zu einem Video nach Themen sortieren und zählen. Zeig, wie eine häufige Frage deine Idee für das nächste Video verändert hat."
+        },
+        "ads": {
+          "name": "Werbeanzeigen",
+          "title": "Wie beginnen die Anzeigen der Konkurrenz?",
+          "body": "Vergleiche mit Waka die Einstiege, Angebote und Handlungsaufforderungen öffentlicher Anzeigen für ähnliche Produkte. Wähle zwei Ansätze aus der Tabelle und begründe, welchen du zuerst testen würdest."
+        },
+        "trends": {
+          "name": "Social Media",
+          "title": "Welcher Trend lohnt sich diese Woche?",
+          "body": "Lass Waka beliebte Beiträge der letzten Woche nach Themen sortieren und die Quellen verlinken. Wähle ein Thema für dein Publikum und zeig, welchen neuen Blickwinkel du gefunden hast."
+        },
+        "sales": {
+          "name": "Kundenakquise",
+          "title": "Was macht die erste E-Mail persönlich?",
+          "body": "Finde mit Waka potenzielle Kunden nach Stadt und Branche. Entwirf eine E-Mail an eine Firma und erzähle, welches Detail deinen Einstieg verändert hat."
+        },
+        "teamwork": {
+          "name": "Teamarbeit",
+          "title": "Wer macht nach dem Meeting weiter?",
+          "body": "Lass Waka die Beschlüsse, Zuständigkeiten und Fristen aus deinen Notizen in einem Teamdokument festhalten. Vergleiche eine Notiz mit der daraus entstandenen Aufgabe."
+        },
+        "tools": {
+          "name": "Interne Tools",
+          "title": "Andere Stückzahl. Muss ich alles neu berechnen?",
+          "body": "Gib Waka deine Leistungen und Preise für eine Angebotsvorlage mit Formeln. Ändere die Menge von 2 auf 5 und sieh zu, wie sich Zwischensumme und Gesamtbetrag anpassen."
+        },
+        "report": {
+          "name": "Wochenberichte",
+          "title": "Welcher Beitrag verdient einen zweiten Blick?",
+          "body": "Lass Waka Aufrufe und Interaktionen pro Beitrag für zwei Wochen in Diagrammen darstellen. Zeig eine überraschende Veränderung und beschreibe, was du nächste Woche testen möchtest."
+        }
+      }
+    },
     "faqTitle": "Häufige Fragen",
     "questions": [
       {
@@ -1429,8 +1477,8 @@
         "a": "Nein. Zeige deine eigene Arbeit mit Waka. Auf deinem Konto muss mindestens ein öffentlicher Beitrag älter als 90 Tage sein."
       },
       {
-        "q": "Kann ich meinen Beitrag sofort nach der Veröffentlichung einreichen?",
-        "a": "Warte, bis dein Beitrag 500 organische Aufrufe oder Impressionen erreicht hat. Reiche ihn innerhalb von 30 Tagen nach Veröffentlichung ein. Bezahlte Reichweite schließt den Beitrag aus."
+        "q": "Wie verdiene ich mit einem Beitrag Waka-Credits?",
+        "a": "Zeige öffentlich, was du mit Waka gemacht hast. Reiche deinen Beitrag innerhalb von 30 Tagen nach Veröffentlichung ein, sobald er {min} organische Aufrufe oder Impressionen erreicht hat. Beworbene Beiträge sind ausgeschlossen. Je nach Plattform und geprüfter Reichweite erhältst du {first} bis {max} Waka-Credits pro genehmigtem Beitrag."
       },
       {
         "q": "Welche Angaben brauche ich für das Lark-Formular?",
@@ -1459,6 +1507,10 @@
     ]
   },
   "Meta": {
+    "creatorProgram": {
+      "title": "OpenWaka Creator-Programm | Credits für deine Beiträge",
+      "description": "Teile in sozialen Medien, wie du Waka nutzt. Ab 500 organischen Aufrufen oder Impressionen erhältst du bis zu 160.000 Credits pro genehmigtem Beitrag."
+    },
     "home": {
       "title": "Waka · Der KI-Kollege Ihres Teams",
       "description": "Bitten Sie Waka im Browser, in Slack, WhatsApp oder Telegram um Bestellprüfungen, Bestandsmeldungen oder Umsatzberichte. E-Mails geben Sie vorab frei."

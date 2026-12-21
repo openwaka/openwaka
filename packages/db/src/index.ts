@@ -201,6 +201,8 @@ export {
   deleteImessageBinding,
   deleteImessageBindings,
   imessageBindingView,
+  imessageGroupAccess,
+  imessageGroupOrgCacheKey,
   imessageMemberOf,
   isCurrentImessageLink,
   startImessageBinding,

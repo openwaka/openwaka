@@ -361,6 +361,9 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
     destination.channelId = post.channelId;
     destination.chatType = "group";
   }
+  if (destination.platform === "imessage" && destination.chatType === "group") {
+    throw new Error("Scheduled tasks are not yet supported in iMessage group chats. Ask me in your 1:1 iMessage chat instead.");
+  }
   if (isExternalSlackSender(auth)) {
     const verified = await verifiedExternalSlackRoom(auth);
     if (!verified || destination.platform !== "slack") throw new Error("External Slack access is no longer available.");
@@ -610,6 +613,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
+  if (destination.platform === "imessage" && destination.chatType === "group") return null;
   const { audience, teamAllowed } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";

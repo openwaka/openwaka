@@ -99,7 +99,14 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
         footer={canManage && connected ? (
           <div className="space-y-3">
             {configured ? (
-              <a href={base + "/manifest"} download className="text-[13px] underline underline-offset-2">{t("teamsDownload")}</a>
+              <div className="space-y-2 text-[13px]">
+                <a href={base + "/manifest"} download className="underline underline-offset-2">{t("teamsDownload")}</a>
+                <details className="space-y-2">
+                  <summary className="cursor-pointer">{t("teamsCompatTitle")}</summary>
+                  <p className="text-muted-foreground">{t("teamsCompatScope")}</p>
+                  <a href={base + "/manifest?variant=compat"} download className="underline underline-offset-2">{t("teamsCompatDownload")}</a>
+                </details>
+              </div>
             ) : null}
             {configured && connection.connectionId ? (
               <div className="space-y-2 border-t border-border pt-3 text-[13px]">

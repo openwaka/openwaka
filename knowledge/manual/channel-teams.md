@@ -17,13 +17,15 @@ Pilot team employees can message Waka privately or mention @Waka in an internal 
 
 ## Availability and prerequisites
 
-The **Microsoft Teams** page links to help. A Waka admin with Microsoft Global Administrator rights links the team in **Chat apps**. A Teams admin installs Waka. On install or update, approve new messages even without mentions and channel member lists for this team. Waka needs a verified audience. Update the personal app for files.
+A Waka admin with Microsoft Global Administrator rights links Teams in **Chat apps**. A Teams admin installs Waka. Approve new messages even without mentions. Update the personal app for files.
 
-By default, an eligible employee can join as a Teams-only member by messaging Waka privately or mentioning it in an internal room. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
+The default package requests channel membership lists for this team. If Teams rejects that permission, the alternative in **Chat apps** needs separate Microsoft admin approval to read those lists across the organization. Without verification, Waka withholds channel results.
+
+Eligible employees join as Teams-only members by default on their first private message or internal mention. In **Chat apps**, a Waka admin can restrict access to [existing members](who-can-use-waka.md), including Teams-only members.
 
 If your team also has the external-room preview, existing Waka members verified as employees can mention **@Waka** with a text question in a group chat or channel with outside participants, including a verified shared channel. Guests and people from another organization cannot ask Waka. Waka must be able to verify the whole audience.
 
-A Waka team admin can turn on direct file access in Chat apps. A Microsoft administrator must grant the app permission to read files across the organization. Turning access off in Waka stops direct reads for the team. To revoke the Microsoft permission, an administrator must also remove the grant in Microsoft Entra.
+Direct file reads need a Waka admin to enable them in Chat apps and Microsoft admin consent to read files organization-wide. Turning them off stops reads. Revoke Microsoft grants separately in Entra.
 
 ## How to use it
 

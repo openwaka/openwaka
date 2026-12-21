@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test } from "node:test";
-import { db, tables } from "@waka/db";
+import { db, listZipEntries, readZipEntry, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { bindTeams, disconnectTeams, teamsStatus } from "./teams-connection";
@@ -146,6 +146,25 @@ test("First-team fallback completes a signed organizational login and denies a t
     id: randomUUID(), userId, organizationId, role: "admin", createdAt: new Date(1000 * (index + 1)),
   })));
   setSessionResolverForTests(async () => userId);
+  await t.test("Admin downloads the selected package from the Teams manifest route", async () => {
+    const { GET: download } = await import("../../app/api/orgs/[orgId]/channels/teams/manifest/route");
+    const get = (query: string) => download(new Request(origin + "/api/orgs/" + orgId + "/channels/teams/manifest" + query),
+      { params: Promise.resolve({ orgId }) });
+    for (const [query, filename] of [["", "waka-teams-app.zip"], ["?variant=compat", "waka-teams-app-compat.zip"]] as const) {
+      const response = await get(query);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "application/zip");
+      assert.equal(response.headers.get("content-disposition"), `attachment; filename="${filename}"`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const entry = listZipEntries(bytes).find(entry => entry.path === "manifest.json");
+      assert.ok(entry);
+      const manifest = JSON.parse(new TextDecoder().decode(readZipEntry(bytes, entry)));
+      assert.equal(manifest.bots[0].botId, app);
+      assert.equal(manifest.authorization.permissions.resourceSpecific.some(
+        (permission: { name: string }) => permission.name === "ChannelMember.Read.Group"), query === "");
+    }
+    assert.equal((await get("?variant=unknown")).status, 400);
+  });
   const legacy = await start(orgId);
   assert.equal(new URL(legacy.headers.get("location")!).pathname, "/organizations/oauth2/v2.0/authorize");
   process.env.TEAMS_TENANT_ID = "invalid";

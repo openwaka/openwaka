@@ -1,5 +1,6 @@
 import { db } from "@waka/db";
 
+import { teamsVerificationDeadline } from "@/agent/lib/teams-channel-members";
 import { installedTeamsHandle, validService } from "@/agent/lib/teams-directory";
 import { readTeamsDownloadTicket, teamsDownloadKey, teamsDownloadPath } from "@/agent/lib/teams-download";
 import { teamsProfileMatchesUser, teamsRoster } from "@/agent/lib/teams-member";
@@ -27,12 +28,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ tick
   const installation = { id: file.installation, organizationId: file.orgId, teamsTenantId: file.tenant, botId: file.botId };
   const link = await db.query.teamsConnection.findFirst({ where: installation, columns: { serviceUrl: true } });
   if (!link?.serviceUrl || !validService(link.serviceUrl)) return unavailable();
-  const timeout = AbortSignal.any([request.signal, AbortSignal.timeout(5000)]);
+  const timeout = teamsVerificationDeadline(file.scope, request.signal);
   const target = installedTeamsHandle(settings, {
     tenantId: file.tenant, conversationId: file.room, conversationType: file.scope,
     bot: { id: file.botId }, serviceUrl: link.serviceUrl,
   }, timeout);
-  const roster = await teamsRoster(target, file.room, file.tenant, file.botId).catch(() => null);
+  const roster = await teamsRoster(target, file.room, file.tenant, file.botId, timeout).catch(() => null);
   if (!roster?.length || timeout.aborted) return unavailable();
   // Re-read local access after the Connector round trip; disconnect or removal revokes an old link.
   const [member, current] = await Promise.all([

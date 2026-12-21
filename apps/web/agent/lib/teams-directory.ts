@@ -4,6 +4,7 @@ import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type Te
 import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
+import { teamsVerificationDeadline } from "./teams-channel-members";
 import { currentTeamsRoster } from "./teams-member";
 
 // Access can change during a Connector Retry-After delay.
@@ -39,12 +40,14 @@ const conversation = z.object({
 });
 
 // Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
-async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal: AbortSignal) {
+async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal?: AbortSignal) {
   const settings = readTeamsSettings();
   if (attrs.teamsExternalFingerprint !== undefined) return;
   const id = conversation.safeParse(attrs).data;
-  if (!settings || !id || !await teamsEnabled(orgId)) return;
+  if (!settings || !id || signal?.aborted) return;
   const scope = id.teamsConversationType;
+  const timeout = teamsVerificationDeadline(scope, signal);
+  if (!await teamsEnabled(orgId)) return;
   const room = id.teamsConversationId.split(";messageid=")[0];
   if (!room || (scope !== "channel" && id.teamsConversationId !== room)) return;
   const link = await db.query.teamsConnection.findFirst({
@@ -54,13 +57,12 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   if (!link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
   const from = { id: id.teamsUserId, aadObjectId: id.teamsAadObjectId };
   const recipient = { id: link.botId };
-  const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   const handle = installedTeamsHandle(settings, {
     tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
     serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
   }, timeout);
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
-    { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId });
+    { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
   if (!roster || timeout.aborted) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
 }

@@ -110,6 +110,22 @@ test("Only the requester's bound private card can post a draft, once", async t =
   assert.deepEqual(f.statuses, ["回复已发布。"]);
 });
 
+test("a preview cannot send its card if the lease expires during the final membership read", async t => {
+  const f = await fixture(t);
+  const membership = teamsMembership.channelMembers;
+  let now = Date.now(), reads = 0;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(teamsMembership, "channelMembers", async (...args: Parameters<typeof membership>) => {
+    // Initial admission, private chat creation, then the check immediately before sending the card.
+    if (++reads === 3) now += 60_001;
+    return membership(...args);
+  });
+  await f.review("confidential preview");
+  assert.ok(reads >= 3);
+  assert.equal(f.cards.length, 0);
+  assert.ok(f.publicPosts.every(text => !text.includes("confidential preview")));
+});
+
 test("A blocked DM leaves a content-free room hint and a personal message recovers the draft once", async t => {
   const f = await fixture(t);
   f.controls.noDm = true;

@@ -65,7 +65,7 @@ function unverifiableChannel(reason: "host_unavailable" | "count_mismatch" | "id
 }
 
 async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
-  scope: "channel" | "groupChat", raw?: unknown) {
+  scope: "channel" | "groupChat", raw?: unknown, signal?: AbortSignal) {
   const roster = await readMembers(target, room.room);
   if (!Array.isArray(roster)) return null;
   const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));
@@ -75,7 +75,7 @@ async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, bo
   const channel = scope === "channel";
   const host = channel ? await teamsChannelHost(room, raw) : null;
   if (channel && !host) return unverifiableChannel("host_unavailable");
-  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room).catch(() => null) : null;
+  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room, signal).catch(() => null) : null;
   if (channel && !members) return null;
   if (members && members.length !== parsed.data.length) return unverifiableChannel("count_mismatch");
   const graph = new Map(members?.map(member => [directoryKey(member.tenantId, member.aadObjectId), member]));
@@ -113,11 +113,11 @@ async function installedRoom(tenant: string, room: string) {
 }
 
 /** A room is eligible only when every human in its current roster is verifiably internal. */
-export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string) {
+export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string, signal?: AbortSignal) {
   const link = await installedRoom(tenant, room);
   const scope = target.conversationType;
   if (scope !== "channel" && scope !== "groupChat") return null;
-  const result = link && await audience(target, link, tenant, botId, scope);
+  const result = link && await audience(target, link, tenant, botId, scope, undefined, signal);
   return result && !result.fingerprint ? result.internal : null;
 }
 
@@ -135,7 +135,7 @@ const inboundAccount = z.object({
   tenantId: z.string().optional(), role: z.string().optional(), userRole: z.string().optional(),
 });
 
-async function verifySender(activity: SenderActivity, target: TeamsHandle, tenant: string, room: TeamsRoom) {
+async function verifySender(activity: SenderActivity, target: TeamsHandle, tenant: string, room: TeamsRoom, signal?: AbortSignal) {
   const from = inboundAccount.safeParse(activity.raw?.from ?? activity.from);
   if (!from.success || (from.data.tenantId !== undefined && from.data.tenantId !== tenant) ||
       [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
@@ -143,19 +143,19 @@ async function verifySender(activity: SenderActivity, target: TeamsHandle, tenan
   if (!person) return null;
   if (activity.scope === "personal") return { person, fingerprint: null, roster: [] };
   if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
-  const result = await audience(target, room, tenant, activity.recipient.id, activity.scope, activity.raw);
+  const result = await audience(target, room, tenant, activity.recipient.id, activity.scope, activity.raw, signal);
   if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
   return { person, fingerprint: result.fingerprint, roster: result.internal };
 }
 
-async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string, installation?: string) {
+async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string, installation?: string, signal?: AbortSignal) {
   const room = await installedRoom(tenant, activity.conversation.id.split(";messageid=")[0]!);
   if (!room || (installation && room.connectionId !== installation)) return null;
   if (teamsSharedChannel(activity.raw)) {
     await markTeamsShared(room);
     return null;
   }
-  const result = await verifySender(activity, target, tenant, room);
+  const result = await verifySender(activity, target, tenant, room, signal);
   return result && !result.fingerprint ? result : null;
 }
 
@@ -164,11 +164,11 @@ export async function teamsSender(activity: SenderActivity, target: TeamsHandle,
 }
 
 export async function teamsExternalFingerprint(target: TeamsHandle, room: string, tenant: string, botId: string,
-  from: { id: string; aadObjectId: string }, installation: string, orgId: string, userId: string): Promise<string | null> {
+  from: { id: string; aadObjectId: string }, installation: string, orgId: string, userId: string, signal?: AbortSignal): Promise<string | null> {
   const scope = target.conversationType;
   if (scope !== "channel" && scope !== "groupChat") return null;
   const result = await verifySender({ from, scope, conversation: { id: room }, recipient: { id: botId } },
-    target, tenant, { room, orgId, connectionId: installation }).catch(() => null);
+    target, tenant, { room, orgId, connectionId: installation }, signal).catch(() => null);
   if (!result?.fingerprint) return null;
   const [link, member] = await Promise.all([
     db.query.teamsConnection.findFirst({ where: { id: installation, organizationId: orgId, teamsTenantId: tenant, botId }, columns: { id: true } }),
@@ -186,9 +186,9 @@ export function teamsProfileMatchesUser(person: Profile, user: { email: string; 
 
 export async function currentTeamsRoster(
   activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
-  id: { teamsTenantId: string; userId: string; teamsConnectionId?: string },
+  id: { teamsTenantId: string; userId: string; teamsConnectionId?: string }, signal?: AbortSignal,
 ) {
-  const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId).catch(() => null);
+  const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId, signal).catch(() => null);
   if (!verified) return null;
   const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
   return user && teamsProfileMatchesUser(verified.person, user) ? verified.roster : null;

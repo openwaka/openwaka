@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 
 const uuid = z.string().regex(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i).toLowerCase();
-const token = z.object({ access_token: z.string().min(1).regex(/^\S+$/), token_type: z.string().regex(/^bearer$/i) });
+const token = z.object({ access_token: z.string().min(1).regex(/^\S+$/), token_type: z.string().regex(/^bearer$/i),
+  expires_in: z.number().int().positive().optional() });
 const member = z.object({
   "@odata.type": z.literal("#microsoft.graph.aadUserConversationMember"),
   id: z.string().min(1),
@@ -17,6 +20,36 @@ const page = z.object({
 });
 type ChannelMember = { aadObjectId: string; tenantId: string; roles: string[] };
 
+const tokens = new Map<string, { value: string; expires: number }>();
+const graphOptions = { redirect: "error", cache: "no-store", credentials: "omit" } as const;
+
+export function teamsVerificationDeadline(scope: string, caller?: AbortSignal) {
+  const timeout = AbortSignal.timeout(scope === "channel" ? 20_000 : 5_000);
+  return caller ? AbortSignal.any([caller, timeout]) : timeout;
+}
+
+async function applicationToken(key: string, tenant: string, app: string, password: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const now = Date.now();
+  const cached = tokens.get(key);
+  if (cached && cached.expires > now) return cached.value;
+  tokens.delete(key);
+  const response = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
+    ...graphOptions, signal, method: "POST",
+    body: new URLSearchParams({ client_id: app, client_secret: password,
+      scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" }),
+  });
+  if (response.status !== 200) throw new Error("Token request failed");
+  const { access_token, expires_in } = token.parse(await response.json());
+  signal.throwIfAborted();
+  const expires = now + (Math.min(expires_in ?? 0, 3600) - 120) * 1000;
+  if (expires > Date.now()) {
+    if (tokens.size >= 512 && !tokens.has(key)) tokens.delete(tokens.keys().next().value!);
+    tokens.set(key, { value: access_token, expires });
+  }
+  return access_token;
+}
+
 function continuation(link: string, endpoint: URL) {
   const url = new URL(link);
   const query = [...url.searchParams];
@@ -31,7 +64,7 @@ function continuation(link: string, endpoint: URL) {
 }
 
 /** Read direct and indirect channel members under the installed Teams app's RSC grant. */
-export async function channelMembers(tenant: string, teamId: string, channelId: string): Promise<ChannelMember[]> {
+export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline("channel")): Promise<ChannelMember[]> {
   let reason = "configuration";
   try {
     const app = process.env.TEAMS_APP_ID?.trim();
@@ -41,15 +74,11 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
     if (!app || !password || !channelId || /[\s/?#\\%;]/.test(channelId) || channelId === "." || channelId === "..") {
       throw new Error("Invalid Teams configuration or channel");
     }
-    const options = { signal: AbortSignal.timeout(5000), redirect: "error", cache: "no-store", credentials: "omit" } as const;
+    const key = createHash("sha256").update(JSON.stringify([tenantId, app, password])).digest("hex");
     reason = "authentication";
-    const tokenResponse = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
-      ...options, method: "POST",
-      body: new URLSearchParams({ client_id: app, client_secret: password,
-        scope: "https://graph.microsoft.com/.default", grant_type: "client_credentials" }),
-    });
-    if (tokenResponse.status !== 200) throw new Error("Token request failed");
-    const bearer = token.parse(await tokenResponse.json()).access_token;
+    const bearer = await applicationToken(key, tenantId, app, password, signal);
+    const get = (url: string) => fetch(url, { ...graphOptions, signal, headers: { authorization: `Bearer ${bearer}` } });
+    let retried = false;
     const endpoint = new URL(`https://graph.microsoft.com/v1.0/teams/${team}/channels/${encodeURIComponent(channelId)}/allMembers`);
     const result: ChannelMember[] = [];
     const identities = new Set<string>();
@@ -60,7 +89,21 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
     while (pages.size < 100 && !pages.has(url)) {
       pages.add(url);
       reason = "graph_request";
-      const response = await fetch(url, { ...options, headers: { authorization: `Bearer ${bearer}` } });
+      signal.throwIfAborted();
+      let response: Response | undefined;
+      try {
+        response = await get(url);
+      } catch (error) {
+        if (!(error instanceof TypeError) || retried || signal.aborted) throw error;
+      }
+      // Retry one transient GET across the whole roster. Leave throttled or deferred reads to a later check.
+      if (!response || (!retried && [502, 503, 504].includes(response.status) && !response.headers.has("retry-after"))) {
+        retried = true;
+        await response?.body?.cancel();
+        await sleep(200, undefined, { signal });
+        response = await get(url);
+      }
+      if (response.status === 401 && tokens.get(key)?.value === bearer) tokens.delete(key);
       if (response.status === 403) reason = "graph_forbidden";
       if (response.status !== 200) throw new Error("Graph request failed");
       reason = "invalid_page";
@@ -81,7 +124,7 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
       }
       if (!data["@odata.nextLink"]) {
         if (!result.length || (count !== undefined && count !== result.length)) throw new Error("Incomplete member list");
-        options.signal.throwIfAborted();
+        signal.throwIfAborted();
         return result;
       }
       reason = "invalid_paging";

@@ -39,7 +39,7 @@ export async function stopTeamsTurn(activity: TeamsMessageActivity, auth: NonNul
   const allowed = async () => {
     const member = await requireMember({ current: auth }).catch(() => null);
     if (member?.userId !== userId || member.orgId !== orgId) return false;
-    const current = await verifiedTeamsConversation(orgId, userId, attrs, AbortSignal.timeout(5000)).catch(() => undefined);
+    const current = await verifiedTeamsConversation(orgId, userId, attrs).catch(() => undefined);
     return !!current && current.serviceUrl === activity.serviceUrl && current.botId === activity.recipient.id &&
       current.tenant === activity.tenantId && current.room === room && current.scope === activity.scope;
   };

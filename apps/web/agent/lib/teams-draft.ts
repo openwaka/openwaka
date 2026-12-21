@@ -55,7 +55,7 @@ async function replace(item: Draft, before: string, after: string) {
 }
 
 async function live(item: Draft) {
-  const room = await externalRoom(item.attrs, AbortSignal.timeout(8000)).catch(() => undefined);
+  const room = await externalRoom(item.attrs).catch(() => undefined);
   return room?.fingerprint === item.attrs.teamsExternalFingerprint && room.room === item.room &&
     room.botId === item.bot && room.serviceUrl === item.service && room.scope === item.attrs.teamsConversationType &&
     room.tenant === item.attrs.teamsTenantId;
@@ -77,7 +77,7 @@ async function privateOwner(item: Draft, activity: Input, target: TeamsHandle) {
 const receipt = z.object({ id });
 
 async function preview(item: Draft, target: TeamsHandle, lease: string, until: number, activity?: Input) {
-  const allowed = async () => Date.now() < until && await live(item) && (!activity || await privateOwner(item, activity, target));
+  const allowed = async () => await live(item) && (!activity || await privateOwner(item, activity, target)) && Date.now() < until;
   if (!await allowed()) return false;
   let dm = activity?.conversation.id;
   if (!dm) {
@@ -186,7 +186,7 @@ export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Pr
   if (data.decision === "post") {
     status = copy[7];
     const settings = readTeamsSettings();
-    const allowed = async () => Date.now() < +row.expiresAt! && await live(item) && await privateOwner(item, activity, target);
+    const allowed = async () => await live(item) && await privateOwner(item, activity, target) && Date.now() < +row.expiresAt!;
     if (settings && await allowed()) {
       const handle = installedTeamsHandle(settings, { serviceUrl: item.service, tenantId: item.attrs.teamsTenantId,
         bot: { id: item.bot }, conversationType: item.attrs.teamsConversationType, conversationId: item.room,

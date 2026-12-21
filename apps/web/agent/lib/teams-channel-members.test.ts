@@ -103,7 +103,7 @@ test("a denied later page invalidates every earlier page", async t => {
 test("the token exchange and the last page share one deadline", async t => {
   const controller = new AbortController();
   t.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
-    assert.equal(milliseconds, 5000);
+    assert.equal(milliseconds, 20_000);
     return controller.signal;
   });
   const body = Response.json({ value: [person()] });
@@ -123,4 +123,89 @@ test("membership diagnostics include a fixed reason without response data or ide
   assert.deepEqual(warning.mock.calls.map(call => call.arguments), [
     ["Teams channel verification failed", { reason: "graph_forbidden" }],
   ]);
+});
+
+test("channel checks reuse only a matching unexpired application token and always read a fresh roster", async t => {
+  const env = { ...process.env, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID() };
+  t.mock.property(process, "env", env);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let exchanges = 0, reads = 0, status = 200;
+  const tokens: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    if (init.method === "POST") {
+      exchanges++;
+      return Response.json({ access_token: "token-" + exchanges, token_type: "Bearer", expires_in: 180 });
+    }
+    reads++;
+    tokens.push(new Headers(init.headers).get("authorization")!);
+    return status === 200 ? Response.json({ value: [person()] }) : new Response(null, { status });
+  });
+  assert.notDeepEqual(await read(), await read());
+  assert.equal(exchanges, 1);
+  now += 60_000;
+  await read();
+  assert.equal(exchanges, 2);
+  process.env.TEAMS_APP_PASSWORD = randomUUID();
+  await read();
+  process.env.TEAMS_APP_ID = randomUUID();
+  await read();
+  await channelMembers(randomUUID(), team, channel);
+  status = 401;
+  await assert.rejects(read, unavailable);
+  status = 200;
+  await read();
+  assert.equal(exchanges, 6);
+  assert.equal(reads, 8);
+  assert.deepEqual(tokens, [1, 1, 2, 3, 4, 5, 4, 6].map(n => "Bearer token-" + n));
+});
+
+test("a failed token POST is never retried or cached", async t => {
+  t.mock.property(process, "env", { ...process.env, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID() });
+  let exchanges = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, options: RequestInit) => {
+    assert.equal(options.method, "POST");
+    exchanges++;
+    return new Response(null, { status: 503 });
+  });
+  await assert.rejects(read, unavailable);
+  await assert.rejects(read, unavailable);
+  assert.equal(exchanges, 2);
+});
+
+test("only one transient Graph GET can be retried across the whole roster", async t => {
+  const calls = mockGraph(t, new Response(null, { status: 502 }), { value: [person()], "@odata.nextLink": next },
+    new Response(null, { status: 503 }), { value: [person()] });
+  await assert.rejects(read, unavailable);
+  assert.deepEqual(calls.slice(1), [endpoint, endpoint, next]);
+});
+
+test("rechecks after a transient response but never retries a throttled or explicitly deferred read", async t => {
+  for (const [status, headers, retries] of [
+    [504, {}, 1], [503, { "retry-after": "2" }, 0], [429, {}, 0],
+  ] as const) {
+    await t.test(String(status), async sub => {
+      const calls = mockGraph(sub, new Response(null, { status, headers }), { value: [person()] });
+      if (retries) assert.equal((await read()).length, 1);
+      else await assert.rejects(read, unavailable);
+      assert.equal(calls.length, 2 + retries);
+    });
+  }
+});
+
+test("caller cancellation interrupts a pending Graph read without a retry", async t => {
+  t.mock.property(process, "env", { ...process.env, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID() });
+  const controller = new AbortController();
+  let reads = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    assert.equal(init.signal, controller.signal);
+    if (init.method === "POST") return Response.json({ access_token: "fixture", token_type: "Bearer" });
+    reads++;
+    return new Promise<Response>((_resolve, reject) => {
+      init.signal!.addEventListener("abort", () => reject(new TypeError("interrupted")), { once: true });
+      controller.abort();
+    });
+  });
+  await assert.rejects(channelMembers(tenant, team, channel, controller.signal), unavailable);
+  assert.equal(reads, 1);
 });

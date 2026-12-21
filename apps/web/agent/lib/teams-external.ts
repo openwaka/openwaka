@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
+import { teamsVerificationDeadline } from "./teams-channel-members";
 import { installedTeamsHandle, validService } from "./teams-directory";
 import { markTeamsShared, teamsSharedChannel } from "./teams-history";
 import { teamsExternalFingerprint } from "./teams-member";
@@ -36,11 +37,12 @@ export async function rememberSharedChannel(raw: unknown) {
 
 // A private decision only authorizes the exact audience that was previewed.
 // Rebuild the target from the current installation, never from a card payload.
-export async function externalRoom(attrs: Record<string, unknown>, signal: AbortSignal) {
+export async function externalRoom(attrs: Record<string, unknown>, signal?: AbortSignal) {
   const a = actor.safeParse(attrs).data;
   const settings = readTeamsSettings();
-  if (!a || !settings || signal.aborted) return;
+  if (!a || !settings || signal?.aborted) return;
   const { orgId, teamsTenantId: tenant, teamsConversationType: scope, teamsConnectionId: installation } = a;
+  const deadline = teamsVerificationDeadline(scope, signal);
   const [room, anchor, extra] = a.teamsConversationId.split(";messageid=");
   if (!room || extra !== undefined || (anchor !== undefined && (scope !== "channel" || anchor !== a.teamsReplyToId))) return;
   const [enabled, external, link, member] = await Promise.all([
@@ -55,10 +57,9 @@ export async function externalRoom(attrs: Record<string, unknown>, signal: Abort
   if (!member || !enabled || !external || !link?.botId || !link.serviceUrl || !validService(link.serviceUrl)) return;
   const { botId, serviceUrl } = link;
   const from = { id: a.teamsUserId, aadObjectId: a.teamsAadObjectId };
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
   const handle = installedTeamsHandle(settings, {
     tenantId: tenant, conversationId: room, conversationType: scope, bot: { id: botId }, serviceUrl, triggeringUser: from,
   }, deadline);
-  const fingerprint = await teamsExternalFingerprint(handle, room, tenant, botId, from, installation, orgId, a.userId);
+  const fingerprint = await teamsExternalFingerprint(handle, room, tenant, botId, from, installation, orgId, a.userId, deadline);
   if (!deadline.aborted && fingerprint === a.teamsExternalFingerprint) return { room, botId, serviceUrl, tenant, scope, fingerprint };
 }

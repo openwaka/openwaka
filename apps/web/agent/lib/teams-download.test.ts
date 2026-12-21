@@ -51,16 +51,20 @@ test("Teams room file cards require current Waka and Teams access on every downl
   });
   await teamsChannelHost({ orgId, connectionId: installation, room: "internal" }, { channelData: { team: { aadGroupId: randomUUID() } } });
   let graphAvailable = true;
-  t.mock.method(teamsMembership, "channelMembers", async () => {
+  let connectorSignal: AbortSignal | null | undefined;
+  t.mock.method(teamsMembership, "channelMembers", async (_tenant: string, _team: string, _room: string, signal?: AbortSignal) => {
+    assert.ok(signal);
+    assert.equal(signal, connectorSignal);
     if (!graphAvailable) throw new Error("Graph membership unavailable");
     return [from, other].map(p => ({ tenantId: tenant, aadObjectId: p.aadObjectId, roles: [] }));
   });
   let roster = [from, other];
   let unavailable = false;
-  t.mock.method(globalThis, "fetch", async (input: string) => {
+  t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const url = new URL(input);
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     assert.equal(url.hostname, "smba.trafficmanager.net");
+    connectorSignal = init.signal;
     const members = "/emea/v3/conversations/internal/members";
     if (url.pathname === members + "/" + from.id) return Response.json(from);
     assert.equal(url.pathname, members);

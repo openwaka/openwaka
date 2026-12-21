@@ -1419,20 +1419,32 @@
         "a": "Não há mínimo de seguidores. Compartilhe seu trabalho com a Waka em uma conta com pelo menos um post público de mais de 90 dias."
       },
       {
+        "q": "Posso enviar o post assim que publicar?",
+        "a": "Aguarde até o post atingir 500 visualizações ou impressões orgânicas. Envie em até 30 dias após a publicação. Posts impulsionados não são elegíveis."
+      },
+      {
         "q": "O que preciso para preencher o formulário do Lark?",
         "a": "Informe o e-mail da sua conta Waka, seu perfil na rede social, o link do post, a data de publicação e as visualizações ou impressões. Anexe os comprovantes exigidos pela plataforma e oculte dados privados."
       },
       {
-        "q": "Tenho várias equipes. Qual recebe os créditos?",
-        "a": "Use o e-mail com que você acessa a Waka. Se a conta estiver vinculada a várias equipes, entraremos em contato por e-mail para confirmar qual delas deve receber os créditos."
+        "q": "Quando preciso enviar uma captura ou gravação de tela?",
+        "a": "Instagram e TikTok exigem uma captura das estatísticas. No LinkedIn, envie uma captura para menos de 15.000 impressões e uma gravação de tela a partir de 15.000. No X e no YouTube, bastam o link público e o número de visualizações."
+      },
+      {
+        "q": "Quantos posts posso enviar por mês?",
+        "a": "Por mês de publicação, são até 2 posts por pessoa, 2 por conta social e 4 por equipe no total. Posts em análise, patrocinados e de embaixadores contam."
       },
       {
         "q": "Posso ganhar mais créditos se o post tiver mais visualizações depois?",
         "a": "Cada post recebe uma única faixa pelo alcance verificado no envio. Não somamos posts nem pagamos por visualizações posteriores."
       },
       {
-        "q": "Quantos posts posso enviar por mês?",
-        "a": "Por mês de publicação, são até 2 posts por pessoa, 2 por conta social e 4 por equipe no total. Posts em análise, patrocinados e de embaixadores contam."
+        "q": "Posso sacar a recompensa em dinheiro?",
+        "a": "Sua equipe recebe créditos para usar a Waka. Não é possível trocá-los por dinheiro. Os valores em dólares indicam quanto custaria comprar a mesma quantidade de créditos."
+      },
+      {
+        "q": "Tenho várias equipes. Qual recebe os créditos?",
+        "a": "Use o e-mail com que você acessa a Waka. Se a conta estiver vinculada a várias equipes, entraremos em contato por e-mail para confirmar qual delas deve receber os créditos."
       }
     ]
   },

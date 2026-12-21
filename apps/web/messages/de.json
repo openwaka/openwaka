@@ -1419,20 +1419,32 @@
         "a": "Nein. Zeige deine eigene Arbeit mit Waka. Auf deinem Konto muss mindestens ein öffentlicher Beitrag älter als 90 Tage sein."
       },
       {
+        "q": "Kann ich meinen Beitrag sofort nach der Veröffentlichung einreichen?",
+        "a": "Warte, bis dein Beitrag 500 organische Aufrufe oder Impressionen erreicht hat. Reiche ihn innerhalb von 30 Tagen nach Veröffentlichung ein. Bezahlte Reichweite schließt den Beitrag aus."
+      },
+      {
         "q": "Welche Angaben brauche ich für das Lark-Formular?",
         "a": "Halte die E-Mail-Adresse deines Waka-Kontos, deinen Profilnamen, den Beitragslink, das Veröffentlichungsdatum und die Anzahl der Aufrufe oder Impressionen bereit. Füge die geforderten Nachweise hinzu und verdecke private Details."
       },
       {
-        "q": "Welches meiner Teams bekommt die Credits?",
-        "a": "Gib die E-Mail-Adresse an, mit der du dich bei Waka anmeldest. Wenn du mehreren Teams angehörst, klären wir vor der Gutschrift per E-Mail mit dir, welches Team die Credits bekommen soll."
+        "q": "Wann brauche ich einen Screenshot oder eine Bildschirmaufnahme?",
+        "a": "Für Instagram und TikTok brauchst du einen Screenshot der Statistiken. Bei LinkedIn reicht unter 15.000 Impressionen ein Screenshot, ab 15.000 brauchst du eine Bildschirmaufnahme. Bei X und YouTube genügen der öffentliche Link und die Aufrufzahl."
+      },
+      {
+        "q": "Wie viele Beiträge kann ich monatlich einreichen?",
+        "a": "Pro Veröffentlichungsmonat gelten 2 Beiträge je Person und je Social-Media-Konto sowie 4 je Team. Offene, gesponserte und Botschafterbeiträge zählen mit."
       },
       {
         "q": "Kann ich für spätere Aufrufe weitere Credits erhalten?",
         "a": "Pro Beitrag gilt einmalig die höchste bei Einreichung belegte Stufe. Beiträge werden einzeln gewertet. Spätere Aufrufe ändern die Prämie nicht."
       },
       {
-        "q": "Wie viele Beiträge kann ich monatlich einreichen?",
-        "a": "Pro Veröffentlichungsmonat gelten 2 Beiträge je Person und je Social-Media-Konto sowie 4 je Team. Offene, gesponserte und Botschafterbeiträge zählen mit."
+        "q": "Kann ich mir die Belohnung auszahlen lassen?",
+        "a": "Dein Team erhält Credits für die Nutzung von Waka. Eine Barauszahlung ist ausgeschlossen. Die Dollarbeträge zeigen, was der Kauf derselben Menge an Credits kosten würde."
+      },
+      {
+        "q": "Welches meiner Teams bekommt die Credits?",
+        "a": "Gib die E-Mail-Adresse an, mit der du dich bei Waka anmeldest. Wenn du mehreren Teams angehörst, klären wir vor der Gutschrift per E-Mail mit dir, welches Team die Credits bekommen soll."
       }
     ]
   },

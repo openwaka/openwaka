@@ -1419,20 +1419,32 @@
         "a": "There is no follower minimum. Share your own work with Waka from an account with at least one public post older than 90 days."
       },
       {
+        "q": "Can I submit as soon as I publish?",
+        "a": "Wait until your post reaches 500 organic views or impressions. Submit within 30 days of publication. Boosted posts are ineligible."
+      },
+      {
         "q": "What do I need for the Lark form?",
         "a": "Have your Waka account email, social handle, post URL, publication date and views or impressions ready. Include the proof required for your platform and hide private details."
       },
       {
-        "q": "Which team gets the credits if I belong to several?",
-        "a": "Use the email you sign in to Waka with. If your account belongs to several teams, we’ll email you to confirm which one should receive the credits."
+        "q": "When do I need a screenshot or screen recording?",
+        "a": "Instagram and TikTok require an analytics screenshot. For LinkedIn, include a screenshot below 15,000 impressions and a screen recording at 15,000 or more. For X and YouTube, send the public post link and view count."
+      },
+      {
+        "q": "How many posts can I submit each month?",
+        "a": "By publication month, each person and each social account can submit up to 2 posts, and each team up to 4 in total. Pending, sponsored and ambassador posts count."
       },
       {
         "q": "Can I claim more credits if the same post gets more views?",
         "a": "Each post earns one tier based on verified reach at submission. No pooling across posts or top-ups for later views."
       },
       {
-        "q": "How many posts can I submit each month?",
-        "a": "By publication month, each person and each social account can submit up to 2 posts, and each team up to 4 in total. Pending, sponsored and ambassador posts count."
+        "q": "Can I cash out my reward?",
+        "a": "Rewards are Waka credits shared by your team. They cannot be redeemed for cash. The USD amounts show what it would cost to buy the same number of credits."
+      },
+      {
+        "q": "Which team gets the credits if I belong to several?",
+        "a": "Use the email you sign in to Waka with. If your account belongs to several teams, we’ll email you to confirm which one should receive the credits."
       }
     ]
   },

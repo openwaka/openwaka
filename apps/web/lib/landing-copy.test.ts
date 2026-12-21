@@ -26,7 +26,9 @@ describe("creator program", () => {
       const copy = MESSAGES[locale].CreatorProgram;
       assert.deepEqual(shape(copy), shape(en.CreatorProgram));
       assert.equal(copy.steps.length, 3);
-      assert.equal(copy.questions.length, 5);
+      assert.equal(copy.questions.length, 8);
+      assert.equal(new Set(copy.questions.map(({ q }) => q)).size, copy.questions.length);
+      assert.ok(copy.questions.every(({ q, a }) => q.trim() && a.trim()));
       assert.ok(copy.submit && copy.formNote.includes("Lark") && copy.closed && MESSAGES[locale].Landing.footer.creatorProgram);
       assert.ok(!("actions" in copy));
       assert.equal(copy.rewards.checks.length, 5);

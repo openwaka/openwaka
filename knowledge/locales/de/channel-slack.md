@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Slack-Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: e65c64a20ebe
+source: 4412e7526f29
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwort gibt es `!fast` und `!deep`.
 
 1. Bitten Sie als Admin Waka im Webchat, Slack zu verbinden, oder wählen Sie unter „Chat-Apps“ die Option „Zu Slack hinzufügen“. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
-2. Laden Sie Waka mit `/invite @Waka` in die gewünschten Kanäle ein. Direktnachrichten brauchen keine Einladung.
+2. Nach der Installation oder unter **Kanäle verwalten → Zu Channels hinzufügen** können Admins öffentliche Channels suchen oder alle auswählen. Geteilte Channels wählen Sie einzeln aus. Verbinden Sie Slack bei Bedarf erneut oder verwenden Sie `/invite @Waka`, auch für private Channels. Direktnachrichten brauchen keine Einladung. Waka kann Sie bei der Installation oder der ersten Direktnachricht einmal begrüßen.
 3. Vollmitglieder des Workspaces, die zum Team gehören, können die jüngste laufende Antwort im Thread mit **Stopp** oder der Nachricht `!stop` abbrechen. Im Direktchat können nur Sie Ihre Antwort stoppen. Waka nennt die Person, die gestoppt hat. Geplante Aufgaben laufen weiter.
 4. Nach jeder Nachricht, Datei oder Begrüßung von Waka können Sie 7 Tage lang ohne @Erwähnung im Thread antworten. Vollmitglieder können automatische Antworten in einem Kanal-Thread mit `!mute` für 7 Tage pausieren. Erwähnt ein Mitglied @Waka erneut, geht es mit dem bisherigen Kontext weiter. Beide Befehle sind kostenlos.
 5. Freigaben und Anmeldelinks finden Sie in Ihren Direktnachrichten. Antworten und [geplante Ergebnisse](scheduled-tasks.md) gehen standardmäßig in den ursprünglichen Thread oder Direktchat.

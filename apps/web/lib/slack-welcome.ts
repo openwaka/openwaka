@@ -1,0 +1,46 @@
+import { db, tables } from "@waka/db";
+import { callSlackApi } from "eve/channels/slack";
+import { createHash } from "node:crypto";
+
+import { verificationApi } from "../agent/lib/slack-channel-meta";
+import { captureProductEvent } from "./analytics/product-server";
+import { isLocale } from "./locale";
+
+type Workspace = { organizationId: string; slackTeamId: string; slackTeamName: string; botToken: string };
+
+export async function welcomeSlackUser(app: Workspace, slackUser: string, userId: string, trigger: "install" | "first_dm") {
+  const orgId = app.organizationId;
+  const cacheKey = createHash("sha256").update(JSON.stringify([app.slackTeamId, slackUser])).digest("hex");
+  try {
+    // An installer already welcomed in this workspace needs no second greeting on their first DM.
+    const claimed = await db.insert(tables.chatStateCache).values({
+      keyPrefix: "slack-welcome-dm", cacheKey, value: "1",
+    }).onConflictDoNothing().returning({ key: tables.chatStateCache.cacheKey });
+    if (!claimed.length) return;
+    const [team, user] = await Promise.all([
+      db.query.organization.findFirst({ where: { id: orgId }, columns: { replyLanguage: true } }),
+      db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }),
+    ]);
+    const locale = isLocale(team?.replyLanguage) ? team.replyLanguage : isLocale(user?.locale) ? user.locale : "en";
+    const name = app.slackTeamName;
+    const text = trigger === "install" ? {
+      en: `Welcome! Waka is connected to ${name}. DM me to draft a follow-up, or mention @Waka in a channel to summarize a discussion. Manage channels in Chat apps → Slack.`,
+      zh: `你好，Waka 已接入 ${name}！可以私聊让我起草跟进邮件，也可以在频道里提及 @Waka 总结讨论。在「聊天应用 → Slack」里可以管理频道。`,
+      "pt-BR": `Olá! A Waka está conectada a ${name}. Peça por mensagem direta um e-mail de acompanhamento ou mencione @Waka em um canal para resumir uma conversa. Gerencie canais em Apps de chat → Slack.`,
+      de: `Willkommen! Waka ist mit ${name} verbunden. Bitten Sie mich per Direktnachricht um einen E-Mail-Entwurf oder erwähnen Sie @Waka im Channel für eine Zusammenfassung. Unter Chat-Apps → Slack verwalten Sie Channels.`,
+    }[locale] : {
+      en: "Hi, I’m Waka! You can ask me to draft a reply or organize meeting notes. Send help for more ideas.",
+      zh: "你好，我是 Waka！可以让我起草回复、整理会议记录，或发送 help 查看更多用法。",
+      "pt-BR": "Olá, sou a Waka! Posso redigir respostas e organizar notas de reuniões. Envie help para ver mais ideias.",
+      de: "Hallo, ich bin Waka! Ich kann Antworten entwerfen und Besprechungsnotizen ordnen. Senden Sie help für weitere Ideen.",
+    }[locale];
+    const result = await callSlackApi({ botToken: app.botToken, operation: "chat.postMessage",
+      api: verificationApi(AbortSignal.timeout(2000)), body: { channel: slackUser, text, mrkdwn: false, unfurl_links: false } });
+    captureProductEvent("waka_channel_welcome_sent", { orgId, userId, source: "slack" },
+      { channel: "slack", trigger, outcome: result.ok ? "success" : "failed" });
+  } catch {
+    // A timeout may have delivered the DM. Never retry or interrupt OAuth or the member's request.
+    captureProductEvent("waka_channel_welcome_sent", { orgId, userId, source: "slack" },
+      { channel: "slack", trigger, outcome: "failed" });
+  }
+}

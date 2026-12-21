@@ -119,6 +119,14 @@ export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChanne
   return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
 }
 
+export function readPublicSlackChannels(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);
+}
+
+export function joinSlackChannels(orgId: string, channelIds: string[]) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`, "POST", { channelIds });
+}
+
 export function readSlackChannels(orgId: string) {
   return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/channels`);
 }

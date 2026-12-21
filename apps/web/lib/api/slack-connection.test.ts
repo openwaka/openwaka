@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
 import { hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
+import { GET as onboarding, POST as joinChannels } from "../../app/api/orgs/[orgId]/channels/slack/join/route";
+import { welcomeSlackUser } from "../slack-welcome";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
 import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET, PATCH } from "../../app/api/orgs/[orgId]/channels/slack/route";
@@ -145,6 +147,7 @@ test("Slack install redirects with the manifest scopes and a sealed, callback-on
   assert.equal(url.searchParams.get("redirect_uri"), callbackUrl);
   const manifest = readFileSync(new URL("../../../../docs/deploy/slack-app-manifest.yaml", import.meta.url), "utf8");
   const scopes = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g);
+  assert.ok(scopes?.includes("channels:join"));
   assert.deepEqual(url.searchParams.get("scope")!.split(","), scopes);
   assert.match(setCookie, /; Path=\/api\/slack\/oauth\/callback; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/);
   assert.ok(state);
@@ -423,4 +426,103 @@ test("joined channel models work independently of external permissions and disap
   assert.deepEqual([row?.newPostsMode, row?.defaultModel], ["auto", null]);
   await orgRequest(DELETE, admin);
   assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }), undefined);
+});
+
+test("Slack onboarding checks admins, filters public rooms and reports joins, stale rooms and missing scopes", async t => {
+  const calls: string[] = [];
+  let legacy = false;
+  const room = { is_private: false, is_shared: false, is_channel: true, name: "sales", num_members: 13, topic: { value: "Orders" } };
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const op = new URL(input).pathname;
+    const fields = new URLSearchParams(String(init?.body));
+    if (op.endsWith("/oauth.v2.access")) return Response.json(fixture);
+    if (op.endsWith("/conversations.list")) {
+      assert.equal(fields.get("types"), "public_channel");
+      assert.equal(fields.get("exclude_archived"), "true");
+      return Response.json(fields.get("cursor") ? { ok: true, channels: [
+        { ...room, id: "CEXT1", name: "partners", is_ext_shared: true },
+        { ...room, id: "COLD1", name: "old", is_member: true },
+        { ...room, id: "CFAIL" },
+      ] } : { ok: true, response_metadata: { next_cursor: "more" }, channels: [
+        { ...room, id: "CNEW1" }, { ...room, id: "CPRIV", is_private: true }, { ...room, id: "CARCH", is_archived: true },
+        { ...room, id: "D1234", is_im: true }, { ...room, id: "CUNKN", is_shared: undefined },
+      ] });
+    }
+    assert.ok(op.endsWith("/conversations.join"));
+    const id = fields.get("channel")!;
+    calls.push(id);
+    if (legacy) return Response.json({ ok: false, error: "missing_scope" });
+    return Response.json(id === "CFAIL" ? { ok: false, error: "restricted_action" }
+      : id === "CEXT1" ? { ok: true, warning: "already_in_channel" } : { ok: true });
+  });
+  const join = (channelIds: string[]) => joinChannels(new Request(base, {
+    method: "POST", body: JSON.stringify({ channelIds }),
+  }), { params: Promise.resolve({ orgId }) });
+  assert.equal((await orgRequest(onboarding, admin)).status, 404);
+  await finish(await start(), "connected");
+  assert.equal((await orgRequest(onboarding, member)).status, 403);
+  assert.equal((await join(["CNEW1"])).status, 403);
+  const body = await (await orgRequest(onboarding, admin)).json();
+  assert.equal(body.workspaceName, fixture.team.name);
+  assert.deepEqual(body.channels.map((item: { id: string }) => item.id).sort(), ["CEXT1", "CFAIL", "CNEW1", "COLD1"]);
+  assert.deepEqual(body.channels.find((item: { id: string }) => item.id === "CEXT1"), {
+    name: "partners", topic: "Orders", id: "CEXT1", isExternal: true, isMember: false, numMembers: 13,
+  });
+  for (const ids of [[], ["GPRIV"], ["C12"], ["CNEW1", "CNEW1"], Array.from({ length: 51 }, (_, i) => "C1000" + i)]) {
+    assert.equal((await join(ids)).status, 400);
+  }
+  const events = captureProductEvents(t);
+  assert.deepEqual(await (await join(["CNEW1", "COLD1", "CEXT1", "CPRIV", "CFAIL"])).json(), {
+    joined: ["CNEW1"], alreadyIn: ["COLD1", "CEXT1"], missingScope: false,
+    failed: [{ id: "CPRIV", error: "unavailable" }, { id: "CFAIL", error: "restricted_action" }],
+  });
+  assert.deepEqual(calls, ["CNEW1", "CEXT1", "CFAIL"]);
+  const event = await events.next();
+  assert.equal(event.event, "waka_slack_channels_joined");
+  assert.equal(event.properties.joined_count, 1);
+  assert.equal(event.properties.failed_count, 2);
+  assert.ok(!JSON.stringify(event).includes("CNEW1"));
+  legacy = true;
+  calls.length = 0;
+  const denied = await (await join(["CNEW1", "CEXT1", "CFAIL"])).json();
+  assert.equal(denied.missingScope, true);
+  assert.equal(denied.installUrl, body.installUrl);
+  assert.deepEqual(calls, ["CNEW1"]);
+  assert.equal((await events.next()).properties.missing_scope, true);
+});
+
+test("Slack welcomes the installer once, shares deduplication with first DMs and tolerates Slack errors", { timeout: 5000 }, async t => {
+  const posts: string[] = [];
+  const welcome = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  let installer = "UINSTALL";
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).pathname.endsWith("/oauth.v2.access")) {
+      return Response.json({ ...fixture, authed_user: { id: installer } });
+    }
+    assert.equal(new URL(input).pathname, "/api/chat.postMessage");
+    const fields = new URLSearchParams(String(init?.body));
+    const recipient = fields.get("channel")!;
+    posts.push(recipient);
+    if (recipient === "UBROKEN") {
+      failed.resolve();
+      throw new Error("offline");
+    }
+    if (recipient === "UINSTALL") {
+      assert.match(fields.get("text")!, /Primary workspace/);
+      welcome.resolve();
+    }
+    return Response.json({ ok: true });
+  });
+  await finish(await start(), "connected");
+  await welcome.promise;
+  await finish(await start(), "connected");
+  const connection = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(connection);
+  await welcomeSlackUser(connection, installer, admin, "first_dm");
+  await Promise.all([1, 2].map(() => welcomeSlackUser(connection, "UTEAMMATE", member, "first_dm")));
+  installer = "UBROKEN";
+  await finish(await start(), "connected");
+  await failed.promise;
+  assert.deepEqual(posts, ["UINSTALL", "UTEAMMATE", "UBROKEN"]);
 });

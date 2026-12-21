@@ -1,3 +1,4 @@
+import { afterResponse } from "../after-response";
 import { captureProductEvent } from "../analytics/product-server";
 import { db, hasDatabaseError, openChannelSecret, sealChannelSecret, tables } from "@waka/db";
 import { sql } from "drizzle-orm";
@@ -13,6 +14,7 @@ import { deliverConnectCallback } from "../connect-link";
 import { SLACK_BOT_SCOPES } from "../slack-app-manifest";
 import { readSlackSettings } from "../slack-config";
 import { invalidateSlackConnections } from "../slack-connection";
+import { welcomeSlackUser } from "../slack-welcome";
 import { requireOrgAdmin } from "./org-context";
 
 const CALLBACK_PATH = "/api/slack/oauth/callback";
@@ -37,6 +39,7 @@ const pendingSchema = z.object({
 
 const installationSchema = z.object({
   ok: z.literal(true),
+  authed_user: z.object({ id: z.string().min(1) }).optional(),
   token_type: z.literal("bot"),
   access_token: z.string().startsWith("xoxb-").min(6),
   team: z.object({ id: z.string().min(1), name: z.string().min(1) }),
@@ -224,6 +227,8 @@ async function exchangeSlackOAuth(
     return "workspace_taken";
   }
   invalidateSlackConnections();
+  const installer = installation.authed_user?.id;
+  if (installer) afterResponse(() => welcomeSlackUser({ ...data, organizationId, botToken }, installer, userId, "install"));
   captureConversion("waka_channel_connected", userId, undefined, { org_id: organizationId, channel: "slack" });
   return "connected";
 }

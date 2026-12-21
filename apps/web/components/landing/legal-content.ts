@@ -83,6 +83,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receive @Waka mentions in channels, show turn status, and post replies or approval buttons back to the thread or DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Read the thread or DM where a team member messages or @mentions Waka. In channels, Waka can also read recent messages and earlier threads from that same channel: when a member mentions it in a new message, or when a request needs earlier discussion."],
+            ["channels:join", "Let an admin add Waka to selected public channels during setup or in Slack channel settings."],
             ["channels:read, groups:read, im:read, mpim:read", "Read conversation details to determine who can see a reply and which memories Waka may use there."],
             ["files:read, files:write", "Read files a member shares with Waka in a prompt and upload requested deliverables (spreadsheets, PDFs, documents) back to the thread."],
             ["reactions:write", "Add a wave reaction when a member joins a Slack channel that Waka is in."],
@@ -244,6 +245,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "接收频道里的 @Waka 提及、展示执行进度，并把回复或确认按钮发回原话题或私聊。"],
             ["channels:history, groups:history, im:history, mpim:history", "读取成员私聊或 @Waka 的当前话题/私聊上下文。在频道中，Waka 还可以读取同一频道的近期消息和更早的话题：当成员在新消息中 @Waka 时，或当请求需要参考更早的讨论时。"],
+            ["channels:join", "让管理员在接入时或在 Slack 频道设置中将 Waka 加入选定的公开频道。"],
             ["channels:read, groups:read, im:read, mpim:read", "读取会话信息，判断谁可以看到回复，以及 Waka 可以在该会话中使用哪些记忆。"],
             ["files:read, files:write", "读取你在提问中附带的文件，并将你要求生成的表格、PDF 或文档上传回该话题。"],
             ["reactions:write", "当有成员加入 Waka 所在的 Slack 频道时，给加入提示消息添加挥手表情回应。"],
@@ -400,6 +402,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
           rows: [
             ["app_mentions:read, chat:write, assistant:write", "Receber menções @Waka, mostrar andamento e enviar respostas ou botões de confirmação no tópico ou DM."],
             ["channels:history, groups:history, im:history, mpim:history", "Ler o tópico ou a DM em que o membro conversa ou menciona a Waka. Nos canais, a Waka também pode ler mensagens recentes e tópicos anteriores desse mesmo canal: quando um membro a menciona em uma nova mensagem ou quando um pedido precisa de uma discussão anterior."],
+            ["channels:join", "Permitir que um administrador adicione a Waka aos canais públicos selecionados na instalação ou nas configurações de canais do Slack."],
             ["channels:read, groups:read, im:read, mpim:read", "Consultar os dados da conversa para identificar quem pode ver a resposta e quais memórias a Waka pode usar ali."],
             ["files:read, files:write", "Ler arquivos enviados ao pedir ajuda à Waka e anexar entregas solicitadas (planilhas, PDFs, documentos) de volta ao tópico."],
             ["reactions:write", "Adicionar uma reação de aceno quando um membro entra em um canal do Slack em que a Waka está."],

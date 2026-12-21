@@ -270,6 +270,7 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     const approved = await callback;
     t.assert.equal(approved.status(), 302);
     t.assert.equal(await approved.headerValue("location"), web.url + "/channels?slack=connected");
+    await bots.getByRole("button", { name: "Skip for now" }).click();
     await bots.getByRole("status").filter({ hasText: "Slack is connected." }).waitFor();
     await slackCard.getByText("Connected to E2E Slack", { exact: true }).waitFor();
     const expectedOpenUrl = `https://slack.com/app_redirect?app=${appId}&team=${teamId}`;
@@ -695,6 +696,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
       return json(person ? { ok: true, user: { id: fields.user, team_id: followTeam, is_restricted: person.is_restricted ?? false, profile: { email: person.email } } }
         : { ok: false, error: "user_not_found" });
     }
+    if (operation === "conversations.list") return json({ ok: true, channels: [] });
     if (operation === "users.lookupByEmail") {
       const [id, person] = Object.entries(people).find(([, entry]) => entry.email === fields.email) ?? [];
       return json(person ? { ok: true, user: { id, team_id: followTeam, is_restricted: person.is_restricted ?? false, profile: { email: person.email } } }
@@ -741,6 +743,7 @@ test("Slack greets a channel it joins, follows threads it posted in, and answers
     await slackCard.getByRole("link", { name: "Add to Slack", exact: true }).click({ timeout: 60_000 });
     await bots.waitForURL((url) => url.origin === origin && url.pathname === "/oauth/v2/authorize");
     await bots.getByRole("link", { name: "Allow", exact: true }).click();
+    await bots.getByRole("button", { name: "Skip for now" }).click();
     await bots.getByRole("status").filter({ hasText: "Slack is connected." }).waitFor();
 
     const signedPost = async (body, headers = {}) => {

@@ -3,6 +3,7 @@
 import type { Locale } from "@/lib/locale";
 
 import * as React from "react";
+import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -66,6 +67,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const installSlack = searchParams.get("install") === "slack";
   // "?slack=<result>" is where Slack's "Add to Slack" flow comes back to: shown once, then dropped from the address.
   const slackResult = searchParams.get("slack");
+  const [showPicker, setShowPicker] = React.useState(slackResult === "connected");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
   React.useEffect(() => {
     if (slackResult !== null) router.replace("/channels", { scroll: false });
@@ -112,6 +114,10 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           <p className="text-muted-foreground">{t(aiReadiness.error === "payment_required" ? "aiAddPaymentMethod" : aiReadiness.endpoint ? "aiPickModelEndpoint" : "aiPickModel", { model: aiReadiness.model })}</p>
         </div>
       ) : null}
+      {showPicker && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
+        <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
+          onClose={() => setShowPicker(false)} />
+      )}
       {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
       {installSlack ? teamApps : null}
       {whatsappConfigured && !channelsReady && syncError ? (

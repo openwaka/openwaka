@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Encontre canais do Slack, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: e65c64a20ebe
+source: 4412e7526f29
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 Admins podem definir o [modelo do canal](model-selection.md). Use `!fast` ou `!deep` para uma resposta.
 
 1. Como admin, peça à Waka no chat da web para conectar o Slack ou escolha **Adicionar ao Slack** em Apps de mensagens. Aprove no Slack em até 10 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
-2. Convide a Waka com `/invite @Waka` nos canais desejados. DMs dispensam o convite.
+2. Após a instalação ou em **Gerenciar canais → Adicionar a canais**, admins podem buscar canais públicos ou selecionar todos. Selecione os canais compartilhados um a um. Reconecte se solicitado ou use `/invite @Waka`, inclusive em canais privados. Mensagens diretas dispensam convite. A Waka pode enviar uma única saudação na instalação ou na primeira conversa direta.
 3. Membros plenos do workspace que fazem parte da equipe podem clicar em **Parar** ou enviar apenas `!stop` para interromper a resposta mais recente em andamento na thread. Na sua DM, só você pode fazer isso. A Waka informa quem interrompeu a resposta. As tarefas agendadas continuam.
 4. Por 7 dias após cada mensagem, arquivo ou saudação da Waka, você pode responder na thread sem mencionar a Waka. Membros plenos podem enviar `!mute` na thread de um canal para pausar respostas automáticas por 7 dias. Uma nova menção a @Waka por um membro retoma as respostas com o histórico da conversa. Os dois comandos são gratuitos.
 5. Confira suas DMs para aprovar ou entrar. Por padrão, as respostas e os [resultados agendados](scheduled-tasks.md) voltam à thread ou DM de origem.

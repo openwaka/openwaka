@@ -2,7 +2,7 @@ import { db, tables, whereSql } from "@waka/db";
 import { interaction } from "eve/events";
 import { defineHook } from "eve/hooks";
 import { reminderChannelName } from "../lib/identity";
-import { finishScheduledRun } from "../lib/scheduled-result";
+import { finishScheduledRun, recordScheduledOutcome } from "../lib/scheduled-result";
 import { isIsolatedScheduledAuth } from "../lib/scheduled-run";
 
 export default defineHook({
@@ -12,8 +12,11 @@ export default defineHook({
       const segmentId = auth?.attributes.scheduledSegmentId;
       if (typeof segmentId !== "string") return;
       // Channels claim failures in failScheduledRun so the handler that wins can send the notice.
-      // Web and Teams record completion after delivery or a quiet turn.
-      if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web" && auth?.authenticator !== "waka-teams") await finishScheduledRun(segmentId, null);
+      // Web and Teams settle delivery and quiet turns in their channel handlers.
+      if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web" && auth?.authenticator !== "waka-teams") {
+        await recordScheduledOutcome(segmentId);
+        await finishScheduledRun(segmentId, null);
+      }
       // Conversation-mode runs share the chat's session; task-mode runs (every team run) retire their own session.
       if (isIsolatedScheduledAuth(auth)) ctx.end("Scheduled run settled.");
     },

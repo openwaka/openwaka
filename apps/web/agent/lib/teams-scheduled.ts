@@ -6,7 +6,7 @@ import { z } from "zod";
 import { teamsEnabled } from "../../lib/teams-config";
 import { noteTeamsReply } from "./teams-follow";
 import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
-import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
 const id = z.string().trim().min(1);
@@ -141,6 +141,7 @@ export async function deliverTeamsRun(auth: Principal, handle: TeamsHandle, part
       return;
     }
   }
+  await recordScheduledOutcome(segmentId);
   await finishScheduledRun(segmentId, null, sent);
 }
 
@@ -151,6 +152,7 @@ export async function settleTeamsRun(auth: Principal, handle: TeamsHandle, error
   if (!claim) return;
   const reason = error ?? claim.error;
   if (!reason) {
+    await recordScheduledOutcome(segmentId);
     await finishScheduledRun(segmentId, null);
     return;
   }

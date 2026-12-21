@@ -37,6 +37,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Run now can reuse the same run within a minute. Wait a minute to retry. Runs refreshes unfinished results for up to two minutes. Only active tasks you still manage can run.
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
+- Runs shows one status per run. The message explains any missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows status and reason only, with messages and filenames hidden.
 - Editing another field keeps the exact budget. You can enter up to six decimal places in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 

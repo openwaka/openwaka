@@ -20,6 +20,8 @@ Every connected account belongs to your team and is either private or shared:
 
 A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters that is unique for that service in the team, across private and team accounts. Waka uses the name to pick the right one.
 
+When accepting a [team request](team-requests.md), any member can make their own active private account for the requested app available to the team. External channel access stays off.
+
 ## Availability and prerequisites
 
 On **Integrations**, the **All** and **Connected** tabs show one card per service. The card counts active **Team** and **Private** accounts separately. Open the service to see who added each account and its status. The **Team** and **Private** totals here also include accounts marked **Reconnecting** or **Sign-in expired**.

@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 0f876a0948f4
+source: e1a36b877642
 ---
 
 ## O que faz
@@ -26,6 +26,8 @@ Estas ações esperam aprovação:
 Por padrão, após 15 minutos de trabalho, a Waka faz uma pausa. Escolha **Aprovar** para continuar ou **Parar**. O aviso usa o idioma de resposta da equipe ou, na falta dele, o da sua conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar.
 
 Confira a conta e o tipo. Trocar ou reconectar a conta invalida uma aprovação pendente.
+
+Uma [solicitação da equipe](team-requests.md) envia um aviso automático. O destinatário decide separadamente se executa a tarefa e se compartilha uma conta.
 
 ## Disponibilidade e pré-requisitos
 

@@ -1300,7 +1300,7 @@ export default {
   routes,
   async receive(input, ctx) {
     const { scheduledOccurrenceId, orgId, slackTeamId } = input.auth?.attributes ?? {};
-    if (typeof scheduledOccurrenceId !== "string" || typeof orgId !== "string" || typeof slackTeamId !== "string") {
+    if ((typeof scheduledOccurrenceId !== "string" && typeof input.auth?.attributes.teamRequestRecipientId !== "string") || typeof orgId !== "string" || typeof slackTeamId !== "string") {
       throw new Error("Slack scheduled delivery is unavailable.");
     }
     const connection = await db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true, slackTeamId: true, allowTeamAccountsInChannels: true } }).then((row) => row ?? null);

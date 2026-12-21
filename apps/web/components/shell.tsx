@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, GraduationCap, Inbox, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
 import { SetupCard } from "@/components/setup-card";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
@@ -113,7 +113,7 @@ const SETTINGS_NAV: NavItemConfig[] = [
     key: "team",
     titleKey: "navTeam",
     href: "/team",
-    match: (pathname: string) => pathname.startsWith("/team"),
+    match: (pathname: string) => pathname === "/team" || pathname.startsWith("/team/"),
     icon: Building2,
   },
   {
@@ -122,6 +122,13 @@ const SETTINGS_NAV: NavItemConfig[] = [
     href: "/members",
     match: (pathname: string) => pathname.startsWith("/members"),
     icon: Users,
+  },
+  {
+    key: "team-requests",
+    titleKey: "navTeamRequests",
+    href: "/team-requests",
+    match: (pathname: string) => pathname === "/team-requests" || pathname.startsWith("/team-requests/"),
+    icon: Inbox,
   },
   {
     key: "billing",

@@ -65,27 +65,27 @@ test("the share host serves only the reader and read APIs, and blocks crawling",
     "/api/auth/session", "/api/orgs/1/docs", "/api/connector-oauth/callback", "/eve/v1/x", "/p/id/manage", "/p/id/raw/other",
     "/api/docs/id/attachments/a/b", "/api/docs/id/history", "/sitemap.xml", "/docs/getting-started"]) {
     const query = "?x=a%2fb&x=1+2";
-    const response = proxy(request(path + query));
+    const response = await proxy(request(path + query));
     assert.equal(response.status, 308, path);
     assert.equal(response.headers.get("location"), primaryOrigin + path + query);
     assert.equal(response.headers.get("cache-control"), "no-store");
   }
-  assert.equal(proxy(request("/")).headers.get("cache-control"), "public, max-age=300");
-  assert.equal(proxy(request("/api/auth/session")).headers.get("cache-control"), "no-store");
+  assert.equal((await proxy(request("/"))).headers.get("cache-control"), "public, max-age=300");
+  assert.equal((await proxy(request("/api/auth/session"))).headers.get("cache-control"), "no-store");
   for (const path of ["/p/id", "/p/id/raw", "/api/docs/id", "/api/docs/id/file", "/api/docs/id/pdf", "/api/docs/id/attachments/foo.xlsx"]) {
-    const response = proxy(request(path));
+    const response = await proxy(request(path));
     assert.equal(response.headers.get("x-middleware-next"), "1", path);
     assert.equal(response.headers.has("x-middleware-request-cookie"), false);
     assert.equal(response.headers.has("set-cookie"), false);
   }
-  const robots = proxy(request("/robots.txt"));
+  const robots = await proxy(request("/robots.txt"));
   assert.equal(robots.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(await robots.text(), "User-agent: *\nDisallow: /\n");
   for (const path of ["/p/id", "/p/id/manage", "/robots.txt", "/api/auth/session", "/chat", "/billing/other"]) {
-    assert.equal(proxy(new NextRequest(primaryOrigin + path)).headers.get("x-middleware-next"), "1", path);
+    assert.equal((await proxy(new NextRequest(primaryOrigin + path))).headers.get("x-middleware-next"), "1", path);
   }
   delete process.env.WAKA_DOCS_PUBLIC_ORIGIN;
   delete process.env.NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN;
-  assert.equal(proxy(request("/chat")).headers.get("x-middleware-next"), "1");
-  assert.match(proxy(request("/")).headers.get("x-middleware-rewrite") ?? "", /\/en\/?$/);
+  assert.equal((await proxy(request("/chat"))).headers.get("x-middleware-next"), "1");
+  assert.match((await proxy(request("/"))).headers.get("x-middleware-rewrite") ?? "", /\/en\/?$/);
 });

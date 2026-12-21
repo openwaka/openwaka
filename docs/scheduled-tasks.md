@@ -71,6 +71,8 @@ A start that throws before the run begins is retried on later ticks and recorded
 
 A one-off task becomes `completed` when its scheduled run starts, fails before starting, or is marked `missed`. Under the task row lock, manual runs recheck visibility, the actor’s permission, channel eligibility and active status before creating or reusing an occurrence. Only creation records a new run request. Manual runs from the console reuse an existing manual occurrence while it is pending or within 60 seconds of creation or start. The run endpoint returns HTTP 201 on creation or 200 on reuse with the occurrence ID, status, `reused` and `deferred`. The Runs tab selects this ID and polls only an unfinished selection (or the latest run without a selection) for up to two minutes per visit. Detail requests with `?run=<id>` can include a selected occurrence outside the recent window, restricted to the same visible task.
 
+The same tick also picks up [accepted team requests](agent.md#team-requests) and claims one reminder per pending recipient when an open request is due in the next 24 hours. The claim stores that deadline before notification. A delivery failure does not trigger a repeat. The deadline alone never runs or closes the request.
+
 ## How a run executes
 
 [`lib/scheduled-run.ts`](../apps/web/agent/lib/scheduled-run.ts) builds a trigger message and sends it to the destination channel. How the run gets its context depends on the task's context mode ([`effectiveContextMode`](../packages/db/src/reminder.ts)):

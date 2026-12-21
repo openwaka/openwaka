@@ -49,6 +49,7 @@ export function scheduledSessionAddress(
   slackConnection?: SlackSessionConnection,
 ): string {
   const attrs = auth?.attributes;
+  if (typeof attrs?.teamRequestRecipientId === "string") return JSON.stringify([address, "team-request", attrs.teamRequestRecipientId]);
   const occurrenceId = typeof attrs?.scheduledOccurrenceId === "string" ? attrs.scheduledOccurrenceId : null;
   if (!occurrenceId) return address;
   if (isIsolatedScheduledAuth(auth)) return JSON.stringify([address, occurrenceId]);

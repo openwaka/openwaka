@@ -48,7 +48,9 @@ Every account belongs to one team, and its scope decides who can use it. The con
 | Usable by | Only the member who added it, within this team | Every member of the team, and scheduled team tasks |
 | Who can add it | Any member | Admins |
 | Who can disconnect, reconnect or rename it | The owner | Admins |
-| Who can change its scope | Admins (for accounts they can see) | Admins |
+| Who can change its scope | Admins for their own accounts, or the owner through a team request | Admins |
+
+While accepting a [team request](agent.md#team-requests), a non-admin can also share a Private account they connected. This changes local access to Team without changing the remote grant or enabling external channels. Normal admin rules apply to the Team account afterward.
 
 A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across Private and Team accounts. The agent picks an account by name and scope, and asks when more than one matches. Another member's Private account is invisible, to admins as well.
 

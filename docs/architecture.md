@@ -109,6 +109,7 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `SlackChannelPolicy` | Per-channel [Slack Connect permissions](channels.md#slack-connect-permissions), scoped to the connected team and workspace. |
 | `Chat` | A conversation row per team, platform (`whatsapp`, `web`, `telegram`, `slack`, `imessage`) and destination. [Scheduled Slack destinations](scheduled-tasks.md#delivery) can be threads, DMs or top-level channels and use a member ID or, for team-owned external tasks, the installation ID as their thread root. |
 | `Message` | Rows for scheduled-run segments (trigger and result) and per-turn charge rows carrying `costMicrosUsd`. Used by run history and usage views. Chat transcripts themselves live in `chat_state_*`. |
+| `TeamRequest`, `TeamRequestRecipient` | Shared [request](agent.md#team-requests) and per-member decision, optional prompt edit and result. Team deletion removes both. Member deletion removes the recipient row and clears the sender reference on sent requests. |
 | `Doc` | A published HTML document: title, visibility (`team` or `public`) and an optional creator. Team service publications have no user ID. |
 | `DocVersion` | An immutable version of a Doc: number, size, SHA-256 of the stored HTML, fingerprint of its source. |
 
@@ -173,6 +174,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}` | Integrations: connector services and accounts, custom MCP servers. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks and their run history. |
 | `/pages` | Published Docs list. |
+| `/team-requests`, `/team-requests/{id}` | [Team requests](agent.md#team-requests) in Settings, including per-recipient review, reports and withdrawal. |
 | `/members` | Team members, roles, invitations. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |

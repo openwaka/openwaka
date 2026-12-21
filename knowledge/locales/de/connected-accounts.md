@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private Konten und Teamkonten
 summary: Verbundene Konten sind privat für ein Mitglied oder mit dem Team geteilt. Ein Dienst kann mehrere benannte Konten haben, und Sie können sie im Chat verbinden oder trennen.
-source: 99909f101a23
+source: ba97ee989b9c
 ---
 
 ## Überblick
@@ -13,6 +13,8 @@ Jedes verbundene Konto gehört zu Ihrem Team und ist entweder privat oder geteil
 - Teamkonten. Nur Admins können sie hinzufügen. Alle Mitglieder können sie nutzen, ebenso geplante Team-Aufgaben. Nur Admins verbinden sie erneut, benennen sie um oder trennen sie.
 
 Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen Namen mit 1 bis 40 Zeichen, der für diesen Dienst im Team eindeutig ist, über private Konten und Teamkonten hinweg. Waka wählt anhand des Namens das richtige aus.
+
+Bei einer [Teamanfrage](team-requests.md) kann jedes Mitglied ein selbst verbundenes aktives privates Konto der gewünschten App für das Team freigeben. Der Zugriff aus externen Kanälen bleibt deaktiviert.
 
 ## Verfügbarkeit und Voraussetzungen
 

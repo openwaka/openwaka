@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 Declining cancels the action. Waka asks before these actions.
 
-- Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
+- Every Slack DM you ask Waka to write, including replies and messages to yourself. Check the recipient and preview.
 - An admin changing the team’s communication style or workspace instructions in chat.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
@@ -30,6 +30,8 @@ Declining cancels the action. Waka asks before these actions.
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
 
 Check the account and scope. Switching accounts or reconnecting invalidates a pending approval.
+
+Each [team request](team-requests.md) recipient chooses whether to run or share.
 
 ## Availability and prerequisites
 

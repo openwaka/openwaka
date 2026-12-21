@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 0f876a0948f4
+source: e1a36b877642
 ---
 
 ## Überblick
@@ -26,6 +26,8 @@ Diese Aktionen warten auf Freigabe:
 Standardmäßig pausiert Waka nach 15 Minuten Arbeit. Wählen Sie **Freigeben**, um fortzufahren, oder **Stoppen**. Der Hinweis erscheint in der Antwortsprache des Teams oder, falls keine festgelegt ist, in Ihrer Kontosprache. Ausgabenlimits sind optional. Geplante Aufgaben stoppen ohne Rückfrage.
 
 Prüfen Sie Konto und Kontotyp. Ein Wechsel oder erneutes Verbinden macht ausstehende Freigaben ungültig.
+
+Eine [Teamanfrage](team-requests.md) sendet automatisch eine Benachrichtigung. Empfänger entscheiden getrennt über die Ausführung und die Kontofreigabe.
 
 ## Verfügbarkeit und Voraussetzungen
 

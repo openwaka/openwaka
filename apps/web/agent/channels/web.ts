@@ -193,7 +193,7 @@ const bridge = chatSdkChannel({
     },
     async "turn.paused"({ data }, ctx) {
       const attrs = ctx.session.auth.current?.attributes;
-      if (!attrs || attrs.scheduledSegmentId || typeof attrs.webThreadId !== "string") return;
+      if (!attrs || attrs.scheduledSegmentId || attrs.teamRequestRecipientId || typeof attrs.webThreadId !== "string") return;
       const prompt = openInteractions(ctx.view).find(item => item.turnId === data.turnId &&
         (item.request.kind !== "sign-in" || item.request.link));
       if (prompt) {
@@ -633,7 +633,7 @@ export const channel = {
   receive(input, ctx) {
     const occurrenceId = input.auth?.attributes.scheduledOccurrenceId;
     const threadId = input.auth?.attributes.webThreadId;
-    if (typeof occurrenceId !== "string" || typeof threadId !== "string" || input.target.threadId !== threadId) {
+    if ((typeof occurrenceId !== "string" && typeof input.auth?.attributes.teamRequestRecipientId !== "string") || typeof threadId !== "string" || input.target.threadId !== threadId) {
       throw new Error("Web scheduled delivery requires a verified occurrence and thread.");
     }
     // Conversation-mode scheduled turns share the member's web chat session; task-mode runs (every team run) stay isolated.

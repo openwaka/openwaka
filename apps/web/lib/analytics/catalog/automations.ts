@@ -4,6 +4,11 @@ const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] 
 const mode = ["create", "edit", "duplicate"] as const;
 const trigger = ["manual", "schedule"] as const;
 export const events = {
+  waka_team_request_changed: {
+    action: ["sent", "accepted", "declined", "withdrawn", "completed", "failed"],
+    audience: ["all", "specific"], recipients: "count", shared: "boolean", edited: "boolean",
+    destination: ["web", "slack_dm", "none"],
+  },
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],

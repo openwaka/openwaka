@@ -42,6 +42,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | --- | --- | --- |
 | `manual` | Lists shipped manual topics or reads up to three by ID. Both actions report capabilities verified for the current audience. Account, server and skill names are hidden in externally shared rooms, rooms containing guests and rooms whose membership cannot be verified. Internal Slack rooms see team connections only. A failed lookup is marked unavailable. | Interactive chats. |
 | [`usage_balance`](../apps/web/agent/tools/usage_balance.ts) | Reads [credits, plan and usage](billing.md#billing-page) from local records. No approval or Stripe request. | Verified internal interactive chats. Checks membership and audience again at execution. |
+| [`send_team_request`, `list_team_requests`, `withdraw_team_request`](../apps/web/agent/tools/team_requests.ts) | [Team requests](#team-requests) between current members. Only send on explicit request. |
 | [`list_team_members`](../apps/web/agent/tools/team_members.ts) | Searches names, real email addresses, Slack handles and IDs. [Directory results](../apps/web/agent/lib/team-directory.ts) distinguish team members from other full Slack workspace members. Team members come first (50 results by default, 100 maximum). | Verified internal chats and scheduled runs. Discovery and execution check the member or scheduled recipient and audience. |
 | `search_files` | Recursively finds filenames or matching lines in one authorized team, member or read-only linked-member workspace. Answers already present in the conversation come directly from chat history. | Vercel sessions with workspace mounts. |
 | `bash` | Runs a shell command in the session sandbox, starting in the working directory below. | Every chat and scheduled run. |
@@ -97,6 +98,14 @@ Notes:
 - [Conversation budgets](../apps/web/agent/lib/aisa-budget.ts) use the existing `chat_state_cache`, keyed by organization, member, user and Eve session. A grant lasts seven days. Spend includes earlier interactive batches and is retained for seven days after the last update. A row lock serializes reservations before dispatch. Settlement replaces the reservation with the reported charge or the quote for an unknown outcome. The quote exposes the cap, spent, reserved and remaining USD. The next batch over the remaining budget needs approval, even below the default limits. Unknown retries and further paid lookups after two uncapped unknown batches are blocked. [Scheduled tasks](scheduled-tasks.md) use their own independent per-run policy.
 - For general web research, the AIsa skill uses the catalog operations `web.search` for search and `web.markdown` for reading a known public URL. The same schema, quote and run tools apply.
 
+## Team requests
+
+[The chat tools](../apps/web/agent/tools/team_requests.ts) resolve exact names, email addresses or member IDs in the current team. They exclude the sender, reject ambiguity and recheck internal chat membership at execution. The explicit-send rule is an [instruction](../apps/web/agent/instructions.md). Sending only stores the request and sends [review links](../apps/web/agent/lib/team-request-delivery.ts) to linked full Slack members by DM or appends a message to web history. Appending bypasses the model and cannot steer a running turn. The sender gets the review link even when a notification fails.
+
+The [review page](../apps/web/components/team-requests.tsx) calls [respond or withdraw](../apps/web/lib/api/team-requests.ts). [Database operations](../packages/db/src/team-requests.ts) lock the request against withdrawal, record each member's decision once and optionally change one account's scope in the same transaction. A sharing-only acceptance completes and reports immediately. A declined request never starts a turn. Withdrawal closes pending answers and preserves accepted work.
+
+A prompt acceptance commits an `accepted` row. The browser wakes the [Eve channel](../apps/web/agent/channels/team-requests.ts). The [reminder tick](../apps/web/agent/schedules/reminders.ts) also picks up accepted rows if the browser closed. Only the caller that changes `accepted` to `running` can [dispatch](../apps/web/agent/lib/team-request-run.ts). The queued turn has its own session and the recipient's member identity, with the edited or original prompt. Slack delivery verifies the linked user again and starts a new DM thread. The [settlement hook](../apps/web/agent/hooks/team-requests.ts) stops turns needing further input, saves a bounded plain-text report or a failure and appends it to the sender's private web history. An interrupted running turn is never automatically repeated. Reports remain in Settings if notification fails.
+
 ## Tool × Context Availability Matrix
 
 This is the availability reference for [agent tools](../apps/web/agent/tools). The [matrix test](../apps/web/agent/lib/scheduled-tools.test.ts) evaluates every tool file in Web chat, a Slack DM, an internal channel, an enabled Slack Connect channel and both run types. It checks the exact tool names, MCP connections and memory grants. The table assumes configured services, current membership and verified audiences. A dash means unavailable. Scheduled columns describe internal destinations. No scheduled run can approve an action.
@@ -110,6 +119,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `manual`, `ask_question` | Yes | Yes | — | — |
 | `connect_chat_app` | Web or Slack DM | — | — | — |
 | `usage_balance` | Yes | — | — | — |
+| `send_team_request`, `list_team_requests`, `withdraw_team_request` | Yes | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update with approval | — | — | — |
 | `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |

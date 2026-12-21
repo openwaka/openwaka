@@ -718,3 +718,52 @@ export const whatsappLogin = pgTable("whatsapp_login", {
   uniqueIndex("whatsapp_login_codeHash_key").on(table.codeHash),
   index("whatsapp_login_expiresAt_idx").on(table.expiresAt),
 ]);
+
+export const teamRequest = pgTable("team_request", {
+  id: text().primaryKey().$defaultFn(randomUUID),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  senderMemberId: text().references(() => member.id, { onDelete: "set null" }),
+  senderUserId: text().references(() => user.id, { onDelete: "set null" }),
+  title: text().notNull(),
+  summary: text().notNull(),
+  prompt: text().notNull(),
+  note: text(),
+  audience: text({ enum: ["specific", "all"] }).notNull(),
+  requestedConnectionProvider: text(),
+  dueAt: timestamp({ precision: 3 }),
+  status: text({ enum: ["open", "withdrawn"] }).default("open").notNull(),
+  withdrawnAt: timestamp({ precision: 3 }),
+  senderPlatform: text().default("web").notNull(),
+  senderChannelId: text(),
+  senderThreadId: text(),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  check("team_request_audience", sql`${t.audience} IN ('specific','all')`),
+  check("team_request_status", sql`${t.status} IN ('open','withdrawn')`),
+]);
+
+export const teamRequestRecipient = pgTable("team_request_recipient", {
+  id: text().primaryKey().$defaultFn(randomUUID),
+  requestId: text().notNull().references(() => teamRequest.id, { onDelete: "cascade" }),
+  // Tenant key for the inbox index. Both IDs come from the request in the same transaction.
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  recipientMemberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  recipientUserId: text().references(() => user.id, { onDelete: "set null" }),
+  status: text({ enum: ["pending", "accepted", "running", "completed", "declined", "withdrawn", "failed"] }).default("pending").notNull(),
+  editedPrompt: text(),
+  sharedConnectionId: text().references(() => connection.id, { onDelete: "set null" }),
+  runChannel: text({ enum: ["web", "slack_dm"] }),
+  reportText: text(),
+  needsSenderAttention: boolean().default(false).notNull(),
+  remindedDueAt: timestamp({ precision: 3 }),
+  decidedAt: timestamp({ precision: 3 }),
+  reportedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  uniqueIndex("team_request_recipient_member_key").on(t.requestId, t.recipientMemberId),
+  index("team_request_recipient_inbox_idx").on(t.organizationId, t.recipientMemberId, t.status),
+  check("team_request_recipient_status", sql`${t.status} IN ('pending','accepted','running','completed','declined','withdrawn','failed')`),
+  check("team_request_recipient_run_channel", sql`${t.runChannel} IN ('web','slack_dm')`),
+]);

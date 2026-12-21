@@ -21,6 +21,8 @@ It can answer questions, work with files, publish Docs, run scheduled tasks, rem
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
+Send a [team request](team-requests.md) so a teammate can review and run a task with their own permissions.
+
 ## Availability and prerequisites
 
 You can talk to Waka in five places:

@@ -15,6 +15,12 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)).
 
+## Team requests
+
+Only the sender and addressed current members can read a [team request](agent.md#team-requests) in its team. An all-team link includes later members. An administrator has no special access. Only the sender sees other recipients' edits and reports. Treat the reviewed prompt as a request to act with the accepting member's own permissions. The sender receives a short excerpt of the final reply. The agent is instructed to omit unrelated private information. This is not a content filter.
+
+Recipients may explicitly promote one active Private connection they set up for the requested provider. [The transaction](../packages/db/src/team-requests.ts) checks team, owner, creator, provider and active grant, keeps the provider identity and leaves external access disabled. The default shares nothing. Review notifications are automatic, separate from the approval for a free-form Slack DM. Withdrawal does not revoke a completed grant or cancel accepted work.
+
 ## Actions that need a member's approval
 
 These calls stop and ask the requester in the chat to approve or decline ([how each chat shows it](channels.md)). A scheduled run cannot ask, so it is refused and the reply tells the person to ask in chat ([`needsUserApproval`](../apps/web/agent/lib/tool-support.ts)).

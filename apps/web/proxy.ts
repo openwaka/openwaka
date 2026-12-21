@@ -10,7 +10,7 @@ import { DOCS_MARKDOWN_SEGMENT, docsMarkdownRewrite, legacyLandingPath } from "@
 /** next-intl's locale routing for the public pages: `/zh` → `app/(landing)/[locale]` with `zh`, `/en/…` → `/…`, `/pt-BR` → `/pt-br`. */
 const handleI18nRouting = createMiddleware(routing);
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // Static image assets under /solutions/ (e.g. /solutions/<skill>/cover.png) bypass next-intl so direct requests and next/image resolve them from public/.
@@ -33,6 +33,19 @@ export function proxy(request: NextRequest) {
     const cacheable = ["GET", "HEAD"].includes(request.method) && !pathname.startsWith("/api/") && !search;
     response.headers.set("Cache-Control", cacheable ? "public, max-age=300" : "no-store");
     return response;
+  }
+
+  // The workbench shell can stream a 200 before notFound() runs. Set the HTTP status
+  // before rendering, and keep the page's own authorization check for every read.
+  const review = /^\/team-requests\/([^/]+)$/.exec(pathname);
+  if (review) {
+    const { webMemberOf } = await import("./agent/lib/web-member");
+    const { canReviewTeamRequest } = await import("@waka/db");
+    const member = await webMemberOf(request);
+    if (!member || !await canReviewTeamRequest({
+      organizationId: member.orgId, userId: member.userId, memberId: member.memberId,
+    }, review[1])) return NextResponse.rewrite(request.nextUrl, { status: 404 });
+    return NextResponse.next();
   }
 
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and

@@ -11,7 +11,7 @@ it("forwards success, cancellation, and provider-specific parameters without reb
     "?code=abc&state=def&returnUri=https%3A%2F%2Fattacker.example&redirect_uri=https%3A%2F%2Fattacker.example",
     "",
   ]) {
-    const response = proxy(new NextRequest(`https://waka.example/api/connector-oauth/callback${query}`));
+    const response = await proxy(new NextRequest(`https://waka.example/api/connector-oauth/callback${query}`));
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), `${connectorOrigin}/v1/oauth/callback${query}`);
     assert.equal(response.headers.get("cache-control"), "no-store");
@@ -23,11 +23,11 @@ it("forwards success, cancellation, and provider-specific parameters without reb
 
 it("supports HEAD without a body and rejects POST without redirecting", async () => {
   const url = "https://waka.example/api/connector-oauth/callback?code=test&state=state";
-  const head = proxy(new NextRequest(url, { method: "HEAD" }));
+  const head = await proxy(new NextRequest(url, { method: "HEAD" }));
   assert.equal(head.status, 302);
-  assert.equal(head.headers.get("location"), proxy(new NextRequest(url)).headers.get("location"));
+  assert.equal(head.headers.get("location"), (await proxy(new NextRequest(url))).headers.get("location"));
   assert.equal(await head.text(), "");
-  const post = proxy(new NextRequest(url, { method: "POST" }));
+  const post = await proxy(new NextRequest(url, { method: "POST" }));
   assert.equal(post.status, 405);
   assert.equal(post.headers.get("allow"), "GET, HEAD");
   assert.equal(post.headers.has("location"), false);

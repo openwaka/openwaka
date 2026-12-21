@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { after, test, type TestContext } from "node:test";
 import { db, grantManualCredits, readCreditBalance, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
-import { refineWorkspace, refiningNight } from "./skill-refining";
+import { refineWorkspace, refiningNight, SKILL_REFINE_FILE_PREFIX } from "./skill-refining";
 import { acquireOrRenewLowBalanceLease, releaseLowBalanceLease } from "./turn-credits";
 
 after(() => db.$client.end());
@@ -21,6 +21,7 @@ async function fixture(t: TestContext, metered = false) {
   for (const user of users) await makeTestMember(id, user);
   t.after(async () => {
     await db.delete(tables.chatStateCache).where(and(eq(tables.chatStateCache.keyPrefix, "skill-refine:"), eq(tables.chatStateCache.cacheKey, id)));
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SKILL_REFINE_FILE_PREFIX} AND cache_key LIKE ${`${id}:%`}`);
     await dropTestOrgs([id]);
     await dropTestUsers(users);
   });
@@ -84,6 +85,7 @@ test("invalid, empty, expanded and stale outputs leave the original or newer edi
   const calls: string[] = [];
   const outputs = ["", "summary", file("brief", ""), file("wrong", "hello"), file("brief", "hello").replace("Keep me", "Changed"), raw + "more", file("brief", "short")];
   for (const text of outputs) {
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${SKILL_REFINE_FILE_PREFIX} AND cache_key LIKE ${`${workspace.id}:%`}`);
     await refineWorkspace(workspace, blobs, async input => {
       calls.push(input);
       if (text === outputs.at(-1)) await put(team("brief"), file("brief", "newer edit"));
@@ -93,6 +95,38 @@ test("invalid, empty, expanded and stale outputs leave the original or newer edi
     day++;
   }
   assert.deepEqual(calls, outputs.map(() => raw));
+});
+
+test("unchanged files are skipped on subsequent nights until edited again", async t => {
+  const { workspace, blobs, team, put, get } = await fixture(t);
+  const initial = repeated("brief", "Detailed rule");
+  const shorterStillLong = file("brief", ("Tighter rule\n").repeat(360));
+  assert.ok(Buffer.byteLength(shorterStillLong) > 4000 && Buffer.byteLength(shorterStillLong) < Buffer.byteLength(initial));
+  await put(team("brief"), initial);
+  let calls = 0;
+  const run = (day: number, next: string) => refineWorkspace(workspace, blobs, async () => {
+    calls++;
+    return { text: next, costMicrosUsd: 0 };
+  }, () => new Date(Date.UTC(2026, 9, day, 17)));
+
+  // Night 1 compacts once and records the new sha256.
+  await run(10, shorterStillLong);
+  assert.equal(calls, 1);
+  assert.equal(await get(team("brief")), shorterStillLong);
+
+  // Night 2 sees the same sha256 (>4000 bytes) and skips without calling the model or shrinking further.
+  await run(11, file("brief", "Would shrink again"));
+  assert.equal(calls, 1);
+  assert.equal(await get(team("brief")), shorterStillLong);
+
+  // An edit changes the sha256, so Night 3 refines once, and Night 4 skips even when Night 3 returned unchanged.
+  const edited = shorterStillLong + "New rule\n";
+  await put(team("brief"), edited);
+  await run(12, edited);
+  assert.equal(calls, 2);
+  await run(13, file("brief", "Should skip unchanged"));
+  assert.equal(calls, 2);
+  assert.equal(await get(team("brief")), edited);
 });
 
 test("exhaustion and competing leases skip generation, and rejected output is still charged silently", async t => {

@@ -548,12 +548,9 @@ test("connector calls see team and own accounts and only send server-selected se
     await events.none();
   });
 
-  await t.test("query rejection requires changed input in this turn and missing scope gives authorization guidance", async (t) => {
-    const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
-    const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+  await t.test("read retries reach the provider and missing scopes identify who can reconnect", async (t) => {
     const events = captureProductEvents(t);
     const ctx = context(me);
-    let session = { ...ctx.session, turn: { id: "query-turn" } } as ToolContext["session"];
     const query = { actionId: "github.run_query", scope: "personal" as const };
     const originalId = action.actionId;
     Object.assign(action, { actionId: query.actionId, requiredScopes: ["reports.read"] });
@@ -562,48 +559,36 @@ test("connector calls see team and own accounts and only send server-selected se
       action.actionId = originalId;
       Reflect.deleteProperty(action, "requiredScopes");
     });
-    const run = (fields: Record<string, unknown>) => execute.execute({ ...query, input: fields }, { ...ctx, session });
+    const run = (fields: Record<string, unknown>) => execute.execute({ ...query, input: fields }, ctx);
     const event = async (outcome: string) => {
       const sent = await events.next();
       assert.deepEqual([sent.event, sent.properties.operation_class, sent.properties.outcome], ["waka_connector_action_finished", "read", outcome]);
       assert.doesNotMatch(JSON.stringify(sent), /SELECT|reports.read|example-private/);
     };
-    await contextStorage.run(new ContextContainer(), async () => {
-      failureResponse = { status: 400, body: { errorCode: "invalid_input", message: "Unknown column" } };
-      assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.error, "invalid_input");
-      await event("failed");
-      failureResponse = undefined;
-      const unchanged = await run({ query: "SELECT example-private", project_id: 1 });
-      assert.equal(record(unchanged)?.ok, false);
-      assert.match(String(record(unchanged)?.detail), /change|revise/i);
-      await events.none();
-      assert.equal(record(await run({ project_id: 1, query: "SELECT 1" }))?.ok, true);
-      await event("success");
-      const otherAccount = await execute.execute({ ...query, scope: "team", input: { query: "SELECT example-private", project_id: 1 } }, { ...ctx, session });
-      assert.equal(record(otherAccount)?.ok, true);
-      await event("success");
-      session = { ...session, turn: { ...session.turn, id: "another-turn" } };
-      assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.ok, true);
-      await event("success");
-      failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
-      const denied = await run({ project_id: 1, query: "SELECT 2" });
-      assert.equal(record(denied)?.error, "scope_missing");
-      assert.match(String(record(denied)?.guidance), /Integrations/);
-      const guidance = String(record(denied)?.guidance);
-      assert.match(guidance, /reports.read/);
-      assert.match(guidance, /If your team uses its own OAuth app.*admin.*permission.*settings.*Reconnect your private account/);
-      await event("failed");
-      const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, { ...ctx, session });
-      assert.match(String(record(deniedTeam)?.guidance), /settings.*Ask a team admin to reconnect the team account/);
-      await event("failed");
-      failureResponse = { status: 408, body: { errorCode: "timeout" } };
-      await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);
-      await event("failed");
-      failureResponse = undefined;
-      assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
-      await event("success");
-      await events.none();
-    });
+    failureResponse = { status: 400, body: { errorCode: "invalid_input", message: "Unknown column" } };
+    assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.error, "invalid_input");
+    await event("failed");
+    failureResponse = undefined;
+    assert.equal(record(await run({ project_id: 1, query: "SELECT example-private" }))?.ok, true);
+    await event("success");
+    failureResponse = { status: 403, body: { errorCode: "scope_missing" } };
+    const denied = await run({ project_id: 1, query: "SELECT 2" });
+    assert.equal(record(denied)?.error, "scope_missing");
+    assert.match(String(record(denied)?.guidance), /Integrations/);
+    const guidance = String(record(denied)?.guidance);
+    assert.match(guidance, /reports.read/);
+    assert.match(guidance, /If your team uses its own OAuth app.*admin.*permission.*settings.*Reconnect your private account/);
+    await event("failed");
+    const deniedTeam = await execute.execute({ ...query, scope: "team", input: { query: "SELECT 2" } }, ctx);
+    assert.match(String(record(deniedTeam)?.guidance), /settings.*Ask a team admin to reconnect the team account/);
+    await event("failed");
+    failureResponse = { status: 408, body: { errorCode: "timeout" } };
+    await assert.rejects(async () => run({ query: "SELECT 3" }), /timeout/);
+    await event("failed");
+    failureResponse = undefined;
+    assert.equal(record(await run({ query: "SELECT 3" }))?.ok, true);
+    await event("success");
+    await events.none();
   });
 
   badCatalog = true;

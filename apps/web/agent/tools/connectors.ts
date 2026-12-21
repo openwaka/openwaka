@@ -22,11 +22,11 @@ import { approveConnectorTarget, connectorGrant, consumeConnectorTarget, remembe
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
 import { batchPrompt, singlePrompt } from "../lib/connector-approval-copy";
-import { batchFingerprint, connectorFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
+import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
 import { disconnectConnectorAccount } from "../../lib/disconnect-connector";
-import { connectorInputProblem, rejectedQueries, scopeGuidance } from "../lib/connector-preflight";
+import { connectorInputProblem, scopeGuidance } from "../lib/connector-preflight";
 import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { connectorNeedsApproval, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
@@ -368,15 +368,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     if (!connectedAccountId || !providerConfigId) throw new Error("Reconnect the account before running this action.");
     const scope = memberScope(ctx.session.auth);
     const actor = { orgId: scope?.orgId, userId: scope?.userId, source: "agent" as const };
-    const queryKey = operationType === "read" && (input.actionId.endsWith(".run_query") || Object.hasOwn(input.input ?? {}, "query"))
-      ? connectorFingerprint([input.actionId, connectorGrant(account), input.input ?? {}]) : null;
-    if (queryKey) {
-      const previous = rejectedQueries.get();
-      if (previous.turnId === ctx.session.turn.id && previous.keys.includes(queryKey)) {
-        return { ok: false, status: "action_failed", service: account.provider, account: account.label,
-          error: "invalid_input", detail: "The service already rejected these query arguments. Revise them before trying again." };
-      }
-    }
     const started = Date.now();
     const finished = (outcome: "success" | "failed" | "unknown") => captureProductEvent("waka_connector_action_finished", actor, {
       provider_class: "catalog", operation_class: operationType === "read" ? "read" : operationType === "destructive" ? "destructive" : "write", scope: account.scope, outcome, duration_ms: Date.now() - started,
@@ -404,14 +395,6 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
           if (error.errorCode === "scope_missing") {
             return { ok: false, status: "action_failed", service: account.provider, account: account.label,
               error: "scope_missing", httpStatus: error.status, detail: error.detail, guidance: scopeGuidance(action, account.scope) };
-          }
-          if (queryKey && (error.status === 400 || error.status === 422) &&
-            (error.errorCode === "invalid_input" || error.errorCode === "provider_error")) {
-            const turnId = ctx.session.turn.id;
-            rejectedQueries.update(previous => ({ turnId, keys: [...(previous.turnId === turnId ? previous.keys : []), queryKey] }));
-            return { ok: false, status: "action_failed", service: account.provider, account: account.label,
-              error: publicErrorCode(error.errorCode), httpStatus: error.status,
-              detail: error.detail, guidance: "Revise the query arguments before trying again." };
           }
           if (["credential_expired", "connected_account_not_found"].includes(error.errorCode)) {
             // Only the call that moves the account to expired emails about it.

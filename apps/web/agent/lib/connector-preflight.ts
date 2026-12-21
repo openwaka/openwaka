@@ -1,11 +1,4 @@
-import { defineState } from "eve/context";
 import { record } from "./tool-support";
-
-// Large query inputs may be offloaded from Eve's call history. Keep only the digests of rejected
-// reads for this turn so the same request can be recognized after the next model step.
-export const rejectedQueries = defineState<{ turnId: string; keys: string[] }>(
-  "waka.connector.rejectedQueries", () => ({ turnId: "", keys: [] }),
-);
 
 function fieldNames(names: unknown[]) {
   return names.filter((name): name is string => typeof name === "string" && /^[\w.:/-]{1,100}$/.test(name))

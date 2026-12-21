@@ -16,14 +16,10 @@ export const connectorBatch = z.object({
 
 export type ConnectorBatch = z.infer<typeof connectorBatch>;
 
-export function connectorFingerprint(value: unknown) {
+export function batchFingerprint(input: ConnectorBatch, account: ConnectionAccount) {
   // JSON object keys can be reordered across a durable resume. Array order, full text and account identity matter.
-  const full = JSON.stringify(value,
+  const full = JSON.stringify([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId],
     (_, value: unknown) => value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(key => [key, (value as Record<string, unknown>)[key]])) : value);
   return createHash("sha256").update(full).digest("hex");
-}
-
-export function batchFingerprint(input: ConnectorBatch, account: ConnectionAccount) {
-  return connectorFingerprint([input, account.id, account.subjectId, account.providerConfigId, account.connectedAccountId]);
 }

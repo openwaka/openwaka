@@ -32,6 +32,8 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## How to use it
 
+- Admins can generate a [usage report](proactive-updates.md) under Reports. Only the latest report is kept.
+
 - Open **Usage** for daily costs over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Admins see team spend by member, scheduled task and channel. Other members’ private tasks appear together without titles. Members see only their own activity. Older charges may lack a task name.
 - In any verified internal chat, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.

@@ -163,3 +163,7 @@ Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` 
 - Headings use `text-wrap: balance`; body text uses `text-wrap: pretty`. Both apply globally to `h1`–`h4`, `p`, `li`, `dd` and the `*-title` / `*-description` slots.
 - Chinese uses `line-break: strict` for strict punctuation rules. Spaces between Chinese and Latin text are written by hand in the copy; `text-autospace` is off because it splits file names and dates ("10 月 28 日 .xlsx").
 - Bilingual and trilingual copy is chosen to fit the layout: in the same place no language should split a word across two lines or leave a large gap.
+
+### Proactive updates
+
+Scheduled tasks uses the existing status tabs for System routines. Each fixed row pairs a short summary and cadence with a status pill and one admin action. The detail sheet repeats the action alongside local times. The Members setting uses a labeled switch with the permissions hint in the description. Billing uses the shared tabs and document Markdown styles for the latest report. At phone widths, status and actions wrap below the summary.

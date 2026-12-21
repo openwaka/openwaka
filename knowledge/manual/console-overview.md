@@ -19,6 +19,7 @@ Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
+- [Proactive updates](proactive-updates.md) include System routines in Scheduled tasks, Slack cover in Members and admin reports in Billing.
 - Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Create a task with New task, or edit, duplicate, pause, resume or cancel one.
 - Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers.
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.

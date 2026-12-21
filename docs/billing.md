@@ -91,6 +91,12 @@ A link from the homepage or Pricing may include `?tier=80k`. On a free team, Bil
 
 The account menu shows the balance, read from the database only. APIs: `GET /api/orgs/{orgId}/billing` (members; `?view=balance` for the balance alone), `POST .../billing/top-up`, `PUT .../billing/auto-top-up`, `POST .../billing/credit-request` ([billing.ts](../apps/web/lib/api/billing.ts)). Admin-only calls return 403 `forbidden_role` to members.
 
+### Latest usage report
+
+Admins open [Reports](../apps/web/components/billing-report-view.tsx) at `/billing?tab=reports`. [GET and POST](../apps/web/app/api/orgs/%5BorgId%5D/billing/report/route.ts) require an admin and billing. GET returns the latest team snapshot, initially idle. POST claims one generation, reads 30 UTC days from the shared usage breakdown and replaces the report on success. A concurrent request sees the current state. A failed or interrupted generation keeps the last successful report and permits retry after a stale five-minute claim.
+
+The model receives only run counts and standard channel categories for a short observation. Without a configured gateway or a usable response, the report describes the leading channel from the same figures. Totals, channels, tasks and estimated savings are calculated directly. All personal tasks are grouped, including the requesting admin’s. Reports use credits and show the assumption of five minutes saved per scheduled run. Savings are not measured.
+
 ## Granting credits
 
 | Way | Who | Notes |

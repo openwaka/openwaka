@@ -34,7 +34,8 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Use Run now again within a minute and Waka may show the same run and its result. Wait a minute before trying again. The Runs tab refreshes an unfinished selection for up to two minutes. Only active tasks you can still manage can run.
+- Wait a minute between Run now requests to avoid seeing the same result. Runs refreshes an unfinished selection for two minutes. Only active tasks you manage can run.
+- Admins can pause [System routines](proactive-updates.md).
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
 - Runs shows one status per run. The message explains any missing checks.

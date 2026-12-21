@@ -192,6 +192,11 @@ For active user turns, filter `waka_turn_finished` to `trigger=message`. Report 
 
 | Event | Trigger and limits | Allowed fields |
 | --- | --- | --- |
+| `waka_routine_changed` | Which routines do admins pause or resume? One admin/team event after each accepted write, including repeated requests. | `kind` heartbeat or workflow_discovery, `action` pause or resume |
+| `waka_routine_checked` | One system event per team and claimed check. Delivery means the web chat append succeeded. | `kind`, `outcome` skipped, quiet, paused, failed or delivered |
+| `waka_cover_changed` | One admin/team event per committed cover setting request. | `enabled` |
+| `waka_cover_delivered` | Does enabled cover help? One team event after Slack accepts an answer or recap. No event for a refusal or an unconfirmed send. | `kind` answer or recap |
+| `waka_usage_report_generated` | One admin/team event per authorized generation attempt. Concurrent requests count separately as busy. Report opens and actual time saved are unobserved. | `outcome` ready, failed or busy |
 | `waka_sign_in_started` | Password submit (including registration), validated first code request, or OAuth initiation. Entry is login, email invitation, or reusable link. | `method`, `entry_point`, `intent` |
 | `waka_sign_in_failed` | Browser observes a rejected auth response or same-tab social error callback. Closed reasons only. Network loss or abandonment is not a proven rejection. | `method`, `stage`, `reason` |
 | `waka_code_requested` | Sign-in and account email-change forms receive an accepted or rejected code-request response. Resend is explicit for sign-in. Acceptance does not prove delivery. Deletion codes are excluded. | `purpose`, `outcome`, `resend`, `reason` |

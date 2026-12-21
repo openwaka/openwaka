@@ -29,7 +29,7 @@ export type SlackUser = {
   is_restricted?: boolean;
   is_ultra_restricted?: boolean;
   real_name?: string;
-  profile?: { email?: unknown; real_name?: string; display_name?: string };
+  profile?: { status_text?: string; status_emoji?: string; status_expiration?: number; email?: unknown; real_name?: string; display_name?: string };
 };
 
 async function memberByEmail(email: string, organizationId: string) {

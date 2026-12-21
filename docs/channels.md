@@ -304,6 +304,12 @@ Waka responds to DMs, to @mentions in channels it has joined, and to replies wit
 - **Help.** Authorized senders can DM `help` (a one-to-one DM in Slack's Chat tab or AI agent container) for a [fixed reply](../apps/web/agent/lib/slack-follow.ts) in the team language that skips model dispatch, costs no credits and leaves open approvals alone. Channel `@mentions` and followed threads pass `help` through to the model so conversation context is preserved.
 - **Connector accounts.** Verified channels and group DMs with connector access use team accounts by default. If an admin turns off **Team accounts in Slack channels**, [connector tools](../apps/web/agent/tools/connectors.ts) can list, link and use only the asking member’s personal accounts. External requesters and scheduled team tasks have no personal account to use. DMs are unaffected. Other access checks still apply. Replies can be visible to everyone in the channel.
 
+#### Out-of-office cover
+
+The [cover handler](../apps/web/agent/lib/slack-cover.ts) checks signed human message events once, ignoring retries, edits, bots, followed or muted threads, DMs and unverified or external audiences for answers. [Members](auth-and-teams.md#members-page) controls this opt-in. A full team member must address a factual question to one full Slack teammate in the channel with an unexpired absence status. The handler checks the room roster and installation before posting. It can point to a uniquely named team Doc or quote a matching plain paragraph from its rendered version. There is no tool dispatch or approval path. Judgment requests are excluded.
+
+A confirmed answer stores a short list of Slack message links in the installation cache. The next message from the returning colleague with a cleared status can trigger one private recap. Claiming it removes the entry before delivery. Lists hold at most five links and expire after 30 days without another answer. Disconnect and team deletion clear them.
+
 #### Slack Connect permissions
 
 Admins use [GET and PATCH](../apps/web/app/api/orgs/%5BorgId%5D/channels/slack/channels/route.ts) to manage default models for joined, active public and private channels (external first, up to ten pages). PATCH checks membership against the connected workspace. Admins can also approve changes in web chat or Slack DMs. Disconnect or token revocation clears the policies.

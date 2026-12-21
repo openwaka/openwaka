@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 8b520c65d221
+source: 23bd515c867d
 ---
 
 ## Überblick
@@ -36,6 +36,8 @@ So sehen Sie Ihr Guthaben:
 Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben, den aktuellen Tarif mit seinem monatlichen Guthaben und dem Verlängerungs- oder Enddatum sowie die Schaltfläche Bei einem Admin anfragen. Admins wählen und ändern außerdem den Tarif, laden Guthaben auf, richten automatisches Aufladen ein und sehen Rechnungen.
 
 ## Verwendung
+
+- Unter Berichte können Admins einen [Nutzungsbericht](proactive-updates.md) erstellen. Nur der letzte bleibt gespeichert.
 
 - Öffnen Sie in der Abrechnung neben Übersicht den Reiter Nutzung. Er zeigt den täglichen Verbrauch für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Admins sehen die Teamnutzung nach Mitglied, geplanter Aufgabe und Kanal. Private Aufgaben anderer erscheinen zusammen ohne Titel. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Aufgabenname fehlen.
 - Fragen Sie Waka in jedem verifizierten internen Chat nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.

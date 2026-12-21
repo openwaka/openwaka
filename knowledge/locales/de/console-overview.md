@@ -2,10 +2,12 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: be03b2c64c02
+source: 4add516934bf
 ---
 
 ## Überblick
+
+- [Proaktive Updates](proactive-updates.md) umfassen Systemroutinen unter Geplante Aufgaben, die Slack-Vertretung unter Mitglieder und Adminberichte unter Abrechnung.
 
 In der Web-Konsole chatten Sie im Browser mit Waka und richten alles drumherum ein. Die Seitenleiste enthält die Seiten für die tägliche Arbeit. Das Zahnrad neben Ihrem Namen unten öffnet die Einstellungen mit den Seiten für das Team, seine Mitglieder, die Abrechnung und Ihr Profil. Zurück zu Waka führt zu den Hauptseiten zurück.
 

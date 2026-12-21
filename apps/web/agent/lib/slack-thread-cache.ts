@@ -472,14 +472,14 @@ export async function claimSlackHistoryRead(teamId: string) {
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<void> {
   await database.execute(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, 'openwaka:slack-cover') AND split_part(cache_key, ':', 1) = ${connectionId}
   `);
 }
 
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}, 'openwaka:slack-cover', 'openwaka:activity') OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");

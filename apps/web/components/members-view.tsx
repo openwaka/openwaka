@@ -4,6 +4,7 @@ import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { OutOfOfficeSetting } from "./out-of-office-setting";
 import type { Locale } from "@/lib/locale";
 
 import { useState } from "react";
@@ -641,7 +642,10 @@ export function MembersView({ emailInvites, emailSetupPending }: { emailInvites:
               />
             </div>
           </div>
-          <TabsContent value="members">{membersTable}</TabsContent>
+          <TabsContent value="members" className="space-y-5">
+            {organizationId && <OutOfOfficeSetting key={organizationId} orgId={organizationId} admin={isAdmin} locale={locale} />}
+            {membersTable}
+          </TabsContent>
           {isAdmin ? <TabsContent value="invites">{invitesPanel}</TabsContent> : null}
         </Tabs>
       )}

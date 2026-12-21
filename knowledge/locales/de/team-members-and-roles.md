@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 817fa9c68369
+source: 5a9fcca7a48c
 ---
 
 ## Überblick
@@ -26,6 +26,8 @@ Suchen Sie nach Namen, E-Mail-Adresse oder Slack-Benutzernamen. Auch Vollmitglie
 Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Admin den Link und sendet ihn privat.
 
 ## Verwendung
+
+- Admins können unter Mitglieder die [Vertretung](proactive-updates.md) aktivieren.
 
 - Admins wählen unter Mitglieder die Option Personen einladen. Im Tab E-Mail bis zu 20 Adressen mit Kommas, Leerzeichen oder Zeilenumbrüchen trennen und Admin oder Mitglied wählen. Verwenden Sie die eigene E-Mail-Adresse der Person. Pro Adresse kann jeweils nur eine Einladung offen sein.
 - Im Tab Einladungslink können Admins einen Link erstellen. Damit tritt jeder mit Waka-Konto als Mitglied bei. Bei Weitergabe an Unbefugte deaktivieren oder ersetzen Sie ihn. Der alte Link verfällt sofort, bestehende Mitgliedschaften bleiben. Austritte und Entfernungen deaktivieren den Link automatisch.

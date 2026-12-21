@@ -470,6 +470,7 @@ function buildAuth(passwordSignIn: boolean) {
               defaultModel: { type: "string", required: false, input: false, returned: false },
               fastModel: { type: "string", required: false, input: false, returned: false },
               deepModel: { type: "string", required: false, input: false, returned: false },
+              coverOutOfOffice: { type: "boolean", required: false, input: false, returned: false },
               starterCreditsEligible: { type: "boolean", required: false, input: false, returned: false },
               wakaName: { type: "string", required: false, input: true },
               replyLanguage: { type: "string", required: false, input: true },

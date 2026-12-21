@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Ban, CalendarDays, ChevronRight, Clock, Copy, List, Pause, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { cn } from "cn";
 
+import { SystemRoutinesView } from "./system-routines-view";
+import { proactiveCopy } from "./proactive-copy";
 import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { DataTablePagination, RowActionsMenu, useSortedPage, type SortableColumn } from "@/components/data-table";
@@ -124,7 +126,7 @@ export function ReminderView() {
   const view = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
   const changeView = storeView;
 
-  const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = React.useState<StatusFilter | "system">("all");
   const [creatorFilter, setCreatorFilter] = React.useState<CreatorFilter>("anyone");
   const [searchQuery, setSearchQuery] = React.useState("");
 
@@ -141,7 +143,7 @@ export function ReminderView() {
     }
     return true;
   });
-  const filtered = narrowed.filter((item) => matchesStatus(item, statusFilter));
+  const filtered = statusFilter === "system" ? [] : narrowed.filter((item) => matchesStatus(item, statusFilter));
   const filtersNarrowing = statusFilter !== "all" || creatorFilter !== "anyone" || searchQuery.trim().length > 0;
 
   const { sort, setSort, visible, start, total, page, pageCount, setPage } = useSortedPage({
@@ -261,7 +263,7 @@ export function ReminderView() {
     <div className="min-w-0 max-w-full space-y-6">
       <PageHeader
         title={t("remindersTitle")}
-        actions={
+        actions={statusFilter !== "system" && (
           <>
             <Tabs value={view} onValueChange={(value) => changeView(value === "calendar" ? "calendar" : "list")}>
               <TabsList aria-label={t("remindersViewLabel")}>
@@ -280,7 +282,7 @@ export function ReminderView() {
               {t("remindersNewBtn")}
             </Button>
           </>
-        }
+        )}
       />
       {syncError ? <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} /> : null}
       <ChannelsStaleBanner />
@@ -288,24 +290,26 @@ export function ReminderView() {
       {!ready && syncError ? null : (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <Tabs value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | null) ?? "all")}>
-              <TabsList aria-label={t("remindersFilterStatusLabel")} className="max-w-full overflow-x-auto">
+            <Tabs className="min-w-0" value={statusFilter} onValueChange={(value) => setStatusFilter((value as StatusFilter | "system" | null) ?? "all")}>
+              <TabsList aria-label={t("remindersFilterStatusLabel")}
+                className="max-w-full justify-start overflow-x-auto max-sm:flex-wrap max-sm:group-data-[orientation=horizontal]/tabs:h-auto max-sm:[&>button]:h-8 max-sm:[&>button]:grow">
                 {STATUS_FILTERS.map((value) => (
                   <TabsTrigger key={value} value={value} className="flex-none px-3 text-[13px]">
                     {t(STATUS_FILTER_LABELS[value])}
                     {ready ? <span className="tabular-nums">{narrowed.filter((item) => matchesStatus(item, value)).length}</span> : null}
                   </TabsTrigger>
                 ))}
+                <TabsTrigger value="system" className="flex-none px-3 text-[13px]">{proactiveCopy[locale].filter}</TabsTrigger>
               </TabsList>
             </Tabs>
-            <SearchInput
+            {statusFilter !== "system" && <SearchInput
               wrapperClassName="w-full md:w-60"
               placeholder={t("remindersSearchPlaceholder")}
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-            />
+            />}
           </div>
-          <div className="-mt-1 flex flex-wrap items-center gap-2">
+          {statusFilter !== "system" && <div className="-mt-1 flex flex-wrap items-center gap-2">
               {showCreatorFilter ? (
                 <Select value={creatorFilter} onValueChange={(value) => setCreatorFilter((value as CreatorFilter | null) ?? "anyone")}>
                   <SelectTrigger className="h-[38px] w-40" aria-label={t("remindersFilterCreatorLabel")}>
@@ -361,9 +365,11 @@ export function ReminderView() {
                   ) : null}
                 </>
               ) : null}
-          </div>
+          </div>}
 
-          {!ready ? (
+          {statusFilter === "system" && organizationId ? (
+            <SystemRoutinesView key={organizationId} orgId={organizationId} locale={locale} />
+          ) : !ready ? (
             <div aria-busy="true" aria-label={t("remindersTitle")} className="overflow-hidden rounded-xl border border-border bg-card">
               <ul aria-hidden className="divide-y divide-divider-subtle">
                 {Array.from({ length: 5 }, (_, index) => (

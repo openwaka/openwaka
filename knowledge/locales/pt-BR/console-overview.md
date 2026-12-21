@@ -2,10 +2,12 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: be03b2c64c02
+source: 4add516934bf
 ---
 
 ## O que faz
+
+- As [atualizações proativas](proactive-updates.md) incluem rotinas em Tarefas agendadas, cobertura no Slack em Membros e relatórios para administradores em Faturamento.
 
 O console web é onde você conversa com a Waka no navegador e configura tudo ao redor dela. A barra lateral tem as páginas do dia a dia. A engrenagem ao lado do seu nome, na parte de baixo, abre "Configurações", com as páginas da equipe, dos membros, da cobrança e do seu perfil; "Voltar à Waka" volta para as páginas principais.
 

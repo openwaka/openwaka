@@ -15,7 +15,7 @@ ownerDoc: docs/channels.md
 
 DM Waka, @mention it in a joined channel or reply in a followed thread. By default, teammates share context in channel and group DM threads and can add details before Waka replies.
 
-A top-level @mention can include up to 20 messages from the last 24 hours (15 per minute on some installations). Ask about older messages, threads, images or files. Waka can receive, read and send files up to 100 MB each.
+A new @mention can include 20 messages from the past day (15 per minute on some installations). Ask about older messages, threads, images or files. Waka can receive, read and send files up to 100 MB each.
 
 Waka greets new channels and lists team tools in verified internal channels with team accounts on. Auto follows the inviter’s language, then an admin’s, then English. Greetings, waves, DM `help`, `!stop` and `!mute` are free. Channel `help` is a regular request.
 
@@ -48,7 +48,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached D
 - DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. A changed Doc needs a fresh review. **Reject** discards the draft and unchanged new Docs.
 - Disconnect the workspace from its previous team before connecting. If approval expires or you cancel, start again.
-- Only full workspace members on the team can reply without a mention. Waka ignores bots and top-level posts without @Waka.
+- Only full team members can reply without @Waka. Waka ignores bots. New posts need @Waka except for [cover](proactive-updates.md).
 - While Waka waits for approval, an answer or sign-in, you can request changes without @Waka. A plain “yes”, “ok” or a reply tagging others leaves the card open.
 - Slack-only members lack console access, admin roles and personal memory. They can use team and channel memory. Once a verified web account with the same email joins the team, Waka uses it and its personal memory.
 - Guests need a verified Slack email matching a team account. Other guests get no membership.

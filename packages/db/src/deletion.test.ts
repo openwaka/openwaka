@@ -51,6 +51,8 @@ describe("packages/db deletion primitives", () => {
     const putText = (key: string, text: string) => objects.put(key, Buffer.from(text), { contentType: "text/plain" });
 
     try {
+      await db.insert(tables.proactiveRoutineState).values({ organizationId: orgA, kind: "heartbeat", status: "paused", pausedByUserId: adminUser });
+      await db.insert(tables.workspaceUsageReport).values({ organizationId: orgA, status: "ready", reportMarkdown: "Summary" });
       await db.insert(tables.slackConnection).values({
         organizationId: orgA,
         slackTeamId: "T_DEL_1",
@@ -148,6 +150,8 @@ describe("packages/db deletion primitives", () => {
 
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
+      assert.equal(await db.$count(tables.proactiveRoutineState, eq(tables.proactiveRoutineState.organizationId, orgA)), 0);
+      assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);

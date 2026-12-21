@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Encontre canais do Slack, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: e65c64a20ebe
+source: d3ce457bdef8
 ---
 
 ## O que faz
@@ -43,7 +43,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas pessoais](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. Se um Doc mudar, peça outra revisão. **Rejeitar** descarta o rascunho e os novos Docs sem alterações.
 - Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
-- Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem @Waka fora de threads.
+- Só membros plenos da equipe podem responder sem @Waka. A Waka ignora bots. Novas mensagens exigem @Waka, salvo na [cobertura de ausências](proactive-updates.md).
 - Depois de mencionar a Waka, você pode acrescentar detalhes na thread antes da primeira resposta. Enquanto ela aguarda sua aprovação, resposta ou login, você pode pedir alterações sem usar @Waka. Se você responder só “sim” ou “ok” ou mencionar um colega ou grupo, o cartão continua aberto.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Quando uma conta web com o mesmo e-mail verificado entra na equipe, a Waka passa a usá-la.
 - Onde houver permissões do Slack Connect, admins podem pausar canais externos ou permitir recursos da equipe (respostas e novas publicações vão para revisão por DM por padrão). Canais externos só usam contas da equipe e [servidores MCP personalizados](custom-mcp-servers.md) marcados como **External** (desativado por padrão), nunca contas pessoais nem conexão/desconexão pelo chat.

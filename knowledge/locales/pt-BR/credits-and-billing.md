@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: 8b520c65d221
+source: 23bd515c867d
 ---
 
 ## O que faz
@@ -36,6 +36,8 @@ Onde ver seus créditos:
 Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano atual com os créditos mensais e a data de renovação ou de término, e um botão "Pedir mais a um administrador". Admins também escolhem e trocam o plano, compram créditos, configuram recargas automáticas e veem as faturas.
 
 ## Como usar
+
+- Em Relatórios, administradores podem gerar um [relatório de uso](proactive-updates.md). Só o mais recente fica salvo.
 
 - Em Cobrança, abra Uso ao lado de Visão geral para ver o gasto diário em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Admins veem o uso da equipe por membro, tarefa agendada e canal. As tarefas privadas de outras pessoas aparecem juntas, sem título. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa.
 - Em qualquer conversa interna verificada, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.

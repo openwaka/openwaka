@@ -4,6 +4,11 @@ const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] 
 const mode = ["create", "edit", "duplicate"] as const;
 const trigger = ["manual", "schedule"] as const;
 export const events = {
+  waka_routine_changed: { kind: ["heartbeat", "workflow_discovery"], action: ["pause", "resume"] },
+  waka_routine_checked: { kind: ["heartbeat", "workflow_discovery"], outcome: ["skipped", "quiet", "delivered", "paused", "failed"] },
+  waka_cover_changed: { enabled: "boolean" },
+  waka_cover_delivered: { kind: ["answer", "recap"] },
+  waka_usage_report_generated: { outcome: ["ready", "failed", "busy"] },
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],

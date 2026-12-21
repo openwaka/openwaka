@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 473b7d0f0489
+source: ecb4e966a761
 ---
 
 ## O que faz
@@ -22,6 +22,8 @@ No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](chan
 Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Telegram e do iMessage, no Slack e na página "Tarefas agendadas" do app web. Cada execução conta como um pedido normal. No WhatsApp, um resultado enviado mais de 24 horas depois da sua última mensagem pode ficar esperando até você escrever de novo.
 
 ## Como usar
+
+- Administradores podem pausar as [rotinas do sistema](proactive-updates.md).
 
 - Criar: "Todo dia útil às 9, resuma as pendências abertas de ontem." A Waka mostra os detalhes e salva depois que você aprovar.
 - Listar: "Quais tarefas eu tenho?"

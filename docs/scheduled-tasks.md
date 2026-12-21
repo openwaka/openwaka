@@ -9,6 +9,14 @@ Tasks are stored in two tables ([`schema.ts`](../packages/db/src/schema.ts)):
 | `Reminder` | Task | `title` (60 characters), `instruction` (2000), `kind` and its schedule columns, `timeZone`, `status`, `nextRunAt`, `visibility`, `contextMode`, `aisaBudgetMicros` (optional per-run AIsa data budget), `createdByUserId`, `chatId` (destination chat) |
 | `ReminderOccurrence` | Due slot, or manual run | `scheduledAt`, `status`, `error`, `trigger` (`schedule` or `manual`), `messageId` (the trigger message of the run) |
 
+## System routines
+
+The [Eve schedule](../apps/web/agent/schedules/proactive-updates.ts) checks due teams every 15 minutes. [Routine state](../packages/db/src/proactive-updates.ts) is separate from reminders. Members can read both rows at `GET /api/orgs/{orgId}/proactive-routines`. Admins can PATCH a kind with only `pause` or `resume`. There is no edit, cancellation, manual run or instruction field. An interrupted delivery is never replayed automatically.
+
+- [Heartbeat and Workflow Discovery](../apps/web/agent/lib/system-routines.ts) use the team time zone, falling back to UTC. Heartbeat checks at 09:00 and 15:00 for failed, missed, blocked or partial team tasks. It skips unless there has been a newer message. Discovery first checks two business days after setup. It looks for repeated manual or one-off team work and revisions to the same team Doc. Each delivered suggestion doubles the interval up to 20 business days. It asks for the desired output, timing and audience before setup.
+- The earliest current admin receives useful findings in web chat. When the admin replies directly, the [web channel](../apps/web/agent/channels/web.ts) supplies that notice to Eve as prior assistant history. The check uses team titles and outcomes. It cannot approve or create tasks. No finding means no message.
+- [Backoff](../apps/web/lib/proactive-updates.ts) uses the last human activity timestamp from Slack messages and interactive turns, excluding scheduled runs and introductions. A connected Slack team with at most two members, installed for at least four days and quiet for three, needs an admin to resume either routine. Free teams skip checks after 21 quiet days and pause at 84 days. A new message wakes only the latter automatic pause. Paid teams are exempt from those two thresholds. Manual pauses persist.
+
 ## Creating a task
 
 | Where | How |

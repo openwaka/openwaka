@@ -16,6 +16,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
+import { handleSlackActivity } from "../lib/slack-cover";
 import { readSlackRoom, verifiedSlackAudience } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
@@ -1211,6 +1212,9 @@ const routes = slack.routes.map((route) => {
           }
         }
         if (!form && payload) {
+          if (payload.event?.type === "message" && !request.headers.has("x-slack-retry-num")) {
+            args.waitUntil(handleSlackActivity(connection, payload.event).catch(() => console.warn("Slack activity check failed")));
+          }
           await recordSlackInboundEvent(connection, payload)
             .catch((err) => console.warn("Could not cache inbound Slack event", err));
           await recordWakaSlackEcho(connection, payload)

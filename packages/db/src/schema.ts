@@ -379,6 +379,7 @@ export const organization = pgTable("organization", {
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   metadata: text(),
   inviteToken: text(),
+  coverOutOfOffice: boolean().default(false).notNull(),
   // Fixed at creation, so billing can issue the grant after the creator leaves.
   starterCreditsEligible: boolean().default(true).notNull(),
   replyLanguage: text(),
@@ -717,4 +718,39 @@ export const whatsappLogin = pgTable("whatsapp_login", {
 }, (table) => [
   uniqueIndex("whatsapp_login_codeHash_key").on(table.codeHash),
   index("whatsapp_login_expiresAt_idx").on(table.expiresAt),
+]);
+
+// Fixed routines have no user-provided instructions or editable reminder destinations.
+export const proactiveRoutineState = pgTable("proactive_routine_state", {
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  kind: text({ enum: ["heartbeat", "workflow_discovery"] }).notNull(),
+  status: text({ enum: ["active", "paused", "auto_paused"] }).default("active").notNull(),
+  pausedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  pauseReason: text({ enum: ["manual", "small_workspace_quiet", "free_84d_quiet"] }),
+  lastRunAt: timestamp({ precision: 3 }),
+  lastSkippedAt: timestamp({ precision: 3 }),
+  lastSkipReason: text(),
+  nextRunAt: timestamp({ precision: 3 }),
+  proposalCount: integer().default(0).notNull(),
+  createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (t) => [
+  primaryKey({ columns: [t.organizationId, t.kind] }),
+  check("routine_kind", sql`${t.kind} IN ('heartbeat', 'workflow_discovery')`),
+  check("routine_status", sql`${t.status} IN ('active', 'paused', 'auto_paused')`),
+  check("routine_reason", sql`${t.pauseReason} IN ('manual', 'small_workspace_quiet', 'free_84d_quiet')`),
+  check("routine_proposals", sql`${t.proposalCount} >= 0`),
+]);
+
+// One shared snapshot per team. Regeneration replaces it in place.
+export const workspaceUsageReport = pgTable("workspace_usage_report", {
+  organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  status: text({ enum: ["idle", "generating", "ready", "failed"] }).default("idle").notNull(),
+  reportMarkdown: text(),
+  periodFrom: timestamp({ precision: 3 }),
+  periodTo: timestamp({ precision: 3 }),
+  generatedAt: timestamp({ precision: 3 }),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (t) => [
+  check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
 ]);

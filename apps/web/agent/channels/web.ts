@@ -39,6 +39,7 @@ import { parseSignInTarget, signInEnding } from "../lib/slack-sign-in";
 import { connectedAccountLabel, signInMember, type SignInMember } from "../lib/telegram-sign-in";
 import { downloadFile, downloadLink, fileLink } from "../lib/doc-export";
 import { creditNotice } from "../lib/credit-notice";
+import { routineReplyHistory } from "../lib/system-routines";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
@@ -327,8 +328,12 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
+  const history = !intro && member.role === "admin" && !always && !budget && !batch
+    ? await bridge.bot.history.thread.list(thread.id, { limit: 2 })
+      .then(page => routineReplyHistory(page.messages, message.id)).catch(() => undefined)
+    : undefined;
   const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
-    thread,
+    thread, history,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   });
   // A Chat SDK user message can be in history before Eve accepts it. Only the Eve receipt confirms admission.
@@ -398,7 +403,7 @@ function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
 }
 
-async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {
+export async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
   // Eve serializes channel events for a turn. A replay after a successful append sees the same id.

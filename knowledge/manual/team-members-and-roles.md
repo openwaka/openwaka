@@ -19,7 +19,7 @@ A team is the group of people who share one Waka: its skills, team files, team c
 - A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds their own private connected accounts, and manages their own scheduled tasks.
 
-In verified internal [Teams](channel-teams.md) groups and channels, search by name or email for participants’ names and available emails. Private, external or unverified chats and scheduled runs cannot use this lookup.
+In verified internal [Teams](channel-teams.md) rooms, find participants’ names and available emails by name or email. Private, external or unverified chats and scheduled runs cannot use this lookup.
 
 The creator starts as admin. Every team needs one. In verified internal chats outside Teams, ask for your role, admins’ names and emails, or colleagues’ emails and Slack IDs. Scheduled tasks there can also look up colleagues.
 
@@ -57,6 +57,6 @@ If email is set up, Waka sends each invitation by email. Otherwise, the admin co
 ## Common misconceptions
 
 - "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your private files, private connected accounts or personal memory.
-- "Members can't see the team settings." They can open the Team page; only admins can change it.
+- “Only admins can use the Team page.” All members can view settings and choose their [personal model](model-selection.md).
 - "Leaving a team deletes the team." No. The team and its shared files stay for everyone else; only an admin can delete a team, from the Team page.
 - "Disconnecting Slack removes Slack-only members." No. They stay on the team until an admin removes them.

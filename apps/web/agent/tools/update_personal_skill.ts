@@ -4,7 +4,7 @@ import { z } from "zod";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { rememberPreference } from "../../lib/api/personal-skill";
-import { chatAudience, turnChatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
+import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput } from "../lib/tool-support";
 
 const inputSchema = z.object({ preference: z.string().trim().min(1).max(1000) }).strict();
@@ -27,6 +27,6 @@ const update = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  if (!ctx.turn || !await verifiedInteractiveChat(ctx.session, ctx.turn?.id, () => turnChatAudience(ctx))) return null;
+  if (!ctx.turn || !await turnVerifiedInteractiveChat(ctx)) return null;
   return { update_personal_skill: update };
 });

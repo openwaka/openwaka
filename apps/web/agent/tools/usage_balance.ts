@@ -8,7 +8,7 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { usageRanges } from "../../lib/billing-model";
 import { findCurrentSubscription } from "../../lib/billing/stripe";
 import { formatCredits } from "../../lib/credits";
-import { chatAudience, turnChatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
+import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput } from "../lib/tool-support";
 
 // Match the Billing overview's grant snapshot. Top-ups and rollover must not offset the current allowance's usage.
@@ -70,6 +70,6 @@ const usageBalance = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  const chat = await verifiedInteractiveChat(ctx.session, ctx.turn?.id, () => turnChatAudience(ctx));
+  const chat = await turnVerifiedInteractiveChat(ctx);
   return chat ? { usage_balance: usageBalance } : null;
 });

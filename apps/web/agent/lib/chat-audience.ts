@@ -248,8 +248,10 @@ export function automatedTurn(auth: MemberAuth) {
   return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
 }
 
+const interactiveChecks = new Map<string, Promise<{ organizationId: string; userId: string; id: string; sharedRoom: boolean } | null>>();
+
 export async function verifiedInteractiveChat(
-  session: { id: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
+  session: { id?: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
   audience: () => ReturnType<typeof chatAudience>,
 ) {
   const { auth } = session;
@@ -257,8 +259,36 @@ export async function verifiedInteractiveChat(
   if (!scope?.memberId || !scope.userId || session.schedule || automatedTurn(auth)) return null;
   if (!await requireMember(auth).catch(() => null)) return null;
   const room = await audience();
-  if (!room.teamAllowed || !teamAudience(room.audience) || await hasSlackReview(session, turnId)) return null;
+  if (!room.teamAllowed || !teamAudience(room.audience) || (session.id && await hasSlackReview({ id: session.id, auth }, turnId))) return null;
   return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
+}
+
+type TurnInteractiveContext = TurnAudienceContext & {
+  session: { id?: string; auth: MemberAuth; schedule?: unknown };
+};
+
+/**
+ * Resolve verified interactive chat once per turn for `defineDynamic` assembly.
+ * Deduplicates concurrent instruction/tool evaluations within a step and reuses Eve's turn memo across steps.
+ */
+export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
+  const { auth } = ctx.session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || ctx.session.schedule || automatedTurn(auth)) return null;
+  const load = () => verifiedInteractiveChat(ctx.session, ctx.turn?.id, () => turnChatAudience(ctx));
+  if (!ctx.turn?.id || !ctx.session.id) return load();
+  const key = `${ctx.session.id}:${ctx.turn.id}:${scope.orgId}:${scope.memberId}:${scope.userId}`;
+  const run = () => ctx.memo
+    ? ctx.memo(["verified-interactive-chat", scope.orgId, scope.memberId, scope.userId, ctx.turn!.id], load)
+    : load();
+  let pending = interactiveChecks.get(key);
+  if (!pending) {
+    pending = run().finally(() => {
+      if (interactiveChecks.get(key) === pending) interactiveChecks.delete(key);
+    });
+    interactiveChecks.set(key, pending);
+  }
+  return pending;
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */

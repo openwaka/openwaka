@@ -2,11 +2,11 @@ import { defineDynamic, defineInstructions } from "eve/instructions";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readPersonalSkill } from "../../lib/api/personal-skill";
-import { turnChatAudience, verifiedInteractiveChat } from "../lib/chat-audience";
+import { turnVerifiedInteractiveChat } from "../lib/chat-audience";
 
 export default defineDynamic(async ctx => {
   if (!ctx.turn) return null;
-  const actor = await verifiedInteractiveChat(ctx.session, ctx.turn?.id, () => turnChatAudience(ctx));
+  const actor = await turnVerifiedInteractiveChat(ctx);
   if (!actor) return null;
   const skill = await ctx.memo(["about-you", actor.organizationId, actor.id, ctx.turn.id], async () =>
     readPersonalSkill(actor, workspaceBlobStore())).catch(() => null);

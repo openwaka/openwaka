@@ -31,6 +31,11 @@ export type ImessageProvider = {
    * iMessage, the only one of these that verifies the sender.
    */
   isDirect(thread: Thread, message: Message): boolean;
+  /**
+   * Whether this provider accepts group chats (iMessage groups on Linq or Photon).
+   * Non-iMessage transports (SMS/RCS) and unsupported spaces return false.
+   */
+  isGroup(thread: Thread, message: Message): boolean;
   connect(): Promise<ImessageConnection>;
   health(probe: ImessageProbe): Promise<{ ok: boolean; reason?: string }>;
 };

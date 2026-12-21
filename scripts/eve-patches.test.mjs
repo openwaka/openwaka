@@ -550,3 +550,23 @@ test("Patch 9 (other providers): preserve OpenAI prefixes and strip foreign comp
   assert.deepEqual(prepareNativeCompactionRequest(resolveModelProfile("google/gemini-3-pro"), { messages }).messages,
     [prefix, { role: "assistant", content: [text] }]);
 });
+
+test("Patch 8 (interaction timing): interaction() exposes when a prompt opened and settled", async () => {
+  const { emptySessionView, foldEvents, interaction } = await import(eveModule("dist/src/public/events/index.js"));
+  const facts = [
+    { type: "turn.started", data: { turnId: "t", follows: null, cause: { deliveryId: "d" } } },
+    { type: "call.requested", data: { callId: "c", owner: { turnId: "t" }, capability: { kind: "tool", name: "send" } } },
+    { type: "interaction.opened", data: { interactionId: "i", subject: { callId: "c" }, request: { kind: "approval", prompt: "Send?" } } },
+    { type: "interaction.settled", data: { interactionId: "i", outcome: "accepted" } },
+  ];
+  const at = (n) => new Date(Date.UTC(2026, 0, 1, 0, n)).toISOString();
+  const fold = (count) => foldEvents(emptySessionView(), facts.slice(0, count).map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: at(line), endOfLine: true },
+  })));
+  const open = interaction(fold(3), "i");
+  assert.equal(open.startedAt, at(2));
+  assert.equal(open.endedAt, undefined);
+  const settled = interaction(fold(4), "i");
+  assert.equal(settled.startedAt, at(2));
+  assert.equal(settled.endedAt, at(3));
+});

@@ -87,6 +87,31 @@ The console's **Chat** page (`/chat`) is a conversation between a signed-in memb
 - **Chat apps hint.** Above the composer, a dismissible note points to the chat apps that are set up but not yet linked by this member. It is stored in the browser (`localStorage`) and never shown when nothing is configured.
 - **Credits.** Charges go to a `chat` row with platform `web` for the member.
 
+## Workspace inbox
+
+Email is a one-way input for [private Web chat](#web-chat). A team admin can allow their own address explicitly on an empty list. Visiting Team settings, connecting Slack and removing the last rule never authorize anyone automatically. Members can read the team address and rules at `GET /api/orgs/{orgId}/inbound-email`. Admins add one rule with `POST .../inbound-email/senders` and a JSON `input` string, or remove it with `DELETE .../inbound-email/senders/{senderId}`. Repeating a change is a no-op. The address stays stable across name changes.
+
+After [setting up a trusted relay](deploy/env.md#workspace-inbox), send a JSON `POST /api/inbound/email` with `X-Waka-Inbound-Signature` set to `sha256=` followed by the hexadecimal HMAC-SHA256 of the exact body bytes using the shared secret. Example body:
+
+```json
+{
+  "from": "Jane <jane@example.com>",
+  "to": ["sales@example.com"],
+  "cc": ["team-0123456789abcdef01234567@inbox.example.com"],
+  "messageId": "<order-483@example.com>",
+  "subject": "Delivery date",
+  "text": "The replacement parts arrive on Friday.",
+  "headers": { "Auto-Submitted": "no" },
+  "attachments": [{ "filename": "order.pdf", "contentType": "application/pdf", "size": 12400 }]
+}
+```
+
+The [receiver](../apps/web/app/api/inbound/email/route.ts) accepts To or Cc as strings or arrays. It prefers plain text, strips HTML when needed, limits the body to 50,000 characters and accepts optional `inReplyTo` and attachment metadata. No attachment bytes are opened. Include a stable Message-ID for every delivery. Without one, only byte-identical retries are recognized.
+
+A bad signature returns 401, missing configuration 503, invalid payload 400 and more than 2 MiB 413. A 204 acknowledges handling, including unknown or disabled addresses, rejected senders, automatic mail, credit blocks and duplicates. There are no bounce messages. For each enabled team address, the [turn](../apps/web/agent/lib/inbound-email.ts) checks exact sender or host, then claims a message digest atomically in Chat SDK state. A failure after admission returns 502 and leaves the claim in place. Interruptions are never replayed automatically.
+
+A verified team member sending from their account address gets the result in their own Web chat. For other mail, the admin who added the matching address (preferred) or domain receives it. If they no longer manage the team, the earliest remaining admin receives it. The history write never resumes an existing conversation or replies by email.
+
 ## WhatsApp
 
 WhatsApp uses the **WhatsApp Business Platform (Cloud API)**. A deployment has one business number; every team and member in the deployment chats with that number, and each member's WhatsApp account is linked to their own member.

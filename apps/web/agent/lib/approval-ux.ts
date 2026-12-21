@@ -521,7 +521,7 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions";
+  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "update_workspace_inbox_senders" || tool === "connector_update_tool_permissions";
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   if (kind === "approval" && locale === "en" && !structured && !scheduledTask) return parts;
 

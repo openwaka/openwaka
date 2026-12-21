@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 0f876a0948f4
+source: eb396b477114
 ---
 
 ## O que faz
@@ -13,6 +13,7 @@ Estas ações esperam aprovação:
 
 - Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
 - Mudar o [estilo de comunicação ou as instruções](personalization-and-brand-kit.md) no chat exige aprovação de quem pediu a mudança, que deve ser administrador.
+- Só o administrador que pediu a mudança nos [remetentes permitidos](inbound-email.md) pode confirmá-la no chat. E-mails não aprovam ações.
 - Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
 - Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.

@@ -10,6 +10,7 @@ import { aisaTools } from "../tools/aisa";
 import { connectorTools } from "../tools/connectors";
 import { docTools } from "../tools/docs";
 import { reminderTools } from "../tools/reminders";
+import { workspaceInboxTools } from "../tools/workspace_inbox";
 import { workspaceInstructionTools } from "../tools/workspace_instructions";
 import { memberAuth } from "./whatsapp-auth";
 import { managedPackage } from "../../lib/api/managed-skills";
@@ -27,10 +28,11 @@ test("every managed skill has a valid manifest and references available OpenWaka
     ...Object.keys(connectorTools(env)!),
     ...Object.keys(docTools()),
     ...Object.keys(workspaceInstructionTools()),
+    ...Object.keys(workspaceInboxTools()),
     ...Object.keys(reminders!),
   ]);
   // Eve names individual tools after their file. Collections register their own names.
-  const collections = new Set(["aisa.ts", "connectors.ts", "docs.ts", "reminders.ts", "workspace_instructions.ts"]);
+  const collections = new Set(["aisa.ts", "connectors.ts", "docs.ts", "reminders.ts", "workspace_instructions.ts", "workspace_inbox.ts"]);
   for (const file of await readdir(tools)) {
     if (file.endsWith(".ts") && !collections.has(file)) available.add(file.slice(0, -3));
   }

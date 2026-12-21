@@ -142,6 +142,8 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Personal connector accounts | own | own, and manage team accounts |
 | Scheduled tasks | own tasks; may pause a team task | manage visible tasks ([scheduled-tasks.md](scheduled-tasks.md)) |
 | Register the Telegram webhook (first admin visit to Chat apps) | no | yes |
+| View the [workspace inbox](channels.md#workspace-inbox) address and sender list | yes | yes |
+| Change inbox senders in Team settings or confirm changes in internal chat | no | yes |
 | Connect or disconnect the team's Slack workspace | no | yes |
 
 Better Auth refuses to let the last admin leave, be removed or be demoted. [Membership transactions](../apps/web/lib/auth/team-limit.ts) take the same team lock as account and team deletion before reading roles. These checks query all admins directly, including on teams with more than 100 total members.

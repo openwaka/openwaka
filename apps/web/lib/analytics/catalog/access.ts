@@ -28,5 +28,8 @@ export const events = {
   waka_deletion_flow_started: { target_kind: ["account", "team"], blocker_class: ["none", "team_admin", "billing", "confirmation", "other"] },
   waka_membership_changed: { action: ["remove", "leave", "role_change"], account_kind: ["placeholder", "account"], prior_role: ["admin", "member"], next_role: ["admin", "member"] },
   waka_team_switched: { entry_point: ["switcher", "account", "picker"], team_count: "count" },
+  waka_inbox_sender_changed: { action: ["add", "remove"], kind: ["email", "domain"] },
+  waka_inbox_address_used: { action: ["copy", "test"] },
+  waka_inbound_email: { outcome: ["rejected", "automated", "duplicate", "blocked", "generated", "delivered", "failed"] },
   waka_preference_changed: { scope: ["account", "team", "member", "channel"], setting_class: ["language", "time_zone", "personality", "workspaceInstructions", "personalDefaultModel", "workspaceDefaultModel", "fastModel", "deepModel", "channelModel"] },
 } as const;

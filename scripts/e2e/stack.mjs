@@ -1,6 +1,7 @@
 // Disposable local stack: a waka_e2e_<run> database on the local Postgres, migrated, with one `next dev` process for
 // web and the fake external services in this process. The environment is derived from the root .env (development
 // values) and overlaid with safe overrides; the stack refuses to start when any address is not local.
+import { randomUUID } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -144,6 +145,8 @@ export function buildStackEnv({
     WAKA_BILLING: billing ? "1" : "",
     // Specs give every test its own teams, so the shared stack hosts many. team-limit.spec.mjs checks the one-team default.
     WAKA_MULTI_TEAM: "1",
+    WAKA_INBOUND_EMAIL_DOMAIN: "inbox.example.test",
+    WAKA_INBOUND_EMAIL_WEBHOOK_SECRET: randomUUID(),
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WAKA_NEXT_DIST_DIR: distDir,

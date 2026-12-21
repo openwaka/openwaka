@@ -17,6 +17,7 @@ Declining cancels the action. Waka asks before these actions.
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
 - An admin changing the team’s communication style or workspace instructions in chat.
+- Only the requesting admin can confirm a change to [inbox senders](inbound-email.md) in chat. Email cannot approve anything.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
 - On a custom MCP server, any tool the server does not mark as read-only.

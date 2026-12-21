@@ -2,6 +2,13 @@ import { LOCALES, type Locale } from "./locale";
 
 export type ApprovalDecision = "approve" | "deny";
 
+export const INBOX_APPROVAL_COPY = {
+  en: { add: "Allow email from this sender?", remove: "Remove this allowed sender?" },
+  zh: { add: "允许这个发件人给团队发邮件吗？", remove: "要移除这个获准发件人吗？" },
+  "pt-BR": { add: "Permitir e-mails deste remetente?", remove: "Remover este remetente da lista?" },
+  de: { add: "E-Mails von diesem Absender zulassen?", remove: "Diesen Absender aus der Liste entfernen?" },
+};
+
 export const WORKSPACE_APPROVAL_COPY = {
   en: { question: "Change settings for the whole team?", standard: "Standard", warm: "Warm", style: "Communication style", instructions: "Workspace instructions", clear: "Clear instructions" },
   zh: { question: "要为整个团队更改设置吗？", standard: "标准", warm: "亲切", style: "沟通风格", instructions: "工作区指令", clear: "清空指令" },
@@ -103,6 +110,7 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     if (/^Set a US\$.* AIsa data budget|^Run .* for an estimated US\$.*\n[\s\S]*Optional conversation budget/.test(prompt)) return "en";
     // The instructions preview may be in a different language from the card.
     for (const locale of LOCALES) {
+      if (Object.values(INBOX_APPROVAL_COPY[locale]).some(question => prompt.startsWith(question))) return locale;
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
     }
     // Lookup keywords can be in a different language from the member's approval controls.

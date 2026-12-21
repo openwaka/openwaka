@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 
 export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
 
-type ConnectorPin = "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+type ConnectorPin = "workspace-inbox-target" | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: ConnectionAccount) {
@@ -52,7 +52,7 @@ export async function consumeConnectorTarget(prefix: ConnectorPin, orgId: string
 /** Eve can recheck request policy on resume. Only a real response marks the pinned target as executable. */
 export async function approveConnectorTarget(
   prefix: ConnectorPin, orgId: string, userId: string, callId: string,
-  options?: { selection: string } | { alwaysApprove: true; tx: Database },
+  options?: { expected: string } | { selection: string } | { alwaysApprove: true; tx: Database },
 ): Promise<boolean> {
   const always = options && "alwaysApprove" in options;
   const suffix = options && "selection" in options ? ":" + options.selection : "";
@@ -60,6 +60,7 @@ export async function approveConnectorTarget(
     UPDATE chat_state_cache SET value = ${always ? "approved:always:" : "approved:"} || value || ${suffix}
     WHERE key_prefix = ${prefix} AND cache_key = ${targetKey(orgId, userId, callId)}
       AND (expires_at IS NULL OR expires_at > now()) AND value NOT LIKE 'approved:%'
+      ${options && "expected" in options ? sql`AND value = ${options.expected}` : sql``}
     RETURNING value
   `, "objects");
   return rows.length === 1;

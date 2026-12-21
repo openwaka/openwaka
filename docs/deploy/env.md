@@ -68,6 +68,15 @@ The first account creates the deployment's team. Later accounts join it through 
 
 ## Channels
 
+### Workspace inbox
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_INBOUND_EMAIL_DOMAIN` | For incoming mail | Dedicated receiving domain such as `inbox.example.com`. Configure your mail provider to accept mail for that domain and forward normalized deliveries to the [inbound endpoint](../channels.md#workspace-inbox). |
+| `WAKA_INBOUND_EMAIL_WEBHOOK_SECRET` | For incoming mail | Independent random signing key shared only by the trusted mail relay and server. Configure both settings for the web app and agent. Missing configuration disables intake. |
+
+The relay must verify the sender and envelope recipients before signing. Require aligned authentication for the sender domain, reject spoofed or ambiguous senders, strip untrusted transport headers and preserve automatic reply indicators. Pass only recipients that actually received the message. Configure a new signing key per deployment. A provider's native notification without message content needs a relay to retrieve, normalize and sign the message.
+
 ### WhatsApp
 
 WhatsApp is enabled only when all five Cloud API variables are set. See [Connect WhatsApp](self-host-on-vercel.md#connect-whatsapp).

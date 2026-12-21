@@ -15,14 +15,15 @@ ownerDoc: docs/auth-and-teams.md
 
 In [Slack](channel-slack.md) channels and group DMs, Waka can use prior messages and tool results for teammates in the same thread by default. Posts and cards are visible there. Only you can approve your requests. Waka includes your name when available for other channels or threads. Muting keeps history. DM relays need approval.
 
-Private to you, even from admins:
+Private to you:
 
-- Your one-to-one chat history.
+- Your private chats.
 - Files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
 
 Shared with the whole team:
 
 - Team files, skills, accounts, tasks, memory, workspace instructions and brand kit.
+- [Inbox sender list](inbound-email.md).
 - Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
 - Members lists names, emails, roles, join dates and link status for WhatsApp, Telegram and iMessage, never numbers or usernames.
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, even for full members who haven’t joined Waka.

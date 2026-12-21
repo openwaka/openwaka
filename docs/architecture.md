@@ -93,6 +93,8 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `Account` | A Better Auth sign-in credential for a user (for example Google). |
 | `Verification` | Better Auth one-time tokens, including email sign-in codes. |
 | `Organization` | A team. Name, slug, logo, the agent's display name, its time zone, the shared invite-link token, the Stripe customer and auto top-up settings. |
+| `workspace_inbox` | One unique, stable receiving address prefix and enabled flag per organization. |
+| `workspace_inbox_sender` | Exact mailbox or host rules, unique per team. Removing the author clears attribution. Team deletion cascades to both inbox tables and clears the separate Chat SDK deduplication keys. |
 | `Member` | A user's membership in a team. Role is `admin` or `member`. |
 | `Invitation` | A pending email invitation to a team. |
 | `WhatsappBinding` | Links a member to one WhatsApp account: hash of a pending one-time code, the linked WhatsApp user id, and when it was linked. |
@@ -174,7 +176,7 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/reminders`, `/reminders/{id}` | Scheduled tasks and their run history. |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations. |
-| `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
+| `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, [inbox senders](channels.md#workspace-inbox), invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |
 | `/account` | Your profile, language and time zone. |
 

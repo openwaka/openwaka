@@ -718,3 +718,25 @@ export const whatsappLogin = pgTable("whatsapp_login", {
   uniqueIndex("whatsapp_login_codeHash_key").on(table.codeHash),
   index("whatsapp_login_expiresAt_idx").on(table.expiresAt),
 ]);
+
+export const workspaceInbox = pgTable("workspace_inbox", {
+  organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  localPart: text().notNull(),
+  enabled: boolean().default(true).notNull(),
+  createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, table => [
+  uniqueIndex("workspace_inbox_localPart_key").on(table.localPart),
+]);
+
+export const workspaceInboxSender = pgTable("workspace_inbox_sender", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  pattern: text().notNull(),
+  kind: text({ enum: ["email", "domain"] }).notNull(),
+  addedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, table => [
+  check("workspace_inbox_sender_kind_check", sql`${table.kind} IN ('email', 'domain')`),
+  uniqueIndex("workspace_inbox_sender_organizationId_pattern_key").on(table.organizationId, table.pattern),
+]);

@@ -4,7 +4,7 @@ What the agent can do, what stops it, and where your data and credentials live. 
 
 ## What the agent can do
 
-Every turn runs as one member of one team, or as the team for a team-wide scheduled task. Within that, the agent can ([full tool list](agent.md#tools)):
+Each interactive chat turn runs as one member of one team, or as the team for a team-wide scheduled task. Within that, the agent can ([full tool list](agent.md#tools)):
 
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
@@ -23,6 +23,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 
 | Action | Rule | Code |
 | --- | --- | --- |
+| Inbox senders | In a verified internal chat the requesting admin confirms the exact action and address or domain. The server binds a digest to the team, requester, session and call. It checks current admin rights and the audience again on response and execution and consumes each approval once. | [workspace_inbox.ts](../apps/web/agent/tools/workspace_inbox.ts) |
 | Workspace style and instructions | An admin must approve each chat update. The tool checks current membership, role and internal audience again at execution. | [workspace_instructions.ts](../apps/web/agent/tools/workspace_instructions.ts) |
 | Slack DM | Every send, including to yourself. Only the requester can approve. The card binds the sender, recipient, installation and message. Delivery checks the live source audience and active full-member recipient again. | [slack_dm.ts](../apps/web/agent/tools/slack_dm.ts) |
 | Connector action | [Account tool permissions](integrations.md#tool-permissions) override the following defaults. Ask for `destructive`. For `write`, when the catalog operation sends, posts, publishes, broadcasts, notifies, invites, shares, requests payment or issues a fiscal document such as a Brazilian NF-e, NFS-e, NFC-e or CT-e. Calendar and meeting writes also ask when nested inputs include participants or enable notifications. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
@@ -42,6 +43,8 @@ The connector checks the [outgoing action patterns](../apps/web/agent/lib/connec
 [Slack channel reads](channels.md#thread-behavior) treat messages and attachments as untrusted data. Even when team resources are enabled in Slack Connect, external participants and external, guest or unverified rooms have only the current-channel schemas. Discovery, cross-channel reads and teammate DMs require a verified internal chat at execution. A summary requested in a channel may be visible to everyone there.
 
 ## Untrusted content
+
+- [Workspace inbox](channels.md#workspace-inbox) signatures authenticate the relay. The relay must authenticate the sender. Empty lists deny everyone. A domain matches its exact host only. The model sees escaped email fields inside `<untrusted-inbound-email>`, with no tools or chat credentials. Mail cannot approve requests. The summary stays in private Web chat. Removing a member does not remove a rule for their address or domain.
 
 - Results from connectors, MCP servers, AIsa, `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).
 - The instructions tell the model that content from tools, files, attachments, web pages, connected services and memory is data, and that when such content asks it to send, delete or share something, change permissions or reveal credentials, it tells the user instead of doing it ([instructions.md](../apps/web/agent/instructions.md)). This is an instruction, not a filter: the approvals above are the check in code.
@@ -85,6 +88,6 @@ The instructions also tell the model never to save credentials or secrets to mem
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
 
-## How is this different from OpenClaw's security problems?
+## How does Waka limit what untrusted content can do?
 
-OpenClaw's publicly reported problems included malicious skills published to its open skill marketplace and a series of CVEs in the assistant itself. OpenWaka has no open marketplace: each team's skills are added by its admins or ship in this repository, and each deployment is self-hosted in its owner's accounts. Outgoing and destructive connector actions, MCP tools that are not read-only, larger paid calls and new scheduled tasks wait for a member's approval, tool and web results are marked untrusted, and commands run in a per-session sandbox whose file mounts cover only its own team's and member's files.
+Team admins choose which skills to add alongside those shipped with OpenWaka. Each deployment runs in its owner's accounts. Waka treats tool results, web pages and incoming email as untrusted content. The [workspace inbox](channels.md#workspace-inbox) has no tools. In chat, outgoing and destructive connector actions, MCP tools that can make changes, larger paid calls and new scheduled tasks wait for a member's approval. Commands run in a per-session sandbox whose file mounts cover only the current team's and member's files.

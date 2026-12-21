@@ -13,6 +13,7 @@ import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { SettingRow, SettingsSection, settingsPanel } from "@/components/settings-panel";
 import { TimeZonePicker } from "@/components/time-zone-picker";
+import { WorkspaceInboxSettings } from "@/components/workspace-inbox-settings";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import {
   AlertDialog,
@@ -592,6 +593,8 @@ function TeamSettingsForm() {
           </SettingRow>
         </div>
       </SettingsSection>
+
+      <WorkspaceInboxSettings key={"inbox-" + organizationId} orgId={organizationId} email={session?.user.email} />
 
       <ModelSettingsSection key={organizationId} orgId={organizationId} />
 

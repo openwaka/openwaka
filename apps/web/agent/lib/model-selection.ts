@@ -97,7 +97,7 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
  * build could not reach the gateway. A stated window makes the selection independent of the catalog. With
  * WAKA_MODEL_BASE_URL the model is served by that OpenAI-compatible endpoint instead of the AI Gateway.
  */
-export function modelSelection(env: Env, decision?: TurnModel): ModelSelection {
+export function modelSelection(env: Env, decision?: Pick<TurnModel, "modelId">): ModelSelection {
   const endpoint = modelEndpoint(env);
   if (endpoint) {
     const provider = createOpenAICompatible({ name: "waka-model", baseURL: endpoint.baseURL, apiKey: endpoint.apiKey, includeUsage: true });

@@ -10,9 +10,9 @@ import { WORKSPACE_APPROVAL_COPY } from "../../lib/approval-copy";
 import { LOCALES, type Locale } from "../../lib/locale";
 import { normalizeTeamPatch, PERSONALITIES, WORKSPACE_INSTRUCTIONS_MAX } from "../../lib/team-settings";
 import { sameMemberResponder } from "../lib/approval-ux";
-import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { interactiveMember, requireWorkspaceMember, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
-import { memberScope, needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
+import { needsUserApproval, parseToolInput, type MemberAuth } from "../lib/tool-support";
 
 const updateInput = z.object({
   personality: z.enum(PERSONALITIES).nullable().optional().describe("Standard (or null) for a neutral tone, warm for a friendly tone."),
@@ -21,19 +21,8 @@ const updateInput = z.object({
 }).strict();
 
 const adminOnly = "Only a team admin can change the communication style or workspace instructions. Ask an admin or view Team settings. Nothing changed.";
-function interactiveMember(auth: MemberAuth) {
-  const attrs = auth.current?.attributes;
-  const scope = memberScope(auth);
-  return scope?.memberId && scope.userId && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId;
-}
-
 async function settings(auth: MemberAuth) {
-  const room = await chatAudience(auth);
-  if (!interactiveMember(auth) || !room.teamAllowed || !teamAudience(room.audience)) {
-    throw new Error("Workspace settings require a verified internal chat.");
-  }
-  const { orgId, memberId, userId } = await requireMember(auth);
-  if (!memberId || !userId) throw new Error("A current team member is required.");
+  const { orgId, memberId, userId } = await requireWorkspaceMember(auth);
   const member = await db.query.member.findFirst({
     where: { id: memberId, organizationId: orgId, userId },
     columns: { role: true },

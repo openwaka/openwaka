@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: be03b2c64c02
+source: cff34316e68e
 ---
 
 ## Überblick
@@ -20,7 +20,7 @@ Hauptseiten:
 
 Einstellungsseiten:
 
-- Team: der Name und das Avatar-Bild des Teams, der Name, den Waka in Chats verwendet, seine Antwortsprache und die Zeitzone des Teams. Hier können Sie [Kommunikationsstil und Anweisungen festlegen oder ein Markenkit einrichten](personalization-and-brand-kit.md).
+- Team: der Name und das Avatar-Bild des Teams, der Name, den Waka in Chats verwendet, seine Antwortsprache und die Zeitzone des Teams. Hier können Sie [Kommunikationsstil und Anweisungen festlegen oder ein Markenkit einrichten](personalization-and-brand-kit.md). Hier finden Sie die Adresse des [Team-Posteingangs](inbound-email.md). Admins verwalten die Absender.
 - Mitglieder: alle im Team, mit ihrer Rolle, ihrem Beitrittsdatum und der Angabe, ob sie WhatsApp, Telegram oder iMessage verknüpft haben.
 - Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
 - Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache (Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch oder Deutsch) und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.

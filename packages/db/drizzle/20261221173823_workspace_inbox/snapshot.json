@@ -1,0 +1,504 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "13063ef8-d064-479f-8812-4ab5062c3188",
+  "prevIds": [
+    "3fe6def8-6cc4-4e9d-aed6-c07c6698bde2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_inbox"
+      ],
+      "writes": [
+        "s|tbl|public.workspace_inbox",
+        "n|tbl|public.workspace_inbox",
+        "e|tbl|public.workspace_inbox",
+        "n|rel|public.workspace_inbox",
+        "n|type|public.workspace_inbox",
+        "n|rel|public.workspace_inbox_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_inbox_sender"
+      ],
+      "writes": [
+        "s|tbl|public.workspace_inbox_sender",
+        "n|tbl|public.workspace_inbox_sender",
+        "e|tbl|public.workspace_inbox_sender",
+        "n|rel|public.workspace_inbox_sender",
+        "n|type|public.workspace_inbox_sender",
+        "n|rel|public.workspace_inbox_sender_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_inbox",
+        "workspace_inbox_localPart_key"
+      ],
+      "writes": [
+        "s|idx|public.workspace_inbox_localPart_key",
+        "n|idx|public.workspace_inbox_localPart_key",
+        "e|idx|public.workspace_inbox_localPart_key",
+        "n|rel|public.workspace_inbox_localPart_key"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_inbox",
+        "n|sch|public",
+        "n|col|public.workspace_inbox.localPart"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "workspace_inbox_sender",
+        "workspace_inbox_sender_organizationId_pattern_key"
+      ],
+      "writes": [
+        "s|idx|public.workspace_inbox_sender_organizationId_pattern_key",
+        "n|idx|public.workspace_inbox_sender_organizationId_pattern_key",
+        "e|idx|public.workspace_inbox_sender_organizationId_pattern_key",
+        "n|rel|public.workspace_inbox_sender_organizationId_pattern_key"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_inbox_sender",
+        "n|sch|public",
+        "n|col|public.workspace_inbox_sender.organizationId",
+        "n|col|public.workspace_inbox_sender.pattern"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_inbox"
+      ],
+      "writes": [
+        "s|fk|public.workspace_inbox.workspace_inbox_organizationId_organization_id_fkey",
+        "n|fk|public.workspace_inbox.workspace_inbox_organizationId_organization_id_fkey",
+        "e|fk|public.workspace_inbox.workspace_inbox_organizationId_organization_id_fkey",
+        "n|con|public.workspace_inbox.workspace_inbox_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_inbox",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.workspace_inbox.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_inbox_sender"
+      ],
+      "writes": [
+        "s|fk|public.workspace_inbox_sender.workspace_inbox_sender_organizationId_organization_id_fkey",
+        "n|fk|public.workspace_inbox_sender.workspace_inbox_sender_organizationId_organization_id_fkey",
+        "e|fk|public.workspace_inbox_sender.workspace_inbox_sender_organizationId_organization_id_fkey",
+        "n|con|public.workspace_inbox_sender.workspace_inbox_sender_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_inbox_sender",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.workspace_inbox_sender.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "workspace_inbox_sender"
+      ],
+      "writes": [
+        "s|fk|public.workspace_inbox_sender.workspace_inbox_sender_addedByUserId_user_id_fkey",
+        "n|fk|public.workspace_inbox_sender.workspace_inbox_sender_addedByUserId_user_id_fkey",
+        "e|fk|public.workspace_inbox_sender.workspace_inbox_sender_addedByUserId_user_id_fkey",
+        "n|con|public.workspace_inbox_sender.workspace_inbox_sender_addedByUserId_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.workspace_inbox_sender",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.workspace_inbox_sender.addedByUserId",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "workspace_inbox",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "workspace_inbox_sender",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "localPart",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "updatedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "pattern",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "addedByUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "CURRENT_TIMESTAMP",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "workspace_inbox_localPart_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "localPart",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "workspace_inbox_sender_organizationId_pattern_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "pattern",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "workspace_inbox_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "workspace_inbox_sender_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "workspace_inbox_sender_addedByUserId_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "addedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox",
+        "name": "workspace_inbox_pkey",
+        "columns": [
+          "organizationId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "workspace_inbox_sender_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "workspace_inbox_sender",
+        "name": "workspace_inbox_sender_kind_check",
+        "value": "\"kind\" IN ('email', 'domain')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

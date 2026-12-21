@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: be03b2c64c02
+source: cff34316e68e
 ---
 
 ## O que faz
@@ -20,7 +20,7 @@ Páginas principais:
 
 Páginas de "Configurações":
 
-- "Equipe": o nome e o avatar da equipe, o nome que a Waka usa nos chats, o idioma de resposta dela e o fuso horário da equipe. Defina o [estilo de comunicação e as instruções do espaço de trabalho ou crie um kit de marca](personalization-and-brand-kit.md).
+- "Equipe": o nome e o avatar da equipe, o nome que a Waka usa nos chats, o idioma de resposta dela e o fuso horário da equipe. Defina o [estilo de comunicação e as instruções do espaço de trabalho ou crie um kit de marca](personalization-and-brand-kit.md). Consulte aqui o endereço da [caixa de entrada da equipe](inbound-email.md). Administradores gerenciam os remetentes.
 - "Membros": todos da equipe, com a função, a data de entrada e se vincularam o WhatsApp, o Telegram ou o iMessage.
 - "Cobrança": os créditos e o plano da equipe. Só aparece quando a cobrança está ativada na sua instalação.
 - "Perfil": seu nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão) e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".

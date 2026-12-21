@@ -294,3 +294,19 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
     return recipient;
   }
 }
+
+export function interactiveMember(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  const scope = memberScope(auth);
+  return scope?.memberId && scope.userId && !attrs?.scheduledOccurrenceId && !attrs?.scheduledSegmentId;
+}
+
+export async function requireWorkspaceMember(auth: MemberAuth) {
+  const room = await chatAudience(auth);
+  if (!interactiveMember(auth) || !room.teamAllowed || !teamAudience(room.audience)) {
+    throw new Error("Workspace settings require a verified internal chat.");
+  }
+  const { orgId, memberId, userId } = await requireMember(auth);
+  if (!memberId || !userId) throw new Error("A current team member is required.");
+  return { orgId, memberId, userId };
+}

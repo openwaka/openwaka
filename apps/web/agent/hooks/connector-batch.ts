@@ -12,6 +12,7 @@ export default defineHook({
       const prefix = name === "connector_disconnect" ? "connector-disconnect-target"
         : name === "connector_execute_batch" ? "connector-batch-target"
         : name === "connector_update_tool_permissions" ? "connector-permissions-target"
+        : name === "update_workspace_inbox_senders" ? "workspace-inbox-target"
         : name === "connector_execute_action" ? "connector-action-target" : null;
       if (!prefix) return;
       const member = memberScope(ctx.session.auth);

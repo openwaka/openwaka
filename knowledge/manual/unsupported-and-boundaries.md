@@ -21,7 +21,7 @@ Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack
 
 ## How to use it
 
-Answer in one or two sentences: what is not possible, then the alternative.
+Offer a practical alternative.
 
 - When asked whether Waka can join a WhatsApp, Telegram or iMessage group, name the private-chat channels and the group alternative in one sentence, in the user’s language: “WhatsApp, Telegram and iMessage are one-to-one only; for a group, mention me in a Slack channel I’ve joined.”
 - Waka cannot broadcast across chat apps or schedule a message to someone else’s DM. In a Slack DM or verified internal chat, full members can ask Waka to DM a full member of the same workspace, even one who has never contacted Waka. The requester approves each DM. You can also request a new post, paste a Slack message link to request a reply in its thread, or schedule a team report in a channel Waka has joined. From Slack, creators can move Slack team tasks to new posts in this or another joined channel after approval. External participants can switch their team tasks to new posts only in the same channel with automatic posting enabled. For a DM or another app, ask the user to create a new task there and offer to cancel the original separately. Replies to relayed DMs need their own approval.
@@ -32,6 +32,8 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage.
 
 ## Limits and boundaries
+
+- [Forwarded mail](inbound-email.md) can trigger summaries, never approvals or tool calls.
 
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, deleting an online Doc, updating a public Doc, changing tool permissions in chat, disconnecting a third-party connector from chat, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.

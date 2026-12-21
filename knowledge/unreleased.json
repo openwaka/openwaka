@@ -6,7 +6,7 @@
   },
   {
     "id": "webhook-triggers",
-    "reason": "Waka cannot be started by an external event yet.",
+    "reason": "Arbitrary event triggers are unavailable. The workspace inbox accepts email only.",
     "terms": ["webhook"]
   }
 ]

@@ -197,18 +197,19 @@ export function spendNotification(before: bigint, after: bigint, threshold: bigi
   }
 }
 
-export async function recordTurnCharge(input: {
-  auth: MemberAuth;
+export async function recordTurnCharge(input: ({ auth: MemberAuth } | { inboxOrgId: string }) & {
   sessionId: string;
   turnId: string;
   chargeId: string;
   costMicrosUsd: number;
   markup?: string;
 }, notify = notifyCreditBalance) {
-  const { auth, sessionId, turnId, chargeId, costMicrosUsd } = input;
+  const { sessionId, turnId, chargeId, costMicrosUsd } = input;
+  const auth = "auth" in input ? input.auth : {};
   let orgId: string | undefined;
   try {
-    const scope = memberScope(auth);
+    // Inbound mail has no member principal. Charge the team on its unattributed chat.
+    const scope = "inboxOrgId" in input ? { orgId: input.inboxOrgId, memberId: null, userId: null } : memberScope(auth);
     if (!scope || costMicrosUsd === 0) return;
     orgId = scope.orgId;
 

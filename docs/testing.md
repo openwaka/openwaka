@@ -228,6 +228,8 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | `--bail` | Stop at the first failure |
 | `--list` | List the tests and exit |
 
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-inbound-email --report` to check Team settings, approved senders after reload, member restrictions and a Chinese 375px screen. The chat case uses a local model to request a domain change, approve it as an admin and verify that two signed deliveries produce one private summary. The spec also saves images under `/tmp/openwaka-inbound-email-screenshots/`. [Receiver tests](../apps/web/lib/api/inbound-email.test.ts) sign normalized messages and verify model requests, team charges and credit blocks, Chat SDK history and safe analytics. [API tests](../apps/web/lib/api/workspace-inbox.test.ts) and [chat tests](../apps/web/agent/lib/workspace-inbox-tool.test.ts) verify isolation, deletion, live roles and pinned approvals.
+
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check account permissions, search, persistence, bulk changes, member access and the Chinese phone layout. [Policy tests](../apps/web/agent/lib/connector-tool-policy.test.ts) exercise verified scheduler identities, live role changes and one-time approvals against disposable databases. [API tests](../apps/web/lib/api/connector-tools-api.test.ts) cover private ownership, team visibility, reset and the analytics payload.
 
 For headless Firefox, install it with `pnpm exec playwright-core install firefox` and run `WAKA_E2E_BROWSER=firefox pnpm e2e web-billing-usage --report`.

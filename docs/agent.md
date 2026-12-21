@@ -22,6 +22,8 @@ The agent is an Eve agent in [`apps/web/agent/`](../apps/web/agent). Eve discove
 
 [Workspace personalization](../apps/web/agent/instructions/workspace-personalization.ts) reads the current team's preferences once per turn. Warm adds a tone directive in every chat. Standard adds none. Only verified internal member chats and internal team tasks receive standing instructions and the reminder to read the [brand kit](skills.md#waka-provided-skills) for styled work. Personal tasks, Slack Connect (even with team access), guest rooms and unverified rooms omit both. Team guidance cannot override safety, truthfulness, privacy or confirmation requirements.
 
+[Inbox mail](channels.md#workspace-inbox) runs a single isolated [AI SDK turn](../apps/web/agent/lib/inbound-email.ts) with the team model, tone, language and standing guidance. A sender rule grants no member identity. A normal Eve member session would also expose interactive capabilities and history, so this turn has no tools, memory, approvals or sandbox. It uses the team starter grants, low-balance lease and model charge path. Results go only to a current internal recipient through Chat SDK history.
+
 ## Model selection
 
 The [dynamic model](../apps/web/agent/agent.ts) [resolves the choice](../apps/web/agent/lib/model-selection.ts) once per turn with Eve memoization. Turn-tagged state carries the chosen ID, name, command and whether it applied to the Slack renderer. A change during a tool call takes effect on the next turn.
@@ -58,6 +60,8 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `read_doc` | Retrieves a published Doc's exact Markdown source, local images and attachments into a unique workspace draft directory for editing. | Chats and internal scheduled runs with team access. |
 | [`delete_doc`](../apps/web/agent/tools/docs.ts) | Permanently deletes a Doc by `docId` after the requester confirms. The prompt names the Doc and warns when the public link will stop working. Missing or unauthorized targets are refused before approval. | The creator or a team admin in a direct chat or verified internal Slack room. Never in Slack Connect, review turns, scheduled runs or subagents. |
 | `export_doc_pdf` | Exports a published Doc from the current team by link, ID or matching title. Sends a PDF file in WhatsApp, Telegram, iMessage and Slack, or a download link in web chat. | Chats and internal scheduled runs with team access and direct delivery. |
+| [`workspace_inbox_status`](../apps/web/agent/tools/workspace_inbox.ts) | Shows the team inbox address, setup status and allowed senders. | Verified internal interactive chats. |
+| `update_workspace_inbox_senders` | Adds or removes one exact address or domain after [admin confirmation](security.md#actions-that-need-a-members-approval). | Same chats, requesting admin only. |
 | [`workspace_instructions`](../apps/web/agent/tools/workspace_instructions.ts) | Reads the team's communication style, standing instructions, character limit and caller's admin status. | Verified internal interactive member chats. |
 | `update_workspace_instructions` | Changes one or both [preferences](auth-and-teams.md#roles) with a localized approval card. Rechecks audience and membership before saving. | Same chats, requesting admin only. |
 | [`slack_channel_settings`](../apps/web/agent/tools/slack_channel_settings.ts) | Lists joined Slack channels, model choices and defaults. Includes external posting settings when [Slack Connect permissions](channels.md#slack-connect-permissions) are enabled. | Team admins in web chat or a Slack DM with Slack connected and either model selection or external controls available. |
@@ -111,6 +115,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connect_chat_app` | Web or Slack DM | — | — | — |
 | `usage_balance` | Yes | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
+| `workspace_inbox_status`, `update_workspace_inbox_senders` | Member read, admin update with approval | — | — | — |
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update with approval | — | — | — |
 | `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |
 | `export_doc_pdf` | Yes | Automatic replies | Yes | Yes |

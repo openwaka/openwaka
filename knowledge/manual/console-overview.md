@@ -19,7 +19,7 @@ Main pages:
 
 - Chat: your private web conversation with Waka for the current team.
 - Chat apps: link your own WhatsApp, Telegram or iMessage account, and see the team's Slack connection.
-- Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Create a task with New task, or edit, duplicate, pause, resume or cancel one.
+- Scheduled tasks: your tasks and the team's tasks, in a list or a calendar. Choose New task for [automation templates](automation-templates.md) or a custom task. You can edit, duplicate, pause, resume or cancel a task.
 - Integrations: connect outside services as private or team accounts, and see the team's custom MCP servers.
 - Docs: the online Docs your team has published with Waka. Search, filter, open, download or share them.
 - Skills: browse the built-in and team skills and download them.

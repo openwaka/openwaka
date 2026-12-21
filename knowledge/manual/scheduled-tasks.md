@@ -19,7 +19,7 @@ Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31;
 
 Personal tasks are private and can use your files and accounts. Team tasks are visible to all members and use only team resources. In verified internal chats they can look up colleagues and [update team Docs](online-docs.md).
 
-Direct chats default to personal tasks, shared Slack rooms to team tasks. Personal tasks can continue the chat or run separately. Team tasks always run separately. Separate runs start with the instruction, task memory and last three outcomes. Tasks created on the web page are personal and separate. Results go to web chat or your linked WhatsApp, Telegram or iMessage.
+Direct chats default to personal tasks, shared Slack rooms to team tasks. Personal runs can continue the chat. Separate runs use instructions, task memory and three recent outcomes. All team tasks run separately. Custom creates separate personal tasks for web chat or linked WhatsApp, Telegram or iMessage. Try [templates](automation-templates.md) for guided setup.
 
 Internal Slack tasks can [summarize channel messages and files](channel-slack.md). If a result is pending, Waka can schedule a follow-up and tell you when.
 

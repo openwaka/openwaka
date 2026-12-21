@@ -5,6 +5,9 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 
+import { MemberTemplates } from "@/components/automation-templates";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { templateCopy } from "@/lib/automation-template-copy";
 import { TaskChannelLogo, isPrivateChat, useReminderCopy } from "@/components/reminder-parts";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
@@ -96,7 +99,7 @@ export function ReminderFormDialog({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="gap-4 p-6 sm:max-w-[520px]" showCloseButton={false} finalFocus={finalFocus}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto p-6 sm:max-w-[520px]" showCloseButton={false} finalFocus={finalFocus}>
         {shown ? <ReminderFormBody key={shown.key} mode={shown.mode} onClose={onClose} onSaved={onSaved} /> : null}
       </DialogContent>
     </Dialog>
@@ -249,15 +252,8 @@ function ReminderFormBody({
 
   const dialogTitle = editing ? "remindersDialogTitleEdit" : mode.kind === "duplicate" ? "remindersDialogTitleDuplicate" : "remindersDialogTitleNew";
 
-  return (
-    <>
-        <div className="flex items-center gap-3">
-          <DialogTitle className="flex-1">{t(dialogTitle)}</DialogTitle>
-          <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" aria-label={t("close")} />}>
-            <X className="size-[18px]" />
-          </DialogClose>
-        </div>
-
+  const copy = templateCopy[locale];
+  const form = (
         <form noValidate onSubmit={handleSave} className="space-y-4">
           <div className="space-y-2">
             <label htmlFor="reminder-title" className={FIELD_LABEL}>
@@ -524,6 +520,29 @@ function ReminderFormBody({
             </Button>
           </DialogFooter>
         </form>
+  );
+
+  return (
+    <>
+        <div className="flex items-center gap-3">
+          <DialogTitle className="flex-1">{t(dialogTitle)}</DialogTitle>
+          <DialogClose render={<Button variant="ghost" size="icon-sm" className="-mr-1.5" aria-label={t("close")} />}>
+            <X className="size-[18px]" />
+          </DialogClose>
+        </div>
+
+        {mode.kind === "create" && organizationId ? (
+          <Tabs defaultValue="custom" className="min-w-0 gap-4">
+            <TabsList aria-label={t(dialogTitle)}>
+              <TabsTrigger value="custom">{copy.custom}</TabsTrigger>
+              <TabsTrigger value="templates">{copy.templates}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="custom">{form}</TabsContent>
+            <TabsContent value="templates">
+              <MemberTemplates orgId={organizationId} locale={locale} onDone={onClose} />
+            </TabsContent>
+          </Tabs>
+        ) : form}
     </>
   );
 }

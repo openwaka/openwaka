@@ -462,6 +462,7 @@ export async function deleteOrganizationDatabaseRecords(
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'automation-template-install' AND starts_with(cache_key, ${orgId + ":"})`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
       .update(tables.session)
@@ -612,6 +613,11 @@ export async function deleteUserDatabaseRecords(input: {
       WHERE lower(identifier) IN (${sql.join(emailIdentifiers.map((id) => sql`${id}`), sql`, `)})
          OR left(identifier, ${userCodePrefix.length}) = ${userCodePrefix}
          OR identifier = ${passwordAttemptKey}
+    `);
+    // Include personal installations from teams this account has already left.
+    await tx.execute(sql`
+      DELETE FROM chat_state_cache WHERE key_prefix = 'automation-template-install'
+        AND split_part(cache_key, ':', 2) = 'personal' AND split_part(cache_key, ':', 3) = ${input.userId}
     `);
     await tx.delete(tables.chatStateCache).where(and(
       inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click"]), eq(tables.chatStateCache.cacheKey, input.userId),

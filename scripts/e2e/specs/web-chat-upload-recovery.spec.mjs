@@ -59,7 +59,10 @@ test("failed chat attachments block sending until retried or explicitly removed"
   await input.evaluate((el, bytes) => {
     const data = new DataTransfer();
     data.items.add(new File([new Uint8Array(bytes)], "screenshot.png", { type: "image/png" }));
-    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    // Firefox drops the supplied files from a constructed ClipboardEvent.
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: data });
+    el.dispatchEvent(paste);
   }, [...png]);
   const retry = page.getByRole("button", { name: "Retry screenshot.png" });
   await retry.waitFor();

@@ -27,7 +27,7 @@ import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection } fr
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
-import { channelScheduledResultText, failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { currentTelegramLink, telegramAuth, verifyTelegramScheduledRun } from "../lib/telegram-auth";
 import {
@@ -109,7 +109,7 @@ const bridge = telegramChannel({
       const { channel, session } = ctx;
       if (data.kind !== "text" || data.phase !== "reply" || typeof data.value !== "string" ||
           !data.value.trim() || data.interrupted) return;
-      let text = data.value;
+      const text = data.value;
       const auth = session.auth.current;
       const segmentId = auth?.attributes.scheduledSegmentId;
       const chatId = channel.telegram.chatId;
@@ -119,7 +119,6 @@ const bridge = telegramChannel({
           return;
         }
         try {
-          text = await channelScheduledResultText(segmentId, text);
           const { id } = await deliverFinalReply("telegram", async () => {
             const sent = await channel.telegram.post(text);
             if (!sent.id) throw new Error("Telegram returned no message ID");

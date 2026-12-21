@@ -162,14 +162,19 @@ test("web: console tasks default to personal task mode with simplified form, sho
     t.assert.match(JSON.stringify(requests.at(-1).input.prompt), /Recent runs of this task, newest first[^"]*blocked/);
     await page.goto(`${web.url}/reminders/${task.id}?tab=runs`);
     const runs = page.getByRole("tabpanel");
-    for (const label of ["Task blocked", "Task partially completed", "Task completed"]) {
+    for (const label of ["Task blocked", "Partially completed", "Completed"]) {
       await runs.getByText(label, { exact: true }).first().waitFor();
     }
-    t.assert.equal(await runs.getByText("Sent", { exact: true }).count(), 4);
+    t.assert.equal(await runs.getByText("Sent", { exact: true }).count(), 0);
+    t.assert.equal(await runs.getByText("Completed", { exact: true }).count(), 2);
+    t.assert.match(await runs.getByText("Partially completed", { exact: true }).getAttribute("class"), /text-orange/);
+    t.assert.match(await runs.getByText("Task blocked", { exact: true }).getAttribute("class"), /text-destructive/);
     await t.screenshot(page, "task-outcomes", { caption: "All four messages arrived. The two latest runs report a partial check and a blocked check." });
     await page.goto(web.url + "/chat");
-    await replies.filter({ hasText: /Partially completed.*Checked release notes/s }).waitFor();
-    await replies.filter({ hasText: /Task blocked.*Could not check the vendor file/s }).waitFor();
+    await replies.getByText("Checked release notes. Could not check the vendor file.", { exact: true }).waitFor();
+    await replies.getByText("Could not check the vendor file.", { exact: true }).waitFor();
+    t.assert.equal(await replies.filter({ hasText: /Partially completed|Task blocked/i }).count(), 0);
+    await replies.getByText("Checked release notes. Could not check the vendor file.", { exact: true }).evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
     await t.screenshot(page, "task-gaps", { caption: "The notifications identify what Waka could not check." });
 
     // Link WhatsApp so the member has 2 target channels: Send to appears on create, while Who can see it and How it runs remain hidden.

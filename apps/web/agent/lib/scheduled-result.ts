@@ -49,26 +49,6 @@ export async function recordScheduledOutcome(segmentId: string, assessment?: Sch
   `);
 }
 
-const outcomeLabel = {
-  en: { partial: "Partially completed", blocked: "Task blocked" },
-  zh: { partial: "部分完成", blocked: "任务受阻" },
-  de: { partial: "Teilweise abgeschlossen", blocked: "Aufgabe blockiert" },
-  "pt-BR": { partial: "Parcialmente concluída", blocked: "Tarefa bloqueada" },
-};
-
-export function scheduledResultText(text: string, outcome: ScheduledTaskOutcome | undefined, locale: string | null | undefined) {
-  if (outcome !== "partial" && outcome !== "blocked") return text;
-  return [outcomeLabel[emailLocale(locale)][outcome], text.trim()].filter(Boolean).join("\n\n");
-}
-
-export async function channelScheduledResultText(segmentId: string, text: string) {
-  const segment = await db.query.message.findFirst({
-    where: { id: segmentId, role: "assistant" }, columns: {},
-    with: { turn: { columns: { parts: true }, with: { createdBy: { columns: { locale: true } } } } },
-  });
-  return scheduledResultText(text, scheduledTriggerOf(readParts(segment?.turn.parts))?.taskOutcome, segment?.turn.createdBy?.locale);
-}
-
 export type DeliveredFile = { callId: string; filename: string };
 
 export function scheduledDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {

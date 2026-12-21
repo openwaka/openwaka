@@ -14,7 +14,7 @@ import { deliverFinalReply } from "../lib/final-reply";
 import { currentImessageLink, imessageAuth, verifyImessageScheduledRun } from "../lib/imessage-auth";
 import { imessageIntake } from "../lib/imessage-intake";
 import { imessageProvider } from "../lib/imessage-provider";
-import { channelScheduledResultText, failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
+import { failScheduledRun, finishScheduledRun } from "../lib/scheduled-result";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
 import { applySkillCommand } from "../lib/skill-command";
 import { memberScope } from "../lib/tool-support";
@@ -50,7 +50,7 @@ async function createBridge(settings: ImessageSettings) {
         const thread = channel.thread;
         if (data.kind !== "text" || data.phase !== "reply" || typeof data.value !== "string" ||
             !data.value.trim() || data.interrupted || !thread) return;
-        let text = data.value;
+        const text = data.value;
         const auth = session.auth.current;
         const segmentId = auth?.attributes.scheduledSegmentId;
         if (auth && typeof segmentId === "string") {
@@ -59,7 +59,6 @@ async function createBridge(settings: ImessageSettings) {
             return;
           }
           try {
-            text = await channelScheduledResultText(segmentId, text);
             const { messageId } = await deliverFinalReply("imessage", () => deliverImessage(thread.id, { markdown: text }), undefined, agentActor(auth, session.id + ":" + data.partId));
             const part: MessagePart = {
               type: "tool-post_message", toolCallId: messageId, state: "output-available", input: { text }, output: { ok: true },

@@ -165,10 +165,9 @@ test("uses the member's language and title, then releases results in creation or
   }
 });
 
-test("partial checks keep their outcome and label when WhatsApp defers delivery", async () => {
+test("partial checks keep their outcome and explanation when WhatsApp defers delivery", async () => {
   const run = await createRun();
   const delivery = fakeDelivery();
-  await db.update(tables.user).set({ locale: "en" }).where(eq(tables.user.id, userId));
   await recordScheduledOutcome(run.id, "partial");
   await recordScheduledReply(run.auth, threadId, "Checked stock. Orders unavailable.", rejectText, delivery);
   const waiting = await readRun(run.id);
@@ -181,7 +180,7 @@ test("partial checks keep their outcome and label when WhatsApp defers delivery"
   }, delivery.state);
   const received = await readRun(run.id);
   assert.equal(received.status, "done");
-  assert.deepEqual(sent, [title + "\n\nPartially completed\n\nChecked stock. Orders unavailable."]);
+  assert.deepEqual(sent, [title + "\n\nChecked stock. Orders unavailable."]);
   assert.equal(scheduledTriggerOf(readParts(received.turn.parts))?.taskOutcome, "partial");
 });
 

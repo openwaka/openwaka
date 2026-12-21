@@ -429,8 +429,7 @@ test("Telegram reports a missing file as blocked and Slack reports mixed source 
     await contextStorage.run(container, () => adapter["content.completed"]({
       type: "content.completed", data: { partId: "reply", kind: "text", phase: "reply", value: text }, scope: { turnId: session.turn.id },
     }, context));
-    const expected = (slack ? "Partially completed" : "Task blocked") + "\n\n" + text;
-    assert.deepEqual(posts, [expected]);
+    assert.deepEqual(posts, [text]);
     const segment = await db.query.message.findFirst({ where: { id: segmentId }, with: { turn: true } }).then(requireRow);
     assert.equal(segment.status, "done");
     assert.equal(scheduledTriggerOf(readParts(segment.turn.parts))?.taskOutcome, outcome);

@@ -136,7 +136,7 @@ Task status (`Reminder.status`):
 | `completed` | A one-off whose scheduled slot was claimed or failed before starting. If the scheduled run failed, the console displays the failure on the task. Giving the task a future schedule reactivates it. |
 | `cancelled` | Permanent. The task and its run history stay but it cannot be edited or resumed. There is no delete. |
 
-The Runs tab shows the task result separately from delivery. A scheduled trigger can record `taskOutcome` (`completed`, `partial` or `blocked`). A delivered notification can describe a blocked check. Older runs without this field keep their original delivery label. The same-audience recall preserves partial and blocked results. A failed delivery still counts as failed.
+The Runs tab shows one status. For delivered or completed runs, the task assessment takes precedence. Delivery failures retain their own status. Messages explain missing checks without a generated heading. A scheduled trigger can record `taskOutcome` (`completed`, `partial` or `blocked`). A delivered notification can describe a blocked check. Older runs without this field keep their original delivery label. The same-audience recall preserves partial and blocked results. A failed delivery still counts as failed.
 
 Run status shown in the console (from the occurrence and, once it starts, its turn; [`turn-outcome.ts`](../packages/db/src/turn-outcome.ts)):
 

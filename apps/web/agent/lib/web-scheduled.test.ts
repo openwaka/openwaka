@@ -208,29 +208,28 @@ test("reported task coverage survives delivery, retries and repeated settlement"
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
   const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
   const posted = t.mock.fn(async (_message: { text: string }) => {});
-  const bodies = {
-    blocked: "Não encontrei a pasta. Qual pasta devo verificar?",
-    partial: "Verifiquei vendas. O estoque estava indisponível.",
-    completed: "Verifiquei vendas e estoque.",
-  };
-  for (const outcome of ["partial", "blocked", "completed"] as const) {
+  for (const [outcome, text] of [
+    ["partial", "Verifiquei vendas. O estoque estava indisponível."],
+    ["blocked", "Não encontrei a pasta. Qual pasta devo verificar?"],
+    ["completed", "Verifiquei vendas e estoque."],
+    ["blocked", ""],
+  ] as const) {
     const { sent, row } = await dueRun();
     const session = { auth: { current: sent.auth } };
     const tool = dynamicEvaluate(reportProblem)({ session });
     const report = (assessment: string) => tool.execute({ problem: "instruction_unclear", what: "Private diagnostic", outcome: assessment }, { session });
     await report("blocked");
     await report(outcome);
-    await settleWebScheduledRun(sent.auth, null, bodies[outcome], posted);
-    await settleWebScheduledRun(sent.auth, null, bodies[outcome], posted);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
     const segment = await row();
     const anchor = await db.query.message.findFirst({ where: { id: segment.turnId } }).then(requireRow);
     assert.equal(scheduledTriggerOf(readParts(anchor.parts))?.taskOutcome, outcome);
     assert.equal(segment.status, "done");
-    const label = outcome === "partial" ? "Parcialmente concluída\n\n" : outcome === "blocked" ? "Tarefa bloqueada\n\n" : "";
-    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, label + bodies[outcome]);
+    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, text || "Não consegui verificar tudo o que a tarefa pediu.");
     assert.doesNotMatch(JSON.stringify([segment.parts, anchor.parts]), /Private diagnostic/);
   }
-  assert.equal(posted.mock.callCount(), 3);
+  assert.equal(posted.mock.callCount(), 4);
 });
 
 test("a team scheduled task delivers its web file to the recipient's private workspace", async (t) => {

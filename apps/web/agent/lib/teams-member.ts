@@ -59,6 +59,11 @@ function directoryKey(tenant: string, user: string) {
   return JSON.stringify([tenant.toLowerCase(), user.toLowerCase()]);
 }
 
+function unverifiableChannel(reason: "host_unavailable" | "count_mismatch" | "identity_mismatch" | "role_mismatch") {
+  console.warn("Teams channel verification failed", { reason });
+  return null;
+}
+
 async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
   scope: "channel" | "groupChat", raw?: unknown) {
   const roster = await readMembers(target, room.room);
@@ -69,9 +74,10 @@ async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, bo
   // Do not expose contacts, start a turn or send a draft when either list is incomplete.
   const channel = scope === "channel";
   const host = channel ? await teamsChannelHost(room, raw) : null;
-  if (channel && !host) return null;
+  if (channel && !host) return unverifiableChannel("host_unavailable");
   const members = host ? await teamsMembership.channelMembers(tenant, host, room.room).catch(() => null) : null;
-  if (channel && members?.length !== parsed.data.length) return null;
+  if (channel && !members) return null;
+  if (members && members.length !== parsed.data.length) return unverifiableChannel("count_mismatch");
   const graph = new Map(members?.map(member => [directoryKey(member.tenantId, member.aadObjectId), member]));
   const internal: Profile[] = [];
   const ids = new Set<string>();
@@ -83,9 +89,9 @@ async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, bo
     if (!type || ids.has(person.id) || (directoryId && directoryIds.has(directoryId))) return null;
     if (channel) {
       const entry = directoryId && graph.get(directoryId);
-      if (!entry) return null;
+      if (!entry) return unverifiableChannel("identity_mismatch");
       const outside = entry.tenantId.toLowerCase() !== tenant.toLowerCase() || entry.roles.includes("guest");
-      if (outside !== (type === "external")) return null;
+      if (outside !== (type === "external")) return unverifiableChannel("role_mismatch");
     }
     ids.add(person.id);
     if (directoryId) directoryIds.add(directoryId);

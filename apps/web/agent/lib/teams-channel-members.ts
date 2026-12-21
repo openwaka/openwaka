@@ -32,6 +32,7 @@ function continuation(link: string, endpoint: URL) {
 
 /** Read direct and indirect channel members under the installed Teams app's RSC grant. */
 export async function channelMembers(tenant: string, teamId: string, channelId: string): Promise<ChannelMember[]> {
+  let reason = "configuration";
   try {
     const app = process.env.TEAMS_APP_ID?.trim();
     const password = process.env.TEAMS_APP_PASSWORD?.trim();
@@ -41,6 +42,7 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
       throw new Error("Invalid Teams configuration or channel");
     }
     const options = { signal: AbortSignal.timeout(5000), redirect: "error", cache: "no-store", credentials: "omit" } as const;
+    reason = "authentication";
     const tokenResponse = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
       ...options, method: "POST",
       body: new URLSearchParams({ client_id: app, client_secret: password,
@@ -57,8 +59,11 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
     let count: number | undefined;
     while (pages.size < 100 && !pages.has(url)) {
       pages.add(url);
+      reason = "graph_request";
       const response = await fetch(url, { ...options, headers: { authorization: `Bearer ${bearer}` } });
+      if (response.status === 403) reason = "graph_forbidden";
       if (response.status !== 200) throw new Error("Graph request failed");
+      reason = "invalid_page";
       const data = page.parse(await response.json());
       if (data["@odata.count"] !== undefined) {
         if (count !== undefined && count !== data["@odata.count"]) throw new Error("Inconsistent member count");
@@ -79,10 +84,12 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
         options.signal.throwIfAborted();
         return result;
       }
+      reason = "invalid_paging";
       url = continuation(data["@odata.nextLink"], endpoint);
     }
   } catch {
     // Never surface token responses, authorization headers, or provider-supplied error bodies.
   }
+  console.warn("Teams channel verification failed", { reason });
   throw new Error("Unable to verify Teams channel membership");
 }

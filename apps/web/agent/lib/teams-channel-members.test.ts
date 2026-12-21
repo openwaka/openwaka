@@ -115,3 +115,12 @@ test("the token exchange and the last page share one deadline", async t => {
   await assert.rejects(read, unavailable);
   assert.equal(controller.signal.aborted, true);
 });
+
+test("membership diagnostics include a fixed reason without response data or identifiers", async t => {
+  const warning = t.mock.method(console, "warn", () => {});
+  mockGraph(t, new Response("private provider details", { status: 403 }));
+  await assert.rejects(read, unavailable);
+  assert.deepEqual(warning.mock.calls.map(call => call.arguments), [
+    ["Teams channel verification failed", { reason: "graph_forbidden" }],
+  ]);
+});

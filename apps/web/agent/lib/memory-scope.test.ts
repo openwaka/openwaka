@@ -6,6 +6,8 @@ import { db, ensureChat, sealChannelSecret, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/db/testing";
 
 import { runtimeCapabilities } from "./runtime-capabilities";
+import { teamsChannelHost } from "./teams-history";
+import { teamsMembership } from "./teams-member";
 import { memoryGrant } from "./memory-scope";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -104,6 +106,17 @@ test("Teams memory rechecks the directory and never brings personal facts into a
     teamsTenantId, serviceUrl, botId: "bot" });
   const sender = { id: teamsUserId, tenantId: teamsTenantId, aadObjectId: teamsAadObjectId,
     userRole: "user", userPrincipalName: email, email };
+  const host = randomUUID();
+  await teamsChannelHost({ orgId, connectionId: teamsConnectionId, room: "project" }, { channelData: { team: { aadGroupId: host } } });
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+  });
+  let permitted = true;
+  t.mock.method(teamsMembership, "channelMembers", async (tenant, teamId, channel) => {
+    assert.deepEqual([tenant, teamId, channel], [teamsTenantId, host, "project"]);
+    if (!permitted) throw new Error("Forbidden");
+    return [{ tenantId: teamsTenantId, aadObjectId: teamsAadObjectId, roles: [] }];
+  });
   let outside = false;
   t.mock.method(globalThis, "fetch", async (url: string) => {
     if (new URL(url).hostname === "login.microsoftonline.com") {
@@ -142,6 +155,10 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId, platform: "teams" } });
   assert.equal(chats.length, 2);
   assert.ok(chats.some(chat => chat.channelId === JSON.stringify([teamsTenantId, "project"]) && chat.threadRootId === teamsConnectionId));
+  permitted = false;
+  assert.equal(await memoryGrant("channel", room, signal, true), undefined);
+  assert.equal(await memoryGrant("organization", room, new AbortController().signal), undefined);
+  permitted = true;
   outside = true;
   assert.equal((await runtimeCapabilities(room, signal)).files, undefined);
   assert.equal(await memoryGrant("channel", room, signal, true), undefined);

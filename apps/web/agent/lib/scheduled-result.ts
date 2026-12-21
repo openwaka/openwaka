@@ -1,4 +1,5 @@
-import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, whereSql } from "@waka/db";
+import { boundRow, db, readParts, scheduledTriggerOf, tables, type MessagePart, type ScheduledTaskOutcome, whereSql } from "@waka/db";
+import { sql } from "drizzle-orm";
 import { emailLocale } from "../../lib/locale";
 
 const failureCopy = {
@@ -32,9 +33,45 @@ const failureCopy = {
   },
 };
 
+/**
+ * Store the assessment on the trigger, separate from delivery receipts on the assistant segment.
+ * Settlement fills an unassessed run; only an explicit new assessment can replace a reported gap.
+ * jsonb_set also preserves an audience snapshot concurrently written by memory recall.
+ */
+export async function recordScheduledOutcome(segmentId: string, assessment?: ScheduledTaskOutcome) {
+  await db.execute(sql`
+    UPDATE message AS trigger SET parts = jsonb_set(trigger.parts, '{0,data,taskOutcome}', to_jsonb(${assessment ?? "completed"}::text))
+    FROM message AS segment
+    WHERE segment.id = ${segmentId} AND segment.role = 'assistant' AND trigger.id = segment."turnId"
+      AND trigger.role = 'user' AND trigger.parts->0->>'type' = 'data-scheduled-trigger'
+      AND (trigger.parts->0->'data'->>'executionMode') IS DISTINCT FROM 'memory'
+      AND ${assessment ? sql`segment.status = 'unknown'` : sql`NOT ((trigger.parts->0->'data') ? 'taskOutcome')`}
+  `);
+}
+
+const outcomeLabel = {
+  en: { partial: "Partially completed", blocked: "Task blocked" },
+  zh: { partial: "部分完成", blocked: "任务受阻" },
+  de: { partial: "Teilweise abgeschlossen", blocked: "Aufgabe blockiert" },
+  "pt-BR": { partial: "Parcialmente concluída", blocked: "Tarefa bloqueada" },
+};
+
+export function scheduledResultText(text: string, outcome: ScheduledTaskOutcome | undefined, locale: string | null | undefined) {
+  if (outcome !== "partial" && outcome !== "blocked") return text;
+  return [outcomeLabel[emailLocale(locale)][outcome], text.trim()].filter(Boolean).join("\n\n");
+}
+
+export async function channelScheduledResultText(segmentId: string, text: string) {
+  const segment = await db.query.message.findFirst({
+    where: { id: segmentId, role: "assistant" }, columns: {},
+    with: { turn: { columns: { parts: true }, with: { createdBy: { columns: { locale: true } } } } },
+  });
+  return scheduledResultText(text, scheduledTriggerOf(readParts(segment?.turn.parts))?.taskOutcome, segment?.turn.createdBy?.locale);
+}
+
 export type DeliveredFile = { callId: string; filename: string };
 
-export function webDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {
+export function scheduledDeliveryParts(id: string, text: string, files: readonly DeliveredFile[]): MessagePart[] {
   return [
     { type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true } },
     ...files.map(({ callId, filename }): MessagePart => ({

@@ -9,7 +9,7 @@ import { sendNotice } from "../../lib/notification-emails";
 import { isLocale, type Locale } from "../../lib/locale";
 import { SCHEDULED_HEADING } from "../../lib/web-chat";
 import { sessionIdentity, type SessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun, webDeliveryParts, type DeliveredFile } from "./scheduled-result";
+import { failScheduledRun, finishScheduledRun, recordScheduledOutcome, scheduledResultText, scheduledDeliveryParts, type DeliveredFile } from "./scheduled-result";
 
 const COPY = {
   en: {
@@ -115,11 +115,7 @@ export async function settleWebScheduledRun(
     await notifyFailure(error);
     return;
   }
-  if (!text.trim()) {
-    await finishScheduledRun(segmentId, null);
-    return;
-  }
-
+  await recordScheduledOutcome(segmentId);
   let notice: { to: string; subject: string; link: string; locale: Locale; title: string };
   try {
     const { segment, user } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), segmentId, threadId);
@@ -128,6 +124,11 @@ export async function settleWebScheduledRun(
     if (!trigger) throw new Error("Scheduled trigger missing");
     const title = trigger.title.replace(/\s+/g, " ");
     const locale = isLocale(user.locale) ? user.locale : "en";
+    text = scheduledResultText(text, trigger.taskOutcome, locale);
+    if (!text.trim()) {
+      await finishScheduledRun(segmentId, null);
+      return;
+    }
     const copy = COPY[locale];
     await append({ id: segmentId, threadId, heading: SCHEDULED_HEADING[locale](title), text });
     notice = { to: user.email, subject: copy.subject(title), link: copy.link, locale, title };
@@ -141,8 +142,8 @@ export async function settleWebScheduledRun(
   }
 
   // The run history derives delivery status from its confirmed post_message part.
-  await finishScheduledRun(segmentId, null, webDeliveryParts(segmentId, text, files));
-  if (isPlaceholderEmail(notice.to)) return;
+  const settled = await finishScheduledRun(segmentId, null, scheduledDeliveryParts(segmentId, text, files));
+  if (!settled.count || isPlaceholderEmail(notice.to)) return;
   try {
     const send = await emailSenderFromEnv();
     if (!send) return;

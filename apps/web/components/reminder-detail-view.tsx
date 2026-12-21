@@ -400,7 +400,8 @@ function trackResultOpened(organizationId: string | null, run: SimulationRecord,
 function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
   const shown = runReason(run);
-  const tone = runTone(run.status);
+  const incomplete = run.taskOutcome === "partial" || run.taskOutcome === "blocked";
+  const tone = runTone(incomplete && !runNotSent(run.status) ? "unknown" : run.status);
   const bad = runNotSent(run.status);
   const trigger =
     run.trigger === "manual"
@@ -420,6 +421,14 @@ function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: {
           <span className={cn("ml-auto text-[13px] font-medium", tone.text)}>{t(runStatusKey(run.status))}</span>
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          {run.taskOutcome ? (
+            <>
+              <span className={incomplete ? "font-medium text-destructive" : undefined}>
+                {t(run.taskOutcome === "blocked" ? "remindersTaskBlocked" : run.taskOutcome === "partial" ? "remindersTaskPartial" : "remindersTaskComplete")}
+              </span>
+              <MetaDot />
+            </>
+          ) : null}
           <span>{trigger}</span>
           {run.durationMs !== null ? (
             <>

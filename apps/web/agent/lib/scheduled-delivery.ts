@@ -18,7 +18,7 @@ import type { StateAdapter } from "chat";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { emailLocale } from "../../lib/locale";
 import { sessionIdentity } from "./identity";
-import { failScheduledRun, finishScheduledRun } from "./scheduled-result";
+import { channelScheduledResultText, failScheduledRun, finishScheduledRun } from "./scheduled-result";
 import { record } from "./tool-support";
 import { checkScheduledRecipient, verifyScheduledRun } from "./whatsapp-auth";
 import type { createBrazilFallback } from "./whatsapp-brazil-fallback";
@@ -52,6 +52,7 @@ export async function recordScheduledReply(
   const { scheduledSegmentId, waUserId } = auth.attributes;
   if (typeof scheduledSegmentId !== "string" || typeof waUserId !== "string") return;
   const identity = sessionIdentity({ current: auth });
+  text = await channelScheduledResultText(scheduledSegmentId, text);
   let sent;
   try {
     sent = await deliver(text, async (recipient) => {

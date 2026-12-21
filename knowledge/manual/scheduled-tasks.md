@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Results return to the chat, Slack thread or DM by default. In Slack, try “Post our weekly report in #sales every Monday at 9.” Check the channel before approving a team task.
+Results go to the same chat by default. In Slack, try “Post our weekly report in #sales Mondays at 9.” Check the target before approval.
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
@@ -21,7 +21,9 @@ Personal tasks are private and can use your files and accounts. Team tasks are v
 
 Direct chats default to personal tasks, shared Slack rooms to team tasks. Personal tasks can continue the chat or run separately. Team tasks always run separately. Separate runs start with the instruction, task memory and last three outcomes. Tasks created on the web page are personal and separate. Results go to web chat or your linked WhatsApp, Telegram or iMessage.
 
-Internal Slack tasks can [summarize channel messages and files](channel-slack.md). If a result is pending, Waka can schedule a follow-up and tell you when.
+Internal Slack tasks can [summarize channel messages and files](channel-slack.md). Waka can schedule a follow-up for pending results.
+
+For webhooks and Slack messages, see [Event handlers](event-triggers.md).
 
 ## Availability and prerequisites
 

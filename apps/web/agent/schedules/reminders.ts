@@ -1,3 +1,4 @@
+import { expireEventRuns } from "@waka/db";
 import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
@@ -16,6 +17,7 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
+      await expireEventRuns().catch(() => console.warn("Event timeout cleanup unavailable"));
       await dispatchDueReminders(reminderSender(to));
     });
   },

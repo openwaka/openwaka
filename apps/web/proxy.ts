@@ -35,6 +35,14 @@ export function proxy(request: NextRequest) {
     return response;
   }
 
+  // Rewrite before withEve's beforeFiles rule so it can forward the untouched body and query to the channel.
+  const webhook = /^\/api\/webhooks\/([a-zA-Z0-9_-]+)$/.exec(pathname);
+  if (webhook && request.method === "POST") {
+    const target = request.nextUrl.clone();
+    target.pathname = "/eve/v1/events/" + webhook[1];
+    return NextResponse.rewrite(target);
+  }
+
   // Billing is a workbench page: a real 404 while billing is off, before the App Router can stream the layout, and
   // never next-intl's locale routing while it is on.
   if (pathname === "/billing") {

@@ -1360,7 +1360,7 @@
       },
       {
         "title": "Get credits",
-        "body": "Once approved, credits go to the Waka team you name in the form."
+        "body": "After approval, we verify your Waka account email and credit your team."
       }
     ],
     "rewards": {
@@ -1420,11 +1420,11 @@
       },
       {
         "q": "What do I need for the Lark form?",
-        "a": "Have your Waka sign-in email, team name, social handle, post URL, publication date and views or impressions ready. Include the proof required for your platform and hide private details."
+        "a": "Have your Waka account email, social handle, post URL, publication date and views or impressions ready. Include the proof required for your platform and hide private details."
       },
       {
         "q": "Which team gets the credits if I belong to several?",
-        "a": "Enter one Waka team you belong to. We check your sign-in email and membership before awarding shared credits to that team."
+        "a": "Use the email you sign in to Waka with. If your account belongs to several teams, we’ll email you to confirm which one should receive the credits."
       },
       {
         "q": "Can I claim more credits if the same post gets more views?",

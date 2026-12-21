@@ -5,13 +5,13 @@ The [public page](../../apps/web/app/(landing)/%5Blocale%5D/creator-program/page
 ## Configure the form
 
 1. In a restricted Lark Base, create a form view. Give outside visitors only the link for filling it out. Keep the grid, response summaries and review fields private. Use a separate test form for staging.
-2. Ask for the Waka sign-in email, receiving team name, platform, creator handle, public post URL, publication date and organic view count (impressions for LinkedIn). Use a required confirmation covering authorship, eligibility and disclosure. Ask the author to redact private details.
+2. Ask for the Waka account email (required email field), platform, creator handle, public post URL, publication date and organic view count (impressions for LinkedIn). Use a required confirmation covering authorship, eligibility and disclosure. Ask the author to redact private details.
 3. Ask for analytics screenshots on Instagram and TikTok. On LinkedIn, request a screenshot below 15,000 impressions or a screen recording at and above 15,000. Accept a link accessible to reviewers if anonymous uploads are unavailable. Review public counts on X and YouTube.
 4. The official public response link is the default. To override it, set `WAKA_CREATOR_FORM_URL` to the public HTTPS response URL before building the site. Never use a Base management link, an app secret or a user-specific prefill. The [URL check](../../apps/web/lib/creator-form.ts) rejects blank or invalid overrides, leaving the page visible with submissions closed.
 5. Check a signed-out desktop and phone can open the form, submit a test response and see no other responses. Check the response and attachments in the test Base, then confirm the live form, [tiers](../../apps/web/components/landing/creator-program/post.ts), brand handles, permissions and retention policy before launching.
 
 ## Review and issue credits
 
-Keep status, verified account and workspace IDs, normalized post ID, verified reach, approved credits, reviewer and transaction reference in internal columns only. Treat all form data as self-reported. Confirm ownership and team membership against the account before granting credits. Resolve ambiguous team names directly with the account holder.
+Keep status, verified account and workspace IDs, normalized post ID, verified reach, approved credits, reviewer and transaction reference in internal columns only. Treat all form data as self-reported. Confirm ownership and team membership against the account before granting credits. If the account belongs to several teams, confirm the receiving team with the account holder via their verified email before issuing credits.
 
 Check for duplicate posts, organic reach, posting date, account history, disclosure and monthly limits. Record the highest eligible single tier, verify no earlier grant, issue credits manually to the verified workspace and log the receipt. The form cannot grant credits or confirm a payout.

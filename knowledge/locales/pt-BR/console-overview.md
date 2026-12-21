@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: ce306c7d8d88
+source: 49b097973840
 ---
 
 ## O que faz
@@ -47,7 +47,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 
 ## Limites
 
-- Acesse o Programa de Criadores no rodapé do site. O formulário do Lark coleta os dados da conta, da equipe e do post que você informar. Oculte dados privados nas capturas e gravações.
+- Acesse o Programa de Criadores no rodapé do site. O formulário do Lark coleta o e-mail da sua conta Waka e os dados do post. Oculte dados privados nas capturas e gravações.
 - O chat na web aceita texto e arquivos anexados de até 25 MB cada. Só o WhatsApp transcreve áudios.
 - Tudo o que você vê é da equipe atual. Trocar de equipe troca o chat, as tarefas, os Docs, as habilidades, os membros e a cobrança exibidos.
 - O console não configura o WhatsApp, o Telegram nem o próprio app do Slack; isso é feito por quem administra a sua instalação. Quando um app não está configurado, os membros veem "Ainda não disponível — fale com seu administrador".

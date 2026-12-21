@@ -1360,7 +1360,7 @@
       },
       {
         "title": "Credits erhalten",
-        "body": "Nach der Freigabe gehen die Credits an das Waka-Team, das du im Formular angibst."
+        "body": "Nach der Freigabe prüfen wir die E-Mail-Adresse deines Waka-Kontos und schreiben deinem Team die Credits gut."
       }
     ],
     "rewards": {
@@ -1420,11 +1420,11 @@
       },
       {
         "q": "Welche Angaben brauche ich für das Lark-Formular?",
-        "a": "Halte deine Waka-Anmelde-E-Mail, Teamnamen, Profilnamen, Link, Veröffentlichungsdatum und Aufrufe oder Impressionen bereit. Füge die geforderten Nachweise hinzu und verdecke private Details."
+        "a": "Halte die E-Mail-Adresse deines Waka-Kontos, deinen Profilnamen, den Beitragslink, das Veröffentlichungsdatum und die Anzahl der Aufrufe oder Impressionen bereit. Füge die geforderten Nachweise hinzu und verdecke private Details."
       },
       {
         "q": "Welches meiner Teams bekommt die Credits?",
-        "a": "Nenne ein Waka-Team, dem du angehörst. Wir prüfen deine E-Mail-Adresse und Mitgliedschaft, bevor wir dem Team die gemeinsamen Credits gutschreiben."
+        "a": "Gib die E-Mail-Adresse an, mit der du dich bei Waka anmeldest. Wenn du mehreren Teams angehörst, klären wir vor der Gutschrift per E-Mail mit dir, welches Team die Credits bekommen soll."
       },
       {
         "q": "Kann ich für spätere Aufrufe weitere Credits erhalten?",

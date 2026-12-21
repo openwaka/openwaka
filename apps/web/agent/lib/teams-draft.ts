@@ -189,7 +189,7 @@ export async function submitTeamsDraft(activity: Input, target: TeamsHandle): Pr
     const allowed = async () => await live(item) && await privateOwner(item, activity, target) && Date.now() < +row.expiresAt!;
     if (settings && await allowed()) {
       const handle = installedTeamsHandle(settings, { serviceUrl: item.service, tenantId: item.attrs.teamsTenantId,
-        bot: { id: item.bot }, conversationType: item.attrs.teamsConversationType, conversationId: item.room,
+        bot: { id: item.bot }, conversationType: item.attrs.teamsConversationType, conversationId: item.attrs.teamsConversationId,
         replyToActivityId: item.attrs.teamsReplyToId }, AbortSignal.timeout(120_000), connectorFetch);
       try {
         for (const part of item.text.match(/[\s\S]{1,6000}/gu)!) {

@@ -14,9 +14,10 @@ import { connectorFetch } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel", threaded = true) {
   const orgId = randomUUID(), userId = randomUUID(), memberId = randomUUID(), tenantId = randomUUID();
   const connection = randomUUID(), room = "room-" + randomUUID(), dm = "direct-" + randomUUID(), botId = "bot";
+  const conversationId = scope === "channel" && threaded ? room + ";messageid=root" : room;
   const serviceUrl = "https://smba.trafficmanager.net/emea/";
   const email = userId + "@example.test";
   const from = { id: "sender", aadObjectId: randomUUID(), tenantId, userRole: "member", email, userPrincipalName: email };
@@ -60,7 +61,10 @@ async function fixture(t: TestContext) {
       cards.push({ id, value: content.actions[0]?.data, preview: content.body[1].inlines[0].text });
       return Response.json({ id });
     } else {
-      assert.ok(pathname.endsWith("/" + room + "/activities/root"));
+      assert.equal(init.method, "POST");
+      assert.equal(pathname, "/emea/v3/conversations/" + encodeURIComponent(conversationId) + "/activities/root");
+      assert.deepEqual(body.conversation, { id: conversationId });
+      assert.equal(body.replyToId, "root");
       publicPosts.push(body.text);
       if (controls.limit) {
         controls.limit = false;
@@ -72,14 +76,14 @@ async function fixture(t: TestContext) {
     return Response.json({ id: randomUUID() });
   });
   const handle = (personal: boolean) => installedTeamsHandle(readTeamsSettings()!, { tenantId, serviceUrl,
-    conversationType: personal ? "personal" : "channel", conversationId: personal ? dm : room,
+    conversationType: personal ? "personal" : scope, conversationId: personal ? dm : conversationId,
     replyToActivityId: personal ? null : "root", bot: { id: botId }, triggeringUser: from }, new AbortController().signal, connectorFetch);
   const teams = handle(false), direct = handle(true);
   const fingerprint = await teamsExternalFingerprint(teams, room, tenantId, botId, from, connection, orgId, userId);
   assert.ok(fingerprint);
   const attrs = { orgId, userId, memberId, teamsConnectionId: connection, teamsAddress: randomUUID(), teamsTenantId: tenantId,
-    teamsUserId: from.id, teamsAadObjectId: from.aadObjectId, teamsConversationType: "channel",
-    teamsConversationId: room, teamsReplyToId: "root", teamsExternalFingerprint: fingerprint };
+    teamsUserId: from.id, teamsAadObjectId: from.aadObjectId, teamsConversationType: scope,
+    teamsConversationId: conversationId, teamsReplyToId: "root", teamsExternalFingerprint: fingerprint };
   const auth = { principalType: "user", principalId: userId, authenticator: "waka-teams", attributes: attrs };
   const ctx = { teams, state: { bot: { id: botId } }, thread: { post: teams.sendActivity } } as TeamsChannelContext;
   const review = (text: string) => reviewTeamsDraft(auth, ctx, text, "session:turn");
@@ -108,6 +112,17 @@ test("Only the requester's bound private card can post a draft, once", async t =
   assert.deepEqual(f.publicPosts, ["未公开草稿"]);
   assert.equal(f.cards.length, 1);
   assert.deepEqual(f.statuses, ["回复已发布。"]);
+});
+
+test("approved replies preserve bare channel and group chat addresses", async t => {
+  for (const scope of ["channel", "groupChat"] as const) {
+    await t.test(scope, async sub => {
+      const f = await fixture(sub, scope, false);
+      await f.review("approved text");
+      await f.click();
+      assert.deepEqual(f.publicPosts, ["approved text"]);
+    });
+  }
 });
 
 test("a preview cannot send its card if the lease expires during the final membership read", async t => {

@@ -410,7 +410,16 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
     })
     .then(requireRow);
   const chat = await ensureChat({ ...destination, organizationId: scope.orgId, threadRootId: scope.memberId });
-  return { teamOnly: audience !== "direct", organizationId: scope.orgId, userId: scope.userId, role: member.role, timeZone: resolveTimeZone(member.user.timeZone, member.organization.timeZone), chatId: chat.id };
+  const groupChatIds = destination.platform === "imessage" && destination.chatType === "group"
+    ? await db.query.chat.findMany({
+      where: { organizationId: scope.orgId, platform: "imessage", chatType: "group", channelId: destination.channelId },
+      columns: { id: true },
+    }).then((rows) => rows.map((row) => row.id))
+    : undefined;
+  return {
+    teamOnly: audience !== "direct", organizationId: scope.orgId, userId: scope.userId, role: member.role,
+    timeZone: resolveTimeZone(member.user.timeZone, member.organization.timeZone), chatId: chat.id, groupChatIds,
+  };
 }
 
 async function lookup(actor: ReminderActor & { teamOnly?: boolean }, id: string) {
@@ -436,6 +445,7 @@ function view(task: Task) {
   const destination = platform === "slack"
     ? (task.chat?.chatType === "p2p" || task.chat?.channelId?.startsWith("D") ? "Slack DM" : task.chat?.channelId?.includes(":") ? "Slack thread" : "Slack channel")
     : platform === "web" ? "creator's Web chat" :
+    platform === "imessage" && task.chat?.chatType === "group" ? "iMessage group chat" :
     `creator's ${platform === "telegram" ? reminderChannelNames.telegram : platform === "imessage" ? reminderChannelNames.imessage : reminderChannelNames.whatsapp} chat`;
   return {
     id: task.id, title: task.title, instruction: task.instruction, status: task.status,
@@ -637,7 +647,7 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms and iMessage groups visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
@@ -732,11 +742,14 @@ export async function reminderTools(ctx: DynamicContext) {
       inputSchema: z.object({}).strict(),
       async execute(_input, ctx) {
         const actor = await reminderActor(ctx.session.auth);
+        const chatFilter = "groupChatIds" in actor && actor.groupChatIds?.length
+          ? { chatId: { in: actor.groupChatIds } }
+          : { chatId: actor.chatId };
         const tasks = await db.query.reminder.findMany({
           where: {
             AND: [
               visibleReminderWhere(actor),
-              ...(actor.userId ? [{ OR: [{ chatId: actor.chatId }, { createdByUserId: actor.userId }] }] : []),
+              ...(actor.userId ? [{ OR: [chatFilter, { createdByUserId: actor.userId }] }] : []),
             ],
             ...(actor.teamOnly && { visibility: "org" }),
             status: { in: ["active", "paused"] },

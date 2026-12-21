@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: d6434cbc09bf
+source: e32284ce0291
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A Waka pode executar uma instrução salva mais tarde, como um lembrete ou um re
 
 Os agendamentos podem ser únicos, semanais (em dias escolhidos ou todo dia), mensais (do dia 1 ao 31; meses mais curtos usam o último dia) ou a cada N minutos. Os horários seguem o seu fuso horário no momento da criação (o da conta; se não houver, o da equipe; se não houver, UTC).
 
-Tarefas pessoais são o padrão em conversas diretas. Só você as vê e elas podem usar seus arquivos e contas privados. Tarefas da equipe são o padrão nas conversas compartilhadas do Slack. Todos os membros podem vê-las e elas só usam recursos da equipe. Em conversas internas verificadas, podem consultar colegas e [atualizar Docs da equipe](online-docs.md).
+Tarefas pessoais são o padrão em conversas diretas. Só você as vê e elas podem usar seus arquivos e contas privados. Tarefas da equipe são o padrão nas conversas compartilhadas do Slack e em grupos do iMessage. Todos os membros podem vê-las e elas só usam recursos da equipe. Em conversas internas verificadas, podem consultar colegas e [atualizar Docs da equipe](online-docs.md).
 
 Uma tarefa pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Tarefas criadas na página de agendamentos são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
@@ -38,6 +38,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 ## Limites
 
 - Tarefas pessoais no Slack exigem uma DM verificada. Membros podem agendar tarefas da equipe em canais internos verificados, DMs em grupo e [canais do Slack Connect](channel-slack.md) habilitados. No Slack Connect, quem criou a tarefa recebe uma prévia por DM por padrão. Com pedidos externos e envio automático habilitados, participantes externos só podem agendar e gerenciar tarefas da equipe nesse canal, no fuso do workspace. Voltar à prévia bloqueia essas postagens até que um membro crie uma tarefa ou o envio automático seja reativado. Destinos externos pausados ou não verificados bloqueiam a entrega.
+- Em um grupo confiável do iMessage, membros vinculados podem agendar tarefas da equipe entregues no grupo. Tarefas pessoais exigem um chat 1:1.
 - Até 30 tarefas ativas ou pausadas por membro em cada equipe, ao criar pelo chat.
 - Repetição a cada N minutos: no mínimo 10 minutos (30 minutos em algumas instalações próprias) e no máximo 31 dias.
 - Títulos de até 60 caracteres e instruções de até 2.000.

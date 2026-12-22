@@ -11,6 +11,11 @@ export const REVIEWED_CHANGES = {
   manage_doc: "doc-change-target",
   run_scheduled_task: "task-run-target",
   workspace_settings: "workspace-settings-target",
+  browser_open: "browser-step-target",
+  browser_click: "browser-step-target",
+  browser_fill: "browser-step-target",
+  browser_select: "browser-step-target",
+  browser_press: "browser-step-target",
 } as const;
 export type ReviewedChange = typeof REVIEWED_CHANGES[keyof typeof REVIEWED_CHANGES];
 

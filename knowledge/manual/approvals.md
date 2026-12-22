@@ -21,6 +21,7 @@ Declining cancels the action. Waka asks before these actions.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Renaming, sharing, leaving or disconnecting accounts in chat. Check the names and people.
 - On a custom MCP server, any tool the server does not mark as read-only.
+- In the pilot, a step that changes something on a [website](use-websites.md).
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
 - Cancelling a scheduled task for good, or running one now.
@@ -46,7 +47,7 @@ Only the requester can decide. Buttons follow your chat language. Where supporte
 
 ## How to use it
 
-Read what the request says it will do, then approve or deny. If you deny, Waka carries on without the action.
+Read the request, then approve or deny. If you deny, Waka carries on without it.
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 

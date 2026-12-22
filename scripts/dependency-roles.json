@@ -17,6 +17,7 @@
     },
     "Agent and chat": {
       "eve": "Runs agent turns, tools, approvals and scheduled work",
+      "@eve/agent-browser": "Defines the cloud browser's tools and runs them in its sandbox",
       "@vercel/sandbox": "Runs event scripts in isolated sandboxes on Vercel",
       "ai": "Handles model calls, chat streams and voice transcription",
       "@ai-sdk/openai-compatible": "Calls an optional OpenAI-compatible model endpoint",
@@ -196,6 +197,10 @@
       "actions/setup-node": "Installs Node.js for CI",
       "actions/upload-artifact": "Stores test reports and artifacts",
       "pnpm/action-setup": "Provides the pnpm command"
+    },
+    "Cloud browser packages": {
+      "agent-browser": "Controls the cloud browser from the command line",
+      "playwright-core": "Installs Chromium and its system libraries"
     }
   },
   "ubuntuSources": {

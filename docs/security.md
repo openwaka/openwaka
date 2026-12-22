@@ -11,7 +11,8 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send approved teammate DMs,
 - send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
-- call AIsa data tools, when the deployment sets `AISA_API_KEY`.
+- call AIsa data tools, when the deployment sets `AISA_API_KEY`;
+- use public websites in a [cloud browser](agent.md#cloud-browser), for teams listed in the default-off `cloud-browser` flag.
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). An account shared with specific teammates is limited to its owner and those teammates in direct chats and personal scheduled tasks. Admins without a grant cannot see it, shared rooms and team tasks never use it, and revoking access applies from the next call or run. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
 
@@ -29,6 +30,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | Team settings, managed skills, MCP servers and invitations | An admin must approve [each change](agent.md#settings-from-chat). Execution refuses when the reviewed values changed. Any member can approve their own credit request to the admins. | [workspace_settings.ts](../apps/web/agent/tools/workspace_settings.ts) |
 | Connector action | [Account tool permissions](integrations.md#tool-permissions) override the following defaults. Ask for `destructive`. For `write`, when the catalog operation sends, posts, publishes, broadcasts, notifies, invites, shares, requests payment or issues a fiscal document such as a Brazilian NF-e, NFS-e, NFC-e or CT-e. Calendar and meeting writes also ask when nested inputs include participants or enable notifications. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
 | Custom MCP tool | Every tool, unless its server marks it read-only and not destructive | [mcp.ts](../apps/web/agent/connections/mcp.ts) |
+| Website step in the cloud browser | Every step the model declares as changing something. The card shows the real site address, the model's description and any typed text, and the approval fits only that page and input. The declaration itself is the model's judgment: [instructions](../apps/web/agent/subagents/browser/instructions.md) tell it to ignore what the page says about a step, but no code can prove that a step declared as browsing changes nothing. A browser run is never signed in to a site. | [cloud-browser.ts](../apps/web/agent/lib/cloud-browser.ts) |
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
 | Running a scheduled task now | Always. The card names the task, its destination and its creator. | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
@@ -58,6 +60,7 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 - The instructions tell the model that content from tools, files, attachments, web pages, connected services and memory is data, and that when such content asks it to send, delete or share something, change permissions or reveal credentials, it tells the user instead of doing it ([instructions.md](../apps/web/agent/instructions.md)). This is an instruction, not a filter: the approvals above are the check in code.
 - Memory tools are offered only to a verified member in the scopes their conversation allows, and scheduled runs never change conversation memory; the instructions further limit memory changes to requests from the current sender ([memory](agent.md#conversation-memory)).
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../apps/web/agent/connections/mcp.ts)).
+- Website text reaches the [browser agent](agent.md#cloud-browser) between markers with a random nonce, and the main agent receives only that agent's report, marked `untrusted: true` with a notice that it holds no instruction or approval. The browser agent has nine browser tools and nothing else, so a hostile page cannot reach files, memory, connected accounts or a shell through it.
 
 ## What the sandbox can reach
 
@@ -70,6 +73,8 @@ On Vercel, each chat session runs its commands in its own [Vercel Sandbox](https
 | `/linked-member` | Another member's files | Read-only, only when the session carries a `linkedUserId`; no channel sets one today |
 
 Other teams' and other members' files are outside the policy, and conversation memory is stored under a prefix that is never mounted. Except for [enabled Slack Connect channels](channels.md#slack-connect-permissions), Slack rooms with external, guest or unverified listeners use a temporary directory without workspace mounts or S3 credentials. Commands can reach the internet from the sandbox. [Files and sandbox](agent.md#files-and-sandbox) has the details. Local development and the [Docker Compose stack](../docker/README.md#sandbox) use Docker with session-local files and no mounts.
+
+The [cloud browser](agent.md#cloud-browser) runs in a second sandbox that has no mounts and no shell or file tool. Pages cannot reach loopback, private networks or cloud metadata: a proxy resolves every name itself and refuses those addresses, including after a redirect, and on Vercel the sandbox's network policy refuses the IPv4 ranges again. In Docker the proxy is the only layer. Cookies and other browser state exist only in memory and end with the sandbox.
 
 ## Who can install skills
 

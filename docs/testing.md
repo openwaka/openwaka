@@ -70,6 +70,7 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
 | [`s3-blob-store.test.ts`](../packages/db/src/s3-blob-store.test.ts), [`object-store.test.ts`](../packages/db/src/object-store.test.ts) | `WAKA_REAL_S3=1` | A development bucket and its [storage credentials](deploy/env.md#storage). A local S3-compatible server works with `WAKA_S3_ENDPOINT` and `WAKA_S3_FORCE_PATH_STYLE=1`. | Blob and path-addressed object store behavior on a real bucket, under `waka-test/` keys that are deleted afterwards |
 | [`workspace.real.test.ts`](../apps/web/agent/lib/workspace.real.test.ts) | `WAKA_SANDBOX_REAL=1` | An isolated development bucket and OIDC role (`WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN`), Vercel Sandbox credentials | Eve's Vercel sandbox image installs s3fs and mounts the workspace spaces |
+| [`cloud-browser.real.test.ts`](../apps/web/agent/lib/cloud-browser.real.test.ts) | `WAKA_BROWSER_REAL=docker` or `vercel` | Docker, or Vercel Sandbox credentials. Public internet access | Installs the browser as the template does (about three minutes), opens public pages, refuses private addresses, answers page dialogs by approval, follows new tabs, and keeps the profile in memory where the sandbox's user cannot read it |
 
 ```bash
 WAKA_REAL_STRIPE=1 pnpm --filter @waka/web with-test-db tsx --test lib/billing/stripe.real.test.ts
@@ -178,6 +179,10 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 
 - **Cards, permissions and rooms, offline.** [E51](../apps/web/evals/everyday/E51.eval.ts) covers `user_settings` and `workspace_settings`. [E52](../apps/web/evals/everyday/E52.eval.ts) covers account, Doc and task actions. A scripted model calls the real tools on the local Eve server. The cases check the card text, that nothing changes before approval, that a declined or outdated card changes nothing, that members without the right get no card, and that scheduled runs and Slack Connect get none of these tools. They run in `pnpm evals:everyday:baseline`. The [shared helpers](../apps/web/evals/everyday/parity.ts) keep a new check to a few lines.
 - **Tool choice, real model.** `pnpm evals settings --strict` runs the [tool choice cases](../apps/web/evals/settings/tool-choice.eval.ts) with a development `AI_GATEWAY_API_KEY`. They give the configured model Waka's instructions with the shipped tool descriptions and schemas, and in-memory results. Each request must lead to exactly the one expected change, or to none plus a pointer to the web console for roles, keys and payments. They have no recorded baseline.
+
+### Browser evals
+
+`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, and that a password is never typed. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
 
 ### Workflow evals
 

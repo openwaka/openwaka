@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: a25bfd25b36c
+source: 9bd00b9ae633
 ---
 
 ## O que faz
@@ -17,6 +17,7 @@ Estas ações esperam aprovação:
 - Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
 - Renomear, compartilhar ou desconectar contas pelo chat, ou remover da sua lista uma conta compartilhada. Confira os nomes e as pessoas.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
+- No piloto, um passo que altera algo em um [site](use-websites.md).
 - Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
 - No chat, alterar a instrução, o agendamento, a visibilidade ou o canal do Slack de uma tarefa, retomá-la ou ativar ou aumentar o orçamento AIsa. Pausar, renomear ou reduzir o orçamento dispensa aprovação.
 - Cancelar uma tarefa agendada de vez ou executá-la agora.

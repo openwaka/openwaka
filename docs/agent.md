@@ -47,6 +47,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `bash` | Runs a shell command in the session sandbox, starting in the working directory below. | Every chat and scheduled run. |
 | `read_file`, `write_file`, `edit_file` | Read, write and edit files in the sandbox. Relative paths resolve from the working directory. `read_file` also opens images and PDFs. | Every chat and scheduled run. |
 | `web_fetch` | Reads public HTTP and HTTPS URLs using Eve’s bounded fetch and public-destination checks on every redirect. An HTML page that returns under 200 characters of text (usually one that needs JavaScript to render) carries a note telling the model to treat it as not opened. | Every chat. |
+| [`use_browser`](../apps/web/agent/tools/use_browser.ts) | Hands one website task to the [browser agent](#cloud-browser) and returns its report as untrusted content. | Teams listed in the default-off `cloud-browser` flag, in direct chats and verified internal rooms, and in their scheduled runs (reading only). |
 | `send_file` | Sends a file from the sandbox to the current chat. The per-file limit is 100 MiB in Slack and for Teams shared downloads, or 25 MiB elsewhere. | In [private and internal Teams chats](channels.md#sending-files-in-teams), small images appear in the chat. Other files use personal OneDrive consent or shared Waka downloads. Web chat gives the member a download link only they can open. WhatsApp, Telegram, iMessage and Slack receive an attachment. By default, external or unverified Slack rooms require [private review](channels.md#replies-files-and-approvals) first. |
 | `save_attachment` | Saves a received WhatsApp attachment to the sender's private `inbox/` and transcribes voice notes. | WhatsApp chats only. |
 | [`list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger`](../apps/web/agent/tools/event_triggers.ts) | Check for duplicates, create an event source or attach a handler, preview a sample and manage [event handlers](scheduled-tasks.md#event-handlers). A handler either starts an agent turn or runs a Python [script](scheduled-tasks.md#script-handlers) in its own sandbox for up to 10 minutes, with no model call or credits. Results go to the creator’s private web chat or verified Slack DM. Check script syntax before approval. A dry run executes the script with sample data and returns its output without sending it. Three failures or timeouts in a row pause the handler. Setup links go to private web chat and are excluded from model output. | Verified internal interactive members only. Personal listeners require a direct chat. Mutating tools are excluded from subagents. |
@@ -125,6 +126,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | Tool | Internal chat (Web, DM, channel) | External Slack Connect room | Personal scheduled run | Team scheduled run |
 | --- | --- | --- | --- | --- |
 | `bash`, `read_file`, `write_file`, `edit_file`, `web_fetch` | Yes | Yes | Yes | Yes |
+| `use_browser` (teams in the [`cloud-browser` flag](#cloud-browser)) | Yes, changes with approval | — | Read-only | Read-only |
 | `send_file` | Current chat | Review or automatic | Web, Slack, Telegram | Web, Slack, Telegram |
 | `save_attachment` | WhatsApp only | — | — | — |
 | `search_files` | Mounted spaces | Enabled team space | Member and team | Team only |
@@ -204,6 +206,7 @@ Both providers run the same template preparation before a session starts. The te
 | `/workspace/.eve/attachments/…` | Not stored | The session | The channel (incoming attachments) | WhatsApp and similar channel attachments |
 | `/tmp/waka-scratch/…` | Not stored | The session | The session | Never mounted. Working directory for Slack rooms with external, guest or unverified listeners |
 | `/tmp`, `/opt/tools`, other system paths | Not stored | The session | The session | Always; they belong to the machine, not the team |
+| The [browser agent's](#cloud-browser) sandbox | Not stored | Nobody. It has no shell or file tools | Nobody | Never mounted. A separate machine without `/team` or `/member` |
 
 The working directory is `/member/workspace` for a direct member chat and `/team/workspace` for an internal Slack room or team task. Skill packages live in `/team/skills/<name>/`; `save_attachment` writes to `/member/workspace/inbox/`; drafts and outputs go in `drafts/` and `outputs/` under the working directory, as the instructions say. The console lists skills from the same keys. Both tree views are the same objects: nothing exists in `bash` that is missing in the file tools.
 
@@ -216,6 +219,23 @@ The working directory is `/member/workspace` for a direct member chat and `/team
 **Locally and in the [Docker Compose stack](../docker/README.md#sandbox)** the Docker sandbox uses session-local files without mounts. Verified internal Slack rooms start in `/team/workspace`. Direct chats start in `/workspace`. Files written locally are not shared across sessions.
 
 The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope.ts) and [`object-fs.ts`](../packages/db/src/fs/object-fs.ts). Storage is S3 on Vercel and `WAKA_LOCAL_BLOB_DIR` for the console in local development.
+
+## Cloud browser
+
+[`use_browser`](../apps/web/agent/tools/use_browser.ts) lets Waka use a website that has no integration. It is a workflow tool that opens one session of the [browser agent](../apps/web/agent/subagents/browser/agent.ts), a declared Eve subagent, waits for its report and marks it `untrusted: true` with a notice. The flag `cloud-browser` is off by default. Set [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser) to a list of team IDs. With the flag off, no tool is offered and the browser sandbox template is not built.
+
+| Part | Behavior |
+| --- | --- |
+| Session | Each call is a new child session with its own sandbox. Eve deletes both when the call ends, is stopped or fails. The task text is all the browser agent knows: it has no chat history, memory, files, skills or connected accounts. |
+| Tools | Nine tools in [`subagents/browser/tools/`](../apps/web/agent/subagents/browser/tools): `browser_open`, `browser_snapshot`, `browser_click`, `browser_fill`, `browser_select`, `browser_press`, `browser_scroll`, `browser_wait` and `browser_screenshot`. They wrap the official [`@eve/agent-browser`](https://www.npmjs.com/package/@eve/agent-browser) tools with narrower inputs ([`cloud-browser.ts`](../apps/web/agent/lib/cloud-browser.ts)). The extension is not mounted, so its other tools, such as `eval`, `upload`, `console` and `network_requests`, do not exist here. The agent also has none of Eve's default tools. |
+| Approval | `browser_open`, `browser_click`, `browser_fill`, `browser_select` and `browser_press` take an `effect` (`browse` or `changes_something`) and a one-line `description` from the model. `changes_something` asks the requester with a card that shows the site's address, the description and any typed text. The approval is bound to the page address and the exact input, works once, and fails if either changed. A page's own confirmation dialog is accepted only in an approved step. |
+| Access | The flag, live membership and the [connected-account room rule](channels.md#chats) are checked when the tool is offered and again on every browser call. External participants, guest rooms and unverified rooms have no browser. |
+| Runs | Scheduled and event runs can read. A `changes_something` step is refused with the usual text. |
+| Limits | The browser agent's model calls are charged to the same team and chat. It has its own turn limits, and its spending also counts toward the main turn. Stop ends both. |
+
+The [browser sandbox](../apps/web/agent/subagents/browser/sandbox.ts) is separate from the chat's sandbox, so `bash` cannot reach the browser, its cookies or its control socket. Its template installs pinned agent-browser and Chromium versions ([`browser-runtime.ts`](../apps/web/agent/lib/browser-runtime.ts)). The browser runs as a system user without `sudo`, keeps its profile in memory only, and reaches the network through a local proxy that refuses [private and special-purpose addresses](../packages/connector-client/src/mcp.ts) after resolving each name. On Vercel, the sandbox's own network policy blocks the same IPv4 ranges as a second layer. Docker has no such policy, so there the proxy is the only layer.
+
+The browser adds about 200 tokens to a main-agent request while the flag is on. The browser agent's instructions and tools take about 1,700 tokens of each of its own requests.
 
 ## Credits
 

@@ -3,7 +3,7 @@
 
 [Architecture](architecture.md) · [npm advisories](#npm-advisories) · [Data sharing](privacy.md) · [Permissions](security.md) · [Report a vulnerability](../SECURITY.md)
 
-**109 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,174 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
+**110 direct third-party packages** and **2 local packages** across 4 manifests. The [lockfile](../pnpm-lock.yaml) also records 1,174 transitive package versions and 17 package manager entries. A single installation uses a subset of these platform variants.
 
 [Web and interface](#web-and-interface) · [Agent and chat](#agent-and-chat) · [Identity and billing](#identity-and-billing) · [Database and storage](#database-and-storage) · [APIs and integrations](#apis-and-integrations)
 
@@ -46,6 +46,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
 | [eve](https://www.npmjs.com/package/eve/v/1.24.0) | 1.24.0 + [patch](../patches/eve@1.24.0.patch) | Runs agent turns, tools, approvals and scheduled work | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.24.0) | — |
+| [@eve/agent-browser](https://www.npmjs.com/package/@eve/agent-browser/v/0.4.1) | 0.4.1 | Defines the cloud browser's tools and runs them in its sandbox | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@eve/agent-browser+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@eve/agent-browser@0.4.1) | — |
 | [@vercel/sandbox](https://www.npmjs.com/package/@vercel/sandbox/v/4.0.0) | 4.0.0 | Runs event scripts in isolated sandboxes on Vercel | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/sandbox+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/sandbox@4.0.0) | — |
 | [ai](https://www.npmjs.com/package/ai/v/7.1.7) | 7.1.7 | Handles model calls, chat streams and voice transcription | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ai@7.1.7) | — |
 | [@ai-sdk/openai-compatible](https://www.npmjs.com/package/@ai-sdk/openai-compatible/v/3.0.101) | 3.0.101 | Calls an optional OpenAI-compatible model endpoint | ⚪ Stale<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/openai-compatible+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/openai-compatible@3.0.101) | — |
@@ -181,7 +182,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 ## Sandbox
 
-The [sandbox setup](../apps/web/agent/sandbox.ts) installs 51 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
+The [sandbox setup](../apps/web/agent/sandbox.ts) installs 53 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
 
 ### Ubuntu packages
 
@@ -253,6 +254,13 @@ The [sandbox setup](../apps/web/agent/sandbox.ts) installs 51 packages separatel
 | [pnpm](https://www.npmjs.com/package/pnpm/v/12.25.1) | 12.25.1 | Global package manager | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:pnpm+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=pnpm@12.25.1) | — |
 | [yarn](https://www.npmjs.com/package/yarn/v/1.22.22) | 1.22.22 | Global package manager | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:yarn+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=yarn@1.22.22) | — |
 | [bun](https://www.npmjs.com/package/bun/v/1.4.5) | 1.4.5 | JavaScript runtime and package manager | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:bun+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=bun@1.4.5) | — |
+
+### Cloud browser packages
+
+| Package | Version | What it does | Security | Patched range |
+| --- | --- | --- | --- | --- |
+| [agent-browser](https://www.npmjs.com/package/agent-browser/v/0.45.0) | 0.45.0 | Controls the cloud browser from the command line | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:agent-browser+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=agent-browser@0.45.0) | — |
+| [playwright-core](https://www.npmjs.com/package/playwright-core/v/1.64.0) | 1.64.0 | Installs Chromium and its system libraries | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:playwright-core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=playwright-core@1.64.0) | — |
 
 ## GitHub Actions
 

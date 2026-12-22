@@ -60,3 +60,10 @@ const SLACK_EXTERNAL_PERMISSIONS_FLAG = "slack-external-permissions";
 export function isSlackExternalPermissionsEnabled(entities?: FlagEntities): Promise<boolean> {
   return evaluateBooleanFlag(SLACK_EXTERNAL_PERMISSIONS_FLAG, false, entities);
 }
+
+/** Lets Waka use websites in a cloud browser. Off by default; list team IDs in WAKA_FLAG_CLOUD_BROWSER. */
+const CLOUD_BROWSER_FLAG = "cloud-browser";
+
+export function isCloudBrowserEnabled(organizationId: string): Promise<boolean> {
+  return evaluateBooleanFlag(CLOUD_BROWSER_FLAG, false, { team: { id: organizationId } });
+}

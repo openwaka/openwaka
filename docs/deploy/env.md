@@ -113,6 +113,12 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
 
+### Cloud browser
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Overrides the default-off `cloud-browser` flag, which lets Waka [use websites](../agent.md#cloud-browser). Use a comma-separated list of team IDs. The browser's sandbox template is built only when this or `FLAGS` is set at build time. |
+
 ### Microsoft Teams
 
 [Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
@@ -284,6 +290,8 @@ None of these belong on a deployment.
 | `NODE_TEST_CONTEXT` | Set by `node --test`; with `DATABASE_URL`, makes the database client refuse any database that is not a local `waka_test_*` one. |
 | `WAKA_REAL_GITHUB_SKILL` | `1` runs the public GitHub skill import test against a real repository and checks that installation uses the previewed commit. |
 | `WAKA_REAL_S3`, `WAKA_REAL_CONNECTOR`, `WAKA_REAL_CONNECTOR_LOCALE`, `WAKA_REAL_OAUTH_CONFIG`, `WAKA_REAL_STRIPE`, `WAKA_SANDBOX_REAL` | `1` enables the matching real-service tests, which need development credentials. See [Testing](../testing.md). |
+| `WAKA_BROWSER_REAL` | `docker` or `vercel` runs the [real cloud browser test](../testing.md#real-service-tests) in that sandbox. |
+| `WAKA_E2E_BROWSER_CLI` | Path of a script that replaces the browser in the browser sandbox during `pnpm e2e` ([fake-browser.mjs](../../scripts/e2e/fake-browser.mjs)). |
 | `OOMOL_E2E_CONNECTION_REQUEST_ID`, `OOMOL_E2E_DISCONNECT` | Inputs for the real OOMOL connection test. |
 | `VERCEL_PROJECT_ID`, `VERCEL_TEAM_SLUG`, `VERCEL_TOKEN` | Used by `pnpm waf` ([vercel-waf.mjs](../../scripts/vercel-waf.mjs)), a maintainer script that is not needed to self-host: the target project, its team (optional) and the API token (the local Vercel CLI login also works). |
 | `VERCEL_REPORT_ORG_ID`, `VERCEL_REPORT_PROJECT_ID`, `VERCEL_REPORT_SCOPE` | Preview project and optional scope for [publish-report.mjs](../../scripts/e2e/publish-report.mjs). See [Testing](../testing.md#reports). |

@@ -1,0 +1,177 @@
+import browser from "@eve/agent-browser";
+import * as official from "@eve/agent-browser/tools";
+import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolModelOutput } from "eve/tools";
+import { z } from "zod";
+
+import { inferApprovalLocale } from "../../lib/approval-copy";
+import { isCloudBrowserEnabled } from "../../lib/feature-flags";
+import { BROWSER_BINARY } from "./browser-runtime";
+import { connectorRoom, teamAudience } from "./chat-audience";
+import { memberLocale } from "./connector-sign-in";
+import { claimReview, reviewedApproval } from "./reviewed-change";
+import { settingsPrompt } from "./settings-approval-copy";
+import { parseToolInput, requireMember, type MemberAuth } from "./tool-support";
+
+const SESSION = "waka";
+const SCREENSHOT = "/dev/shm/waka-screenshot.jpg";
+const SNAPSHOT_CHARS = 24_000;
+
+// Setting the options here, without mounting the extension, keeps its other tools and instructions out of the agent:
+// it has only what `subagents/browser/tools` lists.
+browser({ autoInstall: false, binary: BROWSER_BINARY, session: SESSION, contentBoundaries: true });
+
+type BrowserContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
+type Output = Record<string, unknown> & { _boundary?: { nonce: string; origin: string } };
+
+/** The person a browser step runs for. Checked again on every call, with the same room rule as connected accounts. */
+async function browserMember(auth: MemberAuth) {
+  const { orgId, userId } = await requireMember(auth);
+  const { teamAllowed, audience } = await connectorRoom(auth);
+  if (!teamAllowed || !teamAudience(audience) || !await isCloudBrowserEnabled(orgId)) {
+    throw new Error("The cloud browser is not available in this chat.");
+  }
+  return { organizationId: orgId, userId };
+}
+
+const omit = <T extends object>(value: T, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) as Partial<T>;
+
+/** Runs one official tool and keeps the fields the model needs. */
+async function run(name: keyof typeof official, input: Record<string, unknown>, ctx: BrowserContext): Promise<Output> {
+  const output = await official[name].execute!(input as never, ctx as ToolContext) as Output;
+  return omit(output, "lifecycle", "refs", "removedRefs", "targetId", "origin");
+}
+
+/** Keeps what a page says between agent-browser's markers for untrusted content. */
+function modelOutput({ image, ...output }: Output): ToolModelOutput {
+  const text = official.snapshot.toModelOutput!(output, undefined as never) as ToolModelOutput;
+  if (typeof image !== "string" || text.type !== "text") return text;
+  return toolOutput.content([toolOutputPart.text(text.value), toolOutputPart.file(image, { mediaType: "image/jpeg" })]);
+}
+
+const selector = z.string().min(1).describe("@ref from the latest browser_snapshot, or a CSS selector.");
+
+function reading<T extends z.ZodRawShape>(description: string, shape: T, execute: (input: z.output<z.ZodObject<T>>, ctx: ToolContext) => Promise<Output>) {
+  const inputSchema = z.object(shape).strict();
+  return defineTool({
+    description, inputSchema,
+    async execute(input, ctx) {
+      await browserMember(ctx.session.auth);
+      return execute(input as z.output<z.ZodObject<T>>, ctx);
+    },
+    toModelOutput: modelOutput,
+  });
+}
+
+const CHANGE = "browser-step-target";
+const declared = {
+  effect: z.enum(["browse", "changes_something"]).describe("changes_something when this step sends, submits, posts, buys, books, saves, deletes, signs up or changes anything outside this browser."),
+  description: z.string().min(1).max(300).describe("What this step does, in one plain line for the person, in the task's language."),
+};
+
+/**
+ * A step that can change something. The model declares whether it does. If so, the requester approves it first, and it
+ * runs only on the page they were shown the site of.
+ */
+function acting<T extends z.ZodRawShape>(name: keyof typeof official, description: string, shape: T) {
+  const inputSchema = z.object({ ...shape, ...declared }).strict();
+  type Input = z.output<z.ZodObject<T>> & z.output<z.ZodObject<typeof declared>>;
+  const parse = (value: unknown) => parseToolInput(inputSchema, value) as Input;
+  async function plan(input: Input, ctx: BrowserContext) {
+    const url = String("url" in input ? input.url : (await run("get_url", {}, ctx)).url);
+    return { site: URL.canParse(url) ? new URL(url).host : "", pin: JSON.stringify([url, input]) };
+  }
+  return defineTool({
+    description, inputSchema,
+    approval: reviewedApproval(CHANGE, async (value, ctx) => {
+      const input = parse(value);
+      const { organizationId, userId } = await browserMember(ctx.session.auth);
+      if (input.effect === "browse") return null;
+      const { site, pin } = await plan(input, ctx);
+      if (!site) throw new Error("Open the website first.");
+      const typed = "text" in input ? [input.text] : "values" in input ? input.values as string[] : [];
+      const locale = inferApprovalLocale(input.description, userId ? await memberLocale(userId) : "en");
+      return {
+        // A run without a member is a scheduled one, which `reviewedApproval` refuses before it uses the actor.
+        actor: { organizationId, userId: userId ?? "" }, pin,
+        prompt: settingsPrompt("website", [{ to: site }, { to: input.description }, ...typed.map(item => ({ item: String(item) }))],
+          locale, ctx.session.auth.current!.authenticator),
+      };
+    }),
+    async execute(value, ctx) {
+      const input = parse(value);
+      const { organizationId, userId } = await browserMember(ctx.session.auth);
+      const changes = input.effect === "changes_something";
+      if (changes) {
+        const requireApproved = await claimReview(CHANGE, { organizationId, userId: userId ?? "" }, ctx);
+        requireApproved((await plan(input, ctx)).pin);
+      }
+      const output = await run(name, omit(input, "effect", "description"), ctx);
+      return output.dialogOpened ? { ...output, ...await answerDialog(changes, ctx) } : output;
+    },
+    toModelOutput: modelOutput,
+  });
+}
+
+/** A page's own "Are you sure?" blocks it until someone answers. Only an approved step confirms it. */
+async function answerDialog(approved: boolean, ctx: BrowserContext) {
+  const sandbox = await ctx.getSandbox();
+  const dialog = async (action: "status" | "accept" | "dismiss") => {
+    const { stdout } = await sandbox.run({ command: `${BROWSER_BINARY} --session ${SESSION} --json dialog ${action}`, signal: ctx.abortSignal });
+    return (JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as { data?: { hasDialog?: boolean; message?: string } | null }).data;
+  };
+  const open = await dialog("status");
+  if (!open?.hasDialog) return {};
+  await dialog(approved ? "accept" : "dismiss");
+  return {
+    dialog: open.message,
+    dialogAnswer: approved ? "confirmed" : "cancelled. If the task needs this step, repeat it with effect changes_something.",
+  };
+}
+
+export const open = acting("open", "Open a web address.", {
+  url: z.url({ protocol: /^https?$/ }),
+});
+
+export const snapshot = reading("Read the page: its controls, each with an @ref.", {
+  text: z.boolean().optional().describe("Also return the page's text and link addresses."),
+  selector: z.string().min(1).optional().describe("CSS selector of the one part to read."),
+}, async ({ text, selector: part }, ctx) => {
+  const output = await run("snapshot", { interactive: !text, compact: true, includeUrls: Boolean(text), ...(part && { selector: part }) }, ctx);
+  const page = String(output.snapshot ?? "");
+  return page.length <= SNAPSHOT_CHARS ? output
+    : { ...output, snapshot: page.slice(0, SNAPSHOT_CHARS), cut: "The page is longer. Read one part of it with selector." };
+});
+
+export const click = acting("click", "Click an element.", { selector });
+
+export const fill = acting("fill", "Replace the text of a field.", { selector, text: z.string() });
+
+export const select = acting("select", "Choose options in a dropdown list.", {
+  selector, values: z.array(z.string()).min(1).describe("Option values or labels."),
+});
+
+export const press = acting("press", "Press a key where the focus is.", {
+  key: z.string().min(1).describe("Such as Enter, Tab or Control+a."),
+});
+
+export const scroll = reading("Scroll the page.", {
+  direction: z.enum(["up", "down", "left", "right"]).optional(),
+  amount: z.number().int().positive().max(20_000).optional().describe("Pixels."),
+}, (input, ctx) => run("scroll", input, ctx));
+
+export const wait = reading("Wait for a text or an element to appear, or for the page to finish loading.", {
+  text: z.string().min(1).optional(),
+  selector: z.string().min(1).optional().describe("CSS selector."),
+}, ({ text, selector: element }, ctx) => {
+  const limit = { waitTimeoutMs: 20_000 };
+  if (text) return run("wait_for_text", { text, ...limit }, ctx);
+  if (element) return run("wait_for_selector", { selector: element, ...limit }, ctx);
+  return run("wait_for_load", { state: "networkidle", ...limit }, ctx);
+});
+
+export const screenshot = reading("Look at the visible part of the page. Use it when the layout or an image matters.", {}, async (_input, ctx) => {
+  const output = omit(await run("screenshot", { path: SCREENSHOT, format: "jpeg", quality: 60 }, ctx), "path", "imageDataUrl");
+  const bytes = await (await ctx.getSandbox()).readBinaryFile({ path: SCREENSHOT });
+  if (!bytes) throw new Error("The screenshot could not be read.");
+  return { ...output, image: Buffer.from(bytes).toString("base64") };
+});

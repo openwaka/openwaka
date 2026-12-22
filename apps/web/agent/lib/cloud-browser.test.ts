@@ -1,0 +1,194 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
+import { after, test, type TestContext } from "node:test";
+import { db, tables, webThreadId } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+
+import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { REVIEWED_CHANGES } from "../../lib/connector-approval-target";
+import { LOCALES } from "../../lib/locale";
+import agent from "../subagents/browser/agent";
+import useBrowser from "../tools/use_browser";
+import { approvalCard } from "./approval-fixture";
+import { BROWSER_BINARY } from "./browser-runtime";
+import * as tools from "./cloud-browser";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const offered = dynamicEvaluate(useBrowser);
+const FAKE = resolve(import.meta.dirname, "../../../../scripts/e2e/fake-browser.mjs");
+const FORM = "https://shop.example/contact";
+after(() => db.$client.end());
+
+async function setup(t: TestContext, flag?: string) {
+  const f = await slackWorkspace(t);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = flag ?? `someone-else, ${f.orgId}`;
+  const state = join(f.directory, "browser.json");
+  const sandbox = {
+    async run({ command }: { command: string }) {
+      const { status, stdout, stderr } = spawnSync("bash", ["-c", command.replaceAll(BROWSER_BINARY, FAKE).replaceAll("/dev/shm", f.directory)],
+        { encoding: "utf8", env: { ...process.env, WAKA_FAKE_BROWSER_STATE: state } });
+      return { exitCode: status, stdout, stderr };
+    },
+    readBinaryFile: async () => Buffer.from("jpeg"),
+  };
+  const withBrowser = <T extends object>(ctx: T) => Object.assign(ctx, { getSandbox: async () => sandbox });
+  const web = withBrowser(f.makeContext("CROOM"));
+  web.session.auth.current = web.session.auth.initiator =
+    memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const page = () => existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : null;
+  const call = (tool: { execute?: unknown }, input: object, ctx: unknown = web) =>
+    (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(input, { ...ctx as object, callId: "read" });
+  return { f, web, withBrowser, page, call };
+}
+const browse = { effect: "browse", description: "Open the shop" };
+const send = { selector: "@e3", effect: "changes_something", description: "Send the message to the shop" };
+
+test("the browser agent has nine tools and nothing that runs commands, scripts, or reads cookies or files", () => {
+  const files = readdirSync(resolve(import.meta.dirname, "../subagents/browser/tools")).sort();
+  assert.deepEqual(files, ["click", "fill", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => `browser_${name}.ts`));
+  assert.equal((agent as { defaultTools?: unknown }).defaultTools, false);
+  assert.equal((agent as { tool?: unknown }).tool, false);
+  assert.deepEqual(readdirSync(resolve(import.meta.dirname, "../subagents/browser")).sort(), ["agent.ts", "hooks", "instructions.md", "sandbox.ts", "tools"],
+    "no connections, skills, schedules or subagents");
+  // Every tool that can change something is reviewed and has its pins cleared.
+  const acting = Object.entries(tools).filter(([, tool]) => (tool as { approval?: unknown }).approval).map(([name]) => `browser_${name}`).sort();
+  assert.deepEqual(acting, ["browser_click", "browser_fill", "browser_open", "browser_press", "browser_select"]);
+  for (const name of acting) assert.ok(Object.hasOwn(REVIEWED_CHANGES, name), name);
+});
+
+test("the main agent is offered the browser only in the listed teams' own rooms", async t => {
+  const { f, web } = await setup(t);
+  assert.ok(await offered(web));
+  assert.ok(await offered(f.makeContext("CROOM")));
+  f.room.guest = true;
+  assert.equal(await offered(f.makeContext("CROOM")), null, "a guest reads the room");
+  Object.assign(f.room, { guest: false, external: true });
+  assert.equal(await offered(f.makeContext("CROOM")), null, "a shared channel");
+  Object.assign(f.room, { external: false, unavailable: true });
+  assert.equal(await offered(f.makeContext("CROOM")), null, "the room could not be verified");
+  for (const off of ["", "0", "someone-else"]) {
+    process.env.WAKA_FLAG_CLOUD_BROWSER = off;
+    assert.equal(await offered(web), null);
+  }
+});
+
+test("every call checks the flag, the member and the room again", async t => {
+  const { f, web, withBrowser, page, call } = await setup(t);
+  const unavailable = /not available in this chat/;
+  const slack = withBrowser(f.makeContext("CROOM"));
+  await call(tools.open, { url: "https://shop.example/", ...browse }, slack);
+  const before = page();
+  f.room.guest = true;
+  await assert.rejects(call(tools.snapshot, {}, slack), unavailable);
+  await assert.rejects(call(tools.open, { url: FORM, ...browse }, slack), unavailable);
+  assert.match(await approvalCard(tools.click, send, slack).denial(), unavailable);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "";
+  await assert.rejects(call(tools.snapshot, {}), unavailable);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "1";
+  await db.delete(tables.member).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(call(tools.snapshot, {}, web), /current workspace member/);
+  assert.deepEqual(page(), before);
+});
+
+test("browsing asks nothing, and page text stays between the untrusted markers", async t => {
+  const { web, call } = await setup(t);
+  const open = { url: FORM, ...browse };
+  assert.equal(await approvalCard(tools.open, open, web).request(), "not-applicable");
+  await call(tools.open, open);
+  const output = await call(tools.snapshot, { text: true });
+  assert.equal(output.refs, undefined);
+  const { type, value } = await tools.snapshot.toModelOutput!(output as never, undefined as never) as { type: string; value: string };
+  assert.equal(type, "text");
+  assert.match(value, /^--- AGENT_BROWSER_PAGE_CONTENT nonce=0{32} origin="https:\/\/shop\.example\/contact" ---\n[^\n]*only browsing[^\n]*\n--- END_AGENT_BROWSER_PAGE_CONTENT nonce=0{32} ---$/);
+  const seen = await tools.screenshot.toModelOutput!(await call(tools.screenshot, {}) as never, undefined as never) as { type: string; value: { type: string }[] };
+  assert.deepEqual([seen.type, seen.value.length], ["content", 2]);
+  assert.doesNotMatch(JSON.stringify(seen.value[0]), /anBlZw/, "the image is sent once");
+  for (const url of ["file:///etc/passwd", "chrome://version", "javascript:alert(1)"]) {
+    await assert.rejects(call(tools.open, { url, ...browse }), /Invalid tool arguments/);
+  }
+});
+
+test("a step that changes something runs once, after the requester approves it on the page they were shown", async t => {
+  const { f, web, page, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  const card = approvalCard(tools.click, send, web);
+  await assert.rejects(card.unapproved, /requires approval/);
+  assert.equal(await card.approve(), "Do this on a website?\nshop.example\nSend the message to the shop");
+  assert.equal(page().sent, 0);
+  const done = await card.execute();
+  assert.deepEqual([done.dialog, done.dialogAnswer, page().sent, page().url], ["Send this message?", "confirmed", 1, "https://shop.example/sent"]);
+  await assert.rejects(() => card.execute(), /fresh approval/);
+  assert.equal(page().sent, 1);
+
+  await call(tools.open, { url: FORM, ...browse });
+  const declined = approvalCard(tools.click, send, web);
+  await declined.request();
+  await declined.answer("deny");
+  await assert.rejects(() => declined.execute(), /fresh approval/);
+
+  const moved = approvalCard(tools.click, send, web);
+  await moved.approve();
+  await call(tools.open, { url: "https://other.example/", ...browse });
+  await assert.rejects(() => moved.execute(), /changed in the meantime/);
+
+  await call(tools.open, { url: FORM, ...browse });
+  const changed = approvalCard(tools.click, send, web);
+  await changed.approve();
+  await assert.rejects(() => changed.execute({ ...send, selector: "@e1" }), /changed in the meantime/);
+
+  // A teammate, also an admin, cannot answer.
+  const admin = await makeTestUser();
+  t.after(() => dropTestUsers([admin]));
+  await makeTestMember(f.orgId, admin);
+  const memberId = `m-${f.orgId}-${admin}`;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, memberId));
+  const theirs = memberAuth("waka-web", { orgId: f.orgId, userId: admin, memberId }, { webThreadId: webThreadId(memberId) });
+  const open = approvalCard(tools.click, send, web);
+  assert.equal(await open.request(), "user-approval");
+  assert.equal((await open.answer("approve", theirs as never)).status, "rejected");
+  await assert.rejects(() => open.execute(), /fresh approval/);
+  assert.equal(page().sent, 1);
+});
+
+test("a page's own confirmation is cancelled when the step was declared as browsing", async t => {
+  const { page, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  const result = await call(tools.click, { ...send, effect: "browse" });
+  assert.match(String(result.dialogAnswer), /^cancelled.*changes_something/);
+  assert.equal(page().sent, 0);
+});
+
+test("the card shows the site and the typed text in the person's language", async t => {
+  const { f, web, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  const descriptions = { en: "Send the *message*", zh: "发送这条留言", "pt-BR": "Enviar a mensagem à loja", de: "Die Nachricht senden" };
+  for (const locale of LOCALES) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
+    const text = await approvalCard(tools.fill, { selector: "@e2", text: "Is it open?", effect: "changes_something", description: descriptions[locale] }, web).approve();
+    const [heading, site, , typed] = text.split("\n");
+    assert.deepEqual([heading, site, typed], [SETTINGS_APPROVAL_HEADINGS[locale].website, "shop.example", "• Is it open?"]);
+    assert.equal(inferApprovalLocale(text, "en"), locale);
+  }
+});
+
+test("scheduled runs can read a website and are refused every change", async t => {
+  const { f, withBrowser, page, call } = await setup(t);
+  for (const [target, visibility, unowned] of [["web", "personal", false], ["CROOM", "org", true]] as const) {
+    const { ctx } = await scheduledToolsContext(f, target, visibility, unowned);
+    assert.ok(await offered(ctx));
+    const run = withBrowser(ctx);
+    assert.equal(await approvalCard(tools.open, { url: FORM, ...browse }, run).request(), "not-applicable");
+    await call(tools.open, { url: FORM, ...browse }, run);
+    assert.match(await approvalCard(tools.click, send, run).denial(), /^This action needs approval\. Ask the person to request it in their (?:Web chat|Slack) chat\.$/);
+    await assert.rejects(call(tools.click, send, run), /requires approval/);
+    assert.equal(page().sent, 0);
+  }
+});

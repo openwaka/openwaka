@@ -118,7 +118,8 @@ class CreatorPipeline(unittest.TestCase):
             self.assertEqual(set(row["keys"]), {"youtube:id:ucabc", "youtube:handle:example"})
             self.assertEqual((row["email"], row["email_status"], row["email_source"]),
                              ("contact@example.org", "found", "across_platform"))
-            self.assertEqual(row["email_verification"], "Verified in creator database (across_platform)")
+            self.assertEqual(row["email_verification"], "Found in creator database (across_platform, unverified)")
+            self.assertNotIn("Verified", row["email_verification"])
             self.assertEqual((row["followers"], row["avg_views"], row["latest_post_age_days"]), (18000, 1400, 9))
             self.assertEqual((row["collected"], row["region"], row["face_visibility"]), ("2026-12-20", "BR", "clear_face"))
 
@@ -206,6 +207,28 @@ class CreatorPipeline(unittest.TestCase):
             "youtube": "Verified in creator database (bio_email)",
         })
 
+    def test_missing_lookup_is_not_public(self):
+        source = self.write("missing.json", {"calls": [
+            {"tool": "post_waveinflu_email_lookup", "ok": True, "data": {
+                "profile_url": f"https://youtube.com/@sample{i}",
+                "email": {"status": status, "value": None, "source": None},
+            }} for i, status in enumerate(("missing", "MiSSing", "NOT_FOUND"))
+        ]})
+        target = self.root / "spec.json"
+        result, _ = self.parse(source, "--xlsx-spec", target)
+        self.assertEqual([row["email_verification"] for row in result["creators"]], ["Not public"] * 3)
+        shortlist, summary = json.loads(target.read_text())["sheets"]
+        self.assertEqual([row[10:12] for row in shortlist["rows"]], [["", "Not public"]] * 3)
+        self.assertEqual(dict(summary["rows"])["Not public"]["formula"], '=COUNTIF(Shortlist!L2:L4,"Not public")')
+
+    def test_cross_platform_source_stays_unverified_even_with_a_valid_status(self):
+        source = self.write("profile.json", {"platform": "instagram", "username": "sample",
+                                             "email": "sample@example.org", "email_status": "valid",
+                                             "email_source": "across_platform"})
+        result, _ = self.parse(source)
+        self.assertEqual(result["creators"][0]["email_verification"],
+                         "Found in creator database (across_platform, unverified)")
+
     def test_digest_limits_do_not_truncate_saved_results(self):
         source = self.write("long.json", [{"username": "长" * 80 + str(i)} for i in range(55)])
         for flags in ([], ["--limit", "1"]):
@@ -215,15 +238,32 @@ class CreatorPipeline(unittest.TestCase):
 
     def test_workbook_preserves_text_and_only_summary_formulas(self):
         values = ["=1+1", "+12", "-34", "@example"]
+        contacts = [
+            {"email": "checked@example.org", "email_status": "valid"},
+            {"email": "unchecked@example.org"},
+            {"email": {"status": "found", "value": "other@example.org", "source": "across_platform"}},
+            {"email": {"status": "found", "value": "bio@example.org", "source": "bio_email"}},
+        ]
         source = self.write("sheet.json", [{"platform": "youtube", "username": f"item{i}", "fullName": name,
-                                            "email": "checked@example.org", "email_status": "valid" if i == 0 else "",
-                                            "region": {"formula": "=1+2"}} for i, name in enumerate(values)])
+                                            **contacts[i], "region": {"formula": "=1+2"}} for i, name in enumerate(values)])
         target, book = self.root / "spec.json", self.root / "book.xlsx"
         self.parse(source, "--xlsx-spec", target)
         shortlist, summary = json.loads(target.read_text())["sheets"]
         self.assertEqual([shortlist["name"], summary["name"]], ["Shortlist", "Summary"])
         self.assertFalse(any(isinstance(value, dict) for row in shortlist["rows"] for value in row))
         self.assertEqual(summary["rows"][0][1], {"formula": "=COUNTA(Shortlist!A2:A5)"})
+        cross = "Found in creator database (across_platform, unverified)"
+        self.assertEqual(shortlist["rows"][2][10:12], ["other@example.org", cross])
+        counts = dict(summary["rows"])
+        self.assertEqual(counts[cross]["formula"], f'=COUNTIF(Shortlist!L2:L5,"{cross}")')
+        verified = counts["Verified emails"]["formula"]
+        self.assertNotIn("across_platform", verified)
+        self.assertEqual(verified, "=" + "+".join(
+            f'COUNTIFS(Shortlist!K2:K5,"<>",Shortlist!L2:L5,"{label}")' for label in (
+                "Verified in creator database (bio_email)", "Verified in creator database (valid)",
+                "Independently verified on external site",
+            )
+        ))
         if importlib.util.find_spec("openpyxl") is None:
             self.skipTest("Install the workbook builder's openpyxl dependency to check the exported cells")
         from openpyxl import load_workbook
@@ -237,7 +277,11 @@ class CreatorPipeline(unittest.TestCase):
         self.assertFalse(any(cell.data_type == "f" for row in sheet for cell in row))
         self.assertEqual(sheet["K2"].value, "checked@example.org")
         self.assertIsNone(sheet["K3"].value)
-        self.assertEqual(workbook["Summary"]["B3"].value, "=COUNTA(Shortlist!K2:K5)")
+        self.assertEqual(sheet["K4"].value, "other@example.org")
+        self.assertEqual(sheet["L4"].value, cross)
+        formulas = dict(workbook["Summary"].values)
+        self.assertEqual(formulas["Verified emails"], verified)
+        self.assertEqual(formulas[cross], counts[cross]["formula"])
         self.assertTrue(all(cell.data_type == "f" for cell in workbook["Summary"]["B"][1:]))
 
 
@@ -254,6 +298,10 @@ class SkillContract(unittest.TestCase):
             self.assertIn(name, (SKILL / "references/aisa-tools.md").read_text())
         self.assertRegex(skill, r"Never fan out parallel subagents .*ad-hoc parsing scripts")
         self.assertIn("<= 20 calls per batch", skill)
+        self.assertIn("Found in creator database (across_platform, unverified)", skill)
+        discovery = skill.split("### Step 2", 1)[1].split("### Step 3", 1)[0]
+        self.assertIn("**YouTube, or regional TikTok / Instagram**", discovery)
+        self.assertIn('set `platform` to match the brief (`"youtube"`, `"tiktok"`, or `"instagram"`)', discovery)
 
     def test_existing_conversation_task_switch(self):
         instructions = (ROOT / "apps/web/agent/instructions.md").read_text()

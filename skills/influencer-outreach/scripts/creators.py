@@ -16,6 +16,12 @@ from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
 PLATFORMS = ("youtube", "instagram", "tiktok")
+EMAIL_LABELS = {
+    "bio_email": "Verified in creator database (bio_email)",
+    "across_platform": "Found in creator database (across_platform, unverified)",
+    "valid": "Verified in creator database (valid)",
+}
+EXTERNAL_VERIFICATION = "Independently verified on external site"
 DAYS = {
     unit: scale
     for scale, names in (
@@ -232,7 +238,9 @@ def group_profiles(rows):
 def evidence(row):
     status, source = row["email_status"].lower(), row["email_source"].lower()
     if row["email"]:
-        if status == "found" and source in ("bio_email", "across_platform"):
+        if status in ("found", "valid") and source == "across_platform":
+            return source
+        if status == "found" and source == "bio_email":
             return source
         if status == "valid":
             return "valid"
@@ -257,10 +265,8 @@ def merge(group, collected):
     contact = max(group, key=contact_rank)
     for key in ("email", "email_source", "email_status", "email_type"):
         row[key] = contact[key]
-    verified = evidence(contact)
-    row["email_verification"] = "Not public" if not row["email"] and row["email_status"] == "not_found" else "Unverified"
-    if verified:
-        row["email_verification"] = f"Verified in creator database ({verified})"
+    missing = not row["email"] and row["email_status"].lower() in ("not_found", "missing")
+    row["email_verification"] = EMAIL_LABELS.get(evidence(contact), "Not public" if missing else "Unverified")
 
     views = [count for item in group for count in item["video_views"]]
     del row["video_views"]
@@ -322,14 +328,17 @@ def xlsx_spec(creators):
                      row["latest_post_age_days"], row["email"] if evidence(row) else "", row["email_verification"],
                      row["source"], row["collected"], "Discovery Candidates (Unvetted)", "", "", "", "", "Pending"])
     end = max(2, len(rows) + 1)
+    verified = "+".join(
+        f'COUNTIFS(Shortlist!K2:K{end},"<>",Shortlist!L2:L{end},"{label}")'
+        for label in (EMAIL_LABELS["bio_email"], EMAIL_LABELS["valid"], EXTERNAL_VERIFICATION)
+    )
     summary = [["Creators", {"formula": f"=COUNTA(Shortlist!A2:A{end})"}],
-               ["Verified emails", {"formula": f"=COUNTA(Shortlist!K2:K{end})"}]]
+               ["Verified emails", {"formula": "=" + verified}]]
     for column, labels in (
         ("O", ["Discovery Candidates (Unvetted)", "Vetted Shortlist"]),
         ("P", ["High", "Medium", "Watch", "Exclude"]),
         ("Q", ["Match", "Mismatch"]),
-        ("L", ["Verified in creator database (bio_email)", "Verified in creator database (across_platform)",
-               "Verified in creator database (valid)", "Independently verified on external site", "Not public", "Unverified"]),
+        ("L", [*EMAIL_LABELS.values(), EXTERNAL_VERIFICATION, "Not public", "Unverified"]),
     ):
         for label in labels:
             summary.append([label, {"formula": f'=COUNTIF(Shortlist!{column}2:{column}{end},"{label}")'}])

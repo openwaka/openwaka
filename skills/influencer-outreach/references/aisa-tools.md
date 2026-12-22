@@ -91,7 +91,7 @@ Cheaper alternative for finding creators similar to a known reference account. C
 
 ## 3. Verification & Email Enrichment (Shortlisted Candidates Only)
 
-### `post_waveinflu_email_lookup` (approx. $0.002/call — cheapest verified email lookup)
+### `post_waveinflu_email_lookup` (approx. $0.002/call)
 ```json
 {
   "tool": "post_waveinflu_email_lookup",
@@ -103,7 +103,7 @@ Cheaper alternative for finding creators similar to a known reference account. C
 }
 ```
 
-Use a full YouTube `/channel/UC...` or `/@handle` URL, TikTok URL or Instagram URL. Read `data.email.{status, value, source}` (sometimes nested under `data.data`). For `found`, keep the returned `bio_email` or `across_platform` source with that address. A missing source does not prove independent verification.
+Use a full YouTube `/channel/UC...` or `/@handle` URL, TikTok URL or Instagram URL. Read `data.email.{status, value, source}` (sometimes nested under `data.data`). For `found`, keep the address and label it `Verified in creator database (bio_email)` or `Found in creator database (across_platform, unverified)` according to its source. Exclude cross-platform matches from verified totals. Map `missing` and `not_found` to `Not public`.
 
 ### `influencersclub.creators-enrich-profile`
 ```json

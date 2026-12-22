@@ -27,6 +27,8 @@ export const events = {
   waka_paid_call_quoted: { cost_band: cost, ceiling_known: "boolean", requires_approval: "boolean", blocked: "boolean", budget_mode: ["scheduled", "conversation", "default"] },
   waka_paid_call_finished: { cost_band: cost, charge_known: "boolean", approved: "boolean", outcome: ["completed", "partial", "failed", "unknown"] },
   waka_browser_run_finished: { ...dimensions, outcome: ["completed", "failed", "cancelled"], step_count: "count", approved_count: "count", duration_ms: "duration" },
+  waka_browser_live_opened: { waiting: "boolean" },
+  waka_browser_handover_finished: { ...dimensions, outcome: ["done", "skipped", "expired", "interrupted"], wait_ms: "duration" },
   waka_policy_blocked: { ...dimensions, rule_class: ["tool_policy", "external_paused", "membership_required"] },
   waka_credit_blocked: { ...dimensions, reason: ["exhausted", "low_balance_busy", "quote_exceeds_balance"] },
 } as const;

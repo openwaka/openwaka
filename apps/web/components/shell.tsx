@@ -44,6 +44,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||
     pathname.startsWith("/connect/") ||
+    pathname.startsWith("/browser/") ||
     pathname === "/orgs" ||
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/invite") ||
@@ -58,6 +59,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/browser/")) return `${t("browserTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/connect/")) return `${t("connectPageTitle")} · ${t("appName")}`;
   return t("loginTitle");
 }

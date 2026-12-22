@@ -215,3 +215,22 @@ test("permission tools reject invalid accounts, unverified rooms, silent edits, 
   assert.equal(await mode("retired"), null);
   assert.equal(await mode(send), null);
 });
+
+for (const personal of [true, false]) test("Teams private cards offer one-time approval only for " + (personal ? "owner" : "admin"), async t => {
+  const { f, ctx, action, review, mode, role } = await setup(t, personal);
+  if (!personal) await role("admin");
+  const { orgId, userId, memberId } = f;
+  const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
+  process.env.WAKA_FLAG_TEAMS_CHANNEL = orgId; // setup isolates process.env for this test.
+  await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId, teamsTenantId });
+  const current = memberAuth("waka-teams", { orgId, userId, memberId }, {
+    teamsConnectionId, teamsTenantId, teamsConversationType: "personal",
+  });
+  const teams = { ...ctx, session: { ...ctx.session, auth: { current, initiator: current } } } as unknown as ToolContext;
+  const card = review(action, message, teams);
+  assert.equal(await card.request(), "user-approval");
+  assert.equal(offeredAlwaysApprove(card.prompt()), null);
+  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+  assert.equal((await card.respond()).status, "allowed");
+  assert.equal(await mode(send), null);
+});

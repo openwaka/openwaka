@@ -13,6 +13,8 @@ import { errorCopyKey } from "@/lib/error-copy";
 import { ChannelCard, ChannelConnected, ChannelOpenLink, UnconfiguredChannelCard } from "@/components/channel-card";
 import { ChannelLogo } from "@/components/brand-icons";
 import { ChannelCardSkeleton } from "@/components/workbench-loading";
+import { TeamsCard } from "./teams-card";
+import { parseTeamsConnection } from "@/lib/teams-connection-view";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { WhatsappLinkDialog, WhatsappRegionHelp } from "@/components/whatsapp-link-dialog";
@@ -36,10 +38,20 @@ import {
   type ChannelView,
 } from "@/lib/channel-view";
 import { Switch } from "@/components/ui/switch";
-import { readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
+import { readTeamsConnection, readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
 import { useDemo } from "@/lib/state";
+
+function teamsLoginError(result: string | null): TranslationKey | undefined {
+  if (!result || result === "connected" || result === "files_enabled") return;
+  if (result === "files_denied") return "teamsFileReadDenied";
+  if (result === "files_failed") return "teamsFileReadFailed";
+  if (result === "conflict") return "teamsConflict";
+  if (result === "admin_required" || result === "forbidden") return "teamsAdminRequired";
+  if (result === "denied") return "teamsCancelled";
+  return "teamsLoginFailed";
+}
 
 function formatSince(iso: string | null, locale: Locale) {
   if (!iso) return "";
@@ -66,13 +78,19 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const connect = searchParams.get("connect");
   const installSlack = searchParams.get("install") === "slack";
   // "?slack=<result>" is where Slack's "Add to Slack" flow comes back to: shown once, then dropped from the address.
+  const teamsResult = searchParams.get("teams");
+  const [teamsNotice, setTeamsNotice] = React.useState(() => teamsLoginError(teamsResult));
+  React.useEffect(() => {
+    if (teamsResult !== null) router.replace("/channels", { scroll: false });
+  }, [teamsResult, router]);
   const slackResult = searchParams.get("slack");
   const [showPicker, setShowPicker] = React.useState(slackResult === "connected");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
   React.useEffect(() => {
     if (slackResult !== null) router.replace("/channels", { scroll: false });
   }, [slackResult, router]);
-  const slack = useSlackConnection(organizationId);
+  const slack = useTeamConnection(organizationId, readSlackConnection, parseSlackConnection);
+  const teams = useTeamConnection(organizationId, readTeamsConnection, parseTeamsConnection);
   // A deployment without a Slack app lists Slack under "Not set up", like an unconfigured WhatsApp or Telegram.
   const slackNotSetUp = slack.connection?.configured === false;
   const [dialogOpen, setDialogOpen] = React.useState(false);
@@ -95,12 +113,16 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
   const unconfiguredSlack = slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null;
   const teamApps = (
-    <ChatAppGroup title={t("chatAppsTeam")} hint={t("chatAppsTeamHint")}>
+    <ChatAppGroup title={t("chatAppsTeam")} hint={slackNotSetUp ? undefined : t("chatAppsTeamHint")}>
       {!organizationId || (!slack.connection && !slack.loadError) ? (
         <ChannelCardSkeleton />
       ) : slackNotSetUp ? (installSlack ? unconfiguredSlack : null) : (
         <SlackCard key={organizationId} orgId={organizationId} locale={locale} install={installSlack} {...slack} />
       )}
+      {organizationId && (teams.connection?.connected || teams.connection?.configured || teams.loadError) ? (
+        <TeamsCard key={`teams:${organizationId}`} orgId={organizationId}
+          since={formatSince(teams.connection?.connectedAt ?? null, locale)} {...teams} />
+      ) : null}
     </ChatAppGroup>
   );
 
@@ -118,6 +140,15 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
           onClose={() => setShowPicker(false)} />
       )}
+      {teamsNotice ? (
+        <div role="alert" className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
+          <ChannelLogo id="teams" className="size-4 shrink-0" />
+          <p className="flex-1 text-destructive">{t(teamsNotice)}</p>
+          <Button variant="ghost" size="icon-sm" aria-label={t("close")} onClick={() => setTeamsNotice(undefined)}>
+            <X aria-hidden />
+          </Button>
+        </div>
+      ) : null}
       {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
       {installSlack ? teamApps : null}
       {whatsappConfigured && !channelsReady && syncError ? (
@@ -209,23 +240,23 @@ function WhatsappCard({
   );
 }
 
-/** The team's Slack connection, read once per team; `update` takes the state a disconnect returns. */
-function useSlackConnection(orgId: string | null) {
-  const [loaded, setLoaded] = React.useState<{ orgId: string; connection?: SlackConnection; error?: TranslationKey }>();
+/** A shared chat app connection, read once per team; `update` takes the state a disconnect returns. */
+function useTeamConnection<T>(orgId: string | null, read: typeof readSlackConnection, parse: (body: unknown) => T | null) {
+  const [loaded, setLoaded] = React.useState<{ orgId: string; connection?: T; error?: TranslationKey }>();
   const [attempt, setAttempt] = React.useState(0);
 
   React.useEffect(() => {
     if (!orgId) return;
     let cancelled = false;
-    void readSlackConnection(orgId).then((result) => {
+    void read(orgId).then((result) => {
       if (cancelled) return;
-      const connection = result.status === 200 ? parseSlackConnection(result.body) : null;
+      const connection = result.status === 200 ? parse(result.body) : null;
       setLoaded(connection
         ? { orgId, connection }
         : { orgId, error: errorCopyKey(result.status === 200 ? "invalid_response" : result.body.error ?? { status: result.status }) });
     });
     return () => { cancelled = true; };
-  }, [orgId, attempt]);
+  }, [orgId, attempt, read, parse]);
 
   // State read for another team (after a team switch) is not shown.
   const current = orgId && loaded?.orgId === orgId ? loaded : undefined;
@@ -236,7 +267,7 @@ function useSlackConnection(orgId: string | null) {
       setLoaded(undefined);
       setAttempt((value) => value + 1);
     },
-    update: (connection: SlackConnection) => {
+    update: (connection: T) => {
       if (orgId) setLoaded({ orgId, connection });
     },
   };

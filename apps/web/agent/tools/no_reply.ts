@@ -2,10 +2,10 @@ import { calls } from "eve/events";
 import { noReply } from "eve/tools/no_reply";
 import { defineDynamic } from "eve/tools";
 
-// Scheduled runs, and Slack replies that reached Waka without a mention, may end without posting.
+// Scheduled runs, and Slack or Teams replies that reached Waka without a mention, may end without posting.
 export default defineDynamic((ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
-  if (!attrs?.scheduledOccurrenceId) return attrs?.slackFollow === "true" ? noReply : null;
+  if (!attrs?.scheduledOccurrenceId) return attrs?.slackFollow === "true" || attrs?.teamsFollow === "true" ? noReply : null;
   // An unresolved check requires an explanation in the same channel. A later verified recovery may be silent.
   const report = ctx.turn && ctx.view && calls(ctx.view, { turnId: ctx.turn.id, name: "report_problem" })
     .findLast(call => call.state === "completed");

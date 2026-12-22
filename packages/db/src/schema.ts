@@ -530,6 +530,26 @@ export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   check("slack_auto_join_block_email_lower", sql`${table.email} = lower(${table.email})`),
 ]);
 
+// A fresh installation id isolates sessions from a previous binding of the same tenant.
+export const teamsConnection = pgTable("teams_connection", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  teamsTenantId: text().notNull(),
+  // Optional file consent belongs to this installation and the exact Graph application.
+  graphFilesAppId: text(),
+  // Applies only to first-time enrollment. Existing members retain their access.
+  allowAutoJoin: boolean().default(true).notNull(),
+  createdById: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  // OAuth establishes ownership before a verified Bot Connector activity supplies these.
+  botId: text(),
+  serviceUrl: text(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("teams_connection_organizationId_key").on(table.organizationId),
+  uniqueIndex("teams_connection_teamsTenantId_key").on(table.teamsTenantId),
+]);
+
 export const slackConnection = pgTable("slack_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),

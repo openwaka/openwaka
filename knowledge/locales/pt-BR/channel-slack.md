@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: 6dc6965e45db
+source: 3cecda0ff094
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 Admins podem definir o [modelo do canal](model-selection.md). Use `!fast` ou `!deep` para uma resposta.
 
 1. Clique em **Adicionar ao Slack** na página da Waka para o Slack. [Não é preciso ter conta](who-can-use-waka.md): a Waka faz seu login, cria sua equipe e conecta o Slack para todos. Admins também podem pedir à Waka no chat da web ou usar Apps de mensagens. Aprove no Slack em até 10 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
-2. Após a instalação ou em **Gerenciar canais → Adicionar a canais**, admins podem buscar canais públicos ou selecionar todos. Selecione os canais compartilhados um a um. Reconecte se solicitado ou use `/invite @Waka`, inclusive em canais privados. Mensagens diretas dispensam convite.
+2. Após a instalação ou em **Gerenciar canais → Adicionar a canais**, admins podem buscar canais públicos ou selecionar todos (selecione os compartilhados um a um), [pedir para a Waka entrar](slack-channel-management.md) em um canal público ou usar `/invite @Waka` (inclusive em canais privados). DMs dispensam convite.
 3. Membros plenos do workspace que fazem parte da equipe podem clicar em **Parar** ou enviar apenas `!stop` para interromper a resposta mais recente em andamento na thread. Na sua DM, só você pode fazer isso. A Waka informa quem interrompeu a resposta. As tarefas agendadas continuam.
 4. Por 7 dias após cada mensagem, arquivo ou saudação da Waka, você pode responder na thread sem mencionar a Waka. Membros plenos podem enviar `!mute` na thread de um canal para pausar respostas automáticas por 7 dias. Uma nova menção a @Waka por um membro retoma as respostas com o histórico da conversa. Os dois comandos são gratuitos.
 5. Confira suas DMs para aprovar ou entrar. Por padrão, as respostas e os [resultados agendados](scheduled-tasks.md) voltam à thread ou DM de origem.

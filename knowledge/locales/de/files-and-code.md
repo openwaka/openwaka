@@ -2,12 +2,12 @@
 id: files-and-code
 title: Dateien, Code und Medien
 summary: Waka arbeitet mit Dateien im gemeinsamen Teambereich und in Ihrem privaten Bereich, führt Code aus, verarbeitet Dokumente und Medien, liest öffentliche Webseiten und sendet Dateien in den Chat.
-source: 6055dcb6f242
+source: 182fdd54703f
 ---
 
 ## Überblick
 
-Waka hält Dateien an zwei Orten:
+Außerhalb von Microsoft Teams kann Waka mit zwei Arten gespeicherter Dateien arbeiten:
 
 - Teamdateien stehen in Direktchats, in verifizierten internen Slack-Räumen, in aktivierten [Slack-Connect-Kanälen](channel-slack.md) und bei Team-Aufgaben in diesen Chats zur Verfügung.
 - Ihre privaten Dateien gehören Ihnen. Nur Ihre eigenen Chats und Ihre persönlichen geplanten Aufgaben können sie öffnen.
@@ -22,9 +22,9 @@ Waka kann öffentliche Webseiten lesen und fertige Dateien an Ihren Chat zurück
 
 ## Verfügbarkeit und Voraussetzungen
 
-Dateitools und das Lesen von Webseiten funktionieren in jeder Chat-App. Damit Dateien zwischen Sitzungen erhalten bleiben, muss auf Ihrer Installation Workspace-Speicher eingerichtet sein. Ohne ihn existieren Dateien nur für die Sitzung.
+Auf openwaka.com arbeiten Teams-Chats mit temporären Dateien. Auch alle geplanten Teams-Aufgaben verwenden temporären Speicher. In diesen Chats und Aufgaben kann Waka keine gespeicherten Dateien aus persönlichen Ordnern oder Teamordnern öffnen. In privaten und verifizierten internen Chats können Sie Anhänge senden und Ergebnisse erhalten. Externe Teams-Chats unterstützen nur Text. In anderen Apps setzt das Speichern von Dateien über mehrere Sitzungen hinweg eingerichteten Arbeitsbereichsspeicher voraus.
 
-Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage und Slack senden. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
+Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage, Slack und in [privaten Chats im Teams-Pilotprojekt](channel-teams.md) senden. In einem internen Teams-Kanal oder Gruppenchat erwähnen Sie @Waka mit der Datei und verwenden bei Bedarf die angebotene Uploadkarte. Im Web-Chat hängen Sie Bilder oder Dateien mit der Büroklammer-Schaltfläche an, ziehen sie hinein oder fügen sie ein. Waka behält eine Kopie in Ihren privaten Dateien. In WhatsApp kann Waka einen gesendeten Anhang auch in Ihren privaten Dateien speichern und Sprachnachrichten transkribieren, in iMessage noch nicht.
 
 ## Verwendung
 
@@ -40,7 +40,7 @@ Anhänge können Sie im Web-Chat, in WhatsApp, Telegram, iMessage und Slack send
 - Auf openwaka.com können die offenen Chats eines entfernten Mitglieds sofort keine Dateien mehr öffnen.
 - Auf openwaka.com kann Waka Dateien nach Namen finden und in gängigen Textdateien bis etwa 250 KB pro Datei suchen. Grenzen Sie bei einem großen Ordner die Suche nach Unterordner, Dateiname oder Dateityp ein.
 - Wenn Waka beim Beantworten einer Anfrage dieselbe Datei mehrmals sendet, erhalten Sie eine Kopie. Eine überarbeitete Datei kann unter demselben Namen folgen.
-- Waka kann in Slack Dateien mit bis zu 100 MB pro Datei senden, im Web-Chat, in WhatsApp, Telegram und iMessage mit bis zu 25 MB pro Datei. Bei größeren Dateien können Sie Bilder komprimieren, die Daten aufteilen oder nur die Abschnitte teilen, die Sie ändern möchten. Im Web-Chat erhalten Sie einen Download-Link, den nur Sie öffnen können, und Bilder und Videos erscheinen auch in der Antwort. In den anderen Chats erhalten Sie einen Anhang. Dateien werden nie automatisch gesendet. Ein privater Download veröffentlicht kein Team-Doc. Bitten Sie bei Bedarf ausdrücklich um die Freigabe. Wurde eine frühere Kopie bearbeitet, hängen Sie das Original unter einem neuen Namen an.
+- Waka kann in Slack Dateien mit bis zu 100 MB pro Datei senden, im Web-Chat, in WhatsApp, Telegram und iMessage mit bis zu 25 MB pro Datei. Für private und gemeinsame Teams-Chats gelten die [Dateigrenzen für Teams](channel-teams.md). Bei größeren Dateien können Sie Bilder komprimieren, die Daten aufteilen oder nur die Abschnitte teilen, die Sie ändern möchten. Im Web-Chat erhalten Sie einen Download-Link, den nur Sie öffnen können, und Bilder und Videos erscheinen auch in der Antwort. In WhatsApp, Telegram, iMessage und Slack erhalten Sie einen Anhang. Dateien werden nie automatisch gesendet. Ein privater Download veröffentlicht kein Team-Doc. Bitten Sie bei Bedarf ausdrücklich um die Freigabe. Wurde eine frühere Kopie bearbeitet, hängen Sie das Original unter einem neuen Namen an.
 - Das Lesen von Webseiten umfasst nur öffentliche HTTP- und HTTPS-Seiten, keine Seiten hinter einer Anmeldung. Lange Seiten werden nach etwa 50 KB abgeschnitten.
 - Nur Team-Admins können die Skills des Teams ändern, obwohl sie bei den Teamdateien gespeichert sind.
 

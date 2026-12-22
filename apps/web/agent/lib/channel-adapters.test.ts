@@ -5,6 +5,7 @@ import { db, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import { APPROVAL_COPY } from "../../lib/approval-copy";
+import { teamsMessaging } from "./teams-messaging";
 import telegram from "../channels/telegram";
 import { signInInstructions } from "./connector-sign-in";
 
@@ -323,4 +324,53 @@ test("Telegram deliver resolves Eve's real telegramCallbackAnswer format includi
   // Stale button from another message is rejected even when encoded by Eve.
   const staleEncoded = telegramCallbackAnswer("eve:0", "54");
   assert.equal(await adapter.deliver({ answers: [staleEncoded], state: { callbackMessageId: "54" } }, ctx), undefined);
+});
+
+test("Teams keeps group mentions together, separates channel roots and accepts nested replies", async () => {
+  const channel = teamsMessaging({
+    credentials: { webhookVerifier: () => true },
+    async admit(activity) {
+      const memberId = activity.from.id;
+      return {
+        memberId, connectionId: "install",
+        auth: { authenticator: "waka-teams", principalType: "user", principalId: memberId, attributes: { memberId } },
+      };
+    },
+  });
+  assert.equal(channel.receive, undefined);
+  const route = channel.routes[0]!;
+  assert.ok(route.transport !== "websocket");
+  const deliveries = new Map<string, string>();
+  async function mention(id: string, conversationType: string, conversationId: string, sender = "alice", replyToId?: string) {
+    const pending: Promise<unknown>[] = [];
+    const request = new Request("https://example.org/eve/v1/teams", {
+      method: "POST",
+      body: JSON.stringify({
+        id, type: "message", channelId: "msteams", serviceUrl: "https://smba.trafficmanager.net/emea/",
+        conversation: { id: conversationId, conversationType, tenantId: "tenant" },
+        from: { id: sender }, recipient: { id: "bot" }, replyToId, text: "<at>Bot</at> hello",
+        entities: [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
+      }),
+    });
+    await route.handler(request, {
+      waitUntil: (work: Promise<unknown>) => pending.push(work),
+      from: (address: string) => ({
+        async send(_text: unknown, options: { idempotencyKey: string }) {
+          deliveries.set(options.idempotencyKey, address);
+        },
+      }),
+    } as unknown as Parameters<typeof route.handler>[1]);
+    await Promise.all(pending);
+  }
+  await Promise.all([
+    mention("1", "groupChat", "group"), mention("2", "groupChat", "group"),
+    mention("3", "groupChat", "group", "bob"), mention("4", "channel", "room"),
+    mention("5", "channel", "room;messageid=4", "alice", "child"),
+    mention("6", "channel", "room;messageid=6"), mention("7", "unknown", "ambiguous"),
+  ]);
+  assert.equal(deliveries.size, 6);
+  assert.equal(deliveries.get("1"), deliveries.get("2"));
+  assert.notEqual(deliveries.get("1"), deliveries.get("3"));
+  assert.equal(deliveries.get("4"), deliveries.get("5"));
+  assert.notEqual(deliveries.get("4"), deliveries.get("6"));
 });

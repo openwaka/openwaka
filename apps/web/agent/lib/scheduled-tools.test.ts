@@ -240,6 +240,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels"];
+  const manage = ["create_slack_channel", "invite_to_slack_channel", "join_slack_channel"];
   const run = [...internal, ...slack, "no_reply", "report_problem"];
   const all = new Set<string>();
   async function check(ctx: Context, expected: string[], memory: string[]) {
@@ -260,8 +261,8 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const web = f.makeContext("CROOM");
   web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(memberId) });
   await check(web, [...interactive, ...direct], ["organization+", "personal+"]);
-  await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
-  await check(f.makeContext("CROOM"), [...interactive, ...slack, "send_slack_dm", "post_to_slack_channel"], ["organization+", "channel+"]);
+  await check(f.makeContext("DDM"), [...interactive, ...direct, ...slack, ...manage, "send_slack_dm", "post_to_slack_channel"], ["organization+", "personal+"]);
+  await check(f.makeContext("CROOM"), [...interactive, ...slack, ...manage, "send_slack_dm", "post_to_slack_channel"], ["organization+", "channel+"]);
   const personal = await scheduledToolsContext(f, "DDM:123.456", "personal");
   await check(personal.ctx, [...run, "cancel_scheduled_task", "update_scheduled_task"], ["organization", "personal", "task+"]);
   const team = await scheduledToolsContext(f, "CROOM:123.456");

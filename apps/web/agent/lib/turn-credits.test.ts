@@ -793,3 +793,26 @@ test("turn.started cancels queued turns for removed members even with billing of
   } as unknown as HookContext);
   assert.equal(schedCancel.mock.callCount(), 0);
 });
+
+test("Teams charges bind to the requester and the original room only once", async t => {
+  const orgId = randomUUID(), memberId = randomUUID(), userId = randomUUID();
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, userId));
+  });
+  await db.insert(tables.organization).values({ id: orgId, name: "Teams billing", slug: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Member", email: userId + "@example.test" });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role: "member" });
+  await grantManualCredits(orgId, BigInt(10_000));
+  const fields = { teamsConnectionId: randomUUID(), teamsTenantId: randomUUID(), teamsUserId: "sender",
+    teamsAadObjectId: randomUUID(), teamsConversationType: "channel", teamsConversationId: "room", teamsReplyToId: "root" };
+  const auth = { current: memberAuth("waka-teams", { orgId, memberId, userId }, fields) };
+  const entry = { auth, sessionId: randomUUID(), turnId: "turn", chargeId: "model:1", costMicrosUsd: 1000, markup: "1" };
+  await recordTurnCharge(entry);
+  await recordTurnCharge(entry);
+  assert.equal(await readCreditBalance(orgId), BigInt(9_000));
+  const chats = await db.query.chat.findMany({ where: { organizationId: orgId } });
+  assert.equal(chats.length, 1);
+  assert.deepEqual([chats[0].platform, chats[0].chatType, chats[0].threadRootId], ["teams", "group", memberId]);
+  assert.deepEqual(JSON.parse(chats[0].channelId), fields);
+});

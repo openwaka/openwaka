@@ -13,8 +13,8 @@ import { ADD_REACTION_TOOL, isSendTool, isToolPart, scheduledTriggerOf, toolName
  * - running: a segment is still running.
  * - delivered: a post_message, send_file or add_reaction call stopped at output-available.
  * - completed: the scheduled task succeeded without attempting a send.
- * - unknown: nothing is confirmed delivered and a segment is unknown (the process stopped mid-turn).
- * - failed: the turn ended without delivering a reply, or was stopped for exhausted credits.
+ * - unknown: the process stopped before confirming a reply, or a scheduled Teams result is missing a receipt.
+ * - failed: the turn ended without a reply, ran out of credits, or lost access before finishing a scheduled Teams result.
  * The web keys its labels and badges by this union, so a new outcome does not compile until every page handles it.
  */
 type TurnOutcome = "running" | "delivered" | "completed" | "unknown" | "failed";
@@ -90,6 +90,11 @@ export function summarizeTurn(rows: readonly TurnRow[]): TurnSummary {
   const last = segments.at(-1);
   // The out-of-credits notice may be delivered even though the turn itself failed.
   if (last?.status === "failed" && last.error === "credits_exhausted") return { ...facts, outcome: "failed", reason: last.error };
+  // A Teams result can span multiple posts. Earlier receipts still count, even when its tail could not be delivered or confirmed.
+  if (trigger && ((last?.status === "unknown" && last.error === "teams_delivery_unknown") ||
+      (last?.status === "failed" && last.error === "teams_recipient_unavailable"))) {
+    return { ...facts, outcome: last.status, reason: last.error };
+  }
   if (replies + reactions > 0) return { ...facts, outcome: "delivered", reason: null };
   if (unknown) return { ...facts, outcome: "unknown", reason: unknown.error ?? null };
   if (facts.completed && sendAttempts === 0 && trigger) return { ...facts, outcome: "completed", reason: null };

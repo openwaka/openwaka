@@ -1399,6 +1399,10 @@
         "description": "了解 Waka 如何区分团队和个人数据，谁能使用已连接的账号，以及哪些操作需要你确认。"
       }
     },
+    "teams": {
+      "title": "在 Microsoft Teams 中使用 Waka · 试点指南",
+      "description": "了解 Waka 如何在 Microsoft Teams 中回复消息、谁可以参加试点，以及管理员在安装前需要核对哪些权限。"
+    },
     "slack": {
       "title": "Slack 里的 AI 同事 Waka",
       "description": "把 Waka 添加到 Slack，在频道或私信里提问，查找和阅读团队文件与文档，连接常用工具，还能让 Waka 定时把周报发到原来的消息串。"
@@ -1418,6 +1422,42 @@
     "text": "这个页面有简体中文版。",
     "action": "切换到简体中文",
     "dismiss": "关闭"
+  },
+  "Teams": {
+    "headline": "与 Waka 协作",
+    "accent": "就在 Microsoft Teams",
+    "intro": "加入试点后，你可以私聊 Waka，也可以在内部频道或群聊中提及 @Waka。让它整理交接清单、生成文件，或定时把进展发到当前会话。",
+    "guide": "阅读试点指南",
+    "support": "联系支持团队",
+    "sample": {
+      "channel": "上线筹备",
+      "label": "对话示例",
+      "prompt": "帮我整理一份交接清单。新价格周四上线，Mia 负责更新网站，Leo 负责在上线前测试结账流程。",
+      "reply": "周四调价交接清单",
+      "items": [
+        "Mia：周四在网站上发布新价格。",
+        "Leo：发布前按新价格测试结账流程。"
+      ]
+    },
+    "how": "如何开通 Teams 试点",
+    "steps": [
+      {
+        "title": "开通试点",
+        "body": "请 Waka 部署维护人员为你的团队启用 Teams，并配置机器人以接收消息。"
+      },
+      {
+        "title": "绑定 Microsoft 组织",
+        "body": "兼任 Microsoft 全局管理员的 Waka 团队管理员在“聊天应用”中登录 Microsoft，绑定组织并下载应用包。"
+      },
+      {
+        "title": "安装并试用",
+        "body": "Teams 管理员为试点团队放行并安装应用包。安装后可以私聊 Waka，或在内部频道的提及菜单中选择 @Waka。"
+      }
+    ],
+    "permissions": {
+      "title": "会话所有者需要授权哪些权限",
+      "body": "安装或升级应用时，团队或群聊所有者需允许 Waka 接收该团队频道或该群聊中的所有新消息，包括没有提及 Waka 的消息。Waka 可以据此理解后续提问。直接读取共享文件是可选功能，需要 Microsoft 管理员另行授予读取整个组织文件的权限。"
+    }
   },
   "Slack": {
     "headline": "Slack 里的",

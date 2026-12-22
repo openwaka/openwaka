@@ -32,7 +32,7 @@ import {
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
 import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
@@ -539,8 +539,8 @@ function buildAuth(passwordSignIn: boolean) {
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
-            if (newRole === "admin" && isSlackPlaceholderEmail(user.email)) {
-              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Slack members cannot become admins" });
+            if (newRole === "admin" && isTeamPlaceholderEmail(user.email)) {
+              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Channel-only members cannot become admins" });
             }
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {

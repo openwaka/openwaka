@@ -57,7 +57,7 @@ export async function readSlackRoom(botToken: string, channelId: string, signal?
   return { audience: "unknown" };
 }
 
-function sanitizedSlackError(error: unknown, fallback = "invalid_response"): string {
+export function sanitizedSlackError(error: unknown, fallback = "invalid_response"): string {
   return typeof error === "string" && /^[a-z0-9_]+$/i.test(error) ? error : fallback;
 }
 
@@ -90,9 +90,14 @@ async function channelMembers(token: string, channel: string, signal: AbortSigna
   return { listeners, pages };
 }
 
-export async function slackChannelHasMember(token: string, channel: string, user: string, signal: AbortSignal) {
+/** Null when Slack did not return the complete member list. */
+export async function slackChannelMembers(token: string, channel: string, signal: AbortSignal) {
   const result = await channelMembers(token, channel, signal).catch(() => null);
-  return !!result && result.listeners.has(user);
+  return result ? result.listeners : null;
+}
+
+export async function slackChannelHasMember(token: string, channel: string, user: string, signal: AbortSignal) {
+  return (await slackChannelMembers(token, channel, signal))?.has(user) ?? false;
 }
 
 // A workspace channel can include restricted guests. Verify each listener before granting team access.

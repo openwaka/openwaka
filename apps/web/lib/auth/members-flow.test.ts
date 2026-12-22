@@ -656,7 +656,7 @@ describe("organization members through Better Auth", () => {
 });
 
 describe("Slack members in console auth", () => {
-  it("excludes Slack auto-members from the console membership limit", async () => {
+  it("excludes Slack and Teams auto-members from the console membership limit", async () => {
     const auth = await getAuth();
     const admin = await signUp("slack-limit-admin");
     const next = await signUp("slack-limit-next");
@@ -664,7 +664,7 @@ describe("Slack members in console auth", () => {
     const organizationId = await createOrg(admin.headers);
     const users = Array.from({ length: 100 }, (_, index) => {
       const id = randomUUID();
-      return { id, name: id, email: index < 98 ? `${id}@example.test` : `${id}@slack.invalid` };
+      return { id, name: id, email: index < 98 ? `${id}@example.test` : index === 98 ? `${id}@slack.invalid` : `${id}@teams.invalid` };
     });
     emails.push(...users.map(({ email }) => email));
     await db.insert(tables.user).values(users);

@@ -21,19 +21,19 @@ Waka greets new channels, listing team tools in verified internal ones with team
 
 ## Availability and prerequisites
 
-- Check availability in Chat apps or use openwaka.com.
-- You need Slack install rights. In an existing team, only admins can connect or disconnect. Members see status.
-- One workspace per team and vice versa.
-- Waka matches verified Slack email to team accounts. Unmatched full members get Slack-only access on first DM or mention.
-- Older apps may need reconnection for greetings, waves and Agent features.
+- Chat apps shows availability. Slack works on openwaka.com.
+- Requires Slack install rights. Only admins connect or disconnect; members see status.
+- Each team links to one Slack workspace and vice versa.
+- Verified Slack emails match team accounts; unmatched full members get Slack-only access on first DM or @mention.
+- Older apps may need an admin to reconnect for new features.
 
 ## How to use it
 
 Admins can set a [channel model](model-selection.md). Try `!fast` or `!deep` for one reply.
 
 1. Choose **Add to Slack** on Waka’s Slack page. [No account needed](who-can-use-waka.md): Waka signs you in, sets up your team and connects Slack for everyone. Admins can also ask in web chat or use Chat apps. Approve in the same browser within 10 minutes.
-2. After setup or in **Manage channels → Add to channels**, admins can search public channels or select all. Pick shared ones individually. Reconnect if asked or use `/invite @Waka`, as in private channels. DMs need no invite.
-3. Full members on the team can press **Stop** or send `!stop` to stop a thread’s latest reply. Only you can stop replies in your DM. Waka names who stopped it. Scheduled runs continue.
+2. After setup or in **Manage channels → Add to channels**, admins can add public channels (pick shared ones individually), [ask Waka to join](slack-channel-management.md), or use `/invite @Waka` (private channels). DMs need no invite.
+3. Full team members can press **Stop** or send `!stop` to stop a thread’s latest reply (or your own in DM). Waka names who stopped it; scheduled runs continue.
 4. Waka follows threads for 7 days after each post, file or greeting. Reply without @Waka. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. Check your DMs for reviews and sign-in. Replies and [scheduled results](scheduled-tasks.md) stay in the thread or DM by default.
 6. In a DM or channel, request a post or paste a thread link for a reply. Posts elsewhere include your name if known. Check any DM preview. Waka must belong, as must you in private or shared channels. External users can only post here with automatic posts on.

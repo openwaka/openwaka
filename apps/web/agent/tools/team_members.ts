@@ -1,7 +1,10 @@
+import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { teamsFollowEnabled } from "../lib/teams-history";
+import { teamsRoomContacts } from "../lib/teams-directory";
 import { teamDirectory } from "../lib/team-directory";
 import { isExternalSlackSender, requireMember, type MemberAuth } from "../lib/tool-support";
 
@@ -14,13 +17,58 @@ async function directoryOrg(auth: MemberAuth, room: () => ReturnType<typeof chat
   return scope.orgId;
 }
 
+const search = z.object({
+  query: z.string().trim().min(1).max(100).optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+}).strict();
+
+async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
+  const principal = auth.current;
+  if (principal?.authenticator !== "waka-teams") return;
+  const attrs = principal.attributes;
+  if ((attrs.teamsConversationType !== "channel" && attrs.teamsConversationType !== "groupChat") ||
+      attrs.teamsExternalFingerprint !== undefined || attrs.scheduledOccurrenceId || attrs.scheduledSegmentId) return;
+  const scope = await requireMember(auth).catch(() => null);
+  if (!scope?.memberId || !scope.userId) return;
+  const room = await teamsRoomContacts(scope.orgId, scope.userId, attrs, signal).catch(() => undefined);
+  if (!room || signal.aborted || !await requireMember(auth).catch(() => null)) return;
+  return { ...room, orgId: scope.orgId };
+}
+
+const unavailable = "This requires a verified internal Teams channel or group chat.";
+const listRoom = defineTool({
+  description: "Find people by name or email in this Teams conversation only. Returns up to 50 by default. This does not establish Waka membership.",
+  inputSchema: search,
+  async execute(input, ctx) {
+    const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
+    if (!room) throw new Error(unavailable);
+    const { contacts } = room;
+    const query = input.query?.toLowerCase();
+    const matches = query ? contacts.filter(({ name, email }) =>
+      name.toLowerCase().includes(query) || email?.toLowerCase().includes(query)) : contacts;
+    const members = matches.slice(0, input.limit ?? 50);
+    return { members, totalMatched: matches.length, truncated: members.length < matches.length };
+  },
+});
+
+const roomSettings = defineTool({
+  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled.",
+  inputSchema: z.object({}).strict(),
+  async execute(_input, ctx) {
+    const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
+    if (!room) throw new Error(unavailable);
+    const { destination, orgId } = room;
+    const unmentionedFollowUps = destination.scope === "groupChat" || await teamsFollowEnabled({
+      orgId, connectionId: destination.installation, room: destination.room,
+    });
+    return { unmentionedFollowUps, threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable: false };
+  },
+});
+
 const listMembers = defineTool({
   description: "Look up team members and full members of the connected Slack workspace by name, email, handle or Slack ID. " +
     "Returns up to 50 by default. Never use this to infer channel membership.",
-  inputSchema: z.object({
-    query: z.string().trim().min(1).max(100).optional(),
-    limit: z.number().int().min(1).max(100).optional(),
-  }).strict(),
+  inputSchema: search,
   async execute(input, ctx) {
     const auth = ctx.session.auth;
     // Do not reuse the turn's audience if the room has changed since tool discovery.
@@ -30,7 +78,14 @@ const listMembers = defineTool({
   },
 });
 
+const teamsTools = { list_team_members: listRoom, teams_channel_settings: roomSettings };
+const directoryTools = { list_team_members: listMembers };
+
 export default defineDynamic(async ctx => {
+  if (ctx.session.auth.current?.authenticator === "waka-teams") {
+    return await teamsRoom(ctx.session.auth, new AbortController().signal)
+      ? teamsTools : null;
+  }
   const orgId = await directoryOrg(ctx.session.auth, () => turnChatAudience(ctx));
-  return orgId ? { list_team_members: listMembers } : null;
+  return orgId ? directoryTools : null;
 });

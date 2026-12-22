@@ -69,6 +69,8 @@ function withTimeout(promise, ms, name) {
   ]);
 }
 
+const stackKey = (test) => [test.billing, test.stripe, test.oneTimeTopUps].join();
+
 const color = (code, text) => (process.stdout.isTTY ? `\x1b[${code}m${text}\x1b[0m` : text);
 
 async function main() {
@@ -85,6 +87,8 @@ async function main() {
     return 0;
   }
   if (tests.length === 0) throw new Error("no tests selected");
+  // Each test gets the stack it asks for, whatever else runs with it. With billing on, a new team has no credits.
+  tests = Object.values(Object.groupBy(tests, stackKey)).flat();
 
   const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const outDir = resolve(root, ".e2e", runId);
@@ -94,28 +98,36 @@ async function main() {
   const started = Date.now();
   const startedAt = new Date(started).toISOString();
   const repo = gitInfo(root);
-  const stack = await startStack({
-    runId, outDir, keep: opts.keep, billing: tests.some((test) => test.billing),
-    stripe: tests.some((test) => test.stripe),
-    oneTimeTopUps: tests.some((test) => test.oneTimeTopUps),
-    log: (line) => console.log(color("2", `  · ${line}`)),
-  });
-  console.log(color("2", `  · stack up in ${((Date.now() - started) / 1000).toFixed(1)}s`));
+  let stack = null;
+  const useStack = async (test, count) => {
+    await stack?.stop();
+    stack = null;
+    const begin = Date.now();
+    stack = await startStack({
+      runId: count ? `${runId}_${count}` : runId,
+      outDir: count ? join(outDir, `stack-${count}`) : outDir,
+      keep: opts.keep, billing: test.billing, stripe: test.stripe, oneTimeTopUps: test.oneTimeTopUps,
+      log: (line) => console.log(color("2", `  · ${line}`)),
+    });
+    console.log(color("2", `  · stack up in ${((Date.now() - begin) / 1000).toFixed(1)}s`));
+  };
 
   let stopping = false;
   const onSignal = async () => {
     if (stopping) return;
     stopping = true;
     console.error("\ninterrupted; tearing down");
-    await stack.stop();
+    await stack?.stop();
     process.exit(130);
   };
   process.on("SIGINT", onSignal);
   process.on("SIGTERM", onSignal);
 
   const results = [];
+  let stacks = 0;
   try {
     for (const [index, test] of tests.entries()) {
+      if (index === 0 || stackKey(test) !== stackKey(tests[index - 1])) await useStack(test, stacks++);
       const slug = testSlug(index, test.name);
       const testDir = join(outDir, slug);
       // Number screenshots in capture order. shots.json records that order and captions for the report.
@@ -162,7 +174,7 @@ async function main() {
   } finally {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
-    await stack.stop();
+    await stack?.stop();
   }
 
   const failed = results.filter((r) => !r.ok);

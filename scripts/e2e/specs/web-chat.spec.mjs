@@ -550,7 +550,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await disconnectNextChatStream(closingPage);
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
-    await closingPage.getByRole("button", { name: "Send", exact: true }).click();
+    await closingPage.getByRole("button", { name: "Send · Steer", exact: true }).click();
     const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
       { message: "the follow-up to steer the blocked generation" });
     t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));
@@ -592,7 +592,6 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await closingInput.press("Enter");
     await waitFor(() => modelRequests.some(request => lastUserText(request.prompt).includes("#e2e stop detail")),
       { message: "the second delivery to join the turn before Stop" });
-    await closingPage.getByRole("button", { name: "Send" }).waitFor();
     const stopResponse = closingPage.waitForResponse(response => response.request().method() === "DELETE");
     await closingPage.getByRole("button", { name: "Stop" }).click();
     const cancelled = await stopResponse;

@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 7aefb426adfb
+source: 3cecda0ff094
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Vollmitglieder können Waka direkt schreiben, ihn in einem Kanal mit @ erwähnen
 
 Bei einer neuen @Erwähnung außerhalb eines Threads kann Waka bis zu 20 Nachrichten der letzten 24 Stunden einbeziehen (bei manchen Installationen 15 pro Minute). Fragen Sie nach früheren Nachrichten, Threads, Bildern und Dateien. Waka kann Dateien mit bis zu 100 MB pro Datei empfangen, lesen und senden.
 
-Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Öffnet ein Vollmitglied zum ersten Mal einen leeren Direktchat mit Waka, schickt er einmalig eine Begrüßung mit Beispielen und den bereits verbundenen Team-Tools. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person (oder der Person, die den Direktchat öffnet), dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßungen und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
+Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wobei er helfen kann (Konnektoren, Docs, Skills, Gedächtnis, Recherche und Dateien sowie geplante Aufgaben), und nennt in verifizierten internen Kanälen mit aktivierten Teamkonten auch bereits verbundene Team-Tools. Öffnet ein Vollmitglied zum ersten Mal einen leeren Direktchat mit Waka, schickt er eine Begrüßung mit Beispielen und den bereits verbundenen Team-Tools. Wer Waka installiert, erhält danach eine Begrüßung per Direktnachricht; auch auf die erste Direktnachricht eines Vollmitglieds kann Waka mit einer kurzen Begrüßung reagieren. Jede Person wird nur einmal begrüßt. Er nutzt die Antwortsprache des Teams; steht sie auf Automatisch, folgt er der Kontosprache der einladenden Person (oder der Person, die den Direktchat öffnet), dann der eines Team-Admins und sonst Englisch. Wenn eine andere Person einem Kanal beitritt, in dem Waka bereits ist, reagiert Waka auf die Beitrittsmeldung mit einem Winken. Schreiben Sie `help` per Direktnachricht, um Anleitungen und Links kostenlos und auch ohne Guthaben zu erhalten; auch die Begrüßungen und die Beitrittsreaktion kosten nichts. In Kanälen wird `help` wie jede andere Nachricht an Waka weitergegeben, damit der Gesprächskontext erhalten bleibt.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -26,7 +26,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwort gibt es `!fast` und `!deep`.
 
 1. Klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. [Ein Konto ist nicht nötig](who-can-use-waka.md): Waka meldet Sie an, richtet Ihr Team ein und verbindet Slack für alle. Admins können auch Waka im Webchat bitten oder „Chat-Apps“ nutzen. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
-2. Laden Sie Waka mit `/invite @Waka` in die gewünschten Kanäle ein oder [bitten Sie Waka, einem öffentlichen Kanal beizutreten](slack-channel-management.md). Direktnachrichten brauchen keine Einladung.
+2. Nach der Installation oder unter **Kanäle verwalten → Zu Channels hinzufügen** können Admins öffentliche Channels suchen oder alle auswählen (geteilte Channels einzeln), [Waka bitten, einem öffentlichen Kanal beizutreten](slack-channel-management.md), oder `/invite @Waka` verwenden (auch für private Channels). Direktnachrichten brauchen keine Einladung.
 3. Vollmitglieder des Workspaces, die zum Team gehören, können die jüngste laufende Antwort im Thread mit **Stopp** oder der Nachricht `!stop` abbrechen. Im Direktchat können nur Sie Ihre Antwort stoppen. Waka nennt die Person, die gestoppt hat. Geplante Aufgaben laufen weiter.
 4. Nach jeder Nachricht, Datei oder Begrüßung von Waka können Sie 7 Tage lang ohne @Erwähnung im Thread antworten. Vollmitglieder können automatische Antworten in einem Kanal-Thread mit `!mute` für 7 Tage pausieren. Erwähnt ein Mitglied @Waka erneut, geht es mit dem bisherigen Kontext weiter. Beide Befehle sind kostenlos.
 5. Freigaben und Anmeldelinks finden Sie in Ihren Direktnachrichten. Antworten und [geplante Ergebnisse](scheduled-tasks.md) gehen standardmäßig in den ursprünglichen Thread oder Direktchat.

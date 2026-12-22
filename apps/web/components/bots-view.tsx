@@ -3,6 +3,7 @@
 import type { Locale } from "@/lib/locale";
 
 import * as React from "react";
+import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -83,6 +84,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
     if (teamsResult !== null) router.replace("/channels", { scroll: false });
   }, [teamsResult, router]);
   const slackResult = searchParams.get("slack");
+  const [showPicker, setShowPicker] = React.useState(slackResult === "connected");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
   React.useEffect(() => {
     if (slackResult !== null) router.replace("/channels", { scroll: false });
@@ -134,6 +136,10 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           <p className="text-muted-foreground">{t(aiReadiness.error === "payment_required" ? "aiAddPaymentMethod" : aiReadiness.endpoint ? "aiPickModelEndpoint" : "aiPickModel", { model: aiReadiness.model })}</p>
         </div>
       ) : null}
+      {showPicker && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
+        <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
+          onClose={() => setShowPicker(false)} />
+      )}
       {teamsNotice ? (
         <div role="alert" className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 text-sm">
           <ChannelLogo id="teams" className="size-4 shrink-0" />

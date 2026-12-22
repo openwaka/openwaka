@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { ensureChat, webThreadId } from "./chat";
@@ -11,7 +11,24 @@ type Handler = typeof handler.$inferSelect;
 type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
   | { sourceId: string };
-type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription">>;
+type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+
+export const MAX_SCRIPT_SOURCE = 16_000;
+export class EventHandlerConfigError extends Error {}
+
+/** Match the event_handler_script_cfg constraint, so callers get a readable error instead of a database one. */
+function validScript(type: Handler["handlerType"], source?: string | null) {
+  if (type === "agent") {
+    if (source != null) throw new EventHandlerConfigError("Only a script handler can have a script.");
+    return null;
+  }
+  const script = source?.trim();
+  if (!script) throw new EventHandlerConfigError("A script handler needs a script.");
+  if (script.length > MAX_SCRIPT_SOURCE || script.includes("\0")) {
+    throw new EventHandlerConfigError("The script must be text of at most " + MAX_SCRIPT_SOURCE + " characters.");
+  }
+  return script;
+}
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 function setupToken() {
@@ -40,16 +57,26 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
     ...item, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
   }));
   const byId = new Map(sources.map(item => [item.id, item]));
-  const handlers = await tx.select().from(handler).where(and(eq(handler.organizationId, actor.organizationId),
-    inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
+  // A run skipped because its handler was paused has no output summary and did not run.
+  const latest = tx.select({ status: run.status, output: run.outputSummary }).from(run).where(and(
+    eq(run.handlerId, handler.id), inArray(run.status, ["completed", "failed", "skipped"]),
+    or(ne(run.status, "skipped"), isNotNull(run.outputSummary)),
+  )).orderBy(desc(run.createdAt)).limit(1).as("latest");
+  const handlers = await tx.select({ item: handler, status: latest.status, output: latest.output }).from(handler)
+    .leftJoinLateral(latest, sql`true`).where(and(eq(handler.organizationId, actor.organizationId),
+      inArray(handler.sourceId, [...byId.keys()]), or(eq(handler.visibility, "org"), eq(handler.createdByUserId, actor.userId))))
     .orderBy(handler.title);
-  const items = handlers.map(({ createdByUserId, ...item }) => ({
+  const items = handlers.map(({ item: { createdByUserId, ...item }, status, output }) => ({
     ...item, source: byId.get(item.sourceId)!, canManage: createdByUserId === actor.userId || member.role === "admin",
+    // Results go to the creator's private chat, so teammates see only how the run ended.
+    lastRun: status && { status, output: item.handlerType === "script" && createdByUserId === actor.userId ? output : null },
   }));
   return { sources, items };
 }
 
 export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction) {
+  const handlerType = instruction.handlerType ?? "agent";
+  const scriptSource = validScript(handlerType, instruction.scriptSource);
   return transaction(async tx => {
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
@@ -75,12 +102,14 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     const [created] = await tx.insert(handler).values({
       ...common, sourceId: parent.id, visibility: parent.kind === "slack_channel" ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
+      handlerType, scriptSource,
     }).returning({ id: handler.id });
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   });
 }
 
-export async function changeEventHandler(actor: Actor, id: string, change: "delete" | { status: Handler["status"] } | { instruction: string }) {
+type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null };
+export async function changeEventHandler(actor: Actor, id: string, change: Change) {
   return transaction(async tx => {
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
     if (!current) return null;
@@ -90,9 +119,11 @@ export async function changeEventHandler(actor: Actor, id: string, change: "dele
       return deleted ? current : null;
     }
     const [next] = await tx.update(handler).set({
-      ...change, ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
+      ...change,
+      ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
+      ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
-    return next ? { ...current, status: next.status, instruction: next.instruction, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
+    return next ? { ...current, status: next.status, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
   });
 }
 
@@ -131,6 +162,8 @@ export async function webhookSetup(token: string, userId: string, consume: boole
 
 const pending = inArray(run.status, ["queued", "running"]);
 const LIMIT = 240;
+export const SCRIPT_CONCURRENT_LIMIT = 10;
+export const SCRIPT_MINUTE_LIMIT = 30;
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
 export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string) {
@@ -138,7 +171,7 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: { kind: true } });
     if (!parent) return { status: 409, runs: [] } as const;
-    const targets = await tx.select({ handlerId: handler.id }).from(handler).where(and(
+    const targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType }).from(handler).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
     )).limit(LIMIT + 1);
@@ -149,40 +182,71 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
     if (recent.length >= LIMIT || (await tx.$count(run, and(eq(run.organizationId, organizationId), pending))) + targets.length > LIMIT) {
       return { status: 429, runs: [] } as const;
     }
+    const scriptTargets = targets.filter(target => target.handlerType === "script").length;
+    const scriptKey = { keyPrefix: "event-script-org", cacheKey: organizationId };
+    let scriptRecent: number[] | null = null;
+    if (scriptTargets > 0) {
+      const [{ count: pendingScripts }] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(run)
+        .innerJoin(handler, eq(run.handlerId, handler.id))
+        .where(and(eq(run.organizationId, organizationId), pending, eq(handler.handlerType, "script")));
+      const scriptRow = await tx.query.chatStateCache.findFirst({ where: scriptKey, columns: { value: true } });
+      scriptRecent = scriptRow ? (JSON.parse(scriptRow.value) as number[]).filter(time => time > now - 60_000) : [];
+      if (pendingScripts + scriptTargets > SCRIPT_CONCURRENT_LIMIT || scriptRecent.length + scriptTargets > SCRIPT_MINUTE_LIMIT) {
+        return { status: 429, runs: [] } as const;
+      }
+    }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
       target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: window,
     });
+    if (scriptTargets > 0 && scriptRecent) {
+      const scriptWindow = { value: JSON.stringify([...scriptRecent, ...Array<number>(scriptTargets).fill(now)]), expiresAt: new Date(now + 60_000) };
+      await tx.insert(chatStateCache).values({ ...scriptKey, ...scriptWindow }).onConflictDoUpdate({
+        target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: scriptWindow,
+      });
+    }
     await tx.update(source).set({ lastEventAt: new Date(now), lastError: null }).where(eq(source.id, sourceId));
-    const runs = targets.length ? await tx.insert(run).values(targets.map(target => ({
-      ...target, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
+    const runs = targets.length ? await tx.insert(run).values(targets.map(({ handlerId: id }) => ({
+      handlerId: id, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
     }))).returning({ id: run.id }) : [];
     return { status: 202, runs } as const;
   });
 }
 
-export function finishEventRun(id: string, status: "failed" | "completed", error?: string) {
-  return transaction(tx => settleRun(tx, id, status, error));
+type Outcome = "failed" | "completed" | "skipped";
+type SettleOptions = { countFailure?: boolean };
+/** Settle a run that did its work. "skipped" means a script ran and had nothing to report, so it clears earlier failures too. */
+export function finishEventRun(id: string, status: Outcome, error?: string | null, outputSummary?: string, options?: SettleOptions) {
+  return transaction(tx => settleRun(tx, id, status, error, outputSummary, options));
 }
 
-async function settleRun(tx: Database, id: string, status: "failed" | "completed" | "skipped", error?: string) {
+async function settleRun(tx: Database, id: string, status: Outcome, error?: string | null, outputSummary?: string, options?: SettleOptions) {
   const now = new Date();
   const [done] = await tx.update(run).set({
-    status, errorMessage: error ?? null, finishedAt: now, outputSummary: status === "completed" ? "Completed" : null,
+    status, errorMessage: error ?? null, finishedAt: now, outputSummary: outputSummary ?? (status === "completed" ? "Completed" : null),
   }).where(and(eq(run.id, id), pending)).returning({ handlerId: run.handlerId, organizationId: run.organizationId });
-  if (!done || status === "skipped") return;
+  if (!done) return;
   const failed = status === "failed";
-  await tx.update(handler).set({
+  const countFailure = failed && options?.countFailure !== false;
+  const [{ handlerType }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
-    consecutiveFailures: failed ? sql`${handler.consecutiveFailures} + 1` : 0,
-    ...(failed && { status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END` }),
-  }).where(eq(handler.id, done.handlerId));
-  return done;
+    ...(failed
+      ? countFailure
+        ? {
+          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
+        }
+        : {}
+      : { consecutiveFailures: 0 }),
+  }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType });
+  return { ...done, handlerType };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns() {
-  await db.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "event-source"), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org"]), lt(chatStateCache.expiresAt, new Date())));
   const stale = await db.select({ id: run.id }).from(run).where(and(pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)))).limit(240);
   for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.");
 }
@@ -197,7 +261,8 @@ export async function startEventRun(id: string) {
     const item = await tx.query.eventHandler.findFirst({ where: { organizationId, id: job.handlerId } });
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: job.sourceId }, columns: { status: true, ownerMemberId: true } });
     if (!item || item.status !== "active" || parent?.status !== "active") {
-      await settleRun(tx, id, "skipped");
+      // Nothing ran, so keep the handler's failure count and last run.
+      await tx.update(run).set({ status: "skipped", finishedAt: new Date() }).where(eq(run.id, id));
       return;
     }
     const userId = item.createdByUserId;
@@ -216,11 +281,14 @@ export async function startEventRun(id: string) {
     }
     const turnId = randomUUID();
     const segmentId = randomUUID();
-    await tx.insert(message).values([
-      { id: turnId, organizationId, chatId: chat.id, role: "user", parts: [], turnId, createdByUserId: userId },
-      { id: segmentId, organizationId, chatId: chat.id, role: "assistant", parts: [], turnId, status: "unknown" },
-    ]);
-    await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, id));
+    // A script has no model turn to record or bill.
+    if (item.handlerType === "agent") {
+      await tx.insert(message).values([
+        { id: turnId, organizationId, chatId: chat.id, role: "user", parts: [], turnId, createdByUserId: userId },
+        { id: segmentId, organizationId, chatId: chat.id, role: "assistant", parts: [], turnId, status: "unknown" },
+      ]);
+      await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, id));
+    }
     return { item, threadId, memberId: recipient.id, userId, turnId, segmentId, chatId: chat.id };
   });
 }

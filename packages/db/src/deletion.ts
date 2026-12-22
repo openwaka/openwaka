@@ -463,6 +463,7 @@ export async function deleteOrganizationDatabaseRecords(
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:delete-org-tx:${orgId}`}, 0))`);
     await deleteChatStateForMembers(tx, { memberIds: input.memberIds, waUserIds: input.waUserIds });
     await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-slack-access' AND cache_key LIKE ${`${orgId}:%`}`);
+    await tx.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'event-script-org' AND cache_key = ${orgId}`);
     await tx.execute(sql`DELETE FROM chat_state_locks WHERE key_prefix = 'credit-turn-hold' AND thread_id = ${orgId}`);
     await tx
       .update(tables.session)

@@ -9,31 +9,39 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "./ui/alert-dialog";
+import { EventFormDialog, type CreatedHandler } from "./event-form-dialog";
 import { PageLoadError } from "./page-header";
 import { useReminderCopy } from "./reminder-parts";
 import { ChannelLogo } from "./brand-icons";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+
+const RUN_LABELS = {
+  completed: "remindersRunStatusCompleted", failed: "remindersRunStatusFailed", skipped: "eventNothingToSend",
+} as const;
 
 type Handler = {
   id: string;
   title: string;
   instruction: string;
   filterDescription: string | null;
+  handlerType: "agent" | "script";
+  scriptSource: string | null;
   status: "active" | "paused";
   lastRunAt: string | null;
+  lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
   source: { id: string; name: string; kind: "webhook" | "slack_channel"; slackChannelId: string | null; canManage: boolean };
 };
 
-function EventRow({ item, root, onChange }: { item: Handler; root: string; onChange: (next: Handler | null) => void }) {
+function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
   const { t, formatAt } = useReminderCopy();
   const zone = useMemberTimeZone();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(setupUrl));
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [link, setLink] = useState("");
-  const { source } = item;
+  const [link, setLink] = useState(setupUrl);
+  const { source, lastRun } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
 
@@ -72,6 +80,7 @@ function EventRow({ item, root, onChange }: { item: Handler; root: string; onCha
           <Badge variant="outline" className="max-w-full">
             <span className="truncate">{webhook ? "Webhook" : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
           </Badge>
+          <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
           <Badge variant="secondary">{t("eventFrequency")}</Badge>
         </span>
         <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
@@ -80,9 +89,14 @@ function EventRow({ item, root, onChange }: { item: Handler; root: string; onCha
       {open && <div className="space-y-3 px-4 pb-4 text-sm [overflow-wrap:anywhere] sm:pl-[60px]">
         <p className="whitespace-pre-wrap">{item.instruction}</p>
         {item.filterDescription && <p>{item.filterDescription}</p>}
-        <p className="text-muted-foreground">{webhook && source.name + " · "}{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}</p>
+        {item.scriptSource && <pre tabIndex={0} aria-label={t("eventScript")}
+          className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-5 [overflow-wrap:normal]">{item.scriptSource}</pre>}
+        <p className="text-muted-foreground">
+          {webhook && source.name + " · "}{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}{lastRun && " · " + t(RUN_LABELS[lastRun.status])}
+        </p>
+        {lastRun?.status === "completed" && lastRun.output && <p className="rounded-lg bg-muted/40 p-3 whitespace-pre-wrap">{lastRun.output}</p>}
         {item.lastError && <div className="rounded-lg bg-destructive/5 p-3 text-destructive">
-          <p className="font-medium">{t("eventError")}</p>{item.lastError}
+          <p className="font-medium">{t("eventError")}</p><p className="whitespace-pre-wrap">{item.lastError}</p>
         </div>}
         <div className="flex flex-wrap gap-2">
           {item.canManage && <Button variant="outline" size="sm" disabled={busy} onClick={() => change("status")}>
@@ -109,10 +123,13 @@ function EventRow({ item, root, onChange }: { item: Handler; root: string; onCha
   );
 }
 
-export function EventHandlers({ orgId, search }: { orgId: string; search: string }) {
+export function EventHandlers({ orgId, search, creating, onCreatingChange }: {
+  orgId: string; search: string; creating: boolean; onCreatingChange: (creating: boolean) => void;
+}) {
   const { t } = useReminderCopy();
   const [items, setItems] = useState<Handler[] | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [created, setCreated] = useState<CreatedHandler | null>(null);
   const root = "/api/orgs/" + encodeURIComponent(orgId) + "/event-triggers";
   useEffect(() => {
     const controller = new AbortController();
@@ -123,15 +140,21 @@ export function EventHandlers({ orgId, search }: { orgId: string; search: string
     }).catch(() => { if (!controller.signal.aborted) setItems("error"); });
     return () => controller.abort();
   }, [root, attempt]);
-  if (items === "error") return <PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />;
-  if (!items) return <p role="status">{t("liveDataLoading")}</p>;
+  const form = <EventFormDialog open={creating} root={root} onClose={() => onCreatingChange(false)} onCreated={next => {
+    onCreatingChange(false);
+    setCreated(next);
+    setAttempt(attempt + 1);
+  }} />;
+  if (items === "error") return <><PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />{form}</>;
+  if (!items) return <><p role="status">{t("liveDataLoading")}</p>{form}</>;
   const rows = items.filter(item => [item.title, item.instruction, item.source.name].some(field => field.toLowerCase().includes(search.trim().toLowerCase())));
-  return (
+  return <>
+    {form}
     <ul aria-label={t("eventHandlers")} className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card">
-      {rows.map(item => <EventRow key={item.id} item={item} root={root} onChange={next => {
+      {rows.map(item => <EventRow key={item.id} item={item} root={root} setupUrl={created?.id === item.id ? created.setupUrl : undefined} onChange={next => {
         setItems(items => Array.isArray(items) ? items.flatMap(row => row.id === item.id ? (next ?? []) : row) : items);
       }} />)}
       {!rows.length && <li className="px-4 py-12 text-center text-sm text-muted-foreground">{t("eventEmpty")}</li>}
     </ul>
-  );
+  </>;
 }

@@ -1,3 +1,5 @@
+import { db, tables } from "@waka/db";
+import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import { docReaderPath } from "../doc-path";
 import { DOC_DOMAIN_ORIGIN } from "../docs-origin";
@@ -5,6 +7,15 @@ import { docHostname } from "./doc-hostname";
 
 type Binding = { docId: string | null; verifiedAt: Date | null; visibility: string | null };
 type Lookup = (hostname: string) => Promise<Binding | undefined>;
+
+export async function lookupDocDomain(hostname: string) {
+  const { docDomain, doc } = tables;
+  const [row] = await db.select({
+    docId: docDomain.docId, verifiedAt: docDomain.verifiedAt, visibility: doc.visibility,
+  }).from(docDomain).leftJoin(doc, and(eq(docDomain.docId, doc.id), eq(docDomain.organizationId, doc.organizationId)))
+    .where(eq(docDomain.hostname, hostname));
+  return row;
+}
 
 function unavailable() {
   return new Response("Not found", { status: 404, headers: {

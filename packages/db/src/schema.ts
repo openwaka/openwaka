@@ -810,6 +810,8 @@ export const eventHandler = pgTable("event_handler", {
   scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
+  // Both go to the creator alone: their private web chat, or their own Slack direct message.
+  deliveryChannel: text({ enum: ["web", "slack_dm"] }).default("web").notNull(),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -823,6 +825,7 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm')`),
   check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
   check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
     OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),

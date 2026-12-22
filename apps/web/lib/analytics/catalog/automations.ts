@@ -7,8 +7,10 @@ const handlerType = ["agent", "script"] as const;
 export const events = {
   waka_event_handler_changed: {
     kind: ["webhook", "slack_channel"], action: ["create", "pause", "resume", "delete", "update", "setup"], handler_type: handlerType,
+    delivery_channel: ["web", "slack_dm"],
   },
   waka_event_run_finished: { status: ["completed", "failed", "skipped", "dry_run"], handler_type: handlerType },
+  waka_event_script_previewed: { outcome: ["output", "silent", "error", "timeout", "unavailable"] },
   waka_event_handlers_opened: { view: ["list", "calendar"] },
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],

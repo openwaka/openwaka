@@ -24,7 +24,7 @@ export function slackSessionAddress(address: string, connection: SlackSessionCon
 }
 
 export function slackThreadTarget(threadId: string) {
-  if (/^[CG][A-Z0-9]+$/.test(threadId)) return { channelId: threadId };
+  if (/^[CDG][A-Z0-9]+$/.test(threadId)) return { channelId: threadId };
   const [channelId, threadTs, extra] = threadId.split(":");
   if (extra !== undefined || !/^[CDG][A-Z0-9]+$/.test(channelId) || !/^\d+\.\d+$/.test(threadTs ?? "")) {
     throw new Error("slack_thread_unavailable");

@@ -13,7 +13,7 @@
 
 ## npm advisories
 
-**⚪ Stale** · The lockfile changed. Last attempt 2026-12-21 15:22 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**⚪ Stale** · The lockfile changed. Last attempt 2026-12-21 15:52 UTC. Run pnpm docs:security to refresh. [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
 
 

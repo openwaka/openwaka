@@ -7,6 +7,7 @@ export const events = {
   waka_turn_finished: {
     ...dimensions, outcome: ["completed", "failed", "cancelled"], reply_kind: ["text", "file", "result", "empty", "no_reply"],
     cancel_reason: ["stop_control", "hook", "other"], has_attachment: "boolean", duration_ms: "duration", tool_count: "count", has_problem: "boolean",
+    approval_wait_ms: "duration", tool_ms: "duration", model_ms: "duration",
     schedule_trigger: ["manual", "schedule"], schedule_kind: ["once", "weekly", "monthly", "interval"],
   },
   waka_reply_first_visible: { elapsed_ms: "duration", streaming: "boolean", reply_kind: ["text"] },

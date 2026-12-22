@@ -69,6 +69,10 @@ Keep duplicate prevention simple: an interrupted turn, send, or tool call is mar
 
 Trace the unexpected behavior to the code that performs the action. Try removing or narrowing the rule that caused it. Before adding state or a protocol marker, identify a concrete case the simpler fix gets wrong. Reuse an existing regression test when it can cover the failure and the behavior that should still work.
 
+### Ablate before editing global agent instructions
+
+Before adding text to `apps/web/agent/instructions.md`, run a zero-prompt-change ablation on the current default model first. Do not add case-by-case prompt patches for behavior the model already handles or for domain-specific workflows that belong in an on-demand skill. Prefer removing conflicting or overly complex rules over appending new ones; reserve global instructions for cross-cutting safety boundaries or model-proven gaps backed by regression evals.
+
 ## Product analytics checklist
 
 For every PR that adds or changes a user-facing feature, include these checks in the implementation and review.

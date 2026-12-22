@@ -22,7 +22,7 @@ export function setupRequiredFrom(env: NodeJS.ProcessEnv = process.env): Date | 
  * Whether this admin still has to add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console
  * opens. Only admins can do the first step, so members never wait on it, and neither does a team that is offered neither app.
  *
- * It must not come back for a team that got past it. Any account or MCP server the team has added counts as its tool, also
+ * It must not come back for a team that got past it. A configured API, account or MCP server counts, even
  * one that expired or that this admin cannot use, unlike the setup page's Done mark (`readSetupProgress`). An admin who has
  * used web chat is past setup even after disconnecting the chat app or the last tool.
  */
@@ -33,14 +33,15 @@ export async function setupRequired({ organizationId, userId, role }: OrgActor):
     where: { id: organizationId, createdAt: { gte: from } }, columns: { id: true },
   });
   if (!organization || !(slackConfigured() || await teamsOffered(organizationId))) return false;
-  const [slack, teams, account, mcpServer] = await Promise.all([
+  const [slack, teams, account, mcpServer, api] = await Promise.all([
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     db.query.teamsConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     // Without a label it is a first sign-in that has not finished.
     db.query.connection.findFirst({ where: { organizationId, accountLabel: { isNotNull: true } }, columns: { id: true } }),
     db.query.mcpServer.findFirst({ where: { organizationId }, columns: { id: true } }),
+    db.query.customApi.findFirst({ where: { organizationId, credentialsSealed: { isNotNull: true } }, columns: { id: true } }),
   ]);
-  if ((slack || teams) && (account || mcpServer)) return false;
+  if ((slack || teams) && (account || mcpServer || api)) return false;
   return !await db.query.message.findFirst({
     where: { organizationId, createdByUserId: userId, role: "user", chat: { platform: "web" } }, columns: { id: true },
   });

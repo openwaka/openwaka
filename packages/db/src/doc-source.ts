@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+export type DocSourceFormat = "markdown" | "html";
+
 export const DOC_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const DOC_ASSET_MAX_BYTES = 10 * 1024 * 1024;
 export const DOC_MAX_ASSETS = 32;
@@ -82,11 +84,13 @@ export function docSourceFingerprintFromDigests(source: Uint8Array, assets: DocA
 }
 
 /** Versioned, renderer-independent identity of the exact source, assets and optional file attachments. */
-export function docSourceFingerprint(source: Uint8Array, assets: DocAsset[], attachments: DocAttachment[] = []) {
+export function docSourceFingerprint(source: Uint8Array, assets: DocAsset[], attachments: DocAttachment[] = [], format: DocSourceFormat = "markdown") {
   const digests: DocAttachmentDigest[] = attachments.map(a => {
     if (!isValidDocAttachmentPath(a.path)) throw new Error("invalid_doc_attachment");
     validateDocAttachmentBytes(a.bytes);
     return { name: a.path.slice("attachments/".length), size: a.bytes.byteLength, sha256: digest(a.bytes) };
   });
-  return docSourceFingerprintFromDigests(source, assets, digests);
+  const fingerprint = docSourceFingerprintFromDigests(source, assets, digests);
+  // Keep existing Markdown attachment URLs stable across upgrades.
+  return format === "html" ? digest(Buffer.from("html:" + fingerprint)) : fingerprint;
 }

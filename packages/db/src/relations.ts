@@ -116,7 +116,11 @@ export const relations = defineRelations(tables, (r) => ({
   doc: {
     organization: r.one.organization({ from: r.doc.organizationId, to: r.organization.id, optional: false }),
     creator: r.one.user({ from: r.doc.createdByUserId, to: r.user.id }),
+    memberAccess: r.many.docMemberAccess({ from: r.doc.id, to: r.docMemberAccess.docId }),
     versions: r.many.docVersion({ from: r.doc.id, to: r.docVersion.docId }),
+  },
+  docMemberAccess: {
+    member: r.one.member({ from: r.docMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   docVersion: {
     doc: r.one.doc({ from: r.docVersion.docId, to: r.doc.id, optional: false }),

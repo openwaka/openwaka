@@ -4,12 +4,14 @@ import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from "
 import { generateText, type ModelMessage } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 
 import { agentTraceProcessor } from "./agent-trace";
 import { stripTraceAttachments } from "./trace-attachments";
 
-const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/instrumentation/otel"));
-const { OpenTelemetry } = requireEve("#compiled/@ai-sdk/otel/index.js");
+// Eve bundles the integration it uses to record model calls and does not export it.
+const require = createRequire(import.meta.url);
+const { OpenTelemetry } = require(join(require.resolve("eve/package.json"), "../dist/vendor/ai-sdk-otel.js"));
 const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(3_000, 7)]);
 const pdf = Buffer.from("%PDF-1.7 tiny");
 

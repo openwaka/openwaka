@@ -21,7 +21,7 @@ Personal tasks are private and can use your files and accounts. Team tasks are v
 
 Direct chats default to personal tasks, shared Slack rooms to team tasks. Personal tasks can continue the chat or run separately. Team tasks always run separately. Separate runs start with the instruction, task memory and last three outcomes. Tasks created on the web page are personal and separate. Results go to web chat or your linked WhatsApp, Telegram or iMessage.
 
-Internal Slack tasks can [summarize channel messages and files](channel-slack.md). If a result is pending, Waka can schedule a follow-up and tell you when.
+Internal Slack tasks can [summarize channel messages and files](channel-slack.md). To cover another private or shared channel, create the task in your DM. If a result is pending, Waka can schedule a follow-up and tell you when.
 
 ## Availability and prerequisites
 
@@ -34,10 +34,10 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Use Run now again within a minute and Waka may show the same run and its result. Wait a minute before trying again. The Runs tab refreshes an unfinished selection for up to two minutes. Only active tasks you can still manage can run.
+- Use Run now again within a minute and Waka may show the same run and its result. The Runs tab refreshes an unfinished selection for up to two minutes. Only active tasks you can still manage can run.
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
-- Runs shows one status per run. The message explains any missing checks.
+- Runs shows one status per run and explains missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows status and reason only, with messages and filenames hidden.
 - Editing another field keeps the exact budget. You can enter up to six decimal places in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 

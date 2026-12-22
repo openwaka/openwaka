@@ -110,7 +110,7 @@ describe("ChatApprovalCard", () => {
     assert.match(html, /data-slot="chat-approval-card"/);
     assert.match(html, /data-state="open"/);
     assert.match(html, /安排「QA107 网页批准」吗？/);
-    assert.match(html, /已暂停，等待你的确认。/);
+    assert.match(html, /已暂停，等待发起人确认。/);
     assert.match(html, /data-slot="chat-approval-details"/);
     assert.match(html, /<p[^>]*>每 1 小时 · 首次：2026\/12\/10周四 23:07 \(Asia\/Shanghai\)<\/p>/);
     assert.match(html, /<p[^>]*>该补水了<\/p>/);
@@ -137,7 +137,7 @@ describe("ChatApprovalCard", () => {
     assert.match(approvedHtml, /data-slot="chat-approval-details"/);
     assert.equal(approvedHtml.includes('data-slot="chat-approval-choices"'), false);
     assert.equal(approvedHtml.includes("<button"), false);
-    assert.equal(approvedHtml.includes("已暂停，等待你的确认。"), false);
+    assert.equal(approvedHtml.includes("已暂停，等待发起人确认。"), false);
     assert.equal(/#[0-9a-fA-F]{3,6}/.test(approvedHtml), false);
 
     const declinedHtml = renderToStaticMarkup(

@@ -78,6 +78,8 @@ function slackApi(t: TestContext) {
         ] });
       case "/api/auth.revoke":
         return Response.json({ ok: true, revoked: true });
+      case "/api/apps.uninstall":
+        return Response.json({ ok: true });
       default:
         assert.fail("Unexpected Slack endpoint");
     }
@@ -265,6 +267,53 @@ test("Slack revokes a conflicting new token without storing it and accepts anoth
 
   await finish(await start(otherOrg), "connected", { query: { code: "other-workspace" } });
   assert.equal(await db.$count(tables.slackConnection, eq(tables.slackConnection.appId, fixture.app_id)), 2);
+});
+
+test("connecting another workspace disconnects the previous one, and reconnecting the same one keeps its state", async t => {
+  const fetch = slackApi(t);
+  const uninstalls = () => fetch.mock.calls.filter(call => String(call.arguments[0]).endsWith("/apps.uninstall"))
+    .map(call => new Headers(call.arguments[1]?.headers).get("authorization"));
+  const policies = () => db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId));
+  await finish(await start(), "connected");
+  const first = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(first);
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, first.id));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
+  const ts = (Date.now() / 1000).toFixed(6);
+  await hydrateSlackThreadCache(first.id, "CONE", ts, [{ ts, text: "hello" }], true);
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+
+  await finish(await start(), "connected", { query: { code: "reinstall" } });
+  assert.equal((await slackConnectionForTeam("TPRIMARY"))?.id, first.id);
+  assert.deepEqual(uninstalls(), []);
+  assert.equal(await policies(), 1);
+  assert.ok(await readSlackThreadCache(first.id, "CONE", ts));
+  assert.ok(await readWakaSlackPost(first.id, "CONE", ts));
+
+  // Slack being unreachable must not undo the new connection.
+  const respond = fetch.mock.calls.length;
+  const original = globalThis.fetch;
+  let savedAtUninstall: string | undefined;
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    if (!String(input).endsWith("/apps.uninstall")) return response;
+    savedAtUninstall = (await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }))?.slackTeamId;
+    throw new Error("network");
+  });
+  await finish(await start(), "connected", { query: { code: "other-workspace" } });
+  assert.equal(fetch.mock.callCount() - respond, 2);
+  assert.deepEqual(uninstalls(), ["Bearer xoxb-new"]);
+  assert.equal(savedAtUninstall, "TOTHER");
+  assert.equal(await policies(), 0);
+  assert.equal(await readSlackThreadCache(first.id, "CONE", ts), null);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await slackConnectionForTeam("TPRIMARY"), null);
+  const second = await slackConnectionForTeam("TOTHER");
+  assert.equal(second?.allowTeamAccountsInChannels, false);
+  assert.notEqual(second?.id, first.id);
+  // A delivery that was already running for the old workspace cannot write its thread back.
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
 });
 
 test("only admins can change channel account scope without changing the installation timestamp", async t => {

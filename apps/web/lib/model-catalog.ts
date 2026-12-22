@@ -16,8 +16,15 @@ export const CURATED_MODELS: readonly ModelOption[] = [
   { id: "google/gemini-3.8-flash", name: "Gemini 3.8 Flash", tier: "fast" },
 ];
 
+const RETIRED_MODELS: Readonly<Record<string, { name: string; replacement: string }>> = {
+  "anthropic/claude-sonnet-5.5": { name: "Claude Sonnet 5.5", replacement: DEFAULT_WORKSPACE_MODEL_ID },
+  "anthropic/claude-opus-5.5": { name: "Claude Opus 5.5", replacement: DEFAULT_DEEP_MODEL_ID },
+};
+
 export function modelDisplayName(id: string) {
-  return CURATED_MODELS.find(model => model.id === id)?.name ?? (id.split("/").at(-1) || id);
+  return CURATED_MODELS.find(model => model.id === id)?.name
+    ?? RETIRED_MODELS[id]?.name
+    ?? (id.split("/").at(-1) || id);
 }
 
 export function selectableModels(env: Env): readonly ModelOption[] {
@@ -29,6 +36,19 @@ export function selectableModels(env: Env): readonly ModelOption[] {
 
 export function isAllowedModelId(value: unknown, env: Env): value is string {
   return typeof value === "string" && selectableModels(env).some(model => model.id === value);
+}
+
+/** Map a retired curated model ID to its successor unless the deployment explicitly serves the old ID. */
+export function upgradeRetiredModelId(value: string | null | undefined, env: Env): string | null {
+  if (typeof value !== "string") return null;
+  if (isAllowedModelId(value, env)) return value;
+  return RETIRED_MODELS[value]?.replacement ?? value;
+}
+
+/** Resolve a stored model preference, upgrading retired curated IDs to their successor when selectable. */
+export function resolveStoredModelId(value: string | null | undefined, env: Env): string | null {
+  const candidate = upgradeRetiredModelId(value, env);
+  return candidate && isAllowedModelId(candidate, env) ? candidate : null;
 }
 
 export function deploymentModels(env: Env) {

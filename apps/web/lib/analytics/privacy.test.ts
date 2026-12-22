@@ -195,3 +195,26 @@ test("Teams turns and schedules keep the channel but never export tenant identif
     assert.deepEqual(productProperties(event, { channel: "teams/private" }), {});
   }
 });
+
+test("Slack OAuth and onboarding accept only closed categories and bounded durations", () => {
+  const untrusted = {
+    entry_point: "https://example.test/?state=private", duration_ms: -1, detail: "private",
+    result: "private", reason: "private", action: "private", surface: "private", email: "private", token: "private",
+  };
+  for (const name of [
+    "waka_connection_started", "waka_connection_failed", "waka_slack_notice_interacted",
+    "waka_slack_oauth_abandoned_return", "waka_slack_onboarding_channels", "waka_channel_opened",
+  ] as const) assert.deepEqual(productProperties(name, untrusted), {});
+  for (const entry_point of ["console", "channels", "setup", "direct_install", "chat"]) {
+    assert.deepEqual(productProperties("waka_connection_started", { entry_point }), { entry_point });
+  }
+  for (const reason of ["denied", "expired", "invalid_state", "forbidden", "configuration", "identity", "conflict", "provider"]) {
+    const fields = { reason, duration_ms: 0, phase: "exchange" };
+    assert.deepEqual(productProperties("waka_connection_failed", { ...untrusted, ...fields }), fields);
+  }
+  assert.deepEqual(productProperties("waka_slack_oauth_abandoned_return", { duration_ms: 604_800_001 }), {});
+  assert.deepEqual(productProperties("waka_slack_onboarding_channels", { surface: "setup", action: "missing_scope", query: "private" }),
+    { surface: "setup", action: "missing_scope" });
+  assert.deepEqual(productProperties("waka_channel_opened", { channel: "slack", surface: "channels", href: "private" }),
+    { channel: "slack", surface: "channels" });
+});

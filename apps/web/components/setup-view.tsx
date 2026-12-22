@@ -1,5 +1,6 @@
 "use client";
 
+import { rememberSlackStart, useSlackReturn } from "@/lib/analytics/slack-interactions";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import * as React from "react";
@@ -67,7 +68,7 @@ function SlackChannelPicker({ orgId, onDone }: { orgId: string; onDone(): void }
     });
     return () => { cancelled = true; };
   }, [orgId, onDone]);
-  return workspace ? <SlackChannelOnboardingDialog orgId={orgId} workspace={workspace} onClose={onDone} /> : null;
+  return workspace ? <SlackChannelOnboardingDialog surface="setup" orgId={orgId} workspace={workspace} onClose={onDone} /> : null;
 }
 
 function TeamSetup({ organizationId, picking, onPicked }: { organizationId: string | null; picking: boolean; onPicked(): void }) {
@@ -78,8 +79,10 @@ function TeamSetup({ organizationId, picking, onPicked }: { organizationId: stri
   // Kept for the visit, so finishing the required steps shows what they opened.
   const [required] = React.useState(setupRequired);
   const locked = setupRequired;
-  const chosen = useSearchParams().get("app");
+  const search = useSearchParams();
+  const chosen = search.get("app");
   const [progress, setProgress] = React.useState<SetupProgress | null>(null);
+  useSlackReturn("setup", organizationId, search.has("slack"), progress?.linked.includes("slack"));
   const [fresh, setFresh] = React.useState<StarterReward["stage"][]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [trying, setTrying] = React.useState(false);
@@ -313,7 +316,7 @@ function AppAction({ orgId, teamApps, ownApp, onAction }: {
   if (slack && slackInstall) {
     return (
       <div className="flex flex-col gap-2 sm:flex-row">
-        <a onClick={() => onAction("slack")} href={`${slackInstall}?from=setup`} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
+        <a onClick={() => { rememberSlackStart(orgId, "setup"); onAction("slack"); }} href={`${slackInstall}?from=setup`} className={cn(buttonVariants({ size: "sm" }), "gap-2")}>
           <ChannelLogo id="slack" className="size-4" />
           {t("slackAddToSlack")}
         </a>

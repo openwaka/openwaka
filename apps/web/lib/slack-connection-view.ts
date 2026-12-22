@@ -71,12 +71,13 @@ const RESULTS = {
   team_limit: "slackResultTeamLimit",
 } as const satisfies Record<string, TranslationKey>;
 
-export type SlackResultNotice = { key: TranslationKey; ok: boolean };
+export type SlackResultNotice = { key: TranslationKey; ok: boolean; result?: keyof typeof RESULTS };
 
 /** The notice for `?slack=<result>`; null for no or an unknown result, which is dropped silently. */
 export function slackResultNotice(result: string | null | undefined): SlackResultNotice | null {
   if (!result || !Object.hasOwn(RESULTS, result)) return null;
-  return { key: RESULTS[result as keyof typeof RESULTS], ok: result === "connected" };
+  const code = result as keyof typeof RESULTS;
+  return { key: RESULTS[code], ok: code === "connected", result: code };
 }
 
 /** The sign-in page's notice for an install that ended there (`/login?slack=<result>`). Null for no, an unknown or a successful result. */

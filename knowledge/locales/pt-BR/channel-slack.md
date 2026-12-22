@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: 8a6c49714fb5
+source: ae961fa3ab8b
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Ao entrar em um canal, a Waka se apresenta com um resumo do que pode fazer (cone
 
 Admins podem definir o [modelo do canal](model-selection.md). Use `!fast` ou `!deep` para uma resposta.
 
-1. Clique em **Adicionar ao Slack** na página da Waka para o Slack. [Não é preciso ter conta](who-can-use-waka.md): a Waka faz seu login, cria sua equipe e conecta o Slack para todos. Admins também podem pedir à Waka no chat da web ou usar Apps de mensagens. Aprove no Slack em até 10 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
+1. Clique em **Adicionar ao Slack** na página da Waka para o Slack. [Não é preciso ter conta](who-can-use-waka.md): a Waka faz seu login, cria sua equipe e conecta o Slack para todos. Admins também podem pedir à Waka no chat da web ou usar Apps de mensagens. Aprove no Slack em até 30 minutos no mesmo navegador. Se precisar, pergunte à Waka quem são os admins.
 2. Após a instalação ou em **Gerenciar canais → Adicionar a canais**, admins podem buscar canais públicos ou selecionar todos (selecione os compartilhados um a um), [pedir para a Waka entrar](slack-channel-management.md) em um canal público ou usar `/invite @Waka` (inclusive em canais privados). DMs dispensam convite.
 3. Membros plenos do workspace que fazem parte da equipe podem clicar em **Parar** ou enviar apenas `!stop` para interromper a resposta mais recente em andamento na thread. Na sua DM, só você pode fazer isso. A Waka informa quem interrompeu a resposta. As tarefas agendadas continuam.
 4. Por 7 dias após cada mensagem, arquivo ou saudação da Waka, você pode responder na thread sem mencionar a Waka. Membros plenos podem enviar `!mute` na thread de um canal para pausar respostas automáticas por 7 dias. Uma nova menção a @Waka por um membro retoma as respostas com o histórico da conversa. Os dois comandos são gratuitos.
@@ -42,7 +42,7 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - DMs verificadas podem usar recursos pessoais e da equipe. Canais internos e DMs em grupo verificados podem usar arquivos da equipe, tarefas, Docs, servidores MCP e habilidades.
 - Em Apps de mensagens, admins podem desativar **Contas da equipe nos canais do Slack**. Salas internas elegíveis passam a usar só as [contas privadas](connected-accounts.md) de quem pediu, e contas da equipe liberadas para canais externos também ficam desativadas. Outras pessoas podem ver as respostas.
 - Por padrão, Slack Connect, salas com convidados e salas não verificadas usam arquivos temporários. Revise rascunhos, arquivos e novos Docs por DM em até 24 horas. Ao publicar, qualquer pessoa com o link pode ler os novos Docs. Se um Doc mudar, peça outra revisão. **Rejeitar** descarta o rascunho e os novos Docs sem alterações.
-- Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, comece de novo.
+- Desconecte o workspace da equipe anterior antes de conectá-lo. Se cancelar ou o prazo expirar, tente novamente ou use o chat na web, se disponível.
 - Só membros plenos do workspace que já fazem parte da equipe podem responder sem @menção. A Waka ignora bots e mensagens sem @Waka fora de threads.
 - Depois de mencionar a Waka, você pode acrescentar detalhes na thread antes da primeira resposta. Enquanto ela aguarda sua aprovação, resposta ou login, você pode pedir alterações sem usar @Waka. Se você responder só “sim” ou “ok” ou mencionar um colega ou grupo, o cartão continua aberto.
 - Membros só do Slack não têm acesso ao console, função de admin ou memória pessoal. Podem usar a memória da equipe e do canal. Ao fazer login na Waka com o Slack, passam a ser membros regulares, com acesso ao console e memória pessoal.

@@ -49,22 +49,32 @@ export async function waitFor(fn, { timeout = 30_000, interval = 250, message = 
 }
 
 /** Create a per-test context. The runner calls this before each test and calls dispose() afterward. */
-/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
-export async function seedDocPdf(t, organizationId, userId, title) {
+/** Seed a team-only Doc with one version and one stored file. */
+async function seedDoc(t, organizationId, userId, title, { file, contentType, bytes }) {
   const id = randomUUID();
   const versionId = randomUUID();
-  const bytes = "%PDF-1.7 channel fixture";
   const digest = createHash("sha256").update(bytes).digest("hex");
   await t.query(`INSERT INTO doc (id, "organizationId", "createdByUserId", title) VALUES ($1, $2, $3, $4)`,
     [id, organizationId, userId, title]);
   await t.query(`INSERT INTO doc_version (id, "docId", "createdByUserId", number, size, sha256, "sourceSha256")
-    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, bytes.length, digest]);
-  const key = `${organizationId}/docs/${id}/${versionId}/index.pdf`;
+    VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, Buffer.byteLength(bytes), digest]);
+  const key = `${organizationId}/docs/${id}/${versionId}/${file}`;
   const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
   await mkdir(dir, { recursive: true });
-  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType: "application/pdf", metadata: {} };
+  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType, metadata: {} };
   await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
   return { id, bytes };
+}
+
+/** Seed a cached, team-only PDF for channel transport tests that do not exercise Chromium. */
+export function seedDocPdf(t, organizationId, userId, title) {
+  return seedDoc(t, organizationId, userId, title, { file: "index.pdf", contentType: "application/pdf", bytes: "%PDF-1.7 channel fixture" });
+}
+
+/** Seed a team-only Doc that the web reader can open. */
+export function seedDocHtml(t, organizationId, userId, title, body) {
+  const bytes = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body>${body}</body></html>`;
+  return seedDoc(t, organizationId, userId, title, { file: "index.html", contentType: "text/html; charset=utf-8", bytes });
 }
 
 export function createContext({ stack, runOptions, artifacts }) {

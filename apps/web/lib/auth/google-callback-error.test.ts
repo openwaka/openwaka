@@ -37,3 +37,14 @@ describe("AIsa callback errors", () => {
     assert.equal(callbackProvider("other"), "google");
   });
 });
+
+describe("Slack callback errors", () => {
+  it("shares the not-linked copy and uses the Slack message otherwise", () => {
+    assert.equal(callbackProvider("slack"), "slack");
+    assert.equal(mapGoogleCallbackError("account_not_linked", "slack"), "loginErrorAccountNotLinked");
+    for (const code of ["access_denied", "invalid_code", "email_not_found"]) {
+      assert.equal(mapGoogleCallbackError(code, "slack"), "loginErrorSlack");
+    }
+    assert.equal(mapGoogleCallbackError(null, "slack"), null);
+  });
+});

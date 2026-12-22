@@ -94,6 +94,9 @@ test("product settlement uses the persisted turn and reply when traces and alert
   assert.equal(event.properties.outcome, "completed");
   assert.equal(event.properties.reply_kind, "no_reply");
   assert.equal(event.properties.duration_ms, 3000);
+  assert.equal(event.properties.tool_ms, 1000);
+  assert.equal(event.properties.approval_wait_ms, 0);
+  assert.equal(event.properties.model_ms, 0);
   assert.doesNotMatch(JSON.stringify(event), /never disclose|schedule-id/);
   await events.none();
 });
@@ -132,5 +135,24 @@ test("an approval is resolved by its decision and resumed only when the cleared 
   assert.equal(resumed.event, "waka_action_resumed");
   assert.equal(resumed.properties.resume_reason, "approval");
   assert.doesNotMatch(JSON.stringify([resumed, resolved]), /private payload/);
+  await events.none();
+});
+
+test("an approval decided on another instance takes its wait from the persisted open time", async t => {
+  const events = captureProductEvents(t);
+  const facts = [
+    { type: "turn.started", data: { turnId: "turn_1", follows: null, cause: { deliveryId: "d1" } } },
+    { type: "call.requested", data: { callId: "send_2", owner: { turnId: "turn_1" }, capability: { kind: "tool", name: "send" } } },
+    { type: "interaction.opened", data: { interactionId: "approval_2", subject: { callId: "send_2" }, request: { kind: "approval", prompt: "Send?" } } },
+    { type: "interaction.settled", data: { interactionId: "approval_2", outcome: "declined" } },
+  ] as const;
+  const view = foldEvents(emptySessionView(), facts.map((event, n) => ({
+    ...event, meta: { position: { line: n, index: 0 }, at: new Date(n * 60_000).toISOString(), endOfLine: true },
+  })));
+  // No interaction.opened ran in this process, so only the session view knows when the prompt opened.
+  await productHook.events["interaction.settled"]!(facts[3], { session: { id: "session", auth: { current: caller } }, now: new Date(3 * 60_000), view } as never);
+  const resolved = await events.next();
+  assert.equal(resolved.event, "waka_approval_resolved");
+  assert.equal(resolved.properties.wait_ms, 60_000);
   await events.none();
 });

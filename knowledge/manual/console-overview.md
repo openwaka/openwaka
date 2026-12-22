@@ -31,11 +31,13 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, complete authorization in Integrations to finish the tool step.
+A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a Set up Waka card at the bottom of the sidebar shows how many steps are done and opens Setup again; the × hides it for that team in your browser. See [Getting started](getting-started.md). The tool step needs an active private or team account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, authorize it in Integrations to finish this step.
+
+In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
 
 ## Availability and prerequisites
 
-Everyone on a team can open every page; the difference is what they can change. Slack-only members cannot sign in to the console. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
+Everyone on a team can open every page; the difference is what they can change. Slack-only members have no console access until they choose Continue with Slack on the sign-in page, or join the team by invitation or invite link. Some pages depend on what your installation has set up: Chat apps shows WhatsApp, Telegram, iMessage or Slack as not set up until the installation configures them, Integrations needs the connection catalog for outside services, and Billing exists only when billing is on.
 
 The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
 

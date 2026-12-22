@@ -30,6 +30,7 @@ function denied(error: string, message: string) {
 const missing = denied("not_in_channel", "Check the channel name and invite @Waka with /invite @Waka. For a private or shared channel, you must also belong to it.");
 const currentOnly = denied("current_channel_only", "External participants can post only in this channel with automatic new posts enabled.");
 const readChannelsOnly = denied("channel_required", "Specify a joined Slack channel to read. Direct messages and group DMs cannot be read.");
+const isolated = denied("private_channel_isolation", "Private or shared channels can only be read inside that channel or in a 1:1 DM with Waka so messages and files are not shared with nonmembers.");
 const channelsOnly = denied("channel_required", "Choose a Slack channel for the post. Direct messages and group DMs are not supported.");
 
 const SLACK_TS = /^\d+\.\d+$/;
@@ -93,6 +94,8 @@ export async function resolveSlackChannelTarget(auth: MemberAuth, action: "read"
   if (!room.isMember || (auth.current?.attributes.scheduledOccurrenceId && room.audience === "unknown")) return missing;
   const audience = action === "read" ? room.audience : await verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId, slackUserId], deadline);
   if (channelId !== current && audience !== "public" && !await slackChannelHasMember(botToken, channelId, slackUserId, deadline)) return missing;
+  // The requester belongs there, but others in this room may not. Nonmembers already got the same error as for an unknown channel.
+  if (action === "read" && channelId !== current && audience !== "public" && source.audience !== "direct") return isolated;
   if (action === "post" && room.archived) return denied("channel_archived", "Choose an active Slack channel.");
   const policy = audience === "external" ? await resolveSlackChannelPolicy(scope.orgId, teamId, channelId) : undefined;
   if (policy?.enabled && (!policy.workspaceAllowExternal || !connection.allowExternalChannels)) {

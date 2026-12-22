@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 5f6e3b49ce8f
+source: f14eb39db1d6
 ---
 
 ## O que faz
@@ -15,7 +15,9 @@ Tarefas pessoais são o padrão em conversas diretas. Só você as vê e elas po
 
 Uma tarefa pessoal pode continuar a conversa ou rodar separadamente. As da equipe sempre rodam separadamente. Uma execução separada começa com a instrução, a memória da tarefa e os três últimos resultados. Os [modelos de automação](automation-templates.md) orientam a configuração no chat. Tarefas criadas em Personalizar são pessoais e rodam separadamente. O resultado vai para o chat na web ou para o WhatsApp, Telegram ou iMessage vinculado que você escolher.
 
-No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](channel-slack.md). Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
+No Slack interno, as tarefas podem [resumir mensagens e arquivos de canais](channel-slack.md). Para incluir outro canal privado ou compartilhado, crie a tarefa na sua DM. Se faltar um relatório ou uma resposta, a Waka pode agendar uma nova consulta e avisar quando.
+
+Para webhooks e mensagens do Slack, veja [Respostas a eventos](event-triggers.md).
 
 ## Disponibilidade e pré-requisitos
 

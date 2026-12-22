@@ -2,7 +2,7 @@ import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, webThreadId } from "@waka/db";
+import { db, finishEventRun, webThreadId } from "@waka/db";
 import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText } from "chat";
 import { sql } from "drizzle-orm";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
@@ -10,13 +10,19 @@ import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { finishScheduledRun } from "../lib/scheduled-result";
+import { verifyWebScheduledRun } from "../lib/web-scheduled";
+import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
-import type { Locale } from "../../lib/locale";
+import { isLocale, type Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 import {
+  EVENT_HEADING,
   WEB_CHAT_INTRO,
   chatSignInMarkdown,
   chatSignInSettledMarkdown,
@@ -284,6 +290,26 @@ const bridge = chatSdkChannel({
         .concat(files.map(file => file.link))
         .join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
+        const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
+        if (typeof eventRunId === "string" && typeof scheduledSegmentId === "string" && typeof webThreadId === "string") {
+          let failure = error ? "Event run failed." : null;
+          if (!failure && text.trim()) {
+            try {
+              const { segment } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), scheduledSegmentId, webThreadId);
+              const live = await db.query.eventHandlerRun.findFirst({ where: { id: eventRunId, status: "running" }, columns: { id: true } });
+              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text);
+            } catch {
+              failure = "Could not deliver the event result.";
+            }
+          }
+          const status = failure ? "failed" : "completed";
+          const result = await finishEventRun(eventRunId, status, failure ?? undefined);
+          await finishScheduledRun(scheduledSegmentId, failure);
+          if (result) captureProductEvent("waka_event_run_finished", {
+            orgId: result.organizationId, key: eventRunId, source: "agent",
+          }, { status, handler_type: result.handlerType });
+          return;
+        }
         await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text }) =>
           appendReply(threadId, id, text, { heading }), files);
         return;
@@ -398,6 +424,25 @@ function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
 }
 
+/** Keep private setup links out of model output and any shared conversation. */
+export async function deliverSetupLink(memberId: string, id: string, label: string, url: string) {
+  await appendReply(webThreadId(memberId), id, "[" + label + "](" + url + ")");
+}
+
+/** Save a script handler's output in its creator's private chat. No model turn runs. */
+export async function deliverEventScriptReply({ organizationId, userId, memberId, runId, title, output }: {
+  organizationId: string; userId: string; memberId: string; runId: string; title: string; output: string;
+}) {
+  const member = await db.query.member.findFirst({
+    where: { id: memberId, organizationId, userId }, columns: {}, with: { user: { columns: { locale: true } } },
+  });
+  if (!member) throw new Error("web_member_unavailable");
+  // The page reads HTML comments as its own markers, and part of the output can come from the event's sender.
+  const text = output.replaceAll("<!--", "< !--");
+  const locale = isLocale(member.user?.locale) ? member.user.locale : "en";
+  await appendReply(webThreadId(memberId), runId, text, { heading: EVENT_HEADING[locale](title.replace(/\s+/g, " ")) });
+}
+
 async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {
   await bridge.bot.initialize();
   const history = bridge.bot.history.thread;
@@ -411,7 +456,7 @@ async function appendReply(threadId: string, id: string, text: string, scheduled
     id, threadId,
     // Chat SDK drops raw payloads from durable history and reserializes mailto links in Markdown.
     // Keep a batch prompt verbatim so its visible list still matches Eve's request after a reload.
-    text: (text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:")) ? text : toPlainText(formatted), formatted, raw: null,
+    text: !scheduled?.heading && (text.startsWith("<!--waka-batch:") || text.startsWith("<!--waka-aisa:")) ? text : toPlainText(formatted), formatted, raw: null,
     author: { userId: "Waka", userName: "Waka", fullName: "Waka", isBot: true, isMe: true },
     metadata: { dateSent: new Date(), edited: false }, attachments: [],
   }));
@@ -535,7 +580,9 @@ function promptText(
   if (request.kind === "approval" && !isBatch) {
     // Keep all approval lines in one hard-break paragraph so leading narration stays separate above the card
     // and reloaded history still renders every line on its own line in Markdown.
-    const lines = [request.title, request.prompt]
+    // A script goes above the card as a code block, where its indentation survives.
+    const script = splitScript(request.prompt);
+    const lines = [request.title, script?.text ?? request.prompt]
       .filter((value): value is string => Boolean(value))
       .flatMap((value) => value.split(/\r?\n/))
       .map((line) => line.trim())
@@ -543,7 +590,7 @@ function promptText(
     const optionBlock = options.length > 0 ? options.join("\n") : null;
     if (always) lines.unshift("<!--waka-always:" + interactionId + "-->");
     if (offer) lines.unshift(`<!--waka-aisa:${interactionId}-->`);
-    return [lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
+    return [script?.block, lines.join("  \n"), optionBlock, link].filter(Boolean).join("\n\n");
   }
   const marker = isBatch ? `<!--waka-batch:${interactionId}-->\n` : "";
   return [request.title, marker + request.prompt, ...options, link].filter(Boolean).join("\n");

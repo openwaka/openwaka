@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
-import { hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
+import { claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
 import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET, PATCH } from "../../app/api/orgs/[orgId]/channels/slack/route";
@@ -78,6 +78,8 @@ function slackApi(t: TestContext) {
         ] });
       case "/api/auth.revoke":
         return Response.json({ ok: true, revoked: true });
+      case "/api/apps.uninstall":
+        return Response.json({ ok: true });
       default:
         assert.fail("Unexpected Slack endpoint");
     }
@@ -169,10 +171,22 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   assert.equal(titles.length, messages.length);
   const events: string[] = manifest.match(/\n    bot_events:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(events.includes("agent_session_stopped"));
+  // Slack requires a listed app with a Messages tab to welcome people who open it.
+  assert.match(manifest, /\n  app_home:\n(?:    [^\n]+\n)*    messages_tab_enabled: true\n/);
+  assert.ok(events.includes("app_home_opened"));
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));
   assert.ok(scopes.includes("reactions:write"));
+});
+
+test("Slack deployment manifest allows both the install and the sign-in redirect", () => {
+  const manifest = readFileSync(new URL("../../../../docs/deploy/slack-app-manifest.yaml", import.meta.url), "utf8");
+  const urls: string[] = manifest.match(/\n  redirect_urls:\n((?:    - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
+  assert.deepEqual(urls.map((url) => new URL(url.replace("<your-deployment>", "app.example.test")).pathname), [
+    "/api/slack/oauth/callback", // Add to Slack
+    "/api/auth/callback/slack", // Sign in with Slack
+  ]);
 });
 
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {
@@ -256,6 +270,57 @@ test("Slack revokes a conflicting new token without storing it and accepts anoth
 
   await finish(await start(otherOrg), "connected", { query: { code: "other-workspace" } });
   assert.equal(await db.$count(tables.slackConnection, eq(tables.slackConnection.appId, fixture.app_id)), 2);
+});
+
+test("connecting another workspace disconnects the previous one, and reconnecting the same one keeps its state", async t => {
+  const fetch = slackApi(t);
+  const uninstalls = () => fetch.mock.calls.filter(call => String(call.arguments[0]).endsWith("/apps.uninstall"))
+    .map(call => new Headers(call.arguments[1]?.headers).get("authorization"));
+  const policies = () => db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId));
+  await finish(await start(), "connected");
+  const first = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(first);
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, first.id));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
+  const ts = (Date.now() / 1000).toFixed(6);
+  await hydrateSlackThreadCache(first.id, "CONE", ts, [{ ts, text: "hello" }], true);
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), true);
+
+  await finish(await start(), "connected", { query: { code: "reinstall" } });
+  assert.equal((await slackConnectionForTeam("TPRIMARY"))?.id, first.id);
+  assert.deepEqual(uninstalls(), []);
+  assert.equal(await policies(), 1);
+  assert.ok(await readSlackThreadCache(first.id, "CONE", ts));
+  assert.ok(await readWakaSlackPost(first.id, "CONE", ts));
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
+
+  // Slack being unreachable must not undo the new connection.
+  const respond = fetch.mock.calls.length;
+  const original = globalThis.fetch;
+  let savedAtUninstall: string | undefined;
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    if (!String(input).endsWith("/apps.uninstall")) return response;
+    savedAtUninstall = (await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }))?.slackTeamId;
+    throw new Error("network");
+  });
+  await finish(await start(), "connected", { query: { code: "other-workspace" } });
+  assert.equal(fetch.mock.callCount() - respond, 2);
+  assert.deepEqual(uninstalls(), ["Bearer xoxb-new"]);
+  assert.equal(savedAtUninstall, "TOTHER");
+  assert.equal(await policies(), 0);
+  assert.equal(await readSlackThreadCache(first.id, "CONE", ts), null);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await slackConnectionForTeam("TPRIMARY"), null);
+  const second = await slackConnectionForTeam("TOTHER");
+  assert.equal(second?.allowTeamAccountsInChannels, false);
+  assert.notEqual(second?.id, first.id);
+  // A delivery that was already running for the old workspace cannot write its thread back.
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${first.id}:UONE` } }), undefined);
 });
 
 test("only admins can change channel account scope without changing the installation timestamp", async t => {

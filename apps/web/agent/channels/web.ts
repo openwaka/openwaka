@@ -353,7 +353,7 @@ bridge.bot.onDirectMessage(async (thread, message) => {
     // The Chat SDK keeps a web message's text only; keep its files so the page shows them again after a reload.
     if (attached.shown.length) await saveWebUploads(thread.id, message.id, attached.shown);
   }
-  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web"), {
+  const delivery = await bridge.send(intro ? await webIntroduction(member) : await applySkillCommand(content, member.orgId, "web", undefined, member.role), {
     thread,
     auth: memberAuth("waka-web", member, { webThreadId: thread.id, webMessageId: message.id, ...(intro && { webIntroduction: "true" }), ...batch, ...budget, ...always }),
   });

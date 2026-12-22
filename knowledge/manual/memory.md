@@ -20,6 +20,8 @@ Waka keeps short, lasting facts so you do not have to repeat them, and recalls t
 - Channel: context for one channel or group chat in Slack or the Teams pilot.
 - Task: notes that one scheduled task keeps between its runs when it runs separately each time.
 
+[Personal context](change-settings-in-chat.md) is separate from personal memory. In internal team channels, Waka can use your profile notes to adapt its style when you ask, without revealing private details.
+
 ## Availability and prerequisites
 
 Memory needs file storage to be set up on the installation (it is on openwaka.com). Which memory applies depends on where you talk:

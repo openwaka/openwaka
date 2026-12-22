@@ -17,7 +17,9 @@ Settings are validated at server start ([`validateBillingSettings`](../apps/web/
 
 ## What is billed
 
-Amounts are stored in micro-USD (`1_000_000` per US$1). Only member-scoped turns are metered. Two kinds of cost are deducted ([credits hook](../apps/web/agent/hooks/credits.ts), [charge writer](../apps/web/agent/lib/turn-credits.ts)):
+[Overnight skill refinement](skills.md#overnight-refinement) uses the same credit checks and charges as model turns. Its content-free charges are unattributed to individual members. It sends no messages or balance notifications.
+
+The [credits hook](../apps/web/agent/hooks/credits.ts) and [charge writer](../apps/web/agent/lib/turn-credits.ts) deduct credits for two kinds of usage.
 
 - **Model usage.** On each model usage event Eve reports, the provider cost in USD (AI Gateway) is charged.
 - **AIsa data tool.** Only confirmed upstream billed costs (`billedMicros`) returned by `aisa_run` are deducted—never unproven estimates. Before a paid batch runs, the tool refuses it if its quote exceeds the remaining balance. Calls with unknown upstream outcomes count conservatively against the turn budget, are never automatically retried, and write an OTLP-independent server reconciliation record (`waka.billing.aisa_unreconciled`). When a turn is aborted mid-flight after a paid request was sent, `aisa_run` waits up to 3 seconds for upstream settlement and records any confirmed billed cost once idempotently.

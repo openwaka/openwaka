@@ -8,9 +8,8 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { usageRanges } from "../../lib/billing-model";
 import { findCurrentSubscription } from "../../lib/billing/stripe";
 import { formatCredits } from "../../lib/credits";
-import { turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput } from "../lib/tool-support";
-import { verifiedChat } from "../lib/verified-chat";
 
 // Match the Billing overview's grant snapshot. Top-ups and rollover must not offset the current allowance's usage.
 async function periodSpent(orgId: string) {
@@ -26,7 +25,7 @@ const usageBalance = defineTool({
   inputSchema,
   async execute(value, ctx) {
     const { range } = parseToolInput(inputSchema, value);
-    const verified = await verifiedChat(ctx.session.auth);
+    const verified = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
     if (!verified) throw new Error("Credit checks require a verified internal chat.");
     const { sharedRoom, ...member } = verified;
     const current = await db.query.member.findFirst({ where: member, columns: { role: true } });
@@ -71,6 +70,6 @@ const usageBalance = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
+  const chat = await turnVerifiedInteractiveChat(ctx);
   return chat ? { usage_balance: usageBalance } : null;
 });

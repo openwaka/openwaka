@@ -65,7 +65,8 @@ test("web: Waka saves its own follow-up without asking, and the follow-up's run 
     if (said.includes("opened web chat with you for the first time")) return void res.end(reply("intro", INTRO));
     // #e2e follow-up: the chat turn schedules a personal once task 30 minutes ahead.
     if (said.includes("#e2e follow-up")) {
-      localNow = full.match(/current local time is (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/)?.[1] ?? "";
+      // The greeting can state the time before the page has saved the member's time zone, so read the latest one.
+      localNow = [...full.matchAll(/current local time is (\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/g)].at(-1)?.[1] ?? "";
       if (answered(input.prompt, "follow-up-schedule")) return void res.end(reply("saved", SAVED));
       return void res.end(call("follow-up-schedule", "schedule_task", {
         kind: "once", at: addMinutes(localNow, 30), title: "PR 482 CI", instruction: INSTRUCTION,

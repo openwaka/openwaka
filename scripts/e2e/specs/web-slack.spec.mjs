@@ -490,8 +490,9 @@ test("Slack authorizes signed mentions, bills the team, admits workspace senders
     }, { message: "the scheduled Slack reply to be recorded as done" });
     await t.query('UPDATE credit_grant SET "remainingMicros" = 0 WHERE "organizationId" = $1', [team.id]);
     const beforeBlocked = modelRequests.length;
-    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '1 minute',
-      "localStart" = date_trunc('minute', now()) - interval '1 minute' WHERE id = $1`, [reminder.id]);
+    // A task runs once per scheduled minute, so stay well clear of the minute the first run used.
+    await t.query(`UPDATE reminder SET "nextRunAt" = date_trunc('minute', now()) - interval '10 minutes',
+      "localStart" = date_trunc('minute', now()) - interval '10 minutes' WHERE id = $1`, [reminder.id]);
     t.assert.equal((await fetch(eve.url + "/eve/v1/dev/schedules/reminders", { method: "POST" })).status, 200);
     const scheduledFailure = await waitForReply("“Slack reminder” couldn’t run because your team is out of credits.");
     t.assert.equal(scheduledFailure.channel, channel);

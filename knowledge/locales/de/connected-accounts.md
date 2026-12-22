@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: c672b3037f63
+source: 133f69de6355
 ---
 
 ## Überblick
@@ -26,11 +26,11 @@ Ein Teamkonto, das Sie verwalten, können Sie wieder auf **Nur ich** oder **Ausg
 ## Verwendung
 
 - Nennen Sie das Konto beim Namen, wenn es darauf ankommt: „Poste das auf dem EU-Shop-Konto“.
-- Um zu ändern, wer Ihr Konto nutzen kann, öffnen Sie es unter Integrationen und wählen Sie unter **Zugriff** eine Option. Bei **Ausgewählte Personen** suchen Sie nach Name oder E-Mail, wählen Personen aus und speichern. Bei **Ganzes Team** bestätigen Sie mit **Mit ganzem Team teilen**. Sie und Admins können das jederzeit ändern.
-- Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** beendet Ihren Zugriff.
+- Um zu ändern, wer Ihr Konto nutzen kann, öffnen Sie es unter Integrationen und wählen Sie unter **Zugriff** eine Option. Bei **Ausgewählte Personen** suchen Sie nach Name oder E-Mail, wählen Personen aus und speichern, oder bitten Sie Waka im Direktchat, sie hinzuzufügen. Bei **Ganzes Team** bestätigen Sie mit **Mit ganzem Team teilen**. Sie und Admins können das jederzeit ändern.
+- Bei einem mit Ihnen geteilten Konto sehen Sie, wem es gehört, und können die Tool-Berechtigungen lesen. **Aus meiner Liste entfernen** oder eine Bitte im Direktchat beendet Ihren Zugriff.
 - Passt mehr als ein Konto und ist die Wahl wichtig, fragt Waka, welches er nutzen soll.
 - Direktchats können alle drei Arten nutzen. Verifizierte interne Slack-Räume verwenden nur Teamkonten; deaktivieren Admins **Teamkonten in Slack-Kanälen** unter Chat-Apps, nutzen sie stattdessen nur private Konten der fragenden Person. Freigegebene [Slack-Connect-Kanäle](channel-slack.md) nutzen nur Teamkonten mit dem Abzeichen **External** und gar keine, wenn diese Einstellung aus ist. Unverifizierte Räume haben keinen Zugriff.
-- Zum Umbenennen, erneuten Verbinden oder Trennen öffnen Sie das Konto auf der Seite Integrationen. Sie können Waka auch im Chat bitten, ein von Ihnen verwaltetes Konto zu trennen (Waka bittet Sie zuerst um Bestätigung). Das Trennen widerruft den Zugriff und entfernt das Konto. Um es wieder zu nutzen, fügen Sie es erneut hinzu. Beim Umbenennen funktioniert das Konto unter dem neuen Namen weiter.
+- Öffnen Sie das Konto unter Integrationen, um es umzubenennen, erneut zu verbinden oder zu trennen. Es funktioniert unter dem neuen Namen weiter. Im Chat können Sie Waka bitten, bis zu 20 von Ihnen verwaltete Konten eines Dienstes umzubenennen oder ein Konto zu trennen. Bestätigen Sie danach. Beim Trennen wird das Konto entfernt.
 
 Findet Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Verbinden Sie Konten, die Sie verwalten, dort oder im Chat erneut. Bei anderen Konten sagt Waka Ihnen, wer das tun kann, und sendet keinen Anmeldelink. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es mit demselben Namen und denselben Zugriffsrechten erneut, außer Sie bitten um ein weiteres Konto. Bei mehreren abgelaufenen Konten geben Sie das gewünschte Konto an. Schließen Sie eine laufende Anmeldung innerhalb einer Stunde ab.
 

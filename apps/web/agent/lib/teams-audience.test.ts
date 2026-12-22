@@ -6,6 +6,7 @@ import { db, LocalDirBlobStore, publishDoc, sandboxSpaceMounts, tables } from "@
 import { eq } from "drizzle-orm";
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { webThreadId } from "@waka/db";
 import { teamMcpConnections } from "../connections/mcp";
 import { connectedContextInstruction } from "../instructions/connected-context";
 import { workspacePersonalization } from "../instructions/workspace-personalization";
@@ -16,9 +17,12 @@ import dynamicDocs, { docTools, exportDocPdfTool, listDocsTool, publishDocTool }
 import dynamicEvents from "../tools/event_triggers";
 import searchFiles from "../tools/search_files";
 import { fileSender } from "../tools/send_file";
+import dynamicTasks from "../tools/reminders";
 import dynamicMembers from "../tools/team_members";
 import usageBalance from "../tools/usage_balance";
+import userSettings from "../tools/user_settings";
 import workspaceInstructions from "../tools/workspace_instructions";
+import workspaceSettings from "../tools/workspace_settings";
 import { chatAudience, principalCacheKey, requireTeamAudience, turnChatAudience } from "./chat-audience";
 import { memoryGrant } from "./memory-scope";
 import { runtimeCapabilities } from "./runtime-capabilities";
@@ -268,4 +272,26 @@ test("Teams-only members get truthful Doc links and no web-only event handlers, 
   f.state.mode = "guest";
   await assert.rejects(async () => pdf.execute({ doc: doc.docId }, f.context("channel")), /unavailable/);
   assert.equal(f.state.cards.length, 2);
+});
+
+test("settings, Doc changes and Run now are not offered in Teams, and execution refuses them", async t => {
+  const f = await teamsWorkspace(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  const web = f.context("personal");
+  web.session.auth.current = web.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
+  const offered = async (ctx: DynamicContext) => Object.assign({}, ...await Promise.all(
+    [dynamicDocs, dynamicTasks, userSettings, workspaceSettings].map(tool => dynamicEvaluate(tool)(ctx))));
+  const tools = await offered(web);
+  const calls = { manage_doc: { action: "rename", docId: "doc", title: "New" }, run_scheduled_task: { id: randomUUID() },
+    user_settings: { action: "get" }, workspace_settings: { action: "get_settings" } };
+  for (const [name, input] of Object.entries(calls)) {
+    assert.ok(tools[name], name + " is offered on the web");
+    for (const scope of scopes) {
+      const ctx = f.context(scope);
+      const inTeams = await offered(ctx);
+      assert.ok(inTeams.delete_doc && inTeams.schedule_task);
+      assert.equal(inTeams[name], undefined, name + " in " + scope);
+      await assert.rejects(async () => tools[name].execute(input, ctx), /Teams/, name + " in " + scope);
+    }
+  }
 });

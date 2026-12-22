@@ -21,7 +21,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import {
-  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX,
+  assertLockedReminderUpdateAllowed, canManageReminder, contextModeFor, destinationSelect, INSTRUCTION_MAX, isPrivateChatTask,
   LockedReminderUpdateRejection, parseAisaBudgetMicros, prepareReminderUpdate, textField, TITLE_MAX, visibleReminderWhere, type ReminderActor,
 } from "@waka/db/reminder-management";
 import { nextSlotAfter, type Schedule } from "@waka/db/reminder-schedule";
@@ -32,9 +32,15 @@ import { z } from "zod";
 
 import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
+import { runReminderNowForOrg } from "../../lib/api/reminders-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { LOCALES } from "../../lib/locale";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
 import { chatAudience, turnChatAudience } from "../lib/chat-audience";
+import { memberLocale } from "../lib/connector-sign-in";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
+import { settingsActor, settingsChat } from "../lib/verified-chat";
 import { readTeamsDestination } from "../lib/teams-scheduled";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
@@ -290,6 +296,7 @@ function updateTaskSchema(minInterval: number, slack: boolean) {
     ) }),
   });
 }
+const runNowInput = taskId.extend({ language: z.enum(LOCALES).optional().describe("Language the person is writing in.") }).strict();
 const reschedule = taskId.extend({ schedule: z.object(timingSchema(MIN_INTERVAL_MINUTES)).strict() }).strict();
 
 function intervalFloorError(minInterval: number): string {
@@ -452,6 +459,51 @@ function view(task: Task) {
     destination,
   };
 }
+
+const RUN_NOW_FAILURES: Record<string, string> = {
+  not_found: "Scheduled task was not found in this workspace.",
+  forbidden: "Only the task's creator or a workspace admin can run it.",
+  private_chat_task: "Tasks that deliver to Slack, Microsoft Teams or a private Telegram or iMessage chat only run on their schedule.",
+  not_runnable: "Only an active task can run now. Resume it first.",
+  channel_not_connected: "The chat this task delivers to is not connected.",
+};
+
+/** The task as the requester would run it now. The pin covers everything that decides what runs, for whom and where. */
+async function runNowPlan(auth: MemberAuth, id: string) {
+  const member = await settingsActor(auth);
+  const row = await lookup({ ...member, teamOnly: (await chatAudience(auth)).audience !== "direct" }, id);
+  const error = !canManageReminder(member, row) ? "forbidden" : isPrivateChatTask(row) ? "private_chat_task" : row.status !== "active" ? "not_runnable" : null;
+  if (error) throw new Error(RUN_NOW_FAILURES[error]);
+  const { title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros } = row;
+  return { member, row, pin: JSON.stringify([id, title, instruction, visibility, contextMode, chatId, createdByUserId, aisaBudgetMicros]) };
+}
+
+export const runScheduledTask = defineTool({
+  description: "Run one existing active task now, only when explicitly asked, by an id from list_scheduled_tasks. The requester confirms. The result arrives in the task's own chat, and its schedule does not change. Asking twice within a minute returns the same run.",
+  inputSchema: runNowInput,
+  availableInSubagents: false,
+  approval: reviewedApproval("task-run-target", async (toolInput, { session }) => {
+    const { id, language } = parseToolInput(runNowInput, toolInput);
+    const { member, row, pin } = await runNowPlan(session.auth, id);
+    const locale = language ?? await memberLocale(member.userId);
+    const labels = SETTINGS_LABELS[locale];
+    const platform = row.chat?.platform;
+    const channel = platform === "web" ? labels.webChat : platform === "telegram" || platform === "imessage" ? reminderChannelNames[platform] : reminderChannelNames.whatsapp;
+    return { actor: member, pin, prompt: settingsPrompt("runTask", [
+      { label: labels.task, to: row.title }, { label: labels.destination, to: channel },
+      ...(row.createdBy ? [{ label: labels.creator, to: row.createdBy.name }] : []),
+    ], locale, session.auth.current!.authenticator) };
+  }),
+  async execute(input, ctx) {
+    const { id } = parseToolInput(runNowInput, input);
+    const requireSamePlan = await claimReview("task-run-target", await settingsActor(ctx.session.auth), ctx);
+    const { member, row, pin } = await runNowPlan(ctx.session.auth, id);
+    requireSamePlan(pin);
+    const run = await runReminderNowForOrg(member, id);
+    if (!run.ok) throw new Error(RUN_NOW_FAILURES[run.error] ?? `The task could not run (${run.error}).`);
+    return { ok: true, title: row.title, destination: view(row).destination, status: run.status, alreadyRequested: run.reused };
+  },
+});
 
 function createInput(
   input: NewTaskInput,
@@ -616,11 +668,14 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
-  const { audience, teamAllowed } = await turnChatAudience(ctx);
+  const room = await turnChatAudience(ctx);
+  const { audience, teamAllowed } = room;
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
   const { timeZone, locale } = await memberPreferences(ctx, scope);
+  // Eve fails the turn when one evaluation reads the same memo twice, so reuse the audience from above.
+  const canRunNow = await settingsChat(ctx.session.auth, async () => room);
   const turnQuote = ctx.turn && ctx.view ? latestTurnAisaQuote(calls(ctx.view, { turnId: ctx.turn.id })) : null;
   const minInterval = minIntervalMinutesForEnv();
   const minIntervalDesc = minInterval > MIN_INTERVAL_MINUTES
@@ -917,6 +972,7 @@ export async function reminderTools(ctx: DynamicContext) {
         return { ok: true, task, ...(switched && { note: "A team task runs separately each time, so its contextMode is now task." }) };
       },
     }),
+    ...(canRunNow && { run_scheduled_task: runScheduledTask }),
     cancel_scheduled_task: defineTool({
       description: `${cancelDescription} ${cancelScheduledSentence}`,
       inputSchema: taskId,

@@ -86,6 +86,16 @@ For every PR that adds or changes a user-facing feature, include these checks in
 - A rebase or a fix pushed after publishing makes the demo stale. Regenerate and republish it before review.
 - End-to-end acceptance of a frontend change means both deliverables above. Either can be delegated to a subagent; review its report before relaying it. Hand-driven browser sessions and real-model or real-service spot checks ([WhatsApp and Eve check](docs/testing.md#whatsapp-and-eve-check), [real-service tests](docs/testing.md#real-service-tests)) are useful extras but do not replace them.
 
+## Chat-first parity for management features
+
+People should be able to manage Waka from chat, not only from the web console.
+
+- **Same PR.** When you add or change a non-sensitive management capability in the web console, add or update its chat action in the same PR. These stay in the console only: OAuth consent, entering or revealing secrets and API keys, Stripe and billing writes, admin role changes, member removal, invite-link reset, opening access to the whole team or external channels, permanent deletion, and bulk ZIP uploads.
+- **No one-off tools.** Extend the domain tool that already exists (`connectors`, `docs`, `reminders` and so on), or add an action to `user_settings` (self-only preferences) or `workspace_settings` (team configuration). A flat tool per button makes every turn slower and tool choice worse.
+- **One implementation.** Call the service, validation and permission checks the page's route uses. If the route holds the logic, move it to a shared helper first and keep the route's behavior.
+- **Same boundaries.** Offer these actions only in verified interactive internal chats, never in scheduled runs, event triggers, subagents, or external or unverified rooms. Changes that affect the team or leave Waka need an Eve native approval card in all four languages. Pin the reviewed plan in `chat_state_cache` with [`reviewed-change.ts`](apps/web/agent/lib/reviewed-change.ts), so a change after the card asks again.
+- **Evals, not only unit tests.** Cover every new or expanded action under `apps/web/evals/`: the real model picks the right tool, the approval card appears before anything changes, and roles and rooms are respected. See [settings evals](docs/testing.md#settings-evals).
+
 ## One file view in every shell
 
 What the model sees in `bash` and in the file tools (`read_file`, `write_file`, `edit_file`) is one file tree: the same paths with the same files. Nothing may exist in one and not in another.

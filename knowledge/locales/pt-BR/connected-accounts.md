@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: c672b3037f63
+source: 133f69de6355
 ---
 
 ## O que faz
@@ -26,11 +26,11 @@ Você pode mudar uma conta da equipe que gerencia de volta para **Somente eu** o
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
-- Para mudar quem pode usar sua conta, abra-a em Integrações e escolha uma opção em **Acesso**. Em **Pessoas específicas**, busque por nome ou e-mail, selecione as pessoas e salve. Em **Toda a equipe**, confirme com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso quando quiserem.
-- Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista** encerra seu acesso.
+- Para mudar quem pode usar sua conta, abra-a em Integrações e escolha uma opção em **Acesso**. Em **Pessoas específicas**, busque por nome ou e-mail, selecione as pessoas e salve, ou peça à Waka em uma conversa direta para adicioná-las. Em **Toda a equipe**, confirme com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso quando quiserem.
+- Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista**, ou um pedido em uma conversa direta, encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
 - Chats diretos podem usar os três tipos. Salas internas verificadas do Slack usam só contas da equipe; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, elas usam apenas as contas privadas de quem perguntou. [Canais do Slack Connect](channel-slack.md) habilitados usam só contas da equipe com o selo **External**, e nenhuma quando essa opção está desativada. Salas não verificadas não têm acesso.
-- Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar pelo chat uma conta que você gerencia (a Waka pede sua confirmação antes). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
+- Abra a conta em Integrações para renomear, reconectar ou desconectar. A conta continua funcionando com o novo nome. No chat, peça à Waka para renomear até 20 contas que você gerencia no mesmo serviço ou para desconectar uma delas e confirme. Desconectar remove a conta.
 
 Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte ali ou no chat as contas que você gerencia. Para as outras, a Waka diz quem pode fazer isso e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
 

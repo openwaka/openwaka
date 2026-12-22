@@ -2,7 +2,7 @@
 id: online-docs
 title: Docs online
 summary: A Waka pode publicar, encontrar, atualizar e excluir Docs online formatados com gráficos, blocos de código, imagens, anexos para download, histórico de versões e exportação em PDF.
-source: 91b5c4eec1b4
+source: 894fe592481a
 ---
 
 ## O que faz
@@ -27,14 +27,14 @@ Na versão hospedada da OpenWaka, os links da equipe e as prévias no Slack abre
 - "Encontre o Doc de onboarding e adicione uma seção sobre segurança." A Waka localiza o Doc, carrega o Markdown atual num rascunho do espaço de trabalho, faz a edição e publica uma nova versão no mesmo link. Se o Doc estiver compartilhado publicamente, a Waka pede sua aprovação antes de publicar a atualização.
 - "Inclua os dados CSV como anexo para download." A Waka pode empacotar arquivos do espaço de trabalho na versão publicada para que os leitores façam o download direto no Doc.
 - "Me mande o Doc de onboarding em PDF." Indique o Doc pelo link ou pelo título. Você também pode pedir uma versão específica. Se vários títulos corresponderem, cole o link do Doc desejado.
-- "Exclua o Doc de onboarding." Só quem criou o Doc ou um admin da equipe pode pedir a exclusão. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
+- "Renomeie o Doc de onboarding", "volte para a versão 3" ou "exclua o Doc". Só quem criou o Doc ou um admin da equipe pode pedir. Confira o título antes de confirmar. A Waka avisa se o link público vai parar de funcionar. Só você pode responder.
 - Na página "Documentos", busque Docs, filtre por compartilhamento ou por criador e ordene pela data de criação ou de atualização.
 - Abra um Doc para copiar o link, baixar em HTML ou PDF ou ver o histórico de versões.
-- Se você criou o Doc ou é admin, também pode compartilhar, renomear (o link continua o mesmo), restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
+- Se você criou o Doc ou é admin, também pode compartilhar, renomear, restaurar uma versão anterior ou excluir. Restaurar adiciona o conteúdo antigo como uma nova versão e mantém todo o histórico; num Doc público, o conteúdo restaurado fica público na hora. Excluir apaga todas as versões, e o link para de funcionar imediatamente. Não dá para desfazer.
 
 ## Limites
 
-- Tarefas agendadas não podem excluir Docs. No Slack, peça a exclusão por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
+- Tarefas agendadas não podem renomear, restaurar ou excluir Docs. No Slack, peça por mensagem direta verificada ou em um canal interno. Essa opção fica indisponível no Slack Connect, em salas não verificadas e em conversas que exigem revisão por mensagem direta.
 - Para Docs criados por membros, só quem criou o Doc ou um admin da equipe pode publicar uma nova versão. Atualizar um Doc atualmente compartilhado publicamente espera a aprovação do membro que pediu, porque qualquer pessoa com o link público vê a nova versão imediatamente.
 - O texto em Markdown pode ter até 2 MB. As imagens podem usar links HTTPS ou até 32 arquivos locais estáticos PNG, JPEG ou WebP (10 MB no total, até 20 milhões de pixels cada, sem animação). Uma versão pode incluir até 16 anexos para download (10 MB no total; atualizações mantêm os anexos da versão anterior se você não os substituir ou remover).
 - Publicar texto, imagens e anexos sem alterações não cria uma versão duplicada.

@@ -18,7 +18,7 @@ export const events = {
   waka_result_action: { action: ["copy", "copy_link", "download", "export_pdf", "export_csv"], object_kind: ["reply", "file", "doc"], surface: ["chat", "docs", "share_dialog", "scheduled_tasks"], evidence: ["clipboard", "requested", "browser_handoff"], outcome: ["success", "failure"], row_count: "count" },
   waka_doc_opened: { visibility, viewer_relation: ["creator", "other_member", "visitor", "service_created"] },
   waka_doc_visibility_changed: { from_scope: visibility, to_scope: visibility, actor_role: ["admin", "member"] },
-  waka_doc_version_restored: { source_surface: ["reader"] },
+  waka_doc_version_restored: { source_surface: ["reader", "chat"] },
   waka_file_preview_failed: { file_class: ["image", "video"], reason: ["load_error"], fallback: ["download_link"] },
   waka_doc_access_failed: { reason_class: ["unavailable", "load_failed"], surface: ["reader"] },
   waka_recovery_action_taken: { action: ["retry"], surface: ["reader", "docs", "chat"], failure_class: ["doc_load", "attachment_list", "upload", "download"] },

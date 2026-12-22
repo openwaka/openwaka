@@ -185,7 +185,7 @@ type LooseTool = {
   execute: (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>;
   approval?: {
     request: (arg: unknown) => Promise<unknown>;
-    response: (arg: unknown) => { status: string; reason?: string };
+    response: (arg: unknown) => Promise<{ status: string; reason?: string }>;
     prompt: (arg: unknown) => string;
   };
 };
@@ -200,11 +200,18 @@ type Session = ReturnType<typeof makeSession>;
 
 const ask = (tool: LooseTool, session: Session, toolInput: unknown, callId: string) =>
   tool.approval!.request({ session, toolInput, abortSignal: signal, callId });
-const run = (tool: LooseTool, session: Session, input: unknown, callId: string, approved = false) =>
-  tool.execute(input, {
+const respond = (tool: LooseTool, session: Session, callId: string, responder: Session = session, decision = "approve") =>
+  tool.approval!.response({ session, request: { principal: session.auth.current, callId }, response: { principal: responder.auth.current, decision } });
+/** approved: the requester answers the card first, as the chat does before execution. */
+const run = async (tool: LooseTool, session: Session, input: unknown, callId: string, approved = false) => {
+  if (approved) await respond(tool, session, callId);
+  return tool.execute(input, {
     session, callId, abortSignal: signal,
     ...(approved && { approval: { responder: { type: "user", id: session.auth.current.principalId } } }),
   });
+};
+const runWithoutResponse = (tool: LooseTool, session: Session, input: unknown, callId: string) =>
+  tool.execute(input, { session, callId, abortSignal: signal, approval: { responder: { type: "user", id: session.auth.current.principalId } } });
 const sent = (method: string, pattern: RegExp) => seen.filter((item) => item.method === method && pattern.test(item.path));
 
 before(async () => {
@@ -368,11 +375,15 @@ test("a spend operation needs the requester's approval, is created paused and se
     "Schedule: startDate 2026-12-20T09:00:00 (ad account time zone: America/New\\_York)", "Details: name Winter Sale; goal traffic",
   ]) assert.ok(prompt.includes(line), `${line}\n---\n${prompt}`);
 
-  assert.equal(tools.ads_execute.approval!.response({ request: { principal: member.auth.current }, response: { principal: peer.auth.current } }).status, "rejected");
-  assert.equal(tools.ads_execute.approval!.response({ request: { principal: member.auth.current }, response: { principal: member.auth.current } }).status, "allowed");
-
+  assert.equal((await respond(tools.ads_execute, member, "call-create", peer)).status, "rejected");
   await assert.rejects(() => run(tools.ads_execute, member, input, "call-create"), /needs the requesting member's approval/);
+  // An approval context without the requester's answer (a recheck on resume) cannot use the pin.
+  await assert.rejects(() => runWithoutResponse(tools.ads_execute, member, input, "call-create"), /approval is missing, was used/);
   assert.equal(sent("POST", /^\/apis\/v1\/ads\/campaigns$/).length, 0);
+  assert.equal(await ask(tools.ads_execute, member, input, "call-create"), "user-approval");
+  assert.equal((await respond(tools.ads_execute, member, "call-create", member, "deny")).status, "allowed");
+  await assert.rejects(() => runWithoutResponse(tools.ads_execute, member, input, "call-create"), /approval is missing, was used/);
+  assert.equal(await ask(tools.ads_execute, member, input, "call-create"), "user-approval");
   const created = await run(tools.ads_execute, member, input, "call-create", true);
   assert.deepEqual([created.ok, created.effect, created.delivery, created.appliedDefaults], [true, "spend", "paused", { status: "PAUSED" }]);
   const [post] = sent("POST", /^\/apis\/v1\/ads\/campaigns$/);

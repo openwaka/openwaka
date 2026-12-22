@@ -3,7 +3,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
+import { approveConnectorTarget, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import type { Locale } from "../../lib/locale";
 import { adsApprovalPrompt, adsDisconnectPrompt, adsPlatformName } from "../lib/ads-approval-copy";
 import { adsCallFingerprint, adsCardFacts, adsOperationDetail, prepareAdsCall, searchAdsOperations, type AdsCallInput, type PreparedAdsCall } from "../lib/ads-catalog";
@@ -93,6 +93,22 @@ function readFailure(error: unknown): never {
 
 function pinKey(session: { id: string }, callId: string) {
   return JSON.stringify([session.id, callId]);
+}
+
+/** Only the requester's own approval marks the pinned target as executable; a recheck on resume does not. */
+function approvePinnedTarget(prefix: "ads-execute-target" | "ads-disconnect-target") {
+  return async (ctx: Parameters<typeof sameMemberConnectorResponder>[0] & {
+    session: { id: string };
+    request: { callId: string };
+    response: { decision: string };
+  }) => {
+    const member = sameMemberConnectorResponder(ctx);
+    if (member.status !== "allowed" || ctx.response.decision === "deny") return member;
+    const principal = ctx.request.principal!;
+    const orgId = principal.attributes.orgId;
+    if (typeof orgId === "string") await approveConnectorTarget(prefix, orgId, principal.principalId, pinKey(ctx.session, ctx.request.callId));
+    return member;
+  };
 }
 
 export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputSession, options?: { scheduled?: boolean }) {
@@ -311,7 +327,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
             return { type: "denied", reason: (error as Error).message };
           }
         },
-        response: sameMemberConnectorResponder,
+        response: approvePinnedTarget("ads-execute-target"),
         prompt: ({ input, callId }) => prompts.get(callId) ?? fallbackPrompt(input, input.language ?? "en"),
       },
       async execute(raw, ctx): Promise<ExecuteResult> {
@@ -327,7 +343,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
         if (change) {
           if (!owner.userId) throw new Error("Ad changes need a team member's own chat.");
           const pinned = await consumeConnectorTarget("ads-execute-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== adsCallFingerprint(call, connection)) {
+          if (pinned !== "approved:" + adsCallFingerprint(call, connection)) {
             throw new Error("The approval is missing, was used, or no longer matches this change. Nothing was sent. Ask the member to review it again.");
           }
         }
@@ -447,7 +463,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
               return { type: "denied", reason: (error as Error).message };
             }
           },
-          response: sameMemberConnectorResponder,
+          response: approvePinnedTarget("ads-disconnect-target"),
           prompt: ({ input, callId }) => prompts.get(callId) ?? adsDisconnectPrompt("AIsa Ads", input.connectionId, input.language ?? "en", channel),
         },
         async execute(input, ctx) {
@@ -459,7 +475,7 @@ export function adsTools(env: NodeJS.ProcessEnv = process.env, session?: OutputS
           if ((await chatAudience(ctx.session.auth)).audience !== "direct") throw new Error(DISCONNECT_DIRECT_ONLY);
           const connection = await teamConnection(owner, input.connectionId, ctx.abortSignal);
           const pinned = await consumeConnectorTarget("ads-disconnect-target", owner.orgId, owner.userId, pinKey(ctx.session, ctx.callId));
-          if (pinned !== connection.id) throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");
+          if (pinned !== "approved:" + connection.id) throw new Error("The approval is missing, was used, or no longer matches this connection. Nothing was disconnected.");
           try {
             await adsRequest(config, { method: "DELETE", path: `/apis/v1/ads/connections/${connection.id}`, change: true, orgId: owner.orgId, signal: ctx.abortSignal });
           } catch (error) {

@@ -274,11 +274,12 @@ export function createContext({ stack, runOptions, artifacts }) {
         const url = new URL(res.url());
         if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
       });
-      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own.
+      // A request that dies in the browser leaves no trace in the server logs, so name it here. Leaving a page aborts its own,
+      // and a stopped server refuses the ones that follow.
       page.on("requestfailed", (req) => {
         const url = new URL(req.url());
         const reason = req.failure()?.errorText;
-        if (LOCAL_HOSTS.has(url.hostname) && reason !== "net::ERR_ABORTED") console.log(`    ${reason} ${req.method()} ${url.pathname}`);
+        if (LOCAL_HOSTS.has(url.hostname) && !["net::ERR_ABORTED", "net::ERR_CONNECTION_REFUSED"].includes(reason)) console.log(`    ${reason} ${req.method()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
       page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);

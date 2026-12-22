@@ -66,6 +66,9 @@ const RESULTS = {
   workspace_taken: "slackResultWorkspaceTaken",
   exchange_failed: "slackResultExchangeFailed",
   not_configured: "slackResultNotConfigured",
+  email_required: "slackResultEmailRequired",
+  sign_in_required: "slackResultSignInRequired",
+  team_limit: "slackResultTeamLimit",
 } as const satisfies Record<string, TranslationKey>;
 
 export type SlackResultNotice = { key: TranslationKey; ok: boolean };
@@ -74,4 +77,12 @@ export type SlackResultNotice = { key: TranslationKey; ok: boolean };
 export function slackResultNotice(result: string | null | undefined): SlackResultNotice | null {
   if (!result || !Object.hasOwn(RESULTS, result)) return null;
   return { key: RESULTS[result as keyof typeof RESULTS], ok: result === "connected" };
+}
+
+/** The sign-in page's notice for an install that ended there (`/login?slack=<result>`). Null for no, an unknown or a successful result. */
+export function slackLoginNotice(result: string | null | undefined): TranslationKey | null {
+  // Someone signed out cannot disconnect the other team, so say how to get into it instead.
+  if (result === "workspace_taken") return "loginSlackWorkspaceTaken";
+  const notice = slackResultNotice(result);
+  return notice && !notice.ok ? notice.key : null;
 }

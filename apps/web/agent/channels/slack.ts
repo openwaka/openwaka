@@ -66,9 +66,11 @@ import {
   SLACK_EXT_REVIEW_ACTION_IDS,
 } from "../lib/slack-external-review";
 import {
+  announceSlackStop,
+  clearSlackStop,
   currentSlackReply,
   finishSlackAgentSessionTurn,
-  postSlackStoppedNote,
+  recordSlackStop,
   trackSlackReply,
   isScheduledSlackTurn,
   parseAgentSessionStoppedEvent,
@@ -96,6 +98,7 @@ import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
+import { slackInboundTiming } from "../lib/slack-timing";
 import { fetchSlack, slackWebhookContext, slackWebhookPayload, verifySlackWebhook, type SlackWebhookConnection } from "../lib/slack-webhook";
 import { slackMentionLookup } from "../lib/team-directory";
 import { applySkillCommand, availableSkillNames } from "../lib/skill-command";
@@ -929,6 +932,15 @@ const slack = slackChannel({
             state.wakaModelReaction = undefined;
             await ctx.channel.slack.request("reactions.remove", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
           }
+          await announceSlackStop({
+            state,
+            outcome: event.data.outcome,
+            turnKey: ctx.session.id + ":" + event.data.turnId,
+            orgId: memberScope({ current: ctx.session.auth.current ?? ctx.session.auth.initiator })?.orgId,
+            request: ctx.channel.slack.request,
+            channelId: ctx.channel.slack.channelId,
+            threadTs: ctx.channel.slack.threadTs,
+          }).catch(() => console.warn("Could not post the Slack stop note"));
           await finishSlackAgentSessionTurn({
             state,
             request: ctx.channel.slack.request,
@@ -1106,20 +1118,21 @@ async function handleThreadControl(
   const token = dm && event.dmRoot ? channelId : slackContinuationToken(event);
   const target = await currentSlackReply(connection.id, token);
   if (dm && target && target.userId !== userId) return;
-  let cancelled = false;
   if (target) {
-    const delivery = await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
-    const settled = await delivery.result({ signal: AbortSignal.timeout(15_000) });
-    cancelled = settled.outcome === "applied" || settled.outcome === "handled";
+    const recorded = await recordSlackStop(target.key, {
+      slackUserId: userId, userId: member.userId, action: event.name ? "stop_text" : "stop_button",
+    });
+    try {
+      // The turn announces the stop when it settles; its confirmation can arrive long after this request.
+      await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
+    } catch (error) {
+      if (recorded) await clearSlackStop(target.key);
+      throw error;
+    }
   }
-  const threadTs = target?.threadTs ?? event.threadTs;
-  if (cancelled || (dm && !event.name)) {
+  if (dm && !event.name) {
+    const threadTs = target?.threadTs ?? event.threadTs;
     await setSlackAgentSessionStatusWithToken({ botToken: connection.botToken, channelId, threadTs, status: "active" });
-  }
-  if (cancelled && target) {
-    captureProductEvent("waka_slack_thread_control", { ...actor, key: target.sessionId + ":" + target.turnId },
-      { action: event.name ? "stop_text" : "stop_button" });
-    await postSlackStoppedNote(connection.botToken, { channelId, threadTs, userId }, await slackTeamLocale(member.orgId));
   }
 }
 
@@ -1127,10 +1140,19 @@ const routes = slack.routes.map((route) => {
   if (route.transport === "websocket") return route;
   return {
     ...route,
-    handler: withWebhookEvent("slack", async (request: Request, args: RouteHandlerArgs<SlackChannelState>) => {
+    handler: withWebhookEvent("slack", async (request: Request, routeArgs: RouteHandlerArgs<SlackChannelState>) => {
+      const timing = slackInboundTiming(request.headers);
+      const args: typeof routeArgs = {
+        ...routeArgs,
+        waitUntil(task) {
+          timing.accept();
+          routeArgs.waitUntil(task);
+        },
+      };
       const body = await request.text();
-      return slackWebhookContext.run({ resolveSession: address => args.resolveSession(address) }, async () => {
+      const answer = async () => {
         if (!await verifySlackWebhook(request, body)) return new Response("unauthorized", { status: 401 });
+        timing.step("verify_ms");
         const { payload, form, userId, teamId } = slackWebhookPayload(body, request.headers.get("content-type"));
         if (!form && payload?.type === "url_verification" && typeof payload.challenge === "string") {
           return new Response(payload.challenge, { headers: { "content-type": "text/plain" } });
@@ -1215,6 +1237,7 @@ const routes = slack.routes.map((route) => {
             .catch((err) => console.warn("Could not cache inbound Slack event", err));
           await recordWakaSlackEcho(connection, payload)
             .catch((err) => console.warn("Could not record Waka's Slack post", err));
+          timing.step("cache_ms");
         }
         if (!form && isWakaChannelJoin(connection, payload)) {
           // Slack redelivers an event it thinks timed out; the first delivery already greeted the channel.
@@ -1290,6 +1313,18 @@ const routes = slack.routes.map((route) => {
             };
           },
         });
+      };
+      return slackWebhookContext.run({ resolveSession: address => args.resolveSession(address) }, async () => {
+        let ok = false;
+        try {
+          const response = await answer();
+          ok = response.ok;
+          return response;
+        } finally {
+          // Only a verified request from a connected workspace has a connection.
+          const orgId = slackWebhookContext.getStore()?.connection?.organizationId;
+          if (orgId) timing.finish(orgId, ok);
+        }
       });
     }),
   };

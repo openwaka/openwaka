@@ -8,7 +8,7 @@ import { sanitizeNextPath } from "../auth/post-auth-destination";
 const RETURN_MARKER = "waka.auth.return-surface";
 const MAX_HANDOFF_AGE_MS = 30 * 60_000;
 const surfaces = ["chat", "channels", "invite", "join", "connector", "skills", "setup"] as const;
-type SignInMethod = "email_code" | "password" | "aisa" | "google";
+type SignInMethod = "email_code" | "password" | "aisa" | "google" | "slack";
 
 export function signInStarted(method: SignInMethod, signUp = false) {
   const path = window.location.pathname;
@@ -34,7 +34,7 @@ function surface(path: string) {
 }
 
 /** Ignore error URLs opened directly or reloaded after a callback was already recorded. */
-export function reportSocialCallbackError(method: "google" | "aisa", error: string) {
+export function reportSocialCallbackError(method: "google" | "aisa" | "slack", error: string) {
   try {
     const [, time, startedMethod] = JSON.parse(sessionStorage.getItem(RETURN_MARKER) ?? "[]");
     if (method !== startedMethod) return;

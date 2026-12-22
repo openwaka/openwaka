@@ -28,6 +28,8 @@ export type SlackUser = {
   is_external?: boolean;
   is_restricted?: boolean;
   is_ultra_restricted?: boolean;
+  is_email_confirmed?: boolean;
+  tz?: string;
   real_name?: string;
   profile?: { email?: unknown; real_name?: string; display_name?: string };
 };
@@ -80,14 +82,17 @@ async function slackMember(organizationId: string, slackTeamId: string, userId: 
   }
 }
 
+export function slackUserName(user: SlackUser): string | undefined {
+  return [user.profile?.real_name, user.real_name, user.profile?.display_name]
+    .find((value) => typeof value === "string" && value.trim())?.trim();
+}
+
 export function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
   if (user?.id !== userId || user.team_id !== teamId || user.deleted || user.is_bot || user.is_app_user || user.is_stranger) return null;
   const address = user.profile?.email;
-  const name = [user.profile?.real_name, user.real_name, user.profile?.display_name]
-    .find((value) => typeof value === "string" && value.trim())?.trim();
   return {
     email: typeof address === "string" ? address.trim().toLowerCase() || null : null,
-    name: name || "Slack user",
+    name: slackUserName(user) || "Slack user",
     internalMember: user.is_restricted === false && !user.is_ultra_restricted && !user.is_external,
     guest: user.is_restricted === true || user.is_ultra_restricted === true,
   };

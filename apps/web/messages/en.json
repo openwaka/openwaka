@@ -1590,16 +1590,16 @@
     "how": "How to add Waka to Slack",
     "steps": [
       {
-        "title": "Sign in to Waka",
-        "body": "Select Add to Slack and sign in. Choose a Waka team you administer or create a new one."
-      },
-      {
         "title": "Choose your workspace",
-        "body": "In Chat apps, select Add to Slack. Check that Slack shows the workspace you want to connect."
+        "body": "Select Add to Slack. Check that Slack shows the workspace you want to connect."
       },
       {
         "title": "Review permissions",
         "body": "Select Allow in Slack. If your workspace requires approval, ask a Slack admin to approve the app."
+      },
+      {
+        "title": "Start with your team",
+        "body": "Waka signs you in with your Slack email and creates a team for the workspace. If you already manage a Waka team without Slack, it connects that team."
       }
     ],
     "accuracy": "AI answers can be inaccurate. Check important details before acting on them.",

@@ -4,6 +4,7 @@ import type { ReadableSpan, SpanProcessor } from "@opentelemetry/sdk-trace-base"
 
 import { scrubTraceText } from "../../lib/trace-links";
 import { isPublicToolName } from "./agent-telemetry";
+import { stripTraceAttachments } from "./trace-attachments";
 
 /** Parse OTLP-style headers: comma-separated `key=value` pairs with percent-encoded values. */
 export function parseTraceHeaders(value: string | undefined): Record<string, string> | null {
@@ -64,8 +65,9 @@ export function traceDimensions(caller?: Caller | null) {
   return fields;
 }
 
+/** Every exported string passes through here: attachment bytes become their size, then links and tokens are redacted. */
 export function redactLinks(text: string): string {
-  return scrubTraceText(text, "agent")
+  return scrubTraceText(stripTraceAttachments(text), "agent")
     .replace(/(\bBearer[ \t]+)[a-z0-9._~+/=-]+/gi, "$1[redacted]")
     .replace(/\b\d{5,}:(?=[\w-]*[a-z_-])[\w-]+/gi, "[redacted]");
 }

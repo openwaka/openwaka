@@ -10,7 +10,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
 - use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send approved teammate DMs,
-- send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
+- send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). An account shared with specific teammates is limited to its owner and those teammates in direct chats and personal scheduled tasks. Admins without a grant cannot see it, shared rooms and team tasks never use it, and revoking access applies from the next call or run. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
@@ -95,6 +95,14 @@ The instructions also tell the model never to save credentials or secrets to mem
 ## Where data lives
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+
+## Published Doc isolation
+
+The [Doc access rules](architecture.md#published-docs) apply before any version or cached PDF is served. Shared chats and team tasks cannot retrieve restricted drafts. Keep these checks in any rollback once restricted Docs exist. Older code assumes all members can read every Doc.
+
+The [reader](../apps/web/components/doc-reader.tsx) and the [response CSP](../apps/web/lib/api/docs-api.ts) sandbox snapshots without same-origin privileges. Markdown allows only pinned scripts. For interactive HTML, [publication](../packages/db/src/docs.ts) checks the parsed document, accepts inline code and rejects remote resources, forms, embedded pages and refresh redirects. CSP blocks connections and limits images to data and blob URLs, and app pages send `Content-Security-Policy: frame-src 'self'` ([next.config.ts](../apps/web/next.config.ts)) so an embedded snapshot cannot exfiltrate its contents by navigating its own iframe to an external site. Only the framed view loads the reader bridge. The parent handles interactive attachments in its own menu. [PDF rendering](../apps/web/lib/api/doc-pdf.ts) serves the interactive document once in an offline context and denies all other requests.
+
+These policies isolate the app session and block resource loads. Links, popup navigation and downloads remain available. Do not treat arbitrary scripts as safe to handle secrets. Opening a downloaded HTML file outside Waka removes the reader's protections.
 
 ## How is this different from OpenClaw's security problems?
 

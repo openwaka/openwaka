@@ -2,19 +2,19 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 4700da62309e
+source: 2dbe5efe68c5
 ---
 
 ## Überblick
 
 Beschäftigte eines Pilotteams können Waka eine private Nachricht senden oder ihn in einem internen Kanal oder Gruppenchat mit @Waka erwähnen. Waka antwortet in derselben Unterhaltung. In einem Kanal bleibt die Antwort im Thread der Frage.
-Waka nutzt KI und kann Fehler machen. Prüfen Sie wichtige Angaben. Um eine unangemessene Antwort zu melden, senden Sie den Nachrichtenlink an die E-Mail-Adresse in der Begrüßung im Gruppenchat oder Kanal, in der ersten privaten Antwort oder in `help`.
+Waka nutzt KI und kann Fehler machen. Prüfen Sie wichtige Angaben. Um eine unangemessene Antwort zu melden, senden Sie den Nachrichtenlink an die E-Mail-Adresse in der Begrüßung, in der ersten privaten Antwort oder in `help`.
 
 ## Verfügbarkeit und Voraussetzungen
 
 Auf der öffentlichen Microsoft-Teams-Seite von Waka finden Sie diesen Leitfaden und einen Link zum Support.
 
-Ihr Waka-Team muss ausdrücklich für das Pilotprojekt freigeschaltet sein. Ein Waka-Admin mit der Rolle „Globaler Administrator“ bei Microsoft verknüpft die Microsoft-Organisation unter **Chat-Apps**. Ein Teams-Admin installiert die Waka-App mit dem heruntergeladenen Paket. Der Betreiber muss den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat für Waka frei, auch solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
+Ihr Waka-Team muss ausdrücklich für das Pilotprojekt freigeschaltet sein. Öffnen Sie die Einrichtungsseite oder **Chat-Apps**. Ein Waka-Admin mit der Rolle „Globaler Administrator“ bei Microsoft verknüpft die Organisation. Danach lädt ein Teams-Admin das App-Paket hoch. Die Einrichtungsseite zeigt **In Teams installiert**, sobald jemand die App hinzugefügt oder eine erste Nachricht gesendet hat. Der Betreiber muss den Bot so konfigurieren, dass Teams Nachrichten an Waka zustellt. Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den Kanälen dieses Teams bzw. in diesem Chat für Waka frei, auch solche ohne Erwähnung. Für Dateien im privaten Chat muss die persönliche App mit dem neuesten Paket installiert oder aktualisiert werden. Bei der Installation oder Aktualisierung muss der Teambesitzer auch das Lesen der Kanalmitglieder dieses Teams erlauben. Kann Waka nicht alle Beteiligten prüfen, sendet es keine Ergebnisse in den Kanal.
 
 Standardmäßig können berechtigte Beschäftigte als reine Teams-Mitglieder beitreten, indem sie Waka privat schreiben oder intern erwähnen. Unter **Chat-Apps** kann ein Waka-Admin den Zugang auf [bestehende Mitglieder](who-can-use-waka.md) beschränken, auch auf solche, die nur Teams nutzen.
 
@@ -24,6 +24,8 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
+- Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Bei einer automatischen Installation durch einen Admin wird keine gesendet.
+- Ist Ihre Organisation noch nicht verbunden, kann Waka mit einem Einrichtungslink für einen Admin antworten, höchstens einmal pro Stunde und Chat.
 - Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Prüfen Sie mit **Unterhaltung öffnen**, wohin die Antwort geht. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.
 - Hängen Sie im privaten Chat eine Datei an oder fügen Sie ein Bild im Format PNG, JPEG, GIF oder WebP ein. Sie können auch eine Frage mitschicken. Pro Nachricht sind bis zu 10 Dateien mit insgesamt höchstens 25 MB möglich. Kann Waka eine Datei nicht lesen, senden Sie sie erneut oder laden Sie sie im Web-Chat hoch.
@@ -34,7 +36,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Sobald Waka in einer internen Unterhaltung eine Anfrage beantwortet oder ein geplantes Ergebnis veröffentlicht hat, können bestehende Mitglieder des Waka-Teams im selben Kanal-Thread oder Gruppenchat ohne Erwähnung nachfragen. Die sieben Tage zählen ab Wakas letztem Beitrag dieser Art. Waka kann sich aus dem Gespräch heraushalten. Erwähnen Sie Waka, wenn Sie ihn direkt ansprechen möchten. Waka-Teamadmins können mit `@Waka follow-ups off` in einem internen Kanal eine Erwähnung für alle Threads verlangen. Mit `@Waka follow-ups on` erlauben sie Nachfragen ohne Erwähnung wieder.
 - Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Wenn dort keine Anfrage von Ihnen läuft, bleibt Waka still. Bereits ausgeführte Aktionen und künftige geplante Aufgaben bleiben davon unberührt.
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
-- Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Die Anleitung erscheint in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
+- Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Anleitung und Begrüßung erscheinen in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
 - Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread erscheinen.
 

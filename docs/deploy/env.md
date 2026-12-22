@@ -119,9 +119,10 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. With `1`, people in [organizations nobody has linked](../channels.md#messages-from-an-unlinked-organization) get a reply with a setup link. |
 | `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
 | `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
+| `TEAMS_STORE_APP_ID` | Optional | Teams Store app ID (UUID). Set it once Waka is listed: setup and **Chat apps** then link to the store listing instead of offering the ZIP package. |
 | `TEAMS_TENANT_ID` | For single-tenant Teams bots | Entra directory UUID used for administrator sign-in and Bot Connector tokens. Existing multitenant bots can leave it unset. An invalid value disables Teams configuration. |
 | `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
 | `TEAMS_FILE_CERTIFICATE` | For Teams SharePoint reads and personal OneDrive delivery | PEM certificate registered on the Teams bot application for [file authentication](../channels.md#files-in-private-teams-chats). |

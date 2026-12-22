@@ -25,7 +25,7 @@ function localModel() {
     const learn = current.includes("#e2e remember");
     const usage = current.includes("Call usage_balance first");
     const report = current.includes("#e2e weekly");
-    const toolName = learn ? "update_personal_skill" : report ? "eve__skill" : "usage_balance";
+    const toolName = learn ? "user_settings" : report ? "eve__skill" : "usage_balance";
     const toolCallId = "check-" + toolName;
     const result = prompt.filter(message => message.role === "tool").flatMap(message => message.content)
       .find(part => part.toolCallId === toolCallId);
@@ -34,7 +34,7 @@ function localModel() {
       : report ? "I’ve loaded the weekly brief."
       : usage && JSON.stringify(result)?.includes("billingEnabled") ? "This workspace does not use credits."
       : "How can I help you today?";
-    const parts = call ? [{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(learn ? { preference } : report ? { name: "weekly-brief" } : {}) }] : [
+    const parts = call ? [{ type: "tool-call", toolCallId, toolName, input: JSON.stringify(learn ? { action: "remember_context", preference } : report ? { name: "weekly-brief" } : {}) }] : [
       { type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
     ];
     parts.push({ type: "finish", finishReason: { unified: call ? "tool-calls" : "stop" },
@@ -99,7 +99,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     const editor = page.getByRole("textbox", { name: "Personal context" });
     await editor.waitFor();
     t.assert.equal(await editor.inputValue(), "- " + preference);
-    await page.getByText(/private space.*1:1 chats.*admins can’t see them/).waitFor();
+    await page.getByText(/your requests.*shared team channels.*without revealing private details.*admins can’t see your notes/).waitFor();
     t.assert.equal(await editor.getAttribute("maxlength"), "16000");
     await editor.fill("Discard this change.");
     await page.getByRole("button", { name: "Reset", exact: true }).click();
@@ -111,7 +111,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     await page.reload();
     await editor.waitFor();
     t.assert.equal(await editor.inputValue(), edited);
-    await capture(page, "profile-personal-context", "Personal context in Profile persists after a reload and applies only in direct chats.");
+    await capture(page, "profile-personal-context", "Personal context in Profile persists after a reload and explains how Waka adapts replies in team channels.");
 
     const owner = await visitorPage(t, admin);
     await owner.goto(page.url());
@@ -147,7 +147,7 @@ test("Profile edits private context and only admins see skill usage and the cred
     const narrowEditor = mobile.getByRole("textbox", { name: "个人偏好与背景" });
     await narrowEditor.waitFor();
     t.assert.equal(await narrowEditor.inputValue(), edited);
-    await mobile.getByText(/一对一聊天.*管理员都看不到/).waitFor();
+    await mobile.getByText(/内部频道和群聊.*不会透露私人信息.*管理员都看不到/).waitFor();
     const fits = async () => t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth &&
       [...document.querySelectorAll('main textarea, main [role="tab"], main button')].every(el => el.getBoundingClientRect().right <= window.innerWidth)));
     await fits();

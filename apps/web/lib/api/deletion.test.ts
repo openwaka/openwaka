@@ -189,7 +189,7 @@ describe("self-service account and team deletion", () => {
     const memberUserId = await seedUser(memberEmail, "Regular");
     const adminMemberId = await seedMember(orgId, adminId, "admin");
     const regMemberId = await seedMember(orgId, memberUserId, "member");
-    const personalKey = orgId + ":user:" + memberUserId + ":/skills/about-you/SKILL.md";
+    const personalKey = orgId + ":user:" + memberUserId + ":/profile/context.md";
     await db.insert(tables.chatStateCache).values({ keyPrefix: "skill-refine-file:", cacheKey: personalKey, value: "processed" });
 
     const waUserId = `5511999${randomUUID().slice(0, 6)}`;
@@ -262,6 +262,8 @@ describe("self-service account and team deletion", () => {
 
     const store = new MemoryBlobStore();
     const objects = store.objects();
+    const contextPath = `${orgId}/member/${memberUserId}/profile/context.md`;
+    await objects.put(contextPath, Buffer.from("Private notes"), { contentType: "text/markdown" });
     await objects.put(`${orgId}/member/${memberUserId}/mine.pdf`, Buffer.from("pdf"), { contentType: "application/pdf" });
     await objects.put(`${orgId}/uploads/${memberUserId}/${randomUUID()}/0`, Buffer.from("part"), { contentType: "application/octet-stream" });
     await objects.put(`${orgId}/team/workspace/shared.md`, Buffer.from("shared"), { contentType: "text/markdown" });
@@ -305,6 +307,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pWeb!.id)), 0);
     assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
     assert.equal(await db.$count(tables.whatsappLogin, eq(tables.whatsappLogin.waUserId, waUserId)), 0);
+    assert.equal(await objects.head(contextPath), null);
     assert.equal(await objects.head(`${orgId}/member/${memberUserId}/mine.pdf`), null);
     const remainingUploads: string[] = [];
     for await (const item of objects.list(`${orgId}/uploads/${memberUserId}/`)) remainingUploads.push(item.key);

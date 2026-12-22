@@ -163,7 +163,9 @@ describe("skills api", () => {
     const created = await save(preference);
     assert.equal(created.status, 200);
     const { revision } = await created.json();
-    assert.ok(revision);
+    assert.equal(revision, createHash("sha256").update(preference).digest("hex"));
+    const stored = await blobs.objects().get(`${orgId}/member/${alice}/profile/context.md`);
+    assert.equal(dec(stored!.bytes), preference);
     assert.equal((await save("old")).status, 409);
     assert.equal((await save("a".repeat(16001), revision)).status, 400);
     assert.equal((await save("字".repeat(6000), revision)).status, 413);
@@ -177,14 +179,14 @@ describe("skills api", () => {
       assert.equal("personal" in data, false);
       assert.ok(!JSON.stringify(data).includes(preference));
       assert.deepEqual(data.recent, []);
-      assert.equal((await detail("about-you")).status, 404);
-      assert.equal((await exportOf("about-you")).status, 404);
+      assert.equal((await detail("context")).status, 404);
+      assert.equal((await exportOf("context")).status, 404);
       const menu = await (await commandsRoute(new Request("http://localhost/api"), { params: Promise.resolve({ orgId }) })).json();
-      assert.equal(menu.names.includes("about-you"), false);
+      assert.equal(menu.names.includes("context"), false);
       assert.equal(menu.names.includes("usage"), user === carol);
       assert.equal(menu.usage, user === carol);
     }
-    assert.equal((await readSkillReads(blobs.objects(), orgId, "about-you")).count, 0);
+    assert.equal((await readSkillReads(blobs.objects(), orgId, "context")).count, 0);
     assert.equal((await save("", revision)).status, 200);
     assert.equal((await (await read()).json()).instructions, "");
     assert.equal((await save("stale", revision)).status, 409);

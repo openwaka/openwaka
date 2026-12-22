@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { personalContextRequest } from "@/lib/api/real-client";
-import { CONTEXT_LIMIT, type PersonalContext } from "@/lib/api/skill-types";
+import { CONTEXT_LIMIT, type PersonalContext } from "@/lib/api/personal-context-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 

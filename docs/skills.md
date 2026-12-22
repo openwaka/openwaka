@@ -10,11 +10,11 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 
 ## Personal context
 
-Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Reset discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the revision returned by GET (null for a new file). A concurrent edit returns 409. The editor allows 16,000 characters, subject to the 16 KiB file limit including the header.
+Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Reset discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the SHA-256 revision returned by GET (null for a new file). A concurrent edit returns 409. The editor allows 16,000 characters, subject to the 16 KiB UTF-8 file limit.
 
-[Storage](../apps/web/lib/api/personal-skill.ts) retains `/member/skills/about-you/SKILL.md` in that team’s private member space. The Skills API, command menu, exports and usage counts exclude these notes. A team skill of the same name is independent.
+[Storage](../apps/web/lib/api/personal-context.ts) writes plain Markdown to `/profile/context.md` in the user-scoped filesystem for this team (`/member/profile/context.md` in the member’s own shell). The Skills API, command menu, exports and usage counts exclude these notes. Writes compare the digest and use a conditional object write to guard against races.
 
-[Personal instructions](../apps/web/agent/instructions/personal-skill.ts) and the [update tool](../apps/web/agent/tools/update_personal_skill.ts) require a verified interactive one-to-one chat on Web, linked WhatsApp, Telegram, iMessage or Slack. Channels, group DMs, external or unverified rooms, introductions and scheduled runs get neither. Concurrent dynamic definitions [share one membership lookup](../apps/web/agent/lib/chat-audience.ts) per turn. Execution checks membership and audience again before appending a new preference without approval.
+[Personal instructions](../apps/web/agent/instructions/personal-context.ts) load only the current verified speaker’s notes on Web, linked WhatsApp, Telegram, iMessage and internal Slack. In shared channels and group DMs Waka may adapt its style but must never disclose private facts or copy notes to shared memory, files, tools or messages. External, guest and unverified rooms, introductions and scheduled runs get no context. Concurrent dynamic definitions [share one membership lookup](../apps/web/agent/lib/chat-audience.ts) per turn. [User settings](../apps/web/agent/tools/user_settings.ts) checks membership, audience and account again before `remember_context` appends one new preference of up to 1,000 characters without approval. Duplicate lines do not trigger writes or analytics. No action returns existing notes.
 
 ## Overnight refinement
 
@@ -22,7 +22,7 @@ Eve discovers the [hourly handler](../apps/web/agent/schedules/skill-refining.ts
 
 A per-file SHA-256 digest in `chat_state_cache` under `skill-refine-file:` skips unchanged content on later nights. Only a successful rewrite marks the digest as written. Profile shows its timestamp while the content still matches. Team and account deletion clear the corresponding cache entries.
 
-Each changed personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter, complete, valid document with the original YAML header and a nonempty body can replace the same file version. Managed packages are excluded.
+Each changed personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter nonempty document can replace the same file version. Profile notes stay plain Markdown. Team manifests must remain valid with their original YAML header. Managed packages are excluded.
 
 ## Format
 

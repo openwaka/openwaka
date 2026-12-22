@@ -1,0 +1,58 @@
+import { db, ObjectFileSystem, type BlobStore } from "@waka/db";
+import type { OrgActor } from "./org-context";
+import { CONTEXT_LIMIT, type PersonalContext } from "./personal-context-types";
+
+export const PERSONAL_CONTEXT_PATH = "/profile/context.md";
+export const PERSONAL_CONTEXT_LIMIT = 16 * 1024;
+
+export function personalFiles({ organizationId, userId }: OrgActor, blobs: BlobStore) {
+  return new ObjectFileSystem({ scope: { kind: "user", organizationId, userId }, blobs });
+}
+
+export function personalRefineKey({ organizationId, userId }: OrgActor) {
+  return `${organizationId}:user:${userId}:${PERSONAL_CONTEXT_PATH}`;
+}
+
+export async function readPersonalContext(actor: OrgActor, blobs: BlobStore, includeRefinement = true): Promise<PersonalContext> {
+  const fs = personalFiles(actor, blobs);
+  const node = await fs.describeFile(PERSONAL_CONTEXT_PATH);
+  if (!node) return { instructions: "", revision: null };
+  if (node.kind !== "file" || node.size > PERSONAL_CONTEXT_LIMIT) throw new Error("Cannot read personal context.");
+  const bytes = await fs.readListedFile(PERSONAL_CONTEXT_PATH, node.id ?? undefined);
+  if (!bytes) throw new Error("Personal context changed.");
+  const instructions = Buffer.from(bytes).toString("utf8");
+  // A skipped or rejected refinement also caches the digest, but only a committed rewrite has this prefix.
+  const refined = includeRefinement ? await db.query.chatStateCache.findFirst({
+    where: { keyPrefix: "skill-refine-file:", cacheKey: personalRefineKey(actor), value: "written:" + node.sha256 },
+    columns: { updatedAt: true },
+  }) : null;
+  return { instructions, revision: node.sha256, refinedAt: refined?.updatedAt.toISOString() };
+}
+
+export async function savePersonalContext(actor: OrgActor, blobs: BlobStore, input: PersonalContext) {
+  const fs = personalFiles(actor, blobs);
+  const { instructions, revision } = input;
+  const bytes = Buffer.from(instructions);
+  if (instructions.length > CONTEXT_LIMIT || bytes.length > PERSONAL_CONTEXT_LIMIT) return "full";
+  // Compare the editor's digest, then pin the same object's ETag through the conditional write.
+  const node = await fs.describeFile(PERSONAL_CONTEXT_PATH);
+  if ((node?.sha256 ?? null) !== revision || node?.kind === "dir") return "stale";
+  if (!node) await fs.mkdir("/profile", { recursive: true });
+  const saved = await fs.putBytes(PERSONAL_CONTEXT_PATH, bytes, {
+    expected: node ?? { id: null, sha256: null }, contentType: "text/markdown",
+  });
+  if (saved.status === "stale") return "stale";
+  return { instructions, revision: saved.sha256 };
+}
+
+/** Append just the new preference. Existing private notes never pass through tool arguments or results. */
+export async function rememberPreference(actor: OrgActor, blobs: BlobStore, preference: string) {
+  const { instructions, revision } = await readPersonalContext(actor, blobs, false);
+  const line = "- " + preference.replace(/\s+/g, " ").trim();
+  if (instructions.split(/\r?\n/).includes(line)) return false;
+  const separator = instructions && !instructions.endsWith("\n") ? "\n" : "";
+  const result = await savePersonalContext(actor, blobs, { instructions: instructions + separator + line, revision });
+  if (result === "full") throw new Error("Personal context is full.");
+  if (result === "stale") throw new Error("Personal context changed. Try again later.");
+  return true;
+}

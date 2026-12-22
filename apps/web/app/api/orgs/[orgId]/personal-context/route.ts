@@ -3,8 +3,8 @@ import { z } from "zod";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json, requireOrgMember } from "@/lib/api/org-context";
-import { readPersonalContext, savePersonalContext } from "@/lib/api/personal-skill";
-import { CONTEXT_LIMIT } from "@/lib/api/skill-types";
+import { readPersonalContext, savePersonalContext } from "@/lib/api/personal-context";
+import { CONTEXT_LIMIT } from "@/lib/api/personal-context-types";
 
 type Params = { params: Promise<{ orgId: string }> };
 const input = z.object({

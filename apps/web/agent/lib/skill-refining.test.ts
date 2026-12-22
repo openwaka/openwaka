@@ -4,7 +4,7 @@ import { db, grantManualCredits, readCreditBalance, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, sql } from "drizzle-orm";
 
-import { readPersonalContext } from "../../lib/api/personal-skill";
+import { readPersonalContext } from "../../lib/api/personal-context";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { refineWorkspace, refiningNight, SKILL_REFINE_FILE_PREFIX } from "./skill-refining";
 import { acquireOrRenewLowBalanceLease, releaseLowBalanceLease } from "./turn-credits";
@@ -28,7 +28,7 @@ async function fixture(t: TestContext, metered = false) {
   });
   const blobs = new MemoryBlobStore();
   const team = (name: string) => id + "/team/skills/" + name + "/SKILL.md";
-  const personal = (index: number) => id + "/member/" + users[index] + "/skills/about-you/SKILL.md";
+  const personal = (index: number) => id + "/member/" + users[index] + "/profile/context.md";
   const put = (key: string, text: string) => blobs.objects().put(key, Buffer.from(text));
   const get = async (key: string) => Buffer.from((await blobs.objects().get(key))!.bytes).toString();
   return { workspace, blobs, team, personal, put, get, users };
@@ -47,8 +47,8 @@ test("local night includes 01:00 and excludes 05:00, including repeated DST hour
 
 test("competing ticks claim one local night and keep every member and team file separate", async t => {
   const { workspace, blobs, team, personal, put, get, users } = await fixture(t);
-  await put(personal(0), repeated("about-you", "Alice"));
-  await put(personal(1), repeated("about-you", "Bobbie"));
+  await put(personal(0), "Alice\n".repeat(700));
+  await put(personal(1), "Bobbie\n".repeat(700));
   await put(team("brief"), repeated("brief", "Weekly"));
   await put(team("small"), file("small", "no").padEnd(4000, "x"));
   await put(team("off"), repeated("off", "Disabled"));
@@ -57,27 +57,27 @@ test("competing ticks claim one local night and keep every member and team file 
   const requests: string[] = [];
   const run = () => refineWorkspace(workspace, blobs, async raw => {
     requests.push(raw);
-    return { text: raw.split("\n").slice(0, 7).join("\n"), costMicrosUsd: 0 };
+    return { text: raw.split("\n").slice(0, raw.startsWith("---") ? 7 : 1).join("\n"), costMicrosUsd: 0 };
   }, night);
   await Promise.all([run(), run(), run()]);
   await run();
-  assert.deepEqual(requests.sort(), [repeated("about-you", "Alice"), repeated("about-you", "Bobbie"), repeated("brief", "Weekly")].sort());
+  assert.deepEqual(requests.sort(), ["Alice\n".repeat(700), "Bobbie\n".repeat(700), repeated("brief", "Weekly")].sort());
   const saved = [await events.next(), await events.next(), await events.next()];
   assert.deepEqual(saved.map(event => event.properties.source_kind).sort(), ["personal", "personal", "team"]);
   for (const event of saved) {
     assert.equal(event.event, "waka_skill_state_changed");
     assert.equal(event.properties.action, "refine");
     assert.equal(event.distinct_id, "org:" + workspace.id);
-    assert.doesNotMatch(JSON.stringify(event), /Alice|Bobbie|Weekly|brief|about-you/);
+    assert.doesNotMatch(JSON.stringify(event), /Alice|Bobbie|Weekly|brief|context.md/);
   }
   await events.none();
   assert.equal(await get(team("brief")), file("brief", "Weekly"));
-  assert.equal(await get(personal(0)), file("about-you", "Alice"));
+  assert.equal(await get(personal(0)), "Alice");
   const actor = { organizationId: workspace.id, userId: users[0]! };
   assert.ok((await readPersonalContext(actor, blobs)).refinedAt);
-  await put(personal(0), file("about-you", "New preference"));
+  await put(personal(0), "New preference");
   assert.equal((await readPersonalContext(actor, blobs)).refinedAt, undefined);
-  assert.equal(await get(personal(1)), file("about-you", "Bobbie"));
+  assert.equal(await get(personal(1)), "Bobbie");
   assert.equal((await db.query.message.findMany({ where: { organizationId: workspace.id } })).length, 0);
 });
 
@@ -85,7 +85,7 @@ test("invalid, empty, expanded and stale outputs leave the original or newer edi
   const { workspace, blobs, team, personal, put, get } = await fixture(t);
   const raw = repeated("brief", "Keep these steps");
   await put(team("brief"), raw);
-  await put(personal(0), file("about-you", "no").padEnd(3000, "a"));
+  await put(personal(0), "no".padEnd(3000, "a"));
   let day = 10;
   const calls: string[] = [];
   const outputs = ["", "summary", file("brief", ""), file("wrong", "hello"), file("brief", "hello").replace("Keep me", "Changed"), raw + "more", file("brief", "short")];
@@ -100,6 +100,34 @@ test("invalid, empty, expanded and stale outputs leave the original or newer edi
     day++;
   }
   assert.deepEqual(calls, outputs.map(() => raw));
+});
+
+test("personal Markdown deduplicates across nights and rejects headers, empty results and concurrent overwrites", async t => {
+  const { workspace, blobs, personal, put, get } = await fixture(t);
+  const path = personal(0);
+  const text = "Summarize decisions.\n".repeat(200);
+  await put(path, text);
+  let calls = 0;
+  const run = (day: number, output: string, edit?: string) => refineWorkspace(workspace, blobs, async () => {
+    calls++;
+    if (edit) await put(path, edit);
+    return { text: output, costMicrosUsd: 0 };
+  }, () => new Date(Date.UTC(2026, 9, day, 17)));
+  const shorter = text.slice(0, 3500);
+  await run(10, shorter);
+  await run(11, "Would run again");
+  assert.equal(calls, 1);
+  assert.equal(await get(path), shorter);
+  await put(path, text);
+  await run(12, file("brief", "Unwanted header"));
+  assert.equal(await get(path), text);
+  await put(path, text + "New preference");
+  await run(13, "   ");
+  assert.equal(await get(path), text + "New preference");
+  await put(path, text);
+  await run(14, "Shorter", "Newer edit");
+  assert.equal(await get(path), "Newer edit");
+  assert.equal(calls, 4);
 });
 
 test("unchanged files are skipped on subsequent nights until edited again", async t => {

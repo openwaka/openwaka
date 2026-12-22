@@ -5,7 +5,7 @@ summary: Ask Waka to change your name, language or model. Admins can also change
 category: workspace
 visibility: public
 status: shipped
-coversTools: [user_settings, workspace_settings, update_personal_skill]
+coversTools: [user_settings, workspace_settings]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/agent.md
@@ -31,7 +31,7 @@ Personal settings need a Waka account you can sign in with. If you use Waka only
 
 ## How to use it
 
-In a one-to-one chat, tell Waka how you work, for example “Start my weekly reports with decisions.” Waka can save the preference without another confirmation. In Profile → Personal context, edit your notes in Markdown, reset unsaved edits or clear the text and save. Only you can see them. Waka uses them only in your direct chats for this team, never in group chats or scheduled tasks.
+Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, reset unsaved changes or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking without revealing private details. Scheduled tasks never use these notes.
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”

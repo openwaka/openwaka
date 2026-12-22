@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 0e98a2f21d80
+source: a5b98bc32b1b
 ---
 
 ## O que faz
@@ -48,7 +48,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 - Em Equipe, todos podem escolher o [modelo pessoal](model-selection.md). Só admins alteram configurações compartilhadas, transferem a função de admin ou excluem a equipe.
 - Membros: todos veem a lista. Só admins gerenciam convites, links, funções e remoções.
 - Cobrança: todos veem saldo, plano e uso pessoal e podem pedir créditos. Só admins veem uso da equipe e faturas, mudam o plano, compram créditos e ativam recargas automáticas.
-- Perfil → Contexto pessoal: só você vê e edita suas preferências para conversas individuais nesta equipe. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
+- Perfil → Contexto pessoal: edite as notas que a Waka usa para responder aos seus pedidos nesta equipe. Em canais internos, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver as notas. Com a cobrança ativa, Uso mostra seu consumo. Veja também [como mudar configurações no chat](change-settings-in-chat.md).
 
 ## Limites
 

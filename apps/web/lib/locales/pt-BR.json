@@ -518,7 +518,7 @@
   "accountNameRequired": "Insira seu nome.",
   "accountNameSaved": "Nome salvo",
   "accountContext": "Contexto pessoal",
-  "accountContextDescription": "Descreva sua função, seu estilo de escrita e suas preferências habituais. A Waka guarda essas informações no seu espaço privado (/member) desta equipe e só as usa nas conversas individuais com você. Colegas e administradores não têm acesso.",
+  "accountContextDescription": "A Waka usa estas notas para responder aos seus pedidos nesta equipe. Nos canais internos da equipe, ela adapta o estilo sem revelar detalhes privados. Colegas e administradores não podem ver suas notas.",
   "accountContextExample": "Coordeno revisões de produto. Comece pelas decisões e liste os responsáveis e os próximos passos.",
   "accountContextReset": "Redefinir",
   "accountContextSaved": "Contexto pessoal salvo",

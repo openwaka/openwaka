@@ -1,5 +1,3 @@
-export const CONTEXT_LIMIT = 16_000;
-export type PersonalContext = { instructions: string; revision: string | null; refinedAt?: string };
 export type SkillUsage = { name: string; count: number };
 
 /** One team skill in the list: a valid folder `/team/skills/<name>/` of the team's space. */

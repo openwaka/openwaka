@@ -518,7 +518,7 @@
   "accountNameRequired": "Geben Sie Ihren Namen ein.",
   "accountNameSaved": "Name gespeichert",
   "accountContext": "Persönlicher Kontext",
-  "accountContextDescription": "Beschreiben Sie Ihre Rolle, Ihren Schreibstil und Ihre Vorlieben. Waka speichert diese Angaben in Ihrem privaten Bereich (/member) für dieses Team und nutzt sie nur in Einzelchats mit Ihnen. Teammitglieder und Admins haben keinen Zugriff.",
+  "accountContextDescription": "Waka berücksichtigt diese Notizen bei Ihren Anfragen in diesem Team. In gemeinsamen Teamkanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen.",
   "accountContextExample": "Ich leite Produktbesprechungen. Nenne zuerst die Beschlüsse, dann die Verantwortlichen und die nächsten Schritte.",
   "accountContextReset": "Zurücksetzen",
   "accountContextSaved": "Persönlicher Kontext gespeichert",

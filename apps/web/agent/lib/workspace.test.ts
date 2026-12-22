@@ -40,10 +40,10 @@ test("mounts use the bound organization, the member and an optional read-only li
   assert.deepEqual(sandboxSpaceMounts(space), { team: "org1/team", member: "org1/member/alice", linkedMember: "org1/member/bob" });
   const policy = JSON.parse(workspacePolicy(config.bucket, space));
   assert.deepEqual(policy.Statement.at(-1), {
-    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/org1/member/bob/skills/about-you/SKILL.md"],
+    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/org1/member/bob/profile/context.md"],
   });
   const automated = JSON.parse(workspacePolicy(config.bucket, { ...space, automated: true }));
-  assert.deepEqual(automated.Statement.at(-1).Resource, ["arn:aws:s3:::*/org1/member/*/skills/about-you/SKILL.md"]);
+  assert.deepEqual(automated.Statement.at(-1).Resource, ["arn:aws:s3:::*/org1/member/*/profile/context.md"]);
   const writes = policy.Statement.filter((statement: { Effect: string; Action: string[] }) =>
     statement.Effect === "Allow" && statement.Action.includes("s3:PutObject"));
   assert.deepEqual(writes.map((statement: { Resource: string[] }) => statement.Resource), [

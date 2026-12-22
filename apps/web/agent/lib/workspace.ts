@@ -8,7 +8,7 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
-import { PERSONAL_SKILL_PATH } from "../../lib/api/personal-skill";
+import { PERSONAL_CONTEXT_PATH } from "../../lib/api/personal-context";
 import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
@@ -178,7 +178,7 @@ export function workspacePolicy(bucket: string, space: WorkspaceSpace) {
   const policy = JSON.parse(base);
   // The grants already scope the bucket. Omitting its name from this deny keeps the STS policy under 2,048 characters.
   policy.Statement.push({
-    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/" + restricted + PERSONAL_SKILL_PATH],
+    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/" + restricted + PERSONAL_CONTEXT_PATH],
   });
   return JSON.stringify(policy);
 }

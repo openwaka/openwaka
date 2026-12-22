@@ -2,7 +2,7 @@
 id: change-settings-in-chat
 title: Einstellungen im Chat ändern
 summary: Bitten Sie Waka, Ihren Namen, Ihre Sprache oder Ihr Modell zu ändern. Admins können auch Team, Skills und MCP-Server anpassen oder Mitglieder einladen.
-source: 6087574ea0eb
+source: b50e13226072
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Persönliche Einstellungen setzen ein Waka-Konto voraus, mit dem Sie sich anmeld
 
 ## Verwendung
 
-Sagen Sie Waka im Einzelchat zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Nur Sie haben Zugriff. Waka nutzt die Angaben nur in Einzelchats mit Ihnen in diesem Team, nie in Gruppen oder geplanten Aufgaben.
+Sagen Sie Waka zum Beispiel „Beginne meine Wochenberichte mit den Beschlüssen.“ Waka kann diesen Wunsch ohne Rückfrage speichern. Unter Profil → Persönlicher Kontext können Sie die Notizen in Markdown bearbeiten, Änderungen verwerfen oder den Text löschen und speichern. Teammitglieder und Admins können Ihre Notizen nicht sehen. Waka nutzt sie für Ihre Anfragen in diesem Team. In internen Kanälen und Gruppenchats passt Waka den Stil an die fragende Person an, ohne private Details zu verraten. Geplante Aufgaben verwenden diese Notizen nie.
 
 - „Stelle meine Sprache auf Deutsch und meine Zeitzone auf Berlin.“ Änderungen an Ihren eigenen Einstellungen gelten sofort.
 - „Welche Modelle kann ich nutzen? Mach Claude Haiku zu meinem Standard.“

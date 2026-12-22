@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 0e98a2f21d80
+source: a5b98bc32b1b
 ---
 
 ## Überblick
@@ -48,7 +48,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 - Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.
 - Mitglieder: Alle sehen die Liste. Nur Admins verwalten Einladungen, Links, Rollen und Ausschlüsse.
 - Abrechnung: Alle sehen Guthaben, Tarif und eigene Nutzung und können Credits anfordern. Nur Admins sehen Teamnutzung und Rechnungen, ändern den Tarif, kaufen Credits und richten automatisches Aufladen ein.
-- Profil → Persönlicher Kontext: Nur Sie sehen und bearbeiten Ihre Angaben für Einzelchats in diesem Team. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
+- Profil → Persönlicher Kontext: Bearbeiten Sie Ihre Notizen für Anfragen in diesem Team. In internen Kanälen passt Waka den Stil an, ohne private Details preiszugeben. Teammitglieder und Admins können Ihre Notizen nicht sehen. Bei aktiver Abrechnung sehen Sie Ihre Nutzung. Viele [Einstellungen ändern Sie im Chat](change-settings-in-chat.md).
 
 ## Grenzen
 

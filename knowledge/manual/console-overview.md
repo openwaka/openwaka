@@ -54,7 +54,7 @@ What members can do, and what is reserved for admins:
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
 - Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
-- Profile → Personal context: edit private preferences for one-to-one chats in this team. Only you can see them. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
+- Profile → Personal context: edit notes for your requests in this team. In internal channels Waka adapts its style without revealing private details. Teammates and admins can’t view your notes. Usage shows your own activity when billing is on. You can also [change settings in chat](change-settings-in-chat.md).
 
 ## Limits and boundaries
 

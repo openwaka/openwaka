@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, test } from "node:test";
+import { db, tables } from "@waka/db";
+import { dropTestUsers, makeTestMember } from "@waka/db/testing";
+
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { PERSONAL_CONTEXT_LIMIT, PERSONAL_CONTEXT_PATH, personalFiles, readPersonalContext, savePersonalContext } from "../../lib/api/personal-context";
+import instructions from "../instructions/personal-context";
+import tools from "../tools/user_settings";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { markExternalSlackTurn } from "./slack-external-review";
+import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
+
+const { dynamicEvaluate } = createRequire(createRequire(import.meta.url).resolve("eve/tools"))("#dynamic/definition.js");
+const action = "remember_context";
+const guide = dynamicEvaluate(instructions);
+const available = dynamicEvaluate(tools);
+after(() => db.$client.end());
+
+test("concurrent definitions share a membership lookup but execution checks it again", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("DDM");
+  ctx.session.auth.current = memberAuth("waka-web", f);
+  const reads = t.mock.method(db.query.member, "findFirst");
+  const [notes, menu] = await Promise.all([guide(ctx), available(ctx)]);
+  assert.ok(notes);
+  assert.equal(reads.mock.callCount(), 1);
+  await menu.user_settings.execute({ action, preference: "Keep it brief." }, ctx);
+  assert.equal(reads.mock.callCount(), 2);
+});
+
+test("a verified sender learns once, stores plain Markdown and cannot target anyone else", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("DDM");
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const blobs = workspaceBlobStore();
+  assert.deepEqual(await readPersonalContext(actor, blobs), { instructions: "", revision: null });
+  const { user_settings: tool } = await available(ctx);
+  assert.equal(tool.availableInSubagents, false);
+  assert.equal(tool.approval, undefined);
+  const events = captureProductEvents(t);
+  const preference = "Put decisions first.";
+  await assert.rejects(tool.execute({ action, preference, userId: "other" }, ctx), /Invalid tool/);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await tool.execute({ action, preference }, ctx), { saved: true });
+  const saved = await events.next();
+  assert.equal(saved.event, "waka_skill_state_changed");
+  assert.equal(saved.properties.source_kind, "personal");
+  assert.equal(saved.properties.action, "save");
+  assert.equal(saved.distinct_id, f.userId);
+  assert.doesNotMatch(JSON.stringify(saved), /decisions|context.md/);
+  const fs = personalFiles(actor, blobs);
+  const source = await fs.readFile(PERSONAL_CONTEXT_PATH);
+  assert.equal(source, "- " + preference);
+  const web = f.makeContext("CROOM");
+  web.session.auth.current = memberAuth("waka-web", f);
+  for (const room of [web, f.makeContext("DDM")]) {
+    const { content } = await guide(room);
+    assert.ok(content.includes("<personal_context>\n" + source + "\n</personal_context>"));
+    assert.doesNotMatch(content, /In this shared room/);
+  }
+  await fs.writeFile(PERSONAL_CONTEXT_PATH, source + "a".repeat(15_980));
+  await assert.rejects(tool.execute({ action, preference: "Brief." }, ctx), /full/);
+  await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT, "a"));
+  await assert.rejects(tool.execute({ action, preference: "Brief." }, ctx), /full/);
+  assert.equal((await fs.readFile(PERSONAL_CONTEXT_PATH)).length, PERSONAL_CONTEXT_LIMIT);
+  await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT + 1, "a"));
+  await assert.rejects(readPersonalContext(actor, blobs), /Cannot read personal context/);
+  await assert.rejects(tool.execute({ action, preference }, ctx), /Cannot read personal context/);
+  await events.none();
+});
+
+test("chat preserves existing Markdown without echoing it and invalidates a stale editor", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("CROOM");
+  const actor = { organizationId: f.orgId, userId: f.userId };
+  const blobs = workspaceBlobStore();
+  const instructions = "Private **background**  \nKeep this line.\n";
+  await savePersonalContext(actor, blobs, { instructions, revision: null });
+  const draft = await readPersonalContext(actor, blobs);
+  const { user_settings } = await available(ctx);
+  const preference = "a".repeat(1000);
+  assert.deepEqual(await user_settings.execute({ action, preference }, ctx), { saved: true });
+  assert.doesNotMatch(JSON.stringify(await user_settings.execute({ action: "get" }, ctx)), /background|Keep this line/);
+  assert.equal(await savePersonalContext(actor, blobs, { ...draft, instructions: "Stale edit" }), "stale");
+  assert.equal((await readPersonalContext(actor, blobs)).instructions, instructions + "- " + preference);
+});
+
+test("shared rooms load and append only the current speaker's context in the same thread", async t => {
+  const userId = randomUUID();
+  const email = userId + "@example.test";
+  const f = await slackWorkspace(t, { UOTHER: email });
+  await db.insert(tables.user).values({ id: userId, name: "Peer", email, emailVerified: true });
+  await makeTestMember(f.orgId, userId);
+  t.after(() => dropTestUsers([userId]));
+  const first = f.makeContext("CROOM");
+  const second = f.makeContext("CROOM");
+  second.session.id = first.session.id;
+  second.session.auth.initiator = first.session.auth.current;
+  second.session.auth.current = memberAuth("waka-slack", { orgId: f.orgId, userId, memberId: `m-${f.orgId}-${userId}` },
+    { ...first.session.auth.current.attributes, slackUserId: "UOTHER" });
+  for (const [ctx, preference] of [[first, "Prefer a table."], [second, "Prefer bullets."]] as const) {
+    const { user_settings } = await available(ctx);
+    assert.deepEqual(await user_settings.execute({ action, preference }, ctx), { saved: true });
+  }
+  const other = (await guide(second)).content;
+  assert.match(other, /Prefer bullets/);
+  assert.doesNotMatch(other, /Prefer a table/);
+  for (const channel of ["CPUBLIC", "CPRIVATE", "CROOM", "GROOM"]) {
+    const { content } = await guide(f.makeContext(channel));
+    assert.match(content, /In this shared room, adapt your style discreetly\. Never reveal or reference private facts\./);
+    assert.match(content, /Never copy notes to team memory, shared files, tools or messages\./);
+    assert.match(content, /Prefer a table/);
+    assert.doesNotMatch(content, /Prefer bullets/);
+  }
+});
+
+test("personal instructions and writes require a verified interactive internal chat even after tool discovery", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("DDM");
+  const { user_settings: tool } = await available(ctx);
+  const denied = async (context: unknown) => {
+    assert.equal(await guide(context), null);
+    assert.equal(await available(context), null);
+    await assert.rejects(tool.execute({ action, preference: "Do not store" }, context), /verified internal/);
+  };
+  for (const flag of ["guest", "senderGuest", "external", "unavailable"] as const) {
+    f.room[flag] = true;
+    await denied(f.makeContext("CPUBLIC"));
+    await assert.rejects(tool.execute({ action, preference: "Changed audience" }, f.makeContext("CPUBLIC")), /verified internal/);
+    f.room[flag] = false;
+  }
+  for (const visibility of ["org", "personal"] as const) {
+    await denied((await scheduledToolsContext(f, "web", visibility)).ctx);
+  }
+  const unattended = f.makeContext("DDM");
+  Object.assign(unattended.session, { schedule: {} });
+  await denied(unattended);
+  const intro = f.makeContext("CROOM");
+  intro.session.auth.current = memberAuth("waka-web", f, { webIntroduction: "true" });
+  await denied(intro);
+  const reviewed = f.makeContext("DDM");
+  await markExternalSlackTurn(f.orgId, reviewed.session.id, reviewed.turn.id, f.userId);
+  await denied(reviewed);
+  const wrong = f.makeContext("CROOM");
+  wrong.session.auth.current = memberAuth("waka-web", { ...f, memberId: "revoked" });
+  await denied(wrong);
+  assert.deepEqual(await readPersonalContext({ organizationId: f.orgId, userId: f.userId }, workspaceBlobStore()), { instructions: "", revision: null });
+});

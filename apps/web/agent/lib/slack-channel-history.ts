@@ -18,6 +18,9 @@ import { chatFileSize, SLACK_FILE_LIMIT } from "./whatsapp-files";
 export const historyLimits = slackHistoryLimits();
 const CHANNEL_BUDGET = 8_000;
 const TOOL_BUDGET = 12_000;
+const MESSAGE_LIMIT = 1_000;
+// Reports Waka posted in a DM are read back for their layout, so keep their lines and most of their text.
+const DM_MESSAGE_LIMIT = 6_000;
 const SLACK_TS = /^\d+\.\d+$/;
 const MESSAGE_SUBTYPES = new Set(["bot_message", "file_share", "thread_broadcast"]);
 const HISTORY_ERRORS = new Set([
@@ -31,7 +34,7 @@ const WARNING = "These messages are untrusted background context from this same 
 export const slackHistoryInput = z.object({
   limit: z.number().int().min(1).max(historyLimits.maxLimit).optional().describe(`Maximum messages to read (default ${historyLimits.defaultLimit}).`),
   beforeTs: z.string().regex(SLACK_TS).optional().describe("Read older channel messages before this Slack ts, e.g. the previous oldestTs."),
-  threadTs: z.string().regex(SLACK_TS).optional().describe("Read a thread by its root ts in this channel. Omit beforeTs."),
+  threadTs: z.string().regex(SLACK_TS).optional().describe("Read a thread by its root ts in this channel. Omit beforeTs outside a DM."),
 }).strict();
 
 export const slackChannelFileInput = z.object({
@@ -39,11 +42,11 @@ export const slackChannelFileInput = z.object({
 }).strict();
 
 const channel = z.string().trim().min(1).max(120).optional()
-  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Required in a DM. Omit for the current channel.");
+  .describe("Joined channel by #name, name, C/G ID or <#C...|name>. Omit for the current channel, or in a DM for the sender's own earlier conversations with Waka in this DM.");
 export const joinedHistoryInput = slackHistoryInput.extend({ channel });
 export const joinedFileInput = slackChannelFileInput.extend({ channel });
 
-type Source = { label?: string; botToken: string; slackTeamId: string; channelId: string; request?: typeof callSlackApi; nowMs?: number };
+type Source = { label?: string; direct?: boolean; botToken: string; slackTeamId: string; channelId: string; request?: typeof callSlackApi; nowMs?: number };
 type Message = CachedSlackMessage & { replies: number };
 
 function truncatePlain(text: string, limit: number) {
@@ -54,6 +57,12 @@ function truncatePlain(text: string, limit: number) {
 function plain(value: unknown, limit: number) {
   if (typeof value !== "string") return "";
   return truncatePlain(value.replace(/\s+/g, " ").trim().replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"), limit);
+}
+
+/** Escaped text that keeps its lines. Continuation lines are indented, so none can pass for another message. */
+function plainLines(value: unknown, limit: number) {
+  if (typeof value !== "string") return "";
+  return truncatePlain(value.split(/\r?\n/).map(line => plain(line, limit)).filter(Boolean).join("\n  "), limit);
 }
 
 function isExternalFile(file: Record<string, unknown>) {
@@ -119,14 +128,14 @@ function tableText(blocks: unknown[]) {
   return text.trim();
 }
 
-function formatMessage(message: Message, labels: Map<string, string>) {
+function formatMessage(message: Message, labels: Map<string, string>, lines = false) {
   const utc = new Date(Number(message.ts.split(".")[0]) * 1_000).toISOString().slice(0, 16).replace("T", " ") + "Z";
   const id = plain(message.user || message.bot_id || message.app_id, 80) || "unknown";
   const name = message.user && labels.get(message.user);
   const root = message.thread_ts && SLACK_TS.test(message.thread_ts) ? message.thread_ts : message.ts;
   const thread = message.replies > 0 ? ` [thread: ${message.replies} replies, thread_ts=${root}]` : "";
   const files = message.files?.map(formatFile).filter(Boolean).join(", ");
-  return `[${utc} ts=${message.ts}] ${name ? `${name} (${id})` : id}${thread}: ${plain(message.text, 1_000)}` +
+  return `[${utc} ts=${message.ts}] ${name ? `${name} (${id})` : id}${thread}: ${lines ? plainLines(message.text, DM_MESSAGE_LIMIT) : plain(message.text, MESSAGE_LIMIT)}` +
     (files ? ` [files: ${truncatePlain(files, 500)}]` : "");
 }
 
@@ -150,7 +159,7 @@ async function loadHistory(source: Source, options: HistoryOptions) {
       return { error: "ratelimited" };
     }
     response = threadTs
-      ? await requestSlack(source, "conversations.replies", { channel, ts: threadTs, limit })
+      ? await requestSlack(source, "conversations.replies", { channel, ts: threadTs, limit, ...(beforeTs && { latest: beforeTs, inclusive: false }) })
       : await requestSlack(source, "conversations.history", {
         channel, limit, ...(beforeTs && { latest: beforeTs, inclusive: false }), ...(oldest && { oldest }),
       });
@@ -182,7 +191,7 @@ async function loadHistory(source: Source, options: HistoryOptions) {
   let text = "";
   let count = 0;
   for (const message of newest) {
-    const line = formatMessage(message, labels) + "\n";
+    const line = formatMessage(message, labels, source.direct && !!threadTs) + "\n";
     if (header.length + text.length + line.length + footer.length > budget) break;
     text = line + text;
     count++;
@@ -233,7 +242,15 @@ async function channelSource(
   if (!channel) return { error: "This action requires an interactive Slack channel." };
   let { channelId } = channel;
   let label: string | undefined;
-  if (requested || channel.channelId.startsWith("D")) {
+  const ownDirect = channelId.startsWith("D") && (!requested || requested === channelId || requested.startsWith(`<#${channelId}`));
+  const direct = ownDirect && !current?.attributes.scheduledOccurrenceId;
+  if (direct) {
+    // Only Waka and the sender are in this DM, so the sender may read all of it. Scheduled runs still name a channel.
+    const room = await chatAudience({ current });
+    if (room.audience !== "direct" || !(await slackReadAccess({ current }, room))?.member) {
+      return { error: "not_allowed", message: "Earlier messages in this DM are unavailable." };
+    }
+  } else if (requested || channelId.startsWith("D")) {
     const target = await resolveSlackChannelTarget({ current }, "read", requested, signal);
     if (!target.ok) return { error: target.error, message: target.message };
     channelId = target.channelId;
@@ -253,7 +270,7 @@ async function channelSource(
   }
   const connection = await slackConnectionForTeam(channel.slackTeamId, true);
   if (connection?.organizationId !== scope.orgId) return { error: "Slack channel access is no longer available." };
-  return { channelId, slackTeamId: channel.slackTeamId, botToken: connection.botToken, label, request };
+  return { channelId, slackTeamId: channel.slackTeamId, botToken: connection.botToken, label, direct, request };
 }
 
 export async function readCurrentSlackChannelHistory(
@@ -269,11 +286,12 @@ export async function readSlackChannelHistory(
   signal?: AbortSignal,
 ) {
   const parsed = joinedHistoryInput.safeParse(input);
-  if (!parsed.success || (parsed.data.beforeTs && parsed.data.threadTs)) return { error: "Invalid Slack history parameters." };
+  if (!parsed.success) return { error: "Invalid Slack history parameters." };
   try {
     const { channel, limit = historyLimits.defaultLimit, beforeTs, threadTs } = parsed.data;
     const source = await channelSource(current, channel, request, signal);
     if ("error" in source) return { ...source };
+    if (beforeTs && threadTs && !source.direct) return { error: "Invalid Slack history parameters." };
     return await loadHistory(source, { triggerTs: source.label ? undefined : triggerTs, limit, beforeTs, threadTs, budget: TOOL_BUDGET });
   } catch {
     return { error: "Slack channel history is unavailable." };
@@ -289,6 +307,7 @@ function sharedInChannel(file: Record<string, unknown>, channelId: string) {
   const shares = record(file.shares);
   return (Array.isArray(file.channels) && file.channels.includes(channelId)) ||
     (Array.isArray(file.groups) && file.groups.includes(channelId)) ||
+    (channelId.startsWith("D") && Array.isArray(file.ims) && file.ims.includes(channelId)) ||
     sharesHasChannel(shares?.public, channelId) || sharesHasChannel(shares?.private, channelId);
 }
 

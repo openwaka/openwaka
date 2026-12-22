@@ -71,6 +71,7 @@ test("Slack Marketplace installs without an account and signs the installer in",
     installer.confirmed = true;
     await install();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     const notice = page.getByRole("status").filter({ hasText: "Next steps" });
     await notice.waitFor();
     await page.waitForURL(web.url + "/channels");
@@ -167,6 +168,7 @@ test("Slack Marketplace continues through sign-in, team selection and Slack cons
     await page.goto(web.url + login);
     await card.getByRole("link", add).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     const notice = page.getByRole("status").filter({ hasText: "Next steps" });
     await notice.waitFor();
     await page.waitForURL(web.url + "/channels");

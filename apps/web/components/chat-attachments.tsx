@@ -9,6 +9,7 @@ import * as React from "react";
 import { ChatMedia } from "@/components/chat-media";
 import { chatMediaType } from "@/lib/chat-media";
 import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_PART_BYTES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
+import type { InlinePaste } from "@/lib/web-chat-queue";
 import { useLocale } from "@/lib/i18n";
 
 type Attachment = {
@@ -18,6 +19,7 @@ type Attachment = {
   reason?: ChatUploadFailed["reason"];
   upload?: ChatUpload;
   retryFile?: File;
+  paste?: InlinePaste;
   /** A local object URL for an image thumbnail while composing. */
   preview?: string;
 };
@@ -86,7 +88,7 @@ export function useChatAttachments(orgId: string | null | undefined) {
       .finally(() => controllers.current.delete(id));
   }, [orgId, update]);
 
-  const add = React.useCallback((files: Iterable<File>, method: "picker" | "paste" | "drop" = "picker") => {
+  const add = React.useCallback((files: Iterable<File>, method: "picker" | "paste" | "drop" = "picker", paste?: InlinePaste) => {
     if (!orgId) return;
     const list = [...files];
     if (!list.length) return;
@@ -95,15 +97,15 @@ export function useChatAttachments(orgId: string | null | undefined) {
     const added = list.slice(0, room).map(file => {
       const preview = file.type.startsWith("image/") && file.type !== "image/svg+xml" ? URL.createObjectURL(file) : undefined;
       if (preview) previews.current.add(preview);
-      return { item: { id: crypto.randomUUID(), name: file.name || "file", status: "uploading", preview } satisfies Attachment, file };
+      return { item: { id: crypto.randomUUID(), name: file.name || "file", status: "uploading", preview, paste } satisfies Attachment, file };
     });
     count.current += added.length;
     setItems(current => [...current, ...added.map(({ item }) => item)]);
     for (const { item, file } of added) upload(item.id, file, method);
   }, [orgId, upload]);
 
-  const remove = React.useCallback(async (id: string) => {
-    await release(id);
+  const remove = React.useCallback((id: string) => {
+    void release(id);
     setItems(current => current.filter(item => {
       if (item.id !== id) return true;
       if (item.preview) {
@@ -144,7 +146,8 @@ export function useChatAttachments(orgId: string | null | undefined) {
 }
 
 /** The files attached in the composer, above the text box. */
-export function ComposerAttachments({ items, skipped, onAcknowledgeSkipped, onRemove, onRetry }: {
+export function ComposerAttachments({ items, skipped, onAcknowledgeSkipped, onRemove, onRetry, onInline }: {
+  onInline: (id: string, paste: InlinePaste) => void;
   items: Attachment[]; skipped: number; onAcknowledgeSkipped: () => void; onRetry: (id: string, file: File) => void; onRemove: (id: string) => void;
 }) {
   const { t } = useLocale();
@@ -165,6 +168,8 @@ export function ComposerAttachments({ items, skipped, onAcknowledgeSkipped, onRe
               )}
               <span className="flex min-w-0 flex-col">
                 <span className="truncate text-[13px] font-medium text-foreground">{item.name}</span>
+                {item.paste && <button type="button" className="text-left text-xs font-medium hover:underline"
+                  onClick={() => onInline(item.id, item.paste!)}>{t("chatKeepInline")}</button>}
                 <span className={item.status === "error" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={item.status === "error" ? "alert" : undefined}>
                   {item.status === "uploading" ? (
                     <span className="inline-flex items-center gap-1"><Loader2 aria-hidden className="size-3 animate-spin" />{t("chatAttachmentUploading")}</span>

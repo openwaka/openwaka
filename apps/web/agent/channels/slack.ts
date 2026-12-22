@@ -100,6 +100,7 @@ import {
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
@@ -175,6 +176,9 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       await ctx.thread.post({ text: slackHelp(await slackTeamLocale(orgId)) });
       captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
+    }
+    if (isDirectMessage && !ctx.edit && !message.threadTs && sender && "member" in sender) {
+      await welcomeSlackUser(connection, userId, sender.member.userId, "first_dm", { channelId, beforeTs: message.ts });
     }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;

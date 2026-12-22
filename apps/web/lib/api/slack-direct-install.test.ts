@@ -66,6 +66,8 @@ function slackApi(t: TestContext, { email, user, profile, token = "xoxb-new", te
     const url = new URL(input);
     assert.equal(url.origin, "https://slack.com");
     const method = url.pathname.replace("/api/", "");
+    // The installer's welcome DM runs after the response. slack-connection.test.ts covers it.
+    if (method === "chat.postMessage") return Response.json({ ok: true });
     const authorization = new Headers(init?.headers).get("authorization") ?? "";
     calls.push(method.startsWith("oauth") ? method : `${method} ${authorization.replace("Bearer ", "")}`);
     if (method === "oauth.v2.access") {
@@ -196,9 +198,9 @@ test("a first install creates a verified account and a team named after the work
   assert.deepEqual(calls, ["oauth.v2.access", "users.info xoxb-new"]);
 
   const sent: SentEvent[] = [];
-  for (let count = 0; count < 4; count++) sent.push(await events.next());
+  for (let count = 0; count < 5; count++) sent.push(await events.next());
   await events.none();
-  assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_channel_connected", "waka_signed_in", "waka_signed_up", "waka_team_created"]);
+  assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_channel_connected", "waka_channel_welcome_sent", "waka_signed_in", "waka_signed_up", "waka_team_created"]);
   assert.ok(sent.every(({ distinct_id }) => distinct_id === user.id));
   assert.equal(sent.find(({ event }) => event === "waka_signed_up")!.properties.method, "slack");
 });

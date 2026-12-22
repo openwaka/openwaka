@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: fb4aebf9af42
+source: 9db2641882dd
 ---
 
 ## Überblick
@@ -50,7 +50,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 - Waka verbraucht zuerst das Guthaben, das am frühesten abläuft, dann aufgeladenes und zuletzt kostenloses Guthaben.
 - Größe ändern: Ein größerer Tarif beginnt sofort, anteilig für die verbleibenden Tage des Zyklus. Eine kleinere Größe beginnt mit der nächsten Verlängerung.
 - Kündigen: Der Team-Tarif läuft bis zum Ende des Zeitraums weiter. Das Tarif-Guthaben und das übertragene Guthaben enden dann, aufgeladenes Guthaben bleibt. Die Änderung der Karte oder Zahlungsmethode und die Kündigung laufen über das Abrechnungsportal von Stripe.
-- Mitglieder, bei denen es knapp wird, wählen Bei einem Admin anfragen. Waka sendet eine E-Mail an die Admins des Teams, die eine bestätigte E-Mail-Adresse haben. Jedes Mitglied kann alle 10 Minuten eine Anfrage senden.
+- Mitglieder, bei denen es knapp wird, wählen Bei einem Admin anfragen oder [bitten Waka im Chat](change-settings-in-chat.md) darum und bestätigen. Waka sendet eine E-Mail an die Admins des Teams, die eine bestätigte E-Mail-Adresse haben. Jedes Mitglied kann alle 10 Minuten eine Anfrage senden.
 - Um zwischen Verlängerungen Guthaben aufzuladen, lesen Sie Aufladen und automatisches Aufladen.
 
 ## Grenzen
@@ -68,5 +68,5 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 - „Jedes Mitglied hat eigenes Guthaben.“ Nein. Das Guthaben gehört dem Team, und die Anfragen aller Mitglieder werden daraus bezahlt.
 - „Nur Chat-Nachrichten kosten Guthaben.“ Läufe geplanter Aufgaben und kostenpflichtige AIsa-Aufrufe verbrauchen ebenfalls Guthaben.
-- „Mitglieder können Guthaben aufladen.“ Nur Admins ändern den Tarif oder laden Guthaben auf. Mitglieder können auf der Seite Abrechnung einen Admin fragen.
+- „Mitglieder können Guthaben aufladen.“ Nur Admins ändern den Tarif oder laden Guthaben auf. Mitglieder können auf der Seite Abrechnung oder im Chat einen Admin fragen.
 - „Waka kann für mich Guthaben aufladen.“ Nein. Guthaben lädt ein Admin auf der Seite Abrechnung auf.

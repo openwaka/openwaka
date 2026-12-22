@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 314db30d8572
+source: fcd245a869da
 ---
 
 ## O que faz
@@ -48,12 +48,12 @@ O que os membros podem fazer e o que é reservado aos admins:
 - Em Equipe, todos podem escolher o [modelo pessoal](model-selection.md). Só admins alteram configurações compartilhadas, transferem a função de admin ou excluem a equipe.
 - "Membros": todos veem a lista. Só admins convidam pessoas, gerenciam convites e o link de entrada, mudam funções e removem pessoas.
 - "Cobrança": todos veem o saldo e o plano atual, e membros podem pedir mais créditos a um admin. Só admins mudam o plano, compram créditos, configuram recargas automáticas e veem as faturas. A aba Uso mostra seu consumo e, para admins, o da equipe inteira.
-- "Perfil": é sempre o seu; cada pessoa edita só o próprio perfil. Com a cobrança ativada, a aba Uso mostra seu próprio uso.
+- "Perfil": é sempre o seu; cada pessoa edita só o próprio perfil. Com a cobrança ativada, a aba Uso mostra seu próprio uso. Muitas configurações também [mudam pelo chat](change-settings-in-chat.md).
 
 ## Limites
 
 - O chat na web aceita texto e arquivos anexados de até 25 MB cada. Só o WhatsApp transcreve áudios.
-- Tudo o que você vê é da equipe atual. Trocar de equipe troca o chat, as tarefas, os Docs, as habilidades, os membros e a cobrança exibidos.
+- Tudo o que você vê é da equipe atual.
 - O console não configura o WhatsApp, o Telegram, o iMessage nem o próprio app do Slack; isso é feito por quem administra a sua instalação. Quando um app não está configurado, os membros veem "Ainda não disponível — fale com seu administrador".
 - Excluir uma equipe na página "Equipe" ou excluir sua conta em "Perfil" é imediato e permanente e exige verificação secundária; veja [Dados e privacidade](data-and-privacy.md) para os métodos de verificação, regras de admin único e bloqueios de cobrança.
 

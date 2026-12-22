@@ -9,6 +9,34 @@ export const WORKSPACE_APPROVAL_COPY = {
   de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Anweisungen für den Arbeitsbereich", clear: "Anweisungen löschen" },
 };
 
+/** First lines of the cards for account, Doc, task and team settings changes. What follows can be in any language. */
+export const SETTINGS_APPROVAL_HEADINGS = {
+  en: {
+    share: "Share this account with teammates?", leave: "Remove this shared account from your list?",
+    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
+    skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
+    mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?",
+  },
+  zh: {
+    share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
+    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
+    skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
+    mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？",
+  },
+  "pt-BR": {
+    share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
+    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
+    skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
+    mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?",
+  },
+  de: {
+    share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
+    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
+    skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
+    mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?",
+  },
+} satisfies Record<Locale, Record<string, string>>;
+
 type SlackChannelCopy = {
   createPublic: string; createPrivate: string; invite: string; join: string;
   channel: string; people: string; you: string; publicNote: string; historyNote: string; joinFirst: string; joinNote: string;
@@ -148,6 +176,12 @@ export const EVENT_APPROVAL_COPY = {
  */
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
+    for (const locale of LOCALES) {
+      if (Object.values(SETTINGS_APPROVAL_HEADINGS[locale]).some(heading => prompt.startsWith(heading))) return locale;
+    }
+    if (prompt.startsWith("Rename ")) return "en";
+    if (prompt.startsWith("Renomear ")) return "pt-BR";
+    if (/^[^\n]+-Kont(?:o|en) umbenennen\?/.test(prompt)) return "de";
     if (prompt.startsWith("Change tool permissions?") || prompt.startsWith("Run this lookup")) return "en";
     if (prompt.startsWith("Alterar permissões das ferramentas?")) return "pt-BR";
     if (prompt.startsWith("Tool-Berechtigungen ändern?") || prompt.startsWith("Diese Abfrage ")) return "de";

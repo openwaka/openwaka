@@ -59,6 +59,7 @@ test("a shared Slack turn cannot switch to personal connectors after the admin c
 async function assertNoDocDeletion(ctx: DynamicContext) {
   const tools = await dynamicEvaluate(dynamicDocs)(ctx);
   assert.equal(tools?.delete_doc, undefined);
+  assert.equal(tools?.manage_doc, undefined);
   const tool = deleteDocTool();
   const approval = tool.approval;
   assert.ok(approval && typeof approval === "object");
@@ -218,7 +219,7 @@ test("Slack shows team tools and schedule guidance only to verified audiences", 
   process.env.VERCEL = "1";
   for (const channel of ["DDIRECT", "CPUBLIC", "CPRIVATE", "GGROUP"]) {
     const ctx = makeContext(channel);
-    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+    assert.deepEqual(Object.keys(await dynamicEvaluate(dynamicDocs)(ctx)), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
     assert.ok(await dynamicEvaluate(searchFiles)(ctx));
     const reminderPrompt = await dynamicEvaluate(reminderInstructions)(ctx);
     assert.ok(reminderPrompt);
@@ -559,7 +560,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
     teamMcpConnections(freshEvalCtx("mcp")),
     reminderTools(freshEvalCtx("reminders")),
   ]);
-  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+  assert.deepEqual(Object.keys(step1[0]), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
   assert.ok(step1[1]);
   assert.equal(step1[2], null);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
@@ -568,7 +569,7 @@ test("Slack dynamic definitions share one directory lookup across distinct ctx.t
   // durable ctx.memo returns the exact same audience with zero extra Slack API calls.
   room.unavailable = true;
   const step2Docs = await dynamicEvaluate(dynamicDocs)(freshEvalCtx("docs"));
-  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc"]);
+  assert.deepEqual(Object.keys(step2Docs), ["publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "manage_doc"]);
   assert.deepEqual(counts, { "conversations.info": 1, "conversations.members": 1, "users.list": 1 });
 
   // Live security checks (readScope omitted) never reuse turn cache and immediately see the room change.

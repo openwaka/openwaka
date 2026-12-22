@@ -1,18 +1,22 @@
 import { call } from "eve/events";
 import { defineHook } from "eve/hooks";
-import { consumeConnectorTarget } from "../../lib/connector-approval-target";
+import { consumeConnectorTarget, REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { isExternalSlackSender, memberScope } from "../lib/tool-support";
 
-// A withdrawn approval receives no response callback. Discard its pinned account and list with the native call.
+const pins = new Map(Object.entries({
+  ...REVIEWED_CHANGES,
+  connector_disconnect: "connector-disconnect-target",
+  connector_execute_batch: "connector-batch-target",
+  connector_update_tool_permissions: "connector-permissions-target",
+  connector_execute_action: "connector-action-target",
+} as const));
+
+// A withdrawn approval receives no response callback. Discard its pinned plan with the native call.
 export default defineHook({
   events: {
     async "call.settled"({ data }, ctx) {
       if (data.outcome === "completed") return;
-      const name = call(ctx.view, data.callId)?.name;
-      const prefix = name === "connector_disconnect" ? "connector-disconnect-target"
-        : name === "connector_execute_batch" ? "connector-batch-target"
-        : name === "connector_update_tool_permissions" ? "connector-permissions-target"
-        : name === "connector_execute_action" ? "connector-action-target" : null;
+      const prefix = pins.get(call(ctx.view, data.callId)?.name ?? "");
       if (!prefix) return;
       const member = memberScope(ctx.session.auth);
       if (member && (member.userId || isExternalSlackSender(ctx.session.auth))) {

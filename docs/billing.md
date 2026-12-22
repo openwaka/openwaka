@@ -94,7 +94,7 @@ A link from the homepage or Pricing may include `?tier=80k`. On a free team, Bil
 | Unpaid-renewal banner and its deadline | yes | yes, with the invoice link |
 | Credit grants list | no | yes |
 | Plans, change plan, cancel, payment method, top-up, auto top-up, invoices | no | yes (Stripe) |
-| Ask an admin for credits (one request per member per 10 minutes, per server process) | yes | n/a |
+| Ask an admin for credits (one request per member per 10 minutes, per server process), also [in chat](agent.md#settings-from-chat) | yes | n/a |
 
 The account menu shows the balance, read from the database only. APIs: `GET /api/orgs/{orgId}/billing` (members; `?view=balance` for the balance alone), `POST .../billing/top-up`, `PUT .../billing/auto-top-up`, `POST .../billing/credit-request` ([billing.ts](../apps/web/lib/api/billing.ts)). Admin-only calls return 403 `forbidden_role` to members.
 

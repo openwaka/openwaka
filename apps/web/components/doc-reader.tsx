@@ -61,7 +61,7 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
  * The reading page: a workbench toolbar over the published snapshot. The snapshot is the sandboxed HTML from
  * `/p/<id>/raw` in an iframe, so its content never runs with the viewer's session.
  */
-export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; publicOrigin: string | null; publicDocs: boolean }) {
+export function DocReader({ docId, publicOrigin, publicDocs, customDomains = false }: { customDomains?: boolean; docId: string; publicOrigin: string | null; publicDocs: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
   const observedOpen = useRef(false);
@@ -592,6 +592,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       {doc.canManage && editing ? <DocEditInstructionDialog id={docId} title={doc.title} onClose={() => setEditing(false)} /> : null}
       {doc.canManage && doc.organizationId ? (
         <DocShareDialog
+          customDomains={customDomains}
           publicOrigin={publicOrigin}
           doc={{ ...doc, organizationId: doc.organizationId }}
           open={sharing}

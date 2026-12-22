@@ -20,6 +20,7 @@ import { startFakeStripe } from "./fake-stripe.mjs";
 
 /** Clear these variables for e2e because they contact external services or change sign-in or channel behavior. */
 const BLANKED = [
+  "WAKA_DOCS_VERCEL_TOKEN", "WAKA_DOCS_VERCEL_PROJECT_ID", "WAKA_DOCS_VERCEL_TEAM_ID",
   "DUB_API_KEY", "DUB_REFERRAL_DOMAIN", "WAKA_E2E_DUB_ORIGIN",
   "FLAGS", "WAKA_FLAG_SLACK_EXTERNAL_UX",
   "WAKA_AGENT_TRACES_ENDPOINT", "WAKA_AGENT_TRACES_HEADERS",

@@ -7,8 +7,8 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { clearOrgSlackReviews } from "../../agent/lib/slack-external-review";
 import { slackProfile, slackUserName, type SlackUser } from "../../agent/lib/slack-member";
-import { clearSlackThreadCache } from "../../agent/lib/slack-thread-cache";
 import { captureConversion } from "../analytics/server";
 import { authBaseURL } from "../auth/origin";
 import { isPlaceholderEmail } from "../auth/placeholder-email";
@@ -23,6 +23,7 @@ import { LOCALES, requestLocale } from "../locale";
 import { SLACK_BOT_SCOPES } from "../slack-app-manifest";
 import { readSlackSettings } from "../slack-config";
 import { invalidateSlackConnections } from "../slack-connection";
+import { cancelSlackDataPurge, forgetSlackWorkspace } from "../slack-purge";
 import { welcomeSlackUser } from "../slack-welcome";
 import { requireOrgAdmin } from "./org-context";
 
@@ -293,7 +294,8 @@ async function exchangeSlackOAuth(
 
 /**
  * Connect or refresh the team's workspace. A workspace another team holds stays with that team. Connecting a different
- * workspace disconnects the previous one: its channel policies and cached threads go, and Waka is uninstalled from it.
+ * workspace disconnects the previous one: its channel policies, cached threads and pending reviews go, the rest of its data
+ * is scheduled for deletion, and Waka is uninstalled from it. Reconnecting a workspace cancels its scheduled deletion.
  */
 async function saveSlackConnection(
   { access_token: botToken, team, app_id: appId, bot_user_id: botUserId, authed_user: installer }: Installation,
@@ -312,17 +314,14 @@ async function saveSlackConnection(
   let replaced: { botTokenSealed: string } | undefined;
   try {
     [connectionId, replaced] = await db.transaction(async tx => {
-      const [previous] = await tx.select({ id: connection.id, slackTeamId: connection.slackTeamId, botTokenSealed: connection.botTokenSealed })
-        .from(connection).where(eq(connection.organizationId, organizationId)).for("update");
+      await cancelSlackDataPurge(organizationId, team.id, tx);
+      const [previous] = await tx.select().from(connection).where(eq(connection.organizationId, organizationId)).for("update");
       const swapped = previous && previous.slackTeamId !== team.id ? previous : undefined;
       // A new installation ID also retires the old workspace's sessions, pending reviews and cache writes still in flight.
       const [current] = await tx.insert(connection).values({ ...data, organizationId })
         .onConflictDoUpdate({ target: connection.organizationId, set: { ...data, ...(swapped && { id: randomUUID() }) } })
         .returning({ id: connection.id });
-      if (swapped) {
-        await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, organizationId));
-        await clearSlackThreadCache(swapped.id, tx);
-      }
+      if (swapped) await forgetSlackWorkspace(swapped, tx);
       return [requireRow(current).id, swapped] as const;
     });
   } catch (error) {
@@ -334,7 +333,10 @@ async function saveSlackConnection(
   invalidateSlackConnections();
   if (installer) afterResponse(() => welcomeSlackUser({ ...data, id: connectionId, organizationId, botToken }, installer.id, userId, "install"));
   captureConversion("waka_channel_connected", userId, undefined, { org_id: organizationId, channel: "slack" });
-  if (replaced) await uninstallSlack(replaced.botTokenSealed);
+  if (replaced) {
+    await clearOrgSlackReviews(organizationId).catch(() => {});
+    await uninstallSlack(replaced.botTokenSealed);
+  }
   return "connected";
 }
 

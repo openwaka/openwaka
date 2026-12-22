@@ -141,7 +141,7 @@ describe("packages/db deletion primitives", () => {
       const memKeys = collectOrgMemoryKeys({
         orgId: orgA,
         memberIds: snapshot.members.map((m) => m.id),
-        slackTeamIds: snapshot.slackConnection ? [snapshot.slackConnection.slackTeamId] : [],
+        slackTeamIds: snapshot.slackTeamIds,
         slackChannelIds: snapshot.slackCacheChannelIds,
         reminders: snapshot.reminders,
         chats: snapshot.chats,

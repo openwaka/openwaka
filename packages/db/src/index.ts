@@ -217,16 +217,20 @@ export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  collectScopedMemoryKeys,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_PURGE_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,
+  type SlackPurgeJob,
 } from "./deletion";
 
 export * from "./event-triggers";

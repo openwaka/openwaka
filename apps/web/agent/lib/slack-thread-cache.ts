@@ -7,7 +7,7 @@ const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
-const REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+export const SLACK_REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
 const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
@@ -491,17 +491,20 @@ export async function releaseSlackHomeWelcome(connectionId: string, slackUserId:
   `);
 }
 
-export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<void> {
-  await database.execute(sql`
+/** Returns the public and private channels the removed rows named, which nothing else may record. */
+export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<string[]> {
+  const rows = await database.execute<{ channel: string }>(sql`
     DELETE FROM chat_state_cache
     WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
-  `);
+    RETURNING split_part(cache_key, ':', 2) AS channel
+  `, "objects");
+  return [...new Set(rows.map(row => row.channel).filter(channel => /^[CG]/.test(channel)))];
 }
 
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${SLACK_REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
@@ -512,7 +515,7 @@ export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "ex
 export async function claimPublicSlackRefusal(organizationId: string, channelId: string, threadTs: string): Promise<boolean> {
   const rows = await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    VALUES (${REFUSAL_PREFIX + organizationId}, ${`${channelId}:${threadTs}`}, '1', now() + interval '10 minutes')
+    VALUES (${SLACK_REFUSAL_PREFIX + organizationId}, ${`${channelId}:${threadTs}`}, '1', now() + interval '10 minutes')
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET expires_at = EXCLUDED.expires_at, updated_at = now()
     WHERE chat_state_cache.expires_at <= now()
     RETURNING 1

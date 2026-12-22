@@ -26,10 +26,11 @@ export async function setManagedEnabled(objects: ObjectStore, orgId: string, nam
   for (let attempt = 0; attempt < 6; attempt++) {
     const previous = await objects.get(key);
     const names = new Set<string>(previous ? JSON.parse(Buffer.from(previous.bytes).toString()) : []);
+    const changed = names.has(name) === enabled;
     if (enabled) names.delete(name);
     else names.add(name);
     const saved = await objects.put(key, Buffer.from(JSON.stringify([...names].sort())), previous ? { ifMatch: previous.meta.etag } : { ifAbsent: true });
-    if (saved.status === "written") return true;
+    if (saved.status === "written") return changed ? "changed" : "unchanged";
   }
   return false;
 }

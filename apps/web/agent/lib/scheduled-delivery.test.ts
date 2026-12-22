@@ -1,11 +1,13 @@
-import { db, readParts, requireRow, runOf, scheduledTriggerParts, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
+import { db, readParts, requireRow, runOf, scheduledTriggerParts, scheduledTriggerOf, summarizeTurn, tables, whatsappThreadId } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 
 import type { WhatsAppTemplateMessage } from "@chat-adapter/whatsapp";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { deliverPendingScheduledResults, expireWhatsappScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "./scheduled-delivery";
+import { recordScheduledOutcome } from "./scheduled-result";
 import { checkScheduledRecipient, whatsappAuth } from "./whatsapp-auth";
 
 const phoneNumberId = "10000001";
@@ -163,7 +165,27 @@ test("uses the member's language and title, then releases results in creation or
   }
 });
 
-test("handles an early failed-status webhook once and ignores it after deferred delivery", async () => {
+test("partial checks keep their outcome and explanation when WhatsApp defers delivery", async () => {
+  const run = await createRun();
+  const delivery = fakeDelivery();
+  await recordScheduledOutcome(run.id, "partial");
+  await recordScheduledReply(run.auth, threadId, "Checked stock. Orders unavailable.", rejectText, delivery);
+  const waiting = await readRun(run.id);
+  assert.equal(waiting.error, "whatsapp_awaiting_reply");
+  assert.equal(scheduledTriggerOf(readParts(waiting.turn.parts))?.taskOutcome, "partial");
+  const sent: string[] = [];
+  await deliverPendingScheduledResults(member, waUserId, threadId, async text => {
+    sent.push(text);
+    return { messageId: "partial-result" };
+  }, delivery.state);
+  const received = await readRun(run.id);
+  assert.equal(received.status, "done");
+  assert.deepEqual(sent, [title + "\n\nChecked stock. Orders unavailable."]);
+  assert.equal(scheduledTriggerOf(readParts(received.turn.parts))?.taskOutcome, "partial");
+});
+
+test("handles an early failed-status webhook once and ignores it after deferred delivery", async (t) => {
+  const events = captureProductEvents(t);
   const run = await createRun();
   const delivery = fakeDelivery();
   const original = failedStatus("original");
@@ -172,6 +194,9 @@ test("handles an early failed-status webhook once and ignores it after deferred 
     await authorize(waUserId);
     return { messageId: "original" };
   }, delivery);
+  const pending = await events.next();
+  assert.equal(pending.event, "waka_scheduled_delivery_changed");
+  assert.deepEqual([pending.properties.from_state, pending.properties.to_state], ["accepted", "awaiting_reply"]);
   await Promise.all([recordWindowClosedStatuses(original, delivery), recordWindowClosedStatuses(original, delivery)]);
   assert.equal(delivery.notices.length, 1);
   assert.equal((await readRun(run.id)).error, "whatsapp_awaiting_reply");
@@ -183,6 +208,10 @@ test("handles an early failed-status webhook once and ignores it after deferred 
   await recordWindowClosedStatuses(failedStatus("notice-1", 131026), delivery);
   assert.equal(delivery.notices.length, 1);
   assert.equal((await readRun(run.id)).status, "done");
+  const resent = await events.next();
+  assert.equal(resent.event, "waka_scheduled_delivery_changed");
+  assert.deepEqual([resent.properties.from_state, resent.properties.to_state], ["awaiting_reply", "resent"]);
+  await events.none();
 });
 
 test("discards expired results on inbound and during a scheduled sweep", async () => {

@@ -4,7 +4,7 @@
 import { createServer } from "node:http";
 
 export async function startFakeEmail() {
-  const messages = [];
+  const messages = [], rejected = new Set();
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -23,6 +23,7 @@ export async function startFakeEmail() {
       return;
     }
     const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (rejected.size && body.to?.some(to => rejected.has(to))) return res.writeHead(503, { "content-type": "application/json" }).end("{}");
     for (const to of body.to ?? []) messages.push({ from: body.from, to, subject: body.subject, text: body.text, html: body.html });
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: `e2e-${messages.length}` }));
   });
@@ -33,7 +34,7 @@ export async function startFakeEmail() {
     origin,
     env: { RESEND_API_KEY: "re_e2e_fake", WAKA_E2E_RESEND_ORIGIN: origin },
     /** All received emails in chronological order, with from, to, subject, text and html. */
-    messages,
+    messages, rejected,
     /** Current inbox size. Pass it to waitFor as since to consider only later mail. */
     cursor: () => messages.length,
     /** Wait for the first matching email after since. */

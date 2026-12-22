@@ -31,7 +31,7 @@ const FILE_MODE = 0o644;
 const DIR_MODE = 0o755;
 const DIR_CONTENT_TYPE = "application/x-directory";
 /** S3 refuses a key longer than this many bytes. */
-const MAX_KEY_BYTES = 1024;
+export const MAX_KEY_BYTES = 1024;
 /** `listFilesUnder` stops here, as glob and grep expect. */
 const LIST_LIMIT = 10_000;
 /** How many objects one directory operation (remove, copy, move) may touch. */

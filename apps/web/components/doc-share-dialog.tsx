@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useState } from "react";
 import { Check, Copy, Globe, Loader2, Lock } from "lucide-react";
 import { cn } from "cn";
@@ -82,9 +84,11 @@ export function DocShareDialog({
     setError("");
     try {
       await navigator.clipboard.writeText(url);
+      trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "share_dialog", evidence: "clipboard", outcome: "success", org_id: doc.organizationId });
       setCopied(true);
     } catch {
       setCopied(false);
+      trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "share_dialog", evidence: "clipboard", outcome: "failure", org_id: doc.organizationId });
       setError(tr("Could not copy. Select the link and copy it manually.", "复制失败，请选中下方链接手动复制。", "Não foi possível copiar. Selecione o link e copie manualmente.", "Kopieren fehlgeschlagen. Markieren Sie den Link und kopieren Sie ihn manuell."));
     }
   }

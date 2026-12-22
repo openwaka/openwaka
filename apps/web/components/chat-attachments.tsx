@@ -1,20 +1,23 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import type { FileUIPart, UIMessage } from "ai";
-import { FileText, Loader2, X } from "lucide-react";
+import { FileText, Loader2, RotateCcw, X } from "lucide-react";
 import * as React from "react";
 
 import { ChatMedia } from "@/components/chat-media";
 import { chatMediaType } from "@/lib/chat-media";
-import { CHAT_UPLOAD_MAX_FILES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
+import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_PART_BYTES, ChatUploadFailed, uploadChatFile, type ChatUpload } from "@/lib/chat-upload-limits";
 import { useLocale } from "@/lib/i18n";
 
 type Attachment = {
   id: string;
   name: string;
   status: "uploading" | "ready" | "error";
-  reason?: "too_large" | "quota" | "failed";
+  reason?: ChatUploadFailed["reason"];
   upload?: ChatUpload;
+  retryFile?: File;
   /** A local object URL for an image thumbnail while composing. */
   preview?: string;
 };
@@ -25,14 +28,24 @@ type Attachment = {
  */
 export function useChatAttachments(orgId: string | null | undefined) {
   const [items, setItems] = React.useState<Attachment[]>([]);
-  const [tooMany, setTooMany] = React.useState(false);
+  const [skipped, setSkipped] = React.useState(0);
   const controllers = React.useRef(new Map<string, AbortController>());
+  const staged = React.useRef(new Set<string>());
+  const release = React.useCallback(async (id: string) => {
+    controllers.current.get(id)?.abort();
+    if (!orgId || !staged.current.delete(id)) return;
+    // A crash or failed cleanup still falls back to the server's expiration sweep.
+    await fetch(`/api/orgs/${encodeURIComponent(orgId)}/uploads?upload=${encodeURIComponent(id)}`, {
+      method: "DELETE", keepalive: true, signal: AbortSignal.timeout(5000),
+    }).catch(() => undefined);
+  }, [orgId]);
   const previews = React.useRef(new Set<string>());
 
   React.useEffect(() => () => {
     for (const controller of controllers.current.values()) controller.abort();
+    for (const id of staged.current) void release(id);
     for (const url of previews.current) URL.revokeObjectURL(url);
-  }, []);
+  }, [release]);
 
   const update = React.useCallback((id: string, change: Partial<Attachment>) =>
     setItems(current => current.map(item => item.id === id ? { ...item, ...change } : item)), []);
@@ -43,12 +56,42 @@ export function useChatAttachments(orgId: string | null | undefined) {
     count.current = items.length;
   }, [items.length]);
 
-  const add = React.useCallback((files: Iterable<File>) => {
+  const upload = React.useCallback((id: string, file: File, inputMethod: "picker" | "drop" | "paste" | "retry" = "retry") => {
+    if (!orgId || controllers.current.has(id)) return;
+    const controller = new AbortController();
+    controllers.current.set(id, controller);
+    update(id, { status: "uploading", retryFile: undefined });
+    const group = file.type.split("/")[0];
+    const fileClass = group === "image" || group === "video" || group === "audio" || group === "text" ? group : file.type === "application/pdf" ? "pdf" : "other";
+    const props = { org_id: orgId, input_method: inputMethod, file_class: fileClass,
+      size_band: file.size < 1024 ** 2 ? "under_1mb" : file.size <= 5 * 1024 ** 2 ? "1_to_5mb" : "over_5mb" } as const;
+    if (inputMethod === "retry") trackProductEvent("waka_recovery_action_taken", { org_id: orgId, action: "retry", failure_class: "upload", surface: "chat" });
+    if (file.size <= CHAT_UPLOAD_MAX_BYTES) trackProductEvent("waka_upload_started", props);
+    if (file.size > CHAT_UPLOAD_PART_BYTES && file.size <= CHAT_UPLOAD_MAX_BYTES) staged.current.add(id);
+    void uploadChatFile(orgId, file, { id, signal: controller.signal })
+      .then(result => {
+        staged.current.delete(id);
+        trackProductEvent("waka_upload_finished", { ...props, outcome: "accepted" });
+        update(id, { status: "ready", upload: result });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          trackProductEvent("waka_upload_finished", { ...props, outcome: "cancelled" });
+          return;
+        }
+        const reason = error instanceof ChatUploadFailed ? error.reason : "failed";
+        trackProductEvent("waka_upload_finished", { ...props, outcome: "failed", reason: error instanceof TypeError ? "network" : reason === "conflict" ? "failed" : reason });
+        update(id, { status: "error", reason, retryFile: reason === "too_large" || reason === "conflict" ? undefined : file });
+      })
+      .finally(() => controllers.current.delete(id));
+  }, [orgId, update]);
+
+  const add = React.useCallback((files: Iterable<File>, method: "picker" | "paste" | "drop" = "picker") => {
     if (!orgId) return;
     const list = [...files];
     if (!list.length) return;
     const room = Math.max(0, CHAT_UPLOAD_MAX_FILES - count.current);
-    setTooMany(list.length > room);
+    if (list.length > room) setSkipped(current => current + list.length - room);
     const added = list.slice(0, room).map(file => {
       const preview = file.type.startsWith("image/") && file.type !== "image/svg+xml" ? URL.createObjectURL(file) : undefined;
       if (preview) previews.current.add(preview);
@@ -56,22 +99,11 @@ export function useChatAttachments(orgId: string | null | undefined) {
     });
     count.current += added.length;
     setItems(current => [...current, ...added.map(({ item }) => item)]);
-    for (const { item, file } of added) {
-      const controller = new AbortController();
-      controllers.current.set(item.id, controller);
-      uploadChatFile(orgId, file, { signal: controller.signal })
-        .then(upload => update(item.id, { status: "ready", upload }))
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          update(item.id, { status: "error", reason: error instanceof ChatUploadFailed ? error.reason : "failed" });
-        })
-        .finally(() => controllers.current.delete(item.id));
-    }
-  }, [orgId, update]);
+    for (const { item, file } of added) upload(item.id, file, method);
+  }, [orgId, upload]);
 
-  const remove = React.useCallback((id: string) => {
-    controllers.current.get(id)?.abort();
-    setTooMany(false);
+  const remove = React.useCallback(async (id: string) => {
+    await release(id);
     setItems(current => current.filter(item => {
       if (item.id !== id) return true;
       if (item.preview) {
@@ -80,11 +112,11 @@ export function useChatAttachments(orgId: string | null | undefined) {
       }
       return false;
     }));
-  }, []);
+  }, [release]);
 
   /** Empty the composer after sending. Uploaded files stay in the workspace; local previews are released. */
   const clear = React.useCallback(() => {
-    setTooMany(false);
+    setSkipped(0);
     setItems(current => {
       for (const item of current) {
         if (!item.preview) continue;
@@ -97,24 +129,26 @@ export function useChatAttachments(orgId: string | null | undefined) {
 
   /** Put a failed send's files back so the member can send them again. */
   const restore = React.useCallback((parts: FileUIPart[]) => {
-    setItems(current => [...current, ...parts.map((part): Attachment => ({
+    count.current = parts.length;
+    setItems(parts.map((part): Attachment => ({
       id: crypto.randomUUID(), name: part.filename ?? "file", status: "ready",
       upload: { url: part.url, filename: part.filename ?? "file", mediaType: part.mediaType, size: 0 },
-    }))].slice(0, CHAT_UPLOAD_MAX_FILES));
+    })));
   }, []);
 
   const files: FileUIPart[] = items.flatMap(item => item.status === "ready" && item.upload
     ? [{ type: "file", url: item.upload.url, filename: item.upload.filename, mediaType: item.upload.mediaType }]
     : []);
-  return { items, files, tooMany, uploading: items.some(item => item.status === "uploading"), add, remove, clear, restore };
+  return { items, files, skipped, acknowledgeSkipped: () => setSkipped(0),
+    blocked: skipped > 0 || items.some(item => item.status !== "ready"), add, retry: upload, remove, clear, restore };
 }
 
 /** The files attached in the composer, above the text box. */
-export function ComposerAttachments({ items, tooMany, onRemove }: {
-  items: Attachment[]; tooMany: boolean; onRemove: (id: string) => void;
+export function ComposerAttachments({ items, skipped, onAcknowledgeSkipped, onRemove, onRetry }: {
+  items: Attachment[]; skipped: number; onAcknowledgeSkipped: () => void; onRetry: (id: string, file: File) => void; onRemove: (id: string) => void;
 }) {
   const { t } = useLocale();
-  if (!items.length && !tooMany) return null;
+  if (!items.length && !skipped) return null;
   return (
     <div className="flex flex-col gap-1.5 px-3 pt-3">
       {items.length > 0 && (
@@ -134,9 +168,17 @@ export function ComposerAttachments({ items, tooMany, onRemove }: {
                 <span className={item.status === "error" ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={item.status === "error" ? "alert" : undefined}>
                   {item.status === "uploading" ? (
                     <span className="inline-flex items-center gap-1"><Loader2 aria-hidden className="size-3 animate-spin" />{t("chatAttachmentUploading")}</span>
-                  ) : item.status === "error" ? t(item.reason === "too_large" ? "chatAttachmentTooLarge" : item.reason === "quota" ? "chatAttachmentQuota" : "chatAttachmentFailed") : null}
+                  ) : item.status === "error" ? t(item.reason === "too_large" ? "chatAttachmentTooLarge" : item.reason === "quota" ? "chatAttachmentQuota" : item.reason === "conflict" ? "chatAttachmentConflict" : "chatAttachmentFailed") : null}
                 </span>
               </span>
+              {item.retryFile && (
+                <button type="button" aria-label={t("chatAttachmentRetry", { name: item.name })}
+                  title={t("chatAttachmentRetry", { name: item.name })}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full hover:bg-background focus-visible:outline-2"
+                  onClick={() => item.retryFile && onRetry(item.id, item.retryFile)}>
+                  <RotateCcw aria-hidden className="size-3.5" />
+                </button>
+              )}
               <button
                 aria-label={t("chatAttachmentRemove", { name: item.name })}
                 className="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
@@ -149,7 +191,12 @@ export function ComposerAttachments({ items, tooMany, onRemove }: {
           ))}
         </ul>
       )}
-      {tooMany ? <p role="alert" className="text-xs text-destructive">{t("chatAttachmentTooMany", { count: CHAT_UPLOAD_MAX_FILES })}</p> : null}
+      {skipped > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <p role="alert" className="text-destructive">{t("chatAttachmentTooMany", { count: CHAT_UPLOAD_MAX_FILES, skipped })}</p>
+          <button type="button" className="underline" onClick={onAcknowledgeSkipped}>{t("chatAttachmentSkip")}</button>
+        </div>
+      )}
     </div>
   );
 }

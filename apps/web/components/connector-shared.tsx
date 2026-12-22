@@ -57,6 +57,7 @@ export type CatalogCard = {
 export type AccountRow = {
   id: string;
   scope: ConnectionScope;
+  allowExternalChannels?: boolean;
   canManage: boolean;
   label: string;
   /** reconnecting: a sign-in to reconnect it was started and is not finished. */
@@ -67,6 +68,7 @@ export type AccountRow = {
 
 export type ServiceAccountsBody = {
   canManage: boolean;
+  externalPermissionsEnabled?: boolean;
   service: CatalogCard;
   accounts: AccountRow[];
   oauthSettings?: import("@/lib/api/catalog-connection").OAuthApplicationSettings | null;
@@ -148,6 +150,10 @@ export function authMarks(card: Pick<CatalogCard, "modes">): TranslationKey[] {
   if (card.modes.includes("api_key")) marks.push("connectorAuthApiKey");
   if (card.modes.includes("custom")) marks.push("connectorAuthCustom");
   return marks;
+}
+
+export function SectionCount({ count }: { count: number }) {
+  return <span className="rounded-full bg-accent px-2 py-px text-xs font-medium text-count-foreground tabular-nums">{count}</span>;
 }
 
 export function ServiceIcon({ name, url, className = "size-[38px]" }: { name: string; url: string | null; className?: string }) {

@@ -37,6 +37,8 @@ export type InfoDocument = {
   related: readonly { href: "/privacy" | "/terms" | "/support" | "/security" | "/channels"; label: string }[];
 };
 
+export const LEGAL_ENTITY = "AIPay, Inc.";
+export const LEGAL_ADDRESS = "1111B South Governors Avenue, Dover, DE 19904, USA";
 export const SUPPORT_EMAIL = "developer@aisa.one";
 export const PRIVACY_EMAIL = "privacy@aisa.one";
 export const AISA_CONTACT_URL = "https://aisa.one/contact";
@@ -46,16 +48,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Privacy Policy",
     subtitle:
-      "How AIPAY INC. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
-    updated: "Last updated: December 17, 2026",
+      "How AIPay, Inc. (dba AIsa) collects, uses, stores, and deletes information when your team uses the hosted Waka service at openwaka.com and the Waka Slack App.",
+    updated: "Last updated: December 19, 2026",
     tocTitle: "On this page",
     sections: [
       {
         id: "scope",
         heading: "1. Overview & Scope",
         paragraphs: [
-          "This Privacy Policy applies to the hosted Waka service operated by AIPAY INC. (dba \"AIsa\", \"we\", \"us\", or \"our\") at openwaka.com, including the web console, the Waka Slack App, and connected messaging channels (WhatsApp and Telegram).",
-          "OpenWaka is also available as self-hosted software. If your organization runs its own self-hosted deployment, that deployment administrator—not AIPAY INC.—acts as the controller of your workspace data under their own privacy notice.",
+          "This Privacy Policy applies to the hosted Waka service operated by AIPay, Inc. (dba \"AIsa\", \"we\", \"us\", or \"our\") at openwaka.com, including the web console, the Waka Slack App, and connected messaging channels (WhatsApp and Telegram).",
+          "OpenWaka is also available as self-hosted software. If your organization runs its own self-hosted deployment, that deployment administrator—not AIPay, Inc.—acts as the controller of your workspace data under their own privacy notice.",
         ],
       },
       {
@@ -117,7 +119,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "subprocessors",
         heading: "6. Service Providers & Sub-processors",
         paragraphs: [
-          "We share data only with vetted infrastructure and service providers strictly necessary to run the hosted service, under contractual confidentiality and data protection obligations. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
+          "We also measure product use by team to understand where setup fails and whether results reach users. These events can include team and account IDs, sign-in and invitation steps, feature use, connection and approval outcomes, file categories, task and delivery status, timing, usage limits and checkout stages. We exclude message text, filenames, search terms and credentials from these product events. Product analytics can run independently of agent traces.",
+          "We work with vetted service providers under contractual confidentiality and data protection obligations to operate the hosted service and measure its use. openwaka.com sends agent operation traces to PostHog using the standard OpenTelemetry format: internal user, team and conversation IDs, channel, model, token usage, timings, status codes, and web-search queries with their source links and short excerpts. Conversation messages, files, and other tool inputs and outputs are not included, and links are stripped of tokens and credentials before export:",
         ],
         table: {
           headers: ["Provider", "Role"],
@@ -131,7 +134,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["AI model providers & AIsa API", "Model inference and structured business data queries requested during a turn."],
             ["OOMOL Connector", "OAuth token management for third-party apps only when a member explicitly connects them."],
             ["Messaging platforms (Meta WhatsApp Business Cloud API, Telegram, Slack)", "Deliver messages on the chat channels your team links. Each platform also handles that data under its own terms and privacy policy."],
-            ["PostHog", "Agent operation traces (OpenTelemetry) used to monitor reliability, cost and quality of the hosted service."],
+            ["PostHog", "Agent operation traces and product analytics, including account ID, email, sign-up method and payment details (invoice ID, amount, currency and type)."],
+            ["Google Ads or Meta Ads via PostHog", "If you allow it, a first-party cookie saves the ad click ID and landing time. For up to 90 days we can match your sign-up, new subscription and manual top-ups to the ad and send these conversions to the platform named in the prompt. For Meta, the Pixel may also report page views and registration. Declining does not affect access."],
           ],
         },
         bullets: [
@@ -172,7 +176,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "international-transfers",
         heading: "10. International Data Transfers",
         paragraphs: [
-          "AIPAY INC. is based in the United States, and the providers listed in Section 6 process data in the United States and other countries. When personal data from the EEA, the UK, or Switzerland is transferred to a country without an adequacy decision, we rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions where the recipient is certified, and otherwise on the European Commission's Standard Contractual Clauses, with the UK International Data Transfer Addendum and the Swiss amendments where they apply.",
+          "AIPay, Inc. is based in the United States (1111B South Governors Avenue, Dover, DE 19904, USA), and the providers listed in Section 6 process data in the United States and other countries. When personal data from the EEA, the UK, or Switzerland is transferred to a country without an adequacy decision, we rely on the EU-U.S. Data Privacy Framework and its UK and Swiss extensions where the recipient is certified, and otherwise on the European Commission's Standard Contractual Clauses, with the UK International Data Transfer Addendum and the Swiss amendments where they apply.",
           "You can request a copy of the relevant safeguards at privacy@aisa.one.",
         ],
       },
@@ -190,7 +194,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "12. Changes & Contact",
         paragraphs: [
           "We may update this Privacy Policy as Waka evolves and will revise the \"Last updated\" date at the top of this page when we do. For material changes, we will provide notice in the console or by email.",
-          "AIPAY INC. (dba AIsa) · Privacy: privacy@aisa.one · Support: developer@aisa.one · Website: https://openwaka.com",
+          "AIPay, Inc. (dba AIsa) · Privacy: privacy@aisa.one · Support: developer@aisa.one · Website: https://openwaka.com",
         ],
       },
     ],
@@ -205,16 +209,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "法律与隐私",
     title: "隐私政策",
     subtitle:
-      "说明 AIPAY INC.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
-    updated: "最后更新：2026 年 12 月 17 日",
+      "说明 AIPay, Inc.（以 AIsa 名义运营）在你和团队使用 openwaka.com 托管版 Waka 及 Waka Slack 应用时，如何收集、使用、存储与删除数据。",
+    updated: "最后更新：2026 年 12 月 19 日",
     tocTitle: "本页目录",
     sections: [
       {
         id: "scope",
         heading: "1. 适用范围",
         paragraphs: [
-          "本隐私政策适用于由 AIPAY INC.（简称「AIsa」或「我们」）在 openwaka.com 上运营的托管版 Waka 服务，包括网页控制台、Waka Slack 应用以及接入的 WhatsApp、Telegram 等聊天渠道。",
-          "OpenWaka 也支持自托管部署。如果你使用的是团队自行部署的实例，由该部署的管理员而非 AIPAY INC. 负责控制和保护你的数据。",
+          "本隐私政策适用于由 AIPay, Inc.（简称「AIsa」或「我们」）在 openwaka.com 上运营的托管版 Waka 服务，包括网页控制台、Waka Slack 应用以及接入的 WhatsApp、Telegram 等聊天渠道。",
+          "OpenWaka 也支持自托管部署。如果你使用的是团队自行部署的实例，由该部署的管理员而非 AIPay, Inc. 负责控制和保护你的数据。",
         ],
       },
       {
@@ -275,7 +279,9 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. 基础设施与子处理方",
-        paragraphs: ["我们仅在运行托管服务所必需的范围内，与受保密和数据保护条款约束的服务商协作。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
+        paragraphs: [
+          "我们也按团队统计产品使用情况，了解设置在哪里失败、结果是否送达。这些事件可能包含团队和账号标识、登录和邀请步骤、功能使用、连接和审批结果、文件类别、任务和投递状态、耗时、用量限制及结账步骤。这些产品事件不含消息正文、文件名、搜索词或凭据。产品分析可以独立于 Agent 追踪运行。",
+          "我们与受保密和数据保护条款约束的服务商协作，运行托管服务并衡量使用情况。openwaka.com 会以标准 OpenTelemetry 格式向 PostHog 发送 Agent 运行追踪：内部用户、团队与会话 ID，渠道、模型、token 用量、耗时、状态码，以及网页搜索的查询词、来源链接和简短摘录。不包含对话消息、文件及其他工具的输入输出，链接中的令牌和凭证会在导出前去除："],
         table: {
           headers: ["服务商", "职责"],
           rows: [
@@ -288,7 +294,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["AI 模型提供商与 AIsa API", "响应单轮对话所需的模型推理与商业数据查询。"],
             ["OOMOL Connector", "仅在成员主动连接第三方应用时托管其 OAuth 授权。"],
             ["聊天平台（Meta WhatsApp Business Cloud API、Telegram、Slack）", "在你的团队接入的聊天渠道上收发消息。各平台也会按其自身条款和隐私政策处理这些数据。"],
-            ["PostHog", "接收 Agent 运行追踪（OpenTelemetry），用于监控托管服务的稳定性、成本与质量。"],
+            ["PostHog", "接收 Agent 运行追踪和产品分析数据，包括账号 ID、邮箱、注册方式和支付信息（账单号、金额、币种和类型）。"],
+            ["通过 PostHog 对接 Google Ads 或 Meta Ads", "经你允许后，我们用第一方 Cookie 保存广告点击 ID 和到访时间。在到访后的 90 天内，我们可以将你的注册、开通订阅和手动充值关联到这次点击，并向提示中指明的平台回传转化。对于 Meta 广告，Meta Pixel 还可能记录页面浏览和注册。拒绝不影响使用。"],
           ],
         },
         bullets: ["组织如需为团队使用托管服务签署数据处理协议（DPA），可发信至 privacy@aisa.one 申请。"],
@@ -325,7 +332,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "international-transfers",
         heading: "10. 跨境数据传输",
         paragraphs: [
-          "AIPAY INC. 位于美国，第 6 节所列服务商会在美国及其他国家处理数据。来自欧洲经济区、英国或瑞士的个人数据传输到未获充分性认定的国家时，若接收方已加入欧盟—美国数据隐私框架（含英国、瑞士扩展），我们依据该框架传输；否则采用欧盟委员会标准合同条款（SCC），并在适用时附加英国国际数据传输附录和瑞士修订条款。",
+          "AIPay, Inc. 位于美国（1111B South Governors Avenue, Dover, DE 19904, USA），第 6 节所列服务商会在美国及其他国家处理数据。来自欧洲经济区、英国或瑞士的个人数据传输到未获充分性认定的国家时，若接收方已加入欧盟—美国数据隐私框架（含英国、瑞士扩展），我们依据该框架传输；否则采用欧盟委员会标准合同条款（SCC），并在适用时附加英国国际数据传输附录和瑞士修订条款。",
           "如需相关保障措施的副本，可发信至 privacy@aisa.one 索取。",
         ],
       },
@@ -343,7 +350,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "12. 变更与联系我们",
         paragraphs: [
           "随着产品迭代我们可能更新本政策，并同步更新页面顶部的「最后更新」日期；若有重大变更，我们会在控制台或通过邮件告知。",
-          "AIPAY INC.（dba AIsa） · 隐私：privacy@aisa.one · 支持：developer@aisa.one · 网站：https://openwaka.com",
+          "AIPay, Inc.（dba AIsa） · 隐私：privacy@aisa.one · 支持：developer@aisa.one · 网站：https://openwaka.com",
         ],
       },
     ],
@@ -358,16 +365,16 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Política de Privacidade",
     subtitle:
-      "Como a AIPAY INC. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
-    updated: "Última atualização: 17 de dezembro de 2026",
+      "Como a AIPay, Inc. (operando como AIsa) coleta, usa, armazena e exclui dados quando sua equipe usa o serviço hospedado da Waka em openwaka.com e o app Waka para Slack.",
+    updated: "Última atualização: 19 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
       {
         id: "scope",
         heading: "1. Visão geral e escopo",
         paragraphs: [
-          "Esta Política de Privacidade aplica-se ao serviço hospedado da Waka operado pela AIPAY INC. (\"AIsa\", \"nós\") em openwaka.com, incluindo o console web, o app Waka para Slack e os canais WhatsApp e Telegram.",
-          "A OpenWaka também pode ser auto-hospedada. Em implantações próprias, o administrador da sua organização — e não a AIPAY INC. — controla os dados do workspace sob sua própria política.",
+          "Esta Política de Privacidade aplica-se ao serviço hospedado da Waka operado pela AIPay, Inc. (\"AIsa\", \"nós\") em openwaka.com, incluindo o console web, o app Waka para Slack e os canais WhatsApp e Telegram.",
+          "A OpenWaka também pode ser auto-hospedada. Em implantações próprias, o administrador da sua organização — e não a AIPay, Inc. — controla os dados do workspace sob sua própria política.",
         ],
       },
       {
@@ -428,7 +435,9 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
       {
         id: "subprocessors",
         heading: "6. Provedores e subprocessadores",
-        paragraphs: ["Compartilhamos dados apenas com provedores essenciais para operar o serviço hospedado, sob obrigações contratuais de confidencialidade e proteção de dados. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
+        paragraphs: [
+          "Também medimos o uso do produto por equipe para entender onde a configuração falha e se os resultados chegam às pessoas. Esses eventos podem incluir IDs de equipe e conta, etapas de login e convite, uso de recursos, resultados de conexões e aprovações, categorias de arquivos, estado de tarefas e entregas, duração, limites de uso e etapas de pagamento. Esses eventos de produto não incluem o texto das mensagens, nomes de arquivos, termos de busca nem credenciais. A análise do produto pode funcionar independentemente dos rastros do agente.",
+          "Trabalhamos com provedores sujeitos a obrigações contratuais de confidencialidade e proteção de dados para operar o serviço hospedado e medir seu uso. O openwaka.com envia rastros de execução do agente ao PostHog no formato padrão OpenTelemetry: IDs internos de usuário, equipe e conversa, canal, modelo, uso de tokens, tempos, códigos de status e as consultas de busca na web com links de origem e trechos curtos. Mensagens da conversa, arquivos e entradas e saídas de outras ferramentas não são incluídos, e tokens e credenciais são removidos dos links antes do envio:"],
         table: {
           headers: ["Provedor", "Função"],
           rows: [
@@ -441,7 +450,8 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
             ["Provedores de IA e API AIsa", "Inferência de modelos e consultas de dados comerciais solicitadas na conversa."],
             ["OOMOL Connector", "Gestão de tokens OAuth apenas para integrações que o membro conectar explicitamente."],
             ["Plataformas de mensagens (API Cloud do WhatsApp Business da Meta, Telegram, Slack)", "Entregam as mensagens nos canais de chat que sua equipe vincular. Cada plataforma também trata esses dados conforme seus próprios termos e política de privacidade."],
-            ["PostHog", "Rastros de execução do agente (OpenTelemetry) para monitorar estabilidade, custo e qualidade do serviço hospedado."],
+            ["PostHog", "Rastros de execução do agente e análise de uso, incluindo ID da conta, e-mail, método de cadastro e dados de pagamento (ID da fatura, valor, moeda e tipo)."],
+            ["Google Ads ou Meta Ads via PostHog", "Com sua permissão, um cookie próprio salva o ID do clique no anúncio e o horário da visita. Por até 90 dias, podemos associar seu cadastro, nova assinatura e recargas manuais ao anúncio e enviar essas conversões à plataforma indicada no aviso. No caso da Meta, o Pixel também pode registrar visualizações e cadastro. Recusar não afeta seu acesso."],
           ],
         },
         bullets: [
@@ -480,7 +490,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "international-transfers",
         heading: "10. Transferências internacionais de dados",
         paragraphs: [
-          "A AIPAY INC. está sediada nos Estados Unidos, e os provedores listados na Seção 6 tratam dados nos Estados Unidos e em outros países. Quando dados pessoais do EEE, do Reino Unido ou da Suíça são transferidos para um país sem decisão de adequação, usamos o EU-U.S. Data Privacy Framework e suas extensões para o Reino Unido e a Suíça quando o destinatário é certificado e, nos demais casos, as Cláusulas Contratuais Padrão da Comissão Europeia, com o Adendo de Transferência Internacional do Reino Unido e os ajustes suíços quando aplicáveis.",
+          "A AIPay, Inc. está sediada nos Estados Unidos (1111B South Governors Avenue, Dover, DE 19904, USA), e os provedores listados na Seção 6 tratam dados nos Estados Unidos e em outros países. Quando dados pessoais do EEE, do Reino Unido ou da Suíça são transferidos para um país sem decisão de adequação, usamos o EU-U.S. Data Privacy Framework e suas extensões para o Reino Unido e a Suíça quando o destinatário é certificado e, nos demais casos, as Cláusulas Contratuais Padrão da Comissão Europeia, com o Adendo de Transferência Internacional do Reino Unido e os ajustes suíços quando aplicáveis.",
           "Você pode solicitar uma cópia das salvaguardas aplicáveis em privacy@aisa.one.",
         ],
       },
@@ -498,7 +508,7 @@ const PRIVACY_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "12. Alterações e contato",
         paragraphs: [
           "Podemos atualizar esta política conforme o produto evolui, atualizando a data no topo da página e avisando sobre mudanças relevantes.",
-          "AIPAY INC. (dba AIsa) · Privacidade: privacy@aisa.one · Suporte: developer@aisa.one · Site: https://openwaka.com",
+          "AIPay, Inc. (dba AIsa) · Privacidade: privacy@aisa.one · Suporte: developer@aisa.one · Site: https://openwaka.com",
         ],
       },
     ],
@@ -519,7 +529,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Terms of Service",
     subtitle:
-      "Terms governing access to and use of the hosted Waka service at openwaka.com operated by AIPAY INC. (dba AIsa).",
+      "Terms governing access to and use of the hosted Waka service at openwaka.com operated by AIPay, Inc. (dba AIsa).",
     updated: "Last updated: December 4, 2026",
     tocTitle: "On this page",
     sections: [
@@ -527,7 +537,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "acceptance",
         heading: "1. Acceptance & Scope",
         paragraphs: [
-          "These Terms of Service (\"Terms\") form an agreement between AIPAY INC. (dba \"AIsa\", \"we\", \"us\") and you or the organization you represent (\"you\") governing your use of the hosted Waka service at openwaka.com, including the web console and the Waka Slack App.",
+          "These Terms of Service (\"Terms\") form an agreement between AIPay, Inc. (dba \"AIsa\", \"we\", \"us\") and you or the organization you represent (\"you\") governing your use of the hosted Waka service at openwaka.com, including the web console and the Waka Slack App.",
           "These Terms supplement the AIsa Services Agreement (available at https://aisa.one/legal/terms-of-service). If you self-host the open-source OpenWaka software on your own infrastructure, your use of the source code is governed by the repository license rather than these hosted service terms.",
         ],
       },
@@ -578,7 +588,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "7. Disclaimers & Limitation of Liability",
         paragraphs: [
           "The hosted Waka service is provided \"as is\" and \"as available.\" AI outputs may occasionally contain inaccuracies; you remain responsible for verifying important business, financial, or legal decisions.",
-          "To the maximum extent permitted by law, AIPAY INC. will not be liable for indirect, incidental, special, consequential, or lost-profit damages, and our total aggregate liability under these Terms will not exceed the fees you paid to us for the hosted Waka service in the twelve months preceding the claim (or USD $100 if you used the service free of charge).",
+          "To the maximum extent permitted by law, AIPay, Inc. will not be liable for indirect, incidental, special, consequential, or lost-profit damages, and our total aggregate liability under these Terms will not exceed the fees you paid to us for the hosted Waka service in the twelve months preceding the claim (or USD $100 if you used the service free of charge).",
         ],
       },
       {
@@ -593,7 +603,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "9. Changes & Contact",
         paragraphs: [
           "We may update these Terms from time to time by posting a revised version on this page with an updated date. Continued use after changes take effect constitutes acceptance.",
-          "AIPAY INC. (dba AIsa) · Email: developer@aisa.one · Website: https://openwaka.com",
+          "AIPay, Inc. (dba AIsa) · Email: developer@aisa.one · Website: https://openwaka.com",
         ],
       },
     ],
@@ -607,7 +617,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
   zh: {
     kicker: "法律条款",
     title: "服务条款",
-    subtitle: "规范你和团队使用由 AIPAY INC.（AIsa）在 openwaka.com 上运营的托管版 Waka 服务。",
+    subtitle: "规范你和团队使用由 AIPay, Inc.（AIsa）在 openwaka.com 上运营的托管版 Waka 服务。",
     updated: "最后更新：2026 年 12 月 4 日",
     tocTitle: "本页目录",
     sections: [
@@ -615,7 +625,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "acceptance",
         heading: "1. 接受与适用范围",
         paragraphs: [
-          "本服务条款（下称「本条款」）构成你或你所代表的组织与 AIPAY INC.（以「AIsa」名义运营）之间关于使用 openwaka.com 托管版 Waka 服务（含网页控制台与 Waka Slack 应用）的协议。",
+          "本服务条款（下称「本条款」）构成你或你所代表的组织与 AIPay, Inc.（以「AIsa」名义运营）之间关于使用 openwaka.com 托管版 Waka 服务（含网页控制台与 Waka Slack 应用）的协议。",
           "本条款补充《AIsa 服务协议》（https://aisa.one/legal/terms-of-service）。如果你自行托管开源版 OpenWaka，源代码的使用受仓库开源协议约束，不适用本托管服务条款。",
         ],
       },
@@ -666,7 +676,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "7. 免责声明与责任限制",
         paragraphs: [
           "托管版 Waka 按「现状」及「可用」基础提供。AI 输出可能偶有偏差，重要商业、财务或法律决策仍需由你复核确认。",
-          "在法律允许的最大范围内，AIPAY INC. 不对间接、附带、特殊或利润损失承担责任；我们在本条款下的累计赔偿上限不超过你在索赔前十二个月内为托管版 Waka 实际支付的费用（免费使用情形下不超过 100 美元）。",
+          "在法律允许的最大范围内，AIPay, Inc. 不对间接、附带、特殊或利润损失承担责任；我们在本条款下的累计赔偿上限不超过你在索赔前十二个月内为托管版 Waka 实际支付的费用（免费使用情形下不超过 100 美元）。",
         ],
       },
       {
@@ -681,7 +691,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "9. 条款变更与联系方式",
         paragraphs: [
           "我们可能适时更新本条款并在页面顶部更新日期；变更生效后继续使用即视为同意。",
-          "AIPAY INC.（dba AIsa） · 邮箱：developer@aisa.one · 网站：https://openwaka.com",
+          "AIPay, Inc.（dba AIsa） · 邮箱：developer@aisa.one · 网站：https://openwaka.com",
         ],
       },
     ],
@@ -696,7 +706,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
     kicker: "Legal",
     title: "Termos de Serviço",
     subtitle:
-      "Termos que regem o acesso e uso do serviço hospedado da Waka em openwaka.com, operado pela AIPAY INC. (AIsa).",
+      "Termos que regem o acesso e uso do serviço hospedado da Waka em openwaka.com, operado pela AIPay, Inc. (AIsa).",
     updated: "Última atualização: 4 de dezembro de 2026",
     tocTitle: "Nesta página",
     sections: [
@@ -704,7 +714,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         id: "acceptance",
         heading: "1. Aceitação e escopo",
         paragraphs: [
-          "Estes Termos de Serviço (\"Termos\") constituem um acordo entre a AIPAY INC. (\"AIsa\", \"nós\") e você ou a organização que você representa (\"você\") para uso do serviço hospedado da Waka em openwaka.com, incluindo o console web e o app Waka para Slack.",
+          "Estes Termos de Serviço (\"Termos\") constituem um acordo entre a AIPay, Inc. (\"AIsa\", \"nós\") e você ou a organização que você representa (\"você\") para uso do serviço hospedado da Waka em openwaka.com, incluindo o console web e o app Waka para Slack.",
           "Estes Termos complementam o AIsa Services Agreement (https://aisa.one/legal/terms-of-service). Caso você auto-hospede o código aberto da OpenWaka em sua própria infraestrutura, aplica-se a licença do repositório.",
         ],
       },
@@ -755,7 +765,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "7. Isenções e limitação de responsabilidade",
         paragraphs: [
           "O serviço hospedado é fornecido \"no estado em que se encontra\" e \"conforme disponível\". Respostas de IA podem conter imprecisões; você permanece responsável por validar decisões críticas de negócio.",
-          "Na extensão máxima permitida em lei, a AIPAY INC. não responde por danos indiretos ou lucros cessantes, e nossa responsabilidade total acumulada limita-se ao valor pago por você pelo serviço hospedado da Waka nos 12 meses anteriores ao evento (ou US$ 100 em uso gratuito).",
+          "Na extensão máxima permitida em lei, a AIPay, Inc. não responde por danos indiretos ou lucros cessantes, e nossa responsabilidade total acumulada limita-se ao valor pago por você pelo serviço hospedado da Waka nos 12 meses anteriores ao evento (ou US$ 100 em uso gratuito).",
         ],
       },
       {
@@ -770,7 +780,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         heading: "9. Alterações e contato",
         paragraphs: [
           "Podemos atualizar estes Termos periodicamente, atualizando a data no topo desta página. O uso contínuo após a vigência implica aceitação.",
-          "AIPAY INC. (dba AIsa) · E-mail: developer@aisa.one · Site: https://openwaka.com",
+          "AIPay, Inc. (dba AIsa) · E-mail: developer@aisa.one · Site: https://openwaka.com",
         ],
       },
     ],

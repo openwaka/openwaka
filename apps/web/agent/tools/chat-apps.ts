@@ -134,6 +134,14 @@ export function chatAppTools(canConnectSlack: boolean, env: NodeJS.ProcessEnv = 
           openUrl: await openUrl(),
         };
       }
+      if (!canLinkChat(member.user)) {
+        return {
+          ok: false as const,
+          status: "email_verification_required" as const,
+          channel: "telegram" as const,
+          message: "Verify your Waka email before linking Telegram. Sign in with an email code if available, or ask the operator to enable email codes.",
+        };
+      }
       const target = { orgId, userId, memberId, channel: "telegram" as const, locale, callId: ctx.callId };
       await ctx.getToken(chatAppSignIn(target, env), { authKey: chatAppAuthKey(target), displayName: chatAppDisplayName("telegram") });
       const refreshed = await db.query.telegramBinding.findFirst({

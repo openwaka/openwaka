@@ -613,6 +613,9 @@ export async function deleteUserDatabaseRecords(input: {
          OR left(identifier, ${userCodePrefix.length}) = ${userCodePrefix}
          OR identifier = ${passwordAttemptKey}
     `);
+    await tx.delete(tables.chatStateCache).where(and(
+      inArray(tables.chatStateCache.keyPrefix, ["openwaka:google-click", "openwaka:meta-click"]), eq(tables.chatStateCache.cacheKey, input.userId),
+    ));
     if (input.waUserIds.length > 0) {
       await tx.delete(tables.whatsappLogin).where(inArray(tables.whatsappLogin.waUserId, [...input.waUserIds]));
     }

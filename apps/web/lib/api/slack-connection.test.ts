@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
-import { hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
+import { hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
 import { GET as channels, PATCH as patchChannels } from "../../app/api/orgs/[orgId]/channels/slack/channels/route";
 import { DELETE, GET, PATCH } from "../../app/api/orgs/[orgId]/channels/slack/route";
 import { GET as callback } from "../../app/api/slack/oauth/callback/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
+import { selectableModels } from "../model-catalog";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { invalidateSlackConnections, removeRevokedSlackConnection, resolveSlackBotToken, slackConnectionForTeam } from "../slack-connection";
 
@@ -69,6 +70,12 @@ function slackApi(t: TestContext) {
         if (code === "other-workspace") return Response.json({ ...fixture, team: { id: "TOTHER", name: "Other workspace" } });
         return Response.json(fixture);
       }
+      case "/api/conversations.list":
+        return Response.json({ ok: true, channels: [
+          { id: "CA", name: "partners", is_member: true, is_ext_shared: true },
+          { id: "CI", name: "internal", is_member: true },
+          { id: "COTHER", name: "notjoined", is_member: false },
+        ] });
       case "/api/auth.revoke":
         return Response.json({ ok: true, revoked: true });
       default:
@@ -277,6 +284,7 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   const fetch = slackApi(t);
   const events = captureProductEvents(t);
   await finish(await start(), "connected");
+  assert.equal((await events.next()).event, "waka_connection_started");
   const connected = await events.next();
   assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", admin]);
   assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgId, channel: "slack" });
@@ -288,6 +296,8 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   await hydrateSlackThreadCache(connection.id, "CONE", ts, [{ ts, text: "hello" }], true);
   await recordWakaSlackPost(connection.id, "CONE", ts, ts);
   assert.ok(await readWakaSlackPost(connection.id, "CONE", ts));
+  assert.ok(await muteSlackThread(connection.id, "CONE", ts, ts));
+  assert.equal(await slackThreadActivity(connection, "CONE", ts), "muted");
   let countAtUninstall = -1;
   let tokenAtUninstall: string | null | undefined;
   fetch.mock.mockImplementation(async () => {
@@ -299,6 +309,8 @@ test("Slack disconnect deletes the row and clears the cache before attempting to
   assert.equal(countAtUninstall, 0);
   assert.equal(await readSlackThreadCache(connection.id, "CONE", ts), null);
   assert.equal(await readWakaSlackPost(connection.id, "CONE", ts), null);
+  assert.equal(await slackThreadActivity(connection, "CONE", ts), null);
+  assert.equal(await muteSlackThread(connection.id, "CONE", ts, ts), false);
   assert.equal(await db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId)), 0);
   assert.equal(tokenAtUninstall, null);
   assert.equal(response.status, 200);
@@ -356,7 +368,7 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
     assert.equal((await patch({ updates: [{ ...update, ...invalid }] })).status, 400);
   }
   const saved = await patch({ allowExternalChannels: false, updates: [update] });
-  const normalized = { allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
+  const normalized = { defaultModel: null, allowExternalPrompt: true, threadReplyMode: "auto", newPostsMode: "auto" };
   assert.equal(saved.status, 200);
   assert.deepEqual(await saved.json(), { allowExternalChannels: false, policies: { CA: normalized } });
   assert.equal((await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }))?.updatedByUserId, admin);
@@ -375,8 +387,9 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   const response = await orgRequest(channels, admin);
   assert.equal(response.status, 200);
   assert.equal(pages, 2);
-  const defaults = { allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
+  const defaults = { defaultModel: null, allowExternalPrompt: false, threadReplyMode: "preview", newPostsMode: "preview" };
   assert.deepEqual(await response.json(), {
+    externalPermissionsEnabled: true, catalog: selectableModels(process.env),
     workspaceName: fixture.team.name, slackTeamId: fixture.team.id, allowExternalChannels: false,
     channels: [
       { id: "CA", name: "alpha", isPrivate: true, isExternal: true, policy: normalized },
@@ -386,4 +399,28 @@ test("Slack admin updates validate, normalize and merge paginated joined channel
   });
   assert.deepEqual(await (await patch({ updates: [{ channelId: "CA", ...defaults }] })).json(),
     { allowExternalChannels: false, policies: { CA: defaults } });
+});
+
+test("joined channel models work independently of external permissions and disappear on disconnect", async t => {
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS: "off" });
+  slackApi(t);
+  await finish(await start(), "connected");
+  const patch = (update: object) => patchChannels(new Request(base, { method: "PATCH", body: JSON.stringify({ updates: [update] }) }),
+    { params: Promise.resolve({ orgId }) });
+  const model = "google/gemini-4-neon";
+  assert.equal((await patch({ channelId: "CA", threadReplyMode: "auto" })).status, 404);
+  assert.equal((await patch({ channelId: "CA", defaultModel: "other/model" })).status, 400);
+  assert.equal((await patch({ channelId: "COTHER", defaultModel: model })).status, 400);
+  for (const channelId of ["CA", "CI"]) assert.equal((await patch({ channelId, defaultModel: model })).status, 200);
+  const result = await (await orgRequest(channels, admin)).json();
+  assert.equal(result.externalPermissionsEnabled, false);
+  assert.deepEqual(result.channels.map((c: { policy: { defaultModel: string } }) => c.policy.defaultModel), [model, model]);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  assert.equal((await patch({ channelId: "CI", newPostsMode: "auto" })).status, 400);
+  assert.equal((await patch({ channelId: "CA", newPostsMode: "auto" })).status, 200);
+  assert.equal((await patch({ channelId: "CA", defaultModel: null })).status, 200);
+  const row = await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId, slackChannelId: "CA" } });
+  assert.deepEqual([row?.newPostsMode, row?.defaultModel], ["auto", null]);
+  await orgRequest(DELETE, admin);
+  assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: orgId } }), undefined);
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { signInStarted, signInFailed } from "@/lib/analytics/access-flow";
+
 import { useId, useState, type ComponentProps, type FormEvent } from "react";
 
 import { AuthTitle, authButtonClass, authInputClass } from "@/components/auth-shell";
@@ -35,10 +37,12 @@ function PasswordSignIn({ title, above, initialEmail = "", lockEmail, autoFocusE
     const timeZone = browserTimeZone();
     const fallback = signUp ? "loginPasswordSignUpError" : "loginPasswordSignInError";
     try {
+      signInStarted("password", signUp);
       const result = signUp
         ? await authClient.signUp.email({ email, password, name: email.split("@")[0], locale, ...(timeZone ? { timeZone } : {}) })
         : await authClient.signIn.email({ email, password });
       if (result.error) {
+        signInFailed("password", "submit", result.error);
         const key = errorCopyKey(result.error.code);
         setError(key === "errorGeneric" ? fallback : key);
       } else await onSignedIn();

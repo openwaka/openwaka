@@ -192,14 +192,12 @@ export async function handleTelegramContentDelta({ data }: { data: ContentDeltaD
 export async function handleTelegramContentCompleted({ data }: { data: ContentCompletedData }, ctx: Context) {
   const progress = active(ctx);
   if (!progress || data.kind !== "text") return;
-  if (data.phase === "reply") {
-    clearTelegramProgress(ctx.state);
-    return;
-  }
-  if (data.phase !== "narration") return;
+  // A replacement generation can reuse the same draft, without the interrupted text.
   delete progress.streamPartId;
   delete progress.streamText;
-  if (data.interrupted || typeof data.value !== "string") return;
+  if (data.interrupted) return;
+  if (data.phase === "reply") return clearTelegramProgress(ctx.state);
+  if (data.phase !== "narration" || typeof data.value !== "string") return;
   const status = firstLine(data.value);
   if (status) {
     progress.narration = status;

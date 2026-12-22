@@ -24,7 +24,7 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 
 ## How to use it
 
-- Link: ask Waka in web chat or a one-to-one Slack DM to connect WhatsApp (Waka sends a private connect button in chat that opens the WhatsApp link dialog in Chat apps and confirms once you finish linking), or sign in to the web console, open Chat apps, and choose Link WhatsApp. Then send the prefilled code to the business number (or scan the QR code). The code works once and expires after 10 minutes. Waka welcomes you with your team's name and a few things to try, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
+- Link: ask Waka in web chat or a one-to-one Slack DM to connect WhatsApp (Waka sends a private connect button in chat that opens the WhatsApp link dialog in Chat apps and confirms once you finish linking), or sign in to the web console, open Chat apps, and choose Link WhatsApp. Then send the prefilled code to the business number (or scan the QR code). The code works once and expires after 10 minutes. Waka welcomes you with your team's name, a few things to try, and any tools already connected for you or your team, in your team's reply language or, if none is set, your account language. Slack-only members without a linked web account must sign in to the web console with the verified email matching their Slack profile and join the team first.
 - Once linked, Chat apps shows Open chat, which opens the conversation with the business number.
 - Messages run in the team of the member that requested the link code.
 - Files you send: photos, documents and voice notes. Waka can keep a copy in your private files and transcribes voice notes; if it cannot, it asks you to type.
@@ -38,9 +38,9 @@ Linking WhatsApp gives you a private one-to-one chat with your team's Waka throu
 - One WhatsApp account belongs to one member at a time. To move it to another member, check both team names and the requesting email in WhatsApp. Reply `CONFIRM MOVE` within five minutes, or `CANCEL MOVE` to cancel. The previous conversation history stays behind. Unlinking also deletes that history.
 - Files Waka sends are limited to 25 MB each, and incoming files over 25 MB are not retrieved. WhatsApp's own limits also apply.
 - WhatsApp only allows free-form messages within 24 hours of your last message. A scheduled result that misses this window is held. If an approved notice template is set up, you get a notice, and the result arrives after you reply.
-- Each reply is posted when it is complete, not streamed.
+- Waka sends the reply when it’s complete. You can add details while Waka works. They can change the reply in progress.
 - Replies avoid tables and use short paragraphs or numbered lines.
-- If your admin changes the business number, message the new number or link again.
+- If your admin changes the business number, message the new number or link again. Setup and Members show a connection only for the current business number.
 
 ## Common misconceptions
 

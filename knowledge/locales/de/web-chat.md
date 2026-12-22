@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 407324b82932
+source: 68c443e7bd00
 ---
 
 ## Überblick
@@ -15,6 +15,8 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 - Sie haben eine Unterhaltung pro Team. Wenn Sie in der Konsole das Team wechseln, öffnet sich die Unterhaltung dieses Teams.
 
 ## Verwendung
+
+Geben Sie `!` ein, um die [Antwortbefehle](model-selection.md) mit ihren Modellen anzuzeigen. Klicken Sie auf einen Befehl oder wählen Sie ihn mit den Pfeiltasten und Enter oder Tab. Esc schließt das Menü. Erkannte Befehle erscheinen bei der Eingabe und in der gesendeten Nachricht hervorgehoben.
 
 - Öffnen Sie Chat und tippen Sie Ihre Anfrage. In einer neuen, leeren Unterhaltung beginnt Waka mit einer kurzen Vorstellung in Ihrer Sprache: ein paar Dinge, die er mit den Skills und Verbindungen Ihres Teams tun kann, und welche Chat-Apps verfügbar sind. Diese erste Antwort zählt als normale Anfrage.
 - Bis Sie Ihre erste Nachricht senden, stehen über dem Nachrichtenfeld einige fertige Playbook-Karten. Klicken Sie auf eine, um ihre Anfrage ins Feld zu übernehmen, passen Sie sie bei Bedarf an und senden Sie sie. Alle Skills durchsuchen öffnet die Seite Skills.
@@ -33,11 +35,13 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 ## Grenzen
 
 - Eine Nachricht kann bis zu 10 Dateien mit jeweils höchstens 25 MB enthalten. Sie können Sprachaufnahmen anhängen, aber Waka transkribiert sie im Web-Chat nicht. Wenn eine Sprachnachricht transkribiert werden soll, senden Sie sie über WhatsApp, die einzige Chat-App, in der Waka Sprachnachrichten transkribiert.
+- Wenn ein Upload fehlschlägt, versuchen Sie es erneut oder entfernen Sie die Datei vor dem Senden. Entfernen Sie zu große Dateien. Wenn Sie mehr als 10 Dateien auswählen, prüfen Sie vor dem Fortfahren, welche übersprungen wurden. Waka kann lange Dateinamen kürzen. Erneute Versuche nutzen denselben Upload. Entfernen Sie eine unfertige Datei, wird temporärer Platz frei. Wurde die gespeicherte Kopie geändert, benennen Sie das Original vor dem erneuten Anhängen um.
+- Scheitert der Versand, während Sie schon weiterschreiben, bleiben der bisherige Text und alle Anhänge zusammen über dem Eingabefeld. Senden oder leeren Sie den neuen Entwurf und wählen Sie „Entwurf wiederherstellen“. Beim Verlassen des Chats gehen ungesendete Entwürfe verloren.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt.
-- Stopp bittet Waka, abzubrechen. Eine Antwort, die fast fertig ist, kann trotzdem noch abgeschlossen werden.
+- Stopp gilt für die gesendete Nachricht. Klicken Sie sehr früh, versucht Waka den Abbruch beim Start kurz erneut. Eine fast fertige Antwort kann trotzdem ankommen.
 - Antworten stellen Markdown dar, auch Tabellen.
 
 ## Häufige Irrtümer
 
 - „Mein Web-Chat und WhatsApp teilen sich einen Verlauf.“ Nein. Jede App führt ihre eigene Unterhaltung. Dateien und Gedächtnis gelten übergreifend.
-- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Nein. Beide Tabs zeigen dieselbe Unterhaltung, und Nachrichten, die gesendet werden, während Waka arbeitet, warten, bis sie an der Reihe sind.
+- „Zwei Browser-Tabs ergeben zwei Unterhaltungen.“ Beide Tabs zeigen dieselbe Unterhaltung. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.

@@ -11,11 +11,12 @@ import type { SlackChannelState } from "eve/channels/slack";
 import type { ToolContext } from "eve/tools";
 
 import { deleteAccountForUser, setDeletionDepsForTests } from "../../lib/api/deletion";
+import { APPROVAL_COPY } from "../../lib/approval-copy";
 import slack from "../channels/slack";
 import { publishDocTool } from "../tools/docs";
 import {
   clearOrgSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
-  SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
+  SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID as postAuto, SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
 import { dispatchDueReminders } from "./scheduled-run";
 import { memoryGrant } from "./memory-scope";
@@ -36,7 +37,7 @@ const secret = "fixture-secret";
 const permalink = "https://example.slack.com/archives/CROOM/p123456";
 after(() => db.$client.end());
 
-type Button = { action_id: string; value: string; style: string; text: { text: string } };
+type Button = { action_id: string; value: string; style: string; text: { text: string }; confirm?: { text: { text: string } } };
 type Block = { type: string; text?: string; elements?: Button[] };
 
 async function fixture(t: TestContext, locale = "en", external = true, channel = "CROOM", unavailable = false, deferStart = false) {
@@ -111,6 +112,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
         uploads.push(Buffer.from(init?.body as Uint8Array).toString());
         return new Response("OK");
       case "files.completeUploadExternal": return Response.json({ ok: true, files: JSON.parse(fields.files) });
+      case "chat.update": return Response.json({ ok: true, channel: fields.channel, ts: fields.ts });
       case "files.delete":
       case "chat.delete": return Response.json({ ok: true });
       default: throw new Error("Unexpected Slack request " + operation);
@@ -142,7 +144,7 @@ async function fixture(t: TestContext, locale = "en", external = true, channel =
   if (!deferStart) await emit("turn.started");
   const all = (name: string) => calls.filter(c => c.operation === name).map(c => c.fields);
   const blocks = (): Block[] => all("chat.postMessage").flatMap(call => JSON.parse(call.blocks ?? "[]"));
-  const buttons = () => blocks().flatMap(b => b.elements ?? []);
+  const buttons = () => all("chat.update").flatMap<Block>(call => JSON.parse(call.blocks ?? "[]")).filter(b => b.type === "actions").flatMap(b => b.elements ?? []);
   const writes = () => calls.filter(c => (c.operation === "chat.postMessage" && c.fields.channel === channelId) ||
     (c.operation === "files.completeUploadExternal" && c.fields.channel_id === channelId));
   function privateOnly() {
@@ -232,8 +234,9 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
   const messages = f.all("chat.postMessage");
   assert.ok(messages.length >= 3 && messages.every(m => m.channel === "USENDER" && !m.thread_ts));
   assert.deepEqual(f.all("chat.getPermalink"), [{ channel: "CROOM", message_ts: "123.456" }]);
-  assert.equal(messages[0].text, `Posts in <#CROOM> as a reply in <${permalink}|this thread> once you approve.\n` +
-    "External channel replies require preview by default to help prevent sharing internal data. Admins can adjust this in <https://openwaka.com/channels|Chat apps>.");
+  assert.equal(messages[0].text, `Posts in <#CROOM> as a reply in <${permalink}|this thread> once you approve.`);
+  assert.deepEqual(f.blocks().filter(b => b.type === "context").map(b => JSON.stringify(b)),
+    [JSON.stringify({ type: "context", elements: [{ type: "mrkdwn", text: "External channels need a review by default, so internal info isn't shared by mistake." }] })]);
   assert.ok(messages.at(-1)!.blocks.includes(`<${permalink}|this thread>`));
   const markdown = f.blocks().filter(b => b.type === "markdown").map(b => b.text!);
   assert.equal(markdown.join(""), draft);
@@ -267,13 +270,13 @@ test("external Slack reviews show the entire draft and both previews, acknowledg
 });
 
 for (const [locale, warning, approve, decline] of [
-  ["zh", "外部", "发送到 #partners", "拒绝"], ["pt-BR", "canais externos", "Publicar em #partners", "Rejeitar"],
+  ["zh", "外部", "发送到 #partners", "拒绝"], ["pt-BR", "Canais externos", "Publicar em #partners", "Rejeitar"],
 ]) {
   test(`file-only Slack reviews localize controls and reject without posting (${locale})`, async t => {
     const f = await fixture(t, locale);
     await f.stage();
     await f.settle();
-    assert.ok(f.all("chat.postMessage")[0].text.includes(warning));
+    assert.ok(JSON.stringify(f.blocks().filter(b => b.type === "context")).includes(warning));
     assert.deepEqual(f.buttons().map(b => b.text.text), [approve, decline]);
     await (await f.click(reject)).finished;
     await (await f.click(post)).finished;
@@ -296,7 +299,7 @@ for (const [locale, fallback] of [
     f.privateOnly();
     assert.equal(f.buttons()[0].text.text, fallback);
     const [dm] = f.all("chat.postMessage");
-    assert.ok(dm.blocks.includes("<#CROOM>") && dm.blocks.includes("<https://openwaka.com/channels|"));
+    assert.ok(dm.blocks.includes("<#CROOM>") && dm.blocks.includes('"type":"context"'));
     assert.doesNotMatch(dm.blocks, /undefined|null|archives/);
     if (locale === "en") assert.match(dm.text, /^Posts in <#CROOM> once you approve\./);
     await (await f.click(reject)).finished;
@@ -341,6 +344,48 @@ test("Slack button signatures, installation, requester and live membership must 
   assert.ok(await f.pending());
   await assert.rejects(readDoc({ docId: draft.docId }), /not_found/);
   assert.equal(f.all("chat.delete").length, 0);
+});
+
+for (const change of ["title", "visibility", "legacy"]) {
+  test("a stale Doc snapshot never publishes its companions: " + change, async t => {
+    const f = await fixture(t);
+    const first = await f.doc("First");
+    const second = await f.doc("Second");
+    await f.reply("Review both");
+    const pending = (await f.pending())!;
+    const review = JSON.parse(pending.value);
+    assert.equal(review.docs[0].version, 1);
+    assert.equal(review.docs[0].visibility, "team");
+    assert.equal(review.docs[0].title, "First");
+    if (change === "legacy") {
+      delete review.docs[1].version;
+      await db.update(tables.chatStateCache).set({ value: JSON.stringify(review) })
+        .where(eq(tables.chatStateCache.cacheKey, pending.cacheKey));
+    } else {
+      await db.update(tables.doc).set(change === "title" ? { title: "Revised" } : { visibility: "public" })
+        .where(eq(tables.doc.id, second.docId));
+    }
+    await (await f.click(post)).finished;
+    f.privateOnly();
+    assert.equal(await f.pending(), undefined);
+    assert.equal((await readDoc({ userId: f.userId, docId: first.docId })).doc.visibility, "team");
+    const { doc } = await readDoc({ userId: f.userId, docId: second.docId });
+    assert.equal(doc.title, change === "title" ? "Revised" : "Second");
+    assert.equal(doc.visibility, change === "visibility" ? "public" : "team");
+    assert.match(f.all("chat.postMessage").at(-1)!.text, /fresh review/);
+  });
+}
+
+test("a failure enabling review buttons reclaims the saved review and private preview", async t => {
+  const f = await fixture(t);
+  const draft = await f.doc();
+  f.failNext("chat.update");
+  await f.reply("Check this");
+  f.privateOnly();
+  assert.doesNotMatch(f.all("chat.postMessage")[0].blocks, /"actions"/);
+  assert.equal(f.all("chat.delete").length, 1);
+  assert.equal(await f.pending(), undefined);
+  await draft.removed();
 });
 
 test("a failed first post keeps the same review expiry and previews for an explicit retry", async t => {
@@ -437,12 +482,43 @@ const approval = {
   },
 };
 
+test("Slack uses the team language for Eve's budget controls and keeps it through settlement", async t => {
+  const f = await fixture(t, "de", false);
+  await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, f.orgId));
+  const { createSessionLimitContinuationRequest } = requireEve("#harness/hitl/budget-request.js");
+  const budget = createSessionLimitContinuationRequest({ sessionId: "test", turnSequence: 1, windowIndex: 0 });
+  await f.emit("interaction.opened", { ...budget, subject: { turnId: "turn" } });
+  const card = f.posts[0] as { text: string; blocks: { elements: { options: { value: string; text: { text: string } }[] }[] }[] };
+  assert.equal(card.text, APPROVAL_COPY.zh.usageLimitPrompt);
+  assert.doesNotMatch(JSON.stringify(card), /usage limit|usage window|Stop now/);
+  assert.deepEqual(card.blocks[1].elements[0].options.map(o => [o.value, o.text.text]), [["approve", "批准"], ["deny", "停止"]]);
+  for (const [message, optionId] of [["批准", "approve"], ["继续", "approve"], ["停止", "deny"]]) {
+    const result = await adapter.deliver({ message, state: { wakaTypedText: message } }, f.ctx);
+    assert.deepEqual(result.answers, [{ interactionId: budget.interactionId, optionId }]);
+  }
+  const updates: unknown[] = [];
+  t.mock.method(f.ctx.slack, "request", async (operation: string, body: unknown) => {
+    if (operation === "chat.update") updates.push(body);
+    return { ok: true };
+  });
+  await f.emit("interaction.settled", { interactionId: budget.interactionId, outcome: "declined" });
+  assert.match(JSON.stringify(updates), /已停止/);
+  assert.doesNotMatch(JSON.stringify(updates), /eve_input:|usage limit/);
+});
+
 test("an internal approval stays in the thread", async t => {
   const f = await fixture(t, "en", false);
   await f.emit("interaction.opened", approval);
   assert.equal(f.posts.length, 1);
   assert.equal(f.ctx.state.interactionCards[0].destination, "thread");
   assert.equal(f.notices.length, 0);
+});
+
+test("Slack does not ask to continue a scheduled run at its usage limit", async t => {
+  const f = await fixture(t, "en", false, "CROOM", false, true);
+  Object.assign(f.tool.session.auth.current.attributes, { scheduledOccurrenceId: "occurrence" });
+  await f.emit("interaction.opened", { ...approval, request: { ...approval.request, kind: "budget" } });
+  assert.equal(f.posts.length + f.all("chat.postMessage").length + f.notices.length, 0);
 });
 
 for (const native of [false, true]) {
@@ -879,6 +955,69 @@ test("Slack Connect previews allow only the internal requester, and a workspace 
   assert.equal(await f.pending(), undefined);
 });
 
+test("an admin can post a Slack Connect draft and switch the channel to direct posting from the review card", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  process.env.BETTER_AUTH_URL = "https://waka.example.test/";
+  await f.emit("turn.started");
+  await f.reply("Draft");
+  f.privateOnly();
+  assert.deepEqual(f.buttons().map(b => b.action_id), [post, postAuto, reject]);
+  assert.match(f.buttons()[1].confirm!.text.text, /in #partners without asking you first\. Email, scheduled tasks and paid lookups still need approval/);
+  await (await f.click(postAuto, { user: "UPARTNER" })).finished;
+  assert.deepEqual(f.writes(), []);
+  await (await f.click(postAuto)).finished;
+  assert.equal(f.writes().length, 1);
+  const saved = await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId, slackChannelId: "CROOM" } });
+  assert.deepEqual([saved?.threadReplyMode, saved?.newPostsMode, saved?.allowExternalPrompt, saved?.updatedByUserId],
+    ["auto", "auto", false, f.userId]);
+  const notice = f.all("chat.postMessage").at(-1)!;
+  assert.equal(notice.channel, "DPREVIEW");
+  assert.match(notice.text, /^Posted\. From now on Waka replies in <#CROOM> directly/);
+  assert.match(notice.text, /<https:\/\/waka\.example\.test\/channels\|Chat apps>\.$/);
+});
+
+test("a member demoted before clicking still posts the draft but keeps the review setting", async t => {
+  const f = await fixture(t, "zh", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  await f.emit("turn.started");
+  await f.reply("Draft");
+  assert.equal(f.buttons()[1].text.text, "发送，以后这个群直接发");
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, f.memberId));
+  await (await f.click(postAuto)).finished;
+  assert.equal(f.writes().length, 1);
+  assert.equal(await db.query.slackChannelPolicy.findFirst({ where: { organizationId: f.orgId } }), undefined);
+  assert.match(f.all("chat.postMessage").at(-1)!.text, /只有团队管理员能改成直接发送/);
+});
+
+test("rooms reviewed for guests or an unverified audience never offer direct posting", async t => {
+  const f = await fixture(t, "en", false, "CROOM", true, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, f.memberId));
+  await f.emit("turn.started");
+  await f.reply("Draft");
+  assert.deepEqual(f.buttons().map(b => b.action_id), [post, reject]);
+  assert.doesNotMatch(JSON.stringify(f.blocks()), /direct posting/);
+});
+
+test("members see which admins can turn on direct posting instead of the button", async t => {
+  const f = await fixture(t, "en", true, "CROOM", false, true);
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
+  const adminId = await makeTestUser();
+  t.after(() => dropTestUsers([adminId]));
+  await db.update(tables.user).set({ name: "Avery" }).where(eq(tables.user.id, adminId));
+  await db.insert(tables.member).values({ id: "m-" + adminId, organizationId: f.orgId, userId: adminId, role: "admin" });
+  await f.emit("turn.started");
+  await f.reply("Draft");
+  assert.deepEqual(f.buttons().map(b => b.action_id), [post, reject]);
+  const notice = f.blocks().find(b => JSON.stringify(b).includes("Avery"));
+  assert.ok(notice, "the review card names the admin");
+  assert.equal((notice as { type: string }).type, "context");
+  assert.match(JSON.stringify(notice), /To post directly, ask an admin \(Avery\)\./);
+});
+
 test("automatic Slack Connect replies use the original thread without a review", async t => {
   const f = await fixture(t, "en", true, "CROOM", false, true);
   process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = f.orgId;
@@ -886,7 +1025,9 @@ test("automatic Slack Connect replies use the original thread without a review",
     organizationId: f.orgId, slackTeamId: f.ctx.slack.teamId, slackChannelId: "CROOM", threadReplyMode: "auto",
   });
   await f.emit("turn.started");
-  await f.reply("Direct reply");
+  await f.reply("Direct reply for @Maya Lin");
+  assert.equal(f.all("users.list").length, 0);
+  assert.match(JSON.stringify([f.posts, f.writes()]), /@Maya Lin/);
   assert.equal(f.buttons().length, 0);
   assert.equal(f.posts.length + f.writes().length, 1);
 });
@@ -914,8 +1055,9 @@ for (const mode of ["auto", "preview", "paused"]) {
     f.tool.session.auth.initiator = current;
     await f.emit("turn.started");
     if (mode === "preview") await f.stage();
-    await f.reply("Team digest");
+    await f.reply("Team digest for @Maya Lin");
     await f.settle();
+    assert.equal(f.all("users.list").length, 0);
     const row = await db.query.message.findFirst({ where: { id: scheduledSegmentId } });
     assert.equal(row?.error, mode === "paused" ? "slack_external_paused" : null);
     assert.equal(row?.status, mode === "paused" ? "failed" : "done");
@@ -1017,9 +1159,10 @@ test("Slack reasoning and narration content.completed events reuse turn.started 
   assert.equal(f.all("conversations.info").length, infoCallsBefore);
   assert.equal(f.all("users.list").length, usersListBefore);
 
-  // Interrupted replies and final replies still perform a live check and catch a room that became external mid-turn.
-  f.room.external = true;
+  // A cut-off generation never posts, even internally. The final reply still checks the live audience.
   await f.emit("content.completed", { kind: "text", phase: "reply", runId: "r1", value: "partial", interrupted: true });
+  assert.equal(f.posts.length + f.writes().length, 0);
+  f.room.external = true;
   await f.reply("Final team reply");
   await f.settle();
   assert.ok(f.all("conversations.info").length > infoCallsBefore);

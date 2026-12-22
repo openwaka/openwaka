@@ -2,57 +2,60 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: d7915606ca27
+source: 0f876a0948f4
 ---
 
 ## O que faz
 
-Antes de certas ações, a Waka pausa e pede sua aprovação. A ação não começa até você responder e nunca roda se você recusar. A Waka decide quando perguntar por regras fixas, então ninguém consegue convencê-la a não perguntar.
+A Waka espera sua aprovação antes de certas ações. Se você recusar, a ação não acontece. Essas regras são fixas.
 
 Estas ações esperam aprovação:
 
-- Num serviço conectado, enviar ou encaminhar mensagens e e-mails, publicar posts ou boletins, transmitir atualizações, notificar pessoas, postar comentários, solicitar pagamentos, emitir documentos fiscais (como NF-e ou NFS-e), convidar pessoas ou compartilhar acesso. Alterações no calendário com participantes ou notificações ativadas também pedem aprovação. Ações marcadas como destrutivas também pedem aprovação.
+- Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
+- Mudar o [estilo de comunicação ou as instruções](personalization-and-brand-kit.md) no chat exige aprovação de quem pediu a mudança, que deve ser administrador.
+- Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
 - Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
 - Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
 - Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
-- Atualizar uma tarefa agendada no chat para alterar instrução, agendamento, visibilidade, retomá-la ou aumentar/habilitar o orçamento AIsa (pausar, renomear ou reduzir o orçamento dispensa aprovação).
+- No chat, alterar a instrução, o agendamento, a visibilidade ou o canal do Slack de uma tarefa, retomá-la ou ativar ou aumentar o orçamento AIsa. Pausar, renomear ou reduzir o orçamento dispensa aprovação.
 - Cancelar uma tarefa agendada de vez. A aprovação mostra o nome da tarefa e a próxima execução.
-- Atualizar um Doc online existente que esteja atualmente compartilhado publicamente. A aprovação mostra o nome e a versão do Doc e confirma que qualquer pessoa com o link público verá a nova versão imediatamente.
-- Consultas pagas na web acima de US$ 0,30 por pedido por padrão. Se houver um orçamento aprovado para a conversa ou tarefa agendada, vale o saldo desse orçamento. No chat, você pode aprovar só o lote, aprovar um total para a conversa por sete dias ou recusar. Definir ou alterar o orçamento da conversa sempre exige aprovação.
+- Atualizar um Doc público. A Waka mostra o Doc e a versão. O link exibe a atualização na hora.
+- Excluir qualquer [Doc online](online-docs.md). A Waka mostra o título e avisa se o link público vai parar de funcionar imediatamente.
+- Consultas pagas acima de US$ 0,30 por pedido por padrão ou acima do orçamento da conversa ou tarefa. O cartão avisa se o custo puder superar a estimativa. Aprove o lote, defina um orçamento para sete dias de conversa ou recuse. Alterações no orçamento da conversa sempre exigem aprovação.
 
-Um pedido também pergunta antes de passar de US$ 1 de custo do modelo de IA ou de 15 minutos de trabalho desde a sua última mensagem. Uma conversa pergunta ao chegar a US$ 5 no total e depois ao dobro a cada vez. A instalação pode alterar esses limites. Execuções agendadas não podem perguntar, então param.
+Por padrão, após 15 minutos de trabalho, a Waka faz uma pausa. Escolha **Aprovar** para continuar ou **Parar**. O aviso usa o idioma de resposta da equipe ou, na falta dele, o da sua conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar.
 
-Quando a Waka precisa que você escolha entre opções concretas em um chat interativo (por exemplo, quando um admin decide conectar uma integração como conta pessoal ou da equipe), ela também pode mostrar um cartão de escolha com botões ou lista numerada e aguardar a sua decisão.
+Confira a conta e o tipo. Trocar ou reconectar a conta invalida uma aprovação pendente.
 
 ## Disponibilidade e pré-requisitos
 
-As aprovações funcionam em todos os apps de mensagem. Só quem fez o pedido pode aprovar ou recusar. Os botões e os rótulos de status seguem o idioma da conversa. Quando você tiver apenas uma aprovação aberta, também pode responder com uma palavra curta de confirmação ou cancelamento no seu idioma (como sim, confirmo, cancelar, não, yes ou 同意); quando houver mais de uma aprovação aberta ao mesmo tempo, toque no botão do cartão que deseja responder.
+Em todos os apps, só quem pediu pode aprovar ou recusar. Botões e status seguem o idioma do chat. Com um pedido aberto, basta uma palavra como sim, confirmo, cancelar, não, yes ou 同意. Com vários, toque no botão do cartão certo.
 
-- Chat na web: o pedido aparece no fim da resposta da Waka com botões no idioma da conversa, como "Aprovar" e "Recusar". Você também pode digitar o número, o nome da opção ou uma palavra curta de confirmação ou cancelamento. Os botões travam depois que você escolhe ou a conversa segue em frente. Se a conexão cair, os botões voltam na próxima vez que o chat verificar o pedido pendente.
-- WhatsApp: o pedido chega com botões de resposta no idioma da conversa ou uma lista numerada; toque num botão, responda com o número ou com uma palavra curta de confirmação ou cancelamento.
+- No chat na web, use **Aprovar** ou **Recusar** no fim da resposta, ou digite o número, o nome da opção ou uma confirmação ou recusa curta. Os botões travam após a escolha ou uma nova mensagem. Se a conexão cair, reaparecem na próxima verificação de pedidos pendentes.
+- No WhatsApp, toque no botão no seu idioma, envie o número da lista ou responda com uma palavra de confirmação ou recusa.
 - iMessage: como no WhatsApp, mas sempre como lista numerada, sem botões.
-- Telegram: o pedido tem botões no idioma da conversa abaixo da mensagem. Só a sua conta vinculada, no seu chat privado com a Waka, pode tocar neles ou responder com uma palavra curta de confirmação ou cancelamento, e um botão de um pedido antigo não responde a um novo.
-- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Quando as respostas passam por revisão, use os botões na DM para continuar na thread original. Só o membro que recebe a prévia pode publicar ou rejeitar o conteúdo. No [Slack Connect](channel-slack.md), respostas e publicações agendadas passam pela DM por padrão, salvo no modo automático. Aprovar envia o rascunho e os arquivos à thread original e libera os novos Docs para qualquer pessoa com o link. **Rejeitar** exclui o rascunho e os novos Docs. Os botões expiram em 24 horas.
+- No Telegram, use sua conta vinculada no chat privado com a Waka. Toque no botão abaixo da mensagem ou confirme ou recuse com uma palavra. Botões antigos não valem para novos pedidos.
+- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Ao digitar uma decisão, mencione apenas a Waka. Se mencionar um colega ao responder sim ou não, o pedido continuará aberto. No [Slack Connect](channel-slack.md), respostas e novas publicações passam por revisão na DM, salvo no modo automático. Só o membro que recebe a prévia pode decidir, em até 24 horas. Aprovar envia o rascunho e os arquivos à thread ou ao canal da prévia e libera os novos Docs para quem tem o link. Um Doc alterado exige outra revisão. **Rejeitar** exclui o rascunho e os novos Docs sem alterações.
 
 ## Como usar
 
-Leia o que o pedido diz que vai fazer e depois aprove ou recuse. Se você recusar, a Waka fica sabendo que a ação foi negada e segue sem ela.
+Confira a ação e aprove ou recuse. Se recusar, a Waka segue sem executar a ação.
 
-Se você mandar uma nova mensagem para a Waka em vez de responder, o pedido aberto é cancelado e a ação não roda; a Waka lê a sua nova mensagem. Numa thread do Slack, só uma resposta que menciona a Waka com @ conta como nova mensagem; uma resposta sem @menção numa thread que a Waka acompanha deixa o pedido aberto. O card continua lá e os botões ainda funcionam.
+Um novo pedido seu retira sua aprovação pendente. Em uma thread compartilhada do Slack, mensagens de colegas deixam o cartão aberto. Se mencionarem a Waka, receberão um aviso privado para tentar de novo após sua resposta. Em uma thread do Slack que a Waka acompanha, basta escrever “Encurte o e-mail” sem usar @Waka. Para aprovar, use o botão ou escreva “@Waka sim”. Um “sim” sozinho, uma resposta que menciona um colega ou grupo e o comando `!mute` deixam o cartão aberto. Nem `!stop` nem `!mute` aprovam ações.
 
 Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir com a conversa.
 
 ## Limites
 
-- Tarefas agendadas rodam sem supervisão, então ações que exigem aprovação são recusadas (exceto consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa) e pedem que você as solicite no chat. Execuções que precisem de resposta param da mesma forma.
+- Tarefas agendadas param quando precisam de aprovação ou resposta. Peça a ação no chat. Consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa são a exceção.
 - Uma execução agendada ainda pode cancelar a própria tarefa pessoal, ou adiar uma tarefa única (até 3 vezes em 7 dias, sem orçamento AIsa explícito), sem aprovação.
-- Se a solicitação ao conector incluir uma mensagem bruta codificada, cabeçalhos ou credenciais, a Waka para antes de mostrar a aprovação. Para enviar uma mensagem, informe os destinatários e o conteúdo em campos separados.
-- Para 2–20 ações de saída na mesma conta conectada, uma aprovação mostra cada item em uma linha. Para e-mails, você pode conferir os destinatários, os assuntos e um trecho de cada mensagem antes do envio. Marque os itens na web ou no Slack. No Telegram, toque nos botões numerados. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. Só os itens selecionados são enviados. A Waka informa quais foram ignorados e quais falharam. Alterar a lista exige nova aprovação.
+- A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
+- Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web ou no Slack. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
 
 ## Equívocos comuns
 
-- "A Waka pergunta antes de qualquer mudança." Só as ações listadas acima perguntam. Outras ações, como gravar arquivos ou salvar um rascunho num serviço conectado, rodam sem perguntar.
+- Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - "Um colega pode aprovar o meu pedido." Só quem pediu pode responder.
-- "Posso mandar a Waka pular a aprovação." As regras são fixas; pedir no chat não as desliga.
+- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só titulares de contas privadas ou admins de contas da equipe veem essa opção em pedidos individuais em chats internos na web, Slack, Telegram ou WhatsApp. Altere em [Ferramentas](connected-accounts.md).
 - "Minha tarefa agendada vai esperar eu aprovar." Ela é recusada. Peça a ação no chat.

@@ -21,6 +21,7 @@ test("memory follows a bound member across four chat channels and only reaches t
   const team = await t.team(owner, "Memory channels");
   const peer = await t.member(owner, team, "Memory peer");
   const slackOnlyEmail = t.uid("e2e-slack-") + "@example.test";
+  const dmPeers = { DOWNER: "UOWNER", DPEER: "UPEER", DUNBOUND: "UUNBOUND", DGUEST: "USINGLE", DFRESH: "UOWNER", DAFTER: "UOWNER" };
   const first = new Map();
   const complete = new Set();
   const receipts = [];
@@ -43,7 +44,8 @@ test("memory follows a bound member across four chat channels and only reaches t
     ["forget", ["personal__remove_memory", { index: 1 }]],
   ]);
   const token = "xoxb-e2e-slack";
-  const api = await startFakeSlack({ botToken: token, async handleRequest(req, res) {
+  const teamId = "TMEMORY";
+  const api = await startFakeSlack({ teamId, botToken: token, async handleRequest(req, res) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const raw = Buffer.concat(chunks).toString();
@@ -84,17 +86,17 @@ test("memory follows a bound member across four chat channels and only reaches t
     }
     if (req.url.endsWith("/messages")) return json({ messaging_product: "whatsapp", contacts: [{ input: wa, wa_id: wa }], messages: [{ id: "wamid.test." + receipts.length }] });
     if (req.url.endsWith("/users.info") && input.user === "UUNBOUND") senderLookups++;
-    if (req.url.endsWith("/users.info")) return json({ ok: true, user: { id: input.user, team_id: "TE2E",
+    if (req.url.endsWith("/users.info")) return json({ ok: true, user: { id: input.user, team_id: teamId,
       is_restricted: input.user === "UGUEST", is_ultra_restricted: input.user === "USINGLE", profile: { email: input.user === "UOWNER" ? owner.email : input.user === "UPEER" ? peer.email : input.user === "UUNBOUND" ? slackOnlyEmail : "guest@example.test" } } });
     if (req.url.endsWith("/conversations.members")) return json({ ok: true,
       members: ["UBOT", "UOWNER", "UPEER", "UUNBOUND", ...(input.channel === "CMIXED" ? ["UGUEST"] : [])] });
     if (req.url.endsWith("/users.list")) return json({ ok: true, members: ["UOWNER", "UPEER", "UUNBOUND", "UGUEST"]
-      .map(id => ({ id, team_id: "TE2E", is_restricted: id === "UGUEST" })) });
+      .map(id => ({ id, team_id: teamId, is_restricted: id === "UGUEST" })) });
     if (req.url.endsWith("/conversations.info")) {
       const id = input.channel;
       if (id === "CPUBLIC") roomLookups++;
       if (id === "CERROR") return json({ ok: false, error: "missing_scope" });
-      return json({ ok: true, channel: { id, is_im: id.startsWith("D"), is_channel: id.startsWith("C"), is_mpim: id.startsWith("G"),
+      return json({ ok: true, channel: { id, is_im: id.startsWith("D"), user: dmPeers[id], is_channel: id.startsWith("C"), is_mpim: id.startsWith("G"),
         is_shared: id === "CEXTERNAL", is_private: id === "CPRIVATE" } });
     }
     if (/conversations\.(history|replies)$/.test(req.url)) return json({ ok: true, messages: [], has_more: false });
@@ -115,6 +117,7 @@ test("memory follows a bound member across four chat channels and only reaches t
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();
+    await page.waitForURL(web.url + "/channels");
     const [{ id }] = await t.query('SELECT id FROM member WHERE "organizationId"=$1 AND "userId"=$2', [team.id, owner.userId]);
     await t.query('INSERT INTO telegram_binding ("memberId","telegramUserId","boundAt") VALUES ($1,$2,now())', [id, String(sender)]);
     await t.query('INSERT INTO whatsapp_binding ("memberId","waUserId","boundAt","teamNumber") VALUES ($1,$2,now(),$3)', [id, wa, "15550000000"]);
@@ -138,13 +141,15 @@ test("memory follows a bound member across four chat channels and only reaches t
       const ts = "1796000000." + String(++seq).padStart(6, "0");
       const dm = room.startsWith("D");
       const event = { type: dm ? "message" : "app_mention", user, text: (dm ? "" : "<@UBOT> ") + "memory-case-" + tag, channel: room, channel_type: dm ? "im" : "channel", ts };
-      const body = JSON.stringify({ type: "event_callback", team_id: "TE2E", api_app_id: "AE2E", event_id: randomUUID(), authorizations: [{ team_id: "TE2E", user_id: "UBOT", is_bot: true }], event });
+      const body = JSON.stringify({ type: "event_callback", team_id: teamId, api_app_id: "AE2E", event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }], event });
       const timestamp = String(Math.floor(Date.now() / 1000));
       await post("slack", body, { "x-slack-request-timestamp": timestamp, "x-slack-signature": "v0=" + createHmac("sha256", api.env.SLACK_SIGNING_SECRET).update("v0:" + timestamp + ":" + body).digest("hex") }, tag, replyText);
     }
     function check(tag, slots, notes) {
       const input = first.get(tag);
       t.assert.ok(input, tag);
+      const directory = input.tools.some(tool => tool.name === "list_team_members");
+      t.assert.equal(directory, !["external", "guestListener", "error"].includes(tag), tag + " directory access");
       const actual = input.tools.map(t => t.name).filter(n => n?.endsWith("_memory")).sort();
       t.assert.deepEqual(actual, slots.flatMap(s => [s + "__remove_memory", s + "__save_memory"]).sort(), tag);
       const recall = input.prompt.filter(m => JSON.stringify(m.content).includes("# Persistent memories for "));

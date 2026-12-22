@@ -1,4 +1,5 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export * from "./connector-tool-policy";
 export * as tables from "./schema";
 export {
   billingEnabled,
@@ -6,7 +7,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -20,6 +21,7 @@ export {
 export {
   type MessagePart,
   type RunAudience,
+  type ScheduledTaskOutcome,
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
   isToolPart,
@@ -82,7 +84,8 @@ export type { SandboxSpace } from "./sandbox-credentials";
 export type { BlobStore } from "./blob-store";
 export { AGENT_CHAT_PREFIX, CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, ensureChat, webThreadId } from "./chat";
 export type { ChatType } from "./chat";
-export { ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
+export { MAX_SEGMENT as MAX_FILE_SEGMENT_LENGTH } from "./fs/path";
+export { MAX_KEY_BYTES as MAX_FILE_KEY_BYTES, ObjectFileSystem, fileScopePrefix } from "./fs/object-fs";
 export type { FileScope } from "./fs/scope";
 export { LocalDirObjectStore, ObjectTooLargeError } from "./object-store";
 export { readListedObject } from "./fs/object-cache";
@@ -131,7 +134,9 @@ export {
   listDocVersionAttachments,
   openDocAttachment,
   listDocVersions,
+  applyDocReview,
   updateDoc,
+  updateDocWithPreviousVisibility,
   restoreDoc,
   deleteDoc,
   pruneDocArtifacts,
@@ -168,6 +173,7 @@ export {
 } from "./whatsapp";
 export {
   confirmWhatsappTeamNumber,
+  isCurrentWhatsappLink,
   consumeWhatsappBindCode,
   resolveWhatsappMove,
   deleteWhatsappBinding,

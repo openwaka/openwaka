@@ -1,5 +1,9 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
+import { useEffect, useRef } from "react";
+import { useSearch } from "fumadocs-ui/components/dialog/search";
 import { FrameworkProvider, type Framework } from "fumadocs-core/framework";
 import { RootProvider } from "fumadocs-ui/provider/base";
 import Link from "next/link";
@@ -15,6 +19,18 @@ const LANGUAGES = DOCS_LOCALES.map((locale) => ({ locale, name: LOCALE_LABELS[lo
 // Match the same article on both sides so the breadcrumb, TOC and adjacent links hydrate together.
 function useDocsPathname() {
   return usePathname().replace(/^\/(en|pt-BR)(?=\/docs(?:\/|$))/, (_, code: DocsLocale) => localePrefix(code));
+}
+
+function SearchObservation({ locale }: { locale: DocsLocale }) {
+  const { data, search, open, isLoading, error } = useSearch();
+  const reported = useRef<typeof data>(undefined);
+  useEffect(() => {
+    if (!open || !data || !search.trim() || search !== data.query || isLoading || error || reported.current === data) return;
+    reported.current = data;
+    const count = data.items.length;
+    trackProductEvent("waka_docs_search_finished", { surface: "docs", locale, result_band: count === 0 ? "none" : count === 1 ? "one" : count <= 5 ? "few" : "many" });
+  }, [open, data, search, isLoading, error, locale]);
+  return null;
 }
 
 const DocsLink: Framework["Link"] = ({ href, ...props }) => href ? <Link href={href} {...props} /> : <a {...props} />;
@@ -52,7 +68,7 @@ export function DocsProvider({
     <FrameworkProvider usePathname={useDocsPathname} useRouter={useRouter} useParams={useParams} Link={DocsLink}>
       <RootProvider
         theme={{ storageKey: "waka-docs-theme" }}
-        search={{ options: { api: searchApi }, links: searchLinks }}
+        search={{ options: { api: searchApi, footer: <SearchObservation locale={locale} /> }, links: searchLinks }}
         i18n={{ locale, locales: LANGUAGES, translations, onLocaleChange: changeLocale }}
       >
         {children}

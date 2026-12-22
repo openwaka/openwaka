@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { AlertTriangle, ArrowUpRight, CheckCircle2, Clock, MinusCircle } from "lucide-react";
 
 import { ServiceIcon } from "@/components/connector-shared";
@@ -7,6 +10,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { ChatSignInEnding, ChatSignInSettled } from "@/lib/web-chat";
+
+const presented = new Set<string>();
 
 const SETTLED_TITLE_KEY: Record<ChatSignInEnding, TranslationKey> = {
   connected: "chatSignInConnected",
@@ -28,9 +33,13 @@ function SettledIcon({ ending }: { ending: ChatSignInEnding }) {
  */
 export function ChatSignInCard({
   service,
+  messageId,
+  orgId,
   url,
   settled = null,
 }: {
+  messageId?: string;
+  orgId?: string | null;
   service: string;
   url: string;
   settled?: ChatSignInSettled | null;
@@ -38,6 +47,21 @@ export function ChatSignInCard({
   const { t } = useLocale();
   // The service's logo, looked up from the link (app/(app)/connect/[token]/icon); its first letter when there is none.
   const icon = `${new URL(url).pathname}/icon`;
+
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (settled || !messageId || !card.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      if (presented.has(messageId)) return;
+      presented.add(messageId);
+      if (presented.size > 1000) presented.delete(presented.values().next().value!);
+      trackProductEvent("waka_connection_prompt_presented", { org_id: orgId, source_surface: "web", kind: "unspecified" });
+    });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, [messageId, orgId, settled]);
 
   if (settled) {
     const scopeLabel = settled.scope === "team"
@@ -69,7 +93,7 @@ export function ChatSignInCard({
   }
 
   return (
-    <div data-slot="chat-sign-in-card" data-state="open" className="mt-3 flex max-w-[460px] flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-border bg-card p-4">
+    <div ref={card} data-slot="chat-sign-in-card" data-state="open" className="mt-3 flex max-w-[460px] flex-wrap items-center gap-x-3.5 gap-y-3 rounded-xl border border-border bg-card p-4">
       <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md border border-border bg-white p-1.5">
         <ServiceIcon name={service} url={icon} className="size-full" />
       </span>

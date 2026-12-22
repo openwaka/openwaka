@@ -1550,7 +1550,7 @@
       },
       "terms": {
         "title": "服务条款 · Waka",
-        "description": "查看 AIPAY INC.（AIsa）在 openwaka.com 提供托管服务的条款，了解团队账号、聊天应用、数据归属和责任范围。"
+        "description": "查看 AIPay, Inc.（AIsa）在 openwaka.com 提供托管服务的条款，了解团队账号、聊天应用、数据归属和责任范围。"
       },
       "support": {
         "title": "帮助与支持 · Waka",
@@ -1569,6 +1569,12 @@
       "title": "Waka 合作伙伴计划 · OpenWaka",
       "description": "了解 Waka 合作伙伴计划。按新客户的 Team 月费和充值总额测算佣金，查看邮件报备流程与结算规则。"
     }
+  },
+  "AdConsent": {
+    "text": "是否允许 Waka 用 Cookie 保存这次 {platform} 点击，并在 90 天内通过 PostHog 将你的注册和购买关联到这条广告？",
+    "privacy": "隐私政策",
+    "decline": "拒绝",
+    "allow": "允许"
   },
   "LanguageBar": {
     "text": "这个页面有简体中文版。",

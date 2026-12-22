@@ -11,9 +11,12 @@ export const PRIVATE_LINK_NEXT = /(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|joi
  */
 export function isPublicRegistration(headers: Headers | null | undefined): boolean {
   const referer = headers?.get("referer");
-  if (!referer) return true;
+  return !referer || isPublicDestination(referer);
+}
+
+export function isPublicDestination(destination: string, base?: string): boolean {
   try {
-    const url = new URL(referer);
+    const url = new URL(destination, base);
     return !PRIVATE_LINK_PATH.test(url.pathname) && !PRIVATE_LINK_NEXT.test(url.search);
   } catch {
     return false;

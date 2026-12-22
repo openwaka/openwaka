@@ -22,6 +22,8 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## How to use it
 
+Type `!` to see [reply commands](model-selection.md) and their models. Click one or use the arrow keys and Enter or Tab. Escape closes the menu. Waka highlights recognized commands while you type and in your sent message.
+
 - Open Chat and type your request. In a new, empty conversation, Waka starts with a short self-introduction in your language: a few things it can do with the skills and connections your team actually has, and which chat apps are available. That first reply counts as a normal request.
 - Until you send your first message, a few ready-to-run playbook cards sit above the message box. Click one to put its request in the box, edit it if you like, and send. Browse all skills opens the Skills page.
 - Type / at the start of the message box to pick a skill by name; the skill name is highlighted in your message. On the Skills page, Try in chat opens Chat with that skill's sample request filled in for you to send.
@@ -39,11 +41,13 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 ## Limits and boundaries
 
 - A message can carry up to 10 files of at most 25 MB each. You can attach voice recordings, but Waka does not transcribe them in web chat. To have a voice note transcribed, send it on WhatsApp, the only chat app where Waka transcribes them.
+- If an upload fails, retry it or remove the file before sending. Remove oversized files. If you select more than 10 files, check which files were skipped before continuing. Waka may shorten long names to fit storage limits. Retry uses the same upload. Removing an unfinished file releases its temporary space. If a saved copy changed, rename the original before attaching it again.
+- If a send fails while you are writing another message, the earlier text and files stay together above the box. Send or clear the new draft, then choose Restore draft. Leaving the chat clears unsent drafts.
 - Files Waka sends are limited to 25 MB each.
-- Stop asks Waka to cancel; a reply that is almost done may still finish.
+- Stop targets the message you sent. If you click early, Waka briefly retries cancellation as work starts. A reply near completion can still arrive.
 - Replies render Markdown, including tables.
 
 ## Common misconceptions
 
 - "My web chat and WhatsApp share one history." No. Each app keeps its own conversation; files and memory carry across.
-- "Two browser tabs give me two conversations." No. Both tabs show the same conversation, and messages sent while Waka is working wait their turn.
+- "Two browser tabs give me two conversations." Both tabs share one conversation. You can add details while Waka works. They can change the reply in progress.

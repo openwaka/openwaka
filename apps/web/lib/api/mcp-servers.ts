@@ -1,10 +1,10 @@
+import { captureProductEvent } from "../analytics/product-server";
 import {
   createMcpServer,
   deleteMcpServer,
   listMcpServers,
   normalizeMcpServerName,
   openMcpHeaders,
-  openMcpOAuth,
   readMcpServer,
   sealMcpHeaders,
   sealMcpOAuth,
@@ -12,10 +12,12 @@ import {
   type McpServerRecord,
 } from "@waka/db";
 import { mcpAllowPrivateNetwork, normalizeMcpHeaders, probeMcpServer, validateMcpUrl } from "@waka/connector-client/mcp";
-import { McpOAuthError, readMcpOAuthState, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
+import { McpOAuthError, type McpOAuthState } from "@waka/connector-client/mcp-oauth";
 
 import { captureConversion } from "../analytics/server";
+import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import { mcpDeclaredIcon, mcpFaviconUrls } from "../mcp-icon";
+import { mcpReady } from "../mcp-oauth-lock";
 import { mcpOAuthToken } from "./mcp-oauth";
 import type { OrgActor } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -36,6 +38,7 @@ export type McpServerView = {
   /** The full URL for admins; only its origin for members, since URLs can carry keys. */
   url: string;
   enabled: boolean;
+  allowExternalChannels: boolean;
   /** authorized is set for OAuth servers only. */
   auth: { type: McpAuthType; headerNames: string[]; authorized?: boolean };
   /** Favicon URLs to try in order (lib/mcp-icon.ts); empty when there is none to try. */
@@ -58,10 +61,13 @@ type McpApiError =
 
 type Failure = { ok: false; status: number; error: McpApiError };
 
-export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; servers: McpServerView[] }> {
-  const rows = await listMcpServers(actor.organizationId);
+export async function listMcpServerViews(actor: OrgActor): Promise<{ canManage: boolean; externalPermissionsEnabled: boolean; servers: McpServerView[] }> {
+  const [rows, externalPermissionsEnabled] = await Promise.all([
+    listMcpServers(actor.organizationId),
+    isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+  ]);
   const canManage = isOrgAdminRole(actor.role);
-  return { canManage, servers: rows.map((row) => view(row, canManage)) };
+  return { canManage, externalPermissionsEnabled, servers: rows.map((row) => view(row, canManage)) };
 }
 
 /** Add a server. Admins only. */
@@ -73,17 +79,27 @@ export async function addMcpServer(actor: OrgActor, body: unknown): Promise<{ ok
   if (!name) return fail(400, "invalid_name");
   const url = checkUrl(fields.url);
   if (!url.ok) return url;
+  if ("allowExternalChannels" in fields && typeof fields.allowExternalChannels !== "boolean") return fail(400, "invalid_input");
   const credentials = sealCredentials(fields.auth ?? { type: "none" });
   if (!credentials.ok) return credentials;
+  if (!credentials.oauthCiphertext) captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "connector", provider_class: "custom_mcp", method: credentials.headersCiphertext ? "headers" : "none", scope: "team", entry_point: "console",
+  });
   const created = await createMcpServer({
     organizationId: actor.organizationId,
     createdByUserId: actor.userId,
     name,
     url: url.url,
+    ...(typeof fields.allowExternalChannels === "boolean" ? { allowExternalChannels: fields.allowExternalChannels } : {}),
     headersCiphertext: credentials.headersCiphertext,
     oauthCiphertext: credentials.oauthCiphertext,
   });
-  if (!created.ok) return fail(409, "name_taken");
+  if (!created.ok) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", phase: "submit", reason: "conflict",
+    });
+    return fail(409, "name_taken");
+  }
   // Analytics never gets the server's own name or URL. An OAuth server counts once an admin authorizes it (completeMcpOAuth).
   if (!credentials.oauthCiphertext) {
     captureConversion("waka_connector_connected", actor.userId, undefined, {
@@ -98,7 +114,14 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   if (!isOrgAdminRole(actor.role)) return fail(403, "forbidden_role");
   const fields = record(body);
   if (!fields) return fail(400, "invalid_input");
-  const patch: { name?: string; url?: string; enabled?: boolean; headersCiphertext?: string | null; oauthCiphertext?: string | null } = {};
+  const patch: {
+    name?: string;
+    url?: string;
+    enabled?: boolean;
+    allowExternalChannels?: boolean;
+    headersCiphertext?: string | null;
+    oauthCiphertext?: string | null;
+  } = {};
   if ("name" in fields) {
     const name = normalizeMcpServerName(fields.name);
     if (!name) return fail(400, "invalid_name");
@@ -108,22 +131,14 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
     const url = checkUrl(fields.url);
     if (!url.ok) return url;
     patch.url = url.url;
-    // Reusing saved credentials after changing the hostname could send another admin's token to a new address; require auth again.
-    // An OAuth grant belongs to one server URL, so any URL change drops it and the server needs authorizing again.
-    if (!("auth" in fields)) {
-      const stored = await readMcpServer(actor.organizationId, id);
-      if (!stored) return fail(404, "not_found");
-      if (stored.headersCiphertext && originOf(stored.url) !== originOf(url.url)) return fail(400, "auth_required");
-      if (stored.oauthCiphertext && stored.url !== url.url) {
-        const sealed = sealOAuth({});
-        if (!sealed.ok) return sealed;
-        patch.oauthCiphertext = sealed.ciphertext;
-      }
-    }
   }
   if ("enabled" in fields) {
     if (typeof fields.enabled !== "boolean") return fail(400, "invalid_input");
     patch.enabled = fields.enabled;
+  }
+  if ("allowExternalChannels" in fields) {
+    if (typeof fields.allowExternalChannels !== "boolean") return fail(400, "invalid_input");
+    patch.allowExternalChannels = fields.allowExternalChannels;
   }
   if ("auth" in fields) {
     const credentials = sealCredentials(fields.auth);
@@ -133,7 +148,13 @@ export async function editMcpServer(actor: OrgActor, id: string, body: unknown):
   }
   if (Object.keys(patch).length === 0) return fail(400, "invalid_input");
   const updated = await updateMcpServer(actor.organizationId, id, patch);
-  if (!updated.ok) return updated.error === "name_taken" ? fail(409, "name_taken") : fail(404, "not_found");
+  if (!updated.ok) {
+    const statuses = { name_taken: 409, not_found: 404, auth_required: 400, secret_unavailable: 500 };
+    return fail(statuses[updated.error], updated.error);
+  }
+  if (patch.allowExternalChannels !== undefined) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "custom_mcp", scope: "team", external_access: patch.allowExternalChannels,
+  });
   return readView(actor, id);
 }
 
@@ -165,10 +186,17 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
   const url = checkUrl("url" in fields ? fields.url : stored?.url);
   if (!url.ok) return url;
   if (record(fields.auth)?.type === "oauth") return fail(400, "invalid_auth");
+  function tested(result: McpTestResult, authMethod: McpAuthType) {
+    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "custom_mcp", auth_method: authMethod, outcome: result.ok ? "success" : "failed",
+      ...(!result.ok && { reason: ["unauthorized", "not_authorized"].includes(result.error) ? "authentication" : "other" }),
+    });
+    return { ok: true as const, result };
+  }
   if (stored?.oauthCiphertext && !("auth" in fields)) {
     // OAuth servers are tested with their grant, which only exists for the saved URL.
-    if (url.url !== stored.url) return { ok: true, result: { ok: false, error: "not_authorized" } };
-    return { ok: true, result: await probeOAuth(actor, stored.id, url.url) };
+    if (url.url !== stored.url) return tested({ ok: false, error: "not_authorized" }, "oauth");
+    return tested(await probeOAuth(actor, stored.id, url.url), "oauth");
   }
   let headers: Record<string, string> | null;
   if ("auth" in fields) {
@@ -182,7 +210,7 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
       return fail(500, "secret_unavailable");
     }
   }
-  return { ok: true, result: await probe(actor, url.url, headers) };
+  return tested(await probe(actor, url.url, headers), authSummary(headers).type);
 }
 
 async function probe(actor: OrgActor, url: string, headers: Record<string, string>): Promise<McpTestResult> {
@@ -206,10 +234,10 @@ async function probe(actor: OrgActor, url: string, headers: Record<string, strin
 /** Test a saved OAuth server with a usable access token; if the server refuses it, refresh once and test again. */
 async function probeOAuth(actor: OrgActor, id: string, url: string): Promise<McpTestResult> {
   try {
-    const token = await mcpOAuthToken(actor.organizationId, id);
+    const token = await mcpOAuthToken(actor.organizationId, id, undefined, url);
     const first = await probe(actor, url, { Authorization: `Bearer ${token}` });
     if (first.ok || first.error !== "unauthorized") return first;
-    const fresh = await mcpOAuthToken(actor.organizationId, id, token);
+    const fresh = await mcpOAuthToken(actor.organizationId, id, token, url);
     return fresh === token ? first : await probe(actor, url, { Authorization: `Bearer ${fresh}` });
   } catch (error) {
     if (error instanceof McpOAuthError) return { ok: false, error: error.code === "not_authorized" ? "not_authorized" : `oauth_${error.code}` };
@@ -268,8 +296,7 @@ export function authSummary(headers: Readonly<Record<string, string>>): { type: 
 function view(row: McpServerRecord, canManage: boolean): McpServerView {
   let auth: McpServerView["auth"];
   if (row.oauthCiphertext) {
-    const state = readOAuth(row.oauthCiphertext);
-    auth = { type: "oauth", headerNames: [], authorized: Boolean(state?.grant) };
+    auth = { type: "oauth", headerNames: [], authorized: mcpReady(row) };
   } else {
     try {
       auth = authSummary(openMcpHeaders(row.headersCiphertext));
@@ -283,6 +310,7 @@ function view(row: McpServerRecord, canManage: boolean): McpServerView {
     // URLs can carry keys, in the query (Amap) or the path (Zapier). Only admins, who enter and edit them, get the full URL.
     url: canManage ? row.url : originOf(row.url),
     enabled: row.enabled,
+    allowExternalChannels: row.allowExternalChannels,
     auth,
     icons: mcpFaviconUrls(row.url),
     addedBy: row.createdBy ? { name: row.createdBy.name, email: row.createdBy.email, image: row.createdBy.image } : null,
@@ -328,14 +356,6 @@ function sealCredentials(raw: unknown): { ok: true; headersCiphertext: string | 
   if (!headers) return fail(400, "invalid_auth");
   const sealed = seal(headers);
   return sealed.ok ? { ok: true, headersCiphertext: sealed.ciphertext, oauthCiphertext: null } : sealed;
-}
-
-function readOAuth(ciphertext: string): McpOAuthState | null {
-  try {
-    return readMcpOAuthState(openMcpOAuth(ciphertext));
-  } catch {
-    return null;
-  }
 }
 
 function originOf(url: string): string {

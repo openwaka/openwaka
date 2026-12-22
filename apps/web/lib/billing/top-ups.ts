@@ -1,6 +1,8 @@
+import { captureProductEvent } from "../analytics/product-server";
+import { amountBand } from "./amount-band";
 import { logEvent } from "../event-log";
 import { transaction, db as database, grantStripeCredits, readCreditBalance, tables, type Database, type TopUpSource } from "@waka/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 
 import { MICROS_PER_CENT } from "@waka/db/credits";
 import Stripe from "stripe";
@@ -12,7 +14,7 @@ const autoTopUpFields = {
 } as const;
 type AutoTopUpFields = Pick<typeof tables.organization.$inferSelect, keyof typeof autoTopUpFields>;
 export type AutoTopUpSettings = { amountMicros: bigint; thresholdMicros: bigint; periodLimitMicros: bigint };
-export type TopUpResult = { status: "paid"; limitLevel?: 80 | 100; credited?: bigint } | { status: "requires_action"; url: string };
+export type TopUpResult = { status: "paid"; limitLevel?: 80 | 100; credited?: bigint; paidAt?: number } | { status: "requires_action"; url: string };
 /** A top-up grant this call wrote. Only its writer announces it, so a raced or repeated invoice.paid sends nothing. */
 type TopUpGrant = { organizationId: string; credited: bigint; limitLevel?: 80 | 100 };
 
@@ -95,12 +97,15 @@ export function updateAutoTopUp(db: Database, organizationId: string, settings: 
       autoTopUpAmountMicros: settings?.amountMicros ?? null,
       autoTopUpThresholdMicros: settings?.thresholdMicros ?? null,
       autoTopUpMonthlyLimitMicros: settings?.periodLimitMicros ?? null,
-    }).where(eq(tables.organization.id, organizationId)).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+    }).where(and(eq(tables.organization.id, organizationId), settings ? undefined : or(
+      isNotNull(tables.organization.autoTopUpMode), isNotNull(tables.organization.autoTopUpAmountMicros),
+      isNotNull(tables.organization.autoTopUpThresholdMicros), isNotNull(tables.organization.autoTopUpMonthlyLimitMicros),
+    ))).then(({ rowCount }) => ({ count: rowCount ?? 0 }));
 }
 
-export async function saveAutoTopUpSettings(stripe: Stripe, organizationId: string, settings: AutoTopUpSettings | null, requestedMode?: "card" | "reminder") {
+export async function saveAutoTopUpSettings(stripe: Stripe, organizationId: string, settings: AutoTopUpSettings | null, requestedMode?: "card" | "reminder", userId?: string) {
   if (settings && settings.thresholdMicros >= settings.amountMicros) throw new TopUpThresholdAtLeastPack();
-  return transaction(async (db) => {
+  const changed = await transaction(async (db) => {
     await lockTeamBilling(db, organizationId);
     const mode = requestedMode ?? "card";
     if (settings) {
@@ -119,9 +124,16 @@ export async function saveAutoTopUpSettings(stripe: Stripe, organizationId: stri
         && org.autoTopUpThresholdMicros === settings.thresholdMicros
         && org.autoTopUpMonthlyLimitMicros === settings.periodLimitMicros) return false;
     }
-    await updateAutoTopUp(db, organizationId, settings && { ...settings, mode });
-    return Boolean(settings);
+    const updated = await updateAutoTopUp(db, organizationId, settings && { ...settings, mode });
+    return updated.count > 0;
   }, teamBillingTransaction);
+  if (changed) captureProductEvent("waka_auto_top_up_changed", { orgId: organizationId, userId }, {
+    enabled: Boolean(settings), ...(settings && {
+      mode: requestedMode ?? "card", amount_band: amountBand(Number(settings.amountMicros) / 1_000_000),
+      threshold_band: amountBand(Number(settings.thresholdMicros) / 1_000_000),
+    }),
+  });
+  return changed && Boolean(settings);
 }
 
 export function invoiceCreditValue(invoice: Stripe.Invoice): bigint | null {
@@ -213,7 +225,7 @@ export async function tryVoidInvoice(stripe: Stripe, invoiceId: string) {
 
 export async function chargeTopUp(
   stripe: Stripe,
-  input: { organizationId: string; subscriptionId: string; customerId: string; pack: TopUpPack; source: TopUpSource; reminder?: boolean; requestId?: string; draft?: Stripe.Invoice; budget?: { limit: bigint; spent: bigint } },
+  input: { organizationId: string; subscriptionId: string; customerId: string; pack: TopUpPack; source: TopUpSource; buyerId?: string; reminder?: boolean; requestId?: string; draft?: Stripe.Invoice; budget?: { limit: bigint; spent: bigint } },
   db: Database = database,
   sub?: Stripe.Subscription & { currency: BillingCurrency },
 ): Promise<TopUpResult> {
@@ -235,6 +247,7 @@ export async function chargeTopUp(
     } : { collection_method: "charge_automatically", default_payment_method: method }),
     metadata: {
       waka_kind: source, organizationId, amountMicros: pack.amountMicros,
+      ...(input.buyerId && { waka_buyer_id: input.buyerId }),
       ...(input.requestId && { waka_request_id: input.requestId, waka_price_id: pack.priceId }),
       ...(input.budget && { periodLimitMicros: input.budget.limit.toString(), priorSpendMicros: input.budget.spent.toString() }),
     },
@@ -249,7 +262,7 @@ export async function chargeTopUp(
   }
   if (invoice.status === "paid") {
     const grant = await grantPaidTopUpInvoice(invoice, db);
-    return grant ? { status: "paid", limitLevel: grant.limitLevel, credited: grant.credited } : { status: "paid" };
+    return grant ? { status: "paid", limitLevel: grant.limitLevel, credited: grant.credited, ...(invoice.status_transitions?.paid_at && { paidAt: invoice.status_transitions.paid_at }) } : { status: "paid" };
   }
   if (invoice.hosted_invoice_url) return { status: "requires_action", url: invoice.hosted_invoice_url };
   throw new Error("Stripe did not provide a hosted top-up invoice");

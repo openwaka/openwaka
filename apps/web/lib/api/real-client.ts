@@ -5,6 +5,7 @@
 import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
+import type { UsageRange } from "../billing-model";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -60,6 +61,10 @@ export async function fetchOrgBilling(orgId: string, invoiceAfter?: string) {
   return getJson(`/api/orgs/${orgId}/billing${invoiceAfter ? `?invoiceAfter=${encodeURIComponent(invoiceAfter)}` : ""}`);
 }
 
+export function fetchOrgBillingUsage(orgId: string, range: UsageRange) {
+  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}`);
+}
+
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);
@@ -73,8 +78,12 @@ export async function fetchOrgReminders(orgId: string) {
   return getJson(`/api/orgs/${orgId}/reminders`);
 }
 
-export async function fetchOrgReminder(orgId: string, reminderId: string) {
-  return getJson(`/api/orgs/${orgId}/reminders/${reminderId}`);
+export function reminderDetailUrl(orgId: string, reminderId: string, runId?: string | null) {
+  return `/api/orgs/${orgId}/reminders/${reminderId}${runId ? `?run=${encodeURIComponent(runId)}` : ""}`;
+}
+
+export async function fetchOrgReminder(orgId: string, reminderId: string, runId?: string | null) {
+  return getJson(reminderDetailUrl(orgId, reminderId, runId));
 }
 
 export async function createOrgReminder(orgId: string, payload: unknown) {
@@ -152,8 +161,24 @@ export async function renameConnectorAccount(orgId: string, service: string, id:
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { label });
 }
 
+function toolsUrl(orgId: string, service: string, id: string) {
+  return `/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}/tools`;
+}
+
+export function fetchConnectorAccountTools(orgId: string, service: string, id: string) {
+  return getJson(toolsUrl(orgId, service, id));
+}
+
+export function saveConnectorAccountTools(orgId: string, service: string, id: string, payload: unknown) {
+  return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
+}
+
 export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+}
+
+export async function saveConnectorAccountExternalAccess(orgId: string, service: string, id: string, allowExternalChannels: boolean) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { allowExternalChannels });
 }
 
 export async function disconnectConnectorAccount(orgId: string, service: string, id: string) {
@@ -184,7 +209,7 @@ export async function startMcpOAuthRequest(orgId: string, id: string) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/${encodeURIComponent(id)}/oauth`, "POST", {});
 }
 
-export async function testMcpServerRequest(orgId: string, payload: { id?: string; url?: string; auth?: unknown }) {
+export async function testMcpServerRequest(orgId: string, payload: { manual?: boolean; id?: string; url?: string; auth?: unknown }) {
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
 }
 

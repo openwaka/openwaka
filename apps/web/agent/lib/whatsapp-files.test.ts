@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { ObjectFileSystem } from "@waka/db";
 import { MemoryBlobStore } from "@waka/db/testing";
 
-import { requireWhatsappFileThread, resolveChatFile, sandboxFilePath, saveWhatsappAttachment, CHAT_FILE_LIMIT, workspaceUpload } from "./whatsapp-files";
+import { requireWhatsappFileThread, resolveChatFile, sandboxFilePath, saveWhatsappAttachment, CHAT_FILE_LIMIT, SLACK_FILE_LIMIT, workspaceUpload } from "./whatsapp-files";
 import { SCRATCH_WORKSPACE } from "./workspace";
 
 const identity = { orgId: "org", userId: "user", memberId: "member" };
@@ -47,7 +47,7 @@ test("copies the staged attachment into the member's inbox and sends it through 
     get(graph + url.pathname, { signal, headers }, resolve).on("error", reject);
   }));
   const sandbox = sandboxFile(downloaded);
-  const saved = await saveWhatsappAttachment({ sandbox, path: attachment, identity, blobs, mediaType: "text/plain" });
+  const saved = await saveWhatsappAttachment({ sandbox, path: attachment, identity, authorize: async () => {}, blobs, mediaType: "text/plain" });
   const scope = { kind: "user", organizationId: identity.orgId, userId: identity.userId } as const;
   const mine = new ObjectFileSystem({ scope, blobs });
   assert.deepEqual(Buffer.from(await mine.readFileBuffer("/workspace/" + saved.savedAs)), bytes);
@@ -100,6 +100,20 @@ test("file delivery verifies the path returned by the sandbox", async () => {
   await assert.rejects(resolveChatFile(result("/tmp/report.pdf\n"), "report.pdf", "/workspace"), /session workspace/);
 });
 
+test("file recovery names the active root and a relative destination without disclosing the requested path", async () => {
+  const missing = { run: async () => ({ exitCode: 1, stdout: "", stderr: "" }) };
+  for (const root of ["/workspace", "/member/workspace", "/team/workspace", SCRATCH_WORKSPACE]) {
+    for (const path of ["/tmp/private.pdf", "~/private.pdf", "$HOME/private.pdf", "../../../private.pdf"]) {
+      await assert.rejects(resolveChatFile(missing, path, root), (error: Error) => {
+        assert.ok(error.message.includes(root));
+        assert.match(error.message, /outputs\//);
+        assert.doesNotMatch(error.message, /private\.pdf/);
+        return true;
+      });
+    }
+  }
+});
+
 test("scratch delivery checks both the requested path and the resolved file against the same root", async () => {
   const file = SCRATCH_WORKSPACE + "/outputs/report.pdf";
   const result = (path: string) => ({ run: async () => ({ exitCode: 0, stdout: path + "\n", stderr: "" }) });
@@ -112,10 +126,26 @@ test("scratch delivery checks both the requested path and the resolved file agai
   }
 });
 
+test("a revoked attachment cannot reach storage or transcription", async () => {
+  for (const phase of ["reading", "saved"]) {
+    const blobs = new MemoryBlobStore();
+    const fs = new ObjectFileSystem({ blobs, scope: { kind: "user", organizationId: identity.orgId, userId: identity.userId } });
+    const stored = async () => (await fs.listFilesUnder("workspace/inbox/")).length;
+    let transcribed = false;
+    await assert.rejects(saveWhatsappAttachment({
+      sandbox: sandboxFile(Buffer.from("voice")), identity, blobs, path: attachment, mediaType: "audio/ogg",
+      authorize: async () => { if (phase === "reading" || await stored()) throw new Error("Link revoked"); },
+      transcribe: async () => { transcribed = true; return "text"; },
+    }), /Link revoked/);
+    assert.equal(await stored(), phase === "reading" ? 0 : 1);
+    assert.equal(transcribed, false);
+  }
+});
+
 test("voice transcription uses the staged audio and leaves a saved copy on failure", async () => {
   const voice = Buffer.from("OggS audio");
   const blobs = new MemoryBlobStore();
-  const input = { sandbox: sandboxFile(voice), identity, blobs, path: "/workspace/.eve/attachments/hash/voice.ogg", mediaType: "audio/ogg" };
+  const input = { sandbox: sandboxFile(voice), identity, authorize: async () => {}, blobs, path: "/workspace/.eve/attachments/hash/voice.ogg", mediaType: "audio/ogg" };
   const saved = await saveWhatsappAttachment({ ...input, transcribe: async (bytes) => {
     assert.deepEqual(Buffer.from(bytes), voice);
     return "Please read the report.";
@@ -128,14 +158,21 @@ test("voice transcription uses the staged audio and leaves a saved copy on failu
   assert.equal((await fs.listFilesUnder("workspace/inbox/")).length, 1);
 });
 
-test("limits sends to the workspace and rejects files over 25 MB", async () => {
+test("workspace uploads default to 25 MiB and enforce the selected limit across chunks", async () => {
   assert.equal(sandboxFilePath("outputs/report.txt"), "/workspace/outputs/report.txt");
   assert.throws(() => sandboxFilePath("../etc/passwd"), /session workspace/);
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new Uint8Array(CHAT_FILE_LIMIT + 1));
-      controller.close();
-    },
-  });
-  await assert.rejects(workspaceUpload({ readFile: () => Promise.resolve(stream) }, "/workspace/report.txt"), /25 MB/);
+  const chunk = new Uint8Array(1024 * 1024);
+  const upload = (mb: number, extra: boolean, maxBytes?: number) => workspaceUpload({
+    readFile: async () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let i = 0; i < mb; i++) controller.enqueue(chunk);
+        if (extra) controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    }),
+  }, "/workspace/report.txt", undefined, maxBytes);
+  assert.equal((await upload(25, false)).data.length, CHAT_FILE_LIMIT);
+  await assert.rejects(upload(25, true), /25 MB limit/);
+  assert.equal((await upload(100, false, SLACK_FILE_LIMIT)).data.length, 100 * chunk.length);
+  await assert.rejects(upload(100, true, SLACK_FILE_LIMIT), /100 MB limit/);
 });

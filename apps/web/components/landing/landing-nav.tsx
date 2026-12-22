@@ -206,7 +206,7 @@ export function LandingNav({ copy, locale, menus, locales }: { copy: LandingCopy
                 {copy.signIn}
               </Link>
             )}
-            <Link href={entryHref} className={`h-9 rounded-[6px] px-2.5 text-[13px] sm:px-4 lg:px-2.5 lg:text-[12.5px] xl:px-4 xl:text-[13px] ${PRIMARY_BUTTON}`} onClick={() => captureEntryClick(signedIn, "navigation")}>
+            <Link href={entryHref} className={`h-9 rounded-[6px] px-2.5 text-[13px] sm:px-4 lg:px-2.5 lg:text-[12.5px] xl:px-4 xl:text-[13px] ${PRIMARY_BUTTON}`} onClick={() => captureEntryClick(signedIn, "navigation", entryHref, CONSOLE_HOME)}>
               {signedIn ? copy.openConsole : copy.start}
             </Link>
           </div>

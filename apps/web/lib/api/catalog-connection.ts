@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import { logOomolFailure } from "../upstream-events";
 import {
   ACCOUNT_LABEL_MAX,
@@ -59,6 +60,7 @@ import {
 import { deploymentOAuthApp } from "../connector-oauth-apps";
 import { captureConversion } from "../analytics/server";
 import { disconnectConnectorAccount } from "../disconnect-connector";
+import { isSlackExternalPermissionsEnabled } from "../feature-flags";
 import type { Locale } from "../locale";
 import { isOAuthScope, maskedOAuthSecret, OAUTH_SCOPE_LIMIT, readOAuthScopeOptions, validOAuthScopeSelection, type OAuthScopeOption } from "../connector-oauth-scopes";
 
@@ -134,7 +136,7 @@ type CatalogListItem = {
   searchAliases: string[];
   categoryIds: string[];
   usage: number;
-  accounts: AccountCounts;
+  accounts: AccountCounts & Record<ConnectionScope, AccountCounts>;
 };
 
 export type CatalogList = {
@@ -148,6 +150,7 @@ type ConnectionAccountView = {
   id: string;
   label: string;
   scope: ConnectionScope;
+  allowExternalChannels: boolean;
   canManage: boolean;
   /** From connectionAccountStatus; reconnecting is not expired, so the page does not offer a second sign-in for it. */
   status: ConnectionAccountStatus;
@@ -158,6 +161,7 @@ type ConnectionAccountView = {
 
 export type ServiceAccounts = {
   canManage: boolean;
+  externalPermissionsEnabled: boolean;
   service: CatalogServiceCard;
   accounts: ConnectionAccountView[];
   oauthSettings: OAuthApplicationSettings | null;
@@ -554,19 +558,26 @@ function isAccountRow(row: { accountLabel: string | null }): boolean {
   return Boolean(row.accountLabel);
 }
 
+const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
+
+function emptyCatalogCounts(): CatalogListItem["accounts"] {
+  return { ...NO_ACCOUNTS, team: { ...NO_ACCOUNTS }, personal: { ...NO_ACCOUNTS } };
+}
+
 // Use the shared rule from @waka/db so a reconnect in progress does not appear as an expired login.
-function countAccounts(rows: readonly ConnectionRow[], now: Date): Map<string, AccountCounts> {
-  const counts = new Map<string, AccountCounts>();
+function countAccounts(rows: readonly ConnectionRow[], now: Date) {
+  const counts = new Map<string, CatalogListItem["accounts"]>();
   for (const row of rows) {
     if (!isAccountRow(row)) continue;
-    const entry = counts.get(row.provider) ?? { ...NO_ACCOUNTS };
-    entry[connectionAccountStatus(row, now)] += 1;
+    const entry = counts.get(row.provider) ?? emptyCatalogCounts();
+    const status = connectionAccountStatus(row, now);
+    const scope = row.ownerMemberId === null ? "team" : "personal";
+    entry[status] += 1;
+    entry[scope][status] += 1;
     counts.set(row.provider, entry);
   }
   return counts;
 }
-
-const NO_ACCOUNTS: AccountCounts = { active: 0, reconnecting: 0, expired: 0 };
 
 export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList | Failure> {
   const config = oomolTeamConfigFromEnv();
@@ -588,19 +599,13 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
     ]);
     const connectable = new Set(connectableIds);
     const accounts = countAccounts(rows, new Date());
-    const accountsOf = (service: string) => accounts.get(service) ?? NO_ACCOUNTS;
-    // Keep a service in the Connected tab while its only account is reconnecting.
-    const connectedTo = (service: string) => {
-      const count = accountsOf(service);
-      return count.active + count.reconnecting + count.expired > 0;
-    };
-    // Show services with existing accounts even when new connections are unavailable.
-    const visible = catalog.filter((item) => connectable.has(item.service) || connectedTo(item.service));
+    // Any named account keeps its service visible, even during a reconnect or when new connections are unavailable.
+    const visible = catalog.filter((item) => connectable.has(item.service) || accounts.has(item.service));
     const categories = countCategories(visible);
     const services = visible
       .sort((left, right) =>
         (usage.get(right.service) ?? 0) - (usage.get(left.service) ?? 0) ||
-        Number(connectedTo(right.service)) - Number(connectedTo(left.service)) ||
+        Number(accounts.has(right.service)) - Number(accounts.has(left.service)) ||
         categoryRank(left.categories) - categoryRank(right.categories) ||
         left.displayName.localeCompare(right.displayName),
       )
@@ -612,7 +617,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
         searchAliases: item.searchAliases,
         categoryIds: item.categories.map((category) => category.id),
         usage: usage.get(item.service) ?? 0,
-        accounts: { ...accountsOf(item.service) },
+        accounts: accounts.get(item.service) ?? emptyCatalogCounts(),
       }));
     return { runtime: "ready", canManage, categories, services };
   } catch (error) {
@@ -623,7 +628,7 @@ export async function listConnectorCatalog(actor: OrgActor): Promise<CatalogList
 async function toCard(
   client: CatalogTeamClient,
   summary: ServiceSummary,
-  accounts: AccountCounts,
+  { active, reconnecting, expired }: AccountCounts,
   usage: number,
   configs: ProviderConfigRow[] = [],
   organizationId = "",
@@ -657,7 +662,7 @@ async function toCard(
     clientConfigFields,
     categories: summary.categories,
     oauthSetup: { configurable: !unavailable && detail !== null && canConfigureOAuth(detail), unavailable: unavailable && summary.authTypes.includes("oauth2") },
-    accounts: { ...accounts },
+    accounts: { active, reconnecting, expired },
     usage,
   };
 }
@@ -692,16 +697,21 @@ export async function listServiceAccounts(actor: OrgActor, service: string, loca
       with: { connectedBy: { columns: { id: true, email: true, image: true, name: true } } },
     });
     const now = new Date();
-    const { configs, unavailable } = await readOAuthApplications(actor.organizationId);
+    const [{ configs, unavailable }, externalPermissionsEnabled] = await Promise.all([
+      readOAuthApplications(actor.organizationId),
+      isSlackExternalPermissionsEnabled({ team: { id: actor.organizationId } }),
+    ]);
     const card = await toCard(client, detail, countAccounts(rows, now).get(service) ?? NO_ACCOUNTS, 0, configs, actor.organizationId, unavailable, locale);
     return {
       canManage: isOrgAdminRole(actor.role),
+      externalPermissionsEnabled,
       service: card,
       oauthSettings: isOrgAdminRole(actor.role) && detail.authTypes.includes("oauth2") ? oauthApplicationSettings(detail, Boolean(findOrganizationOAuthConfig(configs, actor.organizationId, service)), unavailable) : null,
       accounts: rows.map((row) => ({
         id: row.id,
         label: row.accountLabel ?? "",
         scope: row.ownerMemberId ? "personal" : "team",
+        allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
         canManage: canManageAccount(actor, row),
         status: connectionAccountStatus(row, now),
         addedBy: row.connectedBy ? { id: row.connectedBy.id, name: row.connectedBy.name, email: row.connectedBy.email, image: row.connectedBy.image } : null,
@@ -776,7 +786,10 @@ export async function updateServiceAccountScope(
   if (scope === "personal" && !member) return { ok: false, status: 404, error: "not_found" };
   const updated = await db
     .update(tables.connection)
-    .set({ ownerMemberId: member?.id ?? null })
+    .set({
+      ownerMemberId: member?.id ?? null,
+      ...(scope === "personal" ? { allowExternalChannels: false } : {}),
+    })
     .where(
       whereSql("connection", {
         id,
@@ -786,7 +799,41 @@ export async function updateServiceAccountScope(
       }),
     )
     .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (updated.count === 1) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "catalog", scope,
+  });
   return updated.count === 1 ? { ok: true, scope } : { ok: false, status: 409, error: "connection_changed" };
+}
+
+/** Enable or disable a team account for authorized external Slack channels. Admins only; personal accounts are never eligible. */
+export async function updateServiceAccountExternalAccess(
+  actor: OrgActor,
+  service: string,
+  id: string,
+  allowExternalChannels: unknown,
+): Promise<{ ok: true; allowExternalChannels: boolean } | Failure> {
+  if (!parseServiceId(service) || typeof allowExternalChannels !== "boolean") return { ok: false, status: 400, error: "invalid_input" };
+  if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
+  const row = await findAccountRow(actor, service, id);
+  if (!row) return { ok: false, status: 404, error: "not_found" };
+  if (row.ownerMemberId !== null) return { ok: false, status: 400, error: "invalid_input" };
+  const updated = await db
+    .update(tables.connection)
+    .set({ allowExternalChannels })
+    .where(
+      whereSql("connection", {
+        id,
+        organizationId: actor.organizationId,
+        provider: service,
+        ownerMemberId: { isNull: true },
+        accountLabel: { isNotNull: true },
+      }),
+    )
+    .then(({ rowCount }) => ({ count: rowCount ?? 0 }));
+  if (updated.count === 1 && row.allowExternalChannels !== allowExternalChannels) captureProductEvent("waka_connection_scope_changed", { userId: actor.userId, orgId: actor.organizationId }, {
+    kind: "catalog", scope: "team", external_access: allowExternalChannels,
+  });
+  return updated.count === 1 ? { ok: true, allowExternalChannels } : { ok: false, status: 409, error: "connection_changed" };
 }
 
 /**
@@ -827,6 +874,14 @@ async function checkNewAccountLabel(organizationId: string, service: string, val
   return { ok: true, label };
 }
 
+/** The caller has already checked the member and target before resolving the provider configuration. */
+function catalogSetupFailure(actor: OrgActor, status: number, error: string): Failure {
+  captureProductEvent("waka_connection_failed", { orgId: actor.organizationId, userId: actor.userId }, {
+    kind: "connector", provider_class: "catalog", phase: "start", reason: "configuration",
+  });
+  return { ok: false, status, error };
+}
+
 export async function startCatalogOAuth(
   actor: OrgActor,
   service: string,
@@ -837,11 +892,11 @@ export async function startCatalogOAuth(
   const checked = await checkTarget(actor, service, target);
   if (!checked.ok) return checked;
   const origin = canonicalConnectorReturnUri(options.fromChat ? "/connect/callback" : "/connector/callback");
-  if (!origin.ok) return { ok: false, status: 500, error: origin.error };
+  if (!origin.ok) return catalogSetupFailure(actor, 500, origin.error);
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
   const project = projectClient();
-  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  if (!catalog || !project) return catalogSetupFailure(actor, 503, "connector_runtime_unconfigured");
   let detail: ServiceDetail;
   let configId: string | undefined;
   try {
@@ -849,17 +904,20 @@ export async function startCatalogOAuth(
     const modes = connectModes(detail);
     const configs = await project.listProviderConfigs();
     const original = checked.row?.providerConfigId ? configs.find((config) => config.id === checked.row?.providerConfigId && config.service === service) : null;
-    if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return { ok: false, status: 409, error: "oauth_application_missing" };
+    if (checked.row?.providerConfigId && (checked.row.remoteProjectId !== project.projectId || !original)) return catalogSetupFailure(actor, 409, "oauth_application_missing");
     const deployment = detail.authTypes.includes("oauth2") ? deploymentOAuthClient(detail) : null;
     // A reconnect keeps its app, unless it is a deployment app that the setting no longer provides.
     const kept = original?.authType === "oauth2" && (!DEPLOYMENT_OAUTH_SLUG_RE.test(original.slug) || (deployment?.ok && original.slug === deployment.slug));
     configId = (kept ? original.id : undefined) ?? findOrganizationOAuthConfig(configs, actor.organizationId, service)?.id;
     if (!configId && deployment) {
-      if (!deployment.ok) return { ok: false, status: 503, error: deployment.error };
+      if (!deployment.ok) return catalogSetupFailure(actor, 503, deployment.error);
       configId = await ensureDeploymentOAuthConfig(project, configs, service, deployment);
     }
-    if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return { ok: false, status: 409, error: "setup_required" };
+    if (!detail.authTypes.includes("oauth2") || (!configId && !modes.includes("oauth"))) return catalogSetupFailure(actor, 409, "setup_required");
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 
@@ -889,6 +947,9 @@ export async function startCatalogOAuth(
         });
       return { ok: false, status: 409, error: "connection_changed" };
     }
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", method: "oauth", scope: row.ownerMemberId ? "personal" : "team", entry_point: options.fromChat ? "chat" : "console",
+    });
     return {
       ok: true,
       authorizationUrl: started.authorizationUrl,
@@ -900,6 +961,9 @@ export async function startCatalogOAuth(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 }
@@ -933,12 +997,15 @@ async function saveCredential(
   const externalName = orgConnectionExternalName(actor.organizationId, service);
   const catalog = teamClient();
   const project = projectClient();
-  if (!catalog || !project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
+  if (!catalog || !project) return catalogSetupFailure(actor, 503, "connector_runtime_unconfigured");
   let detail: ServiceDetail;
   try {
     detail = await cachedDetail(catalog, service);
     if (!connectModes(detail).includes(mode)) return { ok: false, status: 409, error: "invalid_input" };
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "start", reason: "provider",
+    });
     return failure(error, actor.organizationId);
   }
 
@@ -949,6 +1016,9 @@ async function saveCredential(
   try {
     const authType = mode === "api_key" ? "api_key" : "custom_credential";
     const ensured = await project.ensureProviderConfig({ service, authType });
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", method: mode, scope: row.ownerMemberId ? "personal" : "team", entry_point: "console",
+    });
     submittingCredential = true;
     const account =
       mode === "api_key"
@@ -984,10 +1054,12 @@ async function saveCredential(
   } catch (error) {
     const marked = await failAttempt(row.id, attemptId);
     if (!marked) return { ok: false, status: 409, error: "connection_changed" };
-    if (submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
-        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode)) {
-      return { ok: false, status: 422, error: "credential_rejected" };
-    }
+    const rejected = submittingCredential && error instanceof OomolConnectorError && [400, 401, 403, 422].includes(error.status) &&
+        ["credential_expired", "invalid_input", "unauthorized", "provider_error", "connector_failed"].includes(error.errorCode);
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "catalog", phase: "submit", reason: rejected ? "credential" : "provider",
+    });
+    if (rejected) return { ok: false, status: 422, error: "credential_rejected" };
     return failure(error, actor.organizationId);
   }
 }
@@ -1073,14 +1145,22 @@ async function confirmOne(row: ConnectionRow, project: CatalogProjectClient, sta
       return "connected";
     }
     if (remote.status === "failed" || remote.status === "expired" || remote.status === "connected" || stale) {
-      await failAttempt(row.id, attemptId, requestId);
+      if (await failAttempt(row.id, attemptId, requestId)) {
+        captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: remote.status === "expired" || stale ? "expired" : remote.status === "connected" ? "identity" : "provider",
+        });
+      }
       return "failed";
     }
     return "pending";
   } catch (error) {
     logOomolFailure(error, row.organizationId);
     if ((error instanceof OomolConnectorError && error.errorCode === "identity_mismatch") || stale) {
-      await failAttempt(row.id, attemptId, requestId);
+      if (await failAttempt(row.id, attemptId, requestId)) {
+        captureProductEvent("waka_connection_failed", { orgId: row.organizationId, userId: row.connectedByUserId }, {
+          kind: "connector", provider_class: "catalog", phase: "exchange", reason: stale ? "expired" : "identity",
+        });
+      }
       return "failed";
     }
     return "pending";

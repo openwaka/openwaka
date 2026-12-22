@@ -17,6 +17,7 @@ import {
   deleteOAuthApplication,
   disconnectServiceAccount,
   renameServiceAccount,
+  updateServiceAccountExternalAccess,
   updateServiceAccountScope,
   listConnectorCatalog,
   listServiceAccounts,
@@ -44,6 +45,11 @@ const orgA = randomUUID();
 const orgB = randomUUID();
 const admin = randomUUID();
 const member = randomUUID();
+
+function teamOnlyCounts(active: number, reconnecting = 0) {
+  const team = { active, reconnecting, expired: 0 };
+  return { ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 } };
+}
 
 after(async () => {
   setOomolTeamClientForTests(undefined);
@@ -755,6 +761,59 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("lets admins toggle allowExternalChannels on team accounts only and resets it when switching to personal", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const prevFlag = process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+    try {
+      const teamAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "team-secret", scope: "team", label: "Team Hook" });
+      const personalAcc = await saveCatalogApiKey(actor(), "notification_webhook", { apiKey: "my-secret", scope: "personal", label: "My Hook" });
+      assert.ok(teamAcc.ok && personalAcc.ok);
+
+      delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      const before = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in before));
+      assert.equal(before.externalPermissionsEnabled, false);
+      assert.equal(before.accounts.find((row) => row.id === teamAcc.connectionId)?.allowExternalChannels, false);
+
+      process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgA;
+      const withFlag = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in withFlag));
+      assert.equal(withFlag.externalPermissionsEnabled, true);
+
+      const viewer = { organizationId: orgA, userId: member, role: "member" };
+      assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", teamAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", personalAcc.connectionId, true), { ok: false, status: 400, error: "invalid_input" });
+      assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", teamAcc.connectionId, "true"), { ok: false, status: 400, error: "invalid_input" });
+
+      setSessionResolverForTests(async () => admin);
+      const mixed = await renameRoute(
+        new Request("http://localhost/account", { method: "PATCH", body: JSON.stringify({ allowExternalChannels: true, scope: "team" }) }),
+        { params: Promise.resolve({ orgId: orgA, service: "notification_webhook", id: teamAcc.connectionId }) },
+      );
+      assert.equal(mixed.status, 400);
+      const toggled = await renameRoute(
+        new Request("http://localhost/account", { method: "PATCH", body: JSON.stringify({ allowExternalChannels: true }) }),
+        { params: Promise.resolve({ orgId: orgA, service: "notification_webhook", id: teamAcc.connectionId }) },
+      );
+      assert.equal(toggled.status, 200);
+      assert.deepEqual(await toggled.json(), { allowExternalChannels: true });
+      const enabled = await listServiceAccounts(actor(), "notification_webhook");
+      assert.ok(!("ok" in enabled));
+      assert.equal(enabled.accounts.find((row) => row.id === teamAcc.connectionId)?.allowExternalChannels, true);
+
+      // Switching a team account to personal automatically resets allowExternalChannels to false.
+      assert.deepEqual(await updateServiceAccountScope(actor(), "notification_webhook", teamAcc.connectionId, "personal", "team"), { ok: true, scope: "personal" });
+      const row = await db.query.connection.findFirst({ where: { id: teamAcc.connectionId } }).then(requireRow);
+      assert.equal(row.allowExternalChannels, false);
+    } finally {
+      if (prevFlag === undefined) delete process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS;
+      else process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = prevFlag;
+      await fixture.close();
+      await resetOrg(orgA);
+    }
+  });
+
   it("numbers default names within a connector even when personal and team accounts are created concurrently", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -823,6 +882,35 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     }
   });
 
+  it("counts each status by scope and excludes another member's personal accounts", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    try {
+      const owner = await db.query.member.findFirst({ where: { organizationId: orgA, userId: member } }).then(requireRow);
+      const account = (accountLabel: string, status: string, ownerMemberId: string | null = null) => ({
+        organizationId: orgA, provider: "github", accountLabel, status, ownerMemberId,
+        remoteUserId: ownerMemberId ?? orgA, connectedAccountId: randomUUID(), providerConfigId: "pc", remoteProjectId: "project",
+      });
+      await db.insert(tables.connection).values([
+        account("Shared", "active"), account("Shared old", "expired"),
+        account("Home", "active", owner.id), account("Work", "active", owner.id),
+        account("Pending", "pending", owner.id), account("Old", "expired", owner.id),
+      ]);
+
+      const own = await listConnectorCatalog({ organizationId: orgA, userId: member, role: "member" });
+      const other = await listConnectorCatalog(actor());
+      assert.ok(!("ok" in own) && !("ok" in other));
+      const team = { active: 1, reconnecting: 0, expired: 1 };
+      assert.deepEqual(own.services.find((item) => item.service === "github")?.accounts, {
+        active: 3, reconnecting: 1, expired: 2, team,
+        personal: { active: 2, reconnecting: 1, expired: 1 },
+      });
+      assert.deepEqual(other.services.find((item) => item.service === "github")?.accounts, {
+        ...team, team, personal: { active: 0, reconnecting: 0, expired: 0 },
+      });
+    } finally { await fixture.close(); await resetOrg(orgA); }
+  });
+
   it("lets a member read the catalog and refuses team connect and disconnect", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -843,7 +931,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
         description: null,
         searchAliases: ["webhook", "communication"],
         categoryIds: ["communication"],
-        accounts: { active: 0, reconnecting: 0, expired: 0 },
+        accounts: teamOnlyCounts(0),
         usage: 0,
       });
       const query = " COMMUNICATION ".trim().toLowerCase();
@@ -1022,11 +1110,17 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(link?.body?.secretExtra, undefined);
       assert.equal(JSON.stringify(body).includes("shopee-partner-secret-value"), false);
 
+      const intent = await events.next();
+      assert.equal(intent.event, "waka_connection_started");
+      assert.deepEqual(ownProperties(intent), {
+        source: "web", product: "waka", org_id: orgA, kind: "connector", provider_class: "catalog", method: "oauth", scope: "team", entry_point: "console",
+      });
+
       // Hide new accounts while authorization is pending.
       const pending = await listConnectorCatalog({ organizationId: orgA, userId: member, role: "member" });
       assert.ok(!("ok" in pending));
       if ("ok" in pending) return;
-      assert.deepEqual(pending.services.find((item) => item.service === "github")?.accounts, { active: 0, reconnecting: 0, expired: 0 });
+      assert.deepEqual(pending.services.find((item) => item.service === "github")?.accounts, teamOnlyCounts(0));
       const stored = await db.query.connection.findFirst({ where: { id: body.connectionId } }).then(requireRow);
       assert.equal(stored.status, "pending");
       assert.equal(stored.accountLabel, null);
@@ -1043,9 +1137,11 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const mismatched = await listConnectorCatalog({ organizationId: orgA, userId: admin, role: "admin" });
       assert.ok(!("ok" in mismatched));
       if ("ok" in mismatched) return;
-      assert.deepEqual(mismatched.services.find((item) => item.service === "github")?.accounts, { active: 0, reconnecting: 0, expired: 0 });
+      assert.deepEqual(mismatched.services.find((item) => item.service === "github")?.accounts, teamOnlyCounts(0));
       assert.equal(await db.$count(tables.connection, eq(tables.connection.id, stored.id)), 0);
 
+      const failed = await events.next();
+      assert.deepEqual([failed.event, failed.properties.phase, failed.properties.reason], ["waka_connection_failed", "exchange", "identity"]);
       await events.none();
 
       // Retry with a matching user to create an account named for the remote account.
@@ -1057,9 +1153,10 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.ok(!("ok" in active));
       if ("ok" in active) return;
       assert.equal(active.services[0]?.service, "github");
-      assert.deepEqual(active.services[0]?.accounts, { active: 1, reconnecting: 0, expired: 0 });
+      assert.deepEqual(active.services[0]?.accounts, teamOnlyCounts(1));
       const activated = await db.query.connection.findFirst({ where: { id: again.connectionId } }).then(requireRow);
       assert.equal(activated.status, "active");
+      assert.equal((await events.next()).event, "waka_connection_started");
       const connected = await events.next();
       assert.deepEqual([connected.event, connected.distinct_id], ["waka_connector_connected", admin]);
       assert.deepEqual(ownProperties(connected), { source: "web", product: "waka", org_id: orgA, connector: "github", auth: "oauth", scope: "team", reconnect: false });
@@ -1078,6 +1175,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
             id: again.connectionId,
             label: "Admin's GitHub",
             scope: "team",
+            allowExternalChannels: false,
             canManage: false,
             status: "active",
             addedBy: { id: admin, name: "Admin", email: `${admin}@example.com`, image: null },
@@ -1131,6 +1229,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(JSON.stringify(row).includes(secret), false);
       assert.ok(row.connectedAccountId);
       assert.equal(row.status, "active");
+      assert.equal((await events.next()).event, "waka_connection_started");
       const connected = await events.next();
       assert.deepEqual([connected.event, connected.properties.auth], ["waka_connector_connected", "api_key"]);
       assert.equal(JSON.stringify(connected).includes(secret), false);
@@ -1216,7 +1315,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const page = await listConnectorCatalog(actorA);
       assert.ok(!("ok" in page));
       if ("ok" in page) return;
-      assert.deepEqual(page.services.find((item) => item.service === "notification_webhook")?.accounts, { active: 2, reconnecting: 0, expired: 0 });
+      assert.deepEqual(page.services.find((item) => item.service === "notification_webhook")?.accounts, teamOnlyCounts(2));
 
       // Rename through the admin-only route. Duplicates return label_taken, and empty or overlong names return invalid_input.
       const rename = (id: string, label: unknown) =>
@@ -1439,7 +1538,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const reconnecting = await listConnectorCatalog(actorA);
       assert.ok(!("ok" in reconnecting));
       if ("ok" in reconnecting) return;
-      assert.deepEqual(reconnecting.services.find((item) => item.service === "github")?.accounts, { active: 0, reconnecting: 1, expired: 0 });
+      assert.deepEqual(reconnecting.services.find((item) => item.service === "github")?.accounts, teamOnlyCounts(0, 1));
       fixture.setConnectionRequest(restart.connectionRequestId, { status: "failed" });
       await listConnectorCatalog(actorA);
       const failed = await db.query.connection.findFirst({ where: { id: oauth.connectionId } }).then(requireRow);

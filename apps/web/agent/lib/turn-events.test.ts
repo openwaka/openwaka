@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 
+import { emptySessionView, foldEvents } from "eve/events";
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import productHook from "../hooks/product-events";
 import { setEventSink, type EventSink } from "../../lib/event-log";
 import { turnSettled, turnStarted } from "./turn-events";
 
@@ -59,4 +62,75 @@ test("turn events are a no-op when event logs are off", async () => {
   turnSettled({ turnId: "turn_5", outcome: "failed", error: { code: "model_error", message: "x" } }, caller);
   await settle();
   assert.deepEqual(records, []);
+});
+
+test("product settlement uses the persisted turn and reply when traces and alert logs are disabled", async t => {
+  delete process.env.WAKA_AGENT_TRACES_ENDPOINT;
+  delete process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+  const events = captureProductEvents(t);
+  const turnId = "turn_silent";
+  const settled = { type: "turn.settled", data: { turnId, outcome: "completed", reply: [] } } as const;
+  const facts = [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "delivery_1" } } },
+    { type: "call.requested", data: { callId: "silence", owner: { turnId }, capability: { kind: "tool", name: "no_reply" }, input: { secret: "never disclose" } } },
+    { type: "call.settled", data: { callId: "silence", outcome: "completed" } },
+    settled,
+  ] as const;
+  const view = foldEvents(emptySessionView(), facts.map((event, line) => ({
+    ...event, meta: { position: { line, index: 0 }, at: new Date(1000 * (line + 1)).toISOString(), endOfLine: true },
+  })));
+  const current = { ...caller, attributes: { ...caller.attributes, scheduledOccurrenceId: "schedule-id", scheduledTrigger: "manual", scheduledKind: "weekly" } };
+  await productHook.events["turn.settled"]!(settled, { view, session: { id: "session", auth: { current } } } as never);
+  const event = await events.next();
+  assert.equal(event.event, "waka_turn_finished");
+  assert.equal(event.distinct_id, "user_1");
+  assert.equal(event.properties.org_id, "org_1");
+  assert.equal(event.properties.channel, "whatsapp");
+  assert.equal(event.properties.chat_type, "p2p");
+  assert.equal(event.properties.trigger, "scheduled");
+  assert.equal(event.properties.schedule_trigger, "manual");
+  assert.equal(event.properties.schedule_kind, "weekly");
+  assert.equal(event.properties.has_problem, false);
+  assert.equal(event.properties.outcome, "completed");
+  assert.equal(event.properties.reply_kind, "no_reply");
+  assert.equal(event.properties.duration_ms, 3000);
+  assert.doesNotMatch(JSON.stringify(event), /never disclose|schedule-id/);
+  await events.none();
+});
+
+test("an approval is resolved by its decision and resumed only when the cleared call starts", async t => {
+  const events = captureProductEvents(t);
+  const interactionId = "approval_1";
+  const callId = "send_1";
+  const turnId = "turn_1";
+  const opened = { type: "interaction.opened", data: {
+    interactionId, subject: { callId }, request: { kind: "approval", prompt: "Send private payload?" },
+  } } as const;
+  const decision = { type: "interaction.settled", data: { interactionId, outcome: "accepted" } } as const;
+  const started = { type: "call.started", data: { callId, clearedBy: { interactionId } } } as const;
+  const facts = [
+    { type: "turn.started", data: { turnId, follows: null, cause: { deliveryId: "d1" } } },
+    { type: "call.requested", data: { callId, owner: { turnId }, capability: { kind: "tool", name: "send" } } },
+    opened, decision, started,
+  ] as const;
+  const ctx = (line: number) => ({
+    session: { id: "session", auth: { current: caller } }, now: new Date(line * 1000),
+    view: foldEvents(emptySessionView(), facts.slice(0, line + 1).map((event, n) => ({
+      ...event, meta: { position: { line: n, index: 0 }, at: new Date(n * 1000).toISOString(), endOfLine: true },
+    }))),
+  }) as never;
+  await productHook.events["interaction.opened"]!(opened, ctx(2));
+  assert.equal((await events.next()).event, "waka_approval_requested");
+  await productHook.events["interaction.settled"]!(decision, ctx(3));
+  const resolved = await events.next();
+  assert.equal(resolved.event, "waka_approval_resolved");
+  assert.equal(resolved.properties.decision, "accepted");
+  assert.equal(resolved.properties.wait_ms, 1000);
+  await events.none();
+  await productHook.events["call.started"]!(started, ctx(4));
+  const resumed = await events.next();
+  assert.equal(resumed.event, "waka_action_resumed");
+  assert.equal(resumed.properties.resume_reason, "approval");
+  assert.doesNotMatch(JSON.stringify([resumed, resolved]), /private payload/);
+  await events.none();
 });

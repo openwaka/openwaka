@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { ArrowUpRight, Check, Copy, Download, File, FileArchive, FileCode, FileSpreadsheet, FileText, Presentation, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -48,7 +50,7 @@ export function ChatFileCard({ href, filename, ext }: { href: string; filename: 
   const label = kind?.label ?? (kind?.labelKey ? t(kind.labelKey) : ext ? ext.toUpperCase() : t("chatFileGeneric"));
   const { tone, Icon } = chatFileKind(ext);
   return (
-    <a className={cn(CARD, "group transition-colors hover:border-input-hover")} data-chat-card="file" download={filename} href={href} title={filename}>
+    <a className={cn(CARD, "group transition-colors hover:border-input-hover")} onClick={() => trackProductEvent("waka_result_action", { action: "download", object_kind: "file", surface: "chat", evidence: "requested" })} data-chat-card="file" download={filename} href={href} title={filename}>
       <span aria-hidden className={cn(TILE, tone)}>
         <Icon className="size-5" strokeWidth={1.7} />
       </span>
@@ -100,6 +102,7 @@ export function ChatFileLink({ href, kind, ext = "", filename, className, childr
   return (
     <a
       className={cn("chat-file-link wrap-anywhere text-primary underline", className)}
+      onClick={kind === "file" ? () => trackProductEvent("waka_result_action", { action: "download", object_kind: "file", surface: "chat", evidence: "requested" }) : undefined}
       data-chat-link={kind}
       data-streamdown="link"
       href={href}
@@ -167,7 +170,9 @@ export function ChatCopyReply({ text }: { text: string }) {
         aria-label={label}
         className={COPY_BUTTON}
         onClick={async () => {
-          if (await copyText(text)) setCopied(true);
+          const copied = await copyText(text);
+          trackProductEvent("waka_result_action", { action: "copy", object_kind: "reply", surface: "chat", evidence: "clipboard", outcome: copied ? "success" : "failure" });
+          if (copied) setCopied(true);
           else toast.error(t("chatCopyFailed"));
         }}
         title={label}

@@ -84,16 +84,19 @@ function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>
  * their condition holds. Runs on each member turn and Billing request; a stage is one grant, made once (the unique
  * indexes absorb concurrent calls).
  */
-export async function ensureStarterCredits(organizationId: string, amounts = readStarterStages()): Promise<void> {
+export async function ensureStarterCredits(
+  organizationId: string, amounts = readStarterStages(), onGranted?: (stage: StarterStage, micros: bigint) => void,
+): Promise<void> {
   const state = await readStarterState(organizationId, database);
   if (!state?.eligible) return;
   for (const { stage, amountMicros, unlocked, due } of starterOffer(state, amounts)) {
     if (unlocked || !due || amountMicros <= BigInt(0)) continue;
-    await database.execute(sql`
+    const inserted = await database.execute(sql`
       INSERT INTO credit_grant (id, "organizationId", source, "amountMicros", "remainingMicros")
       VALUES (${cuid()}, ${organizationId}, ${STARTER_SOURCES[stage]}, ${amountMicros}, ${amountMicros})
-      ON CONFLICT DO NOTHING
-    `);
+      ON CONFLICT DO NOTHING RETURNING id
+    `, "objects");
+    if (inserted.length) onGranted?.(stage, amountMicros);
   }
 }
 
@@ -142,11 +145,15 @@ export async function grantStripeCredits(
   return rowCount === 1;
 }
 
-export async function readCreditBalance(organizationId: string, db: Database = database): Promise<bigint> {
-  const [row] = await db.execute<{ balance: string }>(sql`
+export function creditBalanceSql(organizationId: string | SQL) {
+  return sql`
     SELECT COALESCE(SUM("remainingMicros"), 0)::text AS balance
     FROM credit_grant WHERE "organizationId" = ${organizationId} AND ${ACTIVE}
-  `, "objects");
+  `;
+}
+
+export async function readCreditBalance(organizationId: string, db: Database = database): Promise<bigint> {
+  const [row] = await db.execute<{ balance: string }>(creditBalanceSql(organizationId), "objects");
   return BigInt(row!.balance);
 }
 

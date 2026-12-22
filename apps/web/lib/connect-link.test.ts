@@ -42,6 +42,16 @@ describe("chat connect link", () => {
     assert.equal(openConnectLink("not a token"), null);
   });
 
+  it("validates connector IDs before sealing authorization state", () => {
+    for (const service of ["a-b", "a".repeat(65)]) {
+      assert.throws(() => sealConnectLink({ ...link, service }), /Invalid connector service/);
+      assert.throws(() => sealConnectAttempt({ ...link, service, connectionId: "a", attemptId: "b", requestId: "c" }), /Invalid connector service/);
+    }
+    for (const service of ["a_b", "a".repeat(64)]) {
+      assert.equal(openConnectLink(sealConnectLink({ ...link, service }))?.service, service);
+    }
+  });
+
   it("reads the attempt cookie and names one cookie per account", () => {
     const sealed = sealConnectAttempt({ ...link, connectionId: "c1", attemptId: "chat:a", requestId: "r1" });
     assert.equal(openConnectAttempt(sealed)?.attemptId, "chat:a");

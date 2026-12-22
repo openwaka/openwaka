@@ -78,7 +78,7 @@ On deployments with email codes enabled, a signed-in user with a legacy `@whatsa
 
 ### One team per deployment
 
-A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one team needs a commercial license from AIPAY INC. (dba AIsa) under [LICENSE](../LICENSE) condition 1a. [team-limit.ts](../apps/web/lib/auth/team-limit.ts)
+A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one team needs a commercial license from AIPay, Inc. (dba AIsa) under [LICENSE](../LICENSE) condition 1a. [team-limit.ts](../apps/web/lib/auth/team-limit.ts)
 
 | | One team (default) | Several teams (`WAKA_MULTI_TEAM=1`) |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ A deployment hosts one team unless `WAKA_MULTI_TEAM=1`. Hosting more than one te
 
 With several teams enabled, an account can create a team while it administers fewer than three teams. Joining as a regular member uses no slot. Leaving an admin role or deleting a team frees its slot. Concurrent creations by the same account serialize on its user row until the team and its admin membership commit.
 
-Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating a team (named on `/onboarding/org`, or `Default` for a deep link) and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. Two sign-ups at the same moment on an empty deployment can both create a team.
+Better Auth's `beforeCreateOrganization` hook in [auth.ts](../apps/web/lib/auth/auth.ts) enforces the limit for every creation path. `/api/me/context` returns `canCreateTeam`, which the console uses to choose between creating a team (named on `/onboarding/org`, or `Default` for a deep link) and showing the invitation notice. Teams that already exist keep working when a deployment turns the variable off; only new teams are refused. In single-team mode, a deployment-wide transaction lock protects the check so only one concurrent creator can claim the first team.
 
 ### Sign-up and post-sign-in flow
 
@@ -102,12 +102,14 @@ After sign-in, a valid in-app `next` path takes priority. Without one, a user wi
 
 `/onboarding/org` asks for the team name and, when the deployment sets up at least one chat app, where the team will talk to Waka: Slack (marked Recommended) when the Slack app is set up, each personal chat app that is set up (WhatsApp, Telegram, iMessage), or web chat for now. The first offered app is preselected. The choice is not stored; it only picks the app the setup page starts with. After creating the team the console opens `/setup?app={choice}`. [create-team-form.tsx](../apps/web/app/(app)/onboarding/org/create-team-form.tsx)
 
+Only the latest progress request for the current team can update the setup page. Changing teams and leaving the page invalidate earlier requests. Setup, the member list and runtime status recognize WhatsApp links only for the current configured business number.
+
 `/setup` lists four steps. Each shows Done from the signed-in member's state in the team, read from `GET /api/orgs/{orgId}/setup` ([setup-api.ts](../apps/web/lib/api/setup-api.ts)) when the page opens, when the window regains focus, and every 5 seconds while a chosen Telegram or iMessage link is pending. [setup-view.tsx](../apps/web/components/setup-view.tsx)
 
 | Step | What the page offers | Done when |
 | --- | --- | --- |
 | Link the chosen app | Telegram and iMessage: their link card from Chat apps, in place. WhatsApp: a link to its dialog on Chat apps. Slack: Add to Slack for an admin, else Chat apps. Web or an app the deployment no longer offers: Chat apps | The team has connected Slack, or the member has linked their own WhatsApp, Telegram or iMessage. Without a chosen app, any of these counts |
-| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member can use a connected account, or the team has an enabled custom MCP server |
+| Connect a tool | A link to Integrations, and *Let Waka do it*: a personal one-off task from the text box, due a minute or two later, delivered to the member's linked chat app (the chosen app first) or web chat like any [scheduled task](scheduled-tasks.md) | The member has access to an active connected account or the team has an enabled, [authorized custom MCP server](integrations.md#oauth). Expired and reconnecting accounts do not count. |
 | Make it a routine | A link to Scheduled tasks | The member created an active repeating task; a one-off task does not count |
 | Invite your teammates | A link to Members | The team has another member |
 
@@ -120,6 +122,7 @@ Creating the first team reserves the account’s one-time starter credits for th
 - **Create another team.** With `WAKA_MULTI_TEAM=1`, a signed-in user below the limit can open the account menu in the shell and select Create team (`/onboarding/org`). [One team per deployment](#one-team-per-deployment) hides it otherwise. The creator is the team's admin. Names are limited to 64 characters.
 - **Switch teams.** The team switcher in the shell, the `/orgs` picker and the Teams list on `/account` call Better Auth's `setActive`, which stores the active team on the session. If the stored team is no longer one the user belongs to, the earliest-joined team is used ([me-context.ts](../apps/web/lib/api/me-context.ts)).
 - **Team settings** (`/team`): name, avatar, the agent's display name (default "Waka", up to 32 characters), reply language and time zone. The time zone (`organization.timeZone`, an IANA name) is taken from the creator's browser when a team is created on the web, including the Default team made at sign-in; it stays empty when no browser zone is available. It applies to members who have not set their own, such as members who only use a chat app. Changing it affects only tasks created afterwards. Rules live in [team-settings.ts](../apps/web/lib/team-settings.ts) and are enforced on the server. Admins can also hand over administration (promote another member, then demote themselves) and delete the team by typing its name.
+- **[Workspace personalization](agent.md#workspace-personalization)**. All members can see the settings. Admins can save them directly or approve changes in an internal chat. Both paths use [normalizeTeamPatch](../apps/web/lib/team-settings.ts). Standard stores null in `organization.personality`, Warm stores `warm`. The optional `workspaceInstructions` keeps paragraph breaks, converts CRLF to LF and trims both ends before the 4,000-code-point limit. Clearing stores null. Both fields disappear with the team. The brand kit uses shared team files.
 - A team has at most 100 members outside of Slack auto-membership.
 
 ## Roles
@@ -141,7 +144,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Register the Telegram webhook (first admin visit to Chat apps) | no | yes |
 | Connect or disconnect the team's Slack workspace | no | yes |
 
-Better Auth refuses to let the last admin leave, be removed or be demoted, so a team always keeps an admin.
+Better Auth refuses to let the last admin leave, be removed or be demoted. [Membership transactions](../apps/web/lib/auth/team-limit.ts) take the same team lock as account and team deletion before reading roles. These checks query all admins directly, including on teams with more than 100 total members.
 
 ## Members page
 
@@ -153,7 +156,9 @@ Better Auth refuses to let the last admin leave, be removed or be demoted, so a 
 
 ## Invitations and join links
 
-Each team can trigger 50 invitation emails per rolling 24 hours, including resends and delivery attempts that fail. At the limit, email requests return `429 invite_daily_limit`. The team join link remains available.
+Invitations require an inbox address. Slack and WhatsApp placeholder addresses are rejected. Each team can trigger 50 invitation emails per rolling 24 hours, including resends and delivery attempts that fail. At the limit, email requests return `429 invite_daily_limit`. The team join link remains available.
+
+[Invitation writes](../apps/web/lib/auth/auth.ts) take the team lock before checking for an unexpired pending invitation to the same address and counting email attempts. Resending extends the existing invitation. Delivery happens after commit. With email disabled, duplicate checks still apply. Link joins and invitation acceptances use the same lock for the seat limit. If the last seat goes to another person, the losing invitation stays pending. Repeating a successful link join returns `joined: false` without a second notice.
 
 | | Invitation link | Join link |
 | --- | --- | --- |
@@ -196,7 +201,7 @@ Users can delete their own account from `/account`, and team admins can permanen
 
 - **Who can delete what**: Only an account holder can delete their own platform-wide account. Team admins cannot delete another user's platform-wide account; they can remove a member from their team in `/members` or delete the team in `/team`.
 - **Sole-admin matrix on account deletion**:
-  - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, personal OOMOL connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
+  - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, personal OOMOL connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
   - Solo team (only this user) or sole real admin with only `@slack.invalid` placeholder members: clearly listed in the confirmation modal and permanently deleted together with the account (including Slack app uninstallation and cleanup of org-exclusive `@slack.invalid` placeholder users).
   - Sole real admin with at least one other real console member: blocked with `409 sole_admin_blocked` and a direct link to `/members` to promote another admin or `/team` to delete the team first.
 - **Billing block**: Deleting a team (or deleting an account that would delete a solo team) returns `409 active_subscription` while any Stripe subscription is still pending or active (including `incomplete` and cancellation at period end), or a Pix upgrade invoice is open. Confirmed deletion shares the first Checkout lock, expires open Checkout sessions, voids unpaid top-up invoices and rechecks Stripe before deleting the team. If Stripe cannot be checked for a linked customer, deletion returns 503.

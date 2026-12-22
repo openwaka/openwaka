@@ -41,6 +41,7 @@ const TOOLS = [
 ];
 
 export async function startFakeMcp() {
+  const routes = new Map();
   const state = { calls: [], requests: 0 };
   const oauth = { registrations: [], refreshes: 0, seq: 0, codes: new Map(), access: new Set(), refresh: new Set() };
   let base = "";
@@ -132,6 +133,7 @@ export async function startFakeMcp() {
   const server = createServer(async (req, res) => {
     state.requests += 1;
     const url = new URL(req.url ?? "/", base || "http://fake.local");
+    if (routes.has(url.pathname)) return routes.get(url.pathname)(req, res, await readBody(req));
     if (await oauthRoute(req, res, url)) return;
     if (url.pathname === "/mcp") {
       if (req.headers.authorization !== `Bearer ${FAKE_MCP_TOKEN}`) {
@@ -200,6 +202,7 @@ export async function startFakeMcp() {
   base = `http://127.0.0.1:${port}`;
   return {
     url: `${base}/mcp`,
+    routes,
     oauthUrl: `${base}/oauth/mcp`,
     get calls() {
       return state.calls;

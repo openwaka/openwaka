@@ -15,7 +15,9 @@ export function publishedDocPdf(data: CallSettledData, name: string | undefined)
   if (result.success) return result.data;
 }
 
-const downloadFile = docPdfDelivery.pick({ url: true, filename: true });
+export const downloadFile = docPdfDelivery.pick({ url: true, filename: true }).extend({
+  filename: z.string().min(1).regex(/^[^/\\\r\n\0]+$/),
+});
 
 export function fileLink(output: unknown) {
   const parsed = downloadFile.safeParse(output);

@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 
 import { isSlackRefusal } from "./slack-refusal";
 
+const MUTE_PREFIX = "openwaka:slack-mute";
 const CACHE_PREFIX = "openwaka:slack-thread";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
@@ -31,6 +32,7 @@ export type CachedSlackMessage = {
 export type CachedSlackThread = {
   rootSeen: boolean;
   hydrated: boolean;
+  truncated?: boolean;
   messages: CachedSlackMessage[];
   deleted?: string[];
 };
@@ -173,7 +175,7 @@ function mergeMessages(
   for (const msg of incoming) {
     if (!deletedSet.has(msg.ts)) byTs.set(msg.ts, mergeMessage(byTs.get(msg.ts), msg, replace));
   }
-  return [...byTs.values()].sort((a, b) => compareSlackTs(a.ts, b.ts)).slice(-MAX_THREAD_MESSAGES);
+  return [...byTs.values()].sort((a, b) => compareSlackTs(a.ts, b.ts));
 }
 
 function parseCachedThread(raw: string | undefined): CachedSlackThread | null {
@@ -187,6 +189,7 @@ function parseCachedThread(raw: string | undefined): CachedSlackThread | null {
     return {
       rootSeen: parsed.rootSeen === true,
       hydrated: parsed.hydrated === true,
+      ...(parsed.truncated === true ? { truncated: true } : {}),
       messages: parsed.messages.map(compactSlackMessage).filter((m): m is CachedSlackMessage => m !== null),
       ...(deleted && deleted.length > 0 ? { deleted } : {}),
     };
@@ -209,8 +212,13 @@ async function mutateThread(
       WHERE key_prefix = ${CACHE_PREFIX} AND cache_key = ${key}
         AND (expires_at IS NULL OR expires_at > now())
     `, "objects");
-    const next = update(parseCachedThread(row?.value));
+    const current = parseCachedThread(row?.value);
+    const next = update(current);
     if (!next) return;
+    if (current?.truncated || next.messages.length > MAX_THREAD_MESSAGES) {
+      next.truncated = true;
+      next.messages = next.messages.slice(-MAX_THREAD_MESSAGES);
+    }
     const ttlMs = next.hydrated || next.messages.length > 1 ? THREAD_TTL_MS : ROOT_ONLY_TTL_MS;
     const expiresAt = new Date(Date.now() + ttlMs);
     // Serialize with installation deletion. A late Slack response must not recreate a purged cache.
@@ -234,7 +242,7 @@ export async function readSlackThreadCache(connectionId: string, channelId: stri
   return parseCachedThread(row?.value);
 }
 
-type SlackApp = { id: string; botUserId: string; appId: string };
+type SlackApp = { id: string; botUserId: string; appId: string; allowTeamAccountsInChannels?: boolean };
 
 function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserId" | "appId">): boolean {
   return (message.user === app.botUserId || message.app_id === app.appId) && !isSlackRefusal(message.text);
@@ -249,19 +257,50 @@ function postedByWaka(message: CachedSlackMessage, app: Pick<SlackApp, "botUserI
 export async function followsSlackThread(
   app: SlackApp, channelId: string, threadTs: string, now = Date.now(),
 ): Promise<boolean> {
-  return matchesSlackThread(app, channelId, threadTs, now, false);
+  return await slackThreadActivity(app, channelId, threadTs, undefined, now) === "posted";
 }
 
 function mentionsWaka(app: SlackApp, text?: string) {
   return text?.includes(`<@${app.botUserId}>`) || text?.includes(`<@${app.botUserId}|`);
 }
 
-async function matchesSlackThread(app: SlackApp, channelId: string, threadTs: string, now: number, includeMentionedRoot: boolean) {
-  if (await readWakaSlackPost(app.id, channelId, threadTs, now)) return true;
+// For delivery, a teammate's mention can bridge the first post only in a shared
+// session. The channel still checks that the session is active.
+export async function slackThreadActivity(app: SlackApp, channelId: string, threadTs: string, sender?: string, now = Date.now()) {
+  const [marker] = await db.execute<{ key_prefix: string }>(sql`
+    SELECT key_prefix FROM chat_state_cache
+    WHERE key_prefix IN (${FOLLOW_PREFIX}, ${MUTE_PREFIX}) AND cache_key = ${cacheKey(app.id, channelId, threadTs)}
+      AND expires_at > ${new Date(now)}
+    ORDER BY (key_prefix = ${MUTE_PREFIX}) DESC LIMIT 1
+  `, "objects");
+  if (marker) return marker.key_prefix === MUTE_PREFIX ? "muted" : "posted";
   const thread = await readSlackThreadCache(app.id, channelId, threadTs);
-  return !!thread?.messages.some(message =>
-    (includeMentionedRoot && message.ts === threadTs && mentionsWaka(app, message.text)) ||
-    (postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS));
+  if (thread?.messages.some(message => postedByWaka(message, app) && slackTsMs(message.ts) >= now - SLACK_FOLLOW_MS)) return "posted";
+  if (thread?.messages.some(message => (sender ? app.allowTeamAccountsInChannels || message.user === sender : message.ts === threadTs) &&
+      mentionsWaka(app, message.text))) return "mentioned";
+  return null;
+}
+
+// Separate from delivery so a late reply, a scheduled post or its echo cannot undo a mute.
+export async function muteSlackThread(connectionId: string, channelId: string, threadTs: string, ts: string) {
+  const rows = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
+    SELECT ${MUTE_PREFIX}, ${cacheKey(connectionId, channelId, threadTs)}, ${ts}, now() + interval '7 days'
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
+    WHERE chat_state_cache.value::numeric < EXCLUDED.value::numeric
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+export async function unmuteSlackThread(connectionId: string, channelId: string, threadTs: string, ts: string) {
+  const rows = await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${MUTE_PREFIX} AND cache_key = ${cacheKey(connectionId, channelId, threadTs)}
+      AND value::numeric < ${ts}::numeric AND expires_at > now()
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
 }
 
 export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): Promise<void> {
@@ -320,7 +359,7 @@ export async function recordSlackInboundEvent(app: SlackApp, payload: unknown): 
   const isRoot = !msg.thread_ts || msg.thread_ts === msg.ts;
   if (event.channel_type !== "im" && !channel.startsWith("D") && event.type !== "app_mention" &&
       !mentionsWaka(app, msg.text) && !postedByWaka(msg, app)) {
-    if (isRoot || !await matchesSlackThread(app, channel, threadTs, Date.now(), true)) return;
+    if (isRoot || !await slackThreadActivity(app, channel, threadTs)) return;
   }
   await mutateThread(connectionId, channel, threadTs, (current) => ({
     rootSeen: (current?.rootSeen ?? false) || isRoot,
@@ -433,14 +472,14 @@ export async function claimSlackHistoryRead(teamId: string) {
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<void> {
   await database.execute(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${SLACK_ACTIVE_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
   `);
 }
 
 export async function pruneExpiredSlackThreadCache(database: Pick<typeof db, "execute"> = db): Promise<number> {
   const rows = await database.execute<{ cache_key: string }>(sql`
     DELETE FROM chat_state_cache
-    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
+    WHERE (key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HISTORY_PREFIX}) OR key_prefix LIKE ${REFUSAL_PREFIX + "%"})
       AND expires_at <= now()
     RETURNING cache_key
   `, "objects");
@@ -469,21 +508,17 @@ const FOLLOW_PREFIX = "openwaka:slack-follow";
 export const SLACK_FOLLOW_MS = 7 * 86_400_000;
 const SLACK_TS = /^\d{1,12}\.\d{1,6}$/;
 
-function followKey(connectionId: string, channelId: string, threadTs: string) {
-  return `${connectionId}:${channelId}:${threadTs}`;
-}
-
 function slackTsMs(ts: string): number {
   if (!SLACK_TS.test(ts)) return 0;
   return Math.round(Number(ts) * 1_000);
 }
 
-export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts: string, text?: unknown): Promise<void> {
+export async function recordWakaSlackPost(connectionId: string, channelId: string, threadTs: string, ts = (Date.now() / 1_000).toFixed(6), text?: unknown): Promise<void> {
   const postedAt = slackTsMs(ts);
   if (!channelId || !SLACK_TS.test(threadTs) || !postedAt || isSlackRefusal(text)) return;
   await db.execute(sql`
     INSERT INTO chat_state_cache (key_prefix, cache_key, value, expires_at)
-    SELECT ${FOLLOW_PREFIX}, ${followKey(connectionId, channelId, threadTs)}, ${ts}, ${new Date(postedAt + SLACK_FOLLOW_MS)}
+    SELECT ${FOLLOW_PREFIX}, ${cacheKey(connectionId, channelId, threadTs)}, ${ts}, ${new Date(postedAt + SLACK_FOLLOW_MS)}
     FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at, updated_at = now()
     WHERE chat_state_cache.value::numeric < EXCLUDED.value::numeric
@@ -494,7 +529,7 @@ export async function recordWakaSlackPost(connectionId: string, channelId: strin
 export async function readWakaSlackPost(connectionId: string, channelId: string, threadTs: string, now = Date.now()): Promise<string | null> {
   const [row] = await db.execute<{ value: string }>(sql`
     SELECT value FROM chat_state_cache
-    WHERE key_prefix = ${FOLLOW_PREFIX} AND cache_key = ${followKey(connectionId, channelId, threadTs)} AND expires_at > ${new Date(now)}
+    WHERE key_prefix = ${FOLLOW_PREFIX} AND cache_key = ${cacheKey(connectionId, channelId, threadTs)} AND expires_at > ${new Date(now)}
   `, "objects");
   return row?.value ?? null;
 }

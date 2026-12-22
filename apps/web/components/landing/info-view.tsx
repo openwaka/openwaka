@@ -71,6 +71,7 @@ export async function InfoDocumentView({ locale, page }: { locale: Locale; page:
 
         {page === "support" && (
           <HelpSearch
+            locale={locale}
             label={landing.help.search}
             empty={landing.help.empty}
             groups={docGroups(locale).map((group) => ({

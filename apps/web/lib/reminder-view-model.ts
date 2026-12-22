@@ -5,6 +5,7 @@ import type { Locale } from "@/lib/locale";
  * Use the same database-free @waka/db functions as the scheduler for slots and time zone conversion.
  */
 import {
+  MIN_INTERVAL_MINUTES,
   scheduleFromInput,
   slotsBetween,
   wallClock,
@@ -28,6 +29,8 @@ const CHANNEL_REASONS = new Set([
   "channel_not_connected",
   "whatsapp_not_linked",
   "whatsapp_not_paired",
+  "telegram_not_linked",
+  "telegram_not_configured",
   "imessage_not_linked",
   "imessage_not_configured",
   "slack_not_configured",
@@ -120,7 +123,6 @@ export type CalendarEntry = {
 
 /** Combine a task's slots into one cell when its daily count exceeds this threshold. */
 const DAY_SLOT_LIMIT = 3;
-const MAX_WEEK_SLOTS = 400;
 
 /** Monday at 00:00 in timeZone for the week containing the instant. */
 export function weekStartOf(instant: Date, timeZone: string): Date {
@@ -170,6 +172,7 @@ export function weekEntries(
   now: Date,
 ): CalendarEntry[] {
   const weekEnd = shiftWeek(weekStart, 1, timeZone);
+  const weekSlotLimit = Math.ceil((weekEnd.getTime() - weekStart.getTime()) / (MIN_INTERVAL_MINUTES * 60_000));
   const entries: CalendarEntry[] = [];
   for (const item of items) {
     const runs: SimulationRecord[] = item.simulationHistory.filter((run) => {
@@ -185,7 +188,7 @@ export function weekEntries(
       const shaped = scheduleFromInput(item.schedule as ScheduleInput, item.timeZone, now);
       const from = new Date(Math.max(now.getTime(), weekStart.getTime()));
       if (shaped.ok && from.getTime() < weekEnd.getTime()) {
-        const slots = slotsBetween(shaped.schedule, item.timeZone, from, new Date(weekEnd.getTime() - 1), MAX_WEEK_SLOTS);
+        const slots = slotsBetween(shaped.schedule, item.timeZone, from, new Date(weekEnd.getTime() - 1), weekSlotLimit);
         for (const at of slots) if (at.getTime() > now.getTime()) raw.push({ at, kind: "upcoming", status: null });
       }
     }

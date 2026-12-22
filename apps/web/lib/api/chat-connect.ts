@@ -1,3 +1,4 @@
+import { captureProductEvent } from "../analytics/product-server";
 import { db, readWhatsappSettings, startTelegramBinding, whatsappBindingView } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -267,6 +268,9 @@ async function beginChatConnect(request: Request, read: ChatConnectRead, use: st
         return redirect(donePath("error", { code: "telegram_setup_failed" }));
       }
       const { code, expiresAt } = await startTelegramBinding(link.memberId);
+      captureProductEvent("waka_connection_started", { orgId: link.orgId, userId: link.userId }, {
+        kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "chat",
+      });
       await storeTelegramConnectCallback(code, link.callbackUrl, link.memberId, expiresAt);
       return redirect(`https://t.me/${username}?start=${code}`);
     }

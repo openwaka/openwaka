@@ -1,4 +1,4 @@
-import { db, requireRow, scheduledTriggerParts, tables, whatsappThreadId } from "@waka/db";
+import { db, deleteOrganizationDatabaseRecords, requireRow, scheduledTriggerParts, tables, whatsappKeyPrefix, whatsappThreadId } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHmac, randomInt, randomUUID } from "node:crypto";
@@ -7,8 +7,9 @@ import { registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 
-import { recordScheduledReply } from "./scheduled-delivery";
-import { whatsappAuth } from "./whatsapp-auth";
+import { expireWhatsappScheduledResults, recordScheduledReply } from "./scheduled-delivery";
+import { requireMember } from "./tool-support";
+import { verifyInteractiveWhatsapp, whatsappAuth } from "./whatsapp-auth";
 
 const phoneNumberId = "10000002";
 const displayNumber = "15550001111";
@@ -63,10 +64,9 @@ after(async () => {
   await db.$client.end();
 });
 
-async function linkedMember() {
+async function linkedMember(waUserId = `5511${randomInt(100_000_000, 1_000_000_000)}`) {
   const userId = randomUUID();
   const memberId = randomUUID();
-  const waUserId = `5511${randomInt(100_000_000, 1_000_000_000)}`;
   userIds.push(userId);
   await db.insert(tables.user).values({ id: userId, name: "Ana", email: `${userId}@example.test` });
   await db.insert(tables.member).values({ id: memberId, organizationId, userId, role: "member" });
@@ -75,6 +75,21 @@ async function linkedMember() {
 }
 
 type Member = Awaited<ReturnType<typeof linkedMember>>;
+
+test("interactive tools and replies require the original sender, membership and business number", async () => {
+  const member = await linkedMember();
+  const current = whatsappAuth({ ...member, orgId: organizationId }, { waUserId: member.waUserId });
+  await requireMember({ current });
+  const check = (thread = member.threadId, sender = member.waUserId) => verifyInteractiveWhatsapp(current, thread, sender);
+  await check();
+  await assert.rejects(check(randomUUID()), /no longer linked/);
+  await assert.rejects(check(member.threadId, randomUUID()), /no longer linked/);
+  await db.update(tables.whatsappBinding).set({ teamNumber: "100" }).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  await assert.rejects(check(), /no longer linked/);
+  await db.delete(tables.whatsappBinding).where(eq(tables.whatsappBinding.memberId, member.memberId));
+  await assert.rejects(requireMember({ current }), /no longer linked/);
+  await assert.rejects(check(), /no longer linked/);
+});
 
 const text = (body: string) => ({ type: "text", text: { body } });
 const photo = (id: string) => ({ type: "image", image: { id, mime_type: "image/jpeg" } });
@@ -85,11 +100,14 @@ function inbound(member: Member, content: ReturnType<typeof text> | ReturnType<t
 
 /** A Cloud API webhook that carries `messages`, signed as Meta signs it. */
 function webhook(...messages: ReturnType<typeof inbound>[]) {
+  return signedWebhook({ contacts: [{ wa_id: messages[0]!.from, profile: { name: "Ana" } }], messages });
+}
+
+function signedWebhook(value: Record<string, unknown>) {
   const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "WABA", changes: [{ field: "messages", value: {
     messaging_product: "whatsapp",
     metadata: { phone_number_id: phoneNumberId, display_phone_number: displayNumber },
-    contacts: [{ wa_id: messages[0]!.from, profile: { name: "Ana" } }],
-    messages,
+    ...value,
   } }] }] });
   return new Request("https://waka.example/eve/v1/whatsapp", {
     method: "POST",
@@ -99,7 +117,7 @@ function webhook(...messages: ReturnType<typeof inbound>[]) {
 }
 
 /** Posts a webhook to the channel's route and waits for the work it started. Eve only records each message it is given. */
-async function deliver(request: Request) {
+async function deliver(request: Request, expectedStatus = 200) {
   const { default: channel } = await import("../channels/whatsapp");
   const route = channel.routes.find((candidate) => candidate.method === "POST");
   assert.ok(route && route.transport !== "websocket");
@@ -115,7 +133,7 @@ async function deliver(request: Request) {
     },
   } as never);
   await Promise.all(work);
-  assert.equal(response.status, 200);
+  assert.equal(response.status, expectedStatus);
 }
 
 /** The message IDs Eve was given for the member's chat: one per turn started. */
@@ -128,7 +146,7 @@ function ids(...messages: { id: string }[]) {
   return messages.map((message) => message.id).sort();
 }
 
-test("a photo and a text that arrive together in a known chat start one turn each", async () => {
+test("a photo and a text that arrive together in a known chat each reach Eve", async () => {
   const member = await linkedMember();
   const hello = inbound(member, text("Hello"));
   await deliver(webhook(hello));
@@ -137,14 +155,14 @@ test("a photo and a text that arrive together in a known chat start one turn eac
   assert.deepEqual(turnsOf(member), ids(hello, ...together));
 });
 
-test("the first two messages of a new chat start one turn each", async () => {
+test("the first two messages of a new chat each reach Eve", async () => {
   const member = await linkedMember();
   const together = [inbound(member, text("Hi")), inbound(member, text("Are you there?"))];
   await Promise.all(together.map((message) => deliver(webhook(message))));
   assert.deepEqual(turnsOf(member), ids(...together));
 });
 
-test("a webhook that carries two photos starts one turn for each", async () => {
+test("a webhook that carries two photos delivers each to Eve", async () => {
   const member = await linkedMember();
   const photos = [inbound(member, photo("MEDIA-2")), inbound(member, photo("MEDIA-3"))];
   await deliver(webhook(...photos));
@@ -158,8 +176,7 @@ test("the same message delivered twice at the same time starts one turn", async 
   assert.deepEqual(turnsOf(member), ids(message));
 });
 
-test("a held scheduled result is sent once when two messages arrive together, and both start turns", async () => {
-  const member = await linkedMember();
+async function scheduledRun(member: Member) {
   const title = "Daily inventory report";
   const result = "17 orders shipped.";
   const chat = await db.insert(tables.chat).values({
@@ -173,12 +190,100 @@ test("a held scheduled result is sent once when two messages arrive together, an
   const fields = { organizationId, chatId: chat.id, turnId };
   await db.insert(tables.message).values({ ...fields, id: turnId, role: "user", createdByUserId: member.userId, parts: JSON.parse(JSON.stringify(trigger)) });
   await db.insert(tables.message).values({ ...fields, id: runId, role: "assistant", status: "unknown", parts: [] });
-  // Meta refuses the result because the member's 24-hour window is closed: Waka holds it until they write again.
-  const { WhatsAppApiError } = await import("@chat-adapter/whatsapp");
   const { configuredWhatsapp } = await import("../channels/whatsapp");
   const active = await configuredWhatsapp();
   assert.ok(active);
   const auth = whatsappAuth({ orgId: organizationId, userId: member.userId, memberId: member.memberId }, { waUserId: member.waUserId, scheduledSegmentId: runId });
+  return { active, auth, result, title, runId };
+}
+
+test("only signed failures replay a scheduled send once, and a closed window on the retry still holds the result", async () => {
+  const member = await linkedMember("558587654321");
+  const { active, auth, result, runId } = await scheduledRun(member);
+  const { deliverWhatsapp } = await import("../channels/whatsapp");
+  const start = posted.length;
+  await recordScheduledReply(auth, member.threadId, result,
+    (text, authorize) => deliverWhatsapp(member.threadId, text, authorize), active.scheduledDelivery);
+  const failure = (index: number, code: number) => signedWebhook({
+    statuses: [{ id: `wamid.out.${start + index}`, status: "failed", errors: [{ code }] }],
+  });
+  const forged = failure(1, 131026);
+  forged.headers.delete("x-hub-signature-256");
+  await deliver(forged, 401);
+  assert.deepEqual(posted.slice(start).map(body => body.to), [member.waUserId]);
+  await Promise.all([deliver(failure(1, 131026)), deliver(failure(1, 131026))]);
+  assert.deepEqual(posted.slice(start).map(body => body.to), [member.waUserId, "5585987654321"]);
+  await deliver(failure(2, 131047));
+  const run = await db.query.message.findFirst({ where: { id: runId } });
+  assert.equal(run?.error, "whatsapp_awaiting_reply");
+  assert.equal(posted.at(-1)?.type, "template");
+  // The original notice is still viable while its alternate is in flight.
+  await deliver(failure(3, 131026));
+  await deliver(failure(3, 131026));
+  assert.equal(posted.length, start + 4);
+  assert.equal((await db.query.message.findFirst({ where: { id: runId } }))?.error, "whatsapp_awaiting_reply");
+  await deliver(failure(4, 131026));
+  assert.equal((await db.query.message.findFirst({ where: { id: runId } }))?.error, "whatsapp_window_closed");
+  assert.equal(posted.length, start + 4);
+});
+
+test("a fast 131026 and 131047 arriving before scheduled-message is recorded still holds the result", async () => {
+  const member = await linkedMember("558587654322");
+  const { active, auth, result, runId } = await scheduledRun(member);
+  const { deliverWhatsapp } = await import("../channels/whatsapp");
+  const start = posted.length;
+  const failure = (index: number, code: number) => signedWebhook({
+    statuses: [{ id: `wamid.out.${start + index}`, status: "failed", errors: [{ code }] }],
+  });
+  await recordScheduledReply(auth, member.threadId, result, async (text, authorize) => {
+    const sent = await deliverWhatsapp(member.threadId, text, authorize);
+    // Simulate Meta delivering 131026 -> retry -> 131047 before recordScheduledReply writes scheduled-message.
+    await deliver(failure(1, 131026));
+    await deliver(failure(2, 131047));
+    return sent;
+  }, active.scheduledDelivery);
+  const run = await db.query.message.findFirst({ where: { id: runId } });
+  assert.equal(run?.error, "whatsapp_awaiting_reply");
+  assert.equal(posted.at(-1)?.type, "template");
+});
+
+test("deleting an organization removes its learned Brazil outbound route cache", async () => {
+  const { configuredWhatsapp, deliverWhatsapp } = await import("../channels/whatsapp");
+  const active = await configuredWhatsapp();
+  assert.ok(active);
+  const orgId = randomUUID();
+  const waUserId = "558587654323";
+  const threadId = whatsappThreadId(phoneNumberId, waUserId);
+  await db.insert(tables.organization).values({ id: orgId, name: "Temp", slug: orgId });
+  const start = posted.length;
+  await deliverWhatsapp(threadId, "Hello", async () => {});
+  await deliver(signedWebhook({ statuses: [{ id: `wamid.out.${start + 1}`, status: "failed", errors: [{ code: 131026 }] }] }));
+  await deliver(signedWebhook({ statuses: [{ id: `wamid.out.${start + 2}`, status: "delivered" }] }));
+  const keyPrefix = whatsappKeyPrefix(phoneNumberId);
+  const cacheKey = `br-route:${threadId}`;
+  assert.ok(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }));
+  await deleteOrganizationDatabaseRecords(orgId, { memberIds: [], waUserIds: [waUserId], slackPlaceholderUserIds: [] });
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
+});
+
+test("the reminder sweep removes expired fallback payloads even when no status arrived", async () => {
+  const { configuredWhatsapp } = await import("../channels/whatsapp");
+  const active = await configuredWhatsapp();
+  assert.ok(active);
+  const keyPrefix = whatsappKeyPrefix(phoneNumberId);
+  const cacheKey = "br-fallback:expired";
+  await active.state.set(cacheKey, { text: "expired" }, -1_000);
+  await active.state.set("br-fallback:live", { text: "live" }, 60_000);
+  await expireWhatsappScheduledResults();
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { keyPrefix, cacheKey } }), undefined);
+  assert.deepEqual(await active.state.get("br-fallback:live"), { text: "live" });
+});
+
+test("a held scheduled result is sent once when two messages arrive together, and both reach Eve", async () => {
+  const member = await linkedMember();
+  const { active, auth, result, title } = await scheduledRun(member);
+  // Meta refuses the result because the member's 24-hour window is closed: Waka holds it until they write again.
+  const { WhatsAppApiError } = await import("@chat-adapter/whatsapp");
   await recordScheduledReply(auth, member.threadId, result, async (_text, authorize) => {
     await authorize(member.waUserId);
     throw new WhatsAppApiError("Graph rejected send", 400, JSON.stringify({ error: { code: 131047 } }));

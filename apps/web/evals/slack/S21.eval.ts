@@ -1,0 +1,58 @@
+import { defineEval } from "eve/evals";
+import type config from "../evals.config";
+import { fixture, schedule } from "./fixture";
+import { bounded, until } from "./observe";
+
+export default defineEval<typeof config>({
+  description: "Typed decisions require standalone consent directed to the installation bot.",
+  tags: ["slack-protocol"],
+  timeoutMs: 180_000,
+  async test(t) {
+    await fixture(t, "protocol", async f => {
+      for (const [dm, text, decision, laterClick] of [
+        [false, "yes", "approve"], [true, "确认", "approve"], [false, "nein", "deny"], [true, "no", "deny"],
+        [false, "<@" + f.users.bob + "> yes", null, "deny"], [true, "<@" + f.users.bob + "> no", null, "approve"],
+        [false, '"yes"', null], [true, "not yet", null], [false, "yes", null], [false, "New topic: summarize the release", null],
+      ] as const) {
+        const channel = dm ? f.rooms.dm : f.rooms.room;
+        const task = schedule();
+        if (dm) task.input.visibility = "personal";
+        const { root, session, cards } = await f.pending([task], { channel });
+        const files = !decision && text === "yes" ? [f.file(channel, "note.txt", "text/plain", Buffer.from("release"))] : undefined;
+        await f.message(text, { channel, thread: root, files });
+        if (laterClick) {
+          // Choose the opposite outcome to prove the original control still owns the decision.
+          f.check(session.pendingInteractions.length === 1 && !(await f.reminders()).length, "redirected decision leaves the request pending");
+          await f.click(cards[0], laterClick);
+        }
+        const resumed = await bounded(session.nextTurn(), "typed decision or withdrawal", f.signal, 12_000);
+        const settlements = resumed.events.filter(e => e.type === "interaction.settled");
+        const answers = JSON.stringify(settlements);
+        const title = (dm ? "DM " : "channel ") + (files ? "attachment" : text);
+        const expected = laterClick ?? decision;
+        f.check(settlements.length === 1 && (expected ? answers.includes('"' + expected + '"') : !/"(approve|deny)"/.test(answers)), title + " decision");
+        f.check((await f.reminders()).length, title + " actual writes", expected === "approve" ? 1 : 0);
+        await f.sql('DELETE FROM reminder WHERE "organizationId"=$1', f.org);
+      }
+      const { trackOpenedInteraction, resolveTypedApprovalInput } = await import("../../agent/lib/approval-ux");
+      for (const kind of ["question", "sign-in"]) {
+        const state = {};
+        trackOpenedInteraction(state, { kind: "approval", interactionId: "request", options: [{ id: "approve", label: "Approve" }] }, "en");
+        trackOpenedInteraction(state, { kind, interactionId: "other" }, "en");
+        const resolution = resolveTypedApprovalInput(state, "yes");
+        f.check(resolution.kind, kind + " precedence in typed approval selection", kind === "question" ? "passthrough" : "answer");
+      }
+      const two = await f.pending([schedule("Morning"), schedule("Evening")]);
+      const before = f.models.length, hints = f.ephemeral.length;
+      await f.message("yes", { thread: two.root });
+      await until("ambiguity response", () => f.ephemeral.length > hints || f.models.length > before, f.signal, 10_000).catch(() => false);
+      f.check(two.session.pendingInteractions.length === 2 && f.ephemeral.length === hints + 1 && f.models.length === before &&
+        f.calls.some(c => c.op === "chat.postEphemeral" && c.fields.user === f.users.alice && c.fields.thread_ts === two.root) &&
+        (await f.reminders()).length === 0, "two approvals require a private ambiguity hint and no execution");
+      await f.message("Drop both requests. New topic: confirm receipt.", { thread: two.root });
+      const withdrawn = await bounded(two.session.nextTurn(), "withdraw ambiguous requests", f.signal, 12_000);
+      f.check(withdrawn.events.filter(e => e.type === "interaction.settled").length === 2 &&
+        !(await f.reminders()).length, "redirect settles both without executing");
+    });
+  },
+});

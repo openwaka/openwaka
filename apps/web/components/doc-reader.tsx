@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -46,7 +48,7 @@ import { docReaderPath } from "@/lib/doc-path";
 import { visibleEmail } from "@/lib/utils";
 
 type Attachment = { name: string; size: number };
-type Detail = { id: string; title: string; visibility: "team" | "public"; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string } };
+type Detail = { viewerRelation: "creator" | "other_member" | "service_created" | "visitor"; id: string; title: string; visibility: "team" | "public"; organizationId?: string; organizationName?: string; member: boolean; canManage: boolean; currentVersion: number; attachments?: Attachment[]; attachmentsStatus?: "available" | "unavailable"; version: { number: number; createdAt: string; snapshot?: string } };
 type History = { number: number; createdAt: string; publisherName: string | null };
 type Action = "rename" | "restore" | "delete";
 
@@ -60,8 +62,12 @@ const BAND = "flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border
 export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; publicOrigin: string | null; publicDocs: boolean }) {
   const { locale, tr, docsTitle } = useDocsText();
   const mobile = useIsMobile();
+  const observedOpen = useRef(false);
+  const observedFailure = useRef(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const [selected, setSelected] = useState<number>();
+  useEffect(() => { observedOpen.current = false; }, [docId]);
+  useEffect(() => { observedFailure.current = false; }, [docId, selected]);
   const [reload, setReload] = useState(0);
   const [doc, setDoc] = useState<Detail | null>(null);
   const [history, setHistory] = useState<History[]>([]);
@@ -82,7 +88,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const [deleted, setDeleted] = useState(false);
   const [attachmentBusy, setAttachmentBusy] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState<{ key: string; message: string } | null>(null);
-  const downloadVersion = doc?.member ? { version: doc.version.number } : { snapshot: doc?.version.snapshot };
+  const downloadVersion = doc?.member ? { version: doc.version.number, track: !publicDocs } : { snapshot: doc?.version.snapshot, track: !publicDocs };
   const download = useDocDownload(docId, doc?.title ?? "", downloadVersion);
   const pdf = useDocDownload(docId, doc?.title ?? "", { ...downloadVersion, format: "pdf" });
   const backLabel = tr("Back to Docs", "返回文档", "Voltar para documentos", "Zurück zu Docs");
@@ -138,13 +144,17 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       .catch((e: unknown) => {
         if (!live) return;
         const status = e instanceof DocsRequestError ? e.status : null;
+        if (!publicDocs && !observedFailure.current) {
+          observedFailure.current = true;
+          trackProductEvent("waka_doc_access_failed", { surface: "reader", reason_class: status !== null && [401, 403, 404].includes(status) ? "unavailable" : "load_failed" });
+        }
         setFailed(status !== null && [401, 403, 404].includes(status) ? "access" : "error");
         setFailedStatus(status);
       });
     return () => {
       live = false;
     };
-  }, [docId, selected, reload, initialized]);
+  }, [docId, selected, reload, initialized, publicDocs]);
 
   useEffect(() => {
     if (!doc || deleted) return;
@@ -189,9 +199,11 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       anchor.download = encoded ? decodeURIComponent(encoded) : name;
       document.body.append(anchor);
       anchor.click();
+      if (!publicDocs) trackProductEvent("waka_result_action", { action: "download", object_kind: "file", surface: "docs", evidence: "browser_handoff", org_id: doc.organizationId });
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (err) {
+      if (!publicDocs) trackProductEvent("waka_result_action", { action: "download", object_kind: "file", surface: "docs", evidence: "requested", outcome: "failure", org_id: doc.organizationId });
       setAttachmentError({ key, message: docsErrorText(err, locale) });
     } finally {
       setAttachmentBusy(null);
@@ -204,6 +216,13 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     if (!doc || event.source !== frame.current?.contentWindow) return;
     const data = event.data as { type?: unknown; name?: unknown } | null;
+    if (data?.type === "waka:doc-ready") {
+      if (!publicDocs && doc.id === docId && !observedOpen.current) {
+        observedOpen.current = true;
+        trackProductEvent("waka_doc_opened", { org_id: doc.organizationId, visibility: doc.visibility, viewer_relation: doc.viewerRelation });
+      }
+      return;
+    }
     if (data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
     if (doc.attachments?.some((item) => item.name === data.name)) void downloadAttachment(data.name);
   });
@@ -234,8 +253,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     if (!doc) return;
     try {
       await navigator.clipboard.writeText(docUrl(docId, { visibility: doc.visibility, primaryOrigin: location.origin, publicOrigin, version: selected }));
+      if (!publicDocs) trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "docs", evidence: "clipboard", outcome: "success", org_id: doc.organizationId });
       setCopied(true);
     } catch {
+      if (!publicDocs) trackProductEvent("waka_result_action", { action: "copy_link", object_kind: "doc", surface: "docs", evidence: "clipboard", outcome: "failure", org_id: doc.organizationId });
       setError(tr("Could not copy link", "复制链接失败", "Não foi possível copiar o link", "Link konnte nicht kopiert werden"));
     }
   }
@@ -264,7 +285,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   }
 
   if (failed) {
-    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, onRetry: () => setReload((n) => n + 1) };
+    const props = { kind: failed, status: failedStatus, login: `/login?next=${encodeURIComponent(docReaderPath(docId, selected))}`, backLabel, onRetry: () => {
+      if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "reader", failure_class: "doc_load" });
+      setReload((n) => n + 1);
+    } };
     // The isolated public-docs host strips cookies and redirects /api/auth/* cross-origin, so it never asks for a session.
     return publicDocs ? <DocFailure {...props} session={null} /> : <DocFailureWithSession {...props} />;
   }
@@ -501,7 +525,10 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               {attachmentsUnavailableText}
             </span>
-            <Button size="sm" variant="outline" onClick={() => setReload((n) => n + 1)}>
+            <Button size="sm" variant="outline" onClick={() => {
+              if (!publicDocs) trackProductEvent("waka_recovery_action_taken", { action: "retry", failure_class: "attachment_list", surface: "reader", org_id: doc.organizationId });
+              setReload(n => n + 1);
+            }}>
               {tr("Retry", "重试", "Tentar novamente", "Erneut versuchen")}
             </Button>
           </div>

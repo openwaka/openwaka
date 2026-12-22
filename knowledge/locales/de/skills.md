@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: cee8c873c47f
+source: 7a587b164435
 ---
 
 ## Überblick
@@ -12,6 +12,7 @@ Ein Skill ist ein kurzer schriftlicher Ablauf, mit optionalen Skripten und Refer
 Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 - Word-Dokumente: Word-Dateien und Vorlagen erstellen, lesen und bearbeiten.
+- Das [Markenkit](personalization-and-brand-kit.md) bündelt wiederverwendbare Richtlinien und Dateien. Beginnen Sie in den Teameinstellungen.
 - PDF: PDF-Dateien lesen, zusammenführen, teilen, ausfüllen, mit Wasserzeichen versehen, erstellen und per OCR erfassen.
 - PowerPoint: Foliensätze und Vorlagen erstellen, lesen und bearbeiten.
 - Excel: Tabellen und CSV-Dateien erstellen, bereinigen, korrigieren und konvertieren.
@@ -32,7 +33,7 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 Die Recherche-Skills nutzen den kostenpflichtigen Webdaten-Dienst von Waka, der in Ihrer Installation verfügbar sein muss. Die Skills B2B- und Lokal-Lead-Finder sowie Influencer-Suche und Ansprache können außerdem Entwürfe für Ansprache-E-Mails erstellen, wenn ein E-Mail-Konto verbunden ist, und senden sie erst, nachdem Sie bestätigt haben.
 
-Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunterladen. Nur Admins können Team-Skills hinzufügen, bearbeiten, ausschalten, einschalten oder löschen und integrierte Skills für das Team ein- oder ausschalten.
+Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunterladen. Nur Admins können Team-Skills hinzufügen, bearbeiten, ausschalten, einschalten oder löschen und integrierte Skills für das Team ein- oder ausschalten. Ist das Dateilimit erreicht, bleibt der Skill beim Versuch, ihn auszuschalten, aktiv. Schaffen Sie Platz für eine Datei und versuchen Sie es erneut.
 
 ## Verwendung
 

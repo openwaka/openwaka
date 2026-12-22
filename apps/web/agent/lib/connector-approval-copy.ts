@@ -1,3 +1,6 @@
+import { APPROVAL_COPY, numberedApprovalText } from "../../lib/approval-copy";
+import { alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { connectorToolName, sendsDraft } from "./connector-approval";
 import { whatsappBatchText } from "../../lib/batch-selection";
 import type { Locale } from "../../lib/locale";
 import type { ConnectorBatch } from "./connector-batch";
@@ -7,6 +10,8 @@ type CatalogAction = Record<string, unknown>;
 type Words = Record<Locale, string>;
 
 const actions = {
+  read: { en: "Run this lookup", zh: "执行这项查询", "pt-BR": "Fazer esta consulta", de: "Diese Abfrage ausführen" },
+  draft: { en: "Send this draft", zh: "发送这份草稿", "pt-BR": "Enviar este rascunho", de: "Diesen Entwurf senden" },
   email: { en: "Send an email", zh: "发送邮件", "pt-BR": "Enviar um e-mail", de: "E-Mail senden" },
   forward: { en: "Forward this message", zh: "转发这条消息", "pt-BR": "Encaminhar esta mensagem", de: "Diese Nachricht weiterleiten" },
   reply: { en: "Send a reply", zh: "发送回复", "pt-BR": "Enviar uma resposta", de: "Antwort senden" },
@@ -28,13 +33,15 @@ function words(key: string) {
 
 // Only use catalog labels to recognize a known operation. Never put a provider's action ID on the card.
 function actionKind(id: string, action?: CatalogAction): Kind {
+  if (action?.operationType === "read") return "read";
+  if (sendsDraft(action ?? {}, id)) return "draft";
   const operation = id.includes(".") ? id.slice(id.indexOf(".") + 1) : id;
   const name = words([action?.name, action?.displayName, operation].filter(Boolean).join(" "));
   if (/\b(delete|trash|destroy)\b/.test(name)) return "delete";
   if (/\bcancel\b/.test(name)) return "cancel";
   if (/\bforward\b/.test(name)) return "forward";
   if (/\brepl(y|ies)\b/.test(name)) return "reply";
-  if (/\b(?:send|resend) (?:an? )?(?:e ?mails?|mail)\b|\b(?:e ?mails?|drafts?|mail) (?:send|resend)\b/.test(name)) return "email";
+  if (/\b(?:send|resend) (?:an? )?(?:e ?mails?|mail)\b|\b(?:e ?mails?|mail) (?:send|resend)\b/.test(name)) return "email";
   if (/^(?:gmail|outlook|mailbox)\./i.test(id) && /^(?:send|(?:users )?(?:messages|drafts) send)$/.test(words(operation))) return "email";
   if (/\b(?:invite|invitation|attendee|guest)s?\b/.test(name)) return "invite";
   if (/\b(?:share|permissions?|grant access)\b/.test(name)) return "share";
@@ -86,8 +93,9 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
     if (destination.test(role)) to.push(displayText(text, web));
     else if (field === "subject" && !parent) subject.push(displayText(text, web));
     else if (textField.test(field) && !parent) {
-      const chars = Array.from(text);
-      body.push(displayText(chars.length > excerpt ? chars.slice(0, excerpt).join("") + "…" : text, web));
+      const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
+      const chars = text.length > excerpt ? Array.from(text) : null;
+      body.push(displayText(chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text, web));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
       const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale] : label;
@@ -123,27 +131,60 @@ function withAccount(action: string, account: string, locale: Locale) {
 }
 
 const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
-function fits(prompt: string, channel: string) {
-  const length = channel === "waka-slack" ? prompt.replace(/[<>&]/g, "xxxxx").length : prompt.length;
-  return length <= (limits[channel] ?? 1024);
+// Try the complete message first. Shorten only body fields, measuring the rendered envelope and controls each time.
+function fitPreview(limit: number, render: (excerpt: number) => { prompt: string; displayed: string }, failure: string) {
+  const full = render(Infinity);
+  if (full.displayed.length <= limit) return full.prompt;
+  let best: string | undefined;
+  let low = 0, high = limit;
+  while (low <= high) {
+    const length = Math.floor((low + high) / 2);
+    const candidate = render(length);
+    if (candidate.displayed.length <= limit) {
+      best = candidate.prompt;
+      low = length + 1;
+    } else high = length - 1;
+  }
+  if (!best) throw new Error(failure);
+  return best;
 }
 
-export function singlePrompt(item: Item & { account?: string; language?: Locale }, channel = "waka-whatsapp", catalog?: CatalogAction) {
+function channelText(prompt: string, channel: string) {
+  return channel === "waka-slack" ? prompt.replace(/[<>&]/g, "xxxxx") : prompt;
+}
+
+const scopeNames = {
+  personal: { en: "personal", zh: "个人", "pt-BR": "pessoal", de: "persönlich" },
+  team: { en: "team", zh: "团队", "pt-BR": "equipe", de: "Team" },
+};
+
+export function singlePrompt(item: Item & { account?: string; scope?: "personal" | "team"; language?: Locale; canAlwaysApprove?: boolean }, channel = "waka-whatsapp", catalog?: CatalogAction) {
   const locale = item.language ?? "en";
   const kind = actionKind(item.actionId, catalog);
   const web = channel === "waka-web";
-  const accountMode = kind === "email" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
-  const source = fromAccount(displayText(item.account ?? "", web), accountMode, locale);
-  const { to, subject, body, extra } = fields(item, locale, 80, web);
-  const verb = actions[kind][locale];
-  const targeted = ["email", "message", "invite", "reply", "forward"].includes(kind) && to;
-  const heading = locale === "de"
-    ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
-    : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
-  const details = [heading, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, body, ...extra];
-  const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
-  if (!fits(prompt, channel)) throw new Error("The full approval details exceed this chat’s limit. Ask the member to review in web chat.");
-  return prompt;
+  const accountMode = kind === "email" || kind === "draft" ? "mail" : ["forward", "reply", "message"].includes(kind) ? "channel" : "account";
+  const label = item.account && item.scope ? `${item.account} (${scopeNames[item.scope][locale]})` : item.account;
+  const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
+  return fitPreview(limits[channel] ?? 1024, excerpt => {
+    const { to, subject, body, extra } = fields(item, locale, excerpt, web);
+    const verb = actions[kind][locale];
+    const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
+    const heading = locale === "de"
+      ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
+      : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
+    const tool = (item.canAlwaysApprove || kind === "read") && displayText(connectorToolName(catalog,
+      typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
+    // A quoted message must never become the offer line of a one-time approval.
+    const content = offeredAlwaysApprove(body) ? `“${body}”` : body;
+    const details = [heading, tool, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, content, ...extra];
+    if (item.canAlwaysApprove) details.push(alwaysOffer[locale]);
+    const prompt = details.filter(Boolean).join(web ? "\n\n" : "\n");
+    const copy = APPROVAL_COPY[locale];
+    const displayed = channel === "waka-imessage"
+      ? numberedApprovalText(prompt, [copy.approve, copy.deny], locale)
+      : channelText(prompt, channel);
+    return { prompt, displayed };
+  }, "The full approval details exceed this chat’s limit. Ask the member to review in web chat.");
 }
 
 export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", catalog?: Map<string, CatalogAction>) {
@@ -156,7 +197,8 @@ export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", ca
   const heading: Words = emails
     ? { en: `Send ${count} emails`, zh: `发送 ${count} 封邮件`, "pt-BR": `Enviar ${count} e-mails`, de: `${count} E-Mails senden` }
     : { en: `Proceed with these ${count} actions`, zh: `执行以下 ${count} 项操作`, "pt-BR": `Realizar estas ${count} ações`, de: `Diese ${count} Aktionen ausführen` };
-  for (const excerpt of [80, 40, 20]) {
+  const numbered = channel === "waka-whatsapp" || channel === "waka-imessage";
+  return fitPreview(channel === "waka-whatsapp" ? 4096 : limits[channel] ?? 1024, excerpt => {
     const rows = input.items.map((item, i) => {
       const { to, subject, body, extra } = fields(item, locale, excerpt, web);
       const details = [to, subject, body, ...extra].filter(Boolean);
@@ -165,11 +207,32 @@ export function batchPrompt(input: ConnectorBatch, channel = "waka-whatsapp", ca
       return (web ? "- " : "• ") + details.join(" — ");
     });
     const prompt = withAccount(heading[locale], source, locale) + (web ? "\n\n" : "\n") + rows.join("\n");
-    // Numbered WhatsApp batches use a plain Cloud API text message (4096 characters).
-    const fitsChannel = channel === "waka-whatsapp"
-      ? whatsappBatchText(withAccount(heading[locale], source, locale), rows.map(row => row.slice(2)), locale).length <= 4096
-      : fits(prompt, channel);
-    if (fitsChannel) return prompt;
+    const displayed = numbered
+      ? whatsappBatchText(withAccount(heading[locale], source, locale), rows.map(row => row.slice(2)), locale)
+      : channelText(prompt, channel);
+    return { prompt, displayed };
+  }, "The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.");
+}
+
+export function permissionPrompt(
+  input: { account: string; service: string; scope: "personal" | "team" },
+  changes: { actionId: string; from: "off" | "ask" | "auto" | null; to: "off" | "ask" | "auto" | null }[],
+  locale: Locale, channel: string,
+) {
+  const copy = {
+    en: { heading: "Change tool permissions?", auto: "Auto", off: "Off", ask: "Ask", default: "Default" },
+    zh: { heading: "修改工具权限？", auto: "自动", off: "关闭", ask: "询问", default: "默认" },
+    "pt-BR": { heading: "Alterar permissões das ferramentas?", auto: "Automático", off: "Desativado", ask: "Perguntar", default: "Padrão" },
+    de: { heading: "Tool-Berechtigungen ändern?", auto: "Automatisch", off: "Aus", ask: "Nachfragen", default: "Standard" },
+  }[locale];
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const prompt = [
+    copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
+    ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
+  ].join("\n");
+  // Slack splits into plain-text sections. Never ask for consent to a clipped list on other transports.
+  if (prompt.length > (channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024)) {
+    throw new Error("Review fewer changes at once or use web chat for the complete list.");
   }
-  throw new Error("The full target list exceeds this chat's approval card limit. Ask the member to review a smaller list or use web chat.");
+  return prompt;
 }

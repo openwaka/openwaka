@@ -7,6 +7,7 @@ import { dropTestOrgs, dropTestUsers, makeTestOrg, MemoryBlobStore } from "@waka
 import { hashPassword } from "better-auth/crypto";
 import { eq, sql } from "drizzle-orm";
 
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { conversationNamespace } from "../../agent/lib/memory-slot";
 import { memoryBackend } from "../../agent/lib/memory-store";
 import { GET as getPreview } from "../../app/api/me/deletion-preview/route";
@@ -475,6 +476,7 @@ describe("self-service account and team deletion", () => {
       cooldownMs: 0,
     });
 
+    const events = captureProductEvents(t);
     // 8. Non-admin -> 403, outsider -> 404
     const memPreview = await getPreview(req(`http://localhost/api/me/deletion-preview?orgId=${orgId}`, "member"));
     assert.equal(memPreview.status, 403);
@@ -498,6 +500,7 @@ describe("self-service account and team deletion", () => {
     ));
     assert.equal(heldElsewhere.acquired && heldElsewhere.value.status, 404);
 
+    await events.none();
     // 5. Admin deletes org
     const codeRes = await sendCode(req("http://localhost/api/me/deletion-code", "admin", "POST", { scope: "org", orgId }));
     assert.equal(codeRes.status, 200);
@@ -511,6 +514,14 @@ describe("self-service account and team deletion", () => {
       { params: Promise.resolve({ orgId }) },
     );
     assert.equal(okRes.status, 200);
+    const started = await events.next();
+    assert.equal(started.event, "waka_deletion_flow_started");
+    assert.equal(started.properties.target_kind, "team");
+    assert.equal(started.properties.blocker_class, "none");
+    const aggregate = started as typeof started & { options?: { process_person_profile?: boolean } };
+    assert.equal(aggregate.options?.process_person_profile ?? started.properties.$process_person_profile, false);
+    for (const privateValue of [orgId, adminId, "Acme Corp"]) assert.ok(!JSON.stringify(started).includes(privateValue));
+    await events.none();
     assert.deepEqual(notices, [adminId, memberIdUser].map((id) => `The team Acme Corp was deleted -> ${address(id)}`));
     assert.deepEqual(uninstalled, ["sealed_acme_tok"]);
     assert.deepEqual(revoked, ["ca_acme_gh"]);

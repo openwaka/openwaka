@@ -1,4 +1,4 @@
-import { defineSchedule } from "eve/schedules";
+import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
 import slack from "../channels/slack";
@@ -16,21 +16,25 @@ export default defineSchedule({
   async run({ to }) {
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
-      await dispatchDueReminders(({ occurrenceId, target, title, text, auth }) => {
-        const options = { title, auth, turnPolicy: "queue" as const, idempotencyKey: occurrenceId };
-        switch (target.platform) {
-          case "web":
-            return to(web, { threadId: target.threadId }).send(text, options);
-          case "slack":
-            return to(slack, slackThreadTarget(target.threadId)).send(text, options);
-          case "imessage":
-            return to(imessage, { adapterName: imessageAdapterName(), threadId: target.threadId }).send(text, options);
-          case "telegram":
-            return to(telegram, { chatId: target.telegramUserId }).send(text, options);
-          case "whatsapp":
-            return to(whatsapp, { adapterName: "whatsapp", threadId: target.threadId }).send(text, options);
-        }
-      });
+      await dispatchDueReminders(reminderSender(to));
     });
   },
 });
+
+export function reminderSender(to: ScheduleToFn): Parameters<typeof dispatchDueReminders>[0] {
+  return ({ occurrenceId, target, title, text, auth }) => {
+    const options = { title, auth, turnPolicy: "queue" as const, idempotencyKey: occurrenceId };
+    switch (target.platform) {
+      case "web":
+        return to(web, { threadId: target.threadId }).send(text, options);
+      case "slack":
+        return to(slack, slackThreadTarget(target.threadId)).send(text, options);
+      case "imessage":
+        return to(imessage, { adapterName: imessageAdapterName(), threadId: target.threadId }).send(text, options);
+      case "telegram":
+        return to(telegram, { chatId: target.telegramUserId }).send(text, options);
+      case "whatsapp":
+        return to(whatsapp, { adapterName: "whatsapp", threadId: target.threadId }).send(text, options);
+    }
+  };
+}

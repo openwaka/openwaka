@@ -2,7 +2,7 @@
 id: skills
 title: Habilidades
 summary: Habilidades são procedimentos escritos que ensinam a Waka a fazer um tipo de trabalho, de arquivos do Office e relatórios de pesquisa aos fluxos da sua equipe.
-source: cee8c873c47f
+source: 7a587b164435
 ---
 
 ## O que faz
@@ -12,6 +12,7 @@ Uma habilidade é um procedimento curto por escrito, com scripts e arquivos de r
 A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 
 - Documentos do Word: criar, ler e editar arquivos e modelos do Word.
+- O [kit de marca](personalization-and-brand-kit.md) reúne diretrizes e materiais reutilizáveis. Comece nas configurações da equipe.
 - PDF: ler, juntar, dividir, preencher, colocar marca d'água, criar e fazer OCR de arquivos PDF.
 - PowerPoint: criar, ler e editar apresentações e modelos.
 - Excel: criar, limpar, corrigir e converter planilhas e arquivos CSV.
@@ -32,7 +33,7 @@ A Waka vem com estas habilidades nativas, todas ativadas por padrão:
 
 As habilidades de pesquisa usam o serviço pago de dados da web da Waka, então ele precisa estar disponível na sua instalação. As habilidades de busca de leads e de influenciadores também podem redigir e-mails de contato se houver uma conta de e-mail conectada, e só os enviam depois que você confirma.
 
-Todo mundo pode ver as habilidades e baixá-las como arquivos ZIP na página "Habilidades". Só admins podem adicionar, editar, desativar, ativar ou excluir habilidades da equipe, e ativar ou desativar habilidades nativas para a equipe.
+Todo mundo pode ver as habilidades e baixá-las como arquivos ZIP na página "Habilidades". Só admins podem adicionar, editar, desativar, ativar ou excluir habilidades da equipe, e ativar ou desativar habilidades nativas para a equipe. Se a equipe atingir o limite de arquivos, a habilidade que você tentar desativar continuará ativa. Libere espaço para um arquivo e tente de novo.
 
 ## Como usar
 

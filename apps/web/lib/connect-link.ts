@@ -1,6 +1,7 @@
 import { openChannelSecret, sealChannelSecret } from "@waka/db";
 
 import { appBaseURL } from "./auth/origin";
+import { SERVICE_ID_RE } from "./connector-connect-mode";
 
 /**
  * A chat sign-in link (`/connect/<token>`) and the browser cookie that follows its sign-in. Both are encrypted, not just
@@ -73,7 +74,6 @@ export type ConnectAttempt = Omit<ConnectLink, "connectionId"> & {
   requestId: string;
 };
 
-const SERVICE_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 const ID_RE = /^[A-Za-z0-9_:-]{1,200}$/;
 
 function seal(purpose: string, value: object): string {
@@ -97,14 +97,14 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
   const { kind, orgId, userId, memberId, service, scope, connectionId, callbackUrl, expiresAt } = value;
   if ((kind !== undefined && kind !== "connector" && kind !== "channel") ||
       typeof orgId !== "string" || !ID_RE.test(orgId) || typeof userId !== "string" || !ID_RE.test(userId) ||
-      typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" || !SERVICE_RE.test(service) ||
+      typeof memberId !== "string" || !ID_RE.test(memberId) || typeof service !== "string" ||
       (scope !== "personal" && scope !== "team") || typeof callbackUrl !== "string" || !callbackUrl.startsWith("http") ||
       (connectionId !== undefined && (typeof connectionId !== "string" || !ID_RE.test(connectionId))) ||
       typeof expiresAt !== "number" || expiresAt <= now) return null;
   if (kind === "channel") {
     if (!isChatAppChannel(service)) return null;
     if ((service !== "slack" && scope !== "personal") || (service === "slack" && scope !== "team")) return null;
-  }
+  } else if (!SERVICE_ID_RE.test(service)) return null;
   return {
     ...(kind ? { kind } : {}),
     orgId, userId, memberId, service, scope, ...(connectionId ? { connectionId } : {}), callbackUrl, expiresAt,
@@ -112,6 +112,7 @@ function readLink(value: Record<string, unknown> | null, now: number): ConnectLi
 }
 
 export function sealConnectLink(link: ConnectLink): string {
+  if (link.kind !== "channel" && !SERVICE_ID_RE.test(link.service)) throw new Error("Invalid connector service.");
   return seal("connect-link", link);
 }
 
@@ -131,6 +132,7 @@ export function connectLinkUrl(link: ConnectLink, env: Record<string, string | u
 }
 
 export function sealConnectAttempt(attempt: ConnectAttempt): string {
+  if (attempt.kind !== "channel" && !SERVICE_ID_RE.test(attempt.service)) throw new Error("Invalid connector service.");
   return seal("connect-attempt", attempt);
 }
 

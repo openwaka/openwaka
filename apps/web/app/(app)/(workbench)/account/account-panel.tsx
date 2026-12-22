@@ -1,5 +1,8 @@
 "use client";
 
+import { accessFailureReason } from "@/lib/analytics/access-reason";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -93,6 +96,7 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
       toast.error(t("accountErrorTimeZone"), { description: t(errorCopyKey(result.error)) });
       return;
     }
+    trackProductEvent("waka_preference_changed", { scope: "account", setting_class: "time_zone" });
     const picked = timeZoneOptions(locale, [next])[0];
     toast.success(t("accountTimeZoneChanged", { city: picked?.city ?? next, offset: picked?.offset ?? "" }));
   }
@@ -134,6 +138,7 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
       toast.error(t("accountErrorSwitch"), { description: t(errorCopyKey(active.error)) });
       return;
     }
+    trackProductEvent("waka_team_switched", { org_id: organizationId, entry_point: "account", team_count: workbench.organizations.length });
     workbench.refresh();
     router.push(CONSOLE_HOME);
     router.refresh();
@@ -447,6 +452,7 @@ function AddEmailDialog({ onClose, onAdded }: { onClose(): void; onAdded(): Prom
     const result = step === "email"
       ? await authClient.emailOtp.requestEmailChange({ newEmail })
       : await authClient.emailOtp.changeEmail({ newEmail, otp: code });
+    if (step === "email") trackProductEvent("waka_code_requested", { purpose: "change_email", outcome: result.error ? "rejected" : "accepted", ...(result.error && { reason: accessFailureReason(result.error) }) });
     if (result.error) {
       setBusy(false);
       setError(addEmailErrorKey(result.error, step === "email" ? "loginErrorSendCode" : "loginErrorCodeInvalid"));

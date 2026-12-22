@@ -4,7 +4,7 @@ import { databaseSecret, db, deleteImessageBindings, isIanaTimeZone, tables, whe
 import { and, eq, gt, inArray, lte } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getAuthoritativeSessionFromCtx, getOAuthState, getSessionFromCtx } from "better-auth/api";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { captcha, emailOTP, genericOAuth } from "better-auth/plugins";
 import { memberAc, ownerAc } from "better-auth/plugins/organization/access";
@@ -20,9 +20,11 @@ import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-lim
 import { isFreshAuthSession } from "./session-freshness";
 import { stripePlugins } from "./stripe";
 import {
+  activeAuthAdapter,
   cancelPendingInvitations,
   claimStarterCreditsForNewTeam,
   currentAuthTransaction,
+  lockOrganization,
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
@@ -32,10 +34,13 @@ import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
 import { normalizeTeamPatch } from "../team-settings";
 import { createDubClient, dubPlugin, qualifyDubLead } from "../analytics/dub";
-import { captureConversion } from "../analytics/server";
+import { captureProductEvent } from "../analytics/product-server";
+import { captureConversion, conversionId } from "../analytics/server";
+import { signupAttribution } from "../analytics/attribution";
+import { CLICK_COOKIES, CLICK_PATH } from "../analytics/ad-click";
 import { bestEffortNotice, sendNotice } from "../notification-emails";
 import { META_PIXEL_REGISTRATION_COOKIE, metaPixelId } from "../analytics/meta-pixel";
-import { isPublicRegistration } from "../analytics/private-links";
+import { isPublicDestination, isPublicRegistration } from "../analytics/private-links";
 
 /** Accept only these two organization roles. Reject Better Auth's built-in owner role and comma-separated role lists. */
 const ORG_ROLES = new Set(["admin", "member"]);
@@ -54,7 +59,7 @@ function assertOrgRole(role: string) {
 const SIGN_IN_CODE_TTL_SECONDS = 600;
 
 /**
- * Validate team name, avatar, Waka name, reply language and time zone on creation and settings updates
+ * Validate team profile and Waka preferences on creation and settings updates
  * (lib/team-settings.ts).
  * Return 400 with the field's error code for invalid input. Otherwise write normalized values, trimming excess
  * whitespace and storing an empty Waka name as null.
@@ -96,7 +101,7 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
       && isPlaceholderEmail(ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
-  if (ctx.path === "/organization/invite-member" && isSlackPlaceholderEmail(ctx.body?.email)) {
+  if (ctx.path === "/organization/invite-member" && isPlaceholderEmail(ctx.body?.email)) {
     throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email address" });
   }
   const changeEmail = ctx.path === "/email-otp/request-email-change" || ctx.path === "/email-otp/change-email";
@@ -119,6 +124,12 @@ const beforeAuthHooks = createAuthMiddleware(async (ctx) => {
         && await ctx.context.internalAdapter.findUserByEmail(newEmail.toLowerCase())) {
       throw APIError.fromStatus("BAD_REQUEST", { message: "Email already in use" });
     }
+  }
+  // Pin the session default so the endpoint and its transaction lock address the same team.
+  if ((ctx.path === "/organization/remove-member" || ctx.path === "/organization/update-member-role") && !ctx.body?.organizationId) {
+    const session = await getSessionFromCtx(ctx);
+    const organizationId = session?.session.activeOrganizationId;
+    if (organizationId) return { context: { body: { ...ctx.body, organizationId } } };
   }
   if (ctx.path === "/organization/list-invitations") {
     // Invitation IDs can authorize acceptance without a code if email becomes unavailable.
@@ -171,10 +182,20 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
     const adapter = drizzleAdapter(db, config)(options);
 
     // Better Auth sends mail only after the invitation and quota entry commit.
-    async function recordEmail<T>(organizationId: string, write: (txAdapter: typeof adapter) => Promise<T>) {
+    async function writeInvitation<T>(organizationId: string, write: (txAdapter: typeof adapter) => Promise<T>, newEmail?: string) {
       return db.transaction(async (tx) => {
-        const identifier = `openwaka-invite-email:${organizationId}`;
+        await lockOrganization(tx, organizationId);
         const now = new Date();
+        if (newEmail && await tx.query.invitation.findFirst({
+          where: { organizationId, email: newEmail, status: "pending", expiresAt: { gt: now } },
+          columns: { id: true },
+        })) {
+          throw new APIError("BAD_REQUEST", {
+            code: "USER_IS_ALREADY_INVITED_TO_THIS_ORGANIZATION", message: "User is already invited to this organization",
+          });
+        }
+        if (!limitInvitations) return write(drizzleAdapter(tx, config)(options));
+        const identifier = `openwaka-invite-email:${organizationId}`;
         const quota = eq(tables.verification.identifier, identifier);
         if (await tx.$count(tables.verification, and(quota, gt(tables.verification.expiresAt, now))) >= INVITATION_EMAIL_LIMIT) {
           throw new APIError("TOO_MANY_REQUESTS", { code: "invite_daily_limit", message: "Team invitation email limit reached" });
@@ -188,13 +209,13 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
       });
     }
 
-    return {
+    const base: typeof adapter = {
       ...adapter,
       create(args) {
-        if (limitInvitations && args.model === "invitation") {
-          const { organizationId } = args.data;
-          if (typeof organizationId !== "string") throw new Error("Invitation organization ID is required");
-          return recordEmail(organizationId, (tx) => tx.create(args));
+        if (args.model === "invitation") {
+          const { organizationId, email } = args.data;
+          if (typeof organizationId !== "string" || typeof email !== "string") throw new Error("Invitation organization and email are required");
+          return writeInvitation(organizationId, (tx) => tx.create(args), email.trim().toLowerCase());
         }
         return adapter.create(args);
       },
@@ -223,13 +244,26 @@ function authDatabase(limitInvitations: boolean): ReturnType<typeof drizzleAdapt
         if (args.model === "subscription" && args.update.stripeSubscriptionId && args.update.status && args.update.status !== "canceled") {
           return adapter.update({ ...args, where: [...args.where, { field: "status", operator: "ne", value: "canceled" }] });
         }
-        if (limitInvitations && args.model === "invitation" && args.update.expiresAt !== undefined) {
+        if (args.model === "invitation" && args.update.expiresAt !== undefined) {
           const row = await adapter.findOne<{ organizationId: string }>({ model: "invitation", where: args.where });
-          if (row) return recordEmail(row.organizationId, (tx) => tx.update(args));
+          if (row) return writeInvitation(row.organizationId, (tx) => tx.update(args));
         }
         return adapter.update(args);
       },
     };
+
+    // Better Auth retains this adapter in both context and internalAdapter. Resolve methods at
+    // call time, even when captured before a request, and keep metadata such as id and options intact.
+    return new Proxy(base, {
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          const current = activeAuthAdapter() ?? target;
+          return Reflect.apply(Reflect.get(current, key), current, args);
+        };
+      },
+    });
   };
 }
 
@@ -286,14 +320,29 @@ function buildAuth(passwordSignIn: boolean) {
         create: {
           before: async (user) => (user.name?.trim() ? undefined : { data: { ...user, name: user.email.split("@")[0] ?? "" } }),
           after: async (user, ctx) => {
-            captureConversion("waka_signed_up", user.id, user.email);
+            const headers = ctx?.headers ?? ctx?.request?.headers;
+            const method = ctx?.path === "/sign-in/email-otp" ? "email_otp"
+              : ctx?.path === "/sign-up/email" ? "password"
+              : ctx?.params?.id === "google" || ctx?.params?.id === "aisa" ? ctx.params.id : "other";
+            const uuid = conversionId("waka_signed_up", user.id);
+            // The provider's Referer cannot tell an invitation callback from a public sign-up.
+            const google = ctx?.getCookie(CLICK_COOKIES.google);
+            const meta = ctx?.getCookie(CLICK_COOKIES.meta);
+            const oauth = (google || meta) && (method === "google" || method === "aisa") ? await getOAuthState() : null;
+            const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
+            const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
+              && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
+              ? await signupAttribution(user.id, { google, meta }, user.createdAt) : undefined;
+            captureConversion("waka_signed_up", user.id, user.email, {
+              event_id: uuid, method, ...click,
+            }, { uuid, timestamp: user.createdAt });
             await sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale ?? requestLocale(ctx?.headers ?? ctx?.request?.headers) }, { kind: "welcome" });
             if (
               ctx
               && metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID)
-              && isPublicRegistration(ctx.headers ?? ctx.request?.headers)
+              && (process.env.WAKA_META_ADS_ATTRIBUTION === "1" ? click?.fbc : isPublicRegistration(headers))
             ) {
-              ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, "1", {
+              ctx.setCookie(META_PIXEL_REGISTRATION_COOKIE, click?.fbc ? uuid : "1", {
                 path: "/",
                 maxAge: 600,
                 sameSite: "lax",
@@ -306,7 +355,13 @@ function buildAuth(passwordSignIn: boolean) {
       },
       session: {
         create: {
-          after: async (session) => { captureConversion("waka_signed_in", session.userId); },
+          after: async (session, ctx) => {
+            // A returning account also consumes the click so it cannot follow a different person on this browser.
+            for (const name of Object.values(CLICK_COOKIES)) {
+              if (ctx?.getCookie(name)) ctx.setCookie(name, "", { path: CLICK_PATH, maxAge: 0 });
+            }
+            captureConversion("waka_signed_in", session.userId);
+          },
         },
       },
     },
@@ -399,17 +454,27 @@ function buildAuth(passwordSignIn: boolean) {
         roles: { admin: ownerAc, member: memberAc },
         creatorRole: "admin",
         membershipLimit: async (_user, organization) =>
-          MEMBERSHIP_LIMIT + await db.$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
+          MEMBERSHIP_LIMIT + await currentAuthTransaction().$count(tables.member, whereSql("member", { organizationId: organization.id, user: { email: { ilike: "%" + `@${SLACK_EMAIL_DOMAIN}` } } })),
         // Without email delivery, the opaque invitation link and matching account email authorize acceptance.
         requireEmailVerificationOnInvitation: !passwordSignIn,
         // See schema.ts for the organization and member extension fields below.
         // Only /api/orgs/{orgId}/invite-link reads or writes inviteToken. Better Auth does not expose it.
         schema: {
+          member: {
+            additionalFields: {
+              defaultModel: { type: "string", required: false, input: false, returned: false },
+            },
+          },
           organization: {
             additionalFields: {
+              defaultModel: { type: "string", required: false, input: false, returned: false },
+              fastModel: { type: "string", required: false, input: false, returned: false },
+              deepModel: { type: "string", required: false, input: false, returned: false },
               starterCreditsEligible: { type: "boolean", required: false, input: false, returned: false },
               wakaName: { type: "string", required: false, input: true },
               replyLanguage: { type: "string", required: false, input: true },
+              personality: { type: "string", required: false, input: true },
+              workspaceInstructions: { type: "string", required: false, input: true },
               // IANA name, checked with isIanaTimeZone in teamPatchOrThrow (the organization routes skip field validators).
               timeZone: { type: "string", required: false, input: true },
               inviteToken: { type: "string", required: false, input: false, returned: false },
@@ -423,11 +488,11 @@ function buildAuth(passwordSignIn: boolean) {
         organizationHooks: {
           afterCreateOrganization: async ({ organization, user }) => {
             if (dub) await qualifyDubLead(dub, currentAuthTransaction(), user.id, organization.id);
-            captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id });
+            await queueAfterTransactionHook(async () => captureConversion("waka_team_created", user.id, undefined, { org_id: organization.id }));
           },
           beforeCreateInvitation: async ({ invitation }) => assertOrgRole(invitation.role),
           afterCreateInvitation: async ({ inviter, organization }) => {
-            captureConversion("waka_member_invited", inviter.id, undefined, { org_id: organization.id, method: "email" });
+            await queueAfterTransactionHook(async () => captureConversion("waka_member_invited", inviter.id, undefined, { org_id: organization.id, method: "email" }));
           },
           beforeAcceptInvitation: async ({ invitation }) => {
             const database = currentAuthTransaction();
@@ -448,7 +513,7 @@ function buildAuth(passwordSignIn: boolean) {
             }
           },
           afterAcceptInvitation: async ({ invitation, user, organization }) => {
-            captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" });
+            await queueAfterTransactionHook(async () => captureConversion("waka_invite_accepted", user.id, undefined, { org_id: organization.id, method: "email" }));
             // After commit: no open transaction waits for the mail service, and a rollback emails nobody.
             await queueAfterTransactionHook(() => bestEffortNotice(async () => {
               const inviter = await db.query.user
@@ -467,7 +532,11 @@ function buildAuth(passwordSignIn: boolean) {
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
             const role = isOrgAdminRole(member.role) ? "admin" : "member";
-            if (role !== (isOrgAdminRole(previousRole) ? "admin" : "member")) {
+            const priorRole = isOrgAdminRole(previousRole) ? "admin" : "member";
+            if (role !== priorRole) {
+              await queueAfterTransactionHook(async () => captureProductEvent("waka_membership_changed", {
+                userId: member.userId, orgId: organization.id,
+              }, { action: "role_change", prior_role: priorRole, next_role: role, account_kind: isPlaceholderEmail(user.email) ? "placeholder" : "account" }));
               await queueAfterTransactionHook(() => bestEffortNotice(() =>
                 sendNotice({ email: user.email, locale: (user as { locale?: unknown }).locale }, { kind: "role_changed", team: organization.name, role })));
             }

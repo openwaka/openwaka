@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { webUploadContent, webUploadRefs } from "../../agent/lib/web-uploads";
-import { POST } from "../../app/api/orgs/[orgId]/uploads/route";
+import { DELETE, POST } from "../../app/api/orgs/[orgId]/uploads/route";
 import { GET } from "../../app/api/orgs/[orgId]/uploads/[hash]/[filename]/route";
 import { setSessionResolverForTests } from "../auth/session-user";
 import { CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_PART_BYTES, uploadChatFile, type ChatUpload } from "../chat-upload-limits";
@@ -119,6 +119,35 @@ test("large files arrive in parts and are assembled once, with byte ranges for v
   const over = await part({ upload: big, part: "7", parts: "8", name: "big.bin" }, Buffer.alloc(CHAT_UPLOAD_PART_BYTES));
   assert.equal(over.status, 413);
   await assert.rejects(uploadChatFile(orgId, new File([Buffer.alloc(25 * 1024 * 1024 + 1)], "huge.zip"), { fetch }), { reason: "too_large" });
+});
+
+test("long upload names keep whole characters and extensions and round trip through download links", async (t) => {
+  const { orgId, userId, fetch, read } = await team(t);
+  for (const [name, expected] of [
+    ...[119, 120, 121].map(length => ["a".repeat(length - 4) + ".csv", "a".repeat(Math.min(length, 120) - 4) + ".csv"]),
+    ["a".repeat(119) + "😀.csv", "a".repeat(116) + ".csv"],
+    ["a".repeat(121) + ".xlsx", "a".repeat(115) + ".xlsx"],
+    ["文".repeat(90) + ".txt", "文".repeat(90) + ".txt"],
+    ["a".repeat(115) + "👩‍💻.txt", "a".repeat(115) + ".txt"],
+    ["a".repeat(115) + "q\u0301.txt", "a".repeat(115) + ".txt"],
+    ["q" + "\u0301".repeat(125) + ".csv", "file.csv"],
+    ["base." + "x".repeat(121), "b." + "x".repeat(118)],
+  ] as [string, string][]) {
+    const data = Buffer.from(name);
+    const upload = await uploadChatFile(orgId, new File([data], name), { fetch });
+    assert.equal(upload.filename, expected);
+    const result = await read(upload.url);
+    assert.equal(result.status, 200);
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), data);
+  }
+  // A scope whose encoded prefix leaves no space for a filename is rejected before even creating a directory.
+  const overlongUserId = userId.repeat(29);
+  await assert.rejects(receiveChatUploadPart({ orgId, userId: overlongUserId, uploadId: randomUUID(), part: 0, parts: 1,
+    name: "file.csv", bytes: Buffer.from("abc") }), { code: "invalid_input" });
+  const keys = [];
+  for await (const item of workspaceBlobStore().objects().list(fileScopePrefix({ kind: "user", organizationId: orgId, userId: overlongUserId }))) keys.push(item.key);
+  assert.deepEqual(keys, []);
+  assert.equal(cleanUploadName("文件数据.csv", 10), "文件.csv");
 });
 
 test("upload links, names and types", () => {
@@ -322,6 +351,34 @@ test("staging parts live outside sandbox /member mount, sweep legacy parts, enfo
   const inboxKey = `${fileScopePrefix({ kind: "user", organizationId: orgId, userId })}workspace/inbox/${parsed.hash}/${parsed.filename}`;
   await objects.put(inboxKey, Buffer.from("tampered-bytes"));
   assert.equal((await read(normal.url)).status, 404);
+  const retry = await part({ upload: randomUUID(), part: "0", parts: "1", name: "ok.png" }, PNG);
+  assert.equal(retry.status, 409);
+  assert.equal((await retry.json()).error, "conflict");
+  assert.equal(Buffer.from((await objects.get(inboxKey))!.bytes).toString(), "tampered-bytes");
+});
+
+test("multipart cleanup is scoped to the authenticated member and exact upload", async t => {
+  const { orgId, userId, colleagueId } = await team(t);
+  const objects = workspaceBlobStore().objects();
+  const id = randomUUID();
+  const remove = (upload: string) => DELETE(new Request("https://waka.test/uploads?upload=" + upload, { method: "DELETE" }),
+    { params: Promise.resolve({ orgId }) });
+  const own = memberUploadPartsPrefix(orgId, userId);
+  const keys = [own + id + "/0", own + randomUUID() + "/0", memberUploadPartsPrefix(orgId, colleagueId) + id + "/0"];
+  for (const key of keys) await objects.put(key, PNG);
+  assert.equal((await remove("../" + id)).status, 400);
+  assert.equal((await remove(id)).status, 204);
+  assert.equal((await remove(id)).status, 204);
+  assert.deepEqual(await Promise.all(keys.map(async key => !!await objects.head(key))), [false, true, true]);
+});
+
+test("a full path budget is rejected before creating any inbox markers", async t => {
+  const { orgId, userId, part } = await team(t);
+  process.env.FILE_MAX_PATHS = "3";
+  const result = await part({ upload: randomUUID(), part: "0", parts: "1", name: "new.png" }, PNG);
+  assert.equal(result.status, 507);
+  const prefix = fileScopePrefix({ kind: "user", organizationId: orgId, userId });
+  for await (const item of workspaceBlobStore().objects().list(prefix)) assert.fail(item.key);
 });
 
 test("non-blocking advisory lock returns 503 upload_busy under contention and uploadChatFile retries only on explicit upload_busy", async (t) => {

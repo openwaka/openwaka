@@ -59,6 +59,7 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <EntryLink
                 placement="hero"
+                playbookCategory={solution.category}
                 target={primaryChatTarget}
                 className={`h-[52px] px-7 text-base ${PRIMARY_BUTTON}`}
                 start={copy.cta.label}
@@ -160,6 +161,7 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
                 <li key={prompt} className="border-b border-[#E5E5E5]">
                   <EntryLink
                     placement="hero"
+                    playbookCategory={solution.category}
                     target={skillChatHref(solution.slug, prompt)}
                     className="group flex items-start justify-between gap-6 py-5 text-[17px] leading-[1.5] transition-colors hover:text-[#1029D6] sm:text-[19px]"
                   >
@@ -204,6 +206,7 @@ export async function SkillSolutionPageView({ locale, solution }: { locale: Loca
           body={copy.cta.body}
           start={copy.cta.label}
           openConsole={copy.cta.label}
+          playbookCategory={solution.category}
           target={primaryChatTarget}
         />
       </article>

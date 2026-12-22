@@ -7,8 +7,12 @@ import { captureProductEvents, ownProperties } from "../../lib/analytics/capture
 import { storeTelegramConnectCallback, setConnectCallbackDeliveryForTests } from "../../lib/chat-connect-callback";
 import type { TelegramMessage } from "eve/channels/telegram";
 
+import { telegramAuth } from "./telegram-auth";
+import { fileSender } from "../tools/send_file";
 import { telegramIntake } from "./telegram-intake";
 import { linkedWelcome } from "./chat-link-copy";
+
+const sendFile = fileSender();
 
 const message: TelegramMessage = {
   chat: { type: "private", id: "998877001" },
@@ -49,7 +53,7 @@ test("Telegram confirms the destination before moving the link and resuming the 
   const second = await member("Destination", false);
   const events = captureProductEvents(t);
   const start = async (id: string) => send("/start " + (await startTelegramBinding(id)).code);
-  assert.deepEqual(await start(first), { reply: linkedWelcome.en("Source") });
+  assert.deepEqual(await start(first), { reply: linkedWelcome.en("Source"), welcome: { orgId: first, userId: first } });
   const connected = await events.next();
   assert.deepEqual([connected.event, connected.distinct_id], ["waka_channel_connected", first]);
   assert.deepEqual(ownProperties(connected), { source: "agent", product: "waka", org_id: first, channel: "telegram" });
@@ -66,11 +70,35 @@ test("Telegram confirms the destination before moving the link and resuming the 
   assert.equal((await telegramMemberOf(sender))?.memberId, first);
   assert.deepEqual(deliveries, []);
   await events.none();
-  assert.deepEqual(await send("/confirm_move"), { reply: linkedWelcome.en("Destination") });
+  await t.test("moving the link during staging prevents the document upload", async t => {
+    const current = telegramAuth((await telegramMemberOf(sender))!, sender);
+    t.mock.property(process, "env", { ...process.env, TELEGRAM_BOT_TOKEN: "123456:test" });
+    const original = globalThis.fetch;
+    t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) =>
+      String(args[0]).endsWith("/getMe") ? Response.json({ ok: true, result: { username: "TeamBot" } }) : original(...args));
+    assert.deepEqual(await send("/confirm_move@OtherBot"), { reply: "That command is addressed to a different bot." });
+    assert.equal((await telegramMemberOf(sender))?.memberId, first);
+    const { TelegramAdapter } = await import("@chat-adapter/telegram");
+    const post = t.mock.method(TelegramAdapter.prototype, "postMessage", async () => { throw new Error("Unexpected upload"); });
+    const path = "/workspace/report.txt";
+    const ctx = {
+      session: { auth: { current } }, channel: { metadata: { chatId: sender } }, abortSignal: new AbortController().signal,
+      getSandbox: async () => ({
+        run: async () => ({ exitCode: 0, stdout: path }),
+        readFile: async () => {
+          assert.deepEqual(await send("/confirm_move@tEAMbOT"), { reply: linkedWelcome.en("Destination"), welcome: { orgId: second, userId: second } });
+          return new Response("private").body;
+        },
+      }),
+    };
+    await assert.rejects(async () => sendFile.execute({ path }, ctx as never), /no longer linked/);
+    assert.equal(post.mock.callCount(), 0);
+  });
   assert.equal((await telegramMemberOf(sender))?.memberId, second);
-  await send("/confirm_move");
+  assert.deepEqual(await send("/cancel_move"), { reply: "There is no pending move for this Telegram account." });
   assert.deepEqual(deliveries, [{ outcome: "connected", connection: second }]);
-  assert.equal((await events.next()).distinct_id, second);
+  const moved = await events.next();
+  assert.deepEqual([moved.distinct_id, moved.properties.change_kind], [second, "relink"]);
   await events.none();
 });
 
@@ -93,9 +121,46 @@ test("the welcome after linking speaks the language Waka uses with the member", 
   const send = (text: string, languageCode = "en") =>
     telegramIntake({ ...message, text, chat: { type: "private", id: sender }, from: { id: sender, isBot: false, languageCode } });
   // The account language wins over the Telegram app's language.
-  assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops") });
+  assert.deepEqual(await send("/start " + (await startTelegramBinding(id)).code), { reply: linkedWelcome.de("Acme Ops"), welcome: { orgId: id, userId: id } });
   assert.ok(linkedWelcome.de("Acme Ops").startsWith("Mit Waka im Team Acme Ops verknüpft."));
   // A team reply language wins over the account language, as in conversations.
   await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, id));
   assert.deepEqual(await send("/start"), { reply: "你的 Waka 账号已关联，现在可以在这里对话了。" });
+});
+
+test("the Telegram welcome after linking lists active connected tools and MCP servers", async (t) => {
+  const id = randomUUID();
+  const sender = randomUUID();
+  await db.insert(tables.user).values({ id, name: "Lin", email: id + "@example.com", emailVerified: true, locale: "zh" });
+  await db.insert(tables.organization).values({ id, name: "Northwind", slug: id, replyLanguage: "zh" });
+  await db.insert(tables.member).values({ id, userId: id, organizationId: id, role: "owner" });
+  await db.insert(tables.connection).values({
+    organizationId: id,
+    provider: "meta_ads",
+    accountLabel: "主广告账户",
+    connectedByUserId: id,
+    connectedAccountId: "ca-tg-meta",
+    providerConfigId: "pc-meta",
+    remoteUserId: id,
+    remoteProjectId: "proj",
+    status: "active",
+  });
+  await db.insert(tables.mcpServer).values({
+    organizationId: id,
+    name: "BI MCP",
+    url: "https://mcp.example.test/bi",
+    enabled: true,
+  });
+  t.after(async () => {
+    await db.delete(tables.organization).where(eq(tables.organization.id, id));
+    await db.delete(tables.user).where(eq(tables.user.id, id));
+  });
+  const code = (await startTelegramBinding(id)).code;
+  const result = await telegramIntake(
+    { ...message, text: `/start ${code}`, chat: { type: "private", id: sender }, from: { id: sender, isBot: false } },
+    { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "test-key" },
+  );
+  assert.ok(result && "reply" in result);
+  assert.match(result.reply, /已连接可直接使用：Meta Ads \(主广告账户\)、BI MCP/);
+  assert.doesNotMatch(result.reply, /在 Waka 里连上团队的工具后/);
 });

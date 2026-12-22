@@ -58,6 +58,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
     assert.deepEqual(await whatsappIntake({ waUserId: BR, text: `  ${code.toLowerCase()} `, env: ENV }), {
       kind: "reply",
       reason: "linked",
+      welcome: { orgId, userId },
       text: linkedWelcome["pt-BR"]("Padaria Boa"),
     });
     assert.deepEqual(await whatsappMemberOf(BR), { memberId, organizationId: orgId, userId });
@@ -141,7 +142,7 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
       const { code } = await startWhatsappBinding(memberId);
       assert.deepEqual(await whatsappIntake({ waUserId, text: code }), {
         // Before the member picks a language, the welcome follows the number: Chinese for +86, English otherwise.
-        kind: "reply", reason: "linked", text: linkedWelcome[waUserId.startsWith("86") ? "zh" : "en"]("Padaria Boa"),
+        kind: "reply", reason: "linked", welcome: { orgId, userId }, text: linkedWelcome[waUserId.startsWith("86") ? "zh" : "en"]("Padaria Boa"),
       });
       assert.deepEqual(await hello(), { kind: "turn", member: { memberId, organizationId: orgId, userId } });
       assert.deepEqual((await auth())?.attributes, { waUserId, orgId, userId, memberId });
@@ -153,5 +154,40 @@ describe("whatsapp intake", { concurrency: 1 }, () => {
       await restricted();
       process.env.WHATSAPP_AI_EXEMPT_ORGS = orgId;
     }
+  });
+
+  it("lists active connected tools and enabled MCP servers in the linked welcome", async (t) => {
+    await db.insert(tables.connection).values({
+      organizationId: orgId,
+      provider: "shopify",
+      accountLabel: "Padaria Store",
+      connectedByUserId: userId,
+      connectedAccountId: "ca-wa-shopify",
+      providerConfigId: "pc-shopify",
+      remoteUserId: orgId,
+      remoteProjectId: "proj",
+      status: "active",
+    });
+    const [mcp] = await db.insert(tables.mcpServer).values({
+      organizationId: orgId,
+      name: "Orders MCP",
+      url: "https://mcp.example.test/orders",
+      enabled: true,
+    }).returning();
+    t.after(async () => {
+      await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+      if (mcp) await db.delete(tables.mcpServer).where(eq(tables.mcpServer.id, mcp.id));
+    });
+    const { code } = await startWhatsappBinding(memberId);
+    const freshBr = `5511${Date.now().toString().slice(-8)}7`;
+    const linked = await whatsappIntake({
+      waUserId: freshBr,
+      text: code,
+      env: { ...ENV, OOMOL_PERSONAL_API_KEY: "test-key" },
+    });
+    assert.equal(linked.kind, "reply");
+    assert.equal(linked.reason, "linked");
+    assert.match(linked.text, /Já conectado e pronto para usar: Shopify \(Padaria Store\), Orders MCP/);
+    assert.doesNotMatch(linked.text, /Conecte as ferramentas da equipe/);
   });
 });

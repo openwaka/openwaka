@@ -11,5 +11,5 @@ export async function POST(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const result = await runReminderNowForOrg(ctx.actor, reminderId);
   if (!result.ok) return json({ error: result.error }, result.error === "not_found" ? 404 : result.error === "forbidden" ? 403 : 400);
-  return json(result, 201);
+  return json(result, result.reused ? 200 : 201);
 }

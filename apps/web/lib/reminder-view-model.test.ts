@@ -66,6 +66,8 @@ describe("run helpers", () => {
     assert.equal(isChannelProblem("channel_not_connected"), true);
     assert.equal(isChannelProblem("whatsapp_not_linked"), true);
     assert.equal(isChannelProblem("whatsapp_not_paired"), true);
+    assert.equal(isChannelProblem("telegram_not_linked"), true);
+    assert.equal(isChannelProblem("telegram_not_configured"), true);
     assert.equal(isChannelProblem("imessage_not_linked"), true);
     assert.equal(isChannelProblem("imessage_not_configured"), true);
     assert.equal(isChannelProblem("imessage_send_failed"), false);
@@ -147,6 +149,21 @@ describe("calendar week", () => {
     // Eleven runs from 13:00 through 23:00.
     assert.deepEqual([wednesday[0]?.minute, wednesday[0]?.count], [13 * 60, 11]);
     assert.equal(entries.find((entry) => entry.day === 3)?.count, 24);
+  });
+
+  it("counts every interval in a future week, including short and long local days", () => {
+    for (const [week, zone, sundayHours] of [
+      ["2026-10-20", "UTC", 24],
+      ["2026-10-27", "America/New_York", 25],
+      ["2026-03-03", "America/New_York", 23],
+    ] as const) {
+      for (const everyMinutes of [10, 15, 20, 30, 60]) {
+        const task = item({ id: "interval", timeZone: "Asia/Shanghai", schedule: { kind: "interval", everyMinutes, at: "2026-01-01T00:00" } });
+        const entries = weekEntries([task], weekStartOf(new Date(week), zone), zone, new Date("2026-01-01"));
+        assert.deepEqual(entries.map(({ day, count }) => [day, count]),
+          [24, 24, 24, 24, 24, 24, sundayHours].map((hours, day) => [day, hours * 60 / everyMinutes]));
+      }
+    }
   });
 
   it("places a task in another time zone by the viewer's clock", () => {

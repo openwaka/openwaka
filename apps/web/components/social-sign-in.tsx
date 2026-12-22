@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { reportSocialCallbackError, signInStarted, signInFailed } from "@/lib/analytics/access-flow";
+
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
@@ -42,6 +44,13 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
   const callbackVia = callbackProvider(searchParams.get("via"));
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(() => mapGoogleCallbackError(callbackError, callbackVia));
   const callbackKey = `${callbackError ?? ""}|${callbackVia ?? ""}`;
+  const reported = useRef<string | null>(null);
+  useEffect(() => {
+    if (callbackError && reported.current !== callbackKey) {
+      reported.current = callbackKey;
+      reportSocialCallbackError(callbackVia, callbackError);
+    }
+  }, [callbackKey, callbackVia, callbackError]);
   const [seenCallbackKey, setSeenCallbackKey] = useState(callbackKey);
   if (seenCallbackKey !== callbackKey) {
     setSeenCallbackKey(callbackKey);
@@ -81,8 +90,10 @@ export function SocialSignIn({
   async function onGoogle() {
     onError(null);
     onRedirect?.();
+    signInStarted("google");
     const result = await authClient.signIn.social({ provider: "google", callbackURL, errorCallbackURL: callbackURL });
     if (result.error) {
+      signInFailed("google", "submit", result.error);
       onError(isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error)) ?? "loginErrorGoogle"));
     }
   }
@@ -91,8 +102,10 @@ export function SocialSignIn({
     onError(null);
     onRedirect?.();
     const errorCallbackURL = appendVia(callbackURL, "aisa");
+    signInStarted("aisa");
     const result = await authClient.signIn.social({ provider: "aisa", callbackURL, errorCallbackURL });
     if (result.error) {
+      signInFailed("aisa", "submit", result.error);
       onError(
         isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error), "aisa") ?? "loginErrorAisa"),
       );

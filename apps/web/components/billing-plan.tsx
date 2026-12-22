@@ -4,6 +4,8 @@ import { useState } from "react";
 import { CreditCard, QrCode } from "lucide-react";
 import { toast } from "sonner";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { amountBand } from "@/lib/billing/amount-band";
 import { authClient } from "@/lib/auth/client";
 import type { BillingReport } from "@/lib/api/billing";
 import { canCancel, currentPlan, defaultChangePlan, defaultUpgradePlan, nextMonth, pixChargeDate, planHint, proration, scheduledPlan, type Plan, type StripeBilling } from "@/lib/billing-model";
@@ -317,15 +319,28 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
   async function confirm() {
     if (!plan || isCurrent) return;
     setPending(true);
-    const ok = await redirectToStripe(() => authClient.subscription.upgrade({
-      ...reference(orgId),
-      plan: plan.name,
-      successUrl: "/billing?checkout=success",
-      cancelUrl: "/billing",
-      returnUrl: "/billing",
-      scheduleAtPeriodEnd: downgrade,
-    }));
+    const kind = isFreeStart ? "subscription" : downgrade ? "downgrade" : "upgrade";
+    trackProductEvent("waka_plan_selected", { org_id: orgId, kind, currency: data.currency, amount_band: amountBand(plan.priceCents / 100) });
+    let responseHadUrl = false;
+    let reason: "rejected" | "unavailable" | "no_redirect" = "unavailable";
+    const ok = await redirectToStripe(async () => {
+      const result = await authClient.subscription.upgrade({
+        ...reference(orgId),
+        plan: plan.name,
+        successUrl: "/billing?checkout=success",
+        cancelUrl: "/billing",
+        returnUrl: "/billing",
+        scheduleAtPeriodEnd: downgrade,
+      });
+      responseHadUrl = Boolean(result.data?.url);
+      if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
+      else reason = "no_redirect";
+      return result;
+    });
     if (!ok) {
+      if (!responseHadUrl && kind !== "downgrade") {
+        trackProductEvent("waka_checkout_failed", { org_id: orgId, kind, phase: "request", reason });
+      }
       setPending(false);
       toast.error(copy.actionError);
     }

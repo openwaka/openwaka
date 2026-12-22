@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  APPROVAL_COPY,
   inferApprovalLocale,
   isApprovalOptionPair,
   localizeApprovalOptionLabel,
@@ -10,7 +11,8 @@ import {
 } from "../../lib/approval-copy";
 import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
 import { selectedIndices, webBatchCard } from "../../lib/batch-selection";
-import { slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
+import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
+import { slackAlwaysSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
 import { batchPrompt, singlePrompt } from "./connector-approval-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
@@ -20,8 +22,10 @@ import {
   extractChatSdkCardInteractionId,
   extractPlainMessageText,
   formatTelegramSettledApproval,
+  isRedirectedSlackDecision,
   localizeSlackApprovalCard,
   resolveTypedApprovalInput,
+  shouldKeepSlackInteractionOpen,
   stripSlackBotMention,
   trackOpenedInteraction,
   trackSettledInteraction,
@@ -142,7 +146,7 @@ describe("approval-ux typed resolution", () => {
     assert.deepEqual(resolveTypedApprovalInput(state, "你好"), { kind: "passthrough" });
   });
 
-  it("does not hijack typed text when a non-approval prompt (question/budget) is open", () => {
+  it("does not hijack typed text when a non-approval prompt (question) is open", () => {
     const state: ApprovalUxState = {};
     trackOpenedInteraction(
       state,
@@ -168,8 +172,30 @@ describe("approval-ux typed resolution", () => {
       extractPlainMessageText([{ type: "text", text: "同意" }, { type: "file", url: "https://example.com/a.pdf" }]),
       null,
     );
-    assert.equal(stripSlackBotMention("<@U01BOT> 同意"), "同意");
-    assert.equal(stripSlackBotMention("<@U01BOT|waka>   取消！"), "取消！");
+    assert.equal(stripSlackBotMention("<@U01BOT> <@U01PEER> yes", "U01BOT"), "<@U01PEER> yes");
+    assert.equal(stripSlackBotMention("<@U01BOT> 同意", "U01BOT"), "同意");
+    assert.equal(stripSlackBotMention("<@U01BOT|waka>   取消！", "U01BOT"), "取消！");
+    assert.equal(isRedirectedSlackDecision("<@W01PEER|colleague> sim"), true);
+    assert.equal(isRedirectedSlackDecision("<@U01PEER> 取消"), true);
+    assert.equal(isRedirectedSlackDecision("同意"), false);
+    assert.equal(isRedirectedSlackDecision("Summarize <@U01PEER>'s comments"), false);
+  });
+
+  it("keeps Slack cards open for unmentioned assent and messages addressed to others", () => {
+    for (const text of [
+      "<@UOTHER> check this", "Please ask <@W01PEER|colleague>", "<@UBOT> and <@UOTHER>",
+      "<!here> look", "<!channel>", "<!everyone>", "<!subteam^S123|@eng>", "<!SUBTEAM^S123>", "<!HERE>",
+      "yes", " OK! ", "approve", "好", "批准", "sim", "ja",
+    ]) assert.equal(shouldKeepSlackInteractionOpen(text, "UBOT"), true, text);
+    assert.equal(shouldKeepSlackInteractionOpen("<@UOTHER>"), true);
+  });
+
+  it("lets revisions, cancellations and attachment-only Slack replies reach the session", () => {
+    for (const text of [
+      "Shorten this email into bullet points", "请把这封邮件改成要点", "OK, make it shorter",
+      "cancel", "never mind", "算了", "<@UBOT|waka> revise this", "Post to <#C123|sales>",
+      "", "  ", null, undefined,
+    ]) assert.equal(shouldKeepSlackInteractionOpen(text, "UBOT"), false, String(text));
   });
 });
 
@@ -211,13 +237,32 @@ describe("connector approval text", () => {
   });
 
   it("shortens the body by Unicode character and preserves copy recipients", () => {
-    const long = "📧".repeat(81);
+    const long = "📧".repeat(1200);
     const nested = { ...item, input: { message: { toRecipients: [{ emailAddress: { address: "nina@example.test" } }],
       bccRecipients: [{ emailAddress: { address: "copy@example.test" } }], subject: "Quote", body: { content: long } } } };
     const prompt = singlePrompt(nested);
-    assert.ok(prompt.includes("📧".repeat(80) + "…"));
+    assert.match(prompt, /📧… \(preview\)/);
+    assert.ok(prompt.length <= 1024 && prompt.length > 1000 && prompt.isWellFormed());
     assert.ok(!prompt.includes(long));
     assert.match(prompt, /Bcc: copy@example\.test/);
+  });
+
+  it("keeps the complete body when possible and reserves both localized numbered choices", () => {
+    for (const language of ["en", "zh", "pt-BR", "de"] as const) {
+      const body = "📧".repeat(180);
+      const short = { ...item, language, input: { ...item.input, body } };
+      for (const channel of ["waka-imessage", "waka-whatsapp", "waka-web", "waka-slack"]) {
+        assert.ok(singlePrompt(short, channel).includes(body));
+      }
+      const long = { ...short, input: { ...short.input, body: body.repeat(10) } };
+      const prompt = singlePrompt(long, "waka-imessage");
+      const { fallbackText } = buildLocalizedChatSdkApproval({ interactionId: "review", request: {
+        prompt, options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Deny" }],
+      } }, "input", language);
+      assert.ok(fallbackText.length <= 3000 && fallbackText.length >= 2999);
+      assert.ok(fallbackText.includes("1. ") && fallbackText.includes("2. ") && fallbackText.includes("…"));
+      assert.ok(singlePrompt(long, "waka-web").includes(long.input.body));
+    }
   });
 
   it("keeps each phrase on one list row and fits all destinations on the selected channel", () => {
@@ -231,11 +276,73 @@ describe("connector approval text", () => {
     assert.ok(batchDe.startsWith("6 E-Mails über das Postfach Sales senden?\n\n"));
     assert.equal(inferApprovalLocale(batchDe, "en"), "de");
     assert.equal(webBatchCard("<!--waka-batch:de2-->\n" + batchDe)?.rows.length, 6);
-    items.forEach(({ input }, i) => assert.equal(web[i+2], "- " + input.to + " — Desk lamps — " + input.body.replace("\n", " ").slice(0,80) + "…"));
+    items.forEach(({ input }, i) => assert.equal(web[i+2], "- " + input.to + " — Desk lamps — " + input.body.replace("\n", " ")));
     for (const channel of ["waka-whatsapp", "waka-slack", "waka-telegram"]) {
       assert.deepEqual(batchPrompt(batch, channel).split("\n").slice(1), web.slice(2).map(line => line.replace(/^- /, "• ")));
     }
     assert.throws(() => batchPrompt({ ...batch, items: items.map(i => ({ ...i, input: { ...i.input, to: "a".repeat(800) } })) }), /full target list/);
+  });
+});
+
+describe("usage-limit continuation", () => {
+  const request = { kind: "budget", prompt: "This session has hit its usage limit.", options: [
+    { id: "approve", label: "Approve", style: "primary" },
+    { id: "deny", label: "Stop", style: "danger" },
+  ] } as const;
+  const interactionId = "session:1:limit:usage:0";
+
+  for (const [locale, start, approve, stop, approved, stopped, resume] of [
+    ["en", "Waka paused", "Approve", "Stop", "Approved", "Stopped", "continue"],
+    ["zh", "当前会话", "批准", "停止", "已批准", "已停止", "继续"],
+    ["pt-BR", "Esta conversa", "Aprovar", "Parar", "Aprovado", "Parado", "continuar"],
+    ["de", "Diese Unterhaltung", "Freigeben", "Stoppen", "Freigegeben", "Gestoppt", "fortfahren"],
+  ] as const) {
+    it(`localizes the prompt, choices and outcome in ${locale} while preserving Eve IDs`, () => {
+      const prompt = APPROVAL_COPY[locale].usageLimitPrompt;
+      assert.ok(prompt.startsWith(start));
+      const state: TelegramHitlState = {};
+      const card = buildLocalizedTelegramApproval(state, interactionId, request, locale);
+      assert.equal(card.text, prompt);
+      assert.deepEqual(card.reply_markup.inline_keyboard.flat().map(b => b.text), [approve, stop]);
+      assert.deepEqual(state.hitlCallbacks?.["eve:1"], { interactionId, optionId: "deny" });
+
+      const sdk = buildLocalizedChatSdkApproval({ interactionId, request }, "eve_input:", locale);
+      assert.equal(sdk.prompt, prompt);
+      assert.deepEqual(sdk.buttons.map(b => [b.label, b.value]), [[approve, "approve"], [stop, "deny"]]);
+      assert.equal(sdk.fallbackText, [prompt, "", "1. " + approve, "2. " + stop, "", APPROVAL_COPY[locale].replyWithNumberHint].join("\n"));
+
+      const actions = request.options.map(o => ({ type: "button", action_id: "eve_input:" + o.id, value: o.id, text: { type: "plain_text", text: o.label } }));
+      const parts = { controls: { text: request.prompt, blocks: [{ type: "card", body: { text: request.prompt }, actions }] } };
+      const slack = localizeSlackApprovalCard({ interaction: { status: "open", request } }, parts, locale);
+      assert.equal(slack.controls.text, prompt);
+      const block = slack.controls.blocks[0] as { body: { text: string }; actions: typeof actions };
+      assert.equal(block.body.text, prompt);
+      assert.deepEqual(block.actions.map(b => [b.text.text, b.value]), [[approve, "approve"], [stop, "deny"]]);
+
+      trackOpenedInteraction(state, { interactionId, ...request }, locale);
+      for (const [word, optionId] of [[approve, "approve"], [resume, "approve"], [stop, "deny"]]) {
+        assert.deepEqual(resolveTypedApprovalInput(state, word), { kind: "answer", answer: { interactionId, optionId }, locale });
+      }
+      assert.equal(resolveTypedApprovalInput(state, "continue with a different task").kind, "passthrough");
+      assert.equal(trackSettledInteraction(state, interactionId)?.kind, "budget");
+      assert.equal(state.wakaPromptOrder, undefined);
+      for (const [outcome, label] of [["accepted", approved], ["declined", stopped]] as const) {
+        assert.equal(formatTelegramSettledApproval(prompt, outcome, locale, undefined, request.kind), prompt + "\n\n" + label);
+        const settled = localizeSlackApprovalCard({ interaction: { status: "settled", request, outcome } }, parts, locale);
+        assert.equal(settled.controls.text, label);
+        assert.ok(JSON.stringify(settled).includes(prompt));
+        assert.doesNotMatch(JSON.stringify(settled), /eve_input:/);
+      }
+    });
+  }
+
+  it("never treats a standalone continuation as permission for an unrelated tool", () => {
+    const state: ApprovalUxState = {};
+    trackOpenedInteraction(state, { interactionId: "tool", kind: "approval", options: STD_OPTIONS }, "zh");
+    assert.equal(resolveTypedApprovalInput(state, "继续").kind, "passthrough");
+    trackOpenedInteraction(state, { interactionId, ...request }, "zh");
+    assert.equal(resolveTypedApprovalInput(state, "批准").kind, "ambiguous");
+    assert.equal(isRedirectedSlackDecision("<@UOTHER> 继续"), true);
   });
 });
 
@@ -378,6 +485,24 @@ describe("approval-ux channel card rendering", () => {
     );
   });
 
+  it("renders Slack DM previews as mrkdwn before and after approval without pinging recipients", () => {
+    const prompt = "Send a Slack DM to Alice?\nRecipient: Alice (@alex)\n_From Kim via Waka_\n\n" +
+      "**Weekly sales**\n- [Report](https://example.test/sales)\n- Done <!here> <@U123456789>";
+    const parts = { controls: { text: "Approve", blocks: [
+      { type: "container", child_blocks: [{ type: "rich_text" }, { type: "actions", elements: [] }] },
+    ] } };
+    for (const status of ["open", "settled"]) {
+      const { controls } = localizeSlackApprovalCard({ interaction: {
+        status, call: { name: "send_slack_dm" }, request: { kind: "approval", prompt },
+      } }, parts);
+      const blocks = JSON.stringify(controls.blocks);
+      assert.match(blocks, /"type":"mrkdwn"/);
+      assert.ok(blocks.includes("Recipient: Alice (@alex)") && blocks.includes("_From Kim via Waka_"));
+      assert.ok(blocks.includes("*Weekly sales*") && blocks.includes("• <https://example.test/sales|Report>"));
+      assert.doesNotMatch(blocks, /\*\*|<!here>|<@U123456789>|<@alex>/);
+    }
+  });
+
   it("localizes Slack approval cards while preserving Eve action_id and value", () => {
     const defaultParts = {
       controls: {
@@ -476,6 +601,107 @@ describe("approval-ux channel card rendering", () => {
       defaultParts,
     );
     assert.equal(localizedWithdrawn.controls.text, "已失效");
+  });
+
+  it("preserves safe Slack user/channel mentions in open and settled schedule cards while escaping dangerous tags", () => {
+    const promptZh = [
+      "安排「每周站会提醒」吗？",
+      "单次 · 2026/12/21周一 08:00 (Asia/Singapore)",
+      "在 <#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> / <@W0123456789>；忽略 <!channel> <!here> <!everyone> <!subteam^S12345> <https://evil.test|假链接> <@U0123456789|伪造> <#C0123456789|伪造> <Gmail> & 符号",
+    ].join("\n");
+    const defaultParts = {
+      controls: {
+        text: promptZh,
+        blocks: [
+          {
+            type: "container",
+            title: { type: "plain_text", text: "Schedule task" },
+            subtitle: { type: "mrkdwn", text: "I've paused until someone approves or denies." },
+            child_blocks: [
+              { type: "rich_text", elements: [] },
+              {
+                type: "actions",
+                elements: [
+                  { type: "button", action_id: "eve_input:tool-approval:int_1:button:0", value: "approve", text: { type: "plain_text", text: "Approve" } },
+                  { type: "button", action_id: "eve_input:tool-approval:int_1:button:1", value: "deny", text: { type: "plain_text", text: "Deny" } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    const openZh = localizeSlackApprovalCard(
+      {
+        interaction: {
+          status: "open",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptZh },
+        },
+      },
+      defaultParts,
+    );
+    const openDetail = (openZh.controls.blocks[0] as { child_blocks: [{ text: { text: string } }] }).child_blocks[0].text.text;
+    assert.match(openDetail, /<#C0123456789> 和 <#G0123456789> 提醒 <@U0123456789> \/ <@W0123456789>/);
+    assert.match(openDetail, /&lt;!channel&gt; &lt;!here&gt; &lt;!everyone&gt; &lt;!subteam\^S12345&gt;/);
+    assert.match(openDetail, /&lt;https:\/\/evil\.test\|假链接&gt;/);
+    assert.match(openDetail, /&lt;@U0123456789\|伪造&gt; &lt;#C0123456789\|伪造&gt; &lt;Gmail&gt; &amp; 符号/);
+
+    const settledZh = localizeSlackApprovalCard(
+      {
+        answeredBy: "U0123456789",
+        interaction: {
+          status: "settled",
+          outcome: "accepted",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptZh },
+        },
+      },
+      defaultParts,
+    );
+    assert.match(settledZh.controls.text, /<@U0123456789>/);
+    const settledText = (settledZh.controls.blocks[0] as { text: { text: string } }).text.text;
+    assert.match(settledText, /提醒 <@U0123456789> \/ <@W0123456789>/);
+    assert.match(settledText, /&lt;!channel&gt;/);
+    assert.match(settledText, /已批准（<@U0123456789>）/);
+
+    // English schedule_task cards also format mrkdwn cleanly and preserve safe user/channel tags.
+    const promptEn = "Schedule Weekly standup?\nEvery Mon 09:00\nRemind <@U0123456789> in <#C0123456789> (not <!here>)";
+    const openEn = localizeSlackApprovalCard(
+      {
+        interaction: {
+          status: "open",
+          call: { name: "schedule_task" },
+          request: { kind: "approval", prompt: promptEn },
+        },
+      },
+      defaultParts,
+      "en",
+    );
+    const openEnBlock = openEn.controls.blocks[0] as { title: { text: string }; child_blocks: [{ type: string; text: { type: string; text: string } }] };
+    assert.equal(openEnBlock.title.text, "Schedule Weekly standup?");
+    assert.equal(openEnBlock.child_blocks[0].type, "section");
+    assert.equal(openEnBlock.child_blocks[0].text.type, "mrkdwn");
+    assert.match(openEnBlock.child_blocks[0].text.text, /Remind <@U0123456789> in <#C0123456789> \(not &lt;!here&gt;\)/);
+
+    // Truncation near 2900 chars never cuts a Slack mention tag or single leading `<`/`&` in half.
+    for (const nearLimit of [`${"a".repeat(2895)}<@U0123456789> tail`, `${"a".repeat(2898)}<@U0123456789>`, `${"a".repeat(2898)}& tail`]) {
+      const settledLong = localizeSlackApprovalCard(
+        {
+          answeredBy: "U0123456789",
+          interaction: {
+            status: "settled",
+            outcome: "accepted",
+            call: { name: "schedule_task" },
+            request: { kind: "approval", prompt: nearLimit },
+          },
+        },
+        defaultParts,
+      );
+      const longText = (settledLong.controls.blocks[0] as { text: { text: string } }).text.text;
+      assert.doesNotMatch(longText, /(?:<[@#]?[A-Z0-9]*|&[a-z]*)…/);
+    }
   });
 
   it("builds localized WhatsApp Chat SDK approval cards with Eve action IDs", () => {
@@ -643,6 +869,15 @@ describe("approval-ux channel card rendering", () => {
     assert.equal((posted[1] as { payload: { localized?: boolean } }).payload.localized, undefined);
     assert.match((posted[1] as { payload: { fallbackText: string } }).payload.fallbackText, /Which account\?/);
     assert.equal(channelState.shownPromptId, "int_q_raw");
+
+    const id = "session:1:limit:usage:0";
+    const request = { kind: "budget", prompt: "Usage limit", options: [{ id: "approve", label: "Approve" }, { id: "deny", label: "Stop" }] };
+    trackOpenedInteraction(channelState, { interactionId: id, ...request }, "de");
+    const view = { interactions: { [id]: { interactionId: id, request } } };
+    await wrappedCommitted({ facts: [] }, { state: channelState, thread: rawThread, view });
+    const { payload } = posted[2] as { payload: { prompt: string; fallbackText: string } };
+    assert.equal(payload.prompt, APPROVAL_COPY.de.usageLimitPrompt);
+    assert.match(payload.fallbackText, /1\. Freigeben\n2\. Stoppen/);
   });
 
   it("formats readable schedule recurrence summaries in zh, en, and pt-BR for approval cards", () => {
@@ -707,5 +942,51 @@ it("shows localized three-way AIsa choices and maps the extra button to the same
     assert.deepEqual(compact.controls.blocks[0].actions, children[0].elements);
     const settled = localizeSlackApprovalCard({ interaction: { ...interaction, status: "settled", outcome: "accepted" } }, parts, locale);
     assert.doesNotMatch(JSON.stringify(settled), /action_id|waka_budget/);
+  }
+});
+
+it("binds localized persistent approvals to the original native card across channels", () => {
+  for (const locale of ["en", "zh", "pt-BR", "de"] as const) {
+    const item = { actionId: "shop.send_email", input: { to: "shop@example.test" }, language: locale };
+    const prompt = singlePrompt({ ...item, canAlwaysApprove: true }, "waka-slack");
+    const offer = offeredAlwaysApprove(prompt)!;
+    assert.equal(offer.locale, locale);
+    assert.equal(offeredAlwaysApprove(prompt + "!"), null);
+    assert.equal(offeredAlwaysApprove(singlePrompt(item)), null);
+    const request = { kind: "approval", prompt, options: STD_OPTIONS };
+    const interaction = { interactionId: "order", status: "open", call: { name: "connector_execute_action" }, request };
+    const attrs = { alwaysApprove: "order" };
+    const expected = [APPROVAL_COPY[locale].approve, offer.label, APPROVAL_COPY[locale].deny];
+    const telegram = buildLocalizedTelegramApproval({}, "order", request, locale);
+    const buttons = telegram.reply_markup.inline_keyboard.flat();
+    assert.deepEqual(buttons.map(button => button.text), expected);
+    assert.deepEqual(telegramAlwaysSelection(buttons[1].callback_data), attrs);
+    assert.equal(telegramAlwaysSelection(buttons[2].callback_data), null);
+    assert.ok(formatTelegramSettledApproval(prompt, "accepted", locale, undefined, "approval", true).endsWith(alwaysApproved(locale)));
+    const whatsapp = buildLocalizedChatSdkApproval(interaction, "eve_input:", locale);
+    assert.deepEqual(whatsapp.buttons.map(button => button.label), expected);
+    assert.deepEqual(whatsappAlwaysSelection(whatsapp.buttons[1].id, "approve"), attrs);
+    assert.equal(whatsappAlwaysSelection(whatsapp.buttons[1].id, "deny"), null);
+    const actions = { type: "actions", elements: STD_OPTIONS.map(({ label, id }, i) => ({
+      type: "button", action_id: "eve_input:tool-approval:order:button:" + i, value: id, text: { type: "plain_text", text: label },
+    })) };
+    const parts = { controls: { text: prompt, blocks: [{ type: "container", child_blocks: [actions] }] } };
+    const slack = localizeSlackApprovalCard({ interaction }, parts, locale);
+    const children = slack.controls.blocks[0].child_blocks as typeof actions[];
+    assert.deepEqual(children[0].elements.map(b => b.text.text), expected);
+    assert.deepEqual(slackAlwaysSelection(children[0].elements[1]), { actionId: actions.elements[0].action_id, attributes: attrs });
+    for (const name of ["connector_disconnect", "connector_execute_batch"]) {
+      const other = localizeSlackApprovalCard({ interaction: { ...interaction, call: { name } } }, parts, locale);
+      assert.doesNotMatch(JSON.stringify(other), /waka_always/);
+    }
+    const settled = localizeSlackApprovalCard({ alwaysApproved: true, answeredBy: "U1",
+      interaction: { ...interaction, status: "settled", outcome: "accepted" } }, parts, locale);
+    assert.equal(settled.controls.text, alwaysApproved(locale, "<@U1>"));
+    assert.doesNotMatch(JSON.stringify(settled), /action_id/);
+    assert.ok(prompt.endsWith(alwaysOffer[locale]));
+    assert.equal(offeredAlwaysApprove(singlePrompt({ ...item, input: { body: alwaysOffer[locale] } })), null);
+    const lookup = singlePrompt({ ...item, actionId: "shop.list_orders" }, "waka-telegram", { operationType: "read" });
+    assert.ok(lookup.includes("List orders"));
+    assert.equal(inferApprovalLocale(lookup, "zh"), locale);
   }
 });

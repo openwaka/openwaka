@@ -12,7 +12,7 @@ import selectSandbox, { environment, prepareWorkspaceSandbox } from "../sandbox"
 import { ensureWorkspaceMounts, mountWorkspace, sandboxSpace, SCRATCH_WORKSPACE, withWorkspace, workspaceDirectory, workspacePath } from "./workspace";
 
 const member = {
-  authenticator: "waka-whatsapp", principalType: "user", principalId: "alice",
+  authenticator: "waka-web", principalType: "user", principalId: "alice",
   attributes: { orgId: "org1", userId: "alice", memberId: "member1", linkedUserId: "bob" },
 };
 const config = { bucket: "test-bucket", region: "us-east-1" };
@@ -106,10 +106,24 @@ test("a missing or expired session credential prevents the mount command", async
 });
 
 test("workspace path resolution preserves Eve attachment and skill paths", () => {
+  const attachment = "/tmp/waka-slack-files/FLOCAL/chart.png";
+  for (const directory of [SCRATCH_WORKSPACE, "/team/workspace", "/member/workspace", "/workspace"]) {
+    assert.equal(workspacePath(attachment, directory), attachment);
+  }
   assert.equal(workspacePath("outputs/a.txt", "/member/workspace"), "/member/workspace/outputs/a.txt");
   assert.equal(workspacePath("outputs/a.txt", "/team/workspace"), "/team/workspace/outputs/a.txt");
   assert.equal(workspacePath("/workspace/.eve/attachments/a/b.txt", "/member/workspace"), "/workspace/.eve/attachments/a/b.txt");
   assert.equal(workspacePath("$HOME/.agents/skills/a/SKILL.md", "/member/workspace"), "$HOME/.agents/skills/a/SKILL.md");
+});
+
+test("home aliases reject parent components before sandbox expansion", () => {
+  for (const directory of ["/workspace", "/team/workspace", "/member/workspace"]) {
+    for (const home of ["~", "$HOME"]) {
+      assert.throws(() => workspacePath(home + "/drafts/../notes", directory), /workspace is unavailable/);
+      assert.equal(workspacePath(home + "/drafts/..notes", directory), home + "/drafts/..notes");
+    }
+    assert.equal(workspacePath("drafts/../notes", directory), directory + "/notes");
+  }
 });
 
 test("scratch paths resolve drafts and managed skills but exclude every stored space", () => {

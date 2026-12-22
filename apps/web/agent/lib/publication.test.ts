@@ -1,4 +1,4 @@
-import { slackRoomFixture } from "./slack-room-fixture";
+import { slackRoomFixture, slackWorkspace } from "./slack-room-fixture";
 import {
   DocError,
   LocalDirBlobStore,
@@ -15,26 +15,161 @@ import {
   tables,
   updateDoc,
 } from "@waka/db";
-import { MemoryBlobStore } from "@waka/db/testing";
+import { dropTestOrgs, dropTestUsers, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 
 import { emptySessionView, foldEvents } from "eve/events";
 import type { ToolContext } from "eve/tools";
 
 import { uploadDocPdf } from "../channels/slack";
 import pruneSchedule from "../schedules/prune-doc-artifacts";
-import { exportDocPdfTool, listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
+import { deleteDocTool, exportDocPdfTool, listDocsTool, publishDocTool, readDocTool } from "../tools/docs";
+import { localizeSlackApprovalCard } from "./approval-ux";
 import { markExternalSlackTurn } from "./slack-external-review";
 import { telegramAuth } from "./telegram-auth";
 import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { serializeCoreEntries, deserializeValidatedCoreEntries } = requireEve("#context/serialize.js");
+
+async function deletionFixture(t: TestContext) {
+  const { orgId, userId, makeContext } = await slackWorkspace(t);
+  const actor = { organizationId: orgId, userId };
+  const blobs = new MemoryBlobStore();
+  const { doc } = await publishDoc({
+    actor, blobs, title: "Launch\u2028  notes", bytes: Buffer.from("<html>Draft</html>"), source: Buffer.from("Draft"), assets: [],
+    attachments: [{ path: "attachments/summary.csv", bytes: Buffer.from("Units\n3") }],
+  });
+  const input = { docId: doc.id };
+  const slack = makeContext("CPUBLIC").session;
+  const peer = { orgId, userId: await makeTestUser(), memberId: randomUUID() };
+  await db.insert(tables.member).values({ id: peer.memberId, organizationId: orgId, userId: peer.userId, role: "member" });
+  t.after(() => dropTestUsers([peer.userId]));
+  const web = { ...slack, auth: { current: memberAuth("waka-web", peer) } };
+  const tool = deleteDocTool(() => blobs);
+  assert.equal(tool.availableInSubagents, false);
+  const approval = tool.approval;
+  assert.ok(approval && typeof approval === "object" && approval.prompt && approval.response);
+  const request = (session: typeof web, callId: string, toolInput: unknown = input) =>
+    approval.request({ session, callId, toolInput } as never);
+  const prompt = (callId: string) => approval.prompt!({ callId, input, toolName: "delete_doc" });
+  const execute = (session: typeof web, callId: string, responder?: typeof web.auth.current) =>
+    tool.execute(input, { session, callId, approval: responder && { responder } } as unknown as ToolContext);
+  const files = () => Array.fromAsync(blobs.objects().list(`${orgId}/docs/${doc.id}/`));
+  return { actor, doc, slack, peer, web, request, prompt, response: approval.response, execute, files, blobs };
+}
+
+test("delete_doc requires the Slack requester and deletes the team Doc, versions and blobs only after confirmation", async t => {
+  const { doc, slack, peer, request, prompt, response, execute, files } = await deletionFixture(t);
+  const requester = slack.auth.current;
+  const other = memberAuth("waka-slack", peer, { slackThreadId: "CPUBLIC:123.456", slackUserId: "UOTHER" });
+  const first = new ContextContainer();
+  await contextStorage.run(first, async () => {
+    assert.equal(await request(slack, "team"), "user-approval");
+    assert.match(prompt("team"), /Permanently delete Doc “Launch notes”/);
+    assert.doesNotMatch(prompt("team"), /public|link/i);
+    for (const principal of [requester, other]) {
+      const answer = await response({ request: { principal: requester }, response: { principal, decision: "approve" } } as never);
+      assert.equal(answer.status, principal === requester ? "allowed" : "rejected");
+    }
+    await assert.rejects(async () => execute(slack, "team"), /requester's approval/);
+    await assert.rejects(async () => execute(slack, "team", other), /requester's approval/);
+    assert.equal((await files()).length, 3);
+  });
+  const resumed = await deserializeValidatedCoreEntries(JSON.parse(JSON.stringify(serializeCoreEntries(first))));
+  await contextStorage.run(resumed, async () => {
+    assert.deepEqual(await execute(slack, "team", requester), {
+      docId: doc.id, title: doc.title, visibility: "team", deleted: true, cleanupPending: false,
+    });
+  });
+  assert.equal(await db.query.doc.findFirst({ where: { id: doc.id } }), undefined);
+  assert.equal(await db.query.docVersion.findFirst({ where: { docId: doc.id } }), undefined);
+  assert.deepEqual(await files(), []);
+});
+
+test("delete_doc refuses invalid, missing, cross-team and unauthorized targets before approval and rechecks admin rights", async t => {
+  const { actor, doc, peer, web, request, execute, files } = await deletionFixture(t);
+  await updateDoc(actor, doc.id, { visibility: "public" });
+  const orgId = await makeTestOrg();
+  t.after(() => dropTestOrgs([orgId]));
+  const other = { ...peer, memberId: randomUUID(), orgId };
+  await db.insert(tables.member).values({ id: other.memberId, organizationId: orgId, userId: peer.userId, role: "admin" });
+  const otherTeam = { ...web, auth: { current: memberAuth("waka-web", other) } };
+  await contextStorage.run(new ContextContainer(), async () => {
+    const missing = { type: "denied", reason: "The Doc could not be found in this team." };
+    assert.deepEqual(await request(web, "missing", { docId: randomUUID() }), missing);
+    assert.deepEqual(await request(otherTeam, "other"), missing);
+    assert.deepEqual(await request(web, "peer"), { type: "denied", reason: "Only the Doc creator or a workspace admin can delete this Doc." });
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, peer.memberId));
+    assert.deepEqual(await request(web, "extra", { docId: doc.id, confirmed: true }), {
+      type: "denied", reason: "Invalid tool arguments. Check the input schema.",
+    });
+    assert.equal(await request(web, "admin"), "user-approval");
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, peer.memberId));
+    await assert.rejects(async () => execute(web, "admin", web.auth.current), /creator or a workspace admin/);
+    assert.equal((await readDoc({ docId: doc.id })).doc.id, doc.id);
+    assert.equal((await files()).length, 3);
+  });
+});
+
+test("delete_doc warns in all four locales, rejects stale team approval and invalidates the public link on admin approval", async t => {
+  const { actor, doc, peer, web, request, prompt, execute, files } = await deletionFixture(t);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, peer.memberId));
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await request(web, "before-sharing"), "user-approval");
+    await updateDoc(actor, doc.id, { visibility: "public" });
+    // Eve runs the request policy again when resuming an approved call.
+    assert.equal(await request(web, "before-sharing"), "user-approval");
+    await assert.rejects(async () => execute(web, "before-sharing", web.auth.current), /sharing changed/);
+    for (const [locale, warning] of [
+      ["en", /Permanently delete.*publicly shared.*immediately invalidate its public share link/],
+      ["zh", /永久删除.*已公开分享.*公开链接会立即失效/],
+      ["pt-BR", /Excluir permanentemente.*é público.*link público deixará de funcionar imediatamente/],
+      ["de", /endgültig löschen.*öffentlich freigegeben.*öffentliche Link.*sofort ungültig/],
+    ] as const) {
+      await db.update(tables.user).set({ locale }).where(eq(tables.user.id, peer.userId));
+      assert.equal(await request(web, locale), "user-approval");
+      assert.match(prompt(locale), /Launch notes/);
+      assert.match(prompt(locale).replaceAll("\n", " "), warning);
+    }
+    const card = localizeSlackApprovalCard({
+      interaction: { status: "open", call: { name: "delete_doc" }, request: { kind: "approval", prompt: prompt("en") } },
+    }, { controls: { text: "", blocks: [{ type: "container", child_blocks: [{ type: "rich_text" }] }] } });
+    assert.match(JSON.stringify(card.controls.blocks[0]?.child_blocks), /immediately invalidate its public share link/);
+    assert.equal((await readDoc({ docId: doc.id })).doc.visibility, "public");
+    assert.deepEqual(await execute(web, "de", web.auth.current), {
+      docId: doc.id, title: doc.title, visibility: "public", deleted: true, cleanupPending: false,
+    });
+    await assert.rejects(readDoc({ docId: doc.id }), /not_found/);
+    assert.deepEqual(await files(), []);
+  });
+});
+
+test("delete_doc needs fresh confirmation after a rename and reports deferred blob cleanup", async t => {
+  const { actor, doc, slack, request, execute, blobs, files } = await deletionFixture(t);
+  await contextStorage.run(new ContextContainer(), async () => {
+    assert.equal(await request(slack, "original"), "user-approval");
+    await updateDoc(actor, doc.id, { title: "Release notes" });
+    await assert.rejects(async () => execute(slack, "original", slack.auth.current), /title or sharing changed/);
+    assert.equal(await request(slack, "renamed"), "user-approval");
+    t.mock.method(blobs.objects(), "deleteMany", async () => { throw new Error("storage unavailable"); });
+    assert.deepEqual(await execute(slack, "renamed", slack.auth.current), {
+      docId: doc.id, title: "Release notes", visibility: "team", deleted: true, cleanupPending: true,
+    });
+    await assert.rejects(readDoc({ ...actor, docId: doc.id }), /not_found/);
+    assert.equal((await files()).length, 3);
+  });
+});
 
 test("publish_doc creates a team Doc with Markdown source and the creator's permissions", async () => {
   const orgId = randomUUID();

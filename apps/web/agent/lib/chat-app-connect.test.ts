@@ -1,5 +1,5 @@
 import { db, requireRow, startWhatsappBinding, tables, webThreadId } from "@waka/db";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -33,7 +33,7 @@ const memberUserId = randomUUID();
 const adminMemberId = randomUUID();
 const regularMemberId = randomUUID();
 const base = "http://localhost:3000";
-const CALLBACK = "https://waka.test/eve/connections/chat-app/callback/attempt/secret";
+let callbackUrl: string;
 
 let delivered: { url: string; params: Record<string, string> }[] = [];
 
@@ -78,13 +78,18 @@ before(async () => {
 });
 
 beforeEach(async () => {
+  callbackUrl = `https://waka.test/eve/connections/chat-app/callback/${randomUUID()}/secret`;
   delivered = [];
   setSessionResolverForTests(async () => null);
   setActiveOrgSwitcherForTests(undefined);
   await db.delete(tables.whatsappBinding).where(inArray(tables.whatsappBinding.memberId, [adminMemberId, regularMemberId]));
   await db.delete(tables.telegramBinding).where(inArray(tables.telegramBinding.memberId, [adminMemberId, regularMemberId]));
   await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
-  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix IN ('connect-link', 'telegram-connect-cb', 'whatsapp-connect-cb', 'slack-connect-cb')`);
+  // Different suites share this database. Only WhatsApp reuses our member IDs as callback keys.
+  await db.delete(tables.chatStateCache).where(and(
+    eq(tables.chatStateCache.keyPrefix, "whatsapp-connect-cb"),
+    inArray(tables.chatStateCache.cacheKey, [adminMemberId, regularMemberId]),
+  ));
   invalidateSlackConnections();
 });
 
@@ -240,7 +245,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
   const targetEn = { orgId, userId: memberUserId, memberId: regularMemberId, channel: "telegram" as const, locale: "en" as const, callId: "c-en" };
   const startedEn = await chatAppSignIn(targetEn, env).startAuthorization({
     principal: { type: "user", id: memberUserId },
-    callbackUrl: CALLBACK,
+    callbackUrl,
   } as never);
   assert.equal(startedEn.challenge.instructions, chatAppSignInInstructions("telegram", "en"));
 
@@ -251,7 +256,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
     callId: "c-lang-en",
     abortSignal: new AbortController().signal,
     async getToken(provider: ReturnType<typeof chatAppSignIn>) {
-      const started = await provider.startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl: CALLBACK } as never);
+      const started = await provider.startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl } as never);
       capturedInstructions = started.challenge.instructions ?? "";
       throw new Error("WAIT_SIGN_IN");
     },
@@ -263,7 +268,7 @@ test("connect_chat_app hides slack from non-admins and from Slack chat, follows 
     callId: "c-lang-default",
     abortSignal: new AbortController().signal,
     async getToken(provider: ReturnType<typeof chatAppSignIn>) {
-      const started = await provider.startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl: CALLBACK } as never);
+      const started = await provider.startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl } as never);
       capturedInstructions = started.challenge.instructions ?? "";
       throw new Error("WAIT_SIGN_IN");
     },
@@ -318,7 +323,7 @@ test("Telegram chat-connect link serves SVG icon, mints one-time /start code, an
 
   const token = sealConnectLink({
     kind: "channel", orgId, userId: memberUserId, memberId: regularMemberId,
-    service: "telegram", scope: "personal", callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000,
+    service: "telegram", scope: "personal", callbackUrl, expiresAt: Date.now() + 60_000,
   });
 
   // Icon route serves inline Telegram SVG without consuming the link.
@@ -367,7 +372,7 @@ test("Telegram chat-connect link serves SVG icon, mints one-time /start code, an
   // The welcome names the team, in the language Waka speaks with the member.
   assert.match(intake1.reply, /Chat App Org/);
   assert.equal(delivered.length, 1);
-  assert.deepEqual(delivered[0], { url: CALLBACK, params: { outcome: "connected", connection: regularMemberId } });
+  assert.deepEqual(delivered[0], { url: callbackUrl, params: { outcome: "connected", connection: regularMemberId } });
 
   const intake2 = await telegramIntake(tgMessage(`/start ${code}`), env);
   assert.ok(intake2 && "reply" in intake2);
@@ -419,7 +424,7 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
 
   const slackLink: ConnectLink = {
     kind: "channel", orgId, userId: adminUserId, memberId: adminMemberId,
-    service: "slack", scope: "team", callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000,
+    service: "slack", scope: "team", callbackUrl, expiresAt: Date.now() + 60_000,
   };
   const token = sealConnectLink(slackLink);
 
@@ -476,7 +481,7 @@ test("Slack chat-connect link enforces admin session, serves SVG icon, completes
   assert.ok(locations.includes(`${base}/connect/done?state=connected&service=Slack&svc=slack&delivery=delivered`), `unexpected locations: ${locations}`);
   assert.ok(locations.some((loc) => loc.includes("state=processing") || loc.includes("delivery=ended")), `unexpected duplicate location: ${locations}`);
   assert.equal(delivered.length, 1);
-  assert.deepEqual(delivered[0], { url: CALLBACK, params: { outcome: "connected", connection: orgId } });
+  assert.deepEqual(delivered[0], { url: callbackUrl, params: { outcome: "connected", connection: orgId } });
   const stored = await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }).then(requireRow);
   assert.equal(stored.slackTeamName, "Chat Connected Workspace");
 
@@ -537,20 +542,29 @@ test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects
   );
   assert.equal(unverifiedRes.ok, false);
   assert.equal(unverifiedRes.status, "email_verification_required");
+  const telegram = await exec(chatAppTools(false, { ...waEnv, TELEGRAM_BOT_TOKEN: "123:test" }).connect_chat_app,
+    { channel: "telegram" }, {
+      session: webCtx(unverifiedUserId, unverifiedMemberId).session,
+      callId: "unverified",
+      abortSignal: new AbortController().signal,
+      async getToken() { assert.fail("Unverified members must not receive a Telegram challenge"); },
+    } as unknown as ToolContext);
+  assert.equal(telegram.status, "email_verification_required");
+  assert.match(String(telegram.message), /email code/);
 
   // Instructions follow requested language across all 4 locales.
   for (const locale of ["zh", "en", "pt-BR", "de"] as const) {
     const started = await chatAppSignIn(
       { orgId, userId: memberUserId, memberId: regularMemberId, channel: "whatsapp", locale, callId: `c-wa-${locale}` },
       waEnv,
-    ).startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl: CALLBACK } as never);
+    ).startAuthorization({ principal: { type: "user", id: memberUserId }, callbackUrl } as never);
     assert.equal(started.challenge.displayName, "WhatsApp");
     assert.equal(started.challenge.instructions, chatAppSignInInstructions("whatsapp", locale));
   }
 
   const token = sealConnectLink({
     kind: "channel", orgId, userId: memberUserId, memberId: regularMemberId,
-    service: "whatsapp", scope: "personal", callbackUrl: CALLBACK, expiresAt: Date.now() + 60_000,
+    service: "whatsapp", scope: "personal", callbackUrl, expiresAt: Date.now() + 60_000,
   });
 
   // Icon route serves WhatsApp green SVG without consuming the link.
@@ -631,7 +645,7 @@ test("WhatsApp chat-connect guards unconfigured/unverified/slack-only, redirects
   assert.equal(intake1.kind, "reply");
   assert.equal(intake1.reason, "linked");
   assert.equal(delivered.length, 1);
-  assert.deepEqual(delivered[0], { url: CALLBACK, params: { outcome: "connected", connection: regularMemberId } });
+  assert.deepEqual(delivered[0], { url: callbackUrl, params: { outcome: "connected", connection: regularMemberId } });
 
   // Duplicate / late bind code fires 0 extra callbacks.
   const intake2 = await whatsappIntake({

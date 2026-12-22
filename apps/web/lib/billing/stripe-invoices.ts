@@ -122,6 +122,7 @@ export async function handleSubscriptionInvoice(
   const deadline = new Date((eventCreated + GRACE_SECONDS) * 1_000);
 
   let credited = BigInt(0);
+  let paidAt = invoice.status_transitions?.paid_at;
   const notify = await transaction(async (db) => {
     await lockTeamBilling(db, organization.id);
     const subscription = await db.query.subscription
@@ -144,6 +145,7 @@ export async function handleSubscriptionInvoice(
       if (!paid) {
         const latest = await stripe.invoices.retrieve(invoice.id, {}, stripeRequest);
         if (latest.status === "paid") {
+          paidAt = latest.status_transitions?.paid_at;
           if (await grantStripeCredits(organization.id, invoice.id, value.amountMicros, {
             source: "subscription",
             expiresAt: normalExpiry,
@@ -234,7 +236,7 @@ export async function handleSubscriptionInvoice(
     }
     return false;
   }, teamBillingTransaction);
-  if (credited > BigInt(0)) await notifyCreditsAdded(organization.id, credited, "plan");
+  if (credited > BigInt(0)) await notifyCreditsAdded(organization.id, credited, "plan", paidAt);
   if (finalized && live && invoice.currency === "brl") {
     const start = value?.periodStart ?? live.items.data[0]?.current_period_start;
     if (start != null) {

@@ -2,7 +2,7 @@
 id: link-telegram
 title: Telegram verknüpfen
 summary: Verknüpfen Sie Ihr Telegram-Konto unter Chat-Apps, um privat mit Waka zu chatten, Fotos und Dokumente zu senden, Freigaben per Schaltfläche zu beantworten und Dateien zurückzuerhalten.
-source: 31070b0b3f6f
+source: 295d81fed9a3
 ---
 
 ## Überblick
@@ -11,13 +11,13 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Verwendet Ihr Waka-Konto eine E-Mail-Adresse, bestätigen Sie sie vor dem Verknüpfen.
+- Wenn Sie eine E-Mail-Adresse verwenden, bestätigen Sie sie, bevor Sie im Chat oder in der Konsole einen neuen Telegram-Link erhalten. Melden Sie sich mit einem E-Mail-Code an. Ist nur die Passwortanmeldung möglich, bitten Sie den Betreiber, E-Mail-Codes zu aktivieren.
 
 - Telegram ist verfügbar, sobald es für Ihre Installation eingerichtet ist (auf openwaka.com ist es das). Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
 
 ## Verwendung
 
-- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer Eins-zu-eins-Slack-Direktnachricht, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps und wählen Sie Telegram verknüpfen. Wählen Sie dann Telegram öffnen, scannen Sie den QR-Code mit Ihrem Telefon oder kopieren Sie den Link auf das Gerät, auf dem Sie Telegram nutzen, und tippen Sie auf Starten (Start). Der Link funktioniert einmal und läuft nach 10 Minuten ab. Der Bot begrüßt Sie mit dem Namen Ihres Teams und ein paar Beispielen zum Ausprobieren, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit der verifizierten E-Mail-Adresse anmelden, die zu ihrem Slack-Profil passt, und dem Team beitreten.
+- Verknüpfen: Bitten Sie Waka im Web-Chat oder in einer Eins-zu-eins-Slack-Direktnachricht, Telegram zu verbinden (Waka sendet im Chat eine private Verbinden-Schaltfläche und bestätigt, sobald Sie in Telegram auf Start tippen), oder öffnen Sie Chat-Apps und wählen Sie Telegram verknüpfen. Wählen Sie dann Telegram öffnen, scannen Sie den QR-Code mit Ihrem Telefon oder kopieren Sie den Link auf das Gerät, auf dem Sie Telegram nutzen, und tippen Sie auf Starten (Start). Der Link funktioniert einmal und läuft nach 10 Minuten ab. Der Bot begrüßt Sie mit dem Namen Ihres Teams, ein paar Beispielen zum Ausprobieren und den bereits für Sie oder Ihr Team verbundenen Tools, in der Antwortsprache des Teams oder, falls keine eingestellt ist, in der Sprache Ihres Kontos. Nur-Slack-Mitglieder ohne verknüpftes Web-Konto müssen sich zuerst in der Web-Konsole mit der verifizierten E-Mail-Adresse anmelden, die zu ihrem Slack-Profil passt, und dem Team beitreten.
 - Nach der Verknüpfung zeigt Chat-Apps Chat öffnen, was den Bot öffnet.
 - Nachrichten laufen in dem Team des Mitglieds, das den Verknüpfungscode angefordert hat.
 - Dateien, die Sie senden: Fotos und Dokumente, mit oder ohne Bildunterschrift.
@@ -28,10 +28,10 @@ Mit der Telegram-Verknüpfung haben Sie über den Telegram-Bot von Waka einen pr
 ## Grenzen
 
 - Nur private Chats. Waka ignoriert Telegram-Gruppennachrichten.
-- Ein Telegram-Konto gehört immer nur einem Mitglied. Um es einem anderen Mitglied zu übergeben, prüfen Sie in Telegram beide Teamnamen und die anfragende E-Mail-Adresse. Antworten Sie innerhalb von fünf Minuten mit `/confirm_move` oder mit `/cancel_move`, um abzubrechen. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen.
+- Ein Telegram-Konto gehört immer nur einem Mitglied. Um es einem anderen Mitglied zu übergeben, prüfen Sie in Telegram beide Teamnamen und die anfragende E-Mail-Adresse. Antworten Sie innerhalb von fünf Minuten mit `/confirm_move` oder mit `/cancel_move`, um abzubrechen. Der bisherige Unterhaltungsverlauf wird nicht mitgenommen. Beide Befehle funktionieren auch mit dem @Benutzernamen dieses Bots. Waka meldet, wenn keine Verschiebung ansteht. Ist die Bestätigung abgelaufen, starten Sie die Verknüpfung erneut.
 - Sprachnachrichten, Audio und Video werden nicht an Waka weitergegeben. Senden Sie stattdessen Text, ein Foto oder ein Dokument.
 - Dateien, die Waka sendet, sind auf jeweils 25 MB begrenzt, und eingehende Dateien über 25 MB werden nicht abgerufen. Zusätzlich gelten die eigenen Grenzen von Telegram.
-- In einer Unterhaltung zeigt ein Entwurf, was Waka gerade tut, und stellt die Antwort dar, während sie geschrieben wird. Die endgültige Nachricht ersetzt den Entwurf. Geplante Aufgaben senden nur ihr Ergebnis. Nachrichten, die Sie senden, während Waka arbeitet, warten, bis sie an der Reihe sind.
+- Ein Entwurf zeigt, woran Waka arbeitet, und dann die entstehende Antwort. Die endgültige Nachricht ersetzt den Entwurf. Geplante Aufgaben senden nur ihr Ergebnis. Wenn Sie während der Bearbeitung Details ergänzen, kann Waka sie in der laufenden Antwort berücksichtigen.
 - Antworten vermeiden Tabellen und nutzen kurze Absätze oder nummerierte Zeilen.
 
 ## Häufige Irrtümer

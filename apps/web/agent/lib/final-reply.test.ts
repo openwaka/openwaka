@@ -2,12 +2,20 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 
+import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { deliverFinalReply, fetchFinalReply } from "./final-reply";
 
 const telegram = "https://api.telegram.invalid/bottest/sendMessage";
 const slack = "https://slack.invalid/api/chat.postMessage";
 const whatsapp = "https://graph.invalid/v25.0/123/messages";
 const post = (url: string, body = "reply") => fetchFinalReply(url, { method: "POST", body });
+
+test("WhatsApp rechecks authorization before retrying a rejected post", async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503, headers: { "retry-after": "0" } }));
+  const authorize = async () => { if (fetch.mock.callCount()) throw new Error("Link revoked"); };
+  await deliverFinalReply("whatsapp", () => post(whatsapp), { userId: undefined, authorize, post: authorize });
+  assert.equal(fetch.mock.callCount(), 1);
+});
 
 test("Slack surfaces an exhausted 429 without handing another retry to Eve", async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 429, headers: { "retry-after": "0" } }));
@@ -83,4 +91,22 @@ test("logs permanent errors without retrying or sending a notice", async (t) => 
   assert.deepEqual(warn.mock.calls[0].arguments, [
     "Final reply delivery failed", { channel: "telegram", failure: 403 },
   ]);
+});
+
+test("a failed second chunk settles once as a partial delivery and omits reply text", async t => {
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init?: RequestInit) =>
+    new Response(null, { status: init?.body === "first" ? 200 : 403 }));
+  const events = captureProductEvents(t);
+  const actor = { userId: "member", orgId: "org", source: "agent" as const, key: "part" };
+  await assert.rejects(deliverFinalReply("whatsapp", async () => {
+    await post(whatsapp, "first");
+    if (!(await post(whatsapp, "sensitive text")).ok) throw new Error("Forbidden");
+  }, undefined, actor));
+  const sent = await events.next();
+  assert.equal(sent.event, "waka_reply_delivery_finished");
+  assert.equal(sent.properties.outcome, "partial");
+  assert.equal(sent.properties.part_count, 1);
+  assert.equal(sent.properties.retry_count, 0);
+  assert.doesNotMatch(JSON.stringify(sent), /sensitive text/);
+  await events.none();
 });

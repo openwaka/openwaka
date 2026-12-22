@@ -1,3 +1,4 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
 import { db, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -62,6 +63,9 @@ export async function PATCH(request: Request, { params }: Params) {
   const [row] = await db.update(connection).set({ ...parsed.data, updatedAt: connection.updatedAt })
     .where(eq(connection.organizationId, ctx.actor.organizationId)).returning();
   if (!row) return json({ error: "slack_not_connected" }, 404);
+  captureProductEvent("waka_channel_policy_changed", { userId: ctx.actor.userId, orgId: ctx.actor.organizationId }, {
+    channel: "slack", policy_kind: "team_accounts", enabled: row.allowTeamAccountsInChannels,
+  });
   invalidateSlackConnections();
   return connectionStatus(orgId, row, true);
 }

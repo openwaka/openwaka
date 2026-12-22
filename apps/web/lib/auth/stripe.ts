@@ -11,6 +11,8 @@ import { isOrgAdminRole } from "../api/org-role";
 import { findCurrentSubscription, getStripeConnection, getStripePlans, getStripePluginPlans, isBillingCurrency, priceAmount, requestCurrency, stripeCheckoutParams, stripeId, stripeRequest, subscriptionPaymentDetails } from "../billing/stripe";
 import { endSubscription, handleChargeDispute, handleRefundedCharge, handleSubscriptionInvoice, handleVoidedOrUncollectibleInvoice } from "../billing/stripe-invoices";
 import { emailBillingAdmins, notifyCreditsAdded } from "../billing/billing-email";
+import { captureProductEvent } from "../analytics/product-server";
+import { captureBillingLifecycle } from "../billing/lifecycle-events";
 import { capturePayment } from "../billing/payment-event";
 import { applyPaidPixUpgrade, PIX_UPGRADE, startPixUpgrade, voidPixUpgrades } from "../billing/pix-upgrades";
 import { grantPaidTopUpInvoice, invoiceTopUpSource, lockTeamBilling, teamBillingTransaction } from "../billing/top-ups";
@@ -51,10 +53,10 @@ export function stripePlugins(dub?: Dub) {
         const invoice = event.data.object;
         if (event.type === "invoice.paid" && invoice.metadata?.waka_kind === PIX_UPGRADE) {
           const credited = await applyPaidPixUpgrade(stripeClient, invoice);
-          if (credited && invoice.metadata?.organizationId) await notifyCreditsAdded(invoice.metadata.organizationId, credited, "plan");
+          if (credited && invoice.metadata?.organizationId) await notifyCreditsAdded(invoice.metadata.organizationId, credited, "plan", invoice.status_transitions?.paid_at);
         } else if (event.type === "invoice.paid" && invoiceTopUpSource(invoice)) {
           const grant = await grantPaidTopUpInvoice(invoice);
-          if (grant) await notifyCreditsAdded(grant.organizationId, grant.credited, "top_up");
+          if (grant) await notifyCreditsAdded(grant.organizationId, grant.credited, "top_up", invoice.status_transitions?.paid_at);
           if (grant?.limitLevel) await emailBillingAdmins(grant.organizationId, { limitLevel: grant.limitLevel });
         } else {
           await handleSubscriptionInvoice(stripeClient, invoice, event.type, event.created);
@@ -69,6 +71,7 @@ export function stripePlugins(dub?: Dub) {
         await handleVoidedOrUncollectibleInvoice(stripeClient, event.data.object, event.type);
       }
       if (event.type === "customer.subscription.deleted") await endSubscription(stripeClient, event.data.object, event.created);
+      await captureBillingLifecycle(event);
     },
   });
 
@@ -190,6 +193,9 @@ export function stripePlugins(dub?: Dub) {
                 headers: ctx.headers ?? ctx.request?.headers ?? new Headers(),
               });
             }, teamBillingTransaction);
+            if (result.url) captureProductEvent("waka_checkout_started", {
+              orgId: referenceId, userId: session.user.id, key: "id" in result && typeof result.id === "string" ? result.id : undefined,
+            }, { kind: "subscription", currency });
             return ctx.json(result);
           }
           if (current?.status !== "active" && current?.status !== "trialing") {
@@ -210,7 +216,7 @@ export function stripePlugins(dub?: Dub) {
           }
           if (currency === "brl" && (await subscriptionPaymentDetails(stripeClient, subscription)).type === "pix") {
             if (!downgrade) {
-              const result = await startPixUpgrade(stripeClient, referenceId, subscription, target.priceId);
+              const result = await startPixUpgrade(stripeClient, referenceId, subscription, target.priceId, session.user.id);
               if (result.status === "upgrade_pending") throw new APIError("CONFLICT", { message: "A plan change is already pending" });
               if (result.status === "requires_action") return ctx.json(result);
               return ctx.json({ status: "paid", url: "/billing?plan=" + encodeURIComponent(target.name.toLowerCase()), redirect: true });
@@ -220,11 +226,24 @@ export function stripePlugins(dub?: Dub) {
               throw new APIError("CONFLICT", { message: "A plan change is already pending" });
             }
           }
-          return { context: { body: {
-            ...body,
-            scheduleAtPeriodEnd: downgrade,
-            returnUrl: downgrade ? body.returnUrl : "/billing?plan=" + encodeURIComponent(target.name.toLowerCase()),
-          } } };
+          return { context: {
+            body: {
+              ...body,
+              scheduleAtPeriodEnd: downgrade,
+              returnUrl: downgrade ? body.returnUrl : "/billing?plan=" + encodeURIComponent(target.name.toLowerCase()),
+            },
+            // This upgrade finishes in the plugin endpoint after the authorization hook returns.
+            onUpgradeCheckout: downgrade ? undefined : () => captureProductEvent("waka_checkout_started",
+              { orgId: referenceId, userId: session.user.id }, { kind: "upgrade", currency }),
+          } };
+        }),
+      }],
+      after: [{
+        matcher: (ctx: { path?: string }) => ctx.path === "/subscription/upgrade",
+        handler: createAuthMiddleware(async (ctx) => {
+          const result = ctx.context.returned;
+          if (result && typeof result === "object" && "url" in result && result.url
+            && "onUpgradeCheckout" in ctx && typeof ctx.onUpgradeCheckout === "function") ctx.onUpgradeCheckout();
         }),
       }],
     },

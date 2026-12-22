@@ -32,6 +32,17 @@ function slackBody(text: string) {
   return { prefix: text.slice(0, bodyStart), body: text.slice(bodyStart + mention[0].length, bodyEnd), suffix: text.slice(bodyEnd) };
 }
 
+const loadInstruction = (name: string) => `First load the "${name}" skill with eve__skill and follow its instructions for this request.`;
+
+/** Match only the generated command instruction in the current delivery, including Slack's current content envelope. */
+export function hasSkillCommandInstruction(text: string, name: string) {
+  const current = text.lastIndexOf("<slack_message>\n");
+  const start = current < 0 ? -1 : text.indexOf("\n<content>\n", current);
+  const body = start < 0 ? text : text.slice(start + "\n<content>\n".length).replace(/\n<\/content>\n<\/slack_message>$/, "");
+  const instruction = loadInstruction(name);
+  return body === instruction || body.startsWith(instruction + "\n\n");
+}
+
 export async function applySkillCommand(
   message: MessageContent,
   orgId: unknown,
@@ -46,7 +57,7 @@ export async function applySkillCommand(
   const name = match?.[1];
   if (!name || !isSkillName(name) || !(await namesForOrg(orgId)).includes(name)) return message;
   const request = parts.body.slice(match[0].length);
-  const instruction = `First load the "${name}" skill with eve__skill and follow its instructions for this request.`;
+  const instruction = loadInstruction(name);
   const text = parts.prefix + instruction + (request ? "\n\n" + request : "") + parts.suffix;
   return typeof message === "string" ? text : [{ type: "text", text }, ...message.slice(1)];
 }

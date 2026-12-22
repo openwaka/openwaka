@@ -1,4 +1,4 @@
-import { db as database, type Database } from "@waka/db";
+import { db as database, type Database, type Where } from "@waka/db";
 
 import { decimalRatio, MICROS_PER_CENT, MICROS_PER_USD, positiveDecimal, roundRatio } from "@waka/db/credits";
 import Stripe from "stripe";
@@ -100,14 +100,15 @@ export function getStripeConnection() {
   return connection;
 }
 
+export const currentSubscriptionWhere = {
+  stripeSubscriptionId: { isNotNull: true },
+  status: { notIn: ["canceled", "incomplete", "incomplete_expired"] },
+} satisfies Where<"subscription">;
+
 export function findCurrentSubscription(referenceId: string, db: Database = database) {
   return db.query.subscription
     .findFirst({
-      where: {
-        referenceId,
-        stripeSubscriptionId: { isNotNull: true },
-        status: { notIn: ["canceled", "incomplete", "incomplete_expired"] },
-      },
+      where: { referenceId, ...currentSubscriptionWhere },
       orderBy: { createdAt: "desc" },
     })
     .then((row) => row ?? null);

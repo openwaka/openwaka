@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { accessFailureReason } from "@/lib/analytics/access-reason";
 import { errorCopyKey } from "@/lib/error-copy";
 
 import { AuthField, AuthShell, AuthTitle, authButtonClass } from "@/components/auth-shell";
@@ -47,6 +50,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
   const [pending, setPending] = useState(false);
   const [errorKey, setErrorKey] = useState<TranslationKey | null>(null);
   // null while loading. A deployment that already hosts its one team asks for an invitation instead of a team name.
+  const firstTeam = useRef(false);
   const [canCreateTeam, setCanCreateTeam] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -59,6 +63,7 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
     let cancelled = false;
     void fetchMeContext().then((me) => {
       if (cancelled) return;
+      firstTeam.current = me.status === 200 && Array.isArray(me.body.organizations) && me.body.organizations.length === 0;
       // If the context cannot be read, show the form: the server still refuses a team it does not accept.
       if (me.status !== 200 || me.body.canCreateTeam !== false) setCanCreateTeam(true);
       else if ((me.body.organizations ?? []).length > 0) router.replace(installSlack ? loginHref(SLACK_INSTALL_PATH) : CONSOLE_HOME);
@@ -80,12 +85,14 @@ export function CreateTeamForm({ apps }: { apps: ChatAppId[] }) {
     setPending(true);
     // The team's time zone starts as the creator's browser zone; admins can change it in team settings.
     const timeZone = browserTimeZone();
+    if (firstTeam.current) trackProductEvent("waka_onboarding_team_submitted", { selected_channel: app });
     const result = await createOrganizationRetryingSlugCollision(
       (slug) => authClient.organization.create({ name: trimmed, slug, ...(timeZone ? { timeZone } : {}) }),
       trimmed,
     );
     const organizationId = result.data?.id;
     if (result.error || !organizationId) {
+      trackProductEvent("waka_team_creation_failed", { entry_point: "onboarding", reason: accessFailureReason(result.error) });
       setPending(false);
       toast.error(t("accountErrorCreateOrg"), { description: t(errorCopyKey(result.error)) });
       return;

@@ -175,7 +175,7 @@ describe("imessage channel", { concurrency: 1 }, () => {
     assert.equal(sent.length, 2);
   });
 
-  it("starts a turn for each of two messages that arrive at the same time", async () => {
+  it("delivers both messages when two arrive at the same time", async () => {
     const chatId = `chat-${randomUUID()}`;
     const handle = newHandle();
     await link(chatId, handle);

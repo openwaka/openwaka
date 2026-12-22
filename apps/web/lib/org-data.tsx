@@ -6,11 +6,14 @@ import useSWR, { SWRConfig, useSWRConfig, type SWRConfiguration } from "swr";
 import {
   fetchOrgBilling,
   fetchOrgBillingBalance,
+  fetchOrgBillingUsage,
   fetchOrgReminder,
+  reminderDetailUrl,
   fetchOrgSetup,
   fetchOrgSkill,
   fetchOrgSkills,
 } from "@/lib/api/real-client";
+import type { UsageRange } from "@/lib/billing-model";
 import { fetchMembers, type MembersData } from "@/lib/members-data";
 
 /**
@@ -58,11 +61,13 @@ const base = (orgId: string) => `/api/orgs/${orgId}`;
 /** Read endpoints for each page, keyed by their API URLs. */
 export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
+  billingUsage: (orgId: string, range: UsageRange, admin: boolean) =>
+    api(`${base(orgId)}/billing/usage?range=${range}#${admin ? "team" : "self"}`, () => fetchOrgBillingUsage(orgId, range)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */
   setup: (orgId: string) => api(`${base(orgId)}/setup`, () => fetchOrgSetup(orgId)),
-  reminder: (orgId: string, reminderId: string) => api(`${base(orgId)}/reminders/${reminderId}`, () => fetchOrgReminder(orgId, reminderId)),
+  reminder: (orgId: string, reminderId: string, runId?: string | null) => api(reminderDetailUrl(orgId, reminderId, runId), () => fetchOrgReminder(orgId, reminderId, runId)),
   skills: (orgId: string) => api(`${base(orgId)}/skills`, () => fetchOrgSkills(orgId)),
   skill: (orgId: string, name: string) => api(`${base(orgId)}/skills/${encodeURIComponent(name)}`, () => fetchOrgSkill(orgId, name)),
 };

@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
-import { db, readCreditBalance, readCreditUsd, tables, type Where } from "@waka/db";
+import { sql } from "drizzle-orm";
+import { creditBalanceSql, db, readCreditUsd, tables, whereSql, type Where } from "@waka/db";
 
 import { trialSummary } from "../billing/team-trial";
-import { findCurrentSubscription } from "../billing/stripe";
+import { currentSubscriptionWhere } from "../billing/stripe";
 import { parseStrictQuery } from "../contracts/http";
 import {
   ListPlatformOrganizationsQuerySchema,
@@ -19,19 +19,33 @@ const organizationSelect = {
 const organizationOrder = { createdAt: "desc", id: "desc" } as const;
 type Organization = Pick<typeof tables.organization.$inferSelect, keyof typeof organizationSelect>;
 
-async function summarizeOrganization(org: Organization, creditUsd: string): Promise<PlatformOrganizationSummary> {
-  const [balance, subscription, memberCount] = await Promise.all([readCreditBalance(org.id), findCurrentSubscription(org.id), db.$count(tables.member, eq(tables.member.organizationId, org.id))]);
-  return {
+async function summarizeOrganizations(orgs: Organization[], creditUsd: string): Promise<PlatformOrganizationSummary[]> {
+  if (!orgs.length) return [];
+  // Only summarize rows on the requested page. Independent aggregates avoid
+  // multiplying balances by the number of members or subscriptions.
+  const ids = orgs.map(org => org.id);
+  const summaries = await db.execute<{
+    memberCount: number; balanceMicros: string; plan: string; subscriptionStatus: string | null;
+  }>(sql`
+    SELECT (SELECT count(*)::int FROM member WHERE "organizationId" = team.id) AS "memberCount",
+      (${creditBalanceSql(sql`team.id`)}) AS "balanceMicros",
+      COALESCE(sub.plan, 'free') AS plan, sub.status AS "subscriptionStatus"
+    FROM unnest(${sql.param(ids)}::text[]) WITH ORDINALITY AS team(id, position)
+    LEFT JOIN LATERAL (
+      SELECT plan, status FROM subscription
+      WHERE "referenceId" = team.id AND ${whereSql("subscription", currentSubscriptionWhere)}
+      ORDER BY "createdAt" DESC LIMIT 1
+    ) sub ON true
+    ORDER BY team.position
+  `, "objects");
+  return orgs.map((org, index) => ({
     id: org.id,
     name: org.name,
     slug: org.slug,
     createdAt: org.createdAt.toISOString(),
-    memberCount,
-    plan: subscription?.plan ?? "free",
-    subscriptionStatus: subscription?.status ?? null,
-    balanceCredits: wholeCredits(balance, creditUsd),
-    balanceMicros: balance.toString(),
-  };
+    ...summaries[index],
+    balanceCredits: wholeCredits(BigInt(summaries[index].balanceMicros), creditUsd),
+  }));
 }
 
 export async function listPlatformOrganizations(request: Request): Promise<Response> {
@@ -47,10 +61,10 @@ export async function listPlatformOrganizations(request: Request): Promise<Respo
       with: { organization: { columns: organizationSelect } },
       orderBy: { organization: { createdAt: "desc", id: "desc" } },
     });
-    const organizations: PlatformMemberOrganizationSummary[] = await Promise.all(memberships.map(async ({ organization, role }) => ({
-      ...await summarizeOrganization(organization, creditUsd),
-      memberRole: role,
-    })));
+    const summaries = await summarizeOrganizations(memberships.map(row => row.organization), creditUsd);
+    const organizations: PlatformMemberOrganizationSummary[] = summaries.map((summary, index) => ({
+      ...summary, memberRole: memberships[index].role,
+    }));
     return platformJson<ListPlatformOrganizationsResponse>({ organizations, nextCursor: null });
   }
 
@@ -72,7 +86,7 @@ export async function listPlatformOrganizations(request: Request): Promise<Respo
   const nextCursor = rows.length > limit && last
     ? Buffer.from(last.createdAt.toISOString() + "\n" + last.id).toString("base64url")
     : null;
-  const organizations = await Promise.all(page.map((org) => summarizeOrganization(org, creditUsd)));
+  const organizations = await summarizeOrganizations(page, creditUsd);
   return platformJson<ListPlatformOrganizationsResponse>({ organizations, nextCursor });
 }
 
@@ -93,7 +107,7 @@ export async function getPlatformOrganization(organizationId: string, includeTri
     .then((row) => row ?? null);
   if (!org) return platformJson({ error: "organization_not_found" }, 404);
   const creditUsd = readCreditUsd();
-  const organization = await summarizeOrganization(org, creditUsd);
+  const [organization] = await summarizeOrganizations([org], creditUsd);
   const now = Date.now();
   return platformJson<GetPlatformOrganizationResponse>({
     organization,

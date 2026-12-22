@@ -1,3 +1,5 @@
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { rejectedApproval } from "../lib/product-events";
 import { randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import {
@@ -5,11 +7,14 @@ import {
   DOC_MAX_ATTACHMENTS,
   DOC_SOURCE_MAX_BYTES,
   DocError,
+  applyDocReview,
+  deletePrefixObjects,
   db,
   deleteDoc,
   isValidDocAttachmentName,
   listDocs,
   publishDoc,
+  readDoc,
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
@@ -18,6 +23,7 @@ import {
   type BlobStore,
   type DocAttachment,
 } from "@waka/db";
+import { defineState } from "eve/context";
 import type { SandboxSession } from "eve/sandbox";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
@@ -31,18 +37,21 @@ import { authBaseURL } from "../../lib/auth/origin";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
 import type { Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
-import { chatAudience, requireTeamAudience, slackNeedsReview, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
+import { verifyScheduledRun } from "../lib/whatsapp-auth";
 import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
   "Create a new team-only Doc or publish a new version of an existing Doc from Markdown; the system renders a styled standalone HTML snapshot. " +
   "Do not write raw HTML/CSS/JS, and do not publish a Doc when the user is only asking for feedback or a review. " +
+  "When using a skill, translate its headings and labels into the language of the user's latest message before publishing. " +
   "Pass either markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
   "Supports GFM headings, tables, lists, task lists, blockquotes, footnotes, syntax-highlighted fenced code blocks, links, and fenced ```mermaid diagrams and data charts: " +
   "flowcharts (flowchart), sequence (sequenceDiagram), state (stateDiagram-v2), class (classDiagram), ER (erDiagram), Gantt (gantt), mindmap, timeline, " +
@@ -128,7 +137,8 @@ function sameDocMemberResponder({ request, response }: {
   if (sameInteractiveRequester(request.principal, response.principal)) {
     return { status: "allowed" as const };
   }
-  return { status: "rejected" as const, reason: "Only the person who requested this Doc update can answer." };
+  rejectedApproval(response.principal, "wrong_requester");
+  return { status: "rejected" as const, reason: "Only the person who requested this Doc action can answer." };
 }
 
 function formatPublicDocUpdatePrompt(target: {
@@ -271,21 +281,36 @@ async function readBoundedWorkspaceFile(
 
 class StoredSourceVerificationError extends Error {}
 
-async function docReader(session: ToolContext["session"]) {
+async function docActor(session: ToolContext["session"], action: "read" | "create" | "update" | "export" = "read") {
+  const current = session.auth.current;
+  const attrs = current?.attributes;
+  const scheduled = !!attrs?.scheduledOccurrenceId;
+  // Interactive Slack can stage a new Doc for review without access to existing Docs.
+  if (action === "create" && current?.authenticator === "waka-slack" && !scheduled) {
+    const { orgId, userId } = await requireMember(session.auth);
+    return userId ? { organizationId: orgId, userId } : teamDocPublisher(orgId);
+  }
   const audience = await requireTeamAudience(session.auth);
   const { orgId, userId } = await requireMember(session.auth);
-  if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
-  if (!userId) throw new Error("A current workspace member is required.");
-  if (audience !== "external" && await hasSlackReview(session, session.turn?.id)) {
+  if ((scheduled && !teamAudience(audience)) ||
+      ((audience !== "external" || action !== "read") && await hasSlackReview(session, session.turn?.id))) {
     throw new Error("Team resources are unavailable in this chat.");
   }
-  return { organizationId: orgId, userId };
+  if (userId) return { organizationId: orgId, userId };
+  if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
+  if (!scheduled || !attrs) throw new Error("A current workspace member is required.");
+  if (action === "create") return teamDocPublisher(orgId);
+  const { scheduledReminderId: reminderId, scheduledOccurrenceId: occurrenceId, scheduledSegmentId: segmentId } = attrs;
+  if (typeof reminderId !== "string" || typeof occurrenceId !== "string" || typeof segmentId !== "string") {
+    throw new Error("The scheduled task is unavailable.");
+  }
+  return teamDocPublisher(orgId, { reminderId, occurrenceId, segmentId });
 }
 
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
-      "Find published Docs in this team by title. Use the permanent document ID when reading or updating a Doc; titles are not unique. Sharing, rename, version restore, and deletion live on the Doc's web page.",
+      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Sharing, rename and version restore live on the Doc's web page.",
     inputSchema: z
       .object({
         query: z.string().max(200).optional(),
@@ -294,7 +319,7 @@ export function listDocsTool(origin = authBaseURL()) {
       })
       .strict(),
     async execute(args, ctx) {
-      const reader = await docReader(ctx.session);
+      const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const result = await listDocs(reader, args);
       return {
@@ -324,7 +349,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       })
       .strict(),
     async execute({ docId, version }, ctx) {
-      const reader = await docReader(ctx.session);
+      const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const found = await readDocSource({
         docId,
@@ -395,30 +420,15 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           return "not-applicable";
         }
         try {
-          await requireTeamAudience(session.auth);
-          const { orgId, userId } = await requireMember(session.auth);
-          if (!userId && !isExternalSlackSender(session.auth)) return { type: "denied", reason: "A current workspace member is required." };
-          if (await hasSlackReview(session, session.turn?.id)) {
-            return { type: "denied", reason: "Team resources are unavailable in this chat." };
+          const actor = await docActor(session, "update");
+          const { doc, canManage, currentVersion } = await readDoc({ ...actor, docId: args.docId });
+          if (doc.visibility === "public" && session.auth.current?.attributes.scheduledOccurrenceId) {
+            return needsUserApproval(session.auth);
           }
-          const doc = await db.query.doc
-            .findFirst({
-              where: { id: args.docId, organizationId: orgId },
-              columns: { id: true, title: true, visibility: true, createdByUserId: true },
-            })
-            .then((row) => row ?? null);
-          if (!doc) {
-            return { type: "denied", reason: "The document could not be found in this team." };
-          }
-          const member = userId ? await db.query.member
-            .findFirst({ where: { organizationId: orgId, userId }, columns: { role: true } }) : null;
-          if ((userId && !member) || (member?.role !== "admin" && doc.createdByUserId !== userId)) {
+          if (!canManage) {
             return { type: "denied", reason: "Only the document creator or a workspace admin can update this document." };
           }
-          const latest = await db.query.docVersion
-            .findFirst({ where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { number: true } })
-            .then((row) => row ?? null);
-          if (!latest || latest.number !== args.expectedVersion) {
+          if (currentVersion !== args.expectedVersion) {
             return {
               type: "denied",
               reason: "This document has a newer version. Read the latest version with read_doc and reconcile your edits before publishing.",
@@ -427,6 +437,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           if (doc.visibility !== "public") {
             return "not-applicable";
           }
+          const { userId } = actor;
           const user = userId ? await db.query.user
             .findFirst({ where: { id: userId }, columns: { locale: true } })
             .catch(() => null) : null;
@@ -464,17 +475,8 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const updating = args.docId !== undefined;
       const interactiveSlack = current?.authenticator === "waka-slack" && !current.attributes.scheduledOccurrenceId;
 
-      if (updating || !interactiveSlack) {
-        await requireTeamAudience(auth);
-      }
-      const { orgId, userId } = await requireMember(auth);
-      if (!userId && !isExternalSlackSender(auth)) throw new Error("A current workspace member is required.");
-
-      if (updating) {
-        if (await hasSlackReview(ctx.session, turn?.id)) {
-          throw new Error("Team resources are unavailable in this chat.");
-        }
-      }
+      const actor = await docActor(ctx.session, updating ? "update" : "create");
+      const { organizationId: orgId, userId } = actor;
 
       const review =
         !updating &&
@@ -487,7 +489,6 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const validationError = validatePublishArgs(args);
       if (validationError) throw new Error(validationError);
 
-      const actor = userId ? { organizationId: orgId, userId } : teamDocPublisher(orgId);
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
@@ -626,7 +627,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           docId: updating ? args.docId : undefined,
           createId: updating ? undefined : targetDocId,
           expectedVersion: updating ? args.expectedVersion : undefined,
-          expectedVisibility: updating && !ctx.approval ? "team" : undefined,
+          expectedVisibility: updating && (!ctx.approval || current?.attributes.scheduledOccurrenceId) ? "team" : undefined,
           bytes,
           source: Buffer.from(markdown),
           assets,
@@ -635,15 +636,19 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         });
         const url = docUrl(result.doc.id, { visibility: review ? "team" : result.doc.visibility, primaryOrigin: origin, publicOrigin });
         if (review && userId) {
+          const snapshot = { id: result.doc.id, version: result.version.number, title: result.doc.title, visibility: result.doc.visibility, url };
           try {
             ctx.abortSignal?.throwIfAborted();
-            await stageSlackDoc(orgId, sessionId!, turn!.id, { id: result.doc.id, title: result.doc.title, url }, userId);
+            await stageSlackDoc(orgId, sessionId!, turn!.id, snapshot, userId);
           } catch (error) {
-            await deleteDoc({ organizationId: orgId, userId }, result.doc.id, store).catch(() =>
-              console.warn("Slack Doc staging rollback failed"),
-            );
+            await applyDocReview({ organizationId: orgId, userId }, [snapshot], "discard").then(async deleted => {
+              if (deleted.length) await deletePrefixObjects(store.objects(), `${orgId}/docs/${snapshot.id}/`);
+            }).catch(() => console.warn("Slack Doc staging rollback failed"));
             throw error;
           }
+        }
+        if (!review && !updating && result.changed && result.version.number === 1) {
+          captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility });
         }
         return {
           docId: result.doc.id,
@@ -664,19 +669,116 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
   });
 }
 
+const deleteInputSchema = z.object({ docId: z.string().trim().min(1).max(128) }).strict();
+type DeleteTarget = { docId: string; title: string; visibility: string; locale: Locale };
+
+// Eve rechecks the request after the user answers, possibly in another process.
+// Keep the original title and sharing state so a stale approval cannot break a newly public link.
+const deleteTargets = defineState<{ turnId: string; calls: Record<string, DeleteTarget> }>(
+  "waka.docs.deleteTargets", () => ({ turnId: "", calls: {} }),
+);
+
+function formatDeleteDocPrompt(target: DeleteTarget) {
+  const title = target.title.replace(/[\s\u0085\u202a-\u202e\u2066-\u2069]+/g, " ").trim();
+  const shared = target.visibility === "public";
+  switch (target.locale) {
+    case "zh":
+      return `永久删除文档「${title}」及其所有版本？\n文档 ID：${target.docId}` +
+        (shared ? "\n此文档已公开分享，删除后公开链接会立即失效。" : "");
+    case "pt-BR":
+      return `Excluir permanentemente o documento “${title}” e todas as versões?\nID: ${target.docId}` +
+        (shared ? "\nEste documento é público. O link público deixará de funcionar imediatamente após a exclusão." : "");
+    case "de":
+      return `Dokument „${title}“ und alle Versionen endgültig löschen?\nDokument-ID: ${target.docId}` +
+        (shared ? "\nDieses Dokument ist öffentlich freigegeben. Der öffentliche Link wird beim Löschen sofort ungültig." : "");
+    case "en":
+      return `Permanently delete Doc “${title}” and all its versions?\nDoc ID: ${target.docId}` +
+        (shared ? "\nThis Doc is publicly shared. Deleting it will immediately invalidate its public share link." : "");
+  }
+}
+
+async function deletionActor(session: ToolContext["session"]) {
+  const { auth } = session;
+  if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth) ||
+      !teamAudience(await requireTeamAudience(auth)) || await hasSlackReview(session, session.turn?.id)) {
+    throw new Error("Doc deletion requires an interactive internal team chat.");
+  }
+  const { orgId, userId } = await requireMember(auth);
+  if (!userId) throw new Error("A current workspace member is required.");
+  return { organizationId: orgId, userId };
+}
+
+function deletionError(error: unknown) {
+  if (!(error instanceof DocError)) return null;
+  if (error.code === "not_found") return new Error("The Doc could not be found in this team.");
+  if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can delete this Doc.");
+  if (error.code === "visibility_conflict" || error.code === "version_conflict") {
+    return new Error("The Doc's title or sharing changed. Request deletion again for a new confirmation.");
+  }
+  return error;
+}
+
+export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  return defineTool({
+    description: "Permanently delete a published Doc and all versions after the requester confirms. Use the docId from /p/{id} or list_docs. If several Docs match, ask which one.",
+    inputSchema: deleteInputSchema,
+    availableInSubagents: false,
+    approval: {
+      async request({ callId, session, toolInput }) {
+        try {
+          const { docId } = parseToolInput(deleteInputSchema, toolInput);
+          const actor = await deletionActor(session);
+          const { doc, canManage } = await readDoc({ ...actor, docId });
+          if (!canManage) throw new DocError("forbidden");
+          const locale = inferApprovalLocale(doc.title, await memberLocale(actor.userId));
+          const turnId = session.turn.id;
+          deleteTargets.update(previous => {
+            const calls = previous.turnId === turnId ? previous.calls : {};
+            if (Object.hasOwn(calls, callId)) return previous;
+            return { turnId, calls: { ...calls, [callId]: { docId, title: doc.title, visibility: doc.visibility, locale } } };
+          });
+          return needsUserApproval(session.auth);
+        } catch (error) {
+          const reason = deletionError(error)?.message ?? (error instanceof Error ? error.message : "Could not verify Doc deletion.");
+          return { type: "denied", reason };
+        }
+      },
+      response: sameDocMemberResponder,
+      prompt({ callId, input }) {
+        const target = deleteTargets.get().calls[callId];
+        if (target?.docId !== input.docId.trim()) throw new Error("Doc deletion details are unavailable.");
+        return formatDeleteDocPrompt(target);
+      },
+    },
+    async execute({ docId }, ctx) {
+      const actor = await deletionActor(ctx.session);
+      if (!sameInteractiveRequester(ctx.session.auth.current, ctx.approval?.responder)) {
+        throw new Error("Deleting a Doc requires the requester's approval.");
+      }
+      const { turnId, calls } = deleteTargets.get();
+      const target = calls[ctx.callId];
+      if (turnId !== ctx.session.turn.id || target?.docId !== docId) throw new Error("Doc deletion details are unavailable.");
+      const store = blobs();
+      try {
+        const result = await deleteDoc(actor, docId, store, target);
+        return { docId, title: target.title, visibility: target.visibility, ...result };
+      } catch (error) {
+        throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
+      }
+    },
+  });
+}
+
 export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pdf = exportDocPdf, origin = authBaseURL()) {
   return defineTool({
-    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If the title is ambiguous, ask which Doc they mean.",
+    description: "Send a published Doc as a PDF to the current chat when the requester asks for it. Resolve the Doc from its reader link, ID, or title in the current team. If multiple titles match, ask which Doc they want and suggest pasting its reader link. Never choose by order or title similarity.",
     inputSchema: z.object({ doc: z.string().trim().min(1).max(1000), version: z.number().int().min(1).max(999_999_999).optional() }).strict(),
     outputSchema: docPdfDelivery,
     endsTurn: true,
     availableInSubagents: false,
     async execute({ doc, version }, ctx) {
       const auth = ctx.session.auth.current;
-      const reader = await docReader(ctx.session);
-      if (await hasSlackReview(ctx.session, ctx.session.turn?.id)) {
-        throw new Error("Team resources are unavailable in this chat.");
-      }
+      const reader = await docActor(ctx.session, "export");
 
       let docId: string;
       if (/^\/(?:p|docs)\//.test(doc) || /^https?:\/\//i.test(doc)) {
@@ -690,7 +792,7 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
         docId = doc;
       } else {
         const { items } = await listDocs(reader, { query: doc, limit: 2 });
-        if (items.length > 1) throw new Error("More than one Doc matches this title. Ask which Doc to export.");
+        if (items.length > 1) throw new Error("More than one Doc matches this title. Ask which Doc to export or request its reader link.");
         if (!items[0]) throw new DocError("not_found");
         docId = items[0].id;
       }
@@ -700,9 +802,16 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
           (typeof telegramChatId !== "string" || telegramChatId !== auth.attributes.telegramUserId)) {
         throw new Error("Your Telegram account is no longer linked to this chat.");
       }
+      if (auth?.authenticator === "waka-web" && reader.userId === null) {
+        const { webRecipientUserId, webThreadId } = auth.attributes;
+        if (!webRecipientUserId || typeof webRecipientUserId !== "string" || !webThreadId ||
+            webThreadId !== auth.attributes.threadId || webThreadId !== ctx.channel?.metadata.threadId) {
+          throw new Error("Web chat has no verified file recipient.");
+        }
+      }
       const found = await pdf({ docId, ...reader, version, blobs: blobs() }, ctx.abortSignal);
       const filename = `${found.doc.title.replace(/[/\\]/g, "_")}-v${found.version.number}.pdf`;
-      const selection = found.member ? { version: found.version.number } : { snapshot: found.version.sourceSha256 };
+      const selection = found.member || auth?.attributes.scheduledOccurrenceId ? { version: found.version.number } : { snapshot: found.version.sourceSha256 };
       const url = new URL(`/api/docs/${encodeURIComponent(found.doc.id)}/pdf`, origin);
       url.search = new URLSearchParams("version" in selection
         ? { version: String(selection.version) } : { snapshot: selection.snapshot }).toString();
@@ -714,15 +823,26 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
         }
         if (found.bytes.byteLength > CHAT_FILE_LIMIT) throw new Error("The file exceeds the 25 MB WhatsApp limit.");
         const { deliverWhatsappFile } = await import("../channels/whatsapp");
+        const { scheduledSegmentId, waUserId } = auth.attributes;
+        const recipient = reader.userId === null && typeof scheduledSegmentId === "string" && typeof waUserId === "string"
+          ? await verifyScheduledRun({ orgId: reader.organizationId, userId: null, memberId: null }, scheduledSegmentId, waUserId, threadId)
+          : await requireMember(ctx.session.auth);
         await deliverWhatsappFile(threadId, {
           filename, data: Buffer.from(found.bytes), mimeType: "application/pdf",
-        }, await requireMember(ctx.session.auth), ctx.abortSignal);
+        }, recipient, ctx.abortSignal);
       } else if (auth?.authenticator === "waka-imessage") {
         if (found.bytes.byteLength > CHAT_FILE_LIMIT) throw new Error("The file exceeds the 25 MB iMessage limit.");
-        const { deliverImessageFile } = await import("../channels/imessage");
-        await deliverImessageFile(ctx.channel?.metadata.threadId, {
-          filename, data: Buffer.from(found.bytes), mimeType: "application/pdf",
-        }, auth, ctx.abortSignal);
+        const { deliverImessage, deliverImessageFile } = await import("../channels/imessage");
+        const file = { filename, data: Buffer.from(found.bytes), mimeType: "application/pdf" };
+        const threadId = ctx.channel?.metadata.threadId;
+        if (auth.attributes.scheduledOccurrenceId) {
+          if (typeof threadId !== "string" || threadId !== auth.attributes.imessageThreadId) throw new Error("iMessage chat is unavailable.");
+          await requireMember(ctx.session.auth);
+          ctx.abortSignal.throwIfAborted();
+          await deliverImessage(threadId, { files: [file], markdown: "" });
+        } else {
+          await deliverImessageFile(threadId, file, auth, ctx.abortSignal);
+        }
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
@@ -732,20 +852,24 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools() {
+export function docTools(allowDelete = false) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
+    ...(allowDelete && { delete_doc: deleteDocTool() }),
   };
 }
 
 export default defineDynamic(async (ctx) => {
   const external = isExternalSlackSender(ctx.session.auth);
-  if (!external && !memberScope(ctx.session.auth)?.userId) return null;
   const auth = ctx.session.auth.current;
+  const scope = memberScope(ctx.session.auth);
+  const teamRun = scope?.userId === null && !!auth?.attributes.scheduledOccurrenceId;
+  if (!external && !scope?.userId && !teamRun) return null;
   const room = await turnChatAudience(ctx);
+  if (teamRun && (!teamAudience(room.audience) || !await requireMember(ctx.session.auth).catch(() => null))) return null;
   if (room.teamAllowed && room.audience === "external") {
     return {
       list_docs: listDocsTool(), read_doc: readDocTool(),
@@ -754,7 +878,12 @@ export default defineDynamic(async (ctx) => {
     };
   }
   if (external) return null;
-  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) return docTools();
+  if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
+    const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
+    const allowDelete = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
+      requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
+    return docTools(allowDelete);
+  }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }
     : null;

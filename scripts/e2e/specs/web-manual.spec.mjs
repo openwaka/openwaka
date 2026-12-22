@@ -93,6 +93,7 @@ test("manual: validate the catalog, room and account boundaries, and unavailable
     await page.getByRole("link", { name: "Add to Slack", exact: true }).click();
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.getByText("Connected to E2E Slack", { exact: true }).waitFor();
+    await page.waitForURL(web.url + "/channels");
     await page.goto(web.url + "/chat");
     const replies = page.locator(".is-assistant");
     await replies.filter({ hasText: "Manual welcome" }).waitFor({ timeout: 90000 });

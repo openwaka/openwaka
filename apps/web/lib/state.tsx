@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { ScheduledTaskOutcome } from "@waka/db";
 import type { RunStatus } from "@waka/db/turn-outcome";
 import type { ChannelView } from "@/lib/channel-view";
 import type { CatalogChannelId, DeliveryChannel } from "@/lib/channels-data";
@@ -41,6 +42,7 @@ export interface SimulationRecord {
   runAt: string;
   /** One of RUN_STATUSES in @waka/db/turn-outcome, which says what each value means. Typed, so every view that maps it is compiler-checked. */
   status: RunStatus;
+  taskOutcome?: ScheduledTaskOutcome;
   summary: string;
   reason?: string | null;
   /** Message bodies confirmed sent during the turn. */
@@ -102,6 +104,9 @@ export type ReminderDraft = Pick<ReminderItem, "title" | "instruction" | "chatId
   aisaBudgetMicros?: number | null;
   /** Where a new task goes: the creator's web chat or their linked WhatsApp. Not sent on edit. */
   platform?: ReminderTarget;
+  entryPoint?: "form" | "duplicate" | "setup";
+  /** Only the setup trial supplies this marker on creation. */
+  setupTemplate?: "default" | "edited";
 };
 
 /** A destination the console can create a task for (GET reminders' targets). Web chat is always one. */
@@ -146,7 +151,7 @@ export interface DemoContextType {
   updateReminder: (id: string, draft: ReminderDraft) => Promise<ReminderWriteResult>;
   toggleReminderStatus: (id: string) => Promise<ActionResult>;
   cancelReminder: (id: string) => Promise<ActionResult>;
-  runReminderNow: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  runReminderNow: (id: string) => Promise<{ ok: true; occurrenceId: string; status: RunStatus; reused: boolean } | { ok: false; error: string }>;
   updateWebBot: (instruction: string) => void;
 }
 

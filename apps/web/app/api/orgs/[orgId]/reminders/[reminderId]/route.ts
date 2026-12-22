@@ -9,7 +9,7 @@ export async function GET(request: Request, { params }: Params) {
   const { orgId, reminderId } = await params;
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
-  const reminder = await getReminderDetailForOrg(ctx.actor, reminderId);
+  const reminder = await getReminderDetailForOrg(ctx.actor, reminderId, new URL(request.url).searchParams.get("run"));
   if (!reminder) return json({ error: "not_found" }, 404);
   return json({ reminder });
 }

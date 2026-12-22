@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useState } from "react";
 import { Globe, Lock } from "lucide-react";
 import { cn } from "cn";
@@ -73,9 +75,10 @@ export function DocCreator({ id, name }: { id: string | null; name: string | nul
 /**
  * Downloads a published snapshot. Switching versions clears the previous download error.
  */
-export function useDocDownload(id: string, title: string, { version, snapshot, format = "html" }: {
+export function useDocDownload(id: string, title: string, { version, snapshot, format = "html", track = true }: {
   version?: number;
   snapshot?: string;
+  track?: boolean;
   format?: "html" | "pdf";
 } = {}) {
   const { locale, tr } = useDocsText();
@@ -85,6 +88,7 @@ export function useDocDownload(id: string, title: string, { version, snapshot, f
 
   async function download(): Promise<string | null> {
     if (current.busy) return null;
+    if (track && current.error) trackProductEvent("waka_recovery_action_taken", { action: "retry", surface: "docs", failure_class: "download" });
     setState({ key, busy: true, error: "" });
     try {
       const endpoint = format === "pdf" ? "pdf" : "file";
@@ -99,11 +103,13 @@ export function useDocDownload(id: string, title: string, { version, snapshot, f
       anchor.download = encoded ? decodeURIComponent(encoded) : `${title}${version ? `-v${version}` : ""}.${format}`;
       document.body.append(anchor);
       anchor.click();
+      if (track) trackProductEvent("waka_result_action", { action: format === "pdf" ? "export_pdf" : "download", object_kind: "doc", surface: "docs", evidence: "browser_handoff" });
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       setState({ key, busy: false, error: "" });
       return null;
     } catch (error) {
+      if (track) trackProductEvent("waka_result_action", { action: format === "pdf" ? "export_pdf" : "download", object_kind: "doc", surface: "docs", evidence: "requested", outcome: "failure" });
       const message = docsErrorText(error, locale);
       setState({ key, busy: false, error: message });
       return message;

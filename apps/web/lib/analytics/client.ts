@@ -3,7 +3,7 @@
 import type { PostHogInterface } from "posthog-js";
 import { type BrowserSessionUser, readBrowserSessionUser } from "../auth/browser-session";
 import { analyticsConfig } from "./config";
-import { sanitizeAnalyticsProperties } from "./privacy";
+import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
 
 export type EntryPlacement = "navigation" | "hero" | "use_cases" | "getting_started" | "bottom" | "pricing";
 
@@ -37,6 +37,8 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
       defaults: "2026-08-29",
       capture_pageview: "history_change",
       capture_pageleave: true,
+      // Mask before the SDK persists campaign IDs or the initial URL, even if consent is never given.
+      mask_personal_data_properties: /[?&](?:gclid|gbraid|wbraid|fbclid)=/i.test(location.search),
       autocapture: false,
       capture_dead_clicks: false,
       capture_heatmaps: false,
@@ -66,9 +68,14 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
   return clientPromise;
 }
 
-export function captureEntryClick(signedIn: boolean, placement: EntryPlacement) {
+export function captureEntryClick(signedIn: boolean, placement: EntryPlacement, href: string, target: string) {
+  const destination = analyticsPath(href);
+  const intended = analyticsPath(target);
   void analyticsClient().then((client) => {
-    client?.capture("waka_entry_clicked", { signed_in: signedIn, placement, destination: signedIn ? "/channels" : "/login" });
+    client?.capture("waka_entry_clicked", {
+      signed_in: signedIn, placement, destination,
+      ...(!signedIn && { post_login_destination: intended }),
+    });
   }).catch(() => {});
 }
 

@@ -8,6 +8,7 @@ import { useMeOrg } from "@/hooks/use-me-org";
 import { decideWorkbenchGate } from "@/lib/api/workbench-gate";
 import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
+import { reportReturnSurface } from "@/lib/analytics/access-flow";
 import { loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
@@ -109,6 +110,10 @@ export function WorkbenchState({ children }: { children: React.ReactNode }) {
   if (gate === "error") body = <WorkbenchError reason={reason ?? "unreachable"} />;
 
   const orgId = gate === "ready" ? org.orgId : null;
+  const path = usePathname();
+  useEffect(() => {
+    if (orgId && path && path !== "/chat") reportReturnSurface(path, orgId);
+  }, [orgId, path]);
   const role = gate === "ready" ? org.role : null;
   return (
     <LiveWorkbenchProvider key={orgId ?? "none"} orgId={orgId} role={role} loading={gate === "loading"}>

@@ -1,3 +1,4 @@
+import type { WelcomeRecipient } from "./channel-welcome";
 import {
   confirmWhatsappTeamNumber,
   consumeWhatsappBindCode,
@@ -16,6 +17,7 @@ import { captureConversion } from "../../lib/analytics/server";
 import { appBaseURL } from "../../lib/auth/origin";
 import { consumeWhatsappConnectCallback, deliverChatConnectCallback } from "../../lib/chat-connect-callback";
 import { linkedWelcome, memberLocale } from "./chat-link-copy";
+import { activeConnectedSummary, emptyConnectedSummary } from "./connected-summary";
 
 /**
  * What the WhatsApp channel does with an inbound message, decided before any model call:
@@ -26,7 +28,7 @@ import { linkedWelcome, memberLocale } from "./chat-link-copy";
  * - a linked member's message starts or continues an Eve turn as that member.
  */
 export type WhatsappIntake =
-  | { kind: "reply"; reason: "linked" | "link_invalid" | "confirmation_required" | "move_pending" | "cancelled" | "rate_limited" | "email_verification_required" | "region_unavailable" | "not_linked"; text: string }
+  | { kind: "reply"; reason: "linked" | "link_invalid" | "confirmation_required" | "move_pending" | "cancelled" | "rate_limited" | "email_verification_required" | "region_unavailable" | "not_linked"; text: string; welcome?: WelcomeRecipient }
   | { kind: "turn"; member: WhatsappMember }
   | { kind: "ignore" };
 
@@ -69,7 +71,7 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
         return { kind: "reply", reason: outcome.status, text: localized("Verify your Waka email before linking WhatsApp.", "请先验证 Waka 邮箱，再关联 WhatsApp。", "Verifique seu e-mail no Waka antes de vincular o WhatsApp.") };
     }
     if (outcome.status === "linked") {
-      captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "whatsapp", source: "agent" });
+      captureConversion("waka_channel_connected", outcome.userId, undefined, { org_id: outcome.organizationId, channel: "whatsapp", source: "agent", ...(outcome.relinked && { change_kind: "relink" }) });
       const pending = await consumeWhatsappConnectCallback(outcome.memberId).catch(() => null);
       if (pending) {
         await deliverChatConnectCallback(pending.callbackUrl, { outcome: "connected", connection: pending.memberId }).catch(() => undefined);
@@ -85,8 +87,12 @@ export async function whatsappIntake(input: { waUserId: string; text: string; di
       return { kind: "reply", reason, text: confirmation + "\n" + whatsappAvailabilityNotice(market, origin) };
     }
     if (outcome.status === "linked") {
-      const locale = await memberLocale(outcome) ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
-      return { kind: "reply", reason, text: linkedWelcome[locale](outcome.organizationName) };
+      const [locale, connected] = await Promise.all([
+        memberLocale(outcome),
+        activeConnectedSummary({ orgId: outcome.organizationId, userId: outcome.userId, env }).catch(() => emptyConnectedSummary()),
+      ]);
+      const resolvedLocale = locale ?? (market === "CN" ? "zh" : portuguese ? "pt-BR" : "en");
+      return { kind: "reply", reason, welcome: { orgId: outcome.organizationId, userId: outcome.userId }, text: linkedWelcome[resolvedLocale](outcome.organizationName, connected) };
     }
     let text = portuguese ? "Este código expirou ou é inválido. Gere outro no Waka." : "This link code is wrong or expired. Get a new one in Waka.";
     if (origin) text += "\n" + new URL("/login?next=%2Fchannels%3Fconnect%3Dwhatsapp", origin).href;

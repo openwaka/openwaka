@@ -147,7 +147,7 @@ export async function deleteImessageBinding(memberId: string): Promise<boolean> 
 }
 
 export type ImessageLinkOutcome =
-  | { status: "linked"; organizationId: string; organizationName: string; userId: string; memberId: string }
+  | { status: "linked"; relinked?: true; organizationId: string; organizationName: string; userId: string; memberId: string }
   /**
    * Nothing changed and the code is still valid: ask the sender to confirm linking to `toOrganizationName`.
    * `fromOrganizationName` is the team of the member who holds the handle now, or null when nobody does.
@@ -178,9 +178,9 @@ export async function consumeImessageBindCode(input: {
   const { codeHash, handle, threadId, line } = input;
   return transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:imessage-binding:" + handle}, 0))`);
-    const [target] = await tx.execute<{ memberId: string }>(sql`
-      SELECT "memberId" FROM imessage_binding
-      WHERE "codeHash" = ${codeHash} AND "codeExpiresAt" > clock_timestamp()
+    const [target] = await tx.execute<{ memberId: string; handle: string | null }>(sql`
+      SELECT "memberId", "handle" FROM imessage_binding
+      WHERE "codeHash" = ${codeHash} AND "codeExpiresAt" > (clock_timestamp() AT TIME ZONE 'UTC')
       FOR UPDATE
     `, "objects");
     if (!target) return { status: "invalid" };
@@ -236,6 +236,7 @@ export async function consumeImessageBindCode(input: {
       .onConflictDoUpdate({ target: tables.imessageBinding.memberId, set: link });
     return {
       status: "linked",
+      ...(previous || (target.handle && target.handle !== handle) ? { relinked: true as const } : {}),
       organizationId: member.organizationId,
       organizationName: member.organization.name,
       userId: member.userId,

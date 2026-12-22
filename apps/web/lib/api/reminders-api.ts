@@ -1,10 +1,8 @@
 import {
   POST_MESSAGE_TOOL,
   SEND_FILE_TOOL,
-  cancelReminder,
   createReminder,
   db,
-  editReminder,
   effectiveContextMode,
   ensureChat,
   isCurrentImessageLink,
@@ -25,9 +23,13 @@ import {
   toolNameOf,
   type MessagePart,
   type RunStatus,
+  type ScheduledTaskOutcome,
   webThreadId,
 } from "@waka/db";
+import { onceAtInZone, parseLocalDateTime, wallToInstant } from "@waka/db/reminder-schedule";
 import { sql } from "drizzle-orm";
+import { captureProductEvent } from "../analytics/product-server";
+import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../reminder-analytics";
 import { aisaTurnLimitMicros } from "../aisa-limit";
 import { telegramBotToken } from "../telegram-bot";
 import type { OrgActor } from "./org-context";
@@ -111,6 +113,7 @@ export type ReminderRunView = {
   durationMs: number | null;
   /** One of RUN_STATUSES in @waka/db/turn-outcome, which says what each value means. */
   status: RunStatus;
+  taskOutcome?: ScheduledTaskOutcome;
   reason: string | null;
   channel: string | null;
   runAt: string;
@@ -168,12 +171,13 @@ export function turnSentContent(rows: ReadonlyArray<{ role: string; parts: reado
 async function loadReminderRuns(
   rows: Array<{ id: string } & ChatTypeRef>,
   limit = REMINDER_RUNS_SHOWN,
+  selectedRunId: string | null = null,
 ): Promise<{ runs: Map<string, ReminderRunView[]>; totals: Map<string, number> }> {
   const result = new Map<string, ReminderRunView[]>();
   const totals = new Map<string, number>();
   if (rows.length === 0) return { runs: result, totals };
   const ids = rows.map((row) => row.id);
-  // Fetch only the latest limit occurrences per task. Interval tasks can run dozens of times a day.
+  // Include the selected occurrence even when newer scheduled slots have pushed it outside the history window.
   // Number occurrences in insertion order (createdAt, id). Occurrences are retained, so their numbers stay stable.
   const picked = await db.execute<{ id: string; number: bigint; total: bigint }>(sql`
     SELECT id, number, total FROM (
@@ -187,7 +191,7 @@ async function loadReminderRuns(
       FROM reminder_occurrence
       WHERE "reminderId" = ANY(${sql.param(ids)}::text[])
     ) ranked
-    WHERE rn <= ${limit}
+    WHERE rn <= ${limit} OR id = ${selectedRunId}
   `, "objects");
   const numberOf = new Map(picked.map((row) => [row.id, Number(row.number)]));
   const occurrences = picked.length
@@ -240,7 +244,7 @@ async function loadReminderRuns(
   for (const occurrence of occurrences) {
     const turn = occurrence.messageId ? byTurn.get(occurrence.messageId) : undefined;
     // The shared rule (turn-outcome.ts): the occurrence until its turn starts, then the turn's outcome.
-    const { status, reason } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
+    const { status, reason, taskOutcome } = runOf(occurrence, turn ? summarizeTurn(turn.rows) : null, occurrence.reminder.executionMode);
     let messages: string[] = [];
     let files: string[] = [];
     let durationMs: number | null = null;
@@ -256,6 +260,7 @@ async function loadReminderRuns(
       triggeredBy: personView(occurrence.triggeredBy),
       durationMs,
       status,
+      taskOutcome,
       reason,
       channel: turn?.platform ?? destinations.get(occurrence.reminderId) ?? "whatsapp",
       runAt,
@@ -357,14 +362,14 @@ export async function listRemindersForOrg(actor: OrgActor) {
   };
 }
 
-/** Number of runs included in each detail response. */
+/** Number of recent runs included in each detail response. */
 const REMINDER_DETAIL_RUNS = 50;
 
-/** Return the task with its latest 50 runs and total run count, or null if it is not visible. */
-export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string) {
+/** Return the task with its latest 50 runs, the selected run, and total run count, or null if it is not visible. */
+export async function getReminderDetailForOrg(actor: OrgActor, reminderId: string, selectedRunId: string | null = null) {
   const row = await getReminderForOrg(actor, reminderId);
   if (!row) return null;
-  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS);
+  const { runs, totals } = await loadReminderRuns([row], REMINDER_DETAIL_RUNS, selectedRunId);
   return toReminderView(actor, row, runs.get(row.id) ?? [], totals.get(row.id) ?? 0);
 }
 
@@ -401,15 +406,23 @@ export function defaultVisibility(chatId: string | null): "org" | "personal" {
  */
 export async function createReminderForOrg(
   actor: OrgActor,
-  body: { title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
+  body: { entryPoint?: unknown; setupTemplate?: unknown; title?: unknown; instruction?: unknown; schedule?: unknown; chatId?: unknown; platform?: unknown; visibility?: unknown; contextMode?: unknown; aisaBudgetMicros?: unknown },
   now = new Date(),
 ) {
   const title = textField(body.title, TITLE_MAX);
   if (!title) return { ok: false as const, error: "title_required" as const };
   const instruction = textField(body.instruction, INSTRUCTION_MAX);
   if (!instruction) return { ok: false as const, error: "instruction_required" as const };
-  const timeZone = await memberTimeZone(actor.organizationId, actor.userId);
-  const parsed = parseScheduleInput(asScheduleInput(body.schedule), timeZone, now, {
+  let timeZone = await memberTimeZone(actor.organizationId, actor.userId);
+  let schedule = asScheduleInput(body.schedule);
+  if (schedule.kind === "once" && typeof schedule.at === "string" && schedule.at.endsWith("Z")) {
+    const utc = parseLocalDateTime(schedule.at.slice(0, -1));
+    if (!utc) return { ok: false as const, error: "schedule_at_invalid" as const };
+    const local = onceAtInZone(wallToInstant(utc, "UTC"), timeZone);
+    schedule = { ...schedule, at: local.at };
+    timeZone = local.timeZone;
+  }
+  const parsed = parseScheduleInput(schedule, timeZone, now, {
     minIntervalMinutes: minIntervalMinutesForEnv(),
   });
   if (!parsed.ok) return { ok: false as const, error: parsed.error };
@@ -459,7 +472,14 @@ export async function createReminderForOrg(
     schedule: parsed.schedule,
     now,
   });
+  const entry = body.entryPoint;
+  const channel = typeof body.platform === "string" ? body.platform : "whatsapp";
+  captureReminderCreated(reminder, channel, "web", entry === "form" || entry === "duplicate" || entry === "setup" ? entry : "api");
   const created = await db.query.reminder.findFirst({ where: { id: reminder.id }, with: withRelations(actor.organizationId) }).then(requireRow);
+  if (created.kind === "once" && (body.setupTemplate === "default" || body.setupTemplate === "edited")) {
+    captureProductEvent("waka_setup_try_started", { userId: actor.userId, orgId: actor.organizationId, key: created.id, at: created.createdAt },
+      { channel: reminderChannel(created.chat?.platform), edited: body.setupTemplate === "edited" });
+  }
   return { ok: true as const, reminder: toReminderView(actor, created) };
 }
 
@@ -491,9 +511,8 @@ export async function updateReminderForOrg(
   if (!prepared.ok) return { ok: false as const, error: prepared.error };
   let updated;
   try {
-    updated = await editReminder(reminderId, prepared.patch, now, (lockedExisting) => {
-      assertLockedReminderUpdateAllowed(actor, lockedExisting, prepared.patch);
-    });
+    updated = await editTrackedReminder(actor, "web", reminderChannel(existing?.chat?.platform), reminderId, prepared.patch, now,
+      (locked, tx) => assertLockedReminderUpdateAllowed(tx, actor, locked, prepared.patch));
   } catch (error) {
     if (error instanceof LockedReminderUpdateRejection) {
       return { ok: false as const, error: error.code };
@@ -501,7 +520,8 @@ export async function updateReminderForOrg(
     throw error;
   }
   if (!updated) return { ok: false as const, error: "not_found" as const };
-  const reloaded = await db.query.reminder.findFirst({ where: { id: updated.id }, with: withRelations(actor.organizationId) }).then(requireRow);
+  const reloaded = await getReminderForOrg(actor, updated.id);
+  if (!reloaded) return { ok: false as const, error: "not_found" as const };
   return { ok: true as const, reminder: toReminderView(actor, reloaded) };
 }
 
@@ -511,7 +531,14 @@ export async function updateReminderForOrg(
  * Only creators and admins can trigger a run. Private chat tasks reject web requests with private_chat_task.
  */
 export async function runReminderNowForOrg(actor: OrgActor, reminderId: string) {
-  return runReminderNow(actor, await getReminderForOrg(actor, reminderId));
+  const task = await getReminderForOrg(actor, reminderId);
+  const run = await runReminderNow(actor, task);
+  if (task && run.ok && !run.reused) {
+    captureProductEvent("waka_scheduled_run_requested", {
+      userId: actor.userId, orgId: actor.organizationId, key: run.occurrenceId,
+    }, { channel: reminderChannel(task.chat?.platform), trigger: "manual", context_mode: effectiveContextMode(task) });
+  }
+  return run;
 }
 
 /** Only the creator or an admin can cancel. Cancellation is final and retains the task and its run history. */
@@ -519,7 +546,14 @@ export async function cancelReminderForOrg(actor: OrgActor, reminderId: string) 
   const existing = await getReminderForOrg(actor, reminderId);
   if (!existing) return { ok: false as const, error: "not_found" as const };
   if (!canManageReminder(actor, existing)) return { ok: false as const, error: "forbidden" as const };
-  await cancelReminder(reminderId);
-  const reloaded = await db.query.reminder.findFirst({ where: { id: reminderId }, with: withRelations(actor.organizationId) }).then(requireRow);
+  let cancelled;
+  try {
+    cancelled = await cancelTrackedReminder(actor, "web", reminderChannel(existing.chat?.platform), reminderId, existing.visibility);
+  } catch (error) {
+    if (error instanceof LockedReminderUpdateRejection) return { ok: false as const, error: error.code };
+    throw error;
+  }
+  const reloaded = cancelled && await getReminderForOrg(actor, reminderId);
+  if (!reloaded) return { ok: false as const, error: "not_found" as const };
   return { ok: true as const, reminder: toReminderView(actor, reloaded) };
 }

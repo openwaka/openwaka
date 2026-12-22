@@ -1,7 +1,9 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import dynamic from "next/dynamic";
-import { useState, type ReactNode } from "react";
+import { useState, useRef, type ReactNode } from "react";
 
 import { DICTIONARY, useOptionalLocale, type TranslationKey } from "@/lib/i18n";
 
@@ -27,10 +29,16 @@ function useLabels(filename: string): ChatMediaLabels {
  * Clicking the image, or the expand button on a video, opens it in a full-window preview.
  * Spans with block display keep the markup valid inside the paragraph Streamdown wraps the link in.
  */
-export function ChatMedia({ href, kind, contentType, filename, children }: {
-  href: string; kind: "image" | "video"; contentType: string; filename: string; children?: ReactNode;
+export function ChatMedia({ href, kind, contentType, filename, children, result = false }: {
+  href: string; kind: "image" | "video"; contentType: string; filename: string; children?: ReactNode; result?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const failed = useRef<string | null>(null);
+  function previewFailed() {
+    if (failed.current === href) return;
+    failed.current = href;
+    trackProductEvent("waka_file_preview_failed", { file_class: kind, reason: "load_error", fallback: "download_link" });
+  }
   const labels = useLabels(filename);
   return (
     <span className="my-2 block" data-chat-media={kind}>
@@ -47,6 +55,7 @@ export function ChatMedia({ href, kind, contentType, filename, children }: {
             className="block max-h-96 max-w-full rounded-lg border border-border bg-muted object-contain"
             decoding="async"
             loading="lazy"
+            onError={previewFailed}
             src={href}
           />
         </button>
@@ -58,6 +67,7 @@ export function ChatMedia({ href, kind, contentType, filename, children }: {
             controls
             playsInline
             preload="metadata"
+            onError={previewFailed}
             src={href}
           />
           <button
@@ -73,7 +83,7 @@ export function ChatMedia({ href, kind, contentType, filename, children }: {
           </button>
         </span>
       )}
-      <a className="mt-1 inline-block wrap-anywhere text-sm font-medium text-primary underline" data-streamdown="link" download={filename} href={href}>
+      <a className="mt-1 inline-block wrap-anywhere text-sm font-medium text-primary underline" data-streamdown="link" onClick={result ? () => trackProductEvent("waka_result_action", { action: "download", object_kind: "file", surface: "chat", evidence: "requested" }) : undefined} download={filename} href={href}>
         {children}
       </a>
       {open && (

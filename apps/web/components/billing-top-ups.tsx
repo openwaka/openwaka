@@ -5,6 +5,8 @@ import { CreditCard, QrCode } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "cn";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { amountBand } from "@/lib/billing/amount-band";
 import { buyOrgTopUp, saveOrgAutoTopUp } from "@/lib/api/real-client";
 import {
   creditsToMicros, currentPlan, defaultAutoTopUpChoices, LIMIT_UNITS, MICROS_PER_MINOR, minorOf, packRates, savedAutoTopUpLimit, syncAutoTopUp, THRESHOLD_CREDITS, withSaved,
@@ -37,11 +39,17 @@ export function TopUpDialog({ open, onOpenChange, orgId, format, data, packs: in
   async function pay() {
     setPending(true);
     setError(null);
+    trackProductEvent("waka_plan_selected", { org_id: orgId, kind: "top_up", currency: data.currency, amount_band: amountBand(pack.priceCents / 100) });
     request.current ??= crypto.randomUUID();
     const { status, body } = await buyOrgTopUp(orgId, pack.amountMicros, pack.priceId, request.current);
     if (status === 200 && body.status === "requires_action" && typeof body.url === "string") {
       window.location.assign(body.url);
       return;
+    }
+    if (status !== 200) {
+      trackProductEvent("waka_checkout_failed", {
+        org_id: orgId, kind: "top_up", phase: "request", reason: status >= 400 && status < 500 ? "rejected" : "unavailable",
+      });
     }
     if (status === 409 && body.error === "price_changed") {
       toast.error(copy.priceChanged);

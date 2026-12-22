@@ -114,6 +114,7 @@ export const connection = pgTable("connection", {
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
   ownerMemberId: text(),
   remoteUserId: text().notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.connectedByUserId],
@@ -131,6 +132,19 @@ export const connection = pgTable("connection", {
     name: "connection_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("connection_organizationId_provider_accountLabel_key").on(table.organizationId, table.provider, table.accountLabel),
+  check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
+]);
+
+// Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
+export const connectionToolPolicy = pgTable("connection_tool_policy", {
+  connectionId: text().notNull().references(() => connection.id, { onUpdate: "cascade", onDelete: "cascade" }),
+  actionId: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onUpdate: "cascade", onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.actionId] }),
+  check("connection_tool_policy_mode_check", sql`${table.mode} IN ('off', 'auto', 'ask')`),
 ]);
 
 export const connectorRevocation = pgTable("connector_revocation", {
@@ -262,6 +276,7 @@ export const mcpServer = pgTable("mcp_server", {
   url: text().notNull(),
   headersCiphertext: text(),
   enabled: boolean().default(true).notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp({ precision: 3 }).notNull().$onUpdate(() => new Date()),
@@ -286,6 +301,7 @@ export const member = pgTable("member", {
   organizationId: text().notNull(),
   userId: text().notNull(),
   role: text().default("member").notNull(),
+  defaultModel: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({
@@ -366,7 +382,14 @@ export const organization = pgTable("organization", {
   // Fixed at creation, so billing can issue the grant after the creator leaves.
   starterCreditsEligible: boolean().default(true).notNull(),
   replyLanguage: text(),
+  // Null means standard tone and no standing instructions.
+  personality: text(),
+  workspaceInstructions: text(),
   wakaName: text(),
+  // Null inherits deployment settings. The two command fields also accept "default" to disable the override.
+  defaultModel: text(),
+  fastModel: text(),
+  deepModel: text(),
   stripeCustomerId: text(),
   // Null on legacy settings: no recorded consent to charge a card.
   autoTopUpMode: text({ enum: ["card", "reminder"] }),
@@ -542,6 +565,7 @@ export const slackChannelPolicy = pgTable("slack_channel_policy", {
   organizationId: text("organization_id").notNull().references(() => organization.id, { onUpdate: "cascade", onDelete: "cascade" }),
   slackTeamId: text("slack_team_id").notNull(),
   slackChannelId: text("slack_channel_id").notNull(),
+  defaultModel: text("default_model"),
   allowExternalPrompt: boolean("allow_external_prompt").notNull().default(false),
   threadReplyMode: text("thread_reply_mode").notNull().default("preview"),
   newPostsMode: text("new_posts_mode").notNull().default("preview"),

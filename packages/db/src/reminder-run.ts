@@ -8,6 +8,7 @@ import { ensureChat, webThreadId } from "./chat";
 
 import { errorReason } from "./failure-reason";
 import { boundRow, readParts, type MessagePart, type RunAudience } from "./message-parts";
+import { isSlackPlaceholderEmail } from "./placeholder-email";
 import { withPendingOccurrence } from "./occurrence-owner";
 import {
   advanceReminderNextRunAt,
@@ -51,6 +52,8 @@ type ScheduledTarget = {
 /** A due occurrence stays pending until startScheduledTurn claims it for Eve. */
 export type ScheduledRunJob = {
   occurrenceId: string;
+  trigger: "manual" | "schedule";
+  scheduleKind: string;
   reminderId: string;
   title: string;
   instruction: string;
@@ -117,11 +120,11 @@ async function resolveScheduledTarget(
     } };
   }
   if (chat?.platform === "slack" && reminder.createdByUserId === null && reminder.visibility === "org" && reminder.executionMode === "turn") {
-    // Only installation-bound team threads qualify. A former member's orphaned task must never be promoted.
+    // Only installation-bound team channels and threads qualify. A former member's orphaned task must never be promoted.
     const connection = await db.query.slackConnection.findFirst({
       where: { id: chat.threadRootId, organizationId: reminder.organizationId }, columns: { slackTeamId: true },
     });
-    if (!connection || !/^[CG][A-Z0-9]+:\d+\.\d+$/.test(chat.channelId)) return { ok: false, reason: "slack_member_unavailable" };
+    if (!connection || !/^[CG][A-Z0-9]+(?::\d+\.\d+)?$/.test(chat.channelId)) return { ok: false, reason: "slack_member_unavailable" };
     return { ok: true, target: {
       platform: "slack", organizationId: reminder.organizationId, chatRowId: chat.id, slackTeamId: connection.slackTeamId,
       threadId: chat.channelId, memberId: null, userId: null,
@@ -141,7 +144,7 @@ async function resolveScheduledTarget(
         },
         columns: { id: true, userId: true },
         with: {
-          user: { columns: { emailVerified: true } },
+          user: { columns: { email: true, emailVerified: true } },
           telegramBinding: { columns: { telegramUserId: true } },
         },
       })
@@ -153,7 +156,9 @@ async function resolveScheduledTarget(
       threadId: chat.channelId, memberId: member.id, userId: member.userId,
     };
     if (platform === "slack") {
-      return member.user.emailVerified ? { ok: true, target: { ...target, platform } } : { ok: false, reason };
+      // Slack-only accounts are verified against the connected workspace and live directory before dispatch.
+      if (!member.user.emailVerified && !isSlackPlaceholderEmail(member.user.email)) return { ok: false, reason };
+      return { ok: true, target: { ...target, platform } };
     }
     const telegramUserId = member.telegramBinding?.telegramUserId;
     if (!telegramUserId || telegramThreadId(telegramUserId) !== chat.channelId) return { ok: false, reason };
@@ -230,6 +235,8 @@ async function prepareReminderOccurrence(input: {
   }
   input.dispatch({
     occurrenceId: occurrence.id,
+    trigger: occurrence.trigger === "manual" ? "manual" : "schedule",
+    scheduleKind: reminder.kind,
     reminderId: reminder.id,
     title: reminder.title,
     instruction: reminder.instruction,
@@ -245,7 +252,7 @@ async function prepareReminderOccurrence(input: {
   return { outcome: "queued", reason: null };
 }
 
-export type RecentRunOutcome = { runAt: Date; outcome: "succeeded" | "failed"; reason: string | null };
+export type RecentRunOutcome = { runAt: Date; outcome: "succeeded" | "partial" | "blocked" | "failed"; reason: string | null };
 
 /** Matching executed runs read per page while looking for the latest finished ones. */
 const RECENT_RUN_SCAN = 20;
@@ -264,7 +271,7 @@ export async function recordRunAudience(turnId: string, organizationId: string, 
 
 /**
  * The latest finished runs of a task delivered to the same audience, newest first: runs that started a turn and ended
- * delivered or completed (succeeded) or failed. Excludes the given occurrence, runs still in progress, runs whose outcome
+ * delivered or completed (including partial and blocked checks) or failed. Excludes the given occurrence, runs still in progress, runs whose outcome
  * is unknown and occurrences that never started a turn (missed, skipped or failed before starting). Only the status and
  * reason, no message text or files.
  *
@@ -300,11 +307,11 @@ export async function recentRunOutcomes(reminderId: string, excludeOccurrenceId:
       const occurrence = occurrences.find((row) => row.id === id);
       const turn = rows.filter((row) => row.turnId === occurrence?.messageId);
       if (!occurrence || turn.length === 0 || turn.some((row) => row.chatId !== audience.chatId)) continue;
-      const { status, reason } = runOf(occurrence, summarizeTurn(turn.map((row) => ({ role: row.role, status: row.status, error: row.error, parts: readParts(row.parts) }))));
+      const { status, reason, taskOutcome } = runOf(occurrence, summarizeTurn(turn.map((row) => ({ role: row.role, status: row.status, error: row.error, parts: readParts(row.parts) }))));
       if (status !== "delivered" && status !== "completed" && status !== "failed") continue;
       outcomes.push({
         runAt: occurrence.executedAt ?? occurrence.scheduledAt,
-        outcome: status === "failed" ? "failed" : "succeeded",
+        outcome: status === "failed" ? "failed" : taskOutcome === "partial" || taskOutcome === "blocked" ? taskOutcome : "succeeded",
         reason: status === "failed" ? reason : null,
       });
       if (outcomes.length >= limit) break;

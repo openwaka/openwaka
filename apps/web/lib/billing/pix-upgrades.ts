@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
 
 import { findCurrentSubscription, pixInvoiceSettings, stripeId, stripeRequest } from "./stripe";
+import { captureProductEvent } from "../analytics/product-server";
+import { captureEntitlement } from "./entitlement-event";
 import { addCalendarMonth, subscriptionInvoiceValue } from "./stripe-invoices";
 import { createPurchaseInvoice, invoiceCreditValue, lockTeamBilling, teamBillingTransaction, openPurchaseInvoices, tryVoidInvoice } from "./top-ups";
 
@@ -28,12 +30,14 @@ function matchesPixUpgrade(invoice: Stripe.Invoice, subscriptionId: string, item
   return invoice.metadata?.subscriptionId === subscriptionId && matchesPeriod(invoice, item);
 }
 
-export async function startPixUpgrade(stripe: Stripe, organizationId: string, subscription: Stripe.Subscription, targetPrice: string) {
+export async function startPixUpgrade(stripe: Stripe, organizationId: string, subscription: Stripe.Subscription, targetPrice: string, userId?: string) {
   const customer = stripeId(subscription.customer);
   const [item] = subscription.items.data;
   if (!customer || !item) throw new Error("Pix subscription is missing a customer or item");
 
-  return transaction(async (db) => {
+  let applied: Stripe.Invoice | undefined;
+  let checkout: Stripe.Invoice | undefined;
+  const result = await transaction(async (db) => {
     await lockTeamBilling(db, organizationId);
     const live = await stripe.subscriptions.retrieve(subscription.id, {}, stripeRequest);
     const [current] = live.items.data;
@@ -48,7 +52,7 @@ export async function startPixUpgrade(stripe: Stripe, organizationId: string, su
     for await (const paid of stripe.invoices.list({ customer, status: "paid", created: { gte: current.current_period_start }, limit: 100 }, stripeRequest)) {
       if (paid.metadata?.waka_kind === PIX_UPGRADE && paid.metadata.targetPrice === targetPrice && matchesPixUpgrade(paid, live.id, current)) {
         if (open && !shouldVoid(open)) await tryVoidInvoice(stripe, open.id);
-        await applyLockedPixUpgrade(stripe, paid, db);
+        if (await applyLockedPixUpgrade(stripe, paid, db)) applied = paid;
         return { status: "paid" as const };
       }
     }
@@ -83,13 +87,17 @@ export async function startPixUpgrade(stripe: Stripe, organizationId: string, su
         periodStart: String(current.current_period_start),
       },
     }, { amount, currency: "brl", description: "Waka plan upgrade (prorated)" });
+    checkout = invoice;
     if (invoice.status === "paid") {
-      await applyLockedPixUpgrade(stripe, invoice, db);
+      if (await applyLockedPixUpgrade(stripe, invoice, db)) applied = invoice;
       return { status: "paid" as const };
     }
     if (!invoice.hosted_invoice_url) throw new Error("Stripe did not provide a hosted upgrade invoice");
     return { status: "requires_action" as const, url: invoice.hosted_invoice_url, redirect: true };
   }, teamBillingTransaction);
+  if (checkout) captureProductEvent("waka_checkout_started", { orgId: organizationId, userId, key: checkout.id }, { kind: "upgrade", currency: "brl" });
+  if (applied) captureEntitlement(organizationId, "plan", applied.status_transitions?.paid_at);
+  return result;
 }
 
 export async function applyPaidPixUpgrade(stripe: Stripe, invoice: Stripe.Invoice) {

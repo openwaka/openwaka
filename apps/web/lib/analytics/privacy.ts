@@ -8,7 +8,7 @@ const publicLandingPaths = LOCALES.flatMap((locale) => {
   const paths = [PRODUCT_OVERVIEW, PRICING_PATH, SLACK_PATH, "/experts", "/integrations", "/privacy", "/terms", "/support", "/security", ...SOLUTION_PAGES.map(solutionHref), PLAYBOOKS_PATH];
   return [prefix || "/", ...paths.map((path) => `${prefix}${path}`)];
 });
-const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
+const PUBLIC_PATHS = new Set([...publicLandingPaths, "/login", "/sign-up", "/billing", "/overview", "/orgs", "/onboarding/org", "/chat", "/setup", "/channels", "/reminders", "/connector", "/connector/callback", "/pages", "/skills", "/conversations", "/team", "/members", "/usage", "/account"]);
 
 /** Keep page categories, never invite tokens, document names, or resource IDs. */
 export function analyticsPath(path: string): string {
@@ -35,7 +35,8 @@ function safeUrl(value: string, referrer: boolean): string {
 /** The SDK also adds initial URLs inside $set / $set_once. Scrub them before transport. */
 export function sanitizeAnalyticsProperties(properties: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(properties).flatMap(([key, value]) => {
-    if (/title|search_keyword/i.test(key)) return [];
+    // PostHog also creates $initial_* and $session_entry_* copies outside the scrubbed URL.
+    if (/title|search_keyword|(?:^|[_$])(?:gclid|gbraid|wbraid|fbclid|fbc|fbp)$/i.test(key)) return [];
     if (typeof value === "string") {
       if (/url|href|referrer/i.test(key)) return [[key, safeUrl(value, /referrer/i.test(key))]];
       if (/pathname/i.test(key)) return [[key, analyticsPath(value)]];

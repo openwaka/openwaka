@@ -1,8 +1,12 @@
+import { postLinkReply } from "../lib/channel-welcome";
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { agentActor, approvalPresentation } from "../lib/product-events";
 import { db, telegramMemberOf, type MessagePart } from "@waka/db";
 import { sql } from "drizzle-orm";
 import { POST, type ChannelEventContext, type RouteHandlerArgs } from "eve/channels";
 import { telegramChannel, type TelegramChannelContext, type TelegramChannelState, type TelegramHandle } from "eve/channels/telegram";
-import { call } from "eve/events";
+import { call, type SessionView } from "eve/events";
+import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 
 import { offeredBudget } from "../../lib/aisa-choices";
 import { recordAiReadiness } from "../../lib/ai-readiness";
@@ -13,14 +17,15 @@ import {
   buildLocalizedTelegramApproval,
   clearTrackedInteractions,
   extractPlainMessageText,
-  formatTelegramSettledApproval,
+  formatTelegramSettledApproval, settledAlwaysApprove,
+  interactionLocale,
   resolveTypedApprovalInput,
   trackOpenedInteraction,
   trackSettledInteraction,
   type ApprovalOption,
   type TelegramHitlState,
 } from "../lib/approval-ux";
-import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection } from "../lib/batch-channel-controls";
+import { telegramBatchClick, telegramBatchControls, telegramBudgetSelection, telegramAlwaysSelection } from "../lib/batch-channel-controls";
 import { batchRows, selectedIndices } from "../../lib/batch-selection";
 import { creditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
@@ -78,12 +83,12 @@ const bridge = telegramChannel({
       }
     },
   },
-  turnPolicy: "queue",
+  turnPolicy: "steer",
   async onMessage({ telegram }, message) {
     const intake = await telegramIntake(message);
     if (!intake) return null;
     if ("reply" in intake) {
-      await telegram.post(intake.reply);
+      await postLinkReply("telegram", intake.welcome, () => telegram.post(intake.reply));
       return null;
     }
     await telegram.startTyping().catch(() => undefined);
@@ -116,8 +121,11 @@ const bridge = telegramChannel({
           return;
         }
         try {
-          const { id } = await deliverFinalReply("telegram", () => channel.telegram.post(text));
-          if (!id) throw new Error("Telegram returned no message ID");
+          const { id } = await deliverFinalReply("telegram", async () => {
+            const sent = await channel.telegram.post(text);
+            if (!sent.id) throw new Error("Telegram returned no message ID");
+            return sent;
+          }, undefined, agentActor(auth, session.id + ":" + data.partId));
           const part: MessagePart = {
             type: "tool-post_message", toolCallId: id, state: "output-available", input: { text }, output: { ok: true },
           };
@@ -133,7 +141,7 @@ const bridge = telegramChannel({
           post: async (notice) => {
             if (await currentTelegramLink(auth, chatId)) await channel.telegram.post(notice);
           },
-        });
+        }, agentActor(auth, session.id + ":" + data.partId));
       }
     },
     async "turn.settled"({ data }, { channel, session, view }) {
@@ -188,7 +196,7 @@ async function webhook(request: Request, args: RouteHandlerArgs<TelegramChannelS
     const member = await telegramMemberOf(userId);
     if (!member) return new Response("ok");
     const click = telegramBatchClick(callback.data);
-    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? {});
+    callbackAuth = telegramAuth(member, userId, click ? { batchInteraction: click.interactionId, batchSelection: click.selected.join(",") || "NONE" } : telegramBudgetSelection(callback.data) ?? telegramAlwaysSelection(callback.data) ?? {});
     callbackMessageId = String(message.message_id);
   }
 
@@ -249,6 +257,12 @@ adapter.deliver = async (payload, ctx) => {
     const webhookMessageId = payload.state?.callbackMessageId;
     if (webhookMessageId && webhookMessageId !== embeddedMessageId) return;
     const messageId = webhookMessageId ?? embeddedMessageId;
+    const always = telegramAlwaysSelection(callbackData);
+    if (always) {
+      const pending = ctx.state.wakaPendingApprovals?.[always.alwaysApprove];
+      if (!messageId || pending?.messageId !== messageId || !offeredAlwaysApprove(pending.prompt)) return;
+      return { answers: [{ interactionId: pending.interactionId, optionId: "approve" }], context: payload.context };
+    }
     const budget = telegramBudgetSelection(callbackData);
     if (budget) {
       const pending = ctx.state.wakaPendingApprovals?.[budget.budgetInteraction];
@@ -315,6 +329,7 @@ type InteractionEvent = {
   };
 };
 type InteractionContext = {
+  view?: SessionView;
   state: ChannelState;
   session?: { auth?: { current?: { attributes: Record<string, unknown> } | null } };
   telegram: TelegramHandle;
@@ -326,14 +341,17 @@ const defaultSettled = handlers["interaction.settled"];
 handlers["interaction.opened"] = async (event, ctx) => {
   resetTelegramProgressForInteraction(ctx.state);
   const { interactionId, request, subject } = event.data;
-  if (request?.kind === "approval" && typeof request.prompt === "string") {
+  if (request?.kind === "budget" && isScheduledTelegramTurn(ctx.session?.auth?.current)) return;
+  if ((request?.kind === "approval" || request?.kind === "budget") && typeof request.prompt === "string") {
     if (ctx.state.wakaPendingApprovals?.[interactionId]) return;
-    const member = signInMember(ctx.session?.auth?.current?.attributes);
-    const locale = inferApprovalLocale(request.prompt, await signInLocale(member));
+    const attrs = ctx.session?.auth?.current?.attributes;
+    const locale = request.kind === "budget"
+      ? await interactionLocale(request, attrs)
+      : inferApprovalLocale(request.prompt, await signInLocale(signInMember(attrs)));
     const card = buildLocalizedTelegramApproval(
       ctx.state,
       interactionId,
-      { prompt: request.prompt, options: request.options },
+      { kind: request.kind, prompt: request.prompt, options: request.options },
       locale,
     );
     const batch = batchRows(request.prompt);
@@ -343,6 +361,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
       const sent = await ctx.telegram.post({ text: rendered.text, reply_markup: rendered.reply_markup });
       if (sent.id) {
         messageId = sent.id;
+        approvalPresentation(ctx.session?.auth?.current?.attributes, "telegram", interactionId);
         if (batch) {
           const key = JSON.stringify([ctx.telegram.chatId, messageId]);
           await db.execute(sql`INSERT INTO chat_state_cache (key_prefix, cache_key, value)
@@ -359,7 +378,7 @@ handlers["interaction.opened"] = async (event, ctx) => {
     }
     trackOpenedInteraction(
       ctx.state,
-      { interactionId, kind: "approval", prompt: card.text, options: request.options, messageId },
+      { interactionId, kind: request.kind, prompt: card.text, options: request.options, messageId },
       locale,
     );
     return;
@@ -385,6 +404,9 @@ handlers["interaction.opened"] = async (event, ctx) => {
   const openedAt = new Date().toISOString();
   try {
     const { id } = await ctx.telegram.post(signInCard({ locale, scope: target.scope, service: serviceName, url: signIn.url }));
+    if (member) captureProductEvent("waka_connection_prompt_presented", { ...member, source: "agent", key: interactionId }, {
+      kind: "connector", provider_class: "catalog", source_surface: "telegram",
+    });
     ctx.state.connectorSignIns = {
       ...ctx.state.connectorSignIns, [interactionId]: {
         messageId: id, provider: target.service, serviceName, scope: target.scope, ...(target.connectionId && { connectionId: target.connectionId }),
@@ -408,7 +430,7 @@ handlers["interaction.settled"] = async (event, ctx) => {
         await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'telegram-batch-selection'
           AND cache_key = ${JSON.stringify([ctx.telegram.chatId, approval.messageId])}`);
       }
-      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale);
+      const text = formatTelegramSettledApproval(approval.prompt, outcome, approval.locale, undefined, approval.kind, await settledAlwaysApprove(ctx, interactionId));
       await ctx.telegram.editMessageText({
         messageId: approval.messageId,
         replyMarkup: { inline_keyboard: [] },

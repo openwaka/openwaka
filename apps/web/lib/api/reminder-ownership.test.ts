@@ -1,4 +1,4 @@
-import { createReminder, db, requireRow, tables } from "@waka/db";
+import { cancelReminder, createReminder, db, requireRow, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -11,8 +11,9 @@ import {
   PATCH as patchReminder,
 } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/route";
 import { POST as runReminder } from "../../app/api/orgs/[orgId]/reminders/[reminderId]/run/route";
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { aisaTurnLimitMicros } from "../aisa-limit";
-import { defaultVisibility, turnDurationMs, visibleReminderIds } from "./reminders-api";
+import { cancelReminderForOrg, defaultVisibility, turnDurationMs, updateReminderForOrg, visibleReminderIds } from "./reminders-api";
 
 // Visibility is independent of delivery target. Everyone sees team tasks, but only the creator and admins can manage them. Personal tasks are private to their creator.
 const orgId = randomUUID();
@@ -81,8 +82,10 @@ async function list() {
   return (await res.json()) as { items: Item[]; aisaEnabled?: boolean; aisaTurnLimitMicros?: number };
 }
 
-async function detail(reminderId: string) {
-  const res = await getReminder(req("GET"), { params: Promise.resolve({ orgId, reminderId }) });
+async function detail(reminderId: string, runId?: string) {
+  const url = new URL("http://localhost/api/orgs/x");
+  if (runId) url.searchParams.set("run", runId);
+  const res = await getReminder(new Request(url), { params: Promise.resolve({ orgId, reminderId }) });
   return { status: res.status, body: (await res.json()) as { reminder?: Item } };
 }
 
@@ -166,6 +169,75 @@ after(async () => {
   await db.delete(tables.user).where(inArray(tables.user.id, [admin, bob, carol]));
   await db.$client.end();
 });
+
+it("records committed changes and new manual runs, excluding unchanged, rejected and reused requests", async (t) => {
+  const events = captureProductEvents(t);
+  as(bob);
+  const result = await create({ platform: "web", title: "Private title" });
+  const id = result.body.reminder!.id;
+  const created = await events.next();
+  assert.equal(created.event, "waka_scheduled_task_created");
+  assert.deepEqual([created.properties.channel, created.properties.frequency_band], ["web", "daily"]);
+  assert.doesNotMatch(JSON.stringify(created), /Private title/);
+  assert.equal((await patch(id, { title: "Private title", schedule: daily })).status, 200);
+  assert.equal((await patch(id, { title: "" })).status, 400);
+  for (const [status, action] of [["paused", "pause"], ["active", "resume"]]) {
+    assert.equal((await patch(id, { status })).status, 200);
+    const changed = await events.next();
+    assert.deepEqual([changed.event, changed.properties.action, changed.properties.change_group], ["waka_scheduled_task_changed", action, "status"]);
+  }
+  assert.equal((await run(id)).status, 201);
+  assert.equal((await run(id)).status, 200);
+  const requested = await events.next();
+  assert.deepEqual([requested.event, requested.properties.trigger], ["waka_scheduled_run_requested", "manual"]);
+  assert.deepEqual(await Promise.all([cancel(id), cancel(id)]), [200, 200]);
+  const cancelled = await events.next();
+  assert.deepEqual([cancelled.event, cancelled.properties.action], ["waka_scheduled_task_changed", "cancel"]);
+  await events.none();
+});
+
+it("rechecks a stale manager role on edit and cancellation while allowing a peer to pause", async () => {
+  const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Review" });
+  const stale = { organizationId: orgId, userId: carol, role: "admin" };
+  const denied = { ok: false, error: "forbidden" };
+  assert.deepEqual(await updateReminderForOrg(stale, task.id, { title: "Changed" }), denied);
+  assert.deepEqual(await cancelReminderForOrg(stale, task.id), denied);
+  assert.ok((await updateReminderForOrg(stale, task.id, { status: "paused" })).ok);
+  const row = await db.query.reminder.findFirst({ where: { id: task.id } }).then(requireRow);
+  assert.deepEqual([row.title, row.status], [task.title, "paused"]);
+});
+
+it("a stale admin cancellation cannot clear a newly personal task's schedule", async () => {
+  const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Review" });
+  await db.update(tables.reminder).set({ visibility: "personal", instruction: "Private" }).where(eq(tables.reminder.id, task.id));
+  assert.equal(await cancelReminder(task.id, task.visibility), null);
+  const row = await db.query.reminder.findFirst({ where: { id: task.id } }).then(requireRow);
+  assert.equal(row.status, "active");
+  assert.deepEqual(row.nextRunAt, task.nextRunAt);
+  as(admin);
+  assert.equal((await detail(task.id)).status, 404);
+});
+
+for (const method of ["PATCH", "DELETE"]) {
+  it(`${method} rechecks visibility when loading the admin response`, async t => {
+    const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Shared" });
+    const find = db.query.reminder.findFirst.bind(db.query.reminder);
+    let reads = 0;
+    t.mock.method(db.query.reminder, "findFirst", async (query: Parameters<typeof find>[0]) => {
+      if (++reads === 2) {
+        await db.update(tables.reminder).set({ visibility: "personal", instruction: "Private" }).where(eq(tables.reminder.id, task.id));
+      }
+      return find(query);
+    });
+    as(admin);
+    const route = method === "PATCH" ? patchReminder : deleteReminder;
+    const response = await route(req(method, method === "PATCH" ? { title: "Renamed" } : undefined),
+      { params: Promise.resolve({ orgId, reminderId: task.id }) });
+    assert.equal(reads, 2);
+    assert.equal(response.status, 404);
+    assert.doesNotMatch(await response.text(), /Private/);
+  });
+}
 
 describe("ownership defaults", () => {
   it("defaults by target: own WhatsApp is personal, a chat is org", () => {
@@ -382,6 +454,40 @@ describe("run records on the detail page", () => {
 
     const occurrence = await db.query.reminderOccurrence.findFirst({ where: { reminderId, trigger: "manual" } }).then(requireRow);
     assert.equal(occurrence.triggeredByUserId, admin);
+  });
+
+  it("returns the same manual run with its current status and keeps the selected run visible beyond the latest 50", async () => {
+    as(bob);
+    const task = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Manual status" });
+    const created = await run(task.id);
+    const manual = await db.query.reminderOccurrence.findFirst({ where: { reminderId: task.id } }).then(requireRow);
+    assert.deepEqual(created, { status: 201, body: { ok: true, occurrenceId: manual.id, reused: false, deferred: true, status: "pending" } });
+    const expected = { ok: true, occurrenceId: manual.id, reused: true, deferred: true, status: "pending" };
+    assert.deepEqual(await run(task.id), { status: 200, body: expected });
+    await db.update(tables.reminderOccurrence).set({ status: "failed" }).where(eq(tables.reminderOccurrence.id, manual.id));
+    assert.deepEqual(await run(task.id), { status: 200, body: { ...expected, deferred: false, status: "failed" } });
+
+    const turnId = randomUUID();
+    await db.insert(tables.message).values({
+      id: turnId, turnId, organizationId: orgId, chatId: group, role: "user",
+      parts: [{ type: "data-scheduled-trigger", data: { reminderId: task.id, title: task.title, instruction: "Check", scheduledAt: manual.scheduledAt.toISOString(), timeZone: "UTC" } }],
+    });
+    await db.insert(tables.message).values({
+      id: randomUUID(), turnId, organizationId: orgId, chatId: group, role: "assistant", status: "done", parts: [],
+    });
+    await db.update(tables.reminderOccurrence).set({ status: "executed", messageId: turnId }).where(eq(tables.reminderOccurrence.id, manual.id));
+    assert.deepEqual(await run(task.id), { status: 200, body: { ...expected, deferred: false, status: "completed" } });
+
+    await db.insert(tables.reminderOccurrence).values(Array.from({ length: 50 }, (_, i) => ({
+      reminderId: task.id, scheduledAt: new Date(manual.scheduledAt.getTime() + i + 1), status: "missed",
+    })));
+    assert.equal((await detail(task.id)).body.reminder!.runs.length, 50);
+    const selected = (await detail(task.id, manual.id)).body.reminder!;
+    assert.equal(selected.runs.length, 51);
+    assert.equal(selected.runs.at(-1)?.id, manual.id);
+
+    const other = await createChatTask({ createdByUserId: bob, chatId: group, visibility: "org", title: "Other" });
+    assert.deepEqual((await detail(other.id, manual.id)).body.reminder!.runs, []);
   });
 
   it("has no duration until the last segment has finished", () => {

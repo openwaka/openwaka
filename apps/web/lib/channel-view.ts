@@ -33,6 +33,8 @@ const REASON_KEYS = {
   whatsapp_not_paired: "remindersReasonWhatsappNotPaired",
   whatsapp_awaiting_reply: "remindersReasonWhatsappAwaitingReply",
   whatsapp_window_closed: "remindersReasonWhatsappWindowClosed",
+  telegram_not_linked: "remindersReasonTelegramNotLinked",
+  telegram_not_configured: "remindersReasonTelegramNotConfigured",
   imessage_not_linked: "remindersReasonImessageNotLinked",
   imessage_not_configured: "remindersReasonImessageNotConfigured",
   imessage_send_failed: "remindersReasonImessageSendFailed",

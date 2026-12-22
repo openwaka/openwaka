@@ -7,20 +7,36 @@ license: Complete terms in LICENSE.txt
 
 # PPTX creation, editing, and analysis
 
-**OpenWaka workspace.** Use the script and reference paths relative to this loaded skill's directory. Resolve input and output paths against the current chat workspace. Work on a copy when editing a supplied file. Use the prepared Python 3 and Node.js tools in the sandbox. For broad "make a deck" requests with data already in the conversation, commit directly to a polished executive default (do not stall with a questionnaire — briefly mention in your reply that style or structure can be adjusted). Read `references/design-system.md` before designing a new deck. Reopen and visually inspect every finished slide at full 150 DPI resolution, then use `send_file` to return the `.pptx` in the originating chat.
+**OpenWaka workspace.** Keep the initial bash working directory throughout. It may be a team or private workspace. Never switch to an assumed workspace path. Resolve scripts and references against the loaded skill directory, keeping inputs, `drafts/` and `outputs/` relative to the original chat directory. Work on a copy of any supplied deck. Use the installed Python 3 and Node.js tools.
 
-## Workflow for new decks (fast & studio-grade)
+## Workflow for new decks
 
-1. **Explore all source data in one script.** Run **one** Python script to inspect every input sheet/file and compute all metrics, rankings, breakdowns, and chart series at once (do not poke data across 4–5 small turns).
-2. **Build the deck using `scripts/deck_kit.js`.** Import `createDeck` from `scripts/deck_kit.js` (gives you the 5 curated palettes, structured `LAYOUT_WIDE` slide layouts with named `title`/`subtitle`/`footer` placeholders and layout-level `slideNumber`, unified `deck.fonts`, `pres.SchemeColor` theme-aware colors, QuickLook-safe `addKpiCard` / `addBulletCard` / `addTableCard` / `addChartCard` / `addCard` / `addBadge`, atmospheric dark SVG cover/divider/closing backgrounds, chart defaults, and `await deck.save("outputs/deck.pptx")` which strips empty placeholders + applies `THEME`). Use `addBulletCard`, `addTableCard`, and `addChartCard` instead of hand-coding card/table/chart wrappers so your build script stays short and clean.
-3. **Finalize & render in one command:**
+1. **Read the design reference once.** Use a single bash call from the chat directory, replacing `<skill_dir>` with the skill directory supplied by Eve.
    ```bash
-   python scripts/finalize.py outputs/deck.pptx --out-dir drafts/qa
+   pwd
+   cat "<skill_dir>/references/design-system.md"
+   mkdir -p outputs drafts
+   ```
+   The reference includes the card API. For ordinary slides, start building directly without searching the library. When the user has supplied the content in chat, choose a polished executive default and skip exploratory steps. For input files, inspect them and compute all metrics in one script.
+2. **Build the deck using `scripts/deck_kit.js`.** Import `createDeck` from `scripts/deck_kit.js` (gives you the 5 curated palettes, structured `LAYOUT_WIDE` slide layouts with named `title`/`subtitle`/`footer` placeholders and layout-level `slideNumber`, unified `deck.fonts`, `pres.SchemeColor` theme-aware colors, QuickLook-safe `addKpiCard` / `addBulletCard` / `addTableCard` / `addChartCard` / `addCard` / `addBadge`, atmospheric dark SVG cover/divider/closing backgrounds, chart defaults, and `await deck.save("outputs/deck.pptx")` which strips empty placeholders + applies `THEME`). Use `addBulletCard`, `addTableCard`, and `addChartCard` instead of hand-coding card/table/chart wrappers so your build script stays short and clean.
+   Adapt these calls in an async function. Vary the layout across content slides. Cover chips and closing items each have a four-item limit.
+   ```js
+   const { createDeck } = require("<skill_dir>/scripts/deck_kit.js")
+   const deck = createDeck("cobalt", { title, footer })
+   await deck.addCoverSlide({ title, subtitle })
+   const { slide, stage } = deck.addContentSlide({ title: headline, subtitle: context })
+   deck.addBulletCard(slide, { ...stage, title: topic, items: [{ lead, text }] })
+   await deck.addClosingSlide({ kicker, title: takeaway, items: [{ title: action, body: detail }] })
+   await deck.save("outputs/deck.pptx")
+   ```
+3. **Build, finalize and render in one bash call.** Run unpiped to preserve the exit code, image paths and extracted text. Wait for success before opening images.
+   ```bash
+   node build.js && python "<skill_dir>/scripts/finalize.py" outputs/deck.pptx --out-dir drafts/qa
    ```
    `finalize.py` runs the complete required pipeline in strict order and stops immediately on any failure, naming the failing step:
    `apply_theme` (when `--theme` is passed) → `embed_chart_fallbacks.py` (300 DPI chart rasterization for new decks; skipped when `--original` is passed so existing editable charts stay untouched) → `validate.py` → `soffice.py` PDF → `pdftoppm` 150 DPI per-slide JPEGs → `thumbnail.py` whole-deck color overview → `slide_text.py` content extraction, and prints every generated image path.
-4. **Visual QA in one parallel turn.** Call `read_file` on **all** printed 150 DPI `slide-*.jpg` files and `qa-overview*.jpg` **in parallel in a single step** (never read 2–3 slides per turn sequentially).
-5. **Fix cleanly and re-check changed slides.** If Visual or Content QA finds issues, fix all of them together in `build.js`, re-run `node build.js && python scripts/finalize.py outputs/deck.pptx --out-dir drafts/qa`, then `read_file` **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat if any defects remain, and deliver with `send_file` once clean.
+4. **Visual QA in one parallel turn.** Use the exact absolute paths printed by finalize, without listing or copying images. Call `read_file` on **all** printed 150 DPI `slide-*.jpg` files and `qa-overview*.jpg` **in parallel in a single step** (never read 2–3 slides per turn sequentially).
+5. **Send a clean deck immediately** with `send_file` using the relative `outputs/` path, then reply briefly. If Visual or Content QA finds issues, fix all of them together in `build.js`, re-run `node build.js && python "<skill_dir>/scripts/finalize.py" outputs/deck.pptx --out-dir drafts/qa`, then `read_file` **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat if any defects remain, and deliver with `send_file` once clean.
 
 | Task | Approach |
 |---|---|
@@ -110,7 +126,7 @@ Read `references/design-system.md` for the 5 studio palettes, 4-layer card layou
 1. **Full-resolution slide-by-slide inspection (mandatory):** Call `read_file` on **every** printed 150 DPI `slide-*.jpg` **in parallel in a single step**. **NEVER lower `--dpi` below 150**, and **NEVER skip individual 150 DPI slide checks in favor of only the thumbnail grid**.
 2. **Whole-deck color consistency sweep (mandatory):** Call `read_file` on `qa-overview*.jpg` (in the same parallel batch) to confirm unified palette & entity colors across all slides and SVGs.
 3. **Check BOTH defects and visual craft:** text overflow/clipping/missing CJK glyphs, overlapping shapes/labels, footer collisions, cramped `<0.25"` gaps or `<0.5"` edge margins, awkward word/number wraps (`"26"` / `"M"`), misaligned columns, low contrast, drifting titles/chart styles, flat/empty/amateurish slides, or leftover placeholders.
-4. **After fixes:** rerun `node build.js && python scripts/finalize.py output.pptx --out-dir drafts/qa`, then re-read **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat until clean.
+4. **After fixes:** rerun `node build.js && python "<skill_dir>/scripts/finalize.py" output.pptx --out-dir drafts/qa`, then re-read **only the modified slides plus `qa-overview*.jpg`** in parallel; repeat until clean.
 
 ## Dependencies
 

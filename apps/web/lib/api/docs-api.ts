@@ -1,8 +1,10 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
+import { isOrgAdminRole } from "./org-role";
 import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, listDocs, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDoc, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, listDocs, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 
 export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
@@ -76,6 +78,7 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
   return docJson({ id: f.doc.id, title: f.doc.title, visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+    viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     version: { number: f.version.number, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } });
 }
@@ -83,17 +86,22 @@ export async function docHistoryResponse(actor: DocActor, docId: string) {
   const versions = await listDocVersions(actor, docId);
   return docJson({ items: versions.map(v => ({ number: v.number, createdAt: v.createdAt, publisherName: v.publisher?.name ?? null })) });
 }
-export async function docManageResponse(actor: DocActor, docId: string, body: unknown) {
+export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");
   const b = body as Record<string, unknown>;
   if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic"].includes(k)) || (b.title !== undefined && typeof b.title !== "string") || (b.visibility !== undefined && b.visibility !== "team" && b.visibility !== "public")) throw new DocError("invalid_doc");
   if (b.visibility === "public" && b.confirmPublic !== true) return docJson({ error: "public_confirmation_required" }, 400);
-  return docJson(await updateDoc(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as "team" | "public" | undefined }));
+  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as "team" | "public" | undefined });
+  if (doc.visibility !== previousVisibility) {
+    captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined });
+  }
+  return docJson(doc);
 }
 export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
   const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean } | null;
   if (!b || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
   const r = await restoreDoc(actor, docId, b.version!, b.expectedVersion!, blobs);
+  captureProductEvent("waka_doc_version_restored", { userId: actor.userId, orgId: actor.organizationId, key: r.version.id, at: r.version.createdAt }, { source_surface: "reader" });
   return docJson({ id: r.doc.id, version: r.version.number });
 }
 export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }

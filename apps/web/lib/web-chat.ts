@@ -1,6 +1,8 @@
+import { offeredAlwaysApprove } from "./connector-always-approve";
 import { offeredBudget } from "./aisa-choices";
-import { isApprovalOptionPair, parseTypedApprovalDecision } from "./approval-copy";
+import { APPROVAL_COPY, isApprovalOptionPair, localizeApprovalOptionLabel, parseTypedApprovalDecision } from "./approval-copy";
 import { webBatchCard } from "./batch-selection";
+import type { Locale } from "./locale";
 
 /**
  * The hidden first message the chat page sends when a member's web conversation is empty. The web channel
@@ -24,6 +26,24 @@ export function narrationEnd(partId: string) {
 
 const NARRATION_END = /<!--waka-narration:([^>]*?)-->/g;
 const TEXT_START = /<!--waka-text:[^>]*?-->(?:\n\n)?/g;
+
+/** A rejected send can return automatically only if it cannot displace a newer draft. */
+export function canRestoreDraft(text: string, attachments: number, skipped: number) {
+  return !text && attachments === 0 && skipped === 0;
+}
+
+/** A 409 can precede delivery consumption. Never retry an uncertain transport outcome. */
+export async function stopWebSend(messageId: string, isCurrent: () => boolean, send = fetch) {
+  const url = `/eve/v1/web?messageId=${encodeURIComponent(messageId)}`;
+  for (const delay of [0, 150, 300, 500, 750, 1000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (!isCurrent()) return false;
+    const response = await send(url, { method: "DELETE" });
+    if (response.ok) return true;
+    if (response.status !== 409) throw new Error(String(response.status));
+  }
+  throw new Error("Stop unavailable");
+}
 
 /** A streamed reply without its narration parts and markers. Text without markers comes back unchanged. */
 export function withoutNarration(text: string): string {
@@ -107,6 +127,7 @@ export type ChatPromptOption = {
   index: number;
   /** Option label shown on the button and sent as the user's reply. */
   label: string;
+  always?: { alwaysApprove: string };
   budget?: { budgetInteraction: string; budgetMicros: string };
   batch?: { interactionId: string; selection: string; preview: string };
   /** Visual emphasis for known confirmation pairs or recommended choices. */
@@ -163,6 +184,14 @@ export function parseApprovalCardContent(body: string): ApprovalCardContent {
     .filter(Boolean);
   const [heading = unescapeMarkdownPunctuation(stripMarkdownHardBreak(cardBlock)), ...details] = lines;
   return { intro, heading, details };
+}
+
+/** Keep live and reloaded continuation prompts in the same numbered format as other binary approvals. */
+export function usageLimitText(options: readonly { id: string; label: string }[], locale: Locale) {
+  return [
+    APPROVAL_COPY[locale].usageLimitPrompt,
+    ...options.map((option, i) => `${i + 1}. ${localizeApprovalOptionLabel(option, locale, "budget")}`),
+  ].join("\n");
 }
 
 function isConfirmationPair(labels: readonly string[]): boolean {
@@ -232,15 +261,19 @@ export function parseChatPromptOptions(text: string): ChatPromptParts | null {
   const offer = marker && offeredBudget(body);
   const budget = marker && offer && labels.length === 3 && labels[1] === offer.label && isConfirmationPair([labels[0]!, labels[2]!])
     ? { budgetInteraction: marker[1]!, budgetMicros: String(offer.micros) } : null;
-  if (budget || isConfirmationPair(labels)) {
+  const alwaysMarker = /<!--waka-always:([\w-]+\.[\w-]+)--> *\n/.exec(body);
+  const always = alwaysMarker && labels.length === 3 && labels[1] === offeredAlwaysApprove(body)?.label && isConfirmationPair([labels[0]!, labels[2]!])
+    ? { alwaysApprove: alwaysMarker[1]! } : null;
+  if (budget || always || isConfirmationPair(labels)) {
     return {
       kind: "approval",
-      body: budget ? body.replace(marker![0], "") : body,
+      body: budget ? body.replace(marker![0], "") : always ? body.replace(alwaysMarker![0], "") : body,
       options: items.map((item, i) => ({
         index: item.index,
         label: item.label,
         tone: i === 0 ? "primary" : "default",
         ...(budget && i === 1 && { budget }),
+        ...(always && i === 1 && { always }),
       })),
     };
   }
@@ -276,8 +309,9 @@ export function matchTypedPromptOption(text: string, options: readonly ChatPromp
     const byIndex = options.find((option) => option.index === Number(trimmed));
     if (byIndex) return byIndex.label;
   }
-  if (options[1]?.budget || isApprovalOptionPair(options.map((option) => option.label))) {
-    const decision = parseTypedApprovalDecision(trimmed);
+  if (options[1]?.budget || options[1]?.always || isApprovalOptionPair(options.map((option) => option.label))) {
+    const stop = Object.values(APPROVAL_COPY).some(copy => options.at(-1)?.label === copy.stop);
+    const decision = parseTypedApprovalDecision(trimmed, stop ? "budget" : "approval");
     if (decision === "approve") return options[0]!.label;
     if (decision === "deny") return options.at(-1)!.label;
   }

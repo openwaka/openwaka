@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import { useState } from "react";
 import Link from "next/link";
 import { Check, ChevronsUpDown, Loader2 } from "lucide-react";
@@ -50,6 +52,7 @@ export function OrgSwitcher() {
       return;
     }
     setOpen(false);
+    trackProductEvent("waka_team_switched", { org_id: organizationId, entry_point: "switcher", team_count: workbench.organizations.length });
     closeMobile();
     workbench.refresh();
     const picked = workbench.organizations.find((org) => org.id === organizationId);

@@ -240,11 +240,17 @@ export async function workspaceDirectory(ctx: {
   return space.kind === "user" ? "/member/workspace" : "/team/workspace";
 }
 
+function isTeamSkillsPath(path: string) {
+  return path === TEAM_SKILLS_PATH || path.startsWith(TEAM_SKILLS_PATH + "/");
+}
+
 export function workspacePath(path: string, directory: string): string {
   // Eve expands these roots inside the sandbox, after this check.
   if (path.startsWith("~/") || path.startsWith("$HOME/") || (directory === SCRATCH_WORKSPACE && path.startsWith("$EVE_SKILLS_DIR/"))) {
-    if (directory === SCRATCH_WORKSPACE && path.split("/").includes("..")) {
-      throw new Error("That workspace is unavailable in this session.");
+    if (path.split("/").includes("..")) {
+      // A home-relative escape has no trusted absolute target yet. Deny it regardless of role.
+      const reason = isTeamSkillsPath(posix.resolve("/", path)) ? " " + TEAM_SKILLS_REFUSAL : "";
+      throw new Error("That workspace is unavailable in this session. Use an absolute path." + reason);
     }
     return path;
   }
@@ -256,6 +262,38 @@ export function workspacePath(path: string, directory: string): string {
   return absolute;
 }
 
+// Eve runs sibling tools concurrently in the same model step. Track only live writers.
+const workspaceWriters = new Map<string, Set<Promise<boolean>>>();
+
+function writerKey(ctx: ToolContext) {
+  return JSON.stringify([ctx.session.id, ctx.session.turn?.id]);
+}
+
+function startWriter(ctx: ToolContext) {
+  const key = writerKey(ctx);
+  const writers = workspaceWriters.get(key) ?? new Set<Promise<boolean>>();
+  workspaceWriters.set(key, writers);
+  const { promise, resolve } = Promise.withResolvers<boolean>();
+  writers.add(promise);
+  return (completed: boolean) => {
+    resolve(completed);
+    writers.delete(promise);
+    if (!writers.size) workspaceWriters.delete(key);
+  };
+}
+
+export async function waitForWorkspaceWriters(ctx: ToolContext) {
+  const key = writerKey(ctx);
+  for (;;) {
+    ctx.abortSignal.throwIfAborted();
+    const writers = workspaceWriters.get(key);
+    if (!writers) return;
+    if ((await Promise.all(writers)).includes(false)) {
+      throw new Error("Wait for the generating tool to finish successfully and verify the file before sending.");
+    }
+  }
+}
+
 export function withWorkspace<Input, Output>(
   tool: ToolDefinition<Input, Output>,
   fromWorkspace: (input: Input, directory: string) => Input,
@@ -264,16 +302,25 @@ export function withWorkspace<Input, Output>(
   return defineTool({
     ...tool,
     async *execute(input, ctx) {
-      const directory = await workspaceDirectory(ctx);
-      const resolved = fromWorkspace(input, directory);
-      const writesTeamSkills = writtenPaths?.(resolved).some((path) => {
-        const normalized = posix.normalize(path);
-        return normalized === TEAM_SKILLS_PATH || normalized.startsWith(TEAM_SKILLS_PATH + "/");
-      });
-      if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
-      const result = await tool.execute(resolved, ctx);
-      if (result && typeof result === "object" && Symbol.asyncIterator in result) yield* result;
-      else yield result as Output;
+      const finish = writtenPaths || ctx.toolName === "bash" ? startWriter(ctx) : undefined;
+      let completed = false;
+      try {
+        const directory = await workspaceDirectory(ctx);
+        const resolved = fromWorkspace(input, directory);
+        const writesTeamSkills = writtenPaths?.(resolved).some((path) => isTeamSkillsPath(posix.normalize(path)));
+        if (writesTeamSkills && !(await canChangeTeamSkills(ctx.session.auth))) throw new Error(TEAM_SKILLS_REFUSAL);
+        const result = await tool.execute(resolved, ctx);
+        if (result && typeof result === "object" && Symbol.asyncIterator in result) {
+          yield* result;
+          completed = true;
+        } else {
+          completed = ctx.toolName !== "bash" || (result !== null && typeof result === "object" &&
+            "status" in result && result.status === "completed" && "exitCode" in result && result.exitCode === 0);
+          yield result as Output;
+        }
+      } finally {
+        finish?.(completed);
+      }
     },
   });
 }

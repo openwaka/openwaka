@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Ban, Check, ChevronRight, Clock, Copy, Download, Loader, Minus, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import { cn } from "cn";
 
 import { RowActionsMenu } from "@/components/data-table";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { formatBudgetInput } from "@/lib/reminder-budget";
 import { Markdown } from "@/components/markdown";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -34,11 +36,12 @@ import { LoadError, loadErrorText, orgResources, useOrgResource } from "@/lib/or
 import { errorCopyKey } from "@/lib/error-copy";
 import { formatDuration, isChannelProblem, failingRun, runHistoryCsv } from "@/lib/reminder-view-model";
 import { useDemo, type ReminderItem, type SimulationRecord } from "@/lib/state";
-import { runInProgress, runNotSent, type RunStatus } from "@waka/db/turn-outcome";
+import { runInProgress, runNotSent } from "@waka/db/turn-outcome";
 
-/** Polling interval while the latest run is unfinished or just after Run now. */
+/** Refresh a visible unfinished run for at most two minutes per visit to Runs. */
 const RUN_POLL_MS = 5_000;
-/** Number of runs returned per detail request. Keep in sync with REMINDER_DETAIL_RUNS on the server. */
+const RUN_POLL_LIMIT_MS = 120_000;
+/** Number of recent runs returned per detail request. Keep in sync with REMINDER_DETAIL_RUNS on the server. */
 const DETAIL_RUNS = 50;
 
 type Loaded = { kind: "loading" } | { kind: "ready"; item: ReminderItem } | { kind: "not_found" } | { kind: "error"; error: string };
@@ -53,7 +56,9 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const channelReady = useChannelReady();
   const actions = useReminderActions();
 
-  const resource = useOrgResource(organizationId ? orgResources.reminder(organizationId, reminderId) : null);
+  const params = useSearchParams();
+  const selectedRunId = params.get("run");
+  const resource = useOrgResource(organizationId ? orgResources.reminder(organizationId, reminderId, selectedRunId) : null);
   const reminderBody = resource.data?.reminder;
   const readyItem = React.useMemo(
     () => (reminderBody ? mapApiReminderToDemo(reminderBody as Parameters<typeof mapApiReminderToDemo>[0]) : null),
@@ -70,14 +75,14 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
           : resource.data
             ? { kind: "error", error: "rejected" }
             : { kind: "loading" };
-  // Open run history when arriving from Run now in the list. The workbench confirms the session on the client before rendering, so window exists here.
-  const [tab, setTab] = React.useState<Tab>(() =>
-    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab") === "runs" ? "runs" : "instructions",
-  );
+  const tab: Tab = params.get("tab") === "runs" ? "runs" : "instructions";
+  function setTab(next: Tab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", next);
+    window.history.replaceState(null, "", url);
+  }
   const [formMode, setFormMode] = React.useState<ReminderFormMode | null>(null);
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
-  /** After Run now, remember the latest run ID and show Queued until a new run appears. */
-  const [pendingRun, setPendingRun] = React.useState<{ latestRunId: string | null } | null>(null);
   const menuRef = React.useRef<HTMLButtonElement | null>(null);
   const formTriggerRef = React.useRef<HTMLElement | null>(null);
 
@@ -93,20 +98,19 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   }, [load, listVersion]);
 
   const item = loaded.kind === "ready" ? loaded.item : null;
-  const latest = item?.simulationHistory[0] ?? null;
-  const runQueued = pendingRun !== null && (latest?.id ?? null) === pendingRun.latestRunId;
-  // Poll while the latest run can still change; the same rule decides the spinner icon below.
-  const unfinished = latest ? runInProgress(latest.status) : false;
-  const polling = runQueued || unfinished;
-  const loadRef = React.useRef(load);
+  const history = item?.simulationHistory;
+  const selected = history?.find((run) => run.id === selectedRunId);
+  const watched = selectedRunId ? selected : history?.[0];
+  const pollId = tab === "runs" && watched && runInProgress(watched.status) ? watched.id : null;
   React.useEffect(() => {
-    loadRef.current = load;
-  }, [load]);
-  React.useEffect(() => {
-    if (!polling) return;
-    const timer = window.setInterval(() => void loadRef.current(), RUN_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [polling]);
+    if (!pollId) return;
+    const timer = window.setInterval(() => void load(), RUN_POLL_MS);
+    const stop = window.setTimeout(() => window.clearInterval(timer), RUN_POLL_LIMIT_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(stop);
+    };
+  }, [pollId, load]);
 
   if (loaded.kind === "loading" || dataSource !== "live") {
     return (
@@ -153,17 +157,20 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   const canRun = manage && isActive && ready && !privateChat && actions.submittingRunId !== item.id;
 
   const handleRun = () => {
-    const latestRunId = item.simulationHistory[0]?.id ?? null;
-    void actions.run(item).then((started) => {
-      if (!started) return;
-      setTab("runs");
-      setPendingRun({ latestRunId });
-      void load();
+    void actions.run(item).then((result) => {
+      if (!result) return;
+      if (result.occurrenceId === selectedRunId) {
+        setTab("runs");
+        void load();
+      } else router.replace(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`, { scroll: false });
     });
   };
 
   const openForm = (mode: ReminderFormMode, opener: HTMLElement | null) => {
     formTriggerRef.current = opener ?? (document.activeElement as HTMLElement);
+    trackProductEvent("waka_schedule_form_opened", {
+      org_id: organizationId, mode: mode.kind, entry_point: "task_detail", prefilled: mode.kind !== "create",
+    });
     setFormMode(mode);
   };
 
@@ -216,7 +223,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
               <>
                 <MetaDot />
                 <span className="tabular-nums">
-                  {t("remindersAisaBudgetMeta", { amount: formatAisaBudgetMeta(item.aisaBudgetMicros) })}
+                  {t("remindersAisaBudgetMeta", { amount: "US$" + formatBudgetInput(item.aisaBudgetMicros) })}
                 </span>
               </>
             ) : null}
@@ -278,7 +285,10 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
       ) : null}
       {privateChat ? <p className="text-xs text-muted-foreground">{t(privateChatNoteKey(item))}</p> : null}
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value === "runs" ? "runs" : "instructions")}>
+      <Tabs value={tab} onValueChange={(value) => {
+        if (value === "runs" && tab !== "runs" && watched) trackResultOpened(organizationId, watched, "runs_tab");
+        setTab(value === "runs" ? "runs" : "instructions");
+      }}>
         <TabsList>
           <TabsTrigger value="instructions" className="flex-none px-3 text-[13px]">
             {t("remindersTabInstructions")}
@@ -296,31 +306,27 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
         <TabsContent value="runs" className="mt-4 space-y-3">
           {item.simulationHistory.length > 0 ? (
             <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => downloadRunHistoryCsv(item)}>
+              <Button variant="outline" size="sm" onClick={() => {
+                downloadRunHistoryCsv(item);
+                trackProductEvent("waka_result_action", { org_id: organizationId, action: "export_csv", surface: "scheduled_tasks", row_count: item.simulationHistory.length });
+              }}>
                 <Download strokeWidth={1.7} />
                 {t("remindersExportCsv")}
               </Button>
             </div>
           ) : null}
-          {runQueued || item.simulationHistory.length > 0 ? (
+          {item.simulationHistory.length > 0 ? (
             <ul className="divide-y divide-divider-subtle overflow-hidden rounded-xl border border-border bg-card dark:divide-border">
-              {runQueued ? (
-                <li role="status" className="flex items-center gap-3.5 px-4 py-3">
-                  <span aria-hidden className="flex size-[22px] shrink-0 items-center justify-center rounded-full bg-primary text-white">
-                    <Loader className="size-3 animate-spin" strokeWidth={2.6} />
-                  </span>
-                  <span className="text-[13px] text-muted-foreground">{t("remindersRecordRunning")}</span>
-                </li>
-              ) : null}
-              {item.simulationHistory.map((run) => (
-                <RunRow key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
+              {selected && <RunRow organizationId={organizationId} key={selected.id} selected run={selected} timeZone={item.timeZone} formatAt={formatAt} />}
+              {item.simulationHistory.filter((run) => run !== selected).map((run) => (
+                <RunRow organizationId={organizationId} key={run.id} run={run} timeZone={item.timeZone} formatAt={formatAt} />
               ))}
             </ul>
           ) : (
             <div className="rounded-xl border border-border bg-card px-4 py-10 text-center text-[13px] text-muted-foreground">{t("remindersRecordEmpty")}</div>
           )}
           {item.runCount > item.simulationHistory.length ? (
-            <p className="text-xs text-muted-foreground">{t("remindersRunsEmptyOlder", { count: String(DETAIL_RUNS) })}</p>
+            <p className="text-xs text-muted-foreground">{t(item.simulationHistory.length > DETAIL_RUNS ? "remindersRunsSelectedOlder" : "remindersRunsEmptyOlder", { count: String(DETAIL_RUNS) })}</p>
           ) : null}
         </TabsContent>
       </Tabs>
@@ -340,7 +346,7 @@ export function ReminderDetailView({ reminderId }: { reminderId: string }) {
   );
 }
 
-/** Download the runs this page already shows (the latest 50) as CSV. Nothing is fetched, so the export only ever contains runs the viewer can see here. */
+/** Download the runs this page already shows as CSV. Nothing is fetched, so the export only ever contains runs the viewer can see here. */
 function downloadRunHistoryCsv(item: ReminderItem) {
   const url = URL.createObjectURL(new Blob([runHistoryCsv(item.simulationHistory)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
@@ -350,12 +356,6 @@ function downloadRunHistoryCsv(item: ReminderItem) {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function formatAisaBudgetMeta(micros: number): string {
-  const fixed = (micros / 1_000_000).toFixed(4).replace(/0+$/, "");
-  const [dollars, frac = ""] = fixed.split(".");
-  return `US$${dollars}.${frac.padEnd(2, "0")}`;
 }
 
 function Breadcrumb({ title }: { title: string | null }) {
@@ -377,22 +377,32 @@ function Breadcrumb({ title }: { title: string | null }) {
   );
 }
 
-/**
- * The run's icon and colour, from the same predicates as its label's neighbours (runNotSent, runInProgress). With separate
- * checks, a status one of them did not know got a grey icon next to a "Pending" label.
- */
-function runTone(status: RunStatus) {
-  if ((status === "delivered" || status === "completed")) return { icon: <Check className="size-3" strokeWidth={2.6} />, dot: "bg-success-dot", text: "text-success" };
-  if (runNotSent(status)) return { icon: <X className="size-3" strokeWidth={2.6} />, dot: "bg-destructive", text: "text-destructive" };
-  if (runInProgress(status)) return { icon: <Loader className="size-3" strokeWidth={2.6} />, dot: "bg-primary", text: "text-primary" };
-  return { icon: <Minus className="size-3" strokeWidth={2.6} />, dot: "bg-subtle-foreground", text: "text-muted-foreground" };
+// Keep delivery errors and in-progress states visible even when the task has an assessment.
+function runPresentation({ status, taskOutcome }: SimulationRecord) {
+  if (status === "delivered" || status === "completed") {
+    if (taskOutcome === "blocked") return { label: "remindersTaskBlocked" as const, icon: <X className="size-3" strokeWidth={2.6} />, dot: "bg-destructive", text: "text-destructive" };
+    if (taskOutcome === "partial") return { label: "remindersTaskPartial" as const, icon: <Minus className="size-3" strokeWidth={2.6} />, dot: "bg-orange-500", text: "text-orange-700 dark:text-orange-400" };
+    return { label: runStatusKey(taskOutcome === "completed" ? "completed" : status), icon: <Check className="size-3" strokeWidth={2.6} />, dot: "bg-success-dot", text: "text-success" };
+  }
+  const label = runStatusKey(status);
+  if (runNotSent(status)) return { label, icon: <X className="size-3" strokeWidth={2.6} />, dot: "bg-destructive", text: "text-destructive" };
+  if (runInProgress(status)) return { label, icon: <Loader className="size-3" strokeWidth={2.6} />, dot: "bg-primary", text: "text-primary" };
+  return { label, icon: <Minus className="size-3" strokeWidth={2.6} />, dot: "bg-subtle-foreground", text: "text-muted-foreground" };
+}
+
+function trackResultOpened(organizationId: string | null, run: SimulationRecord, entryPoint: "web_chat" | "runs_tab") {
+  const ageDays = (Date.now() - Date.parse(run.runAt)) / 86_400_000;
+  trackProductEvent("waka_scheduled_result_opened", {
+    org_id: organizationId, entry_point: entryPoint, trigger: run.trigger,
+    age_band: ageDays < 1 ? "today" : ageDays < 7 ? "week" : "older",
+  });
 }
 
 /** One run shows its number, time, trigger, duration, status, and any sent content and files. Show the reason for a failed delivery and a reconnect action for channel issues. */
-function RunRow({ run, timeZone, formatAt }: { run: SimulationRecord; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
+function RunRow({ organizationId, run, timeZone, formatAt, selected = false }: { organizationId: string | null; run: SimulationRecord; selected?: boolean; timeZone: string; formatAt: (value: string | null, timeZone: string) => string }) {
   const { locale, t, runReason } = useReminderCopy();
   const shown = runReason(run);
-  const tone = runTone(run.status);
+  const tone = runPresentation(run);
   const bad = runNotSent(run.status);
   const trigger =
     run.trigger === "manual"
@@ -401,7 +411,7 @@ function RunRow({ run, timeZone, formatAt }: { run: SimulationRecord; timeZone: 
         : t("remindersTriggerManualAnon")
       : t("remindersTriggerSchedule");
   return (
-    <li className="flex gap-3.5 px-4 py-3">
+    <li aria-current={selected || undefined} className={cn("flex gap-3.5 px-4 py-3", selected && "bg-muted")}>
       <span aria-hidden className={cn("mt-px flex size-[22px] shrink-0 items-center justify-center rounded-full text-white", tone.dot)}>
         {tone.icon}
       </span>
@@ -409,7 +419,7 @@ function RunRow({ run, timeZone, formatAt }: { run: SimulationRecord; timeZone: 
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
           <span className="font-mono text-[13px] text-subtle-foreground tabular-nums">#{run.number}</span>
           <span className="font-semibold text-foreground tabular-nums">{formatAt(run.runAt, timeZone)}</span>
-          <span className={cn("ml-auto text-[13px] font-medium", tone.text)}>{t(runStatusKey(run.status))}</span>
+          <span className={cn("ml-auto text-[13px] font-medium", tone.text)}>{t(tone.label)}</span>
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
           <span>{trigger}</span>
@@ -428,7 +438,7 @@ function RunRow({ run, timeZone, formatAt }: { run: SimulationRecord; timeZone: 
         </p>
         {shown?.detail ? <p className="mt-1 font-mono text-[11px] break-all text-muted-foreground">{shown.detail}</p> : null}
         {run.channel === "web" && run.status === "delivered" ? (
-          <Link href="/chat" className="mt-1.5 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
+          <Link href="/chat" onClick={() => trackResultOpened(organizationId, run, "web_chat")} className="mt-1.5 inline-block text-[13px] font-medium text-foreground underline underline-offset-4 hover:text-muted-foreground">
             {t("remindersOpenWebChat")}
           </Link>
         ) : null}

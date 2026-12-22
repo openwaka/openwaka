@@ -10,6 +10,7 @@ import { POST as revokeGrant } from "../../app/api/platform/credit-grants/[grant
 import { GET as getOrganization } from "../../app/api/platform/organizations/[organizationId]/route";
 import { GET as listOrganizations } from "../../app/api/platform/organizations/route";
 
+import { captureProductEvents } from "../analytics/capture-fixture";
 import { getStripeConnection, resetStripeForTests } from "../billing/stripe";
 import {
   GetPlatformGrantResponseSchema, GetPlatformOrganizationResponseSchema, ListPlatformOrganizationsResponseSchema,
@@ -262,6 +263,40 @@ it("returns members and the latest 50 grants across all sources with status, rem
   await expectError(await grantRoute(otherGrants[0]!.id), 404, "grant_not_found");
 });
 
+it("loads a full page and email memberships without per-team queries", async (t) => {
+  const pageKey = randomUUID();
+  const teams = Array.from({ length: 20 }, (_, index) => ({
+    id: pageKey + "-" + index, name: pageKey, slug: pageKey + "-" + index, createdAt: oldest,
+  }));
+  await db.insert(tables.organization).values(teams);
+  t.after(async () => { await db.delete(tables.organization).where(inArray(tables.organization.id, teams.map(row => row.id))); });
+  const extraUser = prefix + "-extra";
+  await db.insert(tables.user).values({ id: extraUser, name: "Extra", email: extraUser + "@example.test" });
+  await db.insert(tables.member).values([prefix, extraUser].map(userId => ({
+    id: randomUUID(), organizationId: teams[0].id, userId, role: "member", createdAt: oldest,
+  })));
+  await db.insert(tables.creditGrant).values([
+    { organizationId: teams[0].id, source: "manual", amountMicros: BigInt(30_000), remainingMicros: BigInt(12_345) },
+    { organizationId: teams[0].id, source: "manual", amountMicros: BigInt(30_000), remainingMicros: BigInt(30_000), expiresAt: pastExpiry },
+    { organizationId: teams[1].id, source: "manual", amountMicros: BigInt(50_000), remainingMicros: BigInt(50_000) },
+  ]);
+
+  const queries = t.mock.method(db.$client, "query");
+  const page = ListPlatformOrganizationsResponseSchema.parse(await (await list({ q: pageKey })).json());
+  assert.equal(page.organizations.length, 20);
+  assert.equal(queries.mock.callCount(), 2);
+  const first = page.organizations.find(row => row.id === teams[0].id)!;
+  assert.equal(first.memberCount, 2);
+  assert.equal(first.balanceMicros, "12345");
+  assert.equal(first.balanceCredits, 1);
+  assert.equal(page.organizations.find(row => row.id === teams[1].id)?.balanceMicros, "50000");
+
+  queries.mock.resetCalls();
+  const byEmail = ListPlatformOrganizationsResponseSchema.parse(await (await list({ email })).json());
+  assert.equal(queries.mock.callCount(), 2);
+  assert.deepEqual(byEmail.organizations.find(row => row.id === first.id), { ...first, memberRole: "member" });
+});
+
 it("books a grant, returns the same row on retry, and rejects changes to its terms", async (t) => {
   const log = t.mock.method(console, "info", () => {});
   const grantId = randomUUID();
@@ -487,6 +522,7 @@ it("quotes the lowest USD plan's included credits only on authorized trial reque
 it("issues a manual Team trial once, replays its terms, and revokes only the unspent credits", async (t) => {
   const { organizationId, body } = await trialFixture(t);
   const id = trialId();
+  const product = captureProductEvents(t);
   const first = await grantRoute(id, body);
   assert.equal(first.status, 201);
   const { grant, created } = PutPlatformGrantResponseSchema.parse(await first.json());
@@ -507,6 +543,10 @@ it("issues a manual Team trial once, replays its terms, and revokes only the uns
   const revoked = RevokePlatformGrantResponseSchema.parse(await response.json());
   assert.equal(revoked.revoked, true);
   assert.equal(revoked.revokedCredits, 125);
+  const transitions = [await product.next(), await product.next()];
+  assert.ok(transitions.every(e => e.event === "waka_trial_state_changed" && e.properties.org_id === organizationId));
+  assert.deepEqual(transitions.map(e => e.properties.to_state).sort(), ["active", "revoked"]);
+  await product.none();
   assert.deepEqual(await trialStatus(organizationId), { offerCredits: 2500, current: null });
 });
 

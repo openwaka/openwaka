@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Ban, CalendarDays, ChevronRight, Clock, Copy, List,
 import { cn } from "cn";
 
 import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { DataTablePagination, RowActionsMenu, useSortedPage, type SortableColumn } from "@/components/data-table";
 import { PageHeader, PageLoadError, SearchInput } from "@/components/page-header";
 import { ReminderCalendar } from "@/components/reminder-calendar";
@@ -105,7 +106,7 @@ function subscribeView(listener: () => void) {
 }
 
 export function ReminderView() {
-  const { state, reloadWorkbench, syncError, dataSource } = useDemo();
+  const { state, organizationId, reloadWorkbench, syncError, dataSource } = useDemo();
   const ready = dataSource === "live";
   const router = useRouter();
   const warm = useWarm();
@@ -151,12 +152,15 @@ export function ReminderView() {
 
   const openForm = (mode: ReminderFormMode, opener: HTMLElement | null) => {
     formTriggerRef.current = opener ?? (document.activeElement as HTMLElement);
+    trackProductEvent("waka_schedule_form_opened", {
+      org_id: organizationId, mode: mode.kind, entry_point: "task_list", prefilled: mode.kind !== "create",
+    });
     setFormMode(mode);
   };
 
   const handleRun = (item: ReminderItem) => {
-    void actions.run(item).then((started) => {
-      if (started) router.push(`/reminders/${item.id}?tab=runs`);
+    void actions.run(item).then((result) => {
+      if (result) router.push(`/reminders/${item.id}?tab=runs&run=${encodeURIComponent(result.occurrenceId)}`);
     });
   };
 

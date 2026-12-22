@@ -1,3 +1,5 @@
+import { postLinkReply } from "../lib/channel-welcome";
+import { agentActor } from "../lib/product-events";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWhatsAppAdapter } from "@chat-adapter/whatsapp";
 import { readWhatsappSettings, whatsappKeyPrefix, whatsappLinkedMemberOf, whatsappMemberOf, whatsappSenderAiChatAvailable, type WhatsappSettings } from "@waka/db";
@@ -8,27 +10,41 @@ import { chatSdkChannel, messageContentOf } from "eve/channels/chat-sdk";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { clearTrackedInteractions, type ApprovalUxState } from "../lib/approval-ux";
-import { whatsappBudgetSelection } from "../lib/batch-channel-controls";
+import { whatsappAlwaysSelection, whatsappBudgetSelection } from "../lib/batch-channel-controls";
 import { creditNotice } from "../lib/credit-notice";
 import { deliverFinalReply, fetchFinalReply } from "../lib/final-reply";
 import type { SessionIdentity } from "../lib/identity";
 import { deliverPendingScheduledResults, notifyWhatsappScheduledFailure, recordScheduledReply, recordWindowClosedStatuses } from "../lib/scheduled-delivery";
 import { scheduledSessionAddress } from "../lib/scheduled-run";
-import { memberScope } from "../lib/tool-support";
+import { memberScope, type MemberAuth } from "../lib/tool-support";
 import { applySkillCommand } from "../lib/skill-command";
-import { turnFailureNotice, type TurnFailure } from "../lib/turn-failure";
+import { turnFailureNotice } from "../lib/turn-failure";
 import { installTypedApprovals, typedApprovalAttributes } from "../lib/typed-approvals";
-import { resolveWhatsappInputAuth, whatsappAuth } from "../lib/whatsapp-auth";
+import { resolveWhatsappInputAuth, verifyInteractiveWhatsapp, whatsappAuth, WhatsappLinkChanged } from "../lib/whatsapp-auth";
+import { createBrazilFallback } from "../lib/whatsapp-brazil-fallback";
+import { wrapWhatsappFetch } from "../lib/whatsapp-delivery-diagnostics";
 import { whatsappIntake } from "../lib/whatsapp-intake";
 
-async function reportFailure(failure: TurnFailure, thread: Thread | null, sessionEnded = false) {
-  if (!thread) return;
-  const notice = await turnFailureNotice(failure, sessionEnded);
-  if (notice) await deliverWhatsapp(thread.id, notice);
+function interactiveDelivery(auth: MemberAuth["current"], threadId: string) {
+  const authorize = (sender?: string) => verifyInteractiveWhatsapp(auth, threadId, sender);
+  const post = async (message: string | PostableMarkdown) => {
+    try {
+      return await deliverWhatsapp(threadId, message, authorize);
+    } catch (error) {
+      if (!(error instanceof WhatsappLinkChanged)) throw error;
+    }
+  };
+  return { post, authorize, userId: auth?.attributes.userId };
 }
 
 function createBridge(settings: WhatsappSettings) {
-  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: fetchFinalReply });
+  const state = createPostgresState({
+    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
+    autoCreateSchema: false,
+    keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
+  });
+  const brazil = createBrazilFallback(state, settings);
+  const whatsapp = createWhatsAppAdapter({ ...settings, fetch: wrapWhatsappFetch(fetchFinalReply, brazil) });
   // Eve handles unsupported edits by retiring approval cards and posting sign-in results as new messages.
   const editMessage = whatsapp.editMessage.bind(whatsapp);
   whatsapp.editMessage = async (...args) => {
@@ -41,11 +57,6 @@ function createBridge(settings: WhatsappSettings) {
       throw error;
     }
   };
-  const state = createPostgresState({
-    url: process.env.DATABASE_URL ?? "postgresql://localhost/openwaka",
-    autoCreateSchema: false,
-    keyPrefix: whatsappKeyPrefix(settings.phoneNumberId),
-  });
   const scheduledDelivery = {
     state, phoneNumberId: settings.phoneNumberId, templateName: settings.scheduledTemplate,
     sendTemplate: whatsapp.sendTemplate.bind(whatsapp),
@@ -54,15 +65,15 @@ function createBridge(settings: WhatsappSettings) {
     userName: "Waka",
     adapters: { whatsapp },
     state,
-    // People send several messages in a row: handle each as it arrives and let Eve queue the turns.
+    // Deliver consecutive messages immediately so Eve can steer the running turn.
     concurrency: "concurrent",
-    turnPolicy: "queue",
+    turnPolicy: "steer",
     // WhatsApp cannot edit a sent message: post the reply once when the turn completes.
     streaming: false,
     async resolveInputAuth(event) {
       const auth = await resolveWhatsappInputAuth(event);
-      const budget = whatsappBudgetSelection(event.actionId, event.value);
-      return auth && budget ? { ...auth, attributes: { ...auth.attributes, ...budget } } : auth;
+      const choice = whatsappBudgetSelection(event.actionId, event.value) ?? whatsappAlwaysSelection(event.actionId, event.value);
+      return auth && choice ? { ...auth, attributes: { ...auth.attributes, ...choice } } : auth;
     },
     events: {
       async "content.completed"({ data }, { channel, session }) {
@@ -74,14 +85,13 @@ function createBridge(settings: WhatsappSettings) {
         if (auth?.attributes.scheduledOccurrenceId) {
           await recordScheduledReply(
             auth, thread.id, text,
-            (text, authorize) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }, authorize)),
+            (text, authorize, reply) => deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }, authorize),
+              undefined, reply ? agentActor(auth, session.id + ":" + data.partId) : undefined),
             scheduledDelivery,
           );
         } else {
-          await deliverFinalReply("whatsapp", () => deliverWhatsapp(thread.id, { markdown: text }), {
-            userId: auth?.attributes.userId,
-            post: (notice) => deliverWhatsapp(thread.id, notice),
-          });
+          const delivery = interactiveDelivery(auth, thread.id);
+          await deliverFinalReply("whatsapp", () => delivery.post({ markdown: text }), delivery, agentActor(auth, session.id + ":" + data.partId));
         }
       },
       async "turn.settled"({ data }, { channel, session, view }) {
@@ -99,13 +109,15 @@ function createBridge(settings: WhatsappSettings) {
           return;
         }
         const notice = await creditNotice(data, memberScope({ current: auth }), { view, sessionId: session.id });
-        if (notice) await deliverWhatsapp(channel.thread.id, { markdown: notice });
-        else await reportFailure(data, channel.thread);
+        const message = notice ? { markdown: notice } : await turnFailureNotice(data);
+        if (message) await interactiveDelivery(auth, threadId).post(message);
       },
       async "session.ended"({ data }, { channel, session }) {
         clearTrackedInteractions(channel.state as ApprovalUxState);
         const auth = session.auth.current ?? session.auth.initiator;
-        if (!auth?.attributes.scheduledOccurrenceId) await reportFailure(data, channel.thread, true);
+        if (auth?.attributes.scheduledOccurrenceId || !channel.thread) return;
+        const notice = await turnFailureNotice(data, true);
+        if (notice) await interactiveDelivery(auth, channel.thread.id).post(notice);
       },
     },
   });
@@ -125,7 +137,7 @@ function createBridge(settings: WhatsappSettings) {
     }
     if ((!message.text.trim() && message.attachments.length === 0) || intake.kind === "ignore") return;
     if (intake.kind === "reply") {
-      await thread.post(intake.text);
+      await postLinkReply("whatsapp", intake.welcome, () => thread.post(intake.text));
       return;
     }
     const { member: linkedMember } = intake;
@@ -137,6 +149,7 @@ function createBridge(settings: WhatsappSettings) {
       idempotencyKey: message.id,
       auth: whatsappAuth({ ...linkedMember, orgId: linkedMember.organizationId }, {
         waUserId: message.author.userId,
+        threadId: thread.id,
         ...attributes,
       }),
     });
@@ -153,12 +166,16 @@ function createBridge(settings: WhatsappSettings) {
     state,
     label: "WhatsApp",
     renderPrompt: (localized) => localized.buttons.length ? {
-      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => Button(button)))] }),
+      card: Card({ children: [CardText(localized.prompt), Actions(localized.buttons.map(button => {
+        // WhatsApp limits reply button titles to 20 characters. The full offer stays in the card body.
+        const short = { "Always approve this tool": "Always approve", "Sempre aprovar esta ferramenta": "Sempre aprovar", "Dieses Tool immer genehmigen": "Immer genehmigen" };
+        return Button({ ...button, label: Object.hasOwn(short, button.label) ? short[button.label as keyof typeof short] : button.label });
+      }))] }),
       fallbackText: localized.fallbackText,
     } : localized.fallbackText,
   });
 
-  return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery };
+  return { ...bridge, whatsapp, state, phoneNumberId: settings.phoneNumberId, scheduledDelivery, brazil };
 }
 
 let current: { key: string; bridge: ReturnType<typeof createBridge> } | undefined;
@@ -212,7 +229,7 @@ const template = chatSdkChannel({
   userName: "Waka",
   adapters: {},
   state: createPostgresState({ url: "postgresql://localhost/openwaka", autoCreateSchema: false }),
-  turnPolicy: "queue",
+  turnPolicy: "steer",
 }).channel;
 
 function compiledAdapter(channel: WhatsappChannel): Record<string, unknown> {
@@ -240,7 +257,7 @@ async function handleWebhook(request: Request, args: RouteHandlerArgs<ChannelSta
       },
     });
     // Only process delivery statuses after Chat SDK verifies the signed payload.
-    if (webhook && response.ok) await recordWindowClosedStatuses(await webhook.json(), active.scheduledDelivery);
+    if (webhook && response.ok) await recordWindowClosedStatuses(await webhook.json(), active.scheduledDelivery, active.brazil);
     return response;
   } finally {
     if (webhook && !webhook.bodyUsed) await webhook.body?.cancel();

@@ -7,6 +7,7 @@ import {
   type RevokePlatformGrantBody, type RevokePlatformGrantResponse,
 } from "../contracts/platform";
 import { issueTeamTrial, TRIAL_PREFIX } from "../billing/team-trial";
+import { captureProductEvent } from "../analytics/product-server";
 import { wholeCredits } from "../credits";
 import { platformJson, platformRequest } from "./platform-auth";
 
@@ -58,6 +59,9 @@ export async function putPlatformGrant(request: Request, grantId: string): Promi
       if (grantId.startsWith(TRIAL_PREFIX)) {
         const result = await issueTeamTrial(organizationId, grantId, amountMicros, credits, expiresAt, creditUsd);
         if (result.error) return platformJson({ error: result.error }, result.error === "invalid_request" ? 400 : 409);
+        if (result.created) captureProductEvent("waka_trial_state_changed", {
+          orgId: organizationId, source: "system", key: grantId + ":active", at: result.grant.createdAt,
+        }, { to_state: "active" });
         return platformJson<PutPlatformGrantResponse>({
           grant: serializeGrant(result.grant, creditUsd), created: result.created,
         }, result.created ? 201 : 200);
@@ -106,6 +110,11 @@ export async function revokePlatformGrant(request: Request, grantId: string): Pr
     }
 
     revoked = updated !== undefined;
+    if (updated?.source === "manual" && grantId.startsWith(TRIAL_PREFIX)) {
+      captureProductEvent("waka_trial_state_changed", {
+        orgId: organizationId, source: "system", key: grantId + ":revoked", at: updated.expiresAt ?? undefined,
+      }, { to_state: "revoked" });
+    }
     const revokedMicros = updated?.revokedMicros ?? BigInt(0);
     return platformJson<RevokePlatformGrantResponse>({
       grant: serializeGrant(grant, creditUsd, updated?.expiresAt?.getTime()),

@@ -336,7 +336,7 @@ describe("imessage channel through Photon", { concurrency: 1 }, () => {
     assert.equal(turns.length, start.turns + 1);
   });
 
-  it("starts a turn for each of two messages that arrive at the same time", async () => {
+  it("delivers both messages when two arrive at the same time", async () => {
     photonEnv();
     const handle = newHandle();
     await link(handle);

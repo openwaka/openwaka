@@ -130,6 +130,8 @@ describe("imessage link route", { concurrency: 1 }, () => {
     assert.deepEqual(await (await DELETE(request("DELETE"), params())).json(), { removed: false });
     assert.equal((await POST(request("POST"), params())).status, 200);
     assert.deepEqual(await (await DELETE(request("DELETE"), params())).json(), { removed: true });
+    assert.equal((await events.next()).event, "waka_connection_started");
+    assert.equal((await events.next()).event, "waka_connection_started");
     // Discarding an unused code is not a disconnect.
     await events.none();
     await as(memberUser);

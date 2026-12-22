@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { db, fileScopePrefix, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType } from "@waka/db";
+import { db, fileScopePrefix, MAX_FILE_KEY_BYTES, MAX_FILE_SEGMENT_LENGTH, ObjectFileSystem, ObjectTooLargeError, readFileLimits, sniffContentType } from "@waka/db";
 
 import { CHAT_UPLOAD_MAX_BYTES, CHAT_UPLOAD_MAX_FILES, CHAT_UPLOAD_MAX_PARTS, CHAT_UPLOAD_PART_BYTES, type ChatUpload } from "../chat-upload-limits";
 import { workspaceBlobStore } from "./blob-runtime";
@@ -36,10 +36,39 @@ export function memberUploadPartsPrefix(orgId: string, userId: string) {
   return `${orgId}/uploads/${userId}/`;
 }
 
-/** A filename safe for a path segment, header and display, as saveWhatsappAttachment cleans it. */
-export function cleanUploadName(name: string) {
-  const base = posix.basename(name.replaceAll("\\", "/")).normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, "_").slice(0, 120);
-  return base && base !== "." && base !== ".." ? base : "file";
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+function filenamePrefix(name: string, units: number, bytes: number) {
+  let prefix = "";
+  for (const { segment } of graphemes.segment(name)) {
+    const size = Buffer.byteLength(segment);
+    if (segment.length > units || size > bytes) break;
+    prefix += segment;
+    units -= segment.length;
+    bytes -= size;
+  }
+  return prefix;
+}
+
+/** A path segment that preserves whole characters and leaves space for the final extension. */
+export function cleanUploadName(name: string, maxBytes = MAX_FILE_KEY_BYTES) {
+  if (maxBytes < 1) throw new ChatUploadError("invalid_input", "The upload path is too long.");
+  const base = posix.basename(name.replaceAll("\\", "/")).toWellFormed().normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, "_");
+  const safe = !base || base === "." || base === ".." ? "file" : base;
+  if (safe.length <= MAX_FILE_SEGMENT_LENGTH && Buffer.byteLength(safe) <= maxBytes) return safe;
+  const ext = posix.extname(safe);
+  let stem = safe.slice(0, safe.length - ext.length);
+  // Keep at least the first character of the stem, even when the extension alone exceeds the limit.
+  let first = graphemes.segment(stem)[Symbol.iterator]().next().value?.segment ?? "";
+  if (first.length > MAX_FILE_SEGMENT_LENGTH || Buffer.byteLength(first) > maxBytes) {
+    stem = "file";
+    first = "f";
+  }
+  const suffix = filenamePrefix(ext, MAX_FILE_SEGMENT_LENGTH - first.length, maxBytes - Buffer.byteLength(first));
+  const prefix = filenamePrefix(stem, MAX_FILE_SEGMENT_LENGTH - suffix.length, maxBytes - Buffer.byteLength(suffix));
+  const result = prefix + suffix;
+  if (result && result !== "." && result !== "..") return result;
+  return "file".slice(0, maxBytes);
 }
 
 /** The page's link to a file the member attached: `/api/orgs/<org>/uploads/<hash>/<filename>`. */
@@ -78,7 +107,7 @@ function partKey(orgId: string, userId: string, uploadId: string, part: number) 
 
 export class ChatUploadError extends Error {
   constructor(
-    readonly code: "invalid_input" | "too_large" | "missing_parts" | "quota_exceeded" | "too_many_uploads" | "upload_busy",
+    readonly code: "invalid_input" | "too_large" | "missing_parts" | "quota_exceeded" | "too_many_uploads" | "upload_busy" | "conflict",
     message: string,
   ) {
     super(message);
@@ -104,6 +133,13 @@ async function guardAndSweepUploadQuota(input: {
   const legacyPartsPrefix = scopePrefix + LEGACY_CHAT_UPLOAD_PARTS_DIR;
   const partsPrefix = memberUploadPartsPrefix(orgId, userId);
 
+  // Recursive mkdir adds one marker per missing parent. Any descendant implies a directory.
+  const missingParents = new Set<string>();
+  if (targetKey.startsWith(scopePrefix)) {
+    for (let i = targetKey.indexOf("/", scopePrefix.length); i >= 0; i = targetKey.indexOf("/", i + 1)) {
+      missingParents.add(targetKey.slice(0, i + 1));
+    }
+  }
   let scopeBytes = 0;
   let scopePaths = 0;
   let existingTargetSize: number | null = null;
@@ -117,6 +153,7 @@ async function guardAndSweepUploadQuota(input: {
         continue;
       }
     }
+    for (const dir of missingParents) if (item.key.startsWith(dir)) missingParents.delete(dir);
     scopeBytes += item.size;
     scopePaths += 1;
     if (item.key === targetKey) {
@@ -152,7 +189,7 @@ async function guardAndSweepUploadQuota(input: {
   }
 
   const deltaBytes = existingTargetSize === null ? incomingBytes : Math.max(0, incomingBytes - existingTargetSize);
-  const addPaths = existingTargetSize === null ? 1 : 0;
+  const addPaths = missingParents.size + (existingTargetSize === null ? 1 : 0);
 
   if ((addPaths > 0 && scopePaths + addPaths > limits.maxPaths) || (deltaBytes > 0 && scopeBytes + deltaBytes > limits.quotaScope)) {
     throw new ChatUploadError("quota_exceeded", "Your files are using all of the storage available. Delete some files and try again.");
@@ -211,6 +248,13 @@ async function withChatUploadLock<T>(orgId: string, work: () => Promise<T>): Pro
     await sleep(Math.min(remainingMs, baseMs + jitterMs));
   }
   throw new ChatUploadError("upload_busy", "Another upload is in progress. Please try again.");
+}
+
+/** Only staging keys are cancellable. A final part that already committed stays in the inbox. */
+export async function cancelChatUpload(orgId: string, userId: string, uploadId: string) {
+  if (!UPLOAD_ID.test(uploadId)) throw new ChatUploadError("invalid_input", "Invalid upload ID.");
+  const keys = Array.from({ length: CHAT_UPLOAD_MAX_PARTS - 1 }, (_, part) => partKey(orgId, userId, uploadId, part));
+  await withChatUploadLock(orgId, () => workspaceBlobStore().objects().deleteMany(keys));
 }
 
 /**
@@ -273,10 +317,13 @@ export async function receiveChatUploadPart(input: {
     chunks.push(bytes);
     const data = Buffer.concat(chunks);
     if (data.byteLength > CHAT_UPLOAD_MAX_BYTES) throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
-    const filename = cleanUploadName(input.name);
     const hash = createHash("sha256").update(data).digest("hex").slice(0, 24);
+    const folder = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + inboxPath(hash, "").slice(1);
+    // ObjectFileSystem also checks for a directory marker (key + "/") before creating the file.
+    const filename = cleanUploadName(input.name, MAX_FILE_KEY_BYTES - Buffer.byteLength(folder) - 1);
+    const url = chatUploadUrl(orgId, hash, filename);
     const path = inboxPath(hash, filename);
-    const targetKey = fileScopePrefix({ kind: "user", organizationId: orgId, userId }) + path.slice(1);
+    const targetKey = folder + filename;
     // Earlier staging parts were already removed above, so quota checks count the final file once without double counting.
     await guardAndSweepUploadQuota({
       orgId,
@@ -287,18 +334,23 @@ export async function receiveChatUploadPart(input: {
     });
     const mediaType = uploadMediaType(data, input.type);
     const fs = memberFiles(orgId, userId);
-    await fs.mkdir(posix.dirname(path), { recursive: true });
-    // "stale" means this exact file is already there: the path is named by its content.
     try {
-      await fs.putBytes(path, data, { expected: { id: null, sha256: null }, contentType: mediaType });
+      await fs.mkdir(posix.dirname(path), { recursive: true });
+      const result = await fs.putBytes(path, data, { expected: { id: null, sha256: null }, contentType: mediaType });
+      if (result.status === "stale") {
+        const saved = await readChatUpload(orgId, userId, hash, filename);
+        if (!saved || !data.equals(saved.bytes)) {
+          throw new ChatUploadError("conflict", "The saved file changed. Rename your file and attach it again.");
+        }
+      }
     } catch (error) {
       if (error instanceof Error && error.message === "file_too_large") throw new ChatUploadError("too_large", "The file is larger than 25 MB.");
-      if (error instanceof Error && /quota_exceeded$/.test(error.message)) {
+      if (error instanceof Error && (error.message === "path_limit_exceeded" || /quota_exceeded$/.test(error.message))) {
         throw new ChatUploadError("quota_exceeded", "Your files are using all of the storage available. Delete some files and try again.");
       }
       throw error;
     }
-    return { url: chatUploadUrl(orgId, hash, filename), filename, mediaType, size: data.byteLength };
+    return { url, filename, mediaType, size: data.byteLength };
   });
 }
 

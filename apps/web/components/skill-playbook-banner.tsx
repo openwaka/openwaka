@@ -1,5 +1,7 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+
 import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy, FileText } from "lucide-react";
@@ -51,6 +53,11 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
       ? t("skillsSetupReady")
       : t("skillsSetupTeam");
 
+  function launchChat() {
+    trackProductEvent("waka_skill_selected", { origin: "skill_detail", source_kind: source });
+    trackProductEvent("waka_playbook_started", { category: card.category, signed_in: true, destination: "chat" });
+  }
+
   return (
     <section aria-label={card.title} className="border-b border-border bg-sidebar/60 px-4 py-6 md:px-8">
       <div className="mx-auto flex max-w-[780px] flex-col gap-5">
@@ -79,7 +86,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
               <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
           ) : canLaunch ? (
-            <Link href={skillChatHref(name, primaryPrompt)} className={buttonVariants({ size: "sm" })}>
+            <Link onClick={launchChat} href={skillChatHref(name, primaryPrompt)} className={buttonVariants({ size: "sm" })}>
               {t("skillsTryInChat")}
               <ArrowUpRight className="size-3.5" aria-hidden />
             </Link>
@@ -93,7 +100,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
             ? connectedChannels.map((channel) => (
                 <a
                   key={channel.id}
-                  href={skillChannelHref(channel, name, primaryPrompt)}
+                  onClick={() => trackProductEvent("waka_skill_selected", { origin: "skill_detail", source_kind: source })} href={skillChannelHref(channel, name, primaryPrompt)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className={buttonVariants({ variant: "outline", size: "sm" })}
@@ -123,7 +130,7 @@ export function SkillPlaybookBanner({ name, description, source, enabled, shadow
                 >
                   {canLaunch ? (
                     <Link
-                      href={skillChatHref(name, prompt)}
+                      onClick={launchChat} href={skillChatHref(name, prompt)}
                       className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left text-foreground/90 hover:text-foreground"
                     >
                       <span className="min-w-0 flex-1 leading-[1.55]">“{prompt}”</span>

@@ -12,7 +12,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 
 ## Budget & Scope
 
-- **Hard user caps**: A stated platform list, time window, account list, post count or USD cap is a ceiling. Skip any excluded deliverable.
+- **Hard user caps**: A stated platform list, time window, account list, post count or USD cap is a ceiling. Skip the Excel workbook **only** if the user explicitly asks for chat-only / no file; otherwise building and delivering it via `send_file()` is required by default.
 - **Defaults when unspecified**: last `7` days; X + Reddit for English/global topics, Xiaohongshu + Douyin for Chinese-market topics; max `$0.30` AIsa spend (never above `$0.50` without asking). Watchlist mode: up to `20` accounts.
 - **One batch per stage**: Put every discovery call into **one** `aisa_quote()` → `aisa_run()` batch (≤ 20 calls). Run at most one follow-up batch (Reddit comments on the top threads, or page 2 of the strongest query) only if budget remains. Never split into repeated small approvals.
 - **Stop & deliver**: At the cap, stop collecting and deliver with what you have; name skipped platforms or queries as **Not checked**.
@@ -43,9 +43,9 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 - **Watchlist mode**: one `get_twitter_user_last_tweets` per account (`userName`). Reposts are skipped and only posts inside the window (since the last digest) are kept.
 - Then run, in one `bash` call, on every saved result file:
   ```bash
-  mkdir -p outputs/radar && python3 <skill-dir>/scripts/radar.py posts <run1.json> [<run2.json> ...] --since YYYY-MM-DD --until YYYY-MM-DD -o outputs/radar/posts.json
+  mkdir -p outputs/radar && python3 <skill-dir>/scripts/radar.py posts <run1.json> [<run2.json> ...] --since YYYY-MM-DD --until YYYY-MM-DD --match "<topic-regex>" -o outputs/radar/posts.json
   ```
-  It prints calls, spend, failures, per-call counts, in-window posts by platform and the top posts (≤ 2 KB).
+  In **Topic mode**, pass `--match "<topic-regex>"` (e.g. key topic terms and common slang/synonyms) whenever broad subreddit feeds are included so unrelated posts are cleanly excluded rather than flooding `Themes`/`Other` (omit `--match` in Watchlist mode). It prints calls, spend, failures, per-call counts, in-window posts by platform and the top posts (≤ 2 KB).
 
 ### Step 3: Dig into the top threads (optional, one batch)
 If budget remains and the user wants the "why", pull comments for the 2–3 highest-engagement Reddit threads with `get_reddit_post_comments` and re-run `radar.py posts` over all files. Comments land in their own sheet.
@@ -56,7 +56,7 @@ Write `outputs/radar/themes.json` — 3–6 themes, most specific first, each `{
 python3 <skill-dir>/scripts/radar.py report outputs/radar/posts.json outputs/radar/themes.json --title "<topic>, <window>" -o outputs/radar/spec.json \
  && python3 <skill-dir>/references/build_xlsx.py outputs/radar/spec.json outputs/<topic-slug>-trend-radar_<date>.xlsx
 ```
-If **Other** holds most of the on-topic posts, adjust the patterns once and re-run; do not loop. The workbook has `Themes` (formula counts and engagement, platforms, 3 example links), `Posts`, `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend). Send it with `send_file()` unless the user only wants the chat digest.
+If **Other** holds most of the on-topic posts, adjust the patterns (or pass `--match` to filter off-topic subreddit posts) once and re-run; do not loop. The workbook has `Themes` (formula counts and engagement, platforms, 3 example links), `Posts`, `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend, excluded off-topic count). **Always deliver the generated workbook with `send_file()`** (unless the user explicitly asked for chat-only / no file) — never withhold the workbook because some posts remain in `Other`; note any caveat briefly in chat while still sending the file.
 
 ### Step 5: Offer the recurring digest
 After delivering, offer once to repeat it (daily for watchlists, weekly for topics). On a yes, call `schedule_task()` with:
@@ -69,7 +69,7 @@ Check `list_scheduled_tasks()` first to avoid duplicates. On WhatsApp, a schedul
 
 ## Chat Reply Format
 
-Short and phone-readable, in the **user's language**; the file holds the detail:
+Keep the final chat message strictly **under 140 words** (6–8 short lines total; keep each theme bullet to one crisp sentence of ~12–18 words), in the **user's language**, and put the complete summary in your final message after `send_file()`; the file holds the detail:
 - **Line 1**: window, platforms, posts reviewed, actual AIsa spend, and anything **Not checked** or failed.
 - **3–6 theme bullets**: theme name — post count + the single strongest example (short quote or title + link).
 - **"What to do with it"**: 2–3 concrete moves tied to themes (a reply angle, a content idea, a product or messaging fix, a thread worth joining).

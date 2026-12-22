@@ -1,4 +1,5 @@
-import { db, isCurrentImessageLink, listConnectionAccounts, listEnabledMcpServers, readImessageSettings } from "@waka/db";
+import { listReadyMcpServers } from "../mcp-oauth-lock";
+import { db, isCurrentImessageLink, isCurrentWhatsappLink, listConnectionAccounts, readImessageSettings, readWhatsappSettings } from "@waka/db";
 
 import { configuredChatApps, slackConfigured, type ChatAppId } from "../chat-apps";
 import type { OrgActor } from "./org-context";
@@ -18,14 +19,14 @@ export async function readSetupProgress(actor: OrgActor) {
       where: { organizationId, userId },
       columns: { id: true },
       with: {
-        whatsappBinding: { columns: { waUserId: true } },
+        whatsappBinding: { columns: { waUserId: true, teamNumber: true } },
         telegramBinding: { columns: { boundAt: true } },
         imessageBinding: { columns: { handle: true, line: true } },
       },
     }),
     db.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } }),
     listConnectionAccounts(organizationId, undefined, userId),
-    listEnabledMcpServers(organizationId),
+    listReadyMcpServers(organizationId),
     db.query.reminder.findFirst({ where: { organizationId, createdByUserId: userId, status: "active", kind: { ne: "once" } }, columns: { id: true } }),
     db.query.member.findFirst({ where: { organizationId, userId: { ne: userId } }, columns: { id: true } }),
   ]);
@@ -33,7 +34,7 @@ export async function readSetupProgress(actor: OrgActor) {
   const linked = apps.filter((app) => {
     switch (app) {
       case "slack": return Boolean(slack);
-      case "whatsapp": return Boolean(member?.whatsappBinding?.waUserId);
+      case "whatsapp": return isCurrentWhatsappLink(member?.whatsappBinding, readWhatsappSettings()?.displayNumber ?? null);
       case "telegram": return Boolean(member?.telegramBinding?.boundAt);
       case "imessage": return isCurrentImessageLink(member?.imessageBinding, readImessageSettings()?.line ?? null);
     }
@@ -41,7 +42,7 @@ export async function readSetupProgress(actor: OrgActor) {
   return {
     apps,
     linked,
-    tools: accounts.length > 0 || mcpServers.length > 0,
+    tools: accounts.some(account => account.status === "active") || mcpServers.length > 0,
     routine: Boolean(routine),
     teammates: Boolean(others),
   };

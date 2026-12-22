@@ -1550,7 +1550,7 @@
       },
       "terms": {
         "title": "Termos de Serviço · Waka",
-        "description": "Termos que regem o serviço hospedado da Waka em openwaka.com pela AIPAY INC. (AIsa), incluindo contas, apps de mensagem e dados."
+        "description": "Termos que regem o serviço hospedado da Waka em openwaka.com pela AIPay, Inc. (AIsa), incluindo contas, apps de mensagem e dados."
       },
       "support": {
         "title": "Ajuda e Suporte · Waka",
@@ -1569,6 +1569,12 @@
       "title": "Programa de parceiros da Waka · OpenWaka",
       "description": "Conheça o programa de parceiros da Waka. Simule comissões sobre o plano Team e recargas, veja como indicar clientes por e-mail e confira os repasses."
     }
+  },
+  "AdConsent": {
+    "text": "A Waka pode salvar este clique em um cookie e usar o PostHog para associar seu cadastro e suas compras ao {platform} por até 90 dias?",
+    "privacy": "Privacidade",
+    "decline": "Recusar",
+    "allow": "Permitir"
   },
   "LanguageBar": {
     "text": "Esta página também está disponível em português.",

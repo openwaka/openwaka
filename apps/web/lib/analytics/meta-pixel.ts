@@ -2,9 +2,9 @@ import { PRIVATE_LINK_NEXT, PRIVATE_LINK_PATH } from "./private-links";
 
 const META_PIXEL_ID_PATTERN = /^\d{5,20}$/;
 
-/** Private routes, and partner click IDs or referral keys, never reach Meta Pixel. */
+/** Private routes, and Google or partner click IDs or referral keys, never reach Meta Pixel. */
 const META_PIXEL_EXCLUDED_PATH = PRIVATE_LINK_PATH;
-const META_PIXEL_EXCLUDED_QUERY = new RegExp(`(?:^|[?&])(?:dub_id|via)=|${PRIVATE_LINK_NEXT.source}`, "i");
+const META_PIXEL_EXCLUDED_QUERY = new RegExp(`(?:^|[?&])(?:dub_id|via|gclid|gbraid|wbraid)=|${PRIVATE_LINK_NEXT.source}`, "i");
 
 /**
  * Validate NEXT_PUBLIC_META_PIXEL_ID. Meta Pixel IDs are numeric strings; blank or non-numeric values keep the pixel
@@ -24,9 +24,19 @@ export function isMetaPixelExcludedUrl(pathname: string, search = ""): boolean {
   return META_PIXEL_EXCLUDED_PATH.test(cleanPath) || META_PIXEL_EXCLUDED_QUERY.test(search);
 }
 
-/** Check whether the one-shot Meta Pixel registration flag cookie is present in document.cookie. */
-export function hasMetaPixelRegistrationCookie(cookieHeader: string): boolean {
-  return /(?:^|;\s*)waka_meta_reg=1(?:;|$)/.test(cookieHeader);
+/** Standalone Pixel sends a flag. Consented PostHog conversions share their UUID with the browser for deduplication. */
+export function metaPixelRegistration(cookieHeader: string) {
+  return /(?:^|;\s*)waka_meta_reg=(1|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:;|$)/.exec(cookieHeader)?.[1];
+}
+
+/** Run the same guarded snippet only after Allow or on the return from a consented registration. */
+export function startConsentedPixel() {
+  const pixelId = metaPixelId(process.env.NEXT_PUBLIC_META_PIXEL_ID);
+  if (!pixelId || window.fbq || isMetaPixelExcludedUrl(location.pathname, location.search)) return;
+  if (navigator.doNotTrack === "1" || ("globalPrivacyControl" in navigator && navigator.globalPrivacyControl)) return;
+  const script = document.createElement("script");
+  script.textContent = metaPixelInitScript(pixelId);
+  document.head.appendChild(script);
 }
 
 /**

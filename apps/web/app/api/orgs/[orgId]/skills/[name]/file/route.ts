@@ -1,3 +1,4 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 import { isTextContent, readSkillFileForOrg, saveSkillFileForOrg } from "@/lib/api/skills-api";
@@ -52,5 +53,6 @@ export async function PUT(request: Request, { params }: Params) {
   const blobs = workspaceBlobStore();
   const saved = await saveSkillFileForOrg(ctx.actor, name, path, { content: body.content, etag: body.etag }, blobs);
   if (!saved.ok) return json({ error: saved.error, ...(saved.reason ? { reason: saved.reason } : {}) }, saved.status);
+  captureProductEvent("waka_skill_state_changed", { userId: ctx.actor.userId, orgId }, { source_kind: "team", action: "save" });
   return json({ etag: saved.etag });
 }

@@ -1,3 +1,4 @@
+import { captureProductEvent } from "@/lib/analytics/product-server";
 import { db, startTelegramBinding, tables } from "@waka/db";
 import QRCode from "qrcode";
 import { captureConversion } from "@/lib/analytics/server";
@@ -56,6 +57,9 @@ export async function POST(request: Request, params: Params) {
     return json({ error: "telegram_setup_failed" }, 503);
   }
   const { code, expiresAt } = await startTelegramBinding(binding.member.id);
+  captureProductEvent("waka_connection_started", { userId: binding.userId, orgId: binding.organizationId }, {
+    kind: "channel", provider_class: "telegram", method: "link_code", scope: "personal", entry_point: "console",
+  });
   // The start code cannot be typed, so the link is also given as a QR code for a phone with Telegram.
   const link = `https://t.me/${username}?start=${code}`;
   return json({ link, qrImage: await QRCode.toDataURL(link, { width: 240 }), expiresAt: expiresAt.toISOString() });

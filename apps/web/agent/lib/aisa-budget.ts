@@ -1,3 +1,4 @@
+import { rejectedApproval } from "./product-events";
 import { createHash } from "node:crypto";
 import { db } from "@waka/db";
 import { sql } from "drizzle-orm";
@@ -102,6 +103,7 @@ export function sameMember({ request: { principal: requester }, response: { prin
       typeof requester?.attributes.orgId === "string" && requester.attributes.orgId === responder.attributes.orgId) {
     return { status: "allowed" as const };
   }
+  rejectedApproval(responder, "wrong_requester");
   return { status: "rejected" as const, reason: "Only the requesting member can answer this AIsa approval." };
 }
 
@@ -123,5 +125,6 @@ export async function approveAisaBatch(ctx: ApprovalResponseContext) {
         AND expires_at > now() AND value = ${budgetMicros} RETURNING cache_key`, "objects");
     if (rows.length === 1) return member;
   }
+  rejectedApproval(ctx.response.principal, "stale_card");
   return { status: "rejected" as const, reason: "This conversation budget does not match the current approval." };
 }

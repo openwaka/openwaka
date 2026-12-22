@@ -274,13 +274,13 @@ test("due WhatsApp reminders can stay silent or queue results after both kinds o
     const beforeInbound = outbound.length;
     const { code } = await t.api(user, `/api/orgs/${team.id}/channels/whatsapp`, { method: "POST" });
     t.assert.equal((await inbound("wamid.BIND", code)).status, 200);
-    // The member's account language is Portuguese, so the welcome is too.
+    // The Portuguese welcome includes the team's enabled order server.
     const confirmation = [
       `Sua conta Waka está vinculada à equipe ${team.name}. Sou a assistente de IA da equipe. É só me dizer o que precisa, por exemplo:`,
       "1. O que os concorrentes anunciaram esta semana?",
       "2. Resuma este contrato (me envie o arquivo)",
       "3. Toda segunda às 9h, me lembre de enviar o relatório semanal",
-      "Conecte as ferramentas da equipe na Waka e eu também trabalho com os dados de vocês.",
+      "Já conectado e pronto para usar: Test orders — pode me pedir para consultar dados ou executar tarefas com eles agora mesmo.",
     ].join("\n");
     await waitFor(() => outbound.some(message => message.text?.body === confirmation), { message: "exempt team link confirmation" });
     t.assert.deepEqual(outbound.slice(beforeInbound).map(message => message.text?.body), [

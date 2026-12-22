@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import channel from "../channels/whatsapp";
-import { sessionIdentity } from "../lib/identity";
+import { requireMember } from "../lib/tool-support";
 import { saveWhatsappAttachment } from "../lib/whatsapp-files";
 
 export default defineTool({
@@ -16,8 +16,13 @@ export default defineTool({
   async execute(input, ctx) {
     if (!isChannel(ctx.channel, channel)) throw new Error("This tool needs a WhatsApp attachment.");
     const auth = ctx.session.auth.current;
-    const identity = sessionIdentity(auth ? { current: auth } : undefined);
+    if (auth?.authenticator !== "waka-whatsapp" || auth.attributes.scheduledOccurrenceId ||
+        !ctx.channel.metadata.threadId || ctx.channel.metadata.threadId !== auth.attributes.threadId) {
+      throw new Error("This attachment requires the original WhatsApp chat.");
+    }
+    const authorize = () => requireMember(ctx.session.auth);
+    const identity = await authorize();
     const blobs = workspaceBlobStore(process.env, identity.orgId);
-    return saveWhatsappAttachment({ ...input, identity, blobs, sandbox: await ctx.getSandbox(), signal: ctx.abortSignal });
+    return saveWhatsappAttachment({ ...input, identity, authorize, blobs, sandbox: await ctx.getSandbox(), signal: ctx.abortSignal });
   },
 });

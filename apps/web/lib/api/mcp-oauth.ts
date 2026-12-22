@@ -1,3 +1,5 @@
+import { lockMcpOAuth } from "../mcp-oauth-lock";
+import { captureProductEvent } from "../analytics/product-server";
 import { randomBytes } from "node:crypto";
 
 import { mcpAllowPrivateNetwork } from "@waka/connector-client/mcp";
@@ -7,9 +9,8 @@ import {
   finishMcpAuthorization,
   freshMcpAccessToken,
   readMcpOAuthState,
-  type McpOAuthState,
 } from "@waka/connector-client/mcp-oauth";
-import { openChannelSecret, readMcpServer, sealChannelSecret, withMcpOAuthLock } from "@waka/db";
+import { openChannelSecret, withMcpOAuthLock, sealChannelSecret } from "@waka/db";
 
 import { captureConversion } from "../analytics/server";
 import { appBaseURL } from "../auth/origin";
@@ -47,20 +48,9 @@ function options(): { allowPrivateNetwork: boolean; timeoutMs: number } {
   return { allowPrivateNetwork: mcpAllowPrivateNetwork(), timeoutMs: OAUTH_TIMEOUT_MS };
 }
 
-/** Run fn on the server's grant under its row lock. */
-async function lockMcpOAuth<T>(
-  organizationId: string,
-  id: string,
-  fn: (state: McpOAuthState) => Promise<{ value: T; next?: McpOAuthState }>,
-): Promise<T> {
-  const locked = await withMcpOAuthLock(organizationId, id, async (raw) => fn(readMcpOAuthState(raw)));
-  if (!locked) throw new McpOAuthError("not_authorized", "The MCP server no longer exists.");
-  return locked.value;
-}
-
 /** A usable access token for a saved OAuth server (connection test on the page). */
-export function mcpOAuthToken(organizationId: string, id: string, rejected?: string): Promise<string> {
-  return freshMcpAccessToken({ lock: (fn) => lockMcpOAuth(organizationId, id, fn), rejected, options: options() });
+export function mcpOAuthToken(organizationId: string, id: string, rejected?: string, url?: string): Promise<string> {
+  return freshMcpAccessToken({ lock: (fn) => lockMcpOAuth(organizationId, id, fn, "web", url ? { url } : undefined), rejected, options: options() });
 }
 
 /**
@@ -73,17 +63,16 @@ export async function startMcpOAuth(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<{ ok: true; authorizationUrl: string; cookie: string } | { ok: false; status: number; error: McpOAuthStartError }> {
   if (!isOrgAdminRole(actor.role)) return { ok: false, status: 403, error: "forbidden_role" };
-  const stored = await readMcpServer(actor.organizationId, id);
-  if (!stored) return { ok: false, status: 404, error: "not_found" };
-  if (!stored.oauthCiphertext) return { ok: false, status: 400, error: "not_oauth" };
   const base = appBaseURL(env)?.replace(/\/+$/, "");
   if (!base) return { ok: false, status: 500, error: "app_url_missing" };
   const redirectUrl = `${base}${CALLBACK_PATH}`;
   const state = randomBytes(24).toString("base64url");
   try {
-    const authorizationUrl = await lockMcpOAuth(actor.organizationId, id, async (current) => {
+    const locked = await withMcpOAuthLock<{ url: string; codeVerifier: string } | null>(actor.organizationId, id, async (raw, server) => {
+      if (!raw) return { value: null };
+      const current = readMcpOAuthState(raw);
       const begun = await beginMcpAuthorization({
-        serverUrl: stored.url,
+        serverUrl: server.url,
         redirectUrl,
         state,
         current,
@@ -91,8 +80,11 @@ export async function startMcpOAuth(
         ...(base.startsWith("https://") ? { clientMetadataUrl: `${base}${CLIENT_METADATA_PATH}`, clientUri: base, logoUri: `${base}${LOGO_PATH}` } : {}),
         options: options(),
       });
-      return { value: { url: begun.authorizationUrl, codeVerifier: begun.codeVerifier }, next: { ...current, pending: begun.next.pending } };
+      return { value: { url: begun.authorizationUrl, codeVerifier: begun.codeVerifier }, next: begun.next };
     });
+    if (!locked) return { ok: false, status: 404, error: "not_found" };
+    const authorizationUrl = locked.value;
+    if (!authorizationUrl) return { ok: false, status: 400, error: "not_oauth" };
     const pending: Pending = {
       serverId: id,
       organizationId: actor.organizationId,
@@ -102,8 +94,14 @@ export async function startMcpOAuth(
       expiresAt: Date.now() + PENDING_MS,
     };
     const sealed = sealChannelSecret(JSON.stringify(pending), env);
-    return { ok: true, authorizationUrl: authorizationUrl.url, cookie: pendingCookie(sealed, base, PENDING_MS / 1000) };
+    captureProductEvent("waka_connection_started", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", method: "oauth", scope: "team", entry_point: "console",
+    });
+    return { ok: true, authorizationUrl: authorizationUrl.url, cookie: pendingCookie(state, sealed, base, PENDING_MS / 1000) };
   } catch (error) {
+    captureProductEvent("waka_connection_failed", { userId: actor.userId, orgId: actor.organizationId }, {
+      kind: "connector", provider_class: "custom_mcp", phase: "start", reason: error instanceof McpOAuthError ? "provider" : "configuration",
+    });
     if (error instanceof McpOAuthError) return { ok: false, status: 400, error: `oauth_${error.code}` };
     return { ok: false, status: 500, error: "secret_unavailable" };
   }
@@ -122,24 +120,41 @@ export async function completeMcpOAuth(
   const base = appBaseURL(env)?.replace(/\/+$/, "") ?? new URL(request.url).origin;
   const done = new Response(null, {
     status: 302,
-    headers: { location: `${base}/connector/callback`, "set-cookie": pendingCookie("", base, 0), "cache-control": "no-store" },
+    headers: { location: `${base}/connector/callback`, "cache-control": "no-store" },
   });
   const url = new URL(request.url);
-  const pending = readPending(request, env);
+  const state = url.searchParams.get("state");
+  if (!state || !/^[A-Za-z0-9_-]{32}$/.test(state)) return done;
+  const pending = readPending(request, state, env);
+  if (!pending || pending.state !== state) return done;
+  done.headers.set("set-cookie", pendingCookie(state, "", base, 0));
   const code = url.searchParams.get("code");
-  if (!pending || pending.expiresAt < Date.now() || url.searchParams.get("state") !== pending.state || !code) return done;
+  if (pending.expiresAt < Date.now()) return done;
+  if (!code && !url.searchParams.has("error")) return done;
   const ctx = await member(request, pending.organizationId);
   if (!ctx.ok || ctx.actor.userId !== pending.userId || !isOrgAdminRole(ctx.actor.role)) return done;
+  const failed = (reason: "denied" | "provider") => captureProductEvent("waka_connection_failed", {
+    userId: ctx.actor.userId, orgId: pending.organizationId, key: `${pending.serverId}/${pending.expiresAt}`, at: new Date(pending.expiresAt - PENDING_MS),
+  }, { kind: "connector", provider_class: "custom_mcp", phase: "exchange", reason });
+  if (!code) {
+    failed(url.searchParams.get("error") === "access_denied" ? "denied" : "provider");
+    return done;
+  }
   try {
-    let reconnect = false;
-    await lockMcpOAuth(pending.organizationId, pending.serverId, async (current) => ({
-      value: reconnect = Boolean(current.grant),
-      next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
-    }));
+    const reconnect = await lockMcpOAuth(pending.organizationId, pending.serverId, async (current, serverUrl) => {
+      if (current.pending?.state !== state || current.pending.serverUrl !== serverUrl) {
+        throw new McpOAuthError("not_started", "This authorization is no longer current.");
+      }
+      return {
+        value: Boolean(current.grant),
+        next: await finishMcpAuthorization({ current, code, codeVerifier: pending.codeVerifier, redirectUrl: `${base}${CALLBACK_PATH}`, iss: url.searchParams.get("iss"), options: options() }),
+      };
+    });
     captureConversion("waka_connector_connected", ctx.actor.userId, undefined, {
       org_id: pending.organizationId, connector: "custom_mcp", auth: "oauth", scope: "team", reconnect,
     });
-  } catch {
+  } catch (error) {
+    if (!(error instanceof McpOAuthError && error.code === "not_started")) failed("provider");
     // The detail page sees the server is still not authorized and says so.
   }
   return done;
@@ -161,13 +176,15 @@ export function mcpClientMetadata(env: NodeJS.ProcessEnv = process.env): Record<
   };
 }
 
-function pendingCookie(value: string, base: string, maxAgeSeconds: number): string {
+function pendingCookie(state: string, value: string, base: string, maxAgeSeconds: number): string {
   const secure = base.startsWith("https://") ? "; Secure" : "";
-  return `${MCP_OAUTH_COOKIE}=${value}; Path=${CALLBACK_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${secure}`;
+  return `${MCP_OAUTH_COOKIE}_${state}=${value}; Path=${CALLBACK_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${secure}`;
 }
 
-function readPending(request: Request, env: NodeJS.ProcessEnv): Pending | null {
-  const raw = request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${MCP_OAUTH_COOKIE}=([^;]+)`))?.[1];
+function readPending(request: Request, state: string, env: NodeJS.ProcessEnv): Pending | null {
+  const key = `${MCP_OAUTH_COOKIE}_${state}=`;
+  const raw = request.headers.get("cookie")?.split(";").map(pair => pair.trim())
+    .find(pair => pair.startsWith(key))?.slice(key.length);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(openChannelSecret(raw, env)) as Partial<Pending>;

@@ -18,6 +18,7 @@ A skill is a short written procedure, with optional scripts and reference files,
 Waka comes with these built-in skills, all on by default:
 
 - Word documents: create, read and edit Word files and templates.
+- [Brand kit](personalization-and-brand-kit.md) helps you set up reusable brand guidelines and assets from Team settings.
 - PDF: read, merge, split, fill, watermark, create and OCR PDF files.
 - PowerPoint: create, read and edit slide decks and templates.
 - Excel: create, clean, fix and convert spreadsheets and CSV files.
@@ -38,7 +39,7 @@ Waka comes with these built-in skills, all on by default:
 
 The research skills use Waka's paid web data service, so it must be available on your installation. The lead finder and influencer skills can also draft outreach emails if an email account is connected, and send them only after you confirm.
 
-Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team.
+Everyone can browse skills and download them as ZIP files on the Skills page. Only admins can add, edit, turn off, turn on or delete team skills, and turn built-in skills on or off for the team. If the team has reached its file limit, a skill you try to turn off stays on. Free a file slot and try again.
 
 ## How to use it
 

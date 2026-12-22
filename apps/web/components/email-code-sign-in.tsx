@@ -1,5 +1,9 @@
 "use client";
 
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { accessFailureReason } from "@/lib/analytics/access-reason";
+import { signInStarted, signInFailed } from "@/lib/analytics/access-flow";
+
 import { useEffect, useId, useRef, useState } from "react";
 
 import { AuthTitle, authButtonClass, authInputClass } from "@/components/auth-shell";
@@ -83,10 +87,12 @@ export function EmailCodeSignIn({
     return () => window.clearTimeout(timer);
   }, [now, resendAt, step]);
 
-  async function sendCode(): Promise<boolean> {
+  async function sendCode(resend: boolean): Promise<boolean> {
     const target = email.trim();
     const result = await authClient.emailOtp.sendVerificationOtp({ email: target, type: "sign-in" });
+    trackProductEvent("waka_code_requested", { purpose: "sign_in", resend, outcome: result.error ? "rejected" : "accepted", ...(result.error && { reason: accessFailureReason(result.error) }) });
     if (result.error) {
+      if (!resend) signInFailed("email_code", "request_code", result.error);
       const key = errorCopyKey(result.error);
       // BotID's bot check (the captcha plugin in auth.ts) is the only source of 403s on the code endpoint.
       if (key === "errorForbidden") setErrorKey("loginErrorBotCheck");
@@ -115,7 +121,8 @@ export function EmailCodeSignIn({
       return;
     }
     setPending("send");
-    const sent = await sendCode();
+    signInStarted("email_code");
+    const sent = await sendCode(false);
     setPending(null);
     if (!sent) return;
     setCode("");
@@ -137,6 +144,7 @@ export function EmailCodeSignIn({
     });
     if (result.error) {
       setPending(null);
+      signInFailed("email_code", "verify_code", result.error);
       const mapped = errorCopyKey(result.error);
       const key = mapped === "errorGeneric" ? "loginErrorCodeInvalid" : mapped;
       if (key === "loginErrorCodeAttempts") setExhaustedFor(emailKey);
@@ -173,7 +181,7 @@ export function EmailCodeSignIn({
     setErrorKey(null);
     setNotice(null);
     setPending("resend");
-    const sent = await sendCode();
+    const sent = await sendCode(true);
     setPending(null);
     if (sent) {
       setCode("");

@@ -2,47 +2,31 @@ import {
   transaction,
   billingEnabled,
   db as database,
-  ensureStarterCredits,
   listActiveCreditGrants,
   readCreditBalance,
   readCreditPeriod,
   readStarterOffer,
-  type Database,
   type TopUpSource,
 } from "@waka/db";
-import { sql } from "drizzle-orm";
 
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, readCreditMarkup, roundRatio, type StarterSource, type StarterStage } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_CENT, MICROS_PER_USD, type StarterSource, type StarterStage } from "@waka/db/credits";
 
+import { ensureStarterGrants } from "../billing/starter-grants";
+import { captureProductEvent } from "../analytics/product-server";
+import { adChannels } from "../analytics/config";
 import { readInvoiceHistory, unpaidRenewal } from "../billing/invoice-report";
 import { oneTimeTopUpsEnabled } from "../billing/settings";
 import { findTeamTrial } from "../billing/team-trial";
 import { findCurrentSubscription, getAutoTopUpPacks, getStripeConnection, getStripePacks, getStripePlans, isBillingCurrency, requestCurrency, stripeRequest, subscriptionPaymentDetails, type BillingCurrency } from "../billing/stripe";
 import { activeStripeSubscription, ActiveSubscriptionRequired, CardConsentRequired, CardRequired, chargeTopUp, findRequestedTopUp, grantPaidTopUpInvoice, lockTeamBilling, teamBillingTransaction, InvalidAutoTopUpPack, TopUpLimitBelowPack, TopUpThresholdAtLeastPack, readAutoTopUpSettings, readPeriodTopUpPaid, saveAutoTopUpSettings, type AutoTopUpSettings } from "../billing/top-ups";
 import { emailCreditRequest, notifyCreditsAdded } from "../billing/billing-email";
+import { readRunway } from "./billing-usage";
 import { autoTopUpAndNotify } from "./billing-balance";
 import { json, requireOrgAdmin, requireOrgMember } from "./org-context";
 import type Stripe from "stripe";
 import { isOrgAdminRole } from "./org-role";
 
-const WEEK_MS = 7 * 86_400_000;
 type Breakdown = Record<"rolledOverMicros" | "planMicros" | "topUpMicros" | "freeMicros", string> & { trialMicros?: string };
-
-async function readRunway(db: Database, organizationId: string, balance: bigint, now: Date) {
-  const since = new Date(now.getTime() - WEEK_MS);
-  const [row] = await db.execute<{ spent: string }>(sql`
-    SELECT COALESCE(SUM(ROUND("costMicrosUsd" * ${readCreditMarkup()}::numeric)), 0)::text AS spent
-    FROM message WHERE "organizationId" = ${organizationId} AND role = 'assistant'
-      AND "createdAt" >= ${since.toISOString()} AND "createdAt" <= ${now.toISOString()} AND "costMicrosUsd" IS NOT NULL
-  `, "objects");
-  const spent = BigInt(row!.spent);
-  if (spent === BigInt(0)) return { dailyMicros: "0", runOutAt: null };
-  const runOutAt = now.getTime() + Number(balance * BigInt(WEEK_MS) / spent);
-  return {
-    dailyMicros: roundRatio(spent, BigInt(7)).toString(),
-    runOutAt: new Date(Math.min(runOutAt, 8.64e15)).toISOString(),
-  };
-}
 
 /** The plan a pending schedule switches to at renewal (a scheduled downgrade), from its last phase. */
 async function readScheduledPlan(stripe: Stripe, scheduleId: string, plans: Awaited<ReturnType<typeof getStripePlans>>) {
@@ -124,7 +108,7 @@ export async function getOrgBilling(request: Request, orgId: string): Promise<Re
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
 
   const organizationId = ctx.actor.organizationId;
-  await ensureStarterCredits(organizationId);
+  await ensureStarterGrants(organizationId, ctx.actor.userId, "web");
   const params = new URL(request.url).searchParams;
   // The account menu reads only the balance: no Stripe call.
   if (params.get("view") === "balance") return json({ balanceMicros: (await readCreditBalance(organizationId)).toString() });
@@ -323,9 +307,13 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
     return json({ error: "invalid_price_id" }, 400);
   }
   let credited: bigint | undefined;
+  let paidAt: number | null | undefined;
+  let checkoutCurrency: BillingCurrency | undefined;
   try {
     const response = await transaction(async (db) => {
       credited = undefined;
+      paidAt = undefined;
+      checkoutCurrency = undefined;
       await lockTeamBilling(db, organizationId);
       const org = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { stripeCustomerId: true } });
       if (!org?.stripeCustomerId) throw new ActiveSubscriptionRequired();
@@ -335,11 +323,15 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
           return json({ error: "idempotency_conflict" }, 409);
         }
         if (prior.status === "paid") {
+          paidAt = prior.status_transitions?.paid_at;
           credited = (await grantPaidTopUpInvoice(prior, db))?.credited;
           return json({ status: "paid" });
         }
         if (prior.status === "open" && prior.hosted_invoice_url) return json({ status: "requires_action", url: prior.hosted_invoice_url });
         if (prior.status !== "draft") return json({ error: "top_up_closed" }, 409);
+      }
+      if (!prior && (typeof body?.amountMicros !== "string" || !/^[1-9]\d*$/.test(body.amountMicros))) {
+        return json({ error: "invalid_top_up_amount" }, 400);
       }
       const sub = await findCurrentSubscription(organizationId, db);
       if (sub?.status !== "active" || !sub.stripeSubscriptionId) throw new ActiveSubscriptionRequired();
@@ -349,13 +341,18 @@ export async function postOrgTopUp(request: Request, orgId: string): Promise<Res
       if (!pack) return json({ error: "invalid_top_up_amount" }, 400);
       const result = await chargeTopUp(stripe, {
         organizationId, subscriptionId: sub.stripeSubscriptionId, customerId: org.stripeCustomerId,
-        pack, source: "top_up", requestId: idempotencyKey, draft: prior,
+        pack, source: "top_up", buyerId: adChannels().enabled ? ctx.actor.userId : undefined, requestId: idempotencyKey, draft: prior,
       }, db, live);
+      checkoutCurrency = live.currency;
       if (result.status !== "paid") return json(result);
       credited = result.credited;
+      paidAt = result.paidAt;
       return json({ status: result.status, limitLevel: result.limitLevel });
     }, teamBillingTransaction);
-    if (credited) await notifyCreditsAdded(organizationId, credited, "top_up");
+    if (checkoutCurrency) captureProductEvent("waka_checkout_started", {
+      userId: ctx.actor.userId, orgId: organizationId, key: idempotencyKey && organizationId + ":" + idempotencyKey,
+    }, { kind: "top_up", currency: checkoutCurrency });
+    if (credited) await notifyCreditsAdded(organizationId, credited, "top_up", paidAt);
     return response;
   } catch (error) {
     if (error instanceof ActiveSubscriptionRequired) return json({ error: "active_subscription_required" }, 409);
@@ -395,8 +392,8 @@ export async function putOrgAutoTopUp(request: Request, orgId: string): Promise<
   }
   try {
     const organizationId = ctx.actor.organizationId;
-    if (settings) await ensureStarterCredits(organizationId);
-    if (await saveAutoTopUpSettings(stripe, organizationId, settings, body?.mode)) {
+    if (settings) await ensureStarterGrants(organizationId, ctx.actor.userId, "web");
+    if (await saveAutoTopUpSettings(stripe, organizationId, settings, body?.mode, ctx.actor.userId)) {
       await autoTopUpAndNotify(stripe, organizationId, "settings").catch(() => {
         console.error("[billing] Automatic top-up after saving settings failed", organizationId);
       });
@@ -428,7 +425,11 @@ export async function postOrgCreditRequest(request: Request, orgId: string): Pro
   const { organizationId, userId } = ctx.actor;
   const key = organizationId + ":" + userId;
   const now = Date.now();
-  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) return json({ error: "rate_limited" }, 429);
+  const actor = { orgId: organizationId, userId };
+  if (now - (creditRequests.get(key) ?? -Infinity) < CREDIT_REQUEST_COOLDOWN_MS) {
+    captureProductEvent("waka_credit_request_sent", actor, { outcome: "rate_limited" });
+    return json({ error: "rate_limited" }, 429);
+  }
   // Taken before any await, so parallel requests send one email. Cleared below when nothing was sent.
   creditRequests.set(key, now);
   let sent: Awaited<ReturnType<typeof emailCreditRequest>> = null;
@@ -438,6 +439,9 @@ export async function postOrgCreditRequest(request: Request, orgId: string): Pro
   } finally {
     if (!sent?.admins.length) creditRequests.delete(key);
   }
+  const outcome = sent === null ? "email_unavailable" : sent.recipients === 0 ? "no_admin_email"
+    : sent.admins.length === 0 ? "email_failed" : "sent";
+  captureProductEvent("waka_credit_request_sent", actor, { outcome });
   if (sent === null) return json({ error: "email_unavailable" }, 503);
   if (sent.recipients === 0) return json({ error: "no_admin_email" }, 409);
   if (sent.admins.length === 0) return json({ error: "email_failed" }, 502);

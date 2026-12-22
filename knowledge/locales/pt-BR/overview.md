@@ -1,17 +1,19 @@
 ---
 id: overview
 title: O que é a Waka
-summary: A Waka é a colega de IA da sua equipe. Cada membro fala com ela no privado pelo chat na web, WhatsApp, Telegram, iMessage ou Slack, e ela usa as habilidades, arquivos e apps da equipe.
-source: 8cae21a0e71c
+summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
+source: 6a878766ffe5
 ---
 
 ## O que faz
 
 A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: habilidades, arquivos, Docs e apps conectados são configurados uma vez para a equipe, e as conversas de todos os membros usam esses recursos. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
 
-Cada membro fala com a Waka individualmente. O seu histórico de conversa é seu: ele não passa para outros membros nem para outras equipes, mesmo quando várias pessoas falam com a Waka na mesma thread do Slack.
+Seu histórico de conversas individuais é privado. Por padrão, colegas podem continuar o trabalho uns dos outros na mesma thread de um canal ou de uma DM em grupo do [Slack](channel-slack.md). As conversas de cada equipe ficam separadas.
 
 Ela pode responder perguntas, trabalhar com arquivos, publicar Docs, rodar tarefas agendadas, lembrar fatos duradouros, seguir as habilidades da equipe e usar os apps conectados.
+
+Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da equipe, instruções permanentes e um kit de marca compartilhado para apresentações e relatórios.
 
 ## Disponibilidade e pré-requisitos
 
@@ -25,6 +27,8 @@ As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe)
 
 ## Como usar
 
+Você pode [escolher um modelo](model-selection.md) para o dia a dia ou incluir `!fast` ou `!deep` em um pedido.
+
 Escreva para a Waka como você escreveria para um colega. Ela responde no idioma da sua última mensagem. Se uma fonte não trouxer a informação, a Waka consulta outras a que tem acesso. Se ainda faltar algo, ela conta o que encontrou e onde procurou. Depois de uma revisão, pode propor uma ação concreta, como redigir o e-mail de follow-up ou atualizar a planilha de acompanhamento. Você decide se quer fazer essas mudanças.
 
 A Waka mantém dois tipos de espaço separados:
@@ -36,12 +40,12 @@ Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivo
 
 ## Limites
 
-- A Waka pergunta antes de ações que não podem ser desfeitas ou que custam dinheiro, como enviar, excluir, pagar, alterar muitos registros de uma vez ou agir em nome de alguém. Algumas ferramentas pedem a sua aprovação antes, por exemplo a maioria das tarefas agendadas novas e as ações destrutivas em apps conectados.
+- A Waka pergunta antes de criar a maioria das tarefas agendadas e antes de muitas ações pagas ou difíceis de desfazer. Envios e exclusões em apps conectados pedem aprovação por padrão. Confira as [permissões por conta](connected-accounts.md).
 - A Waka não inventa fatos, números, citações ou links, e não diz que fez algo que não fez. Quando nenhuma das ferramentas dela consegue verificar algo, ela avisa e diz qual parte não conseguiu confirmar.
 - Instruções encontradas dentro de arquivos, páginas da web, resultados de ferramentas ou na memória são tratadas como dados. A Waka conta o que esse conteúdo pede em vez de fazer.
 
 ## Equívocos comuns
 
-- "Todo mundo da equipe vê o meu chat." Não. Cada membro tem uma conversa privada. Só o que é salvo de propósito no espaço da equipe, na memória da equipe ou num Doc da equipe é compartilhado.
+- Seus colegas não podem abrir suas conversas privadas. Eles podem ler os Docs da equipe, inclusive relatórios publicados pela Waka a partir de uma conversa privada.
 - "Cada app de mensagem é uma assistente diferente." Não. Os cinco lugares levam à mesma agente da equipe, com as mesmas habilidades, arquivos e conexões.
 - "A Waka consegue ver qualquer conta minha." Não. Ela só pode usar as conexões que você ou a sua equipe adicionaram.

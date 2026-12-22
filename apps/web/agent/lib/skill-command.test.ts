@@ -2,14 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryBlobStore } from "@waka/db/testing";
 
-import { applySkillCommand, availableSkillNames } from "./skill-command";
+import { applySkillCommand, availableSkillNames, hasSkillCommandInstruction } from "./skill-command";
 
 const list = async () => ["report"];
 const instruction = 'First load the "report" skill with eve__skill and follow its instructions for this request.';
 
 test("only exact leading available names transform the user input and preserve attached files", async () => {
   for (const platform of ["web", "whatsapp", "telegram"] as const) {
-    assert.equal(await applySkillCommand("/report", "org", platform, list), instruction);
+    const applied = await applySkillCommand("/report", "org", platform, list);
+    assert.equal(applied, instruction);
+    assert.ok(hasSkillCommandInstruction(String(applied), "report"));
+    assert.ok(!hasSkillCommandInstruction(String(applied), "other"));
     for (const text of ["/report-other", "later /report", "/report.md", "/report/a", "/unknown", "/report@other_bot"]) {
       assert.equal(await applySkillCommand(text, "org", platform, list), text);
     }

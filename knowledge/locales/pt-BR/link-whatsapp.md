@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: ce29258cefb9
+source: c67d87e0ee5e
 ---
 
 ## O que faz
@@ -17,7 +17,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 
 ## Como usar
 
-- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Vincular WhatsApp". Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe e alguns exemplos para experimentar, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado do perfil do Slack e entrar na equipe.
+- Vincular: peça à Waka no chat na web ou em uma mensagem direta individual no Slack para conectar o WhatsApp (a Waka envia um botão privado no chat que abre a janela de vinculação do WhatsApp em "Apps de mensagens" e confirma assim que você concluir), ou entre no console web, abra "Apps de mensagens" e escolha "Vincular WhatsApp". Depois, mande o código já preenchido para o número comercial (ou escaneie o QR code). O código funciona uma vez só e expira em 10 minutos. A Waka dá as boas-vindas no WhatsApp com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros que usam só o Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado do perfil do Slack e entrar na equipe.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre a conversa com o número comercial.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos, documentos e áudios. A Waka pode guardar uma cópia nos seus arquivos privados e transcreve os áudios; se não conseguir, ela pede para você digitar.
@@ -31,9 +31,9 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 - Uma conta do WhatsApp pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no WhatsApp. Responda `CONFIRMAR` em até cinco minutos ou `CANCELAR` para cancelar. O histórico antigo não acompanha a mudança. Desvincular também apaga esse histórico.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio WhatsApp também valem.
 - O WhatsApp só permite mensagens livres até 24 horas depois da sua última mensagem. Um resultado agendado que perde essa janela fica retido. Se houver um modelo de aviso aprovado configurado, você recebe um aviso, e o resultado chega depois que você responde.
-- Cada resposta é postada quando fica pronta, não aos poucos.
+- A Waka envia a resposta quando ela fica pronta. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
-- Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo.
+- Se o admin trocar o número comercial, mande mensagem para o número novo ou vincule de novo. A configuração e a página de membros só mostram vínculos com o número comercial atual.
 
 ## Equívocos comuns
 

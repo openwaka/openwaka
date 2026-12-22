@@ -1,3 +1,4 @@
+import { captureAggregateEvent } from "../analytics/product-server";
 import {
   billingEnabled,
   cancelOrgReminders,
@@ -826,6 +827,18 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
   return res;
 }
 
+function reportDeletionSubmission(target: "team" | "account", result: { ok: true } | { ok: false; error: string }) {
+  // The caller may have lost access since its session or role was checked.
+  if (!result.ok && (result.error === "not_found" || result.error === "forbidden_role")) return;
+  const error = result.ok ? null : result.error;
+  let blocker: "none" | "team_admin" | "billing" | "confirmation" | "other" = "other";
+  if (error === null) blocker = "none";
+  else if (error === "sole_admin_blocked") blocker = "team_admin";
+  else if (error === "active_subscription" || error === "billing_check_unavailable") blocker = "billing";
+  else if (["invalid_password", "fresh_session_required", "invalid_or_expired_code", "too_many_attempts", "confirm_text_mismatch", "confirm_name_mismatch", "deletion_password_rate_limit"].includes(error)) blocker = "confirmation";
+  captureAggregateEvent("waka_deletion_flow_started", { target_kind: target, blocker_class: blocker });
+}
+
 /** Admin-initiated permanent deletion of an entire team (`DELETE /api/orgs/[orgId]`). */
 export async function deleteOrganizationForAdmin(input: {
   session: DeletionSession;
@@ -904,6 +917,7 @@ export async function deleteOrganizationForAdmin(input: {
   if (!locked.acquired) {
     return { ok: false, status: 409, error: "deletion_in_progress" };
   }
+  reportDeletionSubmission("team", locked.value);
   return locked.value;
 }
 
@@ -1119,5 +1133,6 @@ export async function deleteAccountForUser(input: {
   if (!locked.acquired) {
     return { ok: false, status: 409, error: "deletion_in_progress" };
   }
+  reportDeletionSubmission("account", locked.value);
   return locked.value;
 }

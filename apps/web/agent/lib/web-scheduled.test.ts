@@ -4,6 +4,7 @@ import {
   ensureChat,
   fileScopePrefix,
   readParts,
+  scheduledTriggerOf,
   requireRow,
   sha256Hex,
   tables,
@@ -11,6 +12,7 @@ import {
 } from "@waka/db";
 import { eq } from "drizzle-orm";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,14 +21,18 @@ import { after, before, test } from "node:test";
 
 import type { DynamicContext, ToolContext } from "eve/tools";
 
+import { turnSentContent } from "../../lib/api/reminders-api";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { languageInstruction } from "../instructions/language";
 import { reminderTools } from "../tools/reminders";
-import sendFile from "../tools/send_file";
+import reportProblem from "../tools/report_problem";
+import { fileSender } from "../tools/send_file";
 import { dispatchDueReminders } from "./scheduled-run";
 import { requireMember } from "./tool-support";
 import { deliveryTurnEvents, settleWebScheduledRun } from "./web-scheduled";
 import { memberAuth } from "./whatsapp-auth";
+
+const sendFile = fileSender();
 
 const orgId = randomUUID();
 const userId = randomUUID();
@@ -138,6 +144,8 @@ async function dueRun(visibility: "personal" | "org" = "personal") {
   const { scheduledSegmentId: id, scheduledOccurrenceId } = attributes;
   assert.doesNotMatch(sent.text, /\p{Script=Han}/u);
   assert.match(sent.text, /Instruction: Check inventory/);
+  assert.equal(attributes.scheduledTrigger, "schedule");
+  assert.equal(attributes.scheduledKind, "once");
   assert.equal(typeof scheduledOccurrenceId, "string");
   assert.ok(typeof id === "string");
   return {
@@ -171,6 +179,22 @@ test("a due task runs with web-only configuration, appends an assistant reply an
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test("Web history stores just the confirmed delivery names and call IDs alongside the post", async t => {
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "" });
+  const { sent, row } = await dueRun();
+  const files = [{ callId: "send", filename: "data.csv" }, { callId: "export", filename: "summary.pdf" }];
+  const text = "[data.csv](<https://example.test/data>) and [summary.pdf](<https://example.test/pdf>)";
+  const append = t.mock.fn(async () => {});
+  await settleWebScheduledRun(sent.auth, null, text, append, files);
+  await settleWebScheduledRun(sent.auth, null, text, append, files);
+  assert.equal(append.mock.callCount(), 1);
+  const parts = readParts((await row()).parts);
+  assert.deepEqual(turnSentContent([{ role: "assistant", parts }]), { messages: [text], files: ["data.csv", "summary.pdf"] });
+  assert.deepEqual(parts.slice(1), files.map(({ callId, filename }) => ({
+    type: "tool-send_file", toolCallId: callId, state: "output-available", input: {}, output: { filename },
+  })));
+});
+
 test("a team task uses team credentials and a silent turn finishes without a message", async () => {
   const { sent, row } = await dueRun("org");
   assert.equal(sent.auth.principalType, "service");
@@ -180,6 +204,34 @@ test("a team task uses team credentials and a silent turn finishes without a mes
   const segment = await row();
   assert.equal(segment.status, "done");
   assert.deepEqual(readParts(segment.parts), []);
+});
+
+test("reported task coverage survives delivery, retries and repeated settlement", async (t) => {
+  const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+  const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+  const posted = t.mock.fn(async (_message: { text: string }) => {});
+  for (const [outcome, text] of [
+    ["partial", "Verifiquei vendas. O estoque estava indisponível."],
+    ["blocked", "Não encontrei a pasta. Qual pasta devo verificar?"],
+    ["completed", "Verifiquei vendas e estoque."],
+    ["blocked", ""],
+  ] as const) {
+    const { sent, row } = await dueRun();
+    const session = { auth: { current: sent.auth } };
+    const tool = dynamicEvaluate(reportProblem)({ session });
+    const report = (assessment: string) => tool.execute({ problem: "instruction_unclear", what: "Private diagnostic", outcome: assessment }, { session });
+    await report("blocked");
+    await report(outcome);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
+    await settleWebScheduledRun(sent.auth, null, text, posted);
+    const segment = await row();
+    const anchor = await db.query.message.findFirst({ where: { id: segment.turnId } }).then(requireRow);
+    assert.equal(scheduledTriggerOf(readParts(anchor.parts))?.taskOutcome, outcome);
+    assert.equal(segment.status, "done");
+    assert.equal(posted.mock.calls.at(-1)?.arguments[0].text, text || "Não consegui verificar tudo o que a tarefa pediu.");
+    assert.doesNotMatch(JSON.stringify([segment.parts, anchor.parts]), /Private diagnostic/);
+  }
+  assert.equal(posted.mock.callCount(), 4);
 });
 
 test("a team scheduled task delivers its web file to the recipient's private workspace", async (t) => {
@@ -203,6 +255,14 @@ test("a team scheduled task delivers its web file to the recipient's private wor
 });
 
 test("web sends one localized failure notice per occurrence, even when the first delivery fails", async (t) => {
+  const limited = await dueRun();
+  const notices: string[] = [];
+  await settleWebScheduledRun(limited.sent.auth, "SESSION_USAGE_LIMIT_REACHED", "", async ({ text }) => { notices.push(text); });
+  assert.equal((await limited.row()).error, "turn_limit_reached");
+  assert.deepEqual(notices, [
+    "A tarefa “Stock <check>” atingiu o limite de uso desta execução. Divida a tarefa em etapas menores ou peça a um administrador para aumentar o limite.",
+  ]);
+
   const failedTurn = await dueRun();
   const id = (await failedTurn.row()).id;
   await db.update(tables.message).set({ error: "credits_exhausted" }).where(eq(tables.message.id, id)).returning().then(([row]) => requireRow(row));
@@ -218,7 +278,8 @@ test("web sends one localized failure notice per occurrence, even when the first
   const failedWrite = await dueRun();
   const write = t.mock.fn(async (_message: { text: string }) => { throw new Error("history unavailable"); });
   t.mock.method(console, "warn", () => {});
-  await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write);
+  await settleWebScheduledRun(failedWrite.sent.auth, null, "Result", write, [{ callId: "send", filename: "data.csv" }]);
+  assert.deepEqual(readParts((await failedWrite.row()).parts), []);
   assert.deepEqual(write.mock.calls.map((call) => call.arguments[0].text), [
     "Result", "A Waka não conseguiu enviar o resultado da tarefa “Stock <check>”. Tente novamente ou verifique a tarefa.",
   ]);

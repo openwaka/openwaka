@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
 // Skill solution articles are added over time, one skills/<slug>/solution.md each; count them rather than hard-code it.
@@ -11,16 +12,6 @@ const publishedDocs = readdirSync(manualDir).filter((file) => {
   const text = readFileSync(new URL(file, manualDir), "utf8");
   return file.endsWith(".md") && /^visibility: public$/m.test(text) && /^status: shipped$/m.test(text);
 }).length;
-
-async function visitorPage(t, user = null) {
-  // Exercise normal visitor capture while retaining production bot filtering.
-  const page = await t.page(user, { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" });
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "webdriver", { get: () => false });
-    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
-  });
-  return page;
-}
 
 test("web: public pages expose canonical URLs, language alternates and a public-only sitemap", async (t) => {
   const page = await t.page(null);
@@ -194,6 +185,57 @@ test("web: PostHog records the acquisition funnel without credentials or busines
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 180_000 });
 
+test("web: a Google ad click reaches only an opted-in server sign-up", async (t) => {
+  const page = await visitorPage(t);
+  const events = t.posthog.events;
+  const prompt = page.getByRole("complementary", { name: "Google Ads" });
+  await page.goto("/?gclid=declined-click");
+  await prompt.getByRole("button", { name: "Decline" }).click();
+  await page.locator('section[aria-labelledby="landing-hero"] a[href="/login"]').click();
+  await page.waitForURL("**/login");
+  t.assert.ok(!await page.evaluate(() => document.referrer.includes("declined-click")));
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_google_click"));
+  await page.goto("/?gclid=accepted-click&fbclid=mixed-meta&utm_source=google");
+  await prompt.waitFor();
+  t.assert.equal(await page.getByRole("complementary", { name: "Meta Ads" }).count(), 0);
+  await t.screenshot(page, "ad-permission", { locator: prompt, caption: "Only visitors arriving through a Google ad see the optional measurement prompt." });
+  await prompt.getByRole("button", { name: "Allow" }).click();
+  await page.locator('section[aria-labelledby="landing-hero"] a[href="/login"]').click();
+  await page.waitForURL("**/login");
+  const email = await t.signInInBrowser(page);
+  const signup = await t.waitFor(() => events.find(e => e.event === "waka_signed_up" && e.properties.$set?.email === email), { message: "server sign-up" });
+  t.assert.equal(signup.properties.gclid, "accepted-click");
+  t.assert.equal(signup.properties.fbc, undefined);
+  t.assert.ok(!JSON.stringify(events).includes("mixed-meta"));
+  t.assert.equal(signup.properties.method, "email_otp");
+  t.assert.ok(!JSON.stringify(events).includes("declined-click"));
+  t.assert.deepEqual(events.filter(e => JSON.stringify(e).includes("accepted-click")).map(e => e.event), ["waka_signed_up"]);
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_google_click"));
+}, { timeout: 120_000 });
+
+test("web: a Meta click reaches only the opted-in signup and keeps campaign tags", async (t) => {
+  const page = await visitorPage(t);
+  const events = t.posthog.events;
+  const prompt = page.getByRole("complementary", { name: "Meta Ads" });
+  await page.goto("/?fbclid=declined-meta");
+  await prompt.getByRole("button", { name: "Decline" }).click();
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_meta_click"));
+  await page.goto("/?fbclid=consented-Meta&utm_source=facebook&utm_campaign=campaign-meta");
+  await prompt.waitFor();
+  await t.screenshot(page, "meta-permission", { locator: prompt, caption: "A Meta click asks only for Meta measurement." });
+  await prompt.getByRole("button", { name: "Allow" }).click();
+  await page.locator('section[aria-labelledby="landing-hero"] a[href="/login"]').click();
+  await page.waitForURL("**/login");
+  const email = await t.signInInBrowser(page);
+  const signup = await t.waitFor(() => events.find(e => e.event === "waka_signed_up" && e.properties.$set?.email === email), { message: "Meta signup" });
+  t.assert.match(signup.properties.fbc, /^fb\.1\.\d{13}\.consented-Meta$/);
+  t.assert.equal(signup.properties.gclid, undefined);
+  t.assert.ok(!JSON.stringify(events).includes("declined-meta"));
+  t.assert.deepEqual(events.filter(e => JSON.stringify(e).includes("consented-Meta")).map(e => e.event), ["waka_signed_up"]);
+  t.assert.ok(events.some(e => e.event === "$pageview" && e.properties.utm_campaign === "campaign-meta"));
+  t.assert.ok(!(await page.context().cookies()).some(c => c.name === "waka_meta_click"));
+}, { timeout: 120_000 });
+
 test("web: a revoked session resets analytics when returning to the public landing page", async (t) => {
   const user = await t.user("Revoked analytics visitor");
   await t.team(user);
@@ -268,3 +310,39 @@ test("web: switching accounts keeps the old email off the new account's events",
   t.assert.ok(!JSON.stringify(view).includes(first.email));
 });
 
+
+test("web: entry analytics follows the rendered link without sending prompt text", async t => {
+  const user = await t.user("Landing visitor");
+  await t.team(user, "Entry examples");
+  for (const signedIn of [true, false]) {
+    const page = await visitorPage(t, signedIn ? user : null);
+    await page.route("**/eve/v1/web*", route => route.fulfill({ json: { messages: [
+      { id: "hello", role: "assistant", parts: [{ type: "text", text: "Ready." }] },
+    ] } }));
+    const events = t.posthog.events;
+    const start = events.length;
+    await page.goto("/");
+    const link = page.locator(signedIn ? 'a[href="/chat"]:visible' : 'a[href^="/login?next=%2Fchat%3Fprompt"]:visible').first();
+    await link.waitFor({ timeout: 30_000 });
+    const href = new URL(await link.getAttribute("href"), t.base);
+    await link.click();
+    await page.waitForURL(url => url.pathname === href.pathname);
+    const entry = await t.waitFor(() => events.slice(start).find(e => e.event === "waka_entry_clicked" && e.properties.signed_in === signedIn),
+      { timeout: 20_000, message: "entry click for the selected link" });
+    t.assert.equal(entry.properties.destination, href.pathname);
+    t.assert.equal(entry.properties.post_login_destination, signedIn ? undefined : "/chat");
+    if (signedIn) {
+      t.assert.equal(href.pathname, "/chat");
+      await page.goto("/setup?source=private-setup-source");
+    } else {
+      t.assert.equal(href.pathname, "/login");
+      const prefill = new URL(href.searchParams.get("next"), t.base);
+      t.assert.ok(prefill.searchParams.get("prompt"));
+      t.assert.ok(!JSON.stringify(entry).includes(prefill.searchParams.get("prompt")));
+    }
+    const view = await t.waitFor(() => events.slice(start).find(e => e.event === "$pageview" &&
+      e.properties.$pathname === (signedIn ? "/setup" : "/login")), { timeout: 20_000, message: "safe page category" });
+    t.assert.ok(!JSON.stringify(view).includes("private-setup-source"));
+    t.assert.deepEqual(page.errors, []);
+  }
+}, { timeout: 100_000 });

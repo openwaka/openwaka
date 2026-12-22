@@ -1,3 +1,4 @@
+import { visitorPage } from "../analytics-page.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
@@ -103,13 +104,14 @@ test("web chat approves a scheduled task and shows its background result on the 
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...stackEnv } = t.stack.env;
     web = await t.stack.startWeb("web-schedule", {
       ...stackEnv,
+      WAKA_AGENT_TRACES_ENDPOINT: "",
       WAKA_E2E_GATEWAY_ORIGIN: `http://127.0.0.1:${gateway.address().port}`,
       WAKA_MODEL: modelId,
       AI_GATEWAY_API_KEY: "test-gateway-key",
       RESEND_API_KEY: "",
       WAKA_BILLING: "1",
     }, { cleanEnv: true });
-    const page = await t.page(owner);
+    const page = await visitorPage(t, owner);
     await page.goto(web.url + "/chat");
     const input = page.getByRole("textbox", { name: "Message Waka" });
     const replies = page.locator(".is-assistant");
@@ -228,6 +230,21 @@ test("web chat approves a scheduled task and shows its background result on the 
     await row.getByText("Failing", { exact: true }).waitFor();
     t.assert.equal(await row.getByText("Completed", { exact: true }).count(), 0);
     await t.screenshot(page, "one-time-task-failure", { caption: "一次性提醒的结果是失败时，任务列表显示失败徽标和原因。" });
+    // Product events must survive a deployment without agent trace export.
+    const observed = name => t.posthog.events.filter(e => e.event === name && e.properties.org_id === team.id);
+    await waitFor(() => observed("waka_credit_blocked").length, { message: "low credit cancellation" });
+    const outcomes = observed("waka_turn_finished");
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "message" && e.properties.outcome === "completed"));
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "scheduled" && e.properties.reply_kind === "no_reply"));
+    t.assert.ok(outcomes.some(e => e.properties.trigger === "scheduled" && e.properties.outcome === "failed"));
+    t.assert.ok(outcomes.every(e => e.properties.$groups.team === team.id && e.properties.channel === "web"));
+    t.assert.equal(new Set(outcomes.map(e => e.uuid)).size, outcomes.length);
+    t.assert.ok(observed("waka_approval_requested").length);
+    t.assert.ok(observed("waka_approval_resolved").some(e => e.properties.decision === "accepted"));
+    t.assert.ok(observed("waka_reply_first_visible").length);
+    for (const value of [title, result, draft, owner.email, "Check mock inventory."]) {
+      t.assert.ok(!JSON.stringify(outcomes).includes(value));
+    }
   } finally {
     await web?.stop();
     gateway.closeAllConnections();
@@ -249,6 +266,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
   let releaseFirstReply;
   const firstReplyHeld = new Promise((resolve) => { releaseFirstReply = resolve; });
   const disconnectedReply = Promise.withResolvers();
+  const followUp = "#e2e include a file";
   const holdApproval = Promise.withResolvers();
   const cancelStarted = Promise.withResolvers();
   const cancelHeld = Promise.withResolvers();
@@ -295,7 +313,7 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       res.end(sse({ type: "text-delta", id: "hello", delta: "**Waka**." }) + sse({ type: "text-end", id: "hello" }) + sse(finish(false)));
       return;
     }
-    if (said.includes("#e2e disconnect")) {
+    if (said.includes("#e2e disconnect") || said.includes(followUp)) {
       await disconnectedReply.promise;
       const fileTool = !prompt.includes("write-report-file") ? ["write-report-file", "write_file", { filePath: "outputs/report.txt", content: "Private report." }]
         : !prompt.includes("send-report-file") ? ["send-report-file", "send_file", { path: "outputs/report.txt" }] : null;
@@ -308,16 +326,11 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
         sse({ type: "text-end", id: "disconnect" }) + sse(finish(false)));
       return;
     }
-    if (said === "#e2e queued follow-up") {
-      res.end(sse({ type: "text-start", id: "queued" }) + sse({ type: "text-delta", id: "queued", delta: "Queued follow-up finished." }) +
-        sse({ type: "text-end", id: "queued" }) + sse(finish(false)));
-      return;
-    }
-    if (said === "#e2e stop") {
-      res.write(sse({ type: "text-start", id: "too-late" }));
+    if (said.includes("#e2e stop")) {
       cancelStarted.resolve();
       await cancelHeld.promise;
-      res.end(sse({ type: "text-delta", id: "too-late", delta: "Unexpected reply after Stop" }) +
+      res.end(sse({ type: "text-start", id: "too-late" }) +
+        sse({ type: "text-delta", id: "too-late", delta: "Unexpected reply after Stop" }) +
         sse({ type: "text-end", id: "too-late" }) + sse(finish(false)));
       return;
     }
@@ -535,22 +548,27 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     await historyRead();
     // A second send from the same tab reaches Eve while the first is still blocked.
     await disconnectNextChatStream(closingPage);
-    const followUp = "#e2e queued follow-up";
     await closingInput.fill(followUp);
     await t.screenshot(closingPage, "send-while-waiting", { caption: "上一轮在后台处理时，同一页面可停止它，也可以继续发送新消息。" });
     await closingPage.getByRole("button", { name: "Send", exact: true }).click();
-    await waitFor(async () => {
+    const joined = await waitFor(() => modelRequests.find(request => lastUserText(request.prompt).includes(followUp)),
+      { message: "the follow-up to steer the blocked generation" });
+    t.assert.ok(JSON.stringify(joined.prompt).includes("#e2e disconnect"));
+    const watched = await waitFor(async () => {
       const { messages } = await (await closingPage.request.get(web.url + "/eve/v1/web")).json();
-      const queued = messages.find(m => m.role === "user" && m.parts[0].text === followUp);
-      if (!queued) return false;
-      const url = web.url + "/eve/v1/web?watch=" + encodeURIComponent(queued.id);
+      const ids = messages.filter(m => m.role === "user" && ["#e2e disconnect", followUp].includes(m.parts[0].text)).map(m => m.id);
+      if (ids.length !== 2) return false;
+      const url = web.url + "/eve/v1/web?" + new URLSearchParams(ids.map(id => ["watch", id]));
       const { pending } = await (await closingPage.request.get(url)).json();
-      return pending.includes(queued.id);
-    }, { message: "the follow-up to have an Eve receipt before the first turn finishes" });
-    t.assert.equal(modelRequests.filter(request => lastUserText(request.prompt) === followUp).length, 0);
+      return pending.length === 2 && { url, ids };
+    }, { message: "both sends to have pending receipts" });
     disconnectedReply.resolve();
-    await closingPage.locator(".is-assistant", { hasText: "Queued follow-up finished." }).waitFor({ timeout: 60_000 });
     await closingPage.locator(".is-assistant", { hasText: "The delivery report is ready to review." }).waitFor({ timeout: 60_000 });
+    await closingPage.getByText("Still working…").waitFor({ state: "hidden" });
+    const settled = await (await closingPage.request.get(watched.url)).json();
+    t.assert.deepEqual(settled.pending, []);
+    t.assert.deepEqual(settled.handled, watched.ids);
+    t.assert.equal(await closingInput.inputValue(), "", "neither message was restored as a failed send");
     await closingPage.getByRole("button", { name: "Send" }).waitFor();
     await t.screenshot(closingPage, "recovered-from-history", { caption: "The complete reply appears from history without reloading." });
     const { messages: recovered } = await (await page.request.get(web.url + "/eve/v1/web")).json();
@@ -563,12 +581,18 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
     t.assert.ok(fileUrl);
     t.assert.equal(await (await closingPage.request.get(fileUrl)).text(), "Private report.");
 
-    // Stop a second turn after its stream closes. An unrelated member cannot cancel the same message.
+    // Stop from the first receipt after another send joins the turn and both streams close.
     await disconnectNextChatStream(closingPage);
     await closingInput.fill("#e2e stop");
     await closingInput.press("Enter");
     await closingPage.getByText("Still working…").waitFor();
     await cancelStarted.promise;
+    await disconnectNextChatStream(closingPage);
+    await closingInput.fill("#e2e stop detail");
+    await closingInput.press("Enter");
+    await waitFor(() => modelRequests.some(request => lastUserText(request.prompt).includes("#e2e stop detail")),
+      { message: "the second delivery to join the turn before Stop" });
+    await closingPage.getByRole("button", { name: "Send" }).waitFor();
     const stopResponse = closingPage.waitForResponse(response => response.request().method() === "DELETE");
     await closingPage.getByRole("button", { name: "Stop" }).click();
     const cancelled = await stopResponse;
@@ -581,6 +605,8 @@ test("web chat streams replies, recovers approvals after disconnect, charges cre
       return log.split("\n").some(line => line.includes('"event":"waka.agent.turn"') && line.includes('"outcome":"cancelled"'));
     }, { message: "Eve to settle the stopped turn as cancelled" });
     cancelHeld.resolve();
+    await closingPage.getByText("Still working…").waitFor({ state: "hidden" });
+    t.assert.equal(await closingInput.inputValue(), "");
 
     // A late turn can outlive the fast polling window.
     await closingPage.clock.install();
@@ -1031,7 +1057,7 @@ test("web chat approves the usage limit and then a conversation AIsa budget", as
   const approval = "Run this paid request for an estimated US$0.11?";
   const detail = "• Keyword overview — 3 keywords (tenda, tenda atacado, …) · Brazil · pt";
   const done = "Paid lookup complete.";
-  const budget = "This session has hit its usage limit";
+  const budget = "Waka paused this conversation as a safety check";
   const calls = [{
     tool: "post_dataforseo_labs_google_keyword_overview_live",
     arguments: { body: [{ keywords: ["tenda", "tenda atacado", "tenda ofertas"], location_name: "Brazil", language_code: "pt" }] },

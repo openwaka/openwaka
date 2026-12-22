@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { reminderFormSubmissionMeta, shouldShowReminderTargetSelector } from "@/components/reminder-form-dialog";
+import { formatBudgetInput, parseBudgetInput } from "@/lib/reminder-budget";
 import type { ReminderItem } from "@/lib/state";
 
 function sampleReminder(overrides: Partial<ReminderItem> = {}): ReminderItem {
@@ -81,5 +82,19 @@ describe("ReminderFormDialog helpers", () => {
       visibility: "org",
       contextMode: "task",
     });
+  });
+});
+
+describe("scheduled task budget precision", () => {
+  it("round-trips the full micro-dollar range without changing the authorized amount", () => {
+    for (const amount of [null, 0, 1, 49, 50, 120000, 123456, 1000001, Number.MAX_SAFE_INTEGER]) {
+      assert.deepEqual(parseBudgetInput(formatBudgetInput(amount)), { ok: true, micros: amount });
+    }
+    assert.equal(formatBudgetInput(49), "0.000049");
+    assert.equal(formatBudgetInput(120000), "0.12");
+    assert.equal(formatBudgetInput(0), "0.00");
+    for (const input of ["0.0000001", "-1", "1e2", "9007199254.740992"]) {
+      assert.deepEqual(parseBudgetInput(input), { ok: false });
+    }
   });
 });

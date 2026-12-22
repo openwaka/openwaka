@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 407324b82932
+source: 68c443e7bd00
 ---
 
 ## O que faz
@@ -15,6 +15,8 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 - Você tem uma conversa por equipe. Trocar de equipe no console abre a conversa daquela equipe.
 
 ## Como usar
+
+Digite `!` para ver os [comandos de resposta](model-selection.md) e seus modelos. Clique em um comando ou use as setas e pressione Enter ou Tab. Esc fecha o menu. O comando reconhecido fica em destaque na digitação e na mensagem enviada.
 
 - Abra "Chat" e digite o seu pedido. Numa conversa nova e vazia, a Waka começa com uma breve apresentação no seu idioma: algumas coisas que ela pode fazer com as habilidades e conexões que a sua equipe realmente tem, e quais apps de mensagem estão disponíveis. Essa primeira resposta conta como um pedido normal.
 - Até você mandar a primeira mensagem, alguns cards de playbooks prontos ficam acima da caixa de mensagem. Clique num deles para colocar o pedido na caixa, edite se quiser e envie. "Ver todas as habilidades" abre a página "Habilidades".
@@ -33,11 +35,13 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 ## Limites
 
 - Uma mensagem pode levar até 10 arquivos de até 25 MB cada. Você pode anexar áudios, mas a Waka não os transcreve no chat na web. Para ter um áudio transcrito, envie pelo WhatsApp, o único app de mensagens em que a Waka transcreve áudios.
+- Se o envio de um arquivo falhar, tente de novo ou remova o arquivo antes de enviar a mensagem. Remova arquivos grandes demais. Se escolher mais de 10 arquivos, confira quais ficaram de fora antes de continuar. A Waka pode encurtar nomes longos para respeitar os limites de armazenamento. Ao tentar de novo, a Waka reutiliza o envio. Remover um arquivo incompleto libera o espaço temporário. Se a cópia salva mudou, renomeie o original antes de anexar de novo.
+- Se o envio falhar enquanto você escreve outra mensagem, o texto e os arquivos anteriores ficam juntos acima da caixa. Envie ou limpe o novo rascunho e escolha Restaurar rascunho. Sair do chat limpa os rascunhos.
 - Cada arquivo que a Waka envia tem limite de 25 MB.
-- "Parar" pede para a Waka cancelar; uma resposta quase pronta ainda pode terminar.
+- Parar vale para a mensagem que você enviou. Se clicar logo no início, a Waka tenta cancelar de novo por alguns segundos. Uma resposta quase pronta ainda pode chegar.
 - As respostas exibem Markdown, inclusive tabelas.
 
 ## Equívocos comuns
 
 - "Meu chat na web e o WhatsApp têm o mesmo histórico." Não. Cada app tem a própria conversa; arquivos e memória são compartilhados entre eles.
-- "Duas abas do navegador me dão duas conversas." Não. As duas abas mostram a mesma conversa, e as mensagens enviadas enquanto a Waka está trabalhando esperam a vez.
+- "Duas abas do navegador me dão duas conversas." As duas abas mostram a mesma conversa. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.

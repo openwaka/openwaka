@@ -32,7 +32,7 @@ const POLL_MS = 2_500;
  * chat. It reads its own status; the dialog issues the code and polls until Waka confirms the link. `openOnLoad` opens
  * the dialog at once (Chat apps with `?connect=imessage`).
  */
-export function ImessageLinkRow({ orgId, openOnLoad = false }: { orgId: string; openOnLoad?: boolean }) {
+export function ImessageLinkRow({ orgId, openOnLoad = false, onStart }: { orgId: string; openOnLoad?: boolean; onStart?(): void }) {
   const { t } = useLocale();
   const [status, setStatus] = React.useState<ImessageLinkStatus>();
   const [loadError, setLoadError] = React.useState<string | null>(null);
@@ -64,7 +64,7 @@ export function ImessageLinkRow({ orgId, openOnLoad = false }: { orgId: string; 
       <UnlinkButton orgId={orgId} size="sm" variant="outline" onUnlinked={() => setStatus((previous) => previous && unlinkedStatus(previous))} />
     </>
   ) : status ? (
-    <Button type="button" variant="outline" size="sm" onClick={() => setDialogOpen(true)}>{t("imessageLink")}</Button>
+    <Button type="button" variant="outline" size="sm" onClick={() => { onStart?.(); setDialogOpen(true); }}>{t("imessageLink")}</Button>
   ) : loadError ? (
     <Button type="button" variant="outline" size="sm" onClick={retry}>{t("retry")}</Button>
   ) : null;

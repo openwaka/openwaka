@@ -1,5 +1,7 @@
 "use client";
 
+import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-interactions";
+
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -28,7 +30,7 @@ import { visibleEmail } from "@/lib/utils";
  * Admins can add, edit, disable and delete servers. Members can view and retest them.
  */
 
-type ListBody = { canManage: boolean; servers: McpServerView[] };
+type ListBody = { canManage: boolean; externalPermissionsEnabled?: boolean; servers: McpServerView[] };
 type AuthChoice = McpAuthType | "keep";
 type HeaderDraft = { name: string; value: string };
 
@@ -70,10 +72,13 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
   const router = useRouter();
   const [adding, setAdding] = React.useState(false);
   const { body, error, reload } = state;
+  const { organizationId } = useDemo();
+  const all = body?.servers ?? [];
+  const needle = query.trim().toLowerCase();
+  const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
+  useCatalogSearch("custom_mcp", organizationId, needle, null, body && !error ? servers.length : null);
   if (error) return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />;
   if (!body) return <ListSkeleton />;
-  const needle = query.trim().toLowerCase();
-  const servers = needle ? body.servers.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : body.servers;
   return (
     <div className="space-y-4">
       {body.canManage ? (
@@ -90,8 +95,8 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
         </div>
       ) : (
         <div className={GRID_CLASS}>
-          {servers.map((server) => (
-            <McpServerCard key={server.id} server={server} />
+          {servers.map((server, index) => (
+            <McpServerCard onOpen={() => openCatalogItem("custom_mcp", index, needle ? "search" : "browse", organizationId)} key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
           ))}
         </div>
       )}
@@ -109,10 +114,11 @@ export function McpServerList({ query, state }: { query: string; state: ReturnTy
   );
 }
 
-function McpServerCard({ server }: { server: McpServerView }) {
+function McpServerCard({ server, showExternal, onOpen }: { onOpen: () => void; server: McpServerView; showExternal: boolean }) {
   const { t } = useLocale();
   return (
     <Link
+      onNavigate={onOpen}
       href={`/connector/mcp/${encodeURIComponent(server.id)}`}
       className="flex min-h-[92px] w-full items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-150 hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:hover:bg-accent"
     >
@@ -121,8 +127,11 @@ function McpServerCard({ server }: { server: McpServerView }) {
         <span className="truncate text-[15px] font-medium text-foreground">{server.name}</span>
         <span className="truncate text-[13px] text-muted-foreground">{hostOf(server.url)}</span>
         <span className="flex min-w-0 items-center gap-2 pt-0.5">
-          <span className="flex min-w-0 flex-1">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <span className="border border-border px-1.5 text-[11px] leading-[18px] text-muted-foreground">{t(authLabelKey(server.auth.type))}</span>
+            {showExternal && server.allowExternalChannels ? (
+              <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+            ) : null}
           </span>
           {!server.enabled ? (
             <span className="shrink-0 text-[13px] font-medium text-muted-foreground">{t("mcpDisabled")}</span>
@@ -143,6 +152,7 @@ export function McpServerDetailView({ id }: { id: string }) {
   const { body, error, reload } = useMcpServers();
   const [editing, setEditing] = React.useState(false);
   const [toggling, setToggling] = React.useState(false);
+  const [togglingExternal, setTogglingExternal] = React.useState(false);
   const [confirming, setConfirming] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [authorizing, setAuthorizing] = React.useState(false);
@@ -191,6 +201,19 @@ export function McpServerDetailView({ id }: { id: string }) {
     setToggling(true);
     const res = await updateMcpServerRequest(organizationId, server.id, { enabled });
     setToggling(false);
+    if (res.status !== 200) {
+      fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
+      return;
+    }
+    toast.success(t("connectorToastSaved"));
+    reload();
+  };
+
+  const toggleExternal = async (allowExternalChannels: boolean) => {
+    if (!organizationId || !canManage || togglingExternal) return;
+    setTogglingExternal(true);
+    const res = await updateMcpServerRequest(organizationId, server.id, { allowExternalChannels });
+    setTogglingExternal(false);
     if (res.status !== 200) {
       fail("connectorErrorSave", typeof res.body?.error === "string" ? res.body.error : { status: res.status });
       return;
@@ -281,6 +304,9 @@ export function McpServerDetailView({ id }: { id: string }) {
           <div className="flex min-w-0 items-center gap-2.5">
             <h1 className="truncate text-[26px] leading-tight font-semibold tracking-[-0.01em] text-foreground">{server.name}</h1>
             {server.enabled ? <Badge variant="success">{t("mcpEnabled")}</Badge> : <Badge variant="secondary">{t("mcpDisabled")}</Badge>}
+            {body.externalPermissionsEnabled && server.allowExternalChannels ? (
+              <Badge variant="outline">{t("externalChannelBadge")}</Badge>
+            ) : null}
           </div>
           <p className="truncate text-sm text-muted-foreground">{server.url}</p>
         </div>
@@ -343,6 +369,16 @@ export function McpServerDetailView({ id }: { id: string }) {
           <SettingLine label={t("mcpEnable")} labelFor="mcp-enabled">
             <Switch id="mcp-enabled" checked={server.enabled} disabled={!canManage || toggling} onCheckedChange={(checked) => void toggle(checked)} />
           </SettingLine>
+          {body.externalPermissionsEnabled ? (
+            <SettingLine label={t("mcpExternalChannelsLabel")} hint={t("mcpExternalChannelsHint")} labelFor="mcp-allow-external">
+              <Switch
+                id="mcp-allow-external"
+                checked={server.allowExternalChannels}
+                disabled={!canManage || togglingExternal}
+                onCheckedChange={(checked) => void toggleExternal(checked)}
+              />
+            </SettingLine>
+          ) : null}
           <SettingLine label={t("mcpDelete")} hint={confirming ? t("mcpDeleteConfirm") : undefined}>
             {confirming ? (
               <div role="status" className="flex gap-2">
@@ -419,6 +455,7 @@ function McpServerDialog({
     setProbe({ state: "testing" });
     const authBody = authPayload();
     const res = await testMcpServerRequest(organizationId, {
+      manual: true,
       ...(server ? { id: server.id } : {}),
       url,
       ...(authBody !== undefined ? { auth: authBody } : {}),
@@ -579,12 +616,15 @@ function useProbe(target: { id: string } | null, key: string): (ProbeState | { s
   const [revision, setRevision] = React.useState(0);
   const [done, setDone] = React.useState<{ ticket: string; result: McpTestResult } | null>(null);
   const id = target?.id ?? null;
+  const manualTicket = React.useRef<string | null>(null);
   // A result counts only for the test it was started for; until the current one answers, the state is testing.
   const ticket = organizationId && id ? JSON.stringify([organizationId, id, key, revision]) : null;
   React.useEffect(() => {
     if (!ticket || !organizationId || !id) return;
     let cancelled = false;
-    void testMcpServerRequest(organizationId, { id }).then((res) => {
+    const manual = ticket === manualTicket.current;
+    manualTicket.current = null;
+    void testMcpServerRequest(organizationId, { id, manual }).then((res) => {
       if (cancelled) return;
       setDone({
         ticket,
@@ -596,7 +636,10 @@ function useProbe(target: { id: string } | null, key: string): (ProbeState | { s
     };
   }, [ticket, organizationId, id]);
   const state: ProbeState | { state: "idle" } = !ticket ? { state: "idle" } : done?.ticket === ticket ? { state: "done", result: done.result } : { state: "testing" };
-  return { ...state, run: () => setRevision((value) => value + 1) };
+  return { ...state, run: () => {
+    manualTicket.current = JSON.stringify([organizationId, id, key, revision + 1]);
+    setRevision(revision + 1);
+  } };
 }
 
 function ProbeResult({ probe, showTools = false }: { probe: ProbeState | { state: "idle" }; showTools?: boolean }) {

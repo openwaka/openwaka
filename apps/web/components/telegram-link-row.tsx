@@ -25,7 +25,7 @@ function errorOf(result: { status: number; body: Record<string, unknown> }) {
  * The Telegram card on Chat apps, for a deployment with a bot token: the member links, opens or unlinks their own chat.
  * Link opens a dialog with the bot link; `openOnLoad` opens it at once (Chat apps with `?connect=telegram`).
  */
-export function TelegramLinkRow({ orgId, openOnLoad = false }: { orgId: string; openOnLoad?: boolean }) {
+export function TelegramLinkRow({ orgId, openOnLoad = false, onStart }: { orgId: string; openOnLoad?: boolean; onStart?(): void }) {
   const { t } = useLocale();
   const [status, setStatus] = React.useState<TelegramLinkStatus>();
   const [error, setError] = React.useState<string | null>(null);
@@ -62,7 +62,7 @@ export function TelegramLinkRow({ orgId, openOnLoad = false }: { orgId: string; 
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void unlink()}>{t("telegramUnlink")}</Button>
     </>
   ) : status ? (
-    <Button variant="outline" size="sm" onClick={() => setDialogOpen(true)}>{t("telegramLink")}</Button>
+    <Button variant="outline" size="sm" onClick={() => { onStart?.(); setDialogOpen(true); }}>{t("telegramLink")}</Button>
   ) : error ? (
     <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>{t("telegramRetry")}</Button>
   ) : null;

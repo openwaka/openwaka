@@ -1,12 +1,34 @@
 import { db, readWhatsappSettings, whatsappLinkedMemberOf, whatsappSenderAiChatAvailable, whatsappThreadId } from "@waka/db";
 
 import type { SessionIdentity } from "./identity";
+import type { MemberAuth } from "./tool-support";
 
 /** Authenticators of a member's own chat; tools accept each (memberScope). */
 export const MEMBER_AUTHENTICATORS = ["waka-whatsapp", "waka-web", "waka-telegram", "waka-slack", "waka-imessage"] as const;
 
 export function whatsappAuth(identity: SessionIdentity, extra: Record<string, string> = {}) {
-  return memberAuth("waka-whatsapp", identity, extra);
+  const phone = extra.waUserId && !extra.scheduledOccurrenceId && readWhatsappSettings()?.phoneNumberId;
+  const threadId = phone && whatsappThreadId(phone, extra.waUserId);
+  return memberAuth("waka-whatsapp", identity, { ...(threadId && { threadId }), ...extra });
+}
+
+export class WhatsappLinkChanged extends Error {
+  constructor() { super("Your WhatsApp account is no longer linked to this chat."); }
+}
+
+/** Interactive turns must still belong to the sender and business number that admitted them. */
+export async function verifyInteractiveWhatsapp(auth: MemberAuth["current"], threadId?: string, sender?: string) {
+  const settings = readWhatsappSettings();
+  const attrs = auth?.attributes;
+  const waUserId = attrs?.waUserId;
+  if (!settings || auth?.authenticator !== "waka-whatsapp" || auth.principalType !== "user" ||
+      !attrs || attrs.scheduledOccurrenceId || typeof waUserId !== "string" || !waUserId ||
+      (sender !== undefined && waUserId !== sender) || (threadId !== undefined && attrs.threadId !== threadId) ||
+      attrs.threadId !== whatsappThreadId(settings.phoneNumberId, waUserId)) throw new WhatsappLinkChanged();
+  const member = await whatsappLinkedMemberOf(waUserId);
+  if (!member || member.teamNumber !== settings.displayNumber || member.organizationId !== attrs.orgId ||
+      member.userId !== auth.principalId || member.userId !== attrs.userId || member.memberId !== attrs.memberId ||
+      !whatsappSenderAiChatAvailable(waUserId, { organizationId: member.organizationId })) throw new WhatsappLinkChanged();
 }
 
 export async function resolveWhatsappInputAuth({ user }: { user: { userId: string } }) {
@@ -50,7 +72,9 @@ export async function verifyScheduledRun(identity: SessionIdentity, segmentId: s
       (identity.memberId !== null && identity.memberId !== segment.chat.threadRootId)) {
     throw new Error("whatsapp_not_linked");
   }
-  await checkScheduledRecipient({ orgId: identity.orgId, userId, memberId: segment.chat.threadRootId, waUserId, threadId });
+  const recipient = { orgId: identity.orgId, userId, memberId: segment.chat.threadRootId };
+  await checkScheduledRecipient({ ...recipient, waUserId, threadId });
+  return recipient;
 }
 
 export async function checkScheduledRecipient(input: {

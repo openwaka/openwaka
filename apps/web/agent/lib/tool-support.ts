@@ -9,7 +9,7 @@ import { slackThreadTarget, verifySlackScheduledRun } from "./slack-auth";
 import { currentImessageLink, verifyImessageScheduledRun } from "./imessage-auth";
 import { currentTelegramLink, verifyTelegramScheduledRun } from "./telegram-auth";
 import { verifyWebScheduledRun } from "./web-scheduled";
-import { MEMBER_AUTHENTICATORS, verifyScheduledRun } from "./whatsapp-auth";
+import { MEMBER_AUTHENTICATORS, verifyInteractiveWhatsapp, verifyScheduledRun } from "./whatsapp-auth";
 
 export type MemberAuth = {
   current?: {
@@ -39,7 +39,7 @@ export function memberScope(auth: MemberAuth) {
   return principal.principalType === "service" && principal.attributes.scheduledOccurrenceId && scope.userId === null && scope.memberId === null ? scope : null;
 }
 
-export async function verifiedExternalSlackRoom(auth: MemberAuth) {
+export async function verifiedExternalSlackRoom(auth: MemberAuth, signal?: AbortSignal) {
   const scope = memberScope(auth);
   const { slackTeamId, slackThreadId, slackUserId } = auth.current?.attributes ?? {};
   if (!scope || !isExternalSlackSender(auth) || typeof slackTeamId !== "string" || typeof slackThreadId !== "string" ||
@@ -50,7 +50,7 @@ export async function verifiedExternalSlackRoom(auth: MemberAuth) {
   if (connection?.organizationId !== scope.orgId) return;
   const policy = await resolveSlackChannelPolicy(scope.orgId, slackTeamId, channelId);
   if (!policy.enabled || !policy.workspaceAllowExternal || !policy.allowExternalPrompt) return;
-  if ((await readSlackRoom(connection.botToken, channelId)).audience !== "external") return;
+  if ((await readSlackRoom(connection.botToken, channelId, signal)).audience !== "external") return;
   return { room: [slackTeamId, channelId] as [string, string], policy, personalAccountsOnly: !connection.allowTeamAccountsInChannels };
 }
 
@@ -73,11 +73,17 @@ export async function requireMember(auth: MemberAuth) {
         if (attrs.scheduledRecipientMemberId || attrs.scheduledVisibility !== "org" || auth.current.principalId !== scope.orgId) {
           throw new Error("slack_member_unavailable");
         }
-      } else if (attrs.scheduledRecipientMemberId && recipient !== attrs.scheduledRecipientMemberId) throw new Error("slack_member_unavailable");
+      } else if ((attrs.scheduledVisibility === "org" || attrs.scheduledRecipientMemberId) && recipient !== attrs.scheduledRecipientMemberId) {
+        // A member-bound team task must never fall back to installation-only access.
+        throw new Error("slack_member_unavailable");
+      }
       return scope;
     }
     if (auth.current?.authenticator === "waka-web") {
-      await verifyWebScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId);
+      const { segment } = await verifyWebScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId);
+      if (attrs.webRecipientUserId !== undefined && attrs.webRecipientUserId !== segment.turn.createdByUserId) {
+        throw new Error("This scheduled run has no verified web recipient.");
+      }
       return scope;
     }
     if (auth.current?.authenticator === "waka-telegram") {
@@ -97,6 +103,9 @@ export async function requireMember(auth: MemberAuth) {
       throw new Error("This scheduled run has no verified WhatsApp recipient.");
     }
     await verifyScheduledRun(scope, attrs.scheduledSegmentId, attrs.waUserId, attrs.threadId);
+  } else if (auth.current?.authenticator === "waka-whatsapp") {
+    // The binding lookup joins the current membership.
+    await verifyInteractiveWhatsapp(auth.current);
   } else {
     const member = scope.userId && await db.query.member.findFirst({ where: { organizationId: scope.orgId, userId: scope.userId }, columns: { id: true } }).then((row) => row ?? null);
     if (!member || member.id !== scope.memberId) throw new Error("A current workspace member is required.");

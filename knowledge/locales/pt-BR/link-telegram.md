@@ -2,7 +2,7 @@
 id: link-telegram
 title: Vincular o Telegram
 summary: Vincule sua conta do Telegram em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos e documentos, responder aprovações com botões e receber arquivos.
-source: 31070b0b3f6f
+source: 295d81fed9a3
 ---
 
 ## O que faz
@@ -11,12 +11,12 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 
 ## Disponibilidade e pré-requisitos
 
-- Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
+- Se você usa e-mail, confirme o endereço antes de receber um novo link do Telegram no chat ou no console. Entre com um código enviado por e-mail. Se só houver senha, peça a quem administra a instalação da Waka para habilitar os códigos por e-mail.
 - O Telegram fica disponível depois de configurado para a sua instalação (em openwaka.com ele está). Se não estiver, "Apps de mensagens" mostra o Telegram como não configurado.
 
 ## Como usar
 
-- Para vincular: peça para a Waka no chat da web ou em uma conversa individual no Slack para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Vincular Telegram". Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. O bot dá as boas-vindas com o nome da sua equipe e alguns exemplos para experimentar, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado igual ao do perfil do Slack e entrar na equipe.
+- Para vincular: peça para a Waka no chat da web ou em uma conversa individual no Slack para conectar o Telegram (a Waka envia um botão privado no chat e confirma assim que você tocar em "Start" no Telegram) ou, em "Apps de mensagens", escolha "Vincular Telegram". Depois escolha "Abrir Telegram", escaneie o QR code com o celular ou copie o link para o aparelho onde você usa o Telegram, e toque em "Iniciar" (Start). O link funciona uma vez só e expira em 10 minutos. O bot dá as boas-vindas com o nome da sua equipe, alguns exemplos para experimentar e as ferramentas já conectadas para você ou sua equipe, no idioma de resposta da equipe ou, se não houver um, no idioma da sua conta. Membros só do Slack sem conta web vinculada precisam primeiro entrar no console web com o e-mail verificado igual ao do perfil do Slack e entrar na equipe.
 - Depois de vincular, "Apps de mensagens" mostra "Abrir conversa", que abre o bot.
 - As mensagens rodam na equipe do membro que pediu o código de vínculo.
 - Arquivos que você manda: fotos e documentos, com ou sem legenda.
@@ -27,10 +27,10 @@ Vincular o Telegram dá a você um chat privado e individual com a Waka da sua e
 ## Limites
 
 - Só chats privados. A Waka ignora mensagens de grupos do Telegram.
-- Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança.
+- Uma conta do Telegram pertence a um membro de cada vez. Para transferir o vínculo a outro membro, confira os nomes das duas equipes e o e-mail de quem solicitou no Telegram. Responda `/confirm_move` em até cinco minutos ou `/cancel_move` para cancelar. O histórico antigo não acompanha a mudança. Os dois comandos também funcionam com o @nome deste bot. A Waka avisa se não houver mudança pendente. Se a confirmação expirou, inicie o vínculo de novo.
 - Mensagens de voz, áudio e vídeo não são passados para a Waka. Mande texto, uma foto ou um documento.
 - Os arquivos que a Waka manda têm limite de 25 MB cada, e arquivos recebidos com mais de 25 MB não são baixados. Os limites do próprio Telegram também valem.
-- Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Tarefas agendadas enviam apenas o resultado. Mensagens que você manda enquanto a Waka está trabalhando esperam a vez.
+- Na conversa, um rascunho mostra o que a Waka está fazendo e exibe a resposta à medida que ela escreve. A mensagem final substitui o rascunho. Tarefas agendadas enviam apenas o resultado. Se você mandar mais detalhes enquanto a Waka trabalha, ela pode usá-los na resposta que está preparando.
 - As respostas evitam tabelas e usam parágrafos curtos ou linhas numeradas.
 
 ## Equívocos comuns

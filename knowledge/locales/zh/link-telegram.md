@@ -2,7 +2,7 @@
 id: link-telegram
 title: 关联 Telegram
 summary: 在「聊天应用」页面关联你的 Telegram 账号，就能和 Waka 私聊、发送图片和文档、用按钮回应审批，并接收文件。
-source: 20b7cc402f1d
+source: 2f667b765b5a
 ---
 
 ## 功能说明
@@ -13,6 +13,7 @@ source: 20b7cc402f1d
 
 - 如果账号使用邮箱，先用邮箱验证码登录并完成验证，之后才能在聊天或控制台获取新的 Telegram 关联链接。如果只能用密码登录，请让负责运行 Waka 的人开启邮箱验证码登录。
 - 你所用的部署开通了 Telegram 后才能用（openwaka.com 已开通）。没有开通时，「聊天应用」页面会显示它未开通。
+- 有些部署要求新团队的管理员先把 Waka 加到 Slack 或 Microsoft Teams，并连上一个工具，之后才能关联。见[快速上手](getting-started.md)。
 
 ## 使用方法
 

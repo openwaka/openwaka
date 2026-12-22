@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: 2d2c70520350
+source: a2d03369c435
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos g
 - Mais US$ 2,50 quando um membro vincula um app de mensagem (WhatsApp, Telegram ou iMessage).
 - Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
 
-As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
+As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página de configuração mostra o que cada passo libera, e a página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
 
 ## Disponibilidade e pré-requisitos
 

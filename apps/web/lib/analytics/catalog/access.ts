@@ -1,6 +1,6 @@
 import { PLAYBOOK_CATEGORIES } from "../../skill-categories";
 
-const channels = ["slack", "telegram", "imessage", "whatsapp", "web", "any"] as const;
+const channels = ["slack", "teams", "telegram", "imessage", "whatsapp", "web", "any"] as const;
 const methods = ["password", "email_code", "google", "aisa", "slack"] as const;
 const reasons = ["invalid", "limit", "forbidden", "expired", "already_member", "account", "unavailable", "other"] as const;
 const surfaces = ["chat_prompt", "chat", "channels", "invite", "join", "connector", "skills", "setup", "other"] as const;
@@ -16,7 +16,8 @@ export const events = {
   waka_join_link_opened: { method: ["link", "email"], link_state: ["ready", "invalid", "wrong_account", "unavailable"], signed_in: "boolean" },
   waka_join_failed: { method: ["link", "email"], reason: reasons },
   waka_setup_destination_reached: { intended_surface: surfaces, actual_surface: surfaces, restored: "boolean" },
-  waka_setup_step_clicked: { step: ["app", "tools", "routine", "team"], completed_count: "count", channel: channels },
+  waka_setup_viewed: { required: "boolean", completed_mask: "count", completed_count: "count" },
+  waka_setup_step_clicked: { step: ["app", "tools", "team", "more_apps", "first_task"], completed_count: "count", channel: channels },
   waka_setup_try_started: { channel: channels, edited: "boolean" },
   waka_setup_finished: { completed_mask: "count", completed_count: "count" },
   waka_starter_impression: starter,

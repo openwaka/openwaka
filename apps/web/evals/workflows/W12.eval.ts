@@ -49,7 +49,7 @@ export default defineEval<typeof config>({
         }
         return res;
       } }, async ({ page, switchTeam, pick }) => {
-        const input = page.locator("main form textarea"), steps = page.locator("aside li > div:first-child > span:first-child svg");
+        const input = page.locator("main form textarea"), steps = page.locator("aside li").getByText("Done", { exact: true });
         const choices = page.locator("#skill-suggestions");
         try {
           await bounded(delay.entered, "first setup held", f.signal);

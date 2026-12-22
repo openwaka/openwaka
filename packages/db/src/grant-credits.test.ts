@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { after, it } from "node:test";
 
-import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, readCreditBalance, readCreditPeriod, readStarterOffer } from "./credit-grants";
+import { deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards } from "./credit-grants";
 import { readStarterStages } from "./credits";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
@@ -27,6 +27,7 @@ it("issues starter credits once through concurrent billing checks and skips inel
   assert.equal(await db.$count(tables.creditGrant, eq(tables.creditGrant.organizationId, ineligible)), 0);
   assert.equal((await readCreditPeriod(ineligible)).amountMicros, 0n);
   assert.equal(await readStarterOffer(ineligible), null);
+  assert.equal(await readStarterRewards(ineligible), null);
   const issued: string[] = [];
   const ensure = () => ensureStarterCredits(org, undefined, stage => issued.push(stage));
   await Promise.all([ensure(), ensure()]);
@@ -61,6 +62,12 @@ it("unlocks the Slack, chat app and team stages once each, in any order, up to t
   await ensureStarterCredits(org);
   assert.equal(await readCreditBalance(org), 15_000_000n);
   assert.deepEqual((await readStarterOffer(org))?.stages.map(({ unlocked }) => unlocked), [true, false, true, true]);
+  // The rewards keep what each granted stage gave, with when, next to what the locked one would give.
+  const rewards = await readStarterRewards(org);
+  assert.deepEqual(rewards?.map(({ stage, amountMicros, unlockedAt }) => [stage, amountMicros, unlockedAt !== null]), [
+    ["signup", 2_500_000n, true], ["slack", 10_000_000n, false], ["chat_app", 2_500_000n, true], ["team", 10_000_000n, true],
+  ]);
+  assert.ok(rewards!.every(({ unlockedAt }) => !unlockedAt || Math.abs(Date.now() - unlockedAt.getTime()) < 60_000));
 
   // A connected Slack workspace unlocks the Slack stage.
   await db.insert(tables.slackConnection).values({

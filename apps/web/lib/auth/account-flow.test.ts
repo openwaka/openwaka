@@ -8,6 +8,7 @@ import { after, describe, it, mock } from "node:test";
 import { POST as joinLink } from "@/app/api/join/[token]/route";
 import { GET as billing } from "@/app/api/orgs/[orgId]/billing/route";
 import { DELETE as deleteTeam } from "@/app/api/orgs/[orgId]/route";
+import { previewStarterRewards } from "../api/starter-rewards";
 import { canCreateTeam } from "./team-limit";
 import { GET as meContext } from "@/app/api/me/context/route";
 
@@ -811,7 +812,15 @@ describe("hosted team creation", () => {
       return (await context.json()).canCreateTeam;
     };
     assert.equal(await contextAllowsCreation(), true);
+    // Before the first team, the create page can say what it brings. Reading that claims nothing.
+    assert.deepEqual(await previewStarterRewards(id), [
+      { stage: "signup", credits: 1_000, unlockedAt: null },
+      { stage: "slack", credits: 4_000, unlockedAt: null },
+      { stage: "chat_app", credits: 1_000, unlockedAt: null },
+      { stage: "team", credits: 4_000, unlockedAt: null },
+    ]);
     const first = await created(await create());
+    assert.equal(await previewStarterRewards(id), null);
     const second = await created(await create());
     // Read the second team's billing first. Only creation order determines eligibility.
     await checkBilling(cookie, second, "0");

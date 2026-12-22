@@ -36,6 +36,11 @@ export function readTeamsSettings() {
   return { appId, appPassword, appOrigin, ...authority };
 }
 
+/** Whether this team can connect Microsoft Teams: the deployment has a Teams app and the pilot is on for the team. */
+export async function teamsOffered(orgId: string) {
+  return readTeamsSettings() !== null && await teamsEnabled(orgId);
+}
+
 export function teamsExternalEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env) {
   return evaluateBooleanFlag("teams-external-permissions", false, { team: { id: orgId } }, env);
 }

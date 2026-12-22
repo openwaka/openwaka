@@ -19,6 +19,7 @@ Linking iMessage gives you a private one-to-one chat with your team's Waka in th
 
 - If your Waka account uses an email address, verify it before linking.
 - iMessage is available once it is set up for your installation. If not, Chat apps lists it as not set up.
+- On some installations, a new team's admins can link it only after adding Waka to Slack or Microsoft Teams and connecting a tool. See [Getting started](getting-started.md).
 - On some installations Chat apps shows no Waka number. Your admin gives you the number to text and has to add you on their side first; until then Waka cannot reply to you.
 - You need a phone that can text the Waka number. Waka links whatever sends the code: your phone number, or your Apple ID email if Messages sends from it.
 

@@ -2033,7 +2033,8 @@ test("Slack inbound timing excludes slow history reads, marks redeliveries and c
     }),
     waitUntil: (task: Promise<unknown>) => pending.push(task),
   } as unknown as RouteHandlerArgs<SlackChannelState>;
-  const mention = () => eventBody({ type: "app_mention", user, channel, channel_type: "channel", text: "<@UBOT> private question", ts: slackTs(Date.now()) },
+  let posts = 0;
+  const mention = () => eventBody({ type: "app_mention", user, channel, channel_type: "channel", text: "<@UBOT> private question", ts: slackTs(Date.now(), ++posts) },
     { event_id: randomUUID(), authorizations: [{ team_id: teamId, user_id: "UBOT", is_bot: true }] });
   const deliver = (body: string, options = {}) => slackPostRoute.handler(slackRequest(body, { signedWith: secret, ...options }), routes);
 

@@ -4,6 +4,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { LOCAL_HOSTS } from "../local-db.mjs";
 import { openBrowser } from "./browser.mjs";
 
 const registry = [];
@@ -269,7 +270,9 @@ export function createContext({ stack, runOptions, artifacts }) {
         if (msg.type() === "error" && !/Failed to load resource/.test(msg.text())) page.errors.push(`console: ${msg.text().slice(0, 300)}`);
       });
       page.on("response", (res) => {
-        if (res.status() >= 500 && res.url().startsWith(base)) page.errors.push(`HTTP ${res.status()} ${new URL(res.url()).pathname}`);
+        // Tests also start servers of their own, so match every local address, not only the shared server.
+        const url = new URL(res.url());
+        if (res.status() >= 500 && LOCAL_HOSTS.has(url.hostname)) page.errors.push(`HTTP ${res.status()} ${url.pathname}`);
       });
       const goto = page.goto.bind(page);
       page.goto = (path, o) => goto(path.startsWith("http") ? path : base + path, o);

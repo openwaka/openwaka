@@ -2,7 +2,7 @@
 // web and the fake external services in this process. The environment is derived from the root .env (development
 // values) and overlaid with safe overrides; the stack refuses to start when any address is not local.
 import { spawn, spawnSync } from "node:child_process";
-import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import pg from "pg";
@@ -231,7 +231,8 @@ async function waitForHttp(url, timeoutMs) {
 }
 
 function startProcess(name, cmd, args, env, logDir, cwd = root) {
-  const log = createWriteStream(join(logDir, `${name}.log`));
+  // Several tests may start a process under the same name; keep the earlier output to explain a failure.
+  const log = createWriteStream(join(logDir, `${name}.log`), { flags: "a" });
   // Use a separate process group so shutdown also stops next and tsx children.
   const child = spawn(cmd, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   // waitForLine waits for exit on startup failure (e.g. missing pnpm). Handle error here so an uncaught event cannot interrupt cleanup.
@@ -262,6 +263,14 @@ function stopProcess(child) {
       resolveStop();
     }
   });
+}
+
+/**
+ * Eve keeps the last model catalog for five minutes, for the whole project. Every test serves its own fake catalog, so
+ * without this a test can start with the previous one's list, miss its model and fail every reply.
+ */
+function forgetModelCatalog() {
+  rmSync(join(root, "apps/web/.eve/cache/model-catalog.json"), { force: true });
 }
 
 /**
@@ -367,6 +376,7 @@ export async function startStack(opts) {
       let eve;
       if (cleanEnv) {
         const evePort = await freePort();
+        forgetModelCatalog();
         eve = startProcess(`${name}-eve`, "pnpm", [
           "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(evePort),
         ], { ...childEnv, EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, `${name}-eve`) }, logDir);
@@ -393,6 +403,7 @@ export async function startStack(opts) {
       const url = `http://127.0.0.1:${port}`;
       const childEnv = { ...env, ...extra, PORT: String(port), EVE_DEV: "1", EVE_DEV_STATE_DIR: join(opts.outDir, name) };
       assertLocalOnly(childEnv);
+      forgetModelCatalog();
       const child = startProcess(name, "pnpm", [
         "--filter", "@waka/web", "exec", "eve", "dev", "--no-ui", "--host", "127.0.0.1", "--port", String(port),
       ], childEnv, logDir);

@@ -251,6 +251,8 @@ For headless Firefox, install it with `pnpm exec playwright-core install firefox
 
 Chrome is found in this order: `CHROME_PATH`, Playwright's cached `chrome-headless-shell`, then system Chrome ([`browser.mjs`](../scripts/e2e/browser.mjs)). Install the headless shell with `pnpm exec playwright-core install chromium-headless-shell`. The exit code is 1 when any test fails.
 
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-doc-domains --report` for the [Share walkthrough](../scripts/e2e/specs/web-doc-domains.spec.mjs). It exercises the disabled state, DNS record copying, certificate issuance, a live address and confirmed removal in English on desktop and Chinese at 375 px. It intercepts domain management responses in the browser. The [provider tests](../apps/web/lib/api/doc-vercel.test.ts) exercise a local HTTP server and an injected TXT lookup. No real project credentials or domain are needed.
+
 ### The stack
 
 [`stack.mjs`](../scripts/e2e/stack.mjs) builds it:

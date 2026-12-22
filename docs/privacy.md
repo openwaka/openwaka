@@ -38,6 +38,7 @@ These are not telemetry: they carry the data a feature needs. Each is used only 
 | --- | --- | --- |
 | Model provider (Vercel AI Gateway by default, or the endpoint in `WAKA_MODEL_BASE_URL`) | Agent replies and WhatsApp voice transcription. Receives the conversation, files and tool results the agent works with. | `AI_GATEWAY_API_KEY`, or the Vercel project's OIDC identity; `WAKA_MODEL_BASE_URL` for your own endpoint, which does not serve voice transcription |
 | Postgres (Neon on Vercel) | All app data | `DATABASE_URL` |
+| Vercel project domains and DNS | Connecting a public Doc sends the requested hostname to Vercel. The DNS resolver looks up the team proof at `_waka.<hostname>`. These records are public. Product events omit hostnames and DNS values. | [Custom domain settings](deploy/env.md#custom-domains-for-public-docs) |
 | Object storage (S3 or a local folder) | Team and personal files, skills, conversation memory | [Storage](deploy/env.md#storage) |
 | WhatsApp, Telegram, Slack | Receiving and sending chat messages | [Channels](deploy/env.md#channels) |
 | Linq or Photon (iMessage) | Receiving and sending iMessage messages, including their text, attachments and the phone numbers or Apple IDs involved; a deployment uses one of them. Photon can also pass on SMS, RCS and messages from the project's other platforms (WhatsApp, Telegram, email); Waka drops them. Linq also carries RCS and SMS: a message that falls back to SMS is carried by mobile carriers without end-to-end encryption. | [iMessage](deploy/env.md#imessage) |

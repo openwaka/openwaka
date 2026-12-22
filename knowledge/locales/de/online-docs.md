@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
-source: 8c40acec6393
+source: 14cc8a839419
 ---
 
 ## Überblick
@@ -26,6 +26,8 @@ Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** si
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 
 ## Verwendung
+
+Wenn bei einem öffentlichen Doc unter **Teilen** die Option **Eigene Domain** erscheint, können Ersteller oder Admins eine Domain wie status.example.com hinzufügen. Kopieren Sie die DNS-Einträge zu Ihrem Domainanbieter und wählen Sie innerhalb von zwei Stunden **Erneut prüfen**. Danach müssen Sie die Domain erneut hinzufügen. Das Zertifikat wird automatisch ausgestellt. Sobald die Domain **Online** ist, öffnet sie die neueste Version. Pro Team sind bis zu 20 Domains möglich, jede für genau ein Doc. Wenn Sie den Zugriff einschränken, pausieren alle zugehörigen Domains, bis das Doc wieder öffentlich ist. **Entfernen** trennt eine Domain und lässt den öffentlichen Link bestehen. Domains lassen sich nur in der Web-App verwalten.
 
 - Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Aufgabe behält die Zugriffsrechte bei.
 - Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.

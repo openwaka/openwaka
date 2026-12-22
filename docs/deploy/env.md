@@ -47,6 +47,18 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 
 The first account creates the deployment's team. Later accounts join it through an invitation or join link; with `WAKA_MULTI_TEAM=1`, each self-registered account starts with its own team instead. [Auth and teams](../auth-and-teams.md#first-account-default-team-and-sign-ups)
 
+### Custom domains for public Docs
+
+Set all three server variables on the web and agent runtimes for the deployment that serves public Docs. Missing or blank settings hide the section in Share and disable management. Use the IDs of the Vercel project serving this deployment and its owning team. Keep credentials and projects separate across environments. Never give Preview a production token.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_DOCS_VERCEL_TOKEN` | Optional | Team-scoped access token for adding, reading, verifying and removing project domains and reading domain configuration and certificates. Keep it server-only. |
+| `WAKA_DOCS_VERCEL_PROJECT_ID` | Optional | Target Vercel project ID for project domain operations and DNS recommendations. |
+| `WAKA_DOCS_VERCEL_TEAM_ID` | Optional | Vercel team ID used to scope each request. |
+
+[Team ownership](../security.md#published-doc-isolation) uses `BETTER_AUTH_SECRET` or a separate key derived from the database credentials. A key rotation changes the TXT value shown in Share. A reverse proxy must preserve the original Host or overwrite `X-Forwarded-Host` with it. Keep the application and shared reader origins explicit. DNS changes belong at the domain provider. Vercel manages HTTPS automatically.
+
 ## Model and agent
 
 | Variable | Required | What it does |

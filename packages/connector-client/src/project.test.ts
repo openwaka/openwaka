@@ -26,6 +26,59 @@ describe("oomol project config", () => {
   });
 });
 
+describe("OomolProjectClient.executeProxy", () => {
+  const account = { service: "google drive/x", userId: "wm_owner", providerConfigId: "pc_1", connectedAccountId: "ca_1" };
+  const call = (client: OomolProjectClient, maxBytes?: number) => client.executeProxy(
+    { ...account, request: { endpoint: "/drive/v3/changes", method: "GET", query: { pageToken: "7" } } }, { maxBytes },
+  );
+  const rejects = (status: number, code: string) => (error: unknown) =>
+    error instanceof OomolConnectorError && error.status === status && error.errorCode === code
+    && !error.message.includes(PROJECT_KEY) && !error.message.includes(TEAM_KEY);
+
+  it("sends the account and the provider request, and returns the provider response", async () => {
+    const client = newClient(async (input, init) => {
+      assert.equal(new URL(String(input)).pathname, "/v1/saas/proxy/google%20drive%2Fx");
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${PROJECT_KEY}`);
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        providerConfigId: "pc_1", userId: "wm_owner", connectedAccountId: "ca_1",
+        request: { endpoint: "/drive/v3/changes", method: "GET", query: { pageToken: "7" } },
+      });
+      return json(200, { success: true, data: { status: 200, headers: { etag: "a", bad: 1 }, data: { changes: [] } }, meta: { executionId: "e" } });
+    });
+    assert.deepEqual(await call(client), { status: 200, headers: { etag: "a" }, data: { changes: [] } });
+  });
+
+  it("forwards query, headers and a JSON body", async () => {
+    const request = {
+      endpoint: "/graphql", method: "POST" as const, query: { limit: 20, active: true },
+      headers: { accept: "application/json" }, body: { query: "query { viewer { id } }", variables: { first: 1 } },
+    };
+    const client = newClient(async (_input, init) => {
+      assert.deepEqual(JSON.parse(String(init?.body)).request, request);
+      return json(200, { success: true, data: { status: 200, headers: {}, data: null } });
+    });
+    assert.equal((await client.executeProxy({ ...account, request })).data, null);
+  });
+
+  it("maps connector and provider failures without exposing keys", async () => {
+    for (const [status, code] of [[409, "credential_expired"], [404, "connected_account_not_found"], [429, "rate_limited"], [502, "proxy_upstream_error"]] as const) {
+      const client = newClient(async () => json(status, { success: false, errorCode: code, errorMessage: `failed with ${PROJECT_KEY} and ${TEAM_KEY}` }));
+      await assert.rejects(call(client), rejects(status, code));
+    }
+    const offline = newClient(async () => { throw new Error(`socket closed for ${PROJECT_KEY}`); });
+    await assert.rejects(call(offline), rejects(502, "network"));
+  });
+
+  it("rejects a malformed or oversized response", async () => {
+    for (const data of [undefined, {}, { status: "200", data: 1 }, { status: 200, headers: {} }]) {
+      await assert.rejects(call(newClient(async () => json(200, { success: true, data }))), rejects(502, "invalid_response"));
+    }
+    const large = newClient(async () => json(200, { success: true, data: { status: 200, headers: {}, data: "x".repeat(2_000) } }));
+    await assert.rejects(call(large, 500), OomolConnectorError);
+  });
+});
+
 describe("OomolProjectClient", () => {
   it("creates an explicit custom application and returns no client credentials", async () => {
     const client = newClient(async (_input, init) => {

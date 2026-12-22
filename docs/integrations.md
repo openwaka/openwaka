@@ -133,6 +133,10 @@ Rows are tied to the team and, for Private accounts, to the member: deleting the
 
 Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remote revoke; the rows are the record of what still has to be revoked.
 
+### Event triggers
+
+Connected Gmail, Google Drive, Linear and GitHub accounts can start [event handlers](scheduled-tasks.md#connected-app-triggers). The trigger uses the existing connection. [`OomolProjectClient.executeProxy`](../packages/connector-client/src/project.ts) sends a read request to the provider's API through the connector service, which adds the credentials. Responses are limited to 4 MiB, and errors map to the same codes as actions.
+
 ### Tool permissions
 
 Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Team members can view team settings. Only team admins can edit them. Only the owner can view or change a private account’s settings.
@@ -140,7 +144,7 @@ Open a connected account’s [Tools tab](../apps/web/components/connector-accoun
 The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A role or ownership check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
 
 - With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
-- **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
+- **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. **Off** blocks it everywhere, including [event triggers](#event-triggers) that read the same data. **Ask** does not stop a trigger, because its creator set it up. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
 - Tool settings never grant access to an account, extend upstream permissions or enable an external channel. In verified internal chats a manager can approve [a single action and future uses](channels.md#chat-sdk-controls-in-the-pinned-adapters) or request a separate change. Each change card lists the account, scope and previous and requested settings. Execution checks the exact approved changes, grant, audience and current management rights again.
 
 ### How the agent uses connectors

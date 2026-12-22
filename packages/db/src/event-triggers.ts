@@ -1,17 +1,19 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { db, transaction, type Database } from "./client";
 import { openChannelSecret, sealChannelSecret } from "./channel-secret";
 import { ensureChat, webThreadId } from "./chat";
-import { eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message } from "./schema";
+import { connectionAccountStatus, visibleConnectionWhere } from "./connector";
+import { eventSource as source, eventHandler as handler, eventHandlerRun as run, chatStateCache, message, type ConnectorCursor } from "./schema";
 
 type Actor = { organizationId: string; userId: string };
 type Source = typeof source.$inferSelect;
 type Handler = typeof handler.$inferSelect;
 type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
+  | { kind: "connector_trigger"; name: string; connectionId: string; triggerType: string; config: Record<string, unknown> }
   | { sourceId: string };
-type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource" | "deliveryChannel">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -51,10 +53,11 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   const rows = await tx.select({
     id: source.id, name: source.name, kind: source.kind, status: source.status, slackChannelId: source.slackChannelId,
     webhookAuthMode: source.webhookAuthMode, lastEventAt: source.lastEventAt, createdByUserId: source.createdByUserId,
-    ownerMemberId: source.ownerMemberId,
+    ownerMemberId: source.ownerMemberId, connectorService: source.connectorService, connectorTriggerType: source.connectorTriggerType,
+    connectorConfig: source.connectorConfig, lastError: source.lastError,
   }).from(source).where(visible).orderBy(source.name);
   const sources = rows.map(({ createdByUserId, ownerMemberId, ...item }) => ({
-    ...item, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
+    ...item, personal: ownerMemberId !== null, canManage: ownerMemberId !== null || member.role === "admin" || createdByUserId === actor.userId,
   }));
   const byId = new Map(sources.map(item => [item.id, item]));
   // A run skipped because its handler was paused has no output summary and did not run.
@@ -74,12 +77,36 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   return { sources, items };
 }
 
+/** The columns of a new source. A personal account makes a personal source, which only its owner can see. */
+async function newSource(actor: Actor, memberId: string, input: Exclude<SourceInput, { sourceId: string }>, tx: Database) {
+  switch (input.kind) {
+    case "slack_channel":
+      return { ownerMemberId: memberId, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"] };
+    case "webhook":
+      return { webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")) };
+    case "connector_trigger": {
+      const account = await tx.query.connection.findFirst({
+        where: { ...visibleConnectionWhere(actor.organizationId, actor.userId), id: input.connectionId },
+      });
+      if (!account || connectionAccountStatus(account, new Date()) !== "active") throw new EventHandlerConfigError("Connect or reconnect the account first.");
+      return {
+        ownerMemberId: account.ownerMemberId, connectionId: account.id, connectorService: account.provider,
+        connectorTriggerType: input.triggerType, connectorConfig: input.config, nextPollAt: new Date(),
+      };
+    }
+  }
+}
+
 export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction) {
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
   return transaction(async tx => {
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
+    if (instruction.deliveryChannel === "slack_dm" &&
+        !await tx.query.slackConnection.findFirst({ where: { organizationId: actor.organizationId }, columns: { id: true } })) {
+      throw new EventHandlerConfigError("Slack is not connected. Connect Slack to the team first, or deliver to web chat.");
+    }
     let parent;
     let token;
     if ("sourceId" in input) {
@@ -90,19 +117,14 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
       const setup = input.kind === "webhook" ? setupToken() : null;
       token = setup?.token;
       const [created] = await tx.insert(source).values({
-        ...common, name: input.name, kind: input.kind,
-        ...(input.kind === "slack_channel" ? {
-          ownerMemberId: member.id, slackTeamId: input.slackTeamId, slackChannelId: input.slackChannelId, slackEventTypes: ["message"],
-        } : {
-          webhookAuthMode: input.authMode, webhookSecretSealed: sealChannelSecret(randomBytes(32).toString("hex")), ...setup?.changes,
-        }),
-      }).returning({ id: source.id, kind: source.kind });
-      parent = created;
+        ...common, name: input.name, kind: input.kind, ...await newSource(actor, member.id, input, tx), ...setup?.changes,
+      }).returning({ id: source.id, kind: source.kind, ownerMemberId: source.ownerMemberId });
+      parent = { ...created, personal: created.ownerMemberId !== null };
     }
     const [created] = await tx.insert(handler).values({
-      ...common, sourceId: parent.id, visibility: parent.kind === "slack_channel" ? "personal" : "org",
+      ...common, sourceId: parent.id, visibility: parent.personal ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
-      handlerType, scriptSource,
+      handlerType, scriptSource, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   });
@@ -273,6 +295,9 @@ export async function startEventRun(id: string) {
       await settleRun(tx, id, "failed", "The creator is no longer a team member.");
       return;
     }
+    const started = { item, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
+    // Finding the creator's Slack DM takes calls to Slack, so that chat is recorded later, outside this transaction.
+    if (item.deliveryChannel === "slack_dm") return { ...started, chat: null };
     const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
@@ -281,16 +306,56 @@ export async function startEventRun(id: string) {
       await settleRun(tx, id, "failed", "Delivery chat unavailable.");
       return;
     }
-    const turnId = randomUUID();
-    const segmentId = randomUUID();
-    // A script has no model turn to record or bill.
-    if (item.handlerType === "agent") {
-      await tx.insert(message).values([
-        { id: turnId, organizationId, chatId: chat.id, role: "user", parts: [], turnId, createdByUserId: userId },
-        { id: segmentId, organizationId, chatId: chat.id, role: "assistant", parts: [], turnId, status: "unknown" },
-      ]);
-      await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, id));
-    }
-    return { item, threadId, memberId: recipient.id, userId, turnId, segmentId, chatId: chat.id };
+    if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);
+    return { ...started, chat: { id: chat.id, threadId } };
   });
+}
+
+type StartedRun = { item: Handler; memberId: string; userId: string; turnId: string; segmentId: string };
+
+/** The billing anchor and reply of an agent run. A script has no model turn to record or bill. */
+async function recordTurn(tx: Database, runId: string, { item: { organizationId }, userId, turnId, segmentId }: StartedRun, chatId: string) {
+  await tx.insert(message).values([
+    { id: turnId, organizationId, chatId, role: "user", parts: [], turnId, createdByUserId: userId },
+    { id: segmentId, organizationId, chatId, role: "assistant", parts: [], turnId, status: "unknown" },
+  ]);
+  await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, runId));
+}
+
+/** Record the creator's Slack DM as the chat of an agent run that delivers there. */
+export function startSlackEventTurn(runId: string, started: StartedRun, channelId: string) {
+  return transaction(async tx => {
+    const chat = await ensureChat({
+      organizationId: started.item.organizationId, platform: "slack", chatType: "p2p", channelId, threadRootId: started.memberId,
+    }, tx);
+    await recordTurn(tx, runId, started, chat.id);
+    return { id: chat.id, threadId: channelId };
+  });
+}
+
+const activeHandler = db.select({ id: handler.id }).from(handler).where(and(eq(handler.sourceId, source.id), eq(handler.status, "active")));
+
+/**
+ * Take the connector triggers whose next poll is due. Moving nextPollAt to the end of the lease keeps a concurrent tick
+ * away, and a poll that never finishes becomes due again after it.
+ */
+export async function claimConnectorPolls(limit: number, leaseMs: number, now = new Date()) {
+  const trigger = eq(source.kind, "connector_trigger");
+  // Nobody listens while every handler is paused or deleted. Start from the present when one resumes.
+  await db.update(source).set({ connectorCursor: null }).where(and(trigger, isNotNull(source.connectorCursor), notExists(activeHandler)));
+  return transaction(async tx => {
+    const due = await tx.select({ id: source.id }).from(source)
+      .where(and(trigger, eq(source.status, "active"), lte(source.nextPollAt, now), exists(activeHandler)))
+      .orderBy(asc(source.nextPollAt)).limit(limit).for("update", { skipLocked: true });
+    if (!due.length) return [];
+    return tx.update(source).set({ nextPollAt: new Date(now.getTime() + leaseMs) })
+      .where(inArray(source.id, due.map(item => item.id))).returning();
+  });
+}
+
+/** Store where a poll stopped. Only the tick that still holds the lease can write it. */
+export async function finishConnectorPoll(
+  claimed: Pick<Source, "id" | "nextPollAt">, result: { nextPollAt: Date; lastError: string | null; connectorCursor?: ConnectorCursor },
+) {
+  await db.update(source).set(result).where(and(eq(source.id, claimed.id), eq(source.nextPollAt, claimed.nextPollAt!)));
 }

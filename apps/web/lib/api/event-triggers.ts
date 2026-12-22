@@ -1,5 +1,5 @@
 import {
-  changeEventHandler, createEventTrigger, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
+  changeEventHandler, createEventTrigger, db, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
 } from "@waka/db";
 import { z } from "zod";
 
@@ -15,6 +15,7 @@ const webhookInput = z.object({
   instruction: z.string().trim().min(1).max(2000), filterDescription: z.string().trim().max(500).optional(),
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
   handlerType: z.enum(["agent", "script"]).default("agent"), scriptSource: z.string().nullish(),
+  deliveryChannel: z.enum(["web", "slack_dm"]).default("web"),
 }).strict();
 const change = z.union([
   z.object({ status: z.enum(["active", "paused"]) }).strict(),
@@ -27,7 +28,7 @@ export async function triggerRequest(request: Request, context: Context) {
   try {
     return await handleTrigger(request, context);
   } catch (error) {
-    // The script does not fit the handler's type or size limit.
+    // The script does not fit the handler's type or size limit, or its delivery channel is not connected.
     if (error instanceof EventHandlerConfigError) return invalid();
     throw error;
   }
@@ -53,12 +54,17 @@ async function handleTrigger(request: Request, context: Context) {
     trackHandler(actor, "web", handler, action === "delete" ? action : !("status" in action) ? "update" : action.status === "active" ? "resume" : "pause");
     return response(action === "delete" ? { ok: true } : { handler });
   }
-  if (request.method === "GET") return response(await eventTriggers(actor));
+  if (request.method === "GET") {
+    const [triggers, slack] = await Promise.all([
+      eventTriggers(actor), db.query.slackConnection.findFirst({ where: { organizationId: orgId }, columns: { id: true } }),
+    ]);
+    return response({ ...triggers, slackConnected: Boolean(slack) });
+  }
   const parsed = webhookInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return invalid();
   const { name, authMode, ...instruction } = parsed.data;
   const created = await createEventTrigger(actor, { kind: "webhook", name, authMode }, instruction);
-  trackHandler(actor, "web", { source: created, handlerType: instruction.handlerType }, "create", created.handlerId);
+  trackHandler(actor, "web", { ...instruction, source: created }, "create", created.handlerId);
   return response({ handlerId: created.handlerId, sourceId: created.sourceId, inboundUrl: inboundUrl(created.sourceId), setupUrl: setupUrl(created.token!) }, 201);
 }
 

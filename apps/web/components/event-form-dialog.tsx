@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { X } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from "./ui/dialog";
@@ -17,14 +18,67 @@ event = json.load(sys.stdin)
 if event["total"] >= 100:
     print("Large order:", event["id"])`;
 
-export type CreatedHandler = { id: string; setupUrl: string };
+const SAMPLE_EVENT = `{"id": "A-1042", "total": 480}`;
 
-function EventForm({ root, onClose, onCreated }: { root: string; onClose: () => void; onCreated: (created: CreatedHandler) => void }) {
+export type CreatedHandler = { id: string; setupUrl: string };
+type FormProps = { root: string; slackConnected: boolean; onClose: () => void; onCreated: (created: CreatedHandler) => void };
+
+/** Run the script on a sample event in the sandbox. Nothing is saved or sent. */
+function ScriptPreview({ root, source }: { root: string; source: string }) {
+  const { t } = useReminderCopy();
+  const [open, setOpen] = useState(false);
+  const [sample, setSample] = useState(SAMPLE_EVENT);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{ output: string | null; error: string | null } | null>(null);
+
+  async function run() {
+    setRunning(true);
+    setResult(null);
+    try {
+      const preview = await fetch(root + "/preview-script", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scriptSource: source, samplePayload: sample }),
+      });
+      if (!preview.ok) throw new Error();
+      setResult(await preview.json());
+    } catch {
+      toast.error(t("errorGeneric"));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+        className={"flex w-full items-center gap-1.5 rounded-lg px-3 py-2.5 text-left hover:bg-muted/50 " + FIELD_LABEL}>
+        <ChevronRight className={"size-4 shrink-0 text-muted-foreground " + (open ? "rotate-90" : "")} />{t("eventTestScript")}
+      </button>
+      {open && <div className="space-y-2 px-3 pb-3">
+        <label htmlFor="event-sample" className={FIELD_LABEL}>{t("eventSample")}</label>
+        <Textarea id="event-sample" maxLength={16000} rows={3} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+          className="field-sizing-fixed resize-y font-mono text-xs leading-5 md:text-xs" value={sample} onChange={event => setSample(event.target.value)} />
+        <Button type="button" variant="outline" size="sm" disabled={running || !source.trim()} onClick={run}>
+          {t(running ? "eventPreviewRunning" : "eventRunPreview")}
+        </Button>
+        <div role="status">
+          {result && (result.error || result.output
+            ? <pre tabIndex={0} aria-label={t(result.error ? "eventError" : "eventPreviewOutput")}
+              className={"max-h-48 overflow-auto rounded-lg p-3 font-mono text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere] " +
+                (result.error ? "bg-destructive/5 text-destructive" : "bg-muted/40")}>{result.error ?? result.output}</pre>
+            : <p className="text-sm text-muted-foreground">{t("eventNoOutput")}</p>)}
+        </div>
+      </div>}
+    </div>
+  );
+}
+
+function EventForm({ root, slackConnected, onClose, onCreated }: FormProps) {
   const { t } = useReminderCopy();
   const [title, setTitle] = useState("");
   const [instruction, setInstruction] = useState("");
   const [script, setScript] = useState(false);
   const [source, setSource] = useState("");
+  const [delivery, setDelivery] = useState<"web" | "slack_dm">("web");
   const [saving, setSaving] = useState(false);
   const complete = title.trim() && instruction.trim() && (!script || source.trim());
 
@@ -35,7 +89,7 @@ function EventForm({ root, onClose, onCreated }: { root: string; onClose: () => 
     try {
       const result = await fetch(root, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: title, title, instruction, ...(script && { handlerType: "script", scriptSource: source }) }),
+        body: JSON.stringify({ name: title, title, instruction, deliveryChannel: delivery, ...(script && { handlerType: "script", scriptSource: source }) }),
       });
       if (!result.ok) throw new Error();
       const { handlerId, setupUrl } = await result.json();
@@ -79,7 +133,20 @@ function EventForm({ root, onClose, onCreated }: { root: string; onClose: () => 
           <Textarea id="event-script" maxLength={16000} rows={8} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off"
             className="field-sizing-fixed resize-y overflow-auto font-mono text-xs leading-5 whitespace-pre md:text-xs"
             placeholder={SCRIPT_EXAMPLE} value={source} onChange={event => setSource(event.target.value)} />
+          <ScriptPreview root={root} source={source} />
         </div>}
+        <div className="space-y-2">
+          <span className={"block " + FIELD_LABEL}>{t("eventDelivery")}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Tabs value={delivery} onValueChange={value => setDelivery(value === "slack_dm" ? value : "web")}>
+              <TabsList aria-label={t("eventDelivery")}>
+                <TabsTrigger value="web" className="flex-none px-3 text-[13px]">{t("eventDeliveryWeb")}</TabsTrigger>
+                <TabsTrigger value="slack_dm" disabled={!slackConnected} className="flex-none px-3 text-[13px]">{t("eventDeliverySlack")}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+            {!slackConnected && <Link href="/channels" className="text-[13px] text-primary underline">{t("eventConnectSlack")}</Link>}
+          </div>
+        </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>{t("cancel")}</Button>
           <Button type="submit" disabled={!complete || saving}>{t("eventCreate")}</Button>
@@ -90,10 +157,10 @@ function EventForm({ root, onClose, onCreated }: { root: string; onClose: () => 
 }
 
 /** Create a team webhook with its first handler. The closed dialog unmounts the form, so each opening starts empty. */
-export function EventFormDialog({ open, ...form }: { open: boolean; root: string; onClose: () => void; onCreated: (created: CreatedHandler) => void }) {
+export function EventFormDialog({ open, ...form }: { open: boolean } & FormProps) {
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) form.onClose(); }}>
-      <DialogContent className="gap-4 p-6 sm:max-w-[520px]" showCloseButton={false}>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto p-6 sm:max-w-[520px]" showCloseButton={false}>
         <EventForm {...form} />
       </DialogContent>
     </Dialog>

@@ -91,6 +91,17 @@ export type SaasConnectedAccount = {
   accountLabel: string | null;
 };
 
+export type SaasProxyRequest = {
+  /** Path on the provider's API, resolved by the connector against that provider's base URL. */
+  endpoint: string;
+  method: "GET" | "POST";
+  query?: Record<string, string | number | boolean>;
+  headers?: Record<string, string>;
+  body?: unknown;
+};
+
+type SaasProxyResponse = { status: number; headers: Record<string, string>; data: unknown };
+
 /** waka-{service}-{authType}, one per service and auth type. */
 export function providerConfigSlug(service: string, authType: ProviderAuthType): string {
   return `waka-${service}-${authType}`;
@@ -326,6 +337,42 @@ export class OomolProjectClient {
     const data = asRecord(payload.data);
     if (data && "output" in data) return data.output;
     return payload.data ?? null;
+  }
+
+  /** Calls the provider's own API with a connected account. The connector adds the credential, so callers never hold it. */
+  async executeProxy(
+    input: {
+      service: string;
+      userId: string;
+      providerConfigId: string;
+      connectedAccountId: string;
+      request: SaasProxyRequest;
+    },
+    options?: ProjectCallOptions,
+  ): Promise<SaasProxyResponse> {
+    const { endpoint, method, query, headers, body } = input.request;
+    const payload = await this.send(
+      `/v1/saas/proxy/${encodeURIComponent(input.service)}`,
+      {
+        method: "POST",
+        body: {
+          providerConfigId: input.providerConfigId,
+          userId: input.userId,
+          connectedAccountId: input.connectedAccountId,
+          request: { endpoint, method, query, headers, body },
+        },
+        key: this.projectApiKey,
+      },
+      options,
+    );
+    const data = asRecord(payload.data);
+    const status = data?.status;
+    if (!data || typeof status !== "number" || !Number.isInteger(status) || !("data" in data)) {
+      throw new OomolConnectorError(502, "invalid_response", "Connector proxy returned an invalid response.");
+    }
+    const returned = Object.entries(asRecord(data.headers) ?? {})
+      .filter((entry): entry is [string, string] => typeof entry[1] === "string");
+    return { status, headers: Object.fromEntries(returned), data: data.data };
   }
 
   async listProviderConfigs(options?: ProjectCallOptions): Promise<ProviderConfigRow[]> {

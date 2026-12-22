@@ -1,11 +1,16 @@
-import type { Locale } from "../../lib/locale";
+import { db } from "@waka/db";
+
+import { isLocale, type Locale } from "../../lib/locale";
+import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { EVENT_HEADING } from "../../lib/web-chat";
 import { liveInternalSlackChat } from "./chat-audience";
 import { deliverFinalReply } from "./final-reply";
 import { agentActor } from "./product-events";
 import { slackAttribution, slackLabel, slackSenderDetails } from "./slack-attribution";
-import { SLACK_VERIFICATION_MS } from "./slack-channel-meta";
+import { checkSlackScheduledMember } from "./slack-auth";
+import { readSlackRoom, SLACK_VERIFICATION_MS } from "./slack-channel-meta";
 import { postSlackChannelMessage } from "./slack-external-review";
-import type { SlackUser } from "./slack-member";
+import { scheduledSlackMember, type SlackUser } from "./slack-member";
 import { requestSlack } from "./slack-webhook";
 import { fetchSlackDirectory, slackContact, type SlackContact } from "./team-directory";
 import type { MemberAuth } from "./tool-support";
@@ -112,4 +117,51 @@ export async function sendSlackDm(auth: MemberAuth, input: Input, dm: SlackDm, s
   } catch {
     return { ok: false, error: "slack_send_failed", message: "Delivery could not be confirmed. Check the DM before sending again." };
   }
+}
+
+type EventRecipient = { organizationId: string; memberId: string; userId: string; title: string };
+
+/**
+ * Find an event handler's creator in the team's Slack again for every run: the installation, their membership and their
+ * verified email. Guests, bots and deleted accounts never match. `channelId` is null when no DM is known yet.
+ */
+async function eventRecipient({ organizationId, memberId, userId, title }: EventRecipient) {
+  const signal = AbortSignal.timeout(SLACK_VERIFICATION_MS);
+  const slackTeamId = await checkSlackScheduledMember(organizationId, userId, memberId);
+  const [connection, user] = await Promise.all([
+    slackConnectionForTeam(slackTeamId, true), db.query.user.findFirst({ where: { id: userId }, columns: { email: true, locale: true } }),
+  ]);
+  if (connection?.organizationId !== organizationId || !user) throw new Error("slack_not_configured");
+  const { botToken } = connection;
+  const person = await scheduledSlackMember(botToken, slackTeamId, organizationId, user.email, undefined, signal);
+  if (person?.id !== memberId) throw new Error("slack_member_unavailable");
+  const { slackUserId } = person;
+  const name = title.replace(/\s+/g, " ").replace(/[\\`*_~<>[\]]/g, "\\$&");
+  const recipient = { botToken, slackTeamId, slackUserId, heading: "**" + EVENT_HEADING[isLocale(user.locale) ? user.locale : "en"](name) + "**" };
+  const opened = await requestSlack({ botToken, signal }, "conversations.open", { users: slackUserId });
+  const openedId = (opened.channel as { id?: unknown } | undefined)?.id;
+  if (opened.ok && typeof openedId === "string") return { ...recipient, channelId: openedId };
+  if (opened.error !== "missing_scope") throw new Error("slack_dm_unavailable");
+  // Without im:write, use a DM this member already has with Waka. Otherwise the first post to their user ID opens it.
+  const chat = await db.query.chat.findFirst({
+    where: { organizationId, platform: "slack", chatType: "p2p", threadRootId: memberId, channelId: { like: "D%" } },
+    columns: { channelId: true }, orderBy: { createdAt: "desc" },
+  });
+  const known = chat?.channelId.split(":")[0];
+  return { ...recipient, channelId: known && (await readSlackRoom(botToken, known, signal)).peer === slackUserId ? known : null };
+}
+
+/** Send a script handler's output to its creator's own Slack DM. */
+export async function postEventDm(recipient: EventRecipient, output: string) {
+  const { botToken, channelId, slackUserId, heading } = await eventRecipient(recipient);
+  await postSlackChannelMessage(botToken, channelId ?? slackUserId, heading + "\n\n" + output, AbortSignal.timeout(30_000));
+}
+
+/** The DM an agent handler's session replies in. It stays quiet unless Slack needs a first message to open the DM. */
+export async function openEventDm(recipient: EventRecipient) {
+  const { botToken, channelId, slackUserId, slackTeamId, heading } = await eventRecipient(recipient);
+  if (channelId) return { channelId, slackTeamId, heading };
+  const { channel } = await requestSlack({ botToken }, "chat.postMessage", { channel: slackUserId, markdown_text: heading });
+  if (typeof channel !== "string" || !channel.startsWith("D")) throw new Error("slack_dm_unavailable");
+  return { channelId: channel, slackTeamId, heading };
 }

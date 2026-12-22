@@ -13,7 +13,8 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser 
 import { eq, like } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
-import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { previewScriptRequest } from "../../lib/api/event-script-preview";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { splitScript, withScript } from "../../lib/script-approval";
@@ -21,6 +22,7 @@ import { EVENT_HEADING, parseApprovalCardContent, parseChatPromptOptions, resolv
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
 import triggers from "../tools/event_triggers";
 import { localizeSlackApprovalCard } from "./approval-ux";
+import { pollConnectorEventSources } from "./connector-triggers";
 import { dispatchEvents } from "./event-dispatch";
 import { EVENT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_OUTPUT_CHARS, runEventScript } from "./event-script";
 import { dockerImage, openScriptSandbox, type SandboxLike } from "./script-sandbox";
@@ -340,10 +342,10 @@ test("chat tools ask with the whole script, preview without delivery and update 
   assert.ok(prompt.includes(ECHO));
   assert.match(prompt, /^Create an event handler\?\nLarge orders\n[\s\S]*\nScript · runs for every event without AI\n```python\n/);
   assert.doesNotMatch(create.approval.prompt({ input: { ...input, handlerType: "agent", scriptSource: undefined } }), /Script|```/);
-  assert.equal(create.approval.request({ ...ctx, toolInput: input }), "user-approval");
+  assert.equal(await create.approval.request({ ...ctx, toolInput: input }), "user-approval");
   for (const invalid of [{ ...input, scriptSource: undefined }, { ...input, handlerType: "agent" }, { ...input, handlerType: undefined }]) {
     assert.equal(create.inputSchema.safeParse(invalid).success, false);
-    assert.equal(create.approval.request({ ...ctx, toolInput: invalid }).type, "denied");
+    assert.equal((await create.approval.request({ ...ctx, toolInput: invalid })).type, "denied");
     await assert.rejects(create.execute(invalid, approved));
   }
   await assert.rejects(create.execute(input, ctx), /Approval/);
@@ -399,7 +401,7 @@ test("chat tools ask with the whole script, preview without delivery and update 
   for (const [authenticator, decision] of [
     ["waka-web", "user-approval"], ["waka-slack", "user-approval"], ["waka-telegram", "denied"], ["waka-whatsapp", "denied"], ["waka-imessage", "denied"],
   ]) {
-    const answer = create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
+    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
     assert.equal(answer.type ?? answer, decision, authenticator);
   }
 });
@@ -461,6 +463,104 @@ test("the console API creates, lists and updates script handlers and refuses mis
   assert.equal((await call("PATCH", { status: "paused" }, script.handlerId)).body.handler.status, "paused");
   assert.equal((await call("PATCH", { scriptSource: "pass" }, "missing")).status, 404);
   assert.equal((await call("DELETE", undefined, script.handlerId)).status, 200);
+});
+
+test("a script filters a connected app's events and sends its output to the creator's Slack DM", async t => {
+  const { actor, orgId, chat, state } = await workspace(t);
+  Object.assign(process.env, { OOMOL_PROJECT_API_KEY: "project-key", OOMOL_PROJECT_ID: "project", OOMOL_PERSONAL_API_KEY: "team-key" });
+  const start = Date.now();
+  const createdTime = new Date(start + 30_000).toISOString();
+  const comments = ["Looks good", "@waka please *review*"].map((content, i) => ({ id: "c" + i, content, createdTime, author: { displayName: "Ana" } }));
+  const answers: Record<string, unknown> = {
+    "/drive/v3/changes/startPageToken": { startPageToken: "1" },
+    "/drive/v3/changes": { newStartPageToken: "2", changes: [{ file: { id: "plan", name: "Plan", modifiedTime: "2020-01-01T00:00:00Z" } }] },
+    "/drive/v3/files/plan/comments": { comments },
+  };
+  const slack: [string, URLSearchParams][] = [];
+  let refuse = false;
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    const body = String(init?.body);
+    if (pathname === "/v1/saas/proxy/googledrive") {
+      return Response.json({ success: true, data: { status: 200, headers: {}, data: answers[JSON.parse(body).request.endpoint] } });
+    }
+    const operation = pathname.split("/").at(-1)!;
+    if (!["conversations.open", "chat.postMessage"].includes(operation)) return fetch(input, init);
+    slack.push([operation, new URLSearchParams(body.startsWith("{") ? JSON.parse(body) : body)]);
+    if (refuse && operation === "chat.postMessage") return Response.json({ ok: false, error: "is_archived" });
+    return Response.json({ ok: true, channel: operation === "conversations.open" ? { id: "DCREATOR" } : "DCREATOR", ts: "1.1", message: {} });
+  });
+  const [account] = await db.insert(tables.connection).values({
+    organizationId: orgId, provider: "googledrive", accountLabel: "Team", connectedByUserId: actor.userId, connectedAccountId: "ca",
+    providerConfigId: "pc", remoteUserId: "remote", remoteProjectId: "project", status: "active",
+  }).returning();
+  const created = await createEventTrigger(actor,
+    { kind: "connector_trigger", name: "Team", connectionId: account.id, triggerType: "googledrive.comment_or_change", config: {} },
+    { ...handler("import json, sys\nevent = json.load(sys.stdin)\nif '@waka' in (event.get('content') or ''):\n    print(event['author'], 'in', event['fileName'])"),
+      title: "Mentions", deliveryChannel: "slack_dm" });
+  const before = (await chat()).length;
+  await pollConnectorEventSources(noModel, new Date(start + 1000));
+  await pollConnectorEventSources(noModel, new Date(start + 62_000));
+  const runs = await db.query.eventHandlerRun.findMany({ where: { handlerId: created.handlerId } });
+  assert.deepEqual(runs.map(run => [run.status, run.outputSummary]).sort(), [["completed", "Ana in Plan"], ["skipped", "No output."]]);
+  assert.deepEqual(slack.map(([operation, body]) => [operation, body.get("users") ?? body.get("channel"), body.get("markdown_text")]), [
+    ["conversations.open", "USENDER", null], ["chat.postMessage", "DCREATOR", "**Event handler “Mentions”**\n\nAna in Plan"],
+  ]);
+  assert.equal((await chat()).length, before, "nothing goes to web chat");
+
+  refuse = true;
+  const { runs: [failed] } = await enqueueEvent(orgId, created.sourceId, 10);
+  await dispatchEvents(noModel, [failed], JSON.stringify({ content: "@waka", author: "Ana", fileName: "Plan" }));
+  assert.equal((await db.query.eventHandlerRun.findFirst({ where: { id: failed.id } }))?.status, "failed");
+  assert.deepEqual([(await state()).lastError, (await state()).consecutiveFailures], ["Slack DM delivery unavailable.", 1]);
+});
+
+test("the console previews a script without network access, records, delivery or credits", async t => {
+  const { actor, chat } = await workspace(t);
+  let userId: string | null = actor.userId;
+  setSessionResolverForTests(async () => userId);
+  t.after(() => setSessionResolverForTests());
+  const events = captureProductEvents(t);
+  const preview = async (body: unknown) => {
+    const res = await previewScriptRequest(new Request("https://example.test/", { method: "POST", body: JSON.stringify(body) }),
+      { params: Promise.resolve({ orgId: actor.organizationId }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const outcome = async () => {
+    const event = await events.next();
+    assert.equal(event.event, "waka_event_script_previewed");
+    return ownProperties(event).outcome;
+  };
+  const before = (await chat()).length;
+  const log = async () => realDocker ? "" : await readFile(join(docker, "log"), "utf8").catch(() => "");
+  const logged = (await log()).length;
+  const ok = { ok: true, timedOut: false, exitCode: 0, error: null };
+  assert.deepEqual(await preview({ scriptSource: ECHO, samplePayload: '{"id":"A-1","total":500}' }),
+    { status: 200, body: { ...ok, output: "Large order A-1", wouldNotify: true } });
+  assert.equal(await outcome(), "output");
+  assert.deepEqual(await preview({ scriptSource: ECHO, samplePayload: '{"total":1}' }), { status: 200, body: { ...ok, output: null, wouldNotify: false } });
+  assert.equal(await outcome(), "silent");
+  const broken = (await preview({ scriptSource: "if True\n    print(1)", samplePayload: "{}" })).body;
+  assert.deepEqual([broken.ok, broken.exitCode, broken.output, broken.wouldNotify], [false, 1, null, false]);
+  assert.match(broken.error, /line 1[\s\S]*SyntaxError/);
+  assert.equal(await outcome(), "error");
+  if (!realDocker) assert.equal((await log()).slice(logged).match(/--network none /g)?.length, 3);
+
+  for (const invalid of [
+    null, { scriptSource: ECHO }, { scriptSource: " ", samplePayload: "{}" }, { scriptSource: ECHO, samplePayload: "{}", allowNetwork: true },
+    { scriptSource: "#".repeat(MAX_SCRIPT_SOURCE + 1), samplePayload: "{}" }, { scriptSource: ECHO, samplePayload: "x".repeat(16_001) },
+  ]) assert.deepEqual(await preview(invalid), { status: 400, body: { error: "invalid_request" } });
+  userId = await makeTestUser();
+  t.after(() => dropTestUsers([userId!]));
+  assert.equal((await preview({ scriptSource: ECHO, samplePayload: "{}" })).status, 404);
+  const outsider = userId;
+  userId = null;
+  assert.equal((await preview({ scriptSource: ECHO, samplePayload: "{}" })).status, 401);
+  userId = outsider;
+  await events.none();
+  assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.organizationId, actor.organizationId)), 0);
+  assert.equal((await chat()).length, before);
 });
 
 test("sandbox unavailability does not count toward auto-pause", async t => {

@@ -739,11 +739,13 @@ export const whatsappLogin = pgTable("whatsapp_login", {
   index("whatsapp_login_expiresAt_idx").on(table.expiresAt),
 ]);
 
-// A source owns the one credential or member-scoped channel selection shared by its handlers.
+export type ConnectorCursor = { cursor?: string; seenIds?: string[]; initializedAt?: string; lastPolledAt?: string };
+
+// A source owns the one credential, member-scoped channel selection or connected account shared by its handlers.
 export const eventSource = pgTable("event_source", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
-  kind: text({ enum: ["webhook", "slack_channel"] }).notNull(),
+  kind: text({ enum: ["webhook", "slack_channel", "connector_trigger"] }).notNull(),
   name: text().notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -756,24 +758,39 @@ export const eventSource = pgTable("event_source", {
   setupTokenHash: text(),
   setupTokenExpiresAt: timestamp({ precision: 3 }),
   setupTokenConsumedAt: timestamp({ precision: 3 }),
+  // A connector trigger polls one connected account and stops existing with it.
+  connectionId: text().references(() => connection.id, { onDelete: "cascade" }),
+  connectorService: text(),
+  connectorTriggerType: text(),
+  connectorConfig: jsonb().$type<Record<string, unknown>>(),
+  // Where the next poll resumes. NULL until the first poll records a starting point.
+  connectorCursor: jsonb().$type<ConnectorCursor>(),
+  nextPollAt: timestamp({ precision: 3 }),
   lastEventAt: timestamp({ precision: 3 }),
   lastError: text(),
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
 }, t => [
-  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel')`),
+  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel','connector_trigger')`),
   check("event_source_status", sql`${t.status} IN ('active','paused')`),
   check("event_source_auth", sql`${t.webhookAuthMode} IN ('hmac_sha256','shared_token')`),
   check("event_source_config", sql`(
     ${t.kind} = 'slack_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.slackTeamId} IS NOT NULL
     AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
+    AND ${t.connectionId} IS NULL AND ${t.connectorService} IS NULL AND ${t.connectorTriggerType} IS NULL
   ) OR (
     ${t.kind} = 'webhook' AND ${t.webhookAuthMode} IS NOT NULL AND ${t.webhookSecretSealed} IS NOT NULL
+    AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+    AND ${t.connectionId} IS NULL AND ${t.connectorService} IS NULL AND ${t.connectorTriggerType} IS NULL
+  ) OR (
+    ${t.kind} = 'connector_trigger' AND ${t.connectionId} IS NOT NULL AND ${t.connectorService} IS NOT NULL AND ${t.connectorTriggerType} IS NOT NULL
+    AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
     AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
   )`),
   uniqueIndex("event_source_org_key").on(t.organizationId, t.id),
   uniqueIndex("event_source_setup_key").on(t.setupTokenHash),
   index("event_source_slack_idx").on(t.slackTeamId, t.slackChannelId).where(sql`${t.kind} = 'slack_channel' AND ${t.status} = 'active'`),
+  index("event_source_poll_idx").on(t.nextPollAt).where(sql`${t.kind} = 'connector_trigger' AND ${t.status} = 'active'`),
   index("event_source_owner_idx").on(t.ownerMemberId),
 ]);
 
@@ -789,6 +806,8 @@ export const eventHandler = pgTable("event_handler", {
   scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
+  // Both go to the creator alone: their private web chat, or their own Slack direct message.
+  deliveryChannel: text({ enum: ["web", "slack_dm"] }).default("web").notNull(),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -802,6 +821,7 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm')`),
   check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
   check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
     OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),

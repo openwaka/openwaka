@@ -1,0 +1,434 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0e41294e-210b-4593-b4ac-df368cf11640",
+  "prevIds": [
+    "e1d124eb-cf4e-4d03-ad62-b2beac307c99",
+    "4de688b7-f929-40d1-a2e4-9d2e87ff11d9"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "deliveryChannel"
+      ],
+      "writes": [
+        "s|col|public.event_handler.deliveryChannel",
+        "n|col|public.event_handler.deliveryChannel",
+        "e|col|public.event_handler.deliveryChannel"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectionId"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectionId",
+        "n|col|public.event_source.connectionId",
+        "e|col|public.event_source.connectionId"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectorService"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectorService",
+        "n|col|public.event_source.connectorService",
+        "e|col|public.event_source.connectorService"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectorTriggerType"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectorTriggerType",
+        "n|col|public.event_source.connectorTriggerType",
+        "e|col|public.event_source.connectorTriggerType"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectorConfig"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectorConfig",
+        "n|col|public.event_source.connectorConfig",
+        "e|col|public.event_source.connectorConfig"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "connectorCursor"
+      ],
+      "writes": [
+        "s|col|public.event_source.connectorCursor",
+        "n|col|public.event_source.connectorCursor",
+        "e|col|public.event_source.connectorCursor"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_source",
+        "nextPollAt"
+      ],
+      "writes": [
+        "s|col|public.event_source.nextPollAt",
+        "n|col|public.event_source.nextPollAt",
+        "e|col|public.event_source.nextPollAt"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "event_source",
+        "event_source_poll_idx"
+      ],
+      "writes": [
+        "s|idx|public.event_source_poll_idx",
+        "n|idx|public.event_source_poll_idx",
+        "e|idx|public.event_source_poll_idx",
+        "n|rel|public.event_source_poll_idx"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.nextPollAt"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "n|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "e|fk|public.event_source.event_source_connectionId_connection_id_fkey",
+        "n|con|public.event_source.event_source_connectionId_connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|tbl|public.connection",
+        "n|sch|public",
+        "n|col|public.event_source.connectionId",
+        "n|col|public.connection.id",
+        "e|uniqueness|public.connection.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_delivery_channel",
+        "n|ck|public.event_handler.event_handler_delivery_channel",
+        "e|ck|public.event_handler.event_handler_delivery_channel",
+        "n|con|public.event_handler.event_handler_delivery_channel"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.deliveryChannel"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_kind"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "e|col|public.event_source.kind"
+      ],
+      "sqlHash": "311b8366b4eefdd6"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_source"
+      ],
+      "writes": [
+        "s|ck|public.event_source.event_source_config"
+      ],
+      "reads": [
+        "n|tbl|public.event_source",
+        "n|sch|public",
+        "n|col|public.event_source.kind",
+        "n|col|public.event_source.ownerMemberId",
+        "n|col|public.event_source.slackTeamId",
+        "n|col|public.event_source.webhookAuthMode",
+        "n|col|public.event_source.webhookSecretSealed",
+        "n|col|public.event_source.setupTokenHash",
+        "n|col|public.event_source.connectionId",
+        "n|col|public.event_source.connectorService",
+        "n|col|public.event_source.connectorTriggerType",
+        "n|col|public.event_source.slackChannelId",
+        "n|col|public.event_source.slackEventTypes",
+        "e|col|public.event_source.kind",
+        "e|col|public.event_source.ownerMemberId",
+        "e|col|public.event_source.slackTeamId",
+        "e|col|public.event_source.webhookAuthMode",
+        "e|col|public.event_source.webhookSecretSealed",
+        "e|col|public.event_source.setupTokenHash",
+        "e|col|public.event_source.slackChannelId",
+        "e|col|public.event_source.slackEventTypes"
+      ],
+      "sqlHash": "d16fa5bd62987d1d"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "deliveryChannel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'web'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectionId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectorService",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectorTriggerType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectorConfig",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "connectorCursor",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "nextPollAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "event_source_poll_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "nextPollAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"kind\" = 'connector_trigger' AND \"status\" = 'active'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_source",
+        "name": "event_source_connectionId_connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_delivery_channel",
+        "value": "\"deliveryChannel\" IN ('web','slack_dm')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_kind\"]",
+      "set": {
+        "value": "\"kind\" IN ('webhook','slack_channel','connector_trigger')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"event_source\",\"event_source_config\"]",
+      "set": {
+        "value": "(\n    \"kind\" = 'slack_channel' AND \"ownerMemberId\" IS NOT NULL AND \"slackTeamId\" IS NOT NULL\n    AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n    AND \"connectionId\" IS NULL AND \"connectorService\" IS NULL AND \"connectorTriggerType\" IS NULL\n  ) OR (\n    \"kind\" = 'webhook' AND \"webhookAuthMode\" IS NOT NULL AND \"webhookSecretSealed\" IS NOT NULL\n    AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL\n    AND \"connectionId\" IS NULL AND \"connectorService\" IS NULL AND \"connectorTriggerType\" IS NULL\n  ) OR (\n    \"kind\" = 'connector_trigger' AND \"connectionId\" IS NOT NULL AND \"connectorService\" IS NOT NULL AND \"connectorTriggerType\" IS NOT NULL\n    AND \"webhookAuthMode\" IS NULL AND \"webhookSecretSealed\" IS NULL AND \"setupTokenHash\" IS NULL\n    AND \"slackTeamId\" IS NULL AND \"slackChannelId\" IS NULL AND \"slackEventTypes\" IS NULL\n  )"
+      }
+    }
+  ]
+}

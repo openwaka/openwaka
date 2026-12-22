@@ -7,6 +7,7 @@ import teams from "../channels/teams";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
+import { pollConnectorEventSources } from "../lib/connector-triggers";
 import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { dispatchDueReminders } from "../lib/scheduled-run";
@@ -16,8 +17,10 @@ import { teamsRun } from "../lib/teams-scheduled";
 export default defineSchedule({
   cron: reminderCron(process.env),
   timezone: "UTC",
-  async run({ to }) {
+  async run({ to, waitUntil }) {
     await observeReminderTick(async () => {
+      // Slow accounts and long scripts must not hold back the reminders that are due.
+      waitUntil(pollConnectorEventSources(to).catch(() => console.warn("Connected app polling unavailable")));
       await expireWhatsappScheduledResults();
       await expireEventRuns().catch(() => console.warn("Event timeout cleanup unavailable"));
       await dispatchDueReminders(reminderSender(to));

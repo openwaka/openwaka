@@ -9,6 +9,7 @@ export type {
   ProviderConfigRow,
   SaasConnectedAccount,
   SaasConnectionRequest,
+  SaasProxyRequest,
 } from "./project";
 export { OomolTeamClient, oomolTeamConfigFromEnv } from "./team";
 export type {

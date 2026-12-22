@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Webhook } from "lucide-react";
+import { ChevronRight, Plug, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -14,6 +14,7 @@ import { PageLoadError } from "./page-header";
 import { useReminderCopy } from "./reminder-parts";
 import { ChannelLogo } from "./brand-icons";
 import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
+import { triggerServiceName } from "@/lib/connector-trigger-services";
 
 const RUN_LABELS = {
   completed: "remindersRunStatusCompleted", failed: "remindersRunStatusFailed", skipped: "eventNothingToSend",
@@ -26,12 +27,16 @@ type Handler = {
   filterDescription: string | null;
   handlerType: "agent" | "script";
   scriptSource: string | null;
+  deliveryChannel: "web" | "slack_dm";
   status: "active" | "paused";
   lastRunAt: string | null;
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
   lastError: string | null;
   canManage: boolean;
-  source: { id: string; name: string; kind: "webhook" | "slack_channel"; slackChannelId: string | null; canManage: boolean };
+  source: {
+    id: string; name: string; kind: "webhook" | "slack_channel" | "connector_trigger"; slackChannelId: string | null;
+    connectorService: string | null; lastError: string | null; canManage: boolean;
+  };
 };
 
 function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: string; setupUrl?: string; onChange: (next: Handler | null) => void }) {
@@ -44,6 +49,9 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
   const { source, lastRun } = item;
   const active = item.status === "active";
   const webhook = source.kind === "webhook";
+  const slack = source.kind === "slack_channel";
+  // An account Waka cannot read stops every handler on it.
+  const error = source.lastError ?? item.lastError;
 
   async function change(action: "status" | "setup" | "delete") {
     setBusy(true);
@@ -73,14 +81,16 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/50">
         <span className="hidden size-8 shrink-0 items-center justify-center rounded-full bg-muted sm:flex">
-          {webhook ? <Webhook className="size-4" /> : <ChannelLogo id="slack" className="size-4" />}
+          {webhook ? <Webhook className="size-4" /> : slack ? <ChannelLogo id="slack" className="size-4" /> : <Plug className="size-4" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
           <span className="w-full truncate text-sm font-medium">{item.title}</span>
           <Badge variant="outline" className="max-w-full">
-            <span className="truncate">{webhook ? "Webhook" : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
+            <span className="truncate">{webhook ? "Webhook" : slack ? "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))
+              : triggerServiceName(source.connectorService)}</span>
           </Badge>
           <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
+          <Badge variant="secondary">{t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}</Badge>
           <Badge variant="secondary">{t("eventFrequency")}</Badge>
         </span>
         <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
@@ -92,11 +102,11 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
         {item.scriptSource && <pre tabIndex={0} aria-label={t("eventScript")}
           className="max-h-80 overflow-auto rounded-lg border border-border bg-muted/40 p-3 font-mono text-xs leading-5 [overflow-wrap:normal]">{item.scriptSource}</pre>}
         <p className="text-muted-foreground">
-          {webhook && source.name + " · "}{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}{lastRun && " · " + t(RUN_LABELS[lastRun.status])}
+          {!slack && source.name + " · "}{t("remindersColLastRun")} · {formatAt(item.lastRunAt, zone) || "—"}{lastRun && " · " + t(RUN_LABELS[lastRun.status])}
         </p>
         {lastRun?.status === "completed" && lastRun.output && <p className="rounded-lg bg-muted/40 p-3 whitespace-pre-wrap">{lastRun.output}</p>}
-        {item.lastError && <div className="rounded-lg bg-destructive/5 p-3 text-destructive">
-          <p className="font-medium">{t("eventError")}</p><p className="whitespace-pre-wrap">{item.lastError}</p>
+        {error && <div className="rounded-lg bg-destructive/5 p-3 text-destructive">
+          <p className="font-medium">{t("eventError")}</p><p className="whitespace-pre-wrap">{error}</p>
         </div>}
         <div className="flex flex-wrap gap-2">
           {item.canManage && <Button variant="outline" size="sm" disabled={busy} onClick={() => change("status")}>
@@ -130,17 +140,20 @@ export function EventHandlers({ orgId, search, creating, onCreatingChange }: {
   const [items, setItems] = useState<Handler[] | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<CreatedHandler | null>(null);
+  const [slackConnected, setSlackConnected] = useState(false);
   const root = "/api/orgs/" + encodeURIComponent(orgId) + "/event-triggers";
   useEffect(() => {
     const controller = new AbortController();
     fetch(root, { signal: controller.signal, cache: "no-store" }).then(async res => {
       if (!res.ok) throw new Error();
       const data = await res.json();
-      if (!controller.signal.aborted) setItems(data.items);
+      if (controller.signal.aborted) return;
+      setItems(data.items);
+      setSlackConnected(data.slackConnected);
     }).catch(() => { if (!controller.signal.aborted) setItems("error"); });
     return () => controller.abort();
   }, [root, attempt]);
-  const form = <EventFormDialog open={creating} root={root} onClose={() => onCreatingChange(false)} onCreated={next => {
+  const form = <EventFormDialog open={creating} root={root} slackConnected={slackConnected} onClose={() => onCreatingChange(false)} onCreated={next => {
     onCreatingChange(false);
     setCreated(next);
     setAttempt(attempt + 1);

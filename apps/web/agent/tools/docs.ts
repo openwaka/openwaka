@@ -64,7 +64,7 @@ import { shellQuote, workspaceDirectory } from "../lib/workspace";
 const PUBLISH_DOC_DESCRIPTION =
   "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
   "A Doc with live data is called a Site. When someone asks for a site, dashboard, tracker or page that should stay current with a connected app, API or MCP server, publish html with data instead of writing the values into the page. " +
-  "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests. " +
+  "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests, and with live data no <link>, <object> or <embed>, also not from script. " +
   "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
   ".waka-tabs/.waka-tab (aria-selected), .waka-pills/.waka-pill (aria-pressed), .waka-input, .waka-btn with -primary/-ghost, .waka-badge with -success/-warning/-danger/-info/-neutral and an optional .waka-dot, .waka-table-wrap > .waka-table (.num, th[data-sort]), .waka-bar-row, .waka-progress > .waka-progress-bar and .waka-callout (both take .is-success/.is-warning/.is-danger), .waka-empty. " +
   "Use a plain labeled <select> for dropdowns; it becomes a styled menu and still fires change. Color charts with var(--chart-1) to var(--chart-5) and accents with var(--waka-accent). The kit styles tabs, pills and sortable headers; your script handles their clicks. " +
@@ -483,12 +483,13 @@ async function planDocData(input: unknown, session: ToolContext["session"]) {
     throw new Error("Live data from a personal account starts private. Publish a new Doc with visibility private. This person can then share it on its web page, where they confirm what others will see.");
   }
   const title = found?.doc.title ?? args.title!;
+  const confirmData = await docDataConfirmation(found?.currentVersionId ?? null, sources, visibility, memberIds);
   return {
     sources,
     review: {
       actor: manager, title, visibility, memberIds, added,
-      pin: JSON.stringify([args.docId ?? null, found?.currentVersionId ?? null, title, visibility, memberIds, docDataFingerprint(sources)]),
-      confirmData: found ? docDataConfirmation(found.currentVersionId, sources, visibility, memberIds) : undefined,
+      pin: JSON.stringify([args.docId ?? null, title, confirmData]),
+      confirmData,
     },
   };
 }
@@ -829,7 +830,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         };
       } catch (error) {
         if (sourceFormat === "html" && error instanceof DocError && ["unsupported_resources", "invalid_doc"].includes(error.code)) {
-          throw new Error("Provide a complete self-contained HTML document up to 2 MiB. Inline scripts and styles only, no external resources, frames, forms or network calls.");
+          throw new Error("Provide a complete self-contained HTML document up to 2 MiB. Inline scripts and styles only, no external resources, frames, forms or network calls. With live data the page also cannot contain <link>, <object> or <embed>, and none of these tags may appear in its script text.");
         }
         const mapped = mapDocError(error);
         if (mapped) throw mapped;
@@ -970,7 +971,7 @@ export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
     const sources = await docDataSources(restored);
     if (docDataFingerprint(sources) === docDataFingerprint(await docDataSources(currentVersionId))) return { actor, doc, currentVersion, pin: JSON.stringify(pin) };
     const memberIds = (await listDocAccessMembers(actor, docId)).map(row => row.memberId).sort();
-    const confirmData = docDataConfirmation(restored, sources, doc.visibility, memberIds);
+    const confirmData = await docDataConfirmation(restored, sources, doc.visibility, memberIds);
     return { actor, doc, currentVersion, pin: JSON.stringify([...pin, confirmData]), live: { sources, memberIds, confirmData } };
   }
   function failure(error: unknown) {

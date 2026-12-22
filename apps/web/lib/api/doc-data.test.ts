@@ -4,7 +4,7 @@ import { after, test, type TestContext } from "node:test";
 
 import { eq } from "drizzle-orm";
 import { startFakeMcpServer } from "@waka/connector-client/testing";
-import { db, docDataSources, DocDataFailure, eraseDocData, publishDoc, setConnectionToolPolicy, tables, type DocDataSource } from "@waka/db";
+import { db, docDataConfirmation, docDataSources, DocDataFailure, eraseDocData, publishDoc, setConnectionToolPolicy, tables, type DocDataSource } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
 import { sealCredentials } from "./custom-api-config";
@@ -42,7 +42,7 @@ async function setup() {
   const allowed = async (target: DocDataSource) => await docDataAccess(organizationId, target, env) !== null;
   const publish = async (data: DocDataSource[], more: { docId?: string; expectedVersion?: number } = {}) => {
     const bytes = Buffer.from("<!doctype html><html><head></head><body>" + randomBytes(4).toString("hex") + "</body></html>");
-    return publishDoc({ actor: { organizationId, userId: me.userId }, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", data, ...(more.docId ? more : { title: "Board" }) });
+    return publishDoc({ actor: { organizationId, userId: me.userId }, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", data, ...(more.docId ? more : { title: "Board", confirmData: await docDataConfirmation(null, data, "team", []) }) });
   };
   return { organizationId, me, account, source, allowed, publish };
 }
@@ -136,14 +136,14 @@ test("sources that are billed per call are refused however they are connected", 
   }).returning();
   assert.equal(await allowed(source({ customApiId: api!.id, operation: "/" })), false);
   // The catalog does not mark paid actions. A bill refused by the service ends the source.
-  connector(t, { service: "crm", operationType: "read" }, () => Response.json({ success: false, errorCode: "insufficient_credit", message: "Top up at once" }, { status: 402 }));
+  connector(t, { actionId: "crm.list_orders", service: "crm", operationType: "read" }, () => Response.json({ success: false, errorCode: "insufficient_credit", message: "Top up at once" }, { status: 402 }));
   await assert.rejects(read(organizationId, source({ connectionId: (await account()).id })), code("not_allowed"));
 });
 
 test("a connector action must be positively read-only", async t => {
   const { organizationId, account, source } = await setup();
   const target = source({ connectionId: (await account()).id });
-  const action: Record<string, unknown> = { service: "crm", operationType: "read" };
+  const action: Record<string, unknown> = { actionId: "crm.list_orders", service: "crm", operationType: "read" };
   const executed = connector(t, action);
   assert.deepEqual((await read(organizationId, target)).rows, [{ id: 1, owner: { name: "Ana" } }]);
   assert.deepEqual(executed, ["crm.list_orders"]);
@@ -151,8 +151,11 @@ test("a connector action must be positively read-only", async t => {
     action.operationType = operationType;
     await assert.rejects(read(organizationId, target), code("not_allowed"), String(operationType));
   }
-  Object.assign(action, { operationType: "read", service: "other" });
-  await assert.rejects(read(organizationId, target), code("not_allowed"));
+  // Another name for an action would miss the tool permission kept under its official one.
+  for (const other of [{ service: "other" }, { service: "crm", actionId: "crm.orders" }, { actionId: undefined }]) {
+    Object.assign(action, { operationType: "read" }, other);
+    await assert.rejects(read(organizationId, target), code("not_allowed"), JSON.stringify(other));
+  }
   assert.equal(executed.length, 1);
 });
 
@@ -160,7 +163,7 @@ test("upstream errors become safe categories", async t => {
   const { organizationId, account, source } = await setup();
   const row = await account(), target = source({ connectionId: row.id });
   let response: Response;
-  connector(t, { service: "crm", operationType: "read" }, () => response.clone());
+  connector(t, { actionId: "crm.list_orders", service: "crm", operationType: "read" }, () => response.clone());
   const failing = (status: number, errorCode: string) => Response.json({ success: false, errorCode, message: "token sk-123 of ana@example.com" }, { status });
   for (const [result, expected] of [
     [failing(500, "provider_error"), "unavailable"], [failing(429, "rate_limited"), "unavailable"], [failing(400, "invalid_input"), "rejected"],

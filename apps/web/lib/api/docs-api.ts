@@ -100,7 +100,7 @@ export async function docHistoryResponse(actor: DocActor, docId: string) {
 /** Nothing changed yet: the dialog shows this, and sends `confirm` back when the person agrees. */
 async function dataConfirmation(versionId: string, visibility: DocVisibility, memberIds: string[]) {
   const records = await docDataSources(versionId);
-  return docJson({ error: "data_confirmation_required", confirm: docDataConfirmation(versionId, records, visibility, memberIds), sources: await describeDocData(records) }, 409);
+  return docJson({ error: "data_confirmation_required", confirm: await docDataConfirmation(versionId, records, visibility, memberIds), sources: await describeDocData(records) }, 409);
 }
 export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");

@@ -8,11 +8,11 @@ import {
   DOC_DATA_HEAD, DOC_DATA_MAX_AGE_MS, DOC_DATA_MAX_BYTES, DocDataFailure, docDataFile, docDataFingerprint, docDataJson, docDataNames, docDataView,
   isDocDataSelection, selectDocRows, withDocData, type DocDataSource,
 } from "./doc-data";
-import { claimDocData, docDataSources, liveDocVersions, pruneDocData, settleDocData, stopConnectionDocData, stopServiceDocData } from "./doc-data-store";
+import { claimDocData, docDataSources, liveDocVersions, pruneDocData, settleDocData, dropConnectionDocData, stopConnectionDocData, stopServiceDocData } from "./doc-data-store";
 import { docDataConfirmation, publishDoc, readDocHtml, readDocPdf, restoreDoc, updateDoc } from "./docs";
 import { saveCustomApiOverrides, updateCustomApi } from "./custom-api";
 import { setConnectionToolPolicy } from "./connector-tool-policy";
-import { updateMcpServer } from "./mcp-server";
+import { sealMcpOAuth, updateMcpServer, withMcpOAuthLock } from "./mcp-server";
 import * as tables from "./schema";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 
@@ -99,7 +99,7 @@ test("definitions compare by meaning; only literal names are read from a page", 
 });
 
 test("the page API calls back on load and on every refresh from the reader only", async () => {
-  const [, json, script] = /^<script type="application\/json"[^>]*>(\{\})<\/script><script[^>]*>([\s\S]*)<\/script>$/.exec(DOC_DATA_HEAD)!;
+  const [, json, script] = /^<meta http-equiv="x-dns-prefetch-control" content="off"[^>]*><script type="application\/json"[^>]*>(\{\})<\/script><script[^>]*>([\s\S]*)<\/script>$/.exec(DOC_DATA_HEAD)!;
   assert.equal(json, "{}");
   const states: unknown[] = [], parent = { postMessage: (data: unknown) => states.push(data) }, notices: string[] = [];
   type Policy = Record<"createHTML" | "createScript", (value: string, type: string, sink: string) => string | null>;
@@ -107,10 +107,18 @@ test("the page API calls back on load and on every refresh from the reader only"
   const trustedTypes = { createPolicy: (name: string, rules: Policy) => { assert.equal(name, "default"); policy = rules; } };
   let message: (event: unknown) => void = () => {};
   const view = (n: number) => ({ rows: [{ n }], updatedAt: "2026-05-10T00:00:00.000Z", stale: false });
-  const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {}, trustedTypes };
-  const calls: unknown[] = [];
+  const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {}, MediaMetadata: class {}, trustedTypes };
+  const calls: unknown[] = [], made: unknown[] = [];
+  class Document {
+    static parseHTML() {} static parseHTMLUnsafe() {}
+    createElement(...args: unknown[]) { made.push(args); } createElementNS(...args: unknown[]) { made.push(args); }
+  }
+  class DOMImplementation { createDocument(...args: unknown[]) { made.push(args); } }
+  class CustomElementRegistry { define(...args: unknown[]) { made.push(args); } }
+  class Element { setHTML() {} streamAppendHTMLUnsafe() {} insertAdjacentHTML() {} }
+  const page = { Document, DOMImplementation, CustomElementRegistry, Element, ShadowRoot: class {}, DocumentFragment: class {}, HTMLTemplateElement: class {}, Range: class {} };
   runInNewContext(script!, {
-    window, trustedTypes, location: { href: "https://waka.example/p/1/raw" }, structuredClone, queueMicrotask, JSON, Reflect, Object, Set, String, console: { error: () => calls.push("error") },
+    ...page, RegExp, TypeError, window, trustedTypes, location: { href: "https://waka.example/p/1/raw" }, structuredClone, queueMicrotask, JSON, Reflect, Object, Set, String, console: { error: () => calls.push("error") },
     addEventListener: (_: string, listener: typeof message) => { message = listener; },
     document: {
       readyState: "complete", documentElement: { lang: "de-DE" }, querySelector: () => null, body: { prepend: (node: { textContent: string }) => notices.push(node.textContent) },
@@ -118,13 +126,24 @@ test("the page API calls back on load and on every refresh from the reader only"
       createElement: () => ({ dataset: {}, setAttribute() {}, isConnected: true, remove: () => notices.push("removed") }),
     },
   });
-  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "XSLTProcessor"]) {
+  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "MediaMetadata", "XSLTProcessor"]) {
     assert.equal(window[name], undefined);
     assert.equal(Object.getOwnPropertyDescriptor(window, name)?.configurable, false);
   }
-  // The ways to a fresh window with the constructors back are refused; ordinary page code is not.
-  for (const [html, sink] of [["<p>", "HTMLIFrameElement srcdoc"], ["<p>", "Document write"], ["<IFrame SrcDoc=x>", "Element innerHTML"], ["<!ENTITY x '&#105;frame'>", "DOMParser parseFromString"]] as const) assert.equal(policy!.createHTML(html, "TrustedHTML", sink), "");
-  assert.equal(policy!.createHTML("<b>1</b>", "TrustedHTML", "Element innerHTML"), "<b>1</b>");
+  // No way to an element that loads by itself or holds a fresh window; ordinary page code is untouched.
+  for (const [html, sink] of [["<p>", "Document write"], ["<IFrame src=x>", "Element innerHTML"], ["a<LINK\nrel=x>", "Element innerHTML"], ["<link/rel=x>", "Element outerHTML"], ["<x:link rel='x'/>", "DOMParser parseFromString"], ["<fencedframe>", "Element innerHTML"], ["<!ENTITY x '&#105;frame'>", "DOMParser parseFromString"]] as const) {
+    assert.equal(policy!.createHTML(html, "TrustedHTML", sink), "", html);
+  }
+  for (const html of ["<b>1</b>", "&lt;link >", "<links>", "See: link here", "<li>nk"]) assert.equal(policy!.createHTML(html, "TrustedHTML", "Element innerHTML"), html);
+  const other = new Document(), registry = new CustomElementRegistry(), text = (value: string) => ({ reads: 0, toString() { return this.reads++ ? "link" : value; } });
+  for (const name of ["link", "LINK", "iframe", "frame", "object", "embed", "fencedframe", text("link")]) assert.throws(() => other.createElement(name), /cannot create/);
+  assert.throws(() => other.createElementNS("http://www.w3.org/1999/xhtml", "x:link"), /cannot create/);
+  assert.throws(() => new DOMImplementation().createDocument("http://www.w3.org/1999/xhtml", "link", null), /cannot create/);
+  other.createElement(text("p")); other.createElementNS("svg", "linearGradient"); new DOMImplementation().createDocument(null, null);
+  registry.define("x-link", Element, { extends: "link" });
+  assert.deepEqual(made.map(args => [...args as unknown[]]), [["p"], ["svg", "linearGradient"], [null, ""], ["x-link", Element]]);
+  assert.throws(() => { "use strict"; Document.prototype.createElement = () => {}; }, TypeError);
+  assert.deepEqual([Object.getOwnPropertyNames(Element.prototype), "parseHTML" in Document, "parseHTMLUnsafe" in Document], [["constructor", "insertAdjacentHTML"], false, true]);
   assert.equal(policy!.createScript("x()", "TrustedScript", "Location href"), null);
   const { data } = window.waka as { data: (name: string, callback: (view: { rows: { n: number }[] }) => void) => void };
   data("orders", () => { throw new Error("broken chart"); });
@@ -159,9 +178,10 @@ async function liveDoc(personal = false) {
   };
   const page = (text: string) => Buffer.from(`<!doctype html><html><head><title>Orders</title></head><body><p>${text}</p><script>waka.data("orders", () => {})</script></body></html>`);
   const actor = { organizationId, userId }, blobs = new MemoryBlobStore();
-  const publish = (text: string, more: Partial<Parameters<typeof publishDoc>[0]>) => {
+  const publish = async (text: string, more: Partial<Parameters<typeof publishDoc>[0]>) => {
     const bytes = page(text);
-    return publishDoc({ actor, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", ...more });
+    const confirmData = more.docId ? undefined : await docDataConfirmation(null, more.data ?? [], more.visibility ?? "team", []);
+    return publishDoc({ actor, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", confirmData, ...more });
   };
   /** As if a refresh had just finished. */
   const fill = (versionId: string, fetchedAt = new Date()) => db.update(tables.docVersionSource).set({ data: '[{"id":1}]', fetchedAt }).where(eq(tables.docVersionSource.versionId, versionId));
@@ -189,7 +209,7 @@ test("sources belong to a version: carried, replaced, removed and restored", asy
   // Different rows need a new version even when the page is the same.
   const change = { docId, expectedVersion: 2, data: [{ ...source, refreshMinutes: 5 }] };
   await assert.rejects(publish("two", change), /data_confirmation_required/);
-  const third = await publish("two", { ...change, confirmData: docDataConfirmation(second.version.id, change.data, "team", []) });
+  const third = await publish("two", { ...change, confirmData: await docDataConfirmation(second.version.id, change.data, "team", []) });
   assert.equal(third.version.number, 3);
   assert.equal(third.version.sourceSha256, second.version.sourceSha256);
   const plain = await publish("three", { docId, expectedVersion: 3, data: [] });
@@ -198,7 +218,7 @@ test("sources belong to a version: carried, replaced, removed and restored", asy
   assert.doesNotMatch((await snapshot()).toString(), /id="waka-doc-data"/);
 
   await assert.rejects(restoreDoc(actor, docId, 1, 4, blobs), /data_confirmation_required/);
-  const confirm = docDataConfirmation(first.version.id, [source], "team", []);
+  const confirm = await docDataConfirmation(first.version.id, [source], "team", []);
   const restored = await restoreDoc(actor, docId, 1, 4, blobs, confirm);
   assert.deepEqual(await rowsOf(restored.version.id), [["orders", null]]);
   // The same sources again expose nothing new.
@@ -215,15 +235,15 @@ test("more viewers need a confirmation of the exact sources and audience", async
   const update = (patch: Parameters<typeof updateDoc>[2]) => updateDoc(actor, doc.id, patch);
   await update({ title: "Orders 2" });
   await assert.rejects(update({ sharedMemberIds: [reader] }), /data_confirmation_required/);
-  await update({ sharedMemberIds: [reader], confirmData: confirm("specific", [reader]) });
+  await update({ sharedMemberIds: [reader], confirmData: await confirm("specific", [reader]) });
   await update({ sharedMemberIds: [reader] });
   await update({ sharedMemberIds: [] });
   await assert.rejects(update({ visibility: "public" }), /data_confirmation_required/);
   // An answer for the team is not an answer for everyone, and neither is one for other fields.
-  await assert.rejects(update({ visibility: "public", confirmData: confirm("team") }), /data_confirmation_required/);
-  await assert.rejects(update({ visibility: "team", confirmData: confirm("team", [], [{ ...source, selection: { rows: "items", fields: ["id", "email"] } }]) }), /data_confirmation_required/);
-  await update({ visibility: "team", confirmData: confirm("team") });
-  await update({ visibility: "public", confirmData: confirm("public") });
+  await assert.rejects(update({ visibility: "public", confirmData: await confirm("team") }), /data_confirmation_required/);
+  await assert.rejects(update({ visibility: "team", confirmData: await confirm("team", [], [{ ...source, selection: { rows: "items", fields: ["id", "email"] } }]) }), /data_confirmation_required/);
+  await update({ visibility: "team", confirmData: await confirm("team") });
+  await update({ visibility: "public", confirmData: await confirm("public") });
   await update({ visibility: "team" });
   await update({ visibility: "specific", sharedMemberIds: [reader] });
 });
@@ -233,7 +253,7 @@ test("only the member whose personal account is read can widen access", async ()
   const adminUser = await makeTestUser(); users.push(adminUser);
   await makeMember(actor.organizationId, adminUser, "admin");
   const { doc, version } = await publish("one", { title: "Mine", visibility: "specific", data: [source] });
-  const patch = { visibility: "team" as const, confirmData: docDataConfirmation(version.id, [source], "team", []) };
+  const patch = { visibility: "team" as const, confirmData: await docDataConfirmation(version.id, [source], "team", []) };
   await assert.rejects(updateDoc({ ...actor, userId: adminUser }, doc.id, patch), /data_owner_required/);
   assert.equal((await updateDoc(actor, doc.id, patch)).visibility, "team");
 });
@@ -314,6 +334,70 @@ test("withdrawing access erases rows in the same transaction and drops a refresh
   await updateMcpServer(actor.organizationId, server!.id, { url: "https://elsewhere.example/mcp" });
   assert.deepEqual((await rowsOf(version.id)).map(([name]) => name), ["orders"]);
   await db.transaction(async tx => { await stopServiceDocData(tx, { customApiId: api!.id }, true); });
+});
+
+test("a new sign-in to an API or MCP server deletes its sources, a token refresh does not", async () => {
+  process.env.CHANNEL_SECRET_KEY ??= "doc-data-test-secret-32-characters";
+  const { source, publish, rowsOf, actor } = await liveDoc(), { organizationId } = actor;
+  const none = { connectionId: null, customApiId: null, mcpServerId: null };
+  const [api] = await db.insert(tables.customApi).values({ organizationId, name: "Api", slug: "api", baseUrl: "https://api.example/v1", allowedMethods: ["GET"], authType: "bearer", authMeta: {}, credentialsSealed: "one" }).returning();
+  const [keyed, signed] = await db.insert(tables.mcpServer).values([
+    { organizationId, name: "Keyed", url: "https://keyed.example/mcp", headersCiphertext: "one" },
+    { organizationId, name: "Signed", url: "https://signed.example/mcp", oauthCiphertext: sealMcpOAuth({ signedInBy: "ana" }) },
+  ]).returning();
+  const data = [{ ...source, ...none, name: "api", customApiId: api!.id }, { ...source, ...none, name: "keyed", mcpServerId: keyed!.id }, { ...source, ...none, name: "signed", mcpServerId: signed!.id }];
+  const { version } = await publish("one", { title: "Orders", data });
+  const names = async () => (await rowsOf(version.id)).map(([name]) => name);
+  const signIn = (state: object) => withMcpOAuthLock(organizationId, signed!.id, async () => ({ value: null, next: state }));
+  const confirm = () => docDataConfirmation(version.id, data, "team", []);
+  const before = await confirm();
+  await signIn({ signedInBy: "ana", grant: { tokens: "refreshed" } });
+  assert.deepEqual([await names(), await confirm()], [["api", "keyed", "signed"], before]);
+  await signIn({ signedInBy: "ben" });
+  assert.deepEqual(await names(), ["api", "keyed"]);
+  assert.notEqual(await confirm(), before);
+  await updateMcpServer(organizationId, keyed!.id, { headersCiphertext: "two", oauthCiphertext: null });
+  assert.deepEqual(await names(), ["api"]);
+  await db.transaction(tx => updateCustomApi(tx, api!, { name: "Api", credentialsSealed: "two" }));
+  assert.deepEqual(await names(), []);
+});
+
+test("an answer counts for the sign-in it was given for, also when someone reconnects during publication", async () => {
+  const { actor, blobs, source, publish, rowsOf } = await liveDoc();
+  const connectionId = source.connectionId!, data = [source];
+  const reconnect = (connectedAccountId: string, client: Pick<typeof db, "update"> = db) => client.update(tables.connection).set({ connectedAccountId }).where(eq(tables.connection.id, connectionId));
+  await reconnect("first");
+  const stale = await docDataConfirmation(null, data, "team", []);
+  await assert.rejects(publish("one", { title: "Orders", data, confirmData: undefined }), /data_confirmation_required/);
+  await reconnect("second");
+  await assert.rejects(publish("one", { title: "Orders", data, confirmData: stale }), /data_confirmation_required/);
+  assert.equal(await db.$count(tables.doc, eq(tables.doc.organizationId, actor.organizationId)), 0);
+  const { doc, version } = await publish("one", { title: "Orders", data });
+  assert.equal((await rowsOf(version.id)).length, 1);
+
+  // Someone else is signing in: their transaction holds the account while a new version without `data` is published.
+  let publication: ReturnType<typeof publishDoc>;
+  const bytes = Buffer.from("<!doctype html><html><head></head><body>two</body></html>");
+  await db.transaction(async tx => {
+    await reconnect("third", tx);
+    await dropConnectionDocData(tx, connectionId);
+    publication = publishDoc({ actor, blobs, bytes, source: bytes, assets: [], sourceFormat: "html", docId: doc.id, expectedVersion: 1 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+  });
+  assert.deepEqual(await rowsOf((await publication!).version.id), []);
+});
+
+test("a live page cannot be published with a tag that loads by itself or holds a new window", async () => {
+  const { actor, blobs, source, publish } = await liveDoc();
+  const html = (body: string) => Buffer.from(`<!doctype html><html><head></head><body>${body}</body></html>`);
+  const attempt = async (body: string, data: DocDataSource[]) => publishDoc({ actor, blobs, title: "T", bytes: html(body), source: html(body), assets: [], sourceFormat: "html", data, confirmData: await docDataConfirmation(null, data, "team", []) });
+  for (const body of ['<link rel="prerender" href="#">', '<link rel="icon" href="data:,">', "<fencedframe></fencedframe>", '<script>box.innerHTML = "<iframe src=x>"</script>', "<svg><style><!--</style><link rel=x>--></style></svg>"]) {
+    await assert.rejects(attempt(body, [source]), /unsupported_resources/, body);
+  }
+  await attempt('<p title="a">&lt;link rel="x"></p><script>if (1 < 2) draw("<links>")</script>', [source]);
+  // Without live data there is nothing to protect.
+  await attempt('<link rel="icon" href="data:,">', []);
+  await publish("one", { title: "Orders", data: [source] });
 });
 
 test("the table refuses ambiguous accounts, fast refreshes and oversized rows; old rows are pruned", async () => {

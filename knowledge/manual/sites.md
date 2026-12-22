@@ -39,7 +39,7 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 - Sites only read. They cannot submit forms or change anything in the connected service. Tools set to Ask or Off and paid lookups cannot be used.
 - Data updates when someone opens the page or has it open, not in the background. Each update repeats the same request, so a period with fixed dates does not move forward. More visitors do not mean more requests to the service.
 - If the service does not answer, the last data stays and the page says it is out of date. After seven days without an update, the data is deleted.
-- The data disappears when the tool is set to Ask or Off, or the API or server is turned off. It comes back when that is undone. If the account is disconnected, someone else reconnects it, or the person who approved the data leaves the team, ask Waka to set up the data again. Until then the page says that live data is unavailable.
+- The data disappears when the tool is set to Ask or Off, or the API or server is turned off. It comes back when that is undone. If the account is disconnected, someone else reconnects it, an admin enters new credentials for the API or server, or the person who approved the data leaves the team, ask Waka to set up the data again. Until then the page says that live data is unavailable.
 - If you reconnect an account yourself, its sites keep updating. Sign in to the same outside account, or the sites show the data of the other one.
 - Only the owner of a personal account can share a site that uses it with more people.
 - Everyone who can open a site can get all approved fields, even those the page does not show. Leave out anything they should not have.

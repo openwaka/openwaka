@@ -64,10 +64,10 @@ export async function dropConnectionDocData(tx: Database, connectionId: string) 
   await tx.delete(source).where(eq(source.connectionId, connectionId));
 }
 
-/** `moved` is another host under the same name. Nobody approved reading that, so the sources go too. */
-export async function stopServiceDocData(tx: Database, service: { customApiId: string } | { mcpServerId: string }, moved = false) {
+/** `replaced` is another host or sign-in under the same name. Nobody approved reading that, so the sources go too. */
+export async function stopServiceDocData(tx: Database, service: { customApiId: string } | { mcpServerId: string }, replaced = false) {
   const where = "customApiId" in service ? eq(source.customApiId, service.customApiId) : eq(source.mcpServerId, service.mcpServerId);
-  if (moved) await tx.delete(source).where(where);
+  if (replaced) await tx.delete(source).where(where);
   else await erase(tx, where);
 }
 

@@ -136,11 +136,18 @@ export function docDataJson(views: Record<string, DocDataView>) {
 /** The policy the script below needs. Every response that carries rows sends it. */
 export const DOC_DATA_CSP = "require-trusted-types-for 'script'; trusted-types default";
 
+/** `link` can load or connect before a content policy is asked (prerender, preconnect). The others hold a fresh window. */
+const BLOCKED_TAGS = "link|iframe|frame|object|embed|fencedframe";
+/** Such a tag in HTML or, with a prefix, in XML. Script text counts too, so an author learns at publication and not from an empty page. */
+export const DOC_DATA_BLOCKED_HTML = new RegExp(String.raw`<(?:[^\s<>\/]*:)?(?:${BLOCKED_TAGS})[\s\/>]`, "i");
+
 /**
- * Runs before anything the author wrote. It closes the one network API a content policy cannot block (WebRTC): it removes the
- * constructors, and its Trusted Types policy refuses the ways to get a fresh window that still has them: `srcdoc`, also inside
- * markup or behind an XML entity, `document.write` and `javascript:` addresses. It uses builtins saved at the start, because the
- * author can replace them. A browser without Trusted Types gets no rows.
+ * Runs before anything the author wrote and closes what a content policy leaves open. It removes the constructors that reach the
+ * network without asking the policy (WebRTC, media artwork), and keeps the page from ever holding a `BLOCKED_TAGS` element: every
+ * method that creates an element by name refuses them, customized built-in elements are off, and the Trusted Types policy drops
+ * HTML that contains them, hides them behind an XML entity or arrives in pieces (`document.write`). Newer HTML methods that
+ * skip that policy are removed. `javascript:` addresses are refused, because their result replaces the page and this script.
+ * It uses builtins saved at the start, because the author can replace them. A browser without Trusted Types gets no rows.
  *
  * Then it offers `waka.data(name, callback)`. A name without rows, or without a source because its account was deleted, calls
  * back with an empty, stale result. The page says so itself, so nobody takes it for an empty list, and tells the reader page
@@ -148,15 +155,33 @@ export const DOC_DATA_CSP = "require-trusted-types-for 'script'; trusted-types d
  */
 const SCRIPT = String.raw`
 (() => {
-  const { apply } = Reflect, { includes, toLowerCase } = String.prototype, supported = !!window.trustedTypes;
-  const has = (text, part) => apply(includes, apply(toLowerCase, text, []), [part]);
+  const { apply } = Reflect, { exec } = RegExp.prototype, text = String, supported = !!window.trustedTypes;
+  const matches = (pattern, value) => apply(exec, pattern, [value]) !== null;
   if (supported) trustedTypes.createPolicy("default", {
-    createHTML: (html, type, sink) => has(sink, "srcdoc") || has(sink, "write") || has(html, "srcdoc") || has(html, "<!entity") ? "" : html,
-    createScript: (code, type, sink) => has(sink, "location") ? null : code,
+    createHTML: (html, type, sink) => matches(/write/i, sink) || matches(/<!entity/i, html) || matches(/${DOC_DATA_BLOCKED_HTML.source}/i, html) ? "" : html,
+    createScript: (code, type, sink) => matches(/location/i, sink) ? null : code,
     createScriptURL: (url) => url,
   });
-  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "XSLTProcessor"]) {
-    try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch {}
+  const fix = (target, name, value) => Object.defineProperty(target, name, { value, writable: false, configurable: false });
+  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "MediaMetadata", "XSLTProcessor"]) {
+    try { fix(window, name, undefined); } catch {}
+  }
+  for (const [{ prototype }, method, at] of [[Document, "createElement", 0], [Document, "createElementNS", 1], [DOMImplementation, "createDocument", 1]]) {
+    const create = prototype[method];
+    fix(prototype, method, function (...args) {
+      if (args.length > at) {
+        // Read once: an object could give another name the second time.
+        const name = args[at] = args[at] === null ? "" : text(args[at]);
+        if (matches(/^(?:[^]*:)?(?:${BLOCKED_TAGS})$/i, name)) throw new TypeError("A page with live data cannot create <" + name + ">.");
+      }
+      return apply(create, this, args);
+    });
+  }
+  const { define } = CustomElementRegistry.prototype;
+  fix(CustomElementRegistry.prototype, "define", function (name, type) { return apply(define, this, [name, type]); });
+  const checked = ["innerHTML", "outerHTML", "getHTML", "insertAdjacentHTML", "setHTMLUnsafe", "parseHTMLUnsafe"];
+  for (const type of [Element, ShadowRoot, DocumentFragment, Document, HTMLTemplateElement, Range]) for (const target of [type, type.prototype]) {
+    for (const key of Object.getOwnPropertyNames(target)) if (key.includes("HTML") && !checked.includes(key)) delete target[key];
   }
   const gone = {
     en: "Live data is not available right now, so this page is incomplete.",
@@ -219,7 +244,7 @@ const DATA_OPEN = '<script type="application/json" id="waka-doc-data" data-waka-
 const EMPTY = DATA_OPEN + "{}</script>";
 
 /** Goes first into the head of a live Doc's snapshot: the UI kit and the author's scripts need its policy. */
-export const DOC_DATA_HEAD = `${EMPTY}<script data-waka-ui-kit="">${SCRIPT}</script>`;
+export const DOC_DATA_HEAD = `<meta http-equiv="x-dns-prefetch-control" content="off" data-waka-ui-kit="">${EMPTY}<script data-waka-ui-kit="">${SCRIPT}</script>`;
 
 /** Put the current rows into a stored snapshot. The first placeholder is ours: publication writes it ahead of the author's tags. */
 export function withDocData(snapshot: Uint8Array, views: Record<string, DocDataView>) {

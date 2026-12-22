@@ -113,12 +113,14 @@ A page with [live data](architecture.md#live-data-in-docs) holds rows that its a
 
 - The sandbox allows scripts only: no popups, downloads, forms or navigation of other windows. The response is served only to the reader's own frame (`Sec-Fetch-Dest: iframe` from the same origin). Opened as a page of its own it redirects to the reader. A host on plain HTTP gets no such headers, so there the reader passes the rows in instead.
 - `connect-src`, `form-action`, `frame-src`, `worker-src`, `object-src` and `base-uri` are `'none'`, images are data and blob URLs, and the reader page's `frame-src 'self'` stops the frame from navigating elsewhere.
-- No content policy in Chromium or Firefox blocks WebRTC. [The first script in the page](../packages/db/src/doc-data.ts) removes its constructors, and a Trusted Types policy refuses every way to get a new window that has them: `srcdoc`, `document.write` and `javascript:` addresses. HTML text containing `srcdoc` is dropped. A browser without Trusted Types gets no rows.
+- A content policy does not cover everything. WebRTC ignores it in Chromium and Firefox, and Chromium prerenders and preconnects for a `<link>` without asking it. [The first script in the page](../packages/db/src/doc-data.ts) removes the WebRTC constructors and keeps the page from ever holding a `link`, `iframe`, `frame`, `object`, `embed` or `fencedframe`: methods that create elements by name throw, customized built-in elements are off, a Trusted Types policy drops HTML with such a tag, and newer HTML methods outside that policy are deleted. `document.write` and `javascript:` addresses are refused. Publication rejects a page that contains one of these tags, also in its script text. A browser without Trusted Types gets no rows.
 - A link cannot open anything. The [reader](../apps/web/components/doc-live-data.tsx) shows the whole address after a click and opens it only when the viewer agrees. That address can carry rows, so the viewer is the last check.
 - A downloaded file wraps the page in the same sandbox and policy. Its links do not open.
 - PDF export runs the page in an offline browser with the same policy.
 
-The [canary test](testing.md#live-data-in-docs) runs a page that tries each known way out against a local server. The rows themselves reach everyone who can open the page, including the fields the page does not draw.
+**One small way out remains.** When a page sets its own `location`, the policy stops the navigation, but Chrome may already have looked up the host and opened a connection. A hostile page could put a few characters of a row in that host name, once each time someone opens it. No request, path or header leaves. A sandboxed frame cannot stop this, because the browser does not tell it about its own navigation. Leave anything out of live data that must not leak even in small pieces.
+
+The [canary test](testing.md#live-data-in-docs) runs a page that tries each way out we know against a local server. It cannot prove that there is no other. The rows themselves reach everyone who can open the page, including the fields the page does not draw.
 
 ## How is this different from OpenClaw's security problems?
 

@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: 049aa58cbb0c
+source: c2e1b9868c14
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 - Sites só leem dados. Não enviam formulários nem mudam nada no serviço conectado. Ferramentas em Perguntar ou Desativar e consultas pagas não podem ser usadas.
 - Os dados são atualizados quando alguém abre a página ou está com ela aberta, não em segundo plano. Cada atualização repete o mesmo pedido, então um período com datas fixas não avança. Mais visitas não geram mais pedidos ao serviço.
 - Se o serviço não responder, os últimos dados continuam na página, com o aviso de que estão desatualizados. Após sete dias sem atualização, os dados são excluídos.
-- Os dados somem quando a ferramenta passa para Perguntar ou Desativar, ou quando a API ou o servidor é desativado. Eles voltam quando isso é desfeito. Se a conta for desconectada, se outra pessoa a reconectar ou se quem aprovou os dados sair da equipe, peça à Waka para configurá-los de novo. Até lá, a página avisa que os dados ao vivo estão indisponíveis.
+- Os dados somem quando a ferramenta passa para Perguntar ou Desativar, ou quando a API ou o servidor é desativado. Eles voltam quando isso é desfeito. Se a conta for desconectada, se outra pessoa a reconectar, se um admin trocar as credenciais da API ou do servidor ou se quem aprovou os dados sair da equipe, peça à Waka para configurá-los de novo. Até lá, a página avisa que os dados ao vivo estão indisponíveis.
 - Se você mesmo reconectar a conta, os sites continuam sendo atualizados. Entre na mesma conta externa, ou os sites mostrarão os dados da outra.
 - Só quem é dono de uma conta pessoal pode compartilhar com mais pessoas um site que a usa.
 - Quem pode abrir o site consegue obter todos os campos aprovados, mesmo os que a página não mostra. Deixe de fora o que essas pessoas não devem ter.

@@ -19,9 +19,10 @@ import {
   type DocAttachment,
   type DocAttachmentMeta,
 } from "./doc-source";
-import { DOC_DATA_HEAD, docDataFingerprint, docKind, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
+import { DOC_DATA_BLOCKED_HTML, DOC_DATA_HEAD, docDataFingerprint, docKind, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
 import { docDataSources, liveDocVersions, saveDocDataSources } from "./doc-data-store";
 import { DOC_UI_KIT } from "./doc-ui-kit";
+import { openMcpOAuth } from "./mcp-server";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
 
@@ -207,6 +208,8 @@ function interactiveSnapshot(bytes: Uint8Array, live = false) {
   // A downloaded snapshot can come back as a source: replace its charset and UI kit instead of repeating them.
   head.childNodes = head.childNodes.filter(n => !("tagName" in n && (n.attrs.some(a => a.name === "data-waka-ui-kit") || (n.tagName === "meta" &&
     n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))))));
+  // Checked as text, because a browser may find a tag where this parser saw none.
+  if (live && DOC_DATA_BLOCKED_HTML.test(serialize(root))) throw new DocError("unsupported_resources");
   // The charset stays first for the reader's frame script. The kit precedes author styles and scripts.
   head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${live ? DOC_DATA_HEAD : ""}${DOC_UI_KIT}`).childNodes);
   try { return Buffer.from(serialize(root)); } catch { throw new DocError("invalid_doc"); }
@@ -282,13 +285,42 @@ async function sharedMembers(db: Database, docId: string) {
   return (await db.query.docMemberAccess.findMany({ where: { docId }, columns: { memberId: true } })).map(row => row.memberId);
 }
 
-/** What a person confirms before live data changes or reaches more people: these exact sources and exactly who will see them. */
-export function docDataConfirmation(versionId: string, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[]) {
-  return sha256Hex(Buffer.from(JSON.stringify([versionId, docDataFingerprint(sources), visibility, visibility === "specific" ? [...new Set(memberIds)].sort() : []])));
+/** Who is signed in to the accounts right now. In a transaction the rows stay locked, so no other sign-in can slip in before it ends. */
+async function docDataSignIns(client: Database, sources: readonly DocDataSource[]) {
+  const { connection, customApi, mcpServer } = tables;
+  const ids = (key: "connectionId" | "customApiId" | "mcpServerId") => [...new Set(sources.flatMap(source => source[key] ?? []))];
+  const accounts = await client.select({ id: connection.id, signIn: connection.connectedAccountId }).from(connection)
+    .where(inArray(connection.id, ids("connectionId"))).orderBy(connection.id).for("share");
+  const apis = await client.select({ id: customApi.id, url: customApi.baseUrl, signIn: customApi.credentialsSealed }).from(customApi)
+    .where(inArray(customApi.id, ids("customApiId"))).orderBy(customApi.id).for("share");
+  const servers = await client.select({ id: mcpServer.id, url: mcpServer.url, headers: mcpServer.headersCiphertext, oauth: mcpServer.oauthCiphertext }).from(mcpServer)
+    .where(inArray(mcpServer.id, ids("mcpServerId"))).orderBy(mcpServer.id).for("share");
+  return [
+    ...accounts.map(({ id, signIn }) => [id, signIn]),
+    ...apis.map(({ id, url, signIn }) => [id, new URL(url).origin, signIn]),
+    // A refresh seals the grant again, so the person counts and not the stored text.
+    ...servers.map(({ id, url, headers, oauth }) => [id, new URL(url).origin, oauth ? openMcpOAuth(oauth).signedInBy ?? null : headers]),
+  ];
+}
+
+/** The sources of a version while nobody can replace their accounts' sign-ins. One replaced a moment ago has taken its sources away. */
+async function lockedDocDataSources(tx: Database, versionId: string) {
+  const sources = await docDataSources(versionId, tx);
+  if (!sources.length) return sources;
+  await docDataSignIns(tx, sources);
+  return docDataSources(versionId, tx);
+}
+
+/**
+ * What a person confirms before live data is added, changes or reaches more people: these exact sources, read through these
+ * sign-ins, and exactly who will see them. `versionId` is null for a new Doc.
+ */
+export async function docDataConfirmation(versionId: string | null, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[], client: Database = database) {
+  return sha256Hex(Buffer.from(JSON.stringify([versionId, docDataFingerprint(sources), await docDataSignIns(client, sources), visibility, visibility === "specific" ? [...new Set(memberIds)].sort() : []])));
 }
 
 /** Only the member who approved a personal account may show it to more people. */
-async function requireDataConfirmed(tx: Database, actor: Publisher, versionId: string, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[], confirmed?: string) {
+async function requireDataConfirmed(tx: Database, actor: Publisher, versionId: string | null, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[], confirmed?: string) {
   if (!sources.length) return;
   const { connection, member } = tables;
   const accounts = sources.flatMap(source => source.connectionId ?? []);
@@ -300,7 +332,7 @@ async function requireDataConfirmed(tx: Database, actor: Publisher, versionId: s
     const ids = new Set(personal.map(row => row.id));
     if (sources.some(source => ids.has(source.connectionId!) && source.memberId !== own?.id)) throw new DocError("data_owner_required");
   }
-  if (confirmed !== docDataConfirmation(versionId, sources, visibility, memberIds)) throw new DocError("data_confirmation_required");
+  if (confirmed !== await docDataConfirmation(versionId, sources, visibility, memberIds, tx)) throw new DocError("data_confirmation_required");
 }
 
 /** Upload immutable bytes before committing metadata; unknown commits are never blindly replayed. */
@@ -309,7 +341,7 @@ type PublicationInput = {
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
   sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
   forceVersion?: boolean; allowedRuntimeOrigin?: string;
-  /** Live data of an HTML Doc. Omit to keep the current version's sources. Changing them needs `confirmData`. */
+  /** Live data of an HTML Doc. Omit to keep the current version's sources. Adding or changing them needs `confirmData`. */
   data?: DocDataSource[];
   confirmData?: string;
   restoredVersionId?: string;
@@ -384,11 +416,11 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
       if (updating && latest?.number !== input.expectedVersion) throw new DocError("version_conflict");
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
-      const current = latest ? await docDataSources(latest.id, tx) : [];
+      const current = latest ? await lockedDocDataSources(tx, latest.id) : [];
       const data = input.data ?? current;
       const dataChange = docDataFingerprint(data) === docDataFingerprint(current) ? null : !current.length ? "added" as const : data.length ? "changed" as const : "removed" as const;
-      if (latest && dataChange) {
-        await requireDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest.id, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
+      if (dataChange) {
+        await requireDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest?.id ?? null, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
       }
       if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChange && !input.forceVersion) return { doc, version: latest, changed: false, dataChange };
       const version = await tx

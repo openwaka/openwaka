@@ -1,4 +1,4 @@
-import { DocError, db, docDataSources, publishDoc, readDocHtml, tables } from "@waka/db";
+import { DocError, db, docDataConfirmation, docDataSources, publishDoc, readDocHtml, tables } from "@waka/db";
 import { makeTestOrg, makeTestUser, makeTestMember, dropTestOrgs, dropTestUsers, MemoryBlobStore } from "@waka/db/testing";
 import { eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -403,7 +403,7 @@ async function liveDoc(t: TestContext, visibility?: "specific") {
   const page = (text: string) => Buffer.from(`<!doctype html><html><head><title>T</title></head><body>${text}<a href="https://example.org/">Link</a></body></html>`);
   const publish = (text: string, more: Partial<Parameters<typeof publishDoc>[0]> = {}) =>
     publishDoc({ actor, blobs, source: page(text), bytes: page(text), assets: [], sourceFormat: "html", ...more });
-  const first = await publish("one", { title: "Board <1>", data, visibility, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
+  const first = await publish("one", { title: "Board <1>", data, confirmData: await docDataConfirmation(null, data, visibility ?? "team", []), visibility, attachments: [{ path: "attachments/a.csv", bytes: Buffer.from("a") }] });
   const fill = async (rows: unknown[] = [{ id: 1, owner: { name: "Ana" } }]) => {
     const latest = await db.query.docVersion.findFirst({ where: { docId: first.doc.id }, orderBy: { number: "desc" } });
     await db.update(tables.docVersionSource).set({ data: JSON.stringify(rows), fetchedAt: new Date(), nextAttemptAt: new Date(Date.now() + 60_000) }).where(eq(tables.docVersionSource.versionId, latest!.id));

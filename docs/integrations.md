@@ -248,7 +248,7 @@ Setup, connection summaries and turns count only enabled servers. OAuth also req
 
 ### Storage and encryption
 
-The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens. A check constraint refuses a row with both.
+The `McpServer` table holds one row per server: name, URL, `enabled`, `allowExternalChannels` (default `false`), the creator, and at most one credential column. `headersCiphertext` holds the static headers as one JSON object; `oauthCiphertext` holds the OAuth client, endpoints and tokens, and the ID of the member who signed in last. New headers, or a sign-in by another member, delete the server's [live data sources](architecture.md#live-data-in-docs). A check constraint refuses a row with both.
 
 Both columns are AES-256-GCM ciphertext. The key comes from `CHANNEL_SECRET_KEY`; if it is unset, the deployment falls back to `BETTER_AUTH_SECRET` and then to a key derived from the database secret ([channel-secret.ts](../packages/db/src/channel-secret.ts)). Changing the key makes existing credentials unreadable, so those servers must be re-entered. See [deploy/env.md](deploy/env.md).
 

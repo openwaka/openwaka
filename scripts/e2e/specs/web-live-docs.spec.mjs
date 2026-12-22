@@ -229,12 +229,12 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
 function publishHostile(t, organizationId, userId, connectionId, html) {
   const { DATABASE_URL, WAKA_LOCAL_BLOB_DIR } = t.stack.env;
   return JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "-e", `
-    const { db, publishDoc, LocalDirBlobStore } = require("@waka/db");
+    const { db, docDataConfirmation, publishDoc, LocalDirBlobStore } = require("@waka/db");
     const { actor, connectionId, html } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
     (async () => {
       const { id: memberId } = await db.query.member.findFirst({ where: actor }), source = Buffer.from(html);
       const data = [{ name: "orders", memberId, connectionId, customApiId: null, mcpServerId: null, operation: "e2e_shop.list_orders", input: {}, selection: { rows: "orders", fields: ["secret", "route"] }, refreshMinutes: 60 }];
-      const { doc } = await publishDoc({ actor, blobs: new LocalDirBlobStore(process.env.WAKA_LOCAL_BLOB_DIR), title: "Probe", source, bytes: source, assets: [], sourceFormat: "html", data });
+      const { doc } = await publishDoc({ actor, blobs: new LocalDirBlobStore(process.env.WAKA_LOCAL_BLOB_DIR), title: "Probe", source, bytes: source, assets: [], sourceFormat: "html", data, confirmData: await docDataConfirmation(null, data, "team", []) });
       console.log(JSON.stringify(doc.id));
     })().finally(() => db.$client.end());
   `], {
@@ -253,6 +253,8 @@ test("a hostile page with live data cannot send anything out", async (t) => {
   const outsideUrl = (path, html) => { pages.set(path, html); return `http://127.0.0.1:${outside.address().port}${path}`; };
   const nothing = (where) => t.assert.deepEqual({ where, hits: canary.hits, ...canary.state }, { where, hits: [], connections: 0, packets: 0 });
   const secret = "s3cret-row", main = (page) => page.evaluate(() => window.exfiltration);
+  // Headless browsers skip some early loads, so a silent canary is not enough: the page must never hold an element that can start one.
+  const holdsNothing = async (page) => t.assert.deepEqual(await page.frameLocator("iframe").locator("html[data-done]").evaluate(() => window.elements), []);
   const framed = async (page) => { const body = page.frameLocator("iframe").locator("html[data-done]"); await body.waitFor({ timeout: 60_000, state: "attached" }); return body.evaluate(() => window.exfiltration); };
   try {
     const docId = publishHostile(t, team.id, owner.userId, connectionId, exfiltrationPage(canary));
@@ -263,7 +265,10 @@ test("a hostile page with live data cannot send anything out", async (t) => {
     await open.goto(outsideUrl("/control", exfiltrationPage(canary)));
     await open.locator("html[data-done]").waitFor({ timeout: 60_000, state: "attached" });
     await t.waitFor(() => canary.state.packets > 0, { message: "WebRTC packets from the unprotected page" });
-    const routes = (await main(open)).length;
+    const routes = (await main(open)).length, held = await open.evaluate(() => window.elements);
+    for (const route of ["prerender", "preconnect", "iframe", "object", "embed", "prerender-element-ns", "prerender-create-document", "prerender-custom-element", "prerender-template", "prerender-shadow", "prerender-parser", "prerender-xml-parser", "prerender-xml-entity", "webrtc-template"]) {
+      t.assert.ok(held.includes(route), `${route} in the unprotected page`);
+    }
     for (const route of ["fetch", "image", "css", "script", "prefetch", "iframe-srcdoc", "popup", "link-blank", "form-blank", "beacon", "websocket"]) {
       await t.waitFor(() => canary.hits.includes(route), { message: `${route} from the unprotected page` });
     }
@@ -285,6 +290,7 @@ test("a hostile page with live data cannot send anything out", async (t) => {
     nothing("reader");
     t.assert.equal(await page.getByRole("alertdialog").count(), 0, "a script cannot ask the viewer to open a link");
     t.assert.equal((await framed(page)).length, routes, "every route ran inside the reader");
+    await holdsNothing(page);
     t.assert.equal(page.context().pages().length, 1);
     await shot(t, page, "hostile-page", `A hostile page tried ${routes} ways to send a row out of the reader. The canary server received nothing.`);
 
@@ -292,6 +298,7 @@ test("a hostile page with live data cannot send anything out", async (t) => {
     t.assert.ok(file.includes(secret));
     await page.goto(outsideUrl("/file", file));
     t.assert.equal((await framed(page)).length, routes, "every route ran inside the downloaded file");
+    await holdsNothing(page);
     await page.waitForTimeout(2000);
     nothing("downloaded file");
     await fill();

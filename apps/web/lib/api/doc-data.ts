@@ -69,8 +69,9 @@ async function readConnector({ account }: Extract<DocDataAccess, { kind: "connec
   const response = await new OomolTeamClient(team).mcp("tools/call", { name: "connector_get_action", arguments: { actionId: source.operation } }, { signal });
   const payload = isRecord(response) && isRecord(response.structuredContent) ? response.structuredContent : response;
   const action = isRecord(payload) ? payload.action : undefined;
-  // Only the catalog's own "read" counts. A missing or unknown type is not a read.
-  if (!isRecord(action) || action.service !== account.provider || action.operationType !== "read") {
+  // Only the catalog's own "read" counts. A missing or unknown type is not a read. Tool permissions are kept under the
+  // official ID, so another name for the same action would read past them.
+  if (!isRecord(action) || action.actionId !== source.operation || action.service !== account.provider || action.operationType !== "read") {
     throw new DocDataFailure("not_allowed");
   }
   if (connectorInputProblem(action, source.input)) throw new DocDataFailure("rejected");

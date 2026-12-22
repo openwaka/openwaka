@@ -47,7 +47,7 @@ async function setup(t: TestContext) {
     }
     const { id, params } = JSON.parse(String(init?.body)) as { id: unknown; params: { arguments: { actionId: string } } };
     const { actionId } = params.arguments;
-    return Response.json({ jsonrpc: "2.0", id, result: { structuredContent: { action: { id: actionId, service: actionId.split(".")[0], operationType: state.operationType } } } });
+    return Response.json({ jsonrpc: "2.0", id, result: { structuredContent: { action: { actionId, service: actionId.split(".")[0], operationType: state.operationType } } } });
   });
   const connect = async (accountLabel: string, ownerMemberId: string | null = null, provider = "crm") => (await db.insert(tables.connection).values({
     organizationId: f.orgId, provider, ownerMemberId, accountLabel, status: "active", remoteUserId: "remote", connectedAccountId: randomUUID(), providerConfigId: "config", remoteProjectId: "project",
@@ -157,7 +157,7 @@ test("an approval covers one audience: more readers or a public link after the c
     const change = { docId, expectedVersion: 1, html: page("two"), data: [{ ...orders, select: { rows: "items", fields: ["id"] } }] };
     const { currentVersionId } = await readDoc({ ...actor, docId });
     const share = async (patch: { visibility?: "public" | "specific"; sharedMemberIds?: string[] }) => updateDoc(actor, docId, {
-      ...patch, confirmData: docDataConfirmation(currentVersionId, await sources(docId), patch.visibility ?? "specific", patch.sharedMemberIds ?? []),
+      ...patch, confirmData: await docDataConfirmation(currentVersionId, await sources(docId), patch.visibility ?? "specific", patch.sharedMemberIds ?? []),
     });
     const before = card(change);
     assert.match(await before.approve(), /Who can see it · The creator, workspace admins\n/);
@@ -170,6 +170,17 @@ test("an approval covers one audience: more readers or a public link after the c
     // Even unchanged sources need an answer once everyone with the link sees the update.
     assert.match(await card({ docId, expectedVersion: 1, html: page("two"), data: [orders] }).approve(), /Anyone with the link\n[\s\S]*This Doc is public\. Anyone with the link will see the change\.$/);
     assert.equal((await readDoc({ ...actor, docId })).currentVersion, 1);
+  });
+});
+
+test("an approval covers one sign-in: an account connected again after the card stops a new Site too", async t => {
+  const { card, actor, account } = await setup(t);
+  await inTurn(async () => {
+    const pending = card({ title: "Board", html: page("one"), data: [orders] });
+    await pending.approve();
+    await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, account.id));
+    await assert.rejects(async () => pending.execute(), /changed in the meantime/);
+    assert.equal(await db.$count(tables.doc, eq(tables.doc.organizationId, actor.organizationId)), 0);
   });
 });
 
@@ -338,7 +349,7 @@ test("product events count changes of live data and reads, never what was read",
     const { currentVersionId } = found, sources = await docDataSources(currentVersionId);
     await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true });
     await events.none();
-    await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: docDataConfirmation(currentVersionId, sources, "public", []) });
+    await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: await docDataConfirmation(currentVersionId, sources, "public", []) });
     assert.equal((await next(1)).waka_doc_visibility_changed!.live, true);
     await publish({ docId, expectedVersion: 2, html: "<!doctype html><html><head></head><body>Plain</body></html>", data: [] });
     assert.deepEqual((await next(1)).waka_doc_data_changed, { ...common, source: "agent", action: "removed", source_count: 0, personal: false, surface: "chat" });

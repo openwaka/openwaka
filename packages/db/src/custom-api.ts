@@ -45,8 +45,8 @@ export async function consumeCustomApiSetup(draft: CustomApi, userId: string, cr
 export async function updateCustomApi(tx: Database, current: CustomApi, patch: Partial<CustomApi>) {
   if (patch.allowedMethods) await tx.delete(policy).where(and(eq(policy.customApiId, current.id), notInArray(policy.method, patch.allowedMethods)));
   const [row] = await tx.update(api).set(patch).where(eq(api.id, current.id)).returning();
-  const moved = new URL(row!.baseUrl).origin !== new URL(current.baseUrl).origin;
-  if (moved || !row!.enabled || !row!.allowedMethods.includes("GET")) await stopServiceDocData(tx, { customApiId: current.id }, moved);
+  const replaced = new URL(row!.baseUrl).origin !== new URL(current.baseUrl).origin || row!.credentialsSealed !== current.credentialsSealed;
+  if (replaced || !row!.enabled || !row!.allowedMethods.includes("GET")) await stopServiceDocData(tx, { customApiId: current.id }, replaced);
   return row!;
 }
 

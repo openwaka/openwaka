@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Wer Waka nutzen kann
 summary: Wer in welcher App mit Waka sprechen kann, wer Waka zu Slack hinzufügen kann, was die Anmeldung mit Slack bringt und wann Slack Connect externe Teilnehmer zulässt.
-source: d18d6fe833cd
+source: bce88d933947
 ---
 
 ## Überblick
@@ -34,6 +34,7 @@ Im [Microsoft-Teams-Pilotprojekt](channel-teams.md) können berechtigte Beschäf
 
 ## Grenzen
 
+- „Mit Microsoft Teams fortfahren“ öffnet, sofern verfügbar, die Konsole und Dateien aus Teams-Unterhaltungen mit Ihrem Arbeitskonto. Ihre Teams-Chats und Aufgaben bleiben Ihnen erhalten. Bei aktiviertem automatischem Beitritt kommen Mitarbeitende auch ins Team. Gäste und entfernte Mitglieder nicht.
 - Slack-Gäste (mit einem oder mehreren Kanälen) können Waka nicht nutzen, es sei denn, ihre verifizierte Slack-E-Mail-Adresse stimmt mit einem Konto im Team überein. Dann nutzen sie dieses Konto. Andere Gäste erfahren von Waka, dass sie ein verifiziertes Waka-Teamkonto mit derselben E-Mail-Adresse benötigen. Die Anmeldung mit Slack nimmt Gäste nicht ins Team auf. Ein Admin muss sie einladen.
 - Die Anmeldung mit Slack nimmt Sie nur dann in ein Team auf, wenn Slack Ihre E-Mail-Adresse bestätigt hat und Ihr Waka-Konto dieselbe Adresse nutzt. Wer das Team verlassen hat oder entfernt wurde, kommt so nicht zurück, und ein Team mit bereits 100 Mitgliedern nimmt niemanden mehr auf. Wenden Sie sich in diesen Fällen an einen Admin.
 - Ohne Waka-Konto können nur vollwertige Mitglieder des Workspaces, keine Gäste, mit einer in Slack bestätigten E-Mail-Adresse Waka hinzufügen. Das neue Konto übernimmt Namen, E-Mail-Adresse und Zeitzone aus Slack. Gehört zu dieser Adresse bereits ein nie verifiziertes Waka-Konto, melden Sie sich zuerst dort an.

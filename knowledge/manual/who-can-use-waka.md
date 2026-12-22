@@ -40,6 +40,7 @@ In the [Microsoft Teams pilot](channel-teams.md), eligible employees can chat pr
 
 ## Limits and boundaries
 
+- Continue with Microsoft Teams, where offered, opens the console and room files with your work account. Your Teams chats and tasks stay with you. With auto-join on, employees also join the team. Guests and removed members do not.
 - Slack guests need an admin’s invitation and a verified Slack email matching their team account. Signing in with Slack alone cannot add them. Waka tells other guests which account they need.
 - Slack sign-in requires a confirmed Slack email matching your Waka account to join a team. It cannot re-add former members or add someone to a team at its 100-member limit. Ask an admin.
 - To install without a Waka account, you must be a full Slack member with a confirmed email. Your new account uses your Slack name, email and time zone. If an unverified account already uses that email, sign in to it first.

@@ -37,9 +37,9 @@ In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook
 
 ## Availability and prerequisites
 
-Console members can view every page. Only admins manage team connections. Teams-only members have no console access. Slack-only members can join with Continue with Slack, an invitation or an invite link. Chat apps require setup, Integrations needs a catalog and Billing must be enabled.
+Console members can view every page. Only admins manage team connections. Teams-only members can use Continue with Microsoft Teams, if shown. Slack-only members can use Continue with Slack, an invitation or an invite link. Chat apps need setup, Integrations a catalog, and Billing must be on.
 
-The team menu at the top of the sidebar shows the current team. Use it to switch team, create a new team where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows your team's credits (when billing is on), Profile, the console language and Sign out.
+The team menu at the top of the sidebar shows the current team. Use it to switch team, create another where your installation allows several teams, or manage your account and teams. Your account menu at the bottom shows team credits (when billing is on), Profile, the console language and Sign out.
 
 ## How to use it
 

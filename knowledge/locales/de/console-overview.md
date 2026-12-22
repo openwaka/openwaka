@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 09752d1aa86b
+source: c13baa7dddbd
 ---
 
 ## Überblick
@@ -31,7 +31,7 @@ Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für
 
 ## Verfügbarkeit und Voraussetzungen
 
-Alle Mitglieder mit Konsolenzugang können jede Seite öffnen. Was sie ändern können, hängt von ihrer Rolle ab. Reine Teams-Mitglieder haben keinen Konsolenzugang. Mitglieder, die nur über Slack dabei sind, haben keinen Konsolenzugang, bis sie auf der Anmeldeseite „Mit Slack fortfahren“ wählen oder dem Team per Einladung oder Einladungslink beitreten. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
+Alle Mitglieder mit Konsolenzugang können jede Seite öffnen. Was sie ändern können, hängt von ihrer Rolle ab. Reine Teams-Mitglieder können „Mit Microsoft Teams fortfahren“ wählen, sofern verfügbar. Mitglieder, die nur über Slack dabei sind, haben keinen Konsolenzugang, bis sie auf der Anmeldeseite „Mit Slack fortfahren“ wählen oder dem Team per Einladung oder Einladungslink beitreten. Einige Seiten hängen davon ab, was Ihre Installation eingerichtet hat: Chat-Apps zeigt WhatsApp, Telegram, iMessage oder Slack als nicht eingerichtet an, bis die Installation sie konfiguriert. Integrationen braucht den Verbindungskatalog für externe Dienste, und Abrechnung gibt es nur, wenn die Abrechnung aktiv ist.
 
 Das Team-Menü oben in der Seitenleiste zeigt das aktuelle Team. Damit wechseln Sie das Team, erstellen ein neues Team, wo Ihre Installation mehrere Teams erlaubt, oder verwalten Ihr Konto und Ihre Teams. Ihr Konto-Menü unten zeigt das Guthaben Ihres Teams (wenn die Abrechnung aktiv ist), Profil, die Konsolensprache und Abmelden.
 

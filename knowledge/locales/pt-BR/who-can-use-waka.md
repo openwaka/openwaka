@@ -2,7 +2,7 @@
 id: who-can-use-waka
 title: Quem pode usar a Waka
 summary: Quem pode falar com a Waka em cada app, quem pode adicioná-la ao Slack, o que muda ao entrar com o Slack e quando o Slack Connect permite participantes externos.
-source: d18d6fe833cd
+source: bce88d933947
 ---
 
 ## O que faz
@@ -34,6 +34,7 @@ No [piloto do Microsoft Teams](channel-teams.md), funcionários elegíveis podem
 
 ## Limites
 
+- "Continuar com Microsoft Teams", quando disponível, abre o console e os arquivos das conversas do Teams com a sua conta de trabalho. Suas conversas e tarefas do Teams continuam com você. Com a entrada automática ativada, funcionários também entram na equipe. Convidados e membros removidos não entram.
 - Convidados do Slack (de um canal ou de vários canais) não podem usar a Waka, a menos que o e-mail verificado deles no Slack bata com uma conta que já está na equipe; nesse caso, usam essa conta. A Waka avisa aos demais que eles precisam de uma conta de equipe verificada na Waka com o mesmo e-mail. Entrar com o Slack não coloca um convidado do Slack na equipe; um admin precisa convidá-lo.
 - Entrar com o Slack só coloca você numa equipe se o Slack tiver confirmado seu e-mail e a sua conta na Waka usar o mesmo. Isso não traz de volta quem saiu da equipe ou foi removido, nem adiciona ninguém a uma equipe que já tem 100 membros. Nesses casos, fale com um admin.
 - Para adicionar a Waka sem ter uma conta nela, é preciso ser membro pleno do workspace, não convidado, e ter o e-mail confirmado no Slack. A nova conta usa seu nome, e-mail e fuso horário do Slack. Se esse e-mail já tiver uma conta na Waka que nunca foi verificada, entre nela primeiro.

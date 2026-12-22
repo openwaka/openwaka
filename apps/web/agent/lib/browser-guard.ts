@@ -153,7 +153,9 @@ async function release() {
   clearInterval(watching);
   control = true;
   tell();
-  await inEveryFrame(CLEAR);
+  // A page cannot run the script while its own dialog is open. One it opens again makes the clearing below fail.
+  if ((await browser("dialog", "status"))?.hasDialog) await browser("dialog", "dismiss");
+  await inEveryFrame(CLEAR, true);
   await resize({ width: 1280, height: 720 });
   control = null;
   approved.clear();
@@ -189,27 +191,34 @@ const FIELDS = 'const fields = []; (function visit(root) { for (const el of root
   + '.flatMap(url => { try { return [new URL(url).hostname]; } catch { return []; } });';
 /** Notes what each field holds before the person types. */
 const REMEMBER = '(() => { ' + FIELDS + ' globalThis[Symbol.for("waka")] = new WeakMap(fields.map(el => [el, el.value])); return hosts; })()';
-/** Puts back what a field held, so the agent never reads what the person typed and did not send. */
+/**
+ * Puts back what a field held, so the agent never reads what the person typed and did not send. Rich text editors are left
+ * alone: many save on their own, so clearing one could delete what the person wrote from the website.
+ */
 const CLEAR = '(() => { ' + FIELDS + ' const before = globalThis[Symbol.for("waka")];'
   + ' for (const el of fields) { const value = before ? before.get(el) ?? "" : el.defaultValue; if (el.value === value) continue;'
   + ' Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); }'
   + ' return hosts; })()';
 
-/** Runs one of the two scripts above in every frame of every tab, also frames of other websites, and allows the hosts they use. */
-async function inEveryFrame(expression) {
+/**
+ * Runs one of the two scripts above in every frame of every tab, also frames of other websites, and allows the hosts they use.
+ * With "all" it fails when a page does not answer, because nobody knows what that page still holds.
+ */
+async function inEveryFrame(expression, all = false) {
   const socket = new WebSocket((await browser("get", "cdp-url")).cdpUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  const waiting = new Map(), contexts = [];
+  const waiting = new Map(), contexts = [], gone = new Set();
   let count = 0;
   socket.onmessage = ({ data }) => {
     const { id, method, params, result, sessionId } = JSON.parse(data);
     if (method === "Runtime.executionContextCreated" && params.context.auxData?.isDefault) contexts.push([sessionId, params.context.id]);
+    if (method === "Target.detachedFromTarget") gone.add(params.sessionId);
     waiting.get(id)?.(result ?? {});
   };
-  // A page that a dialog blocks does not answer.
-  const send = (method, params = {}, sessionId) => new Promise((resolve) => {
+  // A page that a dialog blocks does not answer. One that closed has nothing left to clear.
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     waiting.set(++count, resolve);
-    setTimeout(resolve, 3_000, {});
+    setTimeout(() => all && !gone.has(sessionId) ? reject(new Error("A page did not answer.")) : resolve({}), 3_000);
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
   const { targetInfos = [] } = await send("Target.getTargets");

@@ -2,7 +2,7 @@
 id: use-websites
 title: Deixe a Waka usar um site
 summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Quando o site exige, você mesmo entra na sua conta, e a Waka pergunta antes de enviar ou alterar qualquer coisa.
-source: 4191bdbdc6e6
+source: eb65238747f1
 ---
 
 ## O que faz
@@ -35,7 +35,7 @@ Se você responder muito tempo depois, o site pode já ter sido fechado. Nesse c
 Quando o site pede uma senha, um código ou uma prova de que você é humano:
 
 1. A Waka envia uma mensagem com o motivo e um link para abrir o navegador. Funciona no computador e no celular.
-2. Entre na sua conta no site que aparece ali e escolha **Concluído**. Se não quiser, escolha **Pular**. Você também pode responder no chat. A Waka espera 14 minutos.
+2. Entre na sua conta no site que aparece ali e escolha **Concluído**. Se não quiser, escolha **Pular**. Você também pode responder no chat. A Waka espera 14 minutos. O texto não enviado em campos de formulário é removido. O texto que você deixa em um editor, como um rascunho de e-mail, permanece, e a Waka pode lê-lo.
 3. A Waka pede sua aprovação antes do primeiro passo em cada site em que você entrou e diz o que pretende fazer ali. Depois disso, só pergunta antes de enviar ou alterar algo.
 
 Enquanto a tarefa estiver em andamento, você pode ficar nessa página para acompanhar a Waka ou escolher **Assumir o controle** para usar o site. A Waka espera até você escolher **Concluído**.

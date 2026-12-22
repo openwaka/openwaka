@@ -41,7 +41,7 @@ If you answer much later, the website may have been closed in the meantime. Then
 When a site asks for a password, a code or a check that you are human:
 
 1. Waka sends you a message with the reason and a link to open the browser. It works on a computer and on a phone.
-2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes.
+2. Sign in on the website shown there, then choose **Done**. If you do not want to, choose **Skip**. You can also answer in the chat. Waka waits 14 minutes. Unsent text in a form field is removed. Text you leave in an editor, such as a mail draft, stays, and Waka can read it.
 3. Waka asks for your approval before its first step on each site you signed in to, and tells you what it plans to do there. After that it asks only before it sends or changes something.
 
 While the task runs, you can stay on that page to watch Waka work, or choose **Take control** to use the website yourself. Waka waits until you choose **Done**.

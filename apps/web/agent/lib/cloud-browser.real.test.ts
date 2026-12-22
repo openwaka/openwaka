@@ -209,6 +209,20 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   const left = await sandbox.run({ command: `sudo -n grep -rlF ${unsent} /tmp /home /var /dev/shm /root /vercel 2>/dev/null; true` });
   assert.equal(left.stdout, "", "nothing they typed is in a file");
 
+  // The website asks something while they type. The dialog is dismissed and the field is cleared all the same.
+  const pageRuns = (code: string) => sandbox.run({ command: `${BROWSER_BINARY} --session waka eval "${code}"` });
+  await pageRuns("addEventListener('keydown', event => { if (event.key === '~') setTimeout(() => confirm('Wrong code. Try again?')); }); 1");
+  const asked = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open.");
+  asked.send({ type: "take", width: 1280, height: 720 });
+  await asked.until("control", ({ you }) => you);
+  asked.click(username);
+  asked.type(unsent + "~");
+  await sleep(1_000);
+  await takeBrowserBack("done", Date.now(), hand);
+  asked.close();
+  assert.equal((await tools.guard("status", ctx as never)).key, live.key, "the browser stays open");
+  assert.doesNotMatch(await text(), new RegExp(unsent));
+
   // They sign in, and a window that opens meanwhile is shown too.
   const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
   again.send({ type: "take", width: 1280, height: 720 });
@@ -250,5 +264,17 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   assert.match(await text(), /You must login/, "and is not signed in any more");
   const next = (await readLiveBrowser(ctx.session.id))!;
   assert.notEqual(next.key, live.key);
-  (await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.")).close();
+  const last = await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.");
+
+  // A page that cannot be cleared, because it asks again each time, ends the browser with everything in it.
+  await open(LOGIN);
+  await pageRuns("addEventListener('input', () => { confirm('Leave?'); }); 1");
+  last.send({ type: "take", width: 1280, height: 720 });
+  await last.until("control", ({ you }) => you);
+  last.click(username);
+  last.type("x");
+  await sleep(1_000);
+  await assert.rejects(tools.guard("release", ctx as never), /did not answer/);
+  assert.match(await text(), /\(empty page\)/);
+  assert.notEqual((await tools.guard("status", ctx as never)).key, next.key);
 });

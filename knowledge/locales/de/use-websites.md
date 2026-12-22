@@ -2,7 +2,7 @@
 id: use-websites
 title: Waka eine Website bedienen lassen
 summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Wenn nötig, melden Sie sich dort selbst an. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: 4191bdbdc6e6
+source: eb65238747f1
 ---
 
 ## Überblick
@@ -35,7 +35,7 @@ Wenn Sie erst viel später antworten, kann die Website inzwischen geschlossen se
 Wenn eine Website ein Passwort, einen Code oder einen Nachweis verlangt, dass Sie ein Mensch sind:
 
 1. Waka schickt Ihnen eine Nachricht mit dem Grund und einem Link, der den Browser öffnet. Das geht am Computer und am Telefon.
-2. Melden Sie sich auf der dort gezeigten Website an und wählen Sie **Fertig**. Wenn Sie das nicht möchten, wählen Sie **Überspringen**. Sie können auch im Chat antworten. Waka wartet 14 Minuten.
+2. Melden Sie sich auf der dort gezeigten Website an und wählen Sie **Fertig**. Wenn Sie das nicht möchten, wählen Sie **Überspringen**. Sie können auch im Chat antworten. Waka wartet 14 Minuten. Nicht abgeschickter Text in Formularfeldern wird entfernt. Text, den Sie in einem Editor stehen lassen, etwa ein E-Mail-Entwurf, bleibt erhalten, und Waka kann ihn lesen.
 3. Vor dem ersten Schritt auf jeder Website, auf der Sie sich angemeldet haben, bittet Waka um Ihre Freigabe und sagt, was es dort vorhat. Danach fragt es nur noch, bevor es etwas absendet oder ändert.
 
 Solange die Aufgabe läuft, können Sie auf dieser Seite zusehen oder mit **Übernehmen** die Website selbst bedienen. Waka wartet, bis Sie **Fertig** wählen.

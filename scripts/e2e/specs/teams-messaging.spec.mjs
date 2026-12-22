@@ -43,6 +43,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
   const chatter = "Alex, lunch is on the table.";
   const question = "Waka, which shelf should I check?";
   const groupQuestion = "Waka, when is the group count?";
+  const groupNote = "Shelf D moved to the north room.";
+  const recap = "Tidy up the above";
+  const recapAnswer = "Shelf D is in the north room. Should I add the date?";
   const heldTurns = [
     { question: "Prepare the first count.", answer: "Obsolete count completed." },
     { question: "Prepare the replacement count.", answer: "Replacement count completed." },
@@ -73,7 +76,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     return input + "." + sign("RSA-SHA256", Buffer.from(input), privateKey).toString("base64url");
   };
   await t.query('INSERT INTO teams_connection (id,"organizationId","teamsTenantId","createdById","graphFilesAppId","createdAt") VALUES ($1,$2,$3,$4,$5,$6)',
-    [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date().toISOString()]);
+    [randomUUID(), team.id, tenant, admin.userId, graphAppId, new Date(Date.now() - 3_600_000).toISOString()]);
   const posts = [], prompts = [], requests = [];
   let guest = false;
   let quietToolCalled = false;
@@ -212,6 +215,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
         fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
+        input.includes("👍") ? "Added the date" : input.includes(recap) ? recapAnswer : input.includes("One more thing") ? "Go ahead" :
         input.includes("group test") ? "Group reply" : "Room reply";
       const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
         { type: "finish", finishReason: { unified: "stop" }, providerMetadata: { gateway: { cost: "0.000080" } },
@@ -317,6 +321,33 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     await waitForFollowed(2);
     t.assert.equal(await send(groupQuestion, { id: "group-next", conversation: group }), 200);
     t.assert.equal((await posted("The count is at noon")).path, "/emea/v3/conversations/group/activities/group-next");
+
+    // Editing in the mention sends the request once, with what others said before it. A reaction answers Waka's question.
+    const recapGroup = { ...group, id: "recap" };
+    const past = minutes => {
+      const at = Date.now() - minutes * 60_000;
+      return { id: String(at), timestamp: new Date(at).toISOString(), conversation: recapGroup };
+    };
+    const excerpts = async () => (await t.query("SELECT count(*)::int AS n FROM chat_state_cache WHERE key_prefix = $1 AND value LIKE 'v1:%'", [historyPrefix]))[0].n;
+    const beforeRecap = prompts.length, stored = await excerpts();
+    t.assert.equal(await send(groupNote, { ...past(3), from: bystander }), 200);
+    await waitFor(async () => await excerpts() > stored, { message: "observed group message" });
+    const request = past(2);
+    t.assert.equal(await send(recap, request), 200);
+    const edit = { ...request, type: "messageUpdate", channelData: { tenant: { id: tenant }, eventType: "editMessage" }, entities };
+    t.assert.equal(await send("<at>Waka</at> " + recap, edit), 200);
+    const recapPost = await posted(recapAnswer);
+    t.assert.equal(recapPost.path, "/emea/v3/conversations/recap/activities/" + request.id);
+    t.assert.ok(prompts.at(-1).fullPrompt.includes(groupNote), "a group mention sees what others said before it");
+    t.assert.equal(await send("<at>Waka</at> " + recap + ".", edit), 200);
+    const reaction = { type: "messageReaction", conversation: recapGroup, replyToId: recapPost.id, reactionsAdded: [{ type: "like" }] };
+    t.assert.equal(await send(undefined, reaction), 200);
+    await posted("Added the date");
+    t.assert.equal(await send(undefined, reaction), 200);
+    t.assert.equal(await send("<at>Waka</at> One more thing", { conversation: recapGroup, entities }), 200);
+    await posted("Go ahead");
+    t.assert.equal(prompts.length, beforeRecap + 3, "repeated edits and reactions start nothing");
+    t.assert.equal(prompts.at(-1).fullPrompt.split(groupNote).length, 2, "the session receives each background message once");
 
     const stopRoom = { ...room, id: "count-room" };
     const stopThread = { conversation: stopRoom, replyToId: "count-root" };

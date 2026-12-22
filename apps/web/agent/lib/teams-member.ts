@@ -8,7 +8,7 @@ import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
-import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
+import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, reviseTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
 const profile = z.object({
@@ -125,7 +125,7 @@ async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, bo
   return { internal, fingerprint, host };
 }
 
-async function installedRoom(tenant: string, room: string) {
+export async function installedRoom(tenant: string, room: string) {
   const link = await db.query.teamsConnection.findFirst({
     where: { teamsTenantId: tenant }, columns: { id: true, organizationId: true },
   });
@@ -301,8 +301,14 @@ const followCopy = {
   "pt-BR": { on: "As respostas sem menção estão ativadas neste canal.", off: "As respostas sem menção estão desativadas neste canal.", forbidden: "Somente administradores da equipe Waka podem alterar esta opção." },
 };
 
+// Caching background text needs an internal sender, not a decision to act. Reuse that check briefly so a busy
+// room does not read its roster for every message. A room that became external never supplies its text to a turn.
+const AMBIENT_MS = 5 * 60_000;
+const ambientSenders = new Map<string, number>();
+
 /** Called only after the Teams adapter has verified the webhook and the service URL. */
-export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, respond: (text: string) => Promise<unknown>, stopping = false) {
+export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, respond: (text: string) => Promise<unknown>,
+  stopping = false, source?: "edited_mention" | "reaction") {
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
@@ -316,11 +322,24 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
   if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;
   const root = activity.scope === "channel" ? target.replyToActivityId : "";
+  if (follow && root == null) return null;
   const topLevel = activity.scope === "channel" && root === activity.id && !activity.replyToId;
-  // Unaddressed top-level posts supply background only. Other messages outside
-  // an active thread need neither a directory lookup nor a membership write.
-  if (follow && !topLevel && (root == null || !await followsTeamsThread(room, root))) return null;
-  if (follow && !topLevel && activity.scope === "channel" && !await teamsFollowEnabled(room)) return null;
+  const stream = { ...room, ...(activity.scope === "channel" && !topLevel && root && { thread: root }) };
+  const entry = { id: activity.id, text: activity.text, author: activity.from.name };
+  if (source === "edited_mention") {
+    await reviseTeamsMessage(stream, activity.id, entry).catch(() => console.warn("Could not revise Teams context"));
+    if (follow) return null;
+  }
+  const remember = () => rememberTeamsMessage(stream, { ...entry, timestamp })
+    .catch(() => console.warn("Could not cache Teams context"));
+  // Top-level posts and messages outside an active thread supply background only. They never write a membership.
+  const ambient = follow && (topLevel || !await followsTeamsThread(room, root!) ||
+    (activity.scope === "channel" && !await teamsFollowEnabled(room)));
+  const ambientKey = JSON.stringify([link.id, room.room, activity.from.id, activity.from.aadObjectId]);
+  if (ambient && (ambientSenders.get(ambientKey) ?? 0) > Date.now()) {
+    await remember();
+    return null;
+  }
   const command = activity.scope === "channel" && activity.isBotMentioned &&
     activity.attachments.every(file => file.contentType === "text/html" && !file.name && !file.contentUrl)
     ? /^follow-ups (on|off)$/i.exec(activity.text.trim())?.[1]?.toLowerCase() : undefined;
@@ -329,10 +348,12 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   const person = verified?.person;
   if (fingerprint && (command || stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
       activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
-  const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
-    .catch(() => console.warn("Could not cache Teams channel context"));
-  if (follow && topLevel) {
-    if (person) await remember();
+  if (follow && person) await remember();
+  if (ambient) {
+    if (person) {
+      if (ambientSenders.size >= 5000) ambientSenders.clear();
+      ambientSenders.set(ambientKey, Date.now() + AMBIENT_MS);
+    }
     return null;
   }
   const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
@@ -344,7 +365,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     }
     return null;
   }
-  const roomMention = activity.isBotMentioned && !fingerprint && !stopping && activity.scope !== "personal" &&
+  const roomMention = activity.isBotMentioned && !fingerprint && !stopping && source !== "reaction" && activity.scope !== "personal" &&
     activity.attachments.every(file => file.contentType === "text/html");
   let references: TeamsMessageActivity["attachments"] = [];
   if (roomMention) {
@@ -364,10 +385,10 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     }
     return null;
   }
-  let context: string | undefined;
-  if (!stopping && !fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
-    context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
-    if (!references.length) await remember();
+  let context: { at: number; read: (after?: number) => Promise<string | undefined> } | undefined;
+  if (!stopping && !fingerprint && activity.scope !== "personal" && timestamp >= link.createdAt.getTime()) {
+    context = { at: timestamp, read: after => teamsChannelContext(stream, timestamp, activity.id, after).catch(() => undefined) };
+    if (!follow && source !== "reaction" && !references.length) await remember();
   }
   return {
     references, context, memberId: member.id, connectionId: link.id,

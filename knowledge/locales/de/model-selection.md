@@ -2,7 +2,7 @@
 id: model-selection
 title: Das Antwortmodell wählen
 summary: Wählen Sie Ihr Modell, legen Sie Standards für das Team und Slack-Kanäle fest oder nutzen Sie !fast und !deep für eine einzelne Antwort.
-source: caeb76d1c3f7
+source: fb68b60b262e
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Die Befehle funktionieren im Webchat, in WhatsApp, Telegram, iMessage, Slack und
 
 ## Verwendung
 
-- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team.
+- Öffnen Sie **Einstellungen → Team → Modell**. Wählen Sie **Ihr persönlicher Standard** oder übernehmen Sie mit **Arbeitsbereichsstandard** die Einstellung des Teams. Ihre Wahl gilt nur für Sie in diesem Team. Sie können Waka auch [im Chat](change-settings-in-chat.md) um die Änderung bitten.
 - Probieren Sie „!fast Fasse diese E-Mail zusammen“ oder „!deep Vergleiche beide Angebote“. Der Befehl kann überall als einzelnes Wort stehen. Im Webchat zeigt `!` die Modelle an.
 - Admins können für jeden Befehl **Standardmodell verwenden** wählen, um das übliche Modell beizubehalten. Unter **Chat-Apps → Slack → Kanäle verwalten** können sie für jeden Kanal, dem Waka beigetreten ist, ein Modell festlegen, auch in Slack Connect. Das geht auch auf Anfrage mit Bestätigung im Webchat oder per Slack-Direktnachricht.
 

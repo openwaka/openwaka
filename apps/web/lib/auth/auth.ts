@@ -23,6 +23,7 @@ import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";
 import { stripePlugins } from "./stripe";
+import { verifiedMemberPlugin } from "./verified-member-plugin";
 import {
   activeAuthAdapter,
   cancelPendingInvitations,
@@ -593,6 +594,7 @@ function buildAuth(passwordSignIn: boolean) {
       ...stripePlugins(dub),
       genericOAuth({ config: [...aisa] }),
       slackInstallerPlugin(),
+      verifiedMemberPlugin(),
       // Email code sign-in registers an unknown address with emailVerified set to true.
       // Store only code hashes. Without Resend, log the code server-side outside production. In production, signInCodesOnly returns 503.
       // Log delivery failures. Better Auth does not propagate these errors to the endpoint, so the user can request a resend.

@@ -67,6 +67,184 @@ function assertSavedRows(summary: unknown, files: Map<string, string>, folder: s
   assert.ok(JSON.stringify(view).length < 1_000);
 }
 
+test("connector_manage_account binds one rename confirmation to the requester and the whole plan", async t => {
+  const organizationId = randomUUID();
+  await db.insert(tables.organization).values({ id: organizationId, name: "Rename", slug: organizationId });
+  const owner = await member(organizationId), admin = await member(organizationId);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin.memberId));
+  t.mock.method(OomolTeamClient.prototype, "getService", async () => ({ displayName: "Gmail" }));
+  const tool = connectorTools({ NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture" })!.connector_manage_account!;
+  assert.equal(tool.availableInSubagents, false);
+  const policy = tool.approval!;
+  assert.ok("request" in policy && typeof policy.request === "function" && policy.prompt && policy.response);
+  const { request, prompt, response } = policy;
+  const personal = (account: string, newName: string) => ({ account, newName, scope: "personal" as const });
+  const team = (account: string, newName: string) => ({ account, newName, scope: "team" as const });
+  type Rename = ReturnType<typeof personal | typeof team>;
+  function card(renames: Rename[], ctx = context(owner), service = "gmail") {
+    const toolInput = { action: "rename" as const, service, renames, language: "en" as const };
+    const callId = randomUUID(), principal = ctx.session.auth.current!;
+    const approved = { ...ctx, callId, approval: { responder: principal } } as ToolContext;
+    return {
+      request: () => request({ ...ctx, callId, toolInput } as never),
+      prompt: () => prompt({ callId, input: toolInput } as never),
+      answer: (responder = principal, decision = "approve") => response({
+        session: ctx.session, request: { principal, callId, toolInput }, response: { principal: responder, decision },
+      } as never),
+      execute: async (changes = renames) => tool.execute({ ...toolInput, renames: changes }, approved),
+      unapproved: async () => tool.execute(toolInput, { ...ctx, callId }),
+    };
+  }
+  async function approve(review: ReturnType<typeof card>) {
+    assert.equal(await review.request(), "user-approval");
+    assert.equal((await review.answer()).status, "allowed");
+  }
+  async function add(accountLabel: string, who: typeof owner, isTeam = false, status = "active") {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({
+      id, organizationId, provider: "gmail", accountLabel, status, connectedByUserId: who.userId,
+      ownerMemberId: isTeam ? null : who.memberId, remoteUserId: isTeam ? organizationId : who.memberId,
+      connectedAccountId: randomUUID(), providerConfigId: "config", remoteProjectId: "project",
+    });
+    return id;
+  }
+  const label = async (id: string) => (await db.query.connection.findFirst({ where: { id } }))?.accountLabel;
+  const mine = await add("My inbox", owner);
+  const other = await add("Private", admin);
+  const borrowed = await add("Borrowed", admin);
+  await db.insert(tables.connectionMemberAccess).values({ connectionId: borrowed, organizationId, memberId: owner.memberId });
+  const first = await add("First", owner, true);
+  const second = await add("Second", admin, true, "expired");
+  const third = await add("Third", admin, true);
+
+  await t.test("only the requester can approve, and the normalized personal name is committed once", async () => {
+    const review = card([personal("My inbox", "  Order   Desk ")]);
+    await assert.rejects(review.unapproved, /requires approval/);
+    assert.equal(await review.request(), "user-approval");
+    assert.equal(review.prompt(), "Rename Gmail account?\n• My inbox (personal) → Order Desk");
+    assert.equal((await review.answer(context(admin).session.auth.current!)).status, "rejected");
+    assert.equal(await label(mine), "My inbox");
+    assert.equal((await review.answer()).status, "allowed");
+    assert.deepEqual(await review.execute(), {
+      ok: true, service: "gmail", serviceName: "Gmail", renamed: [{ from: "My inbox", to: "Order Desk", scope: "personal" }],
+    });
+    assert.equal(await label(mine), "Order Desk");
+    await assert.rejects(review.execute, /fresh approval/);
+  });
+
+  await t.test("rejects missing or denied consent and changes to the approved name or grant", async () => {
+    const input = [personal("Order Desk", "Orders")];
+    const missing = card(input);
+    assert.equal(await missing.request(), "user-approval");
+    await assert.rejects(missing.execute, /approval/);
+    const denied = card(input);
+    assert.equal(await denied.request(), "user-approval");
+    await denied.answer(undefined, "deny");
+    await assert.rejects(denied.execute, /approval/);
+    const changed = card(input);
+    await approve(changed);
+    await assert.rejects(changed.execute([personal("Order Desk", "Other")]), /changed/);
+    const stale = card(input);
+    await approve(stale);
+    await db.update(tables.connection).set({ connectedAccountId: randomUUID() }).where(eq(tables.connection.id, mine));
+    assert.equal(await stale.request(), "user-approval");
+    await assert.rejects(stale.execute, /changed/);
+    assert.equal(await label(mine), "Order Desk");
+  });
+
+  await t.test("checks names, duplicates, service-wide conflicts and ownership before review", async () => {
+    for (const [entries, reason] of [
+      [[], /Invalid/], [Array(21).fill(team("First", "Next")), /Invalid/],
+      [[team("First", " ")], /1–40/], [[team("First", "x".repeat(41))], /40/],
+      [[team("First", " First ")], /unchanged/], [[team("First", "Private")], /taken/],
+      [[team("First", "One"), team("First", "Two")], /only once/],
+      [[team("First", "New  name"), personal("Order Desk", "New name")], /distinct/],
+      [[team("Second", "Other")], /Only a team admin/],
+      [[personal("Private", "Other")], /personal.*Private/], [[personal("Borrowed", "Other")], /personal.*Borrowed/],
+      [[personal("First", "One")], /personal.*First/],
+    ] as const) {
+      const result = record(await card([...entries]).request());
+      assert.equal(result?.type, "denied");
+      assert.match(String(result.reason), reason);
+    }
+    assert.equal(record(await card([team("First", "Valid")], context(owner), "bad/service").request())?.type, "denied");
+    assert.equal(record(await card([personal("Order Desk", "Valid")], context(admin)).request())?.type, "denied");
+    assert.equal(await label(other), "Private");
+    const ownTeam = card([team("First", "Support")]);
+    await approve(ownTeam);
+    await ownTeam.execute();
+    assert.equal(await label(first), "Support");
+  });
+
+  await t.test("rechecks the whole batch after a label change and loss of admin rights", async () => {
+    const entries = [team("Support", "One"), team("Second", "Two")];
+    const stale = card(entries, context(admin));
+    await approve(stale);
+    await db.update(tables.connection).set({ accountLabel: "Changed" }).where(eq(tables.connection.id, second));
+    await assert.rejects(stale.execute, /Second/);
+    assert.equal(await label(first), "Support");
+    await db.update(tables.connection).set({ accountLabel: "Second" }).where(eq(tables.connection.id, second));
+    const demoted = card(entries, context(admin));
+    await approve(demoted);
+    await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.id, admin.memberId));
+    await assert.rejects(demoted.execute, /access changed/);
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.id, admin.memberId));
+    assert.equal(await label(second), "Second");
+  });
+
+  await t.test("one admin card handles a swap, an expired account and a third rename", async t => {
+    const events = captureProductEvents(t);
+    const review = card([team("Support", "Second"), team("Second", "Support"), team("Third", "Orders")], context(admin));
+    await approve(review);
+    assert.equal(review.prompt(), "Rename 3 Gmail accounts?\n• Support (team) → Second\n• Second (team) → Support\n• Third (team) → Orders");
+    const result = await review.execute();
+    assert.ok("renamed" in result && result.renamed?.length === 3);
+    assert.deepEqual(await Promise.all([first, second, third].map(label)), ["Second", "Support", "Orders"]);
+    assert.equal((await db.query.connection.findFirst({ where: { id: second } }))?.status, "expired");
+    const sent = await events.next();
+    assert.deepEqual([sent.event, sent.distinct_id, sent.properties.org_id, sent.properties.batch_size],
+      ["waka_connector_accounts_renamed", admin.userId, organizationId, 3]);
+    assert.doesNotMatch(JSON.stringify(sent), /Support|Orders|Second|gmail/);
+    await assert.rejects(review.execute, /approval/);
+    await events.none();
+  });
+
+  await t.test("competing approved chains cannot overwrite each other or leave partial names", async () => {
+    const ids = await Promise.all(["East", "West", "North", "South"].map(name => add(name, owner, true)));
+    const a = card([team("East", "West"), team("West", "Sales")]);
+    const b = card([team("North", "South"), team("South", "Sales")]);
+    await Promise.all([approve(a), approve(b)]);
+    const results = await Promise.allSettled([a.execute(), b.execute()]);
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+    assert.deepEqual(await Promise.all(ids.map(label)), results[0].status === "fulfilled"
+      ? ["West", "Sales", "North", "South"] : ["East", "West", "South", "Sales"]);
+  });
+
+  await t.test("Slack rechecks room access and excludes shared personal accounts", async t => {
+    await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, owner.userId));
+    const { attrs, room } = await slackRoomFixture(t, organizationId, { USENDER: owner.userId + "@example.test" });
+    const current = memberAuth("waka-slack", { ...owner, orgId: organizationId }, attrs("CROOM:123.456"));
+    const base = context(owner);
+    const ctx = { ...base, session: { ...base.session, auth: { current, initiator: current } } };
+    const own = [personal("Order Desk", "New")];
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
+    const review = card([team("Second", "New")], ctx);
+    await approve(review);
+    await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false })
+      .where(eq(tables.slackConnection.organizationId, organizationId));
+    await assert.rejects(review.execute, /disabled/);
+    assert.equal(await card(own, ctx).request(), "user-approval");
+    await db.insert(tables.connectionMemberAccess).values({ organizationId, connectionId: mine, memberId: admin.memberId });
+    assert.equal(record(await card(own, ctx).request())?.type, "denied");
+    for (const state of ["external", "unavailable"] as const) {
+      room[state] = true;
+      assert.equal(record(await card(own, ctx).request())?.type, "denied");
+      room[state] = false;
+    }
+    assert.equal(await label(first), "Second");
+  });
+});
+
 test("the catalog and invitation arguments gate outgoing calls before any provider request", async (t) => {
   let entry: Record<string, unknown> = {};
   const requests: string[] = [];

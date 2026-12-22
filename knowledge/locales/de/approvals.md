@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: a53bad5f41f3
+source: a25bfd25b36c
 ---
 
 ## Überblick
@@ -13,15 +13,15 @@ Diese Aktionen warten auf Freigabe:
 
 - Jede Slack-Direktnachricht, die Waka für Sie sendet, auch Antworten an Kollegen und Nachrichten an Sie selbst. Prüfen Sie Empfänger und Vorschau.
 - [Einen Slack-Kanal erstellen, Personen einladen oder Waka einem Kanal beitreten lassen](slack-channel-management.md).
-- Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
+- Ändert ein Admin im Chat [Kommunikationsstil, Anweisungen](personalization-and-brand-kit.md) oder [andere Einstellungen](change-settings-in-chat.md) des Teams oder lädt Personen ein, muss dieser Admin zustimmen.
 - Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
-- Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
+- Konten im Chat umbenennen, teilen oder trennen oder ein geteiltes Konto aus Ihrer Liste entfernen. Prüfen Sie die Namen und Personen.
 - Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
 - Das Erstellen geplanter Aufgaben. Ausgenommen ist ein einmaliger persönlicher Folgetermin in diesem Chat innerhalb von 7 Tagen ohne eigenes AIsa-Budget, wenn Sie weniger als 5 aktive Einzelaufgaben haben.
 - Änderungen an Anweisung, Zeitplan, Sichtbarkeit oder Slack-Kanal im Chat, das Fortsetzen einer Aufgabe oder das Erhöhen oder Aktivieren des AIsa-Budgets. Pausieren, Umbenennen und Budgetsenkungen gehen ohne Freigabe.
-- Das endgültige Abbrechen einer geplanten Aufgabe. Die Freigabe nennt die Aufgabe und ihren nächsten Lauf.
+- Eine geplante Aufgabe endgültig abbrechen oder sofort ausführen.
 - Das Aktualisieren eines öffentlichen Docs. Waka zeigt das Doc und die Version. Der Link zeigt sofort die neue Version.
-- Das Löschen jedes [Online-Docs](online-docs.md). Waka nennt den Titel und warnt, falls der öffentliche Link sofort ungültig wird.
+- Ein [Online-Doc](online-docs.md) umbenennen, wiederherstellen oder löschen. Waka warnt, falls ein öffentlicher Link betroffen ist.
 - Kostenpflichtige Daten über 0,30 US-Dollar pro Anfrage (Standard) oder über dem Chat- oder Aufgabenbudget. Die Karte warnt, wenn die Kosten die Schätzung übersteigen können. Geben Sie einen Stapel frei, legen Sie ein Chatbudget für sieben Tage fest oder lehnen Sie ab. Änderungen am Chatbudget erfordern immer eine Freigabe.
 
 Standardmäßig pausiert Waka nach 15 Minuten Arbeit. Wählen Sie **Freigeben**, um fortzufahren, oder **Stoppen**. Der Hinweis erscheint in der Antwortsprache des Teams oder, falls keine festgelegt ist, in Ihrer Kontosprache. Ausgabenlimits sind optional. Geplante Aufgaben stoppen ohne Rückfrage.

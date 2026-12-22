@@ -316,3 +316,22 @@ export async function requireScheduledSlackAudience(auth: MemberAuth, room?: Cha
     return recipient;
   }
 }
+
+export function sharedTeamsChat(auth: MemberAuth) {
+  return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
+}
+
+/** Where a member's connected accounts, and the cloud browser, may be used. */
+export async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
+  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  const attrs = auth.current.attributes;
+  if (attrs.teamsExternalFingerprint !== undefined ||
+      (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  if (sharedTeamsChat(auth)) return reminderAudience(auth);
+  if (!await requireMember(auth).catch(() => null)) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  return { audience: "direct", teamAllowed: true };
+}

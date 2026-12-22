@@ -38,6 +38,7 @@ const NOT_FOUND = "No such channel is available. Check the name. For a private c
 const PERSON = "Only active full members of this Slack workspace can be invited, not guests, bots or people from other companies.";
 const CHANGED = "The approved Slack request changed. Request a new approval.";
 const NOT_STARTED = "Nothing was changed in Slack. Tell the person why before requesting approval again.";
+const REFUSED = "The requester approved this on the card, but Slack refused it.";
 const UNCONFIRMED = "Slack did not confirm the result. Check Slack before trying again.";
 const ERRORS: Record<string, string> = {
   missing_scope: RECONNECT,
@@ -219,7 +220,7 @@ async function invite(botToken: string, channel: string, people: Person[], signa
     return error === undefined ? undefined : sanitizedSlackError(error);
   }) : [response.ok ? undefined : response.code];
   return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), ...known,
-    notAdded: missing.map(label), message: [...new Set(codes.map(code => failed(code).message))].join(" ") };
+    notAdded: missing.map(label), message: [...(codes.some(Boolean) ? [REFUSED] : []), ...new Set(codes.map(code => failed(code).message))].join(" ") };
 }
 
 type Outcome = "success" | "partial" | "failed" | "unconfirmed" | "blocked";
@@ -245,7 +246,7 @@ export async function runChannelPlan(auth: MemberAuth, request: ChannelRequest, 
 }
 
 const failure = (code?: string) => ({
-  result: failed(code), outcome: code ? "failed" as const : "unconfirmed" as const, code,
+  result: code ? { ...failed(code), message: `${REFUSED} ${explain(code)}` } : failed(), outcome: code ? "failed" as const : "unconfirmed" as const, code,
 });
 
 async function execute(request: ChannelRequest, plan: ChannelPlan, botToken: string, signal: AbortSignal) {

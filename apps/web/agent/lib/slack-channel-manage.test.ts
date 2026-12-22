@@ -241,6 +241,7 @@ test("refusals, partial invitations and lost responses are reported as they are"
     const result = await run({ name: "launch" });
     assert.deepEqual([result.ok, result.error], [false, code]);
     assert.match(String(result.message), message);
+    assert.match(String(result.message), /^The requester approved this on the card, but Slack refused it\./);
   }
   f.state.refuse = {};
   f.state.offline.add("conversations.create");

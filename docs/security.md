@@ -41,6 +41,12 @@ The connector checks the [outgoing action patterns](../apps/web/agent/lib/connec
 
 [Slack channel reads](channels.md#thread-behavior) treat messages and attachments as untrusted data. Even when team resources are enabled in Slack Connect, external participants and external, guest or unverified rooms have only the current-channel schemas. Discovery, cross-channel reads and teammate DMs require a verified internal chat at execution. Private and shared channels can be listed and read only from inside them or from the requester's one-to-one DM, including in scheduled runs. A summary requested in a channel may be visible to everyone there.
 
+## Event sources
+
+[Event handlers](scheduled-tasks.md#event-handlers) treat payloads as untrusted data. A webhook handler runs as the team. Only its creator or an admin may change it. A Slack listener belongs to its creating membership, including when listening to all channels. At receipt Waka checks the installation, active membership, full workspace identity, verified internal room, bot access and private channel membership. Missing proof, Slack Connect rooms, guests, DMs, bot messages and Slack retries do not start runs.
+
+The webhook secret is generated from 32 random bytes and [sealed](../packages/db/src/channel-secret.ts). The [setup page](../apps/web/app/webhook-setup) has no tracking scripts. Only a manager can consume a link, once by POST within 30 minutes. Reissuing overwrites the token hash while keeping the same secret. The response is private and uncached. HMAC mode accepts a SHA-256 signature of up to 256 KiB of raw body in `X-Waka-Signature` or `X-Hub-Signature-256`, hex with optional `sha256=` prefix. Shared token mode accepts a bearer token or the private URL with a token query. Prefer the header to keep credentials out of upstream URL logs. Senders must keep the credential private.
+
 ## Untrusted content
 
 - Results from connectors, MCP servers, AIsa, `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).

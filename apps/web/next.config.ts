@@ -56,6 +56,7 @@ const nextConfig: NextConfig = {
       { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },
+      { source: "/webhook-setup/:path*", headers: [...docRobots, { key: "Referrer-Policy", value: "no-referrer" }, { key: "Cache-Control", value: "private, no-store" }] },
       { source: "/p/:path*", headers: docRobots },
       { source: "/api/docs/:path*", headers: docRobots },
     ];
@@ -66,6 +67,7 @@ const nextConfig: NextConfig = {
   logging: {
     incomingRequests: {
       ignore: [
+        /^\/(?:api\/webhooks|eve\/v1\/events|(?:api\/)?webhook-setup)\//,
         /^\/api\/slack\/oauth\/callback(?:\/|\?|$)/,
         /^\/api\/connector-oauth\/callback(?:\/|\?|$)/,
         /^\/api\/auth\/(?:oauth2\/)?callback(?:\/|\?|$)/,

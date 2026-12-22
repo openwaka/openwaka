@@ -718,3 +718,89 @@ export const whatsappLogin = pgTable("whatsapp_login", {
   uniqueIndex("whatsapp_login_codeHash_key").on(table.codeHash),
   index("whatsapp_login_expiresAt_idx").on(table.expiresAt),
 ]);
+
+// A source owns the one credential or member-scoped channel selection shared by its handlers.
+export const eventSource = pgTable("event_source", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  kind: text({ enum: ["webhook", "slack_channel"] }).notNull(),
+  name: text().notNull(),
+  status: text({ enum: ["active", "paused"] }).default("active").notNull(),
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  ownerMemberId: text().references(() => member.id, { onDelete: "cascade" }),
+  slackTeamId: text(),
+  slackChannelId: text(),
+  slackEventTypes: jsonb().$type<string[]>(),
+  webhookAuthMode: text({ enum: ["hmac_sha256", "shared_token"] }),
+  webhookSecretSealed: text(),
+  setupTokenHash: text(),
+  setupTokenExpiresAt: timestamp({ precision: 3 }),
+  setupTokenConsumedAt: timestamp({ precision: 3 }),
+  lastEventAt: timestamp({ precision: 3 }),
+  lastError: text(),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  check("event_source_kind", sql`${t.kind} IN ('webhook','slack_channel')`),
+  check("event_source_status", sql`${t.status} IN ('active','paused')`),
+  check("event_source_auth", sql`${t.webhookAuthMode} IN ('hmac_sha256','shared_token')`),
+  check("event_source_config", sql`(
+    ${t.kind} = 'slack_channel' AND ${t.ownerMemberId} IS NOT NULL AND ${t.slackTeamId} IS NOT NULL
+    AND ${t.webhookAuthMode} IS NULL AND ${t.webhookSecretSealed} IS NULL AND ${t.setupTokenHash} IS NULL
+  ) OR (
+    ${t.kind} = 'webhook' AND ${t.webhookAuthMode} IS NOT NULL AND ${t.webhookSecretSealed} IS NOT NULL
+    AND ${t.slackTeamId} IS NULL AND ${t.slackChannelId} IS NULL AND ${t.slackEventTypes} IS NULL
+  )`),
+  uniqueIndex("event_source_org_key").on(t.organizationId, t.id),
+  uniqueIndex("event_source_setup_key").on(t.setupTokenHash),
+  index("event_source_slack_idx").on(t.slackTeamId, t.slackChannelId).where(sql`${t.kind} = 'slack_channel' AND ${t.status} = 'active'`),
+  index("event_source_owner_idx").on(t.ownerMemberId),
+]);
+
+export const eventHandler = pgTable("event_handler", {
+  id: text().primaryKey().$defaultFn(cuid),
+  // Composite foreign keys keep the source, handler and all runs in the same team.
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  sourceId: text().notNull(),
+  title: text().notNull(),
+  instruction: text().notNull(),
+  filterDescription: text(),
+  targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
+  visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
+  status: text({ enum: ["active", "paused"] }).default("active").notNull(),
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  consecutiveFailures: integer().default(0).notNull(),
+  lastRunAt: timestamp({ precision: 3 }),
+  lastError: text(),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  foreignKey({ name: "event_handler_source_fk", columns: [t.organizationId, t.sourceId],
+    foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
+  check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
+  check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  uniqueIndex("event_handler_source_key").on(t.organizationId, t.sourceId, t.id),
+]);
+
+export const eventHandlerRun = pgTable("event_handler_run", {
+  id: text().primaryKey().$defaultFn(cuid),
+  // Scope the backlog index by team and reject runs referencing a sibling source.
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  handlerId: text().notNull(),
+  sourceId: text().notNull().references(() => eventSource.id, { onDelete: "cascade" }),
+  status: text({ enum: ["queued", "running", "completed", "failed", "skipped", "dry_run"] }).notNull(),
+  isDryRun: boolean().default(false).notNull(),
+  eventSummary: text(),
+  outputSummary: text(),
+  errorMessage: text(),
+  turnMessageId: text(),
+  startedAt: timestamp({ precision: 3 }),
+  finishedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  foreignKey({ name: "event_run_handler_fk", columns: [t.organizationId, t.sourceId, t.handlerId],
+    foreignColumns: [eventHandler.organizationId, eventHandler.sourceId, eventHandler.id] }).onDelete("cascade"),
+  check("event_run_status", sql`${t.status} IN ('queued','running','completed','failed','skipped','dry_run')`),
+  index("event_run_backlog_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} IN ('queued','running')`),
+  index("event_run_handler_idx").on(t.handlerId, t.createdAt),
+]);

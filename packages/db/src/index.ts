@@ -225,3 +225,5 @@ export {
   withDeletionLocks,
   type EveMemorySlot,
 } from "./deletion";
+
+export * from "./event-triggers";

@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 86b28c6ca568
+source: 43a097317835
 ---
 
 ## O que faz
@@ -26,6 +26,8 @@ Páginas de "Configurações":
 - "Perfil": seu nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão) e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
 
 Uma equipe nova começa na página de configuração, uma lista com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md). A etapa de ferramentas exige uma conta privada ou da equipe ativa que você possa usar ou um servidor MCP personalizado habilitado. Contas expiradas ou em reconexão não contam. Para concluir a etapa de ferramentas com um servidor OAuth, autorize-o em Integrações.
+
+Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para gerenciar webhooks e seus canais monitorados do Slack na lista.
 
 ## Disponibilidade e pré-requisitos
 

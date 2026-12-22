@@ -2,7 +2,7 @@ import { rejectedApproval } from "../lib/product-events";
 import { createHash } from "node:crypto";
 import { createPostgresState } from "@chat-adapter/state-pg";
 import { createWebAdapter } from "@chat-adapter/web";
-import { db, webThreadId } from "@waka/db";
+import { db, finishEventRun, webThreadId } from "@waka/db";
 import { Message, paragraph, parseMarkdown, root, stringifyMarkdown, text as textNode, toPlainText } from "chat";
 import { sql } from "drizzle-orm";
 import { DELETE, GET, POST, type MessageContent, type RouteHandlerArgs } from "eve/channels";
@@ -10,6 +10,10 @@ import { chatSdkChannel } from "eve/channels/chat-sdk";
 import { calls, deliveries, openInteractions, reply, type InteractionRequest } from "eve/events";
 import type { Delivery } from "eve/sessions";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { finishScheduledRun } from "../lib/scheduled-result";
+import { verifyWebScheduledRun } from "../lib/web-scheduled";
+import { sessionIdentity } from "../lib/identity";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { offeredBudget } from "../../lib/aisa-choices";
 import { inferApprovalLocale, localizeApprovalOptionLabel } from "../../lib/approval-copy";
@@ -284,6 +288,26 @@ const bridge = chatSdkChannel({
         .concat(files.map(file => file.link))
         .join("\n\n");
       if (typeof auth.attributes.scheduledSegmentId === "string") {
+        const { eventRunId, scheduledSegmentId, webThreadId } = auth.attributes;
+        if (typeof eventRunId === "string" && typeof scheduledSegmentId === "string" && typeof webThreadId === "string") {
+          let failure = error ? "Event run failed." : null;
+          if (!failure && text.trim()) {
+            try {
+              const { segment } = await verifyWebScheduledRun(sessionIdentity({ current: auth }), scheduledSegmentId, webThreadId);
+              const live = await db.query.eventHandlerRun.findFirst({ where: { id: eventRunId, status: "running" }, columns: { id: true } });
+              if (live && segment.status === "unknown") await appendReply(webThreadId, scheduledSegmentId, text);
+            } catch {
+              failure = "Could not deliver the event result.";
+            }
+          }
+          const status = failure ? "failed" : "completed";
+          const result = await finishEventRun(eventRunId, status, failure ?? undefined);
+          await finishScheduledRun(scheduledSegmentId, failure);
+          if (result) captureProductEvent("waka_event_run_finished", {
+            orgId: result.organizationId, key: eventRunId, source: "agent",
+          }, { status });
+          return;
+        }
         await settleWebScheduledRun(auth, error, text, ({ id, threadId, heading, text }) =>
           appendReply(threadId, id, text, { heading }), files);
         return;
@@ -396,6 +420,11 @@ webAdapter.deliver = async (payload, ctx) => {
 
 function replyId(messageId: unknown, sessionId: string, eventId: string) {
   return webReplyPrefix(typeof messageId === "string" ? messageId : "") + sessionId + ":" + eventId;
+}
+
+/** Keep private setup links out of model output and any shared conversation. */
+export async function deliverSetupLink(memberId: string, id: string, label: string, url: string) {
+  await appendReply(webThreadId(memberId), id, "[" + label + "](" + url + ")");
 }
 
 async function appendReply(threadId: string, id: string, text: string, scheduled?: { heading?: string }) {

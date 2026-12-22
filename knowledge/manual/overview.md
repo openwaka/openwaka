@@ -21,6 +21,8 @@ It can answer questions, work with files, publish Docs, run scheduled tasks, rem
 
 You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, standing instructions and a shared brand kit for presentations and reports.
 
+[Event handlers](event-triggers.md) can flag incoming orders or Slack messages.
+
 ## Availability and prerequisites
 
 You can talk to Waka in five places:

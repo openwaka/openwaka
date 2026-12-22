@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { db, finishWorkspaceReport, readWorkspaceReport, startWorkspaceReport, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
@@ -11,7 +12,7 @@ import { recordTurnCharge } from "../agent/lib/turn-credits";
 import { GET, POST } from "../app/api/orgs/[orgId]/billing/report/route";
 import { captureProductEvents, ownProperties } from "./analytics/capture-fixture";
 import type { UsageBreakdown } from "./api/billing-usage";
-import { usageInsight } from "./api/usage-insight";
+import { acceptUsageInsight, usageInsight } from "./api/usage-insight";
 import { setSessionResolverForTests } from "./auth/session-user";
 import { LOCALES } from "./locale";
 import { buildUsageReportMarkdown } from "./usage-report";
@@ -172,4 +173,19 @@ test("only one run at a time, and an interrupted one can be replaced after 15 mi
   const { status, reportMarkdown, generatedAt } = await readWorkspaceReport(orgId);
   assert.deepEqual({ status, reportMarkdown }, { status: "ready", reportMarkdown: "current" });
   assert.ok(generatedAt);
+});
+
+test("acceptUsageInsight rejects length-truncated or incomplete outputs and keeps generous token headroom", () => {
+  assert.equal(acceptUsageInsight("Most of the team's activity happens in Slack, so adding shared routines there will amplify impact.", "stop"),
+    "Most of the team's activity happens in Slack, so adding shared routines there will amplify impact.");
+  assert.equal(acceptUsageInsight("团队主要在 Slack 中使用助手，建议将常用协作沉淀为共享定时任务。", "stop"),
+    "团队主要在 Slack 中使用助手，建议将常用协作沉淀为共享定时任务。");
+  assert.equal(acceptUsageInsight("Most of the team's ass", "length"), undefined);
+  assert.equal(acceptUsageInsight("Most of the team's activity happens in Slack.", "length"), undefined);
+  assert.equal(acceptUsageInsight("Most of the team's ass", "stop"), undefined);
+  assert.equal(acceptUsageInsight("Slack accounted for 660 runs.", "stop"), undefined);
+  assert.equal(acceptUsageInsight("This saved around $20 this month.", "stop"), undefined);
+  const src = readFileSync(new URL("./api/usage-insight.ts", import.meta.url), "utf8");
+  const match = src.match(/maxOutputTokens:\s*(\d+)/);
+  assert.ok(!match || Number(match[1]) >= 1024, "usage insight token budget must allow reasoning headroom");
 });

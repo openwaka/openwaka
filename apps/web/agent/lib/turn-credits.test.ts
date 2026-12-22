@@ -93,11 +93,20 @@ test("records charges once, cancels when either charge exhausts credits, and kee
   const ctx = { session: { id: "session-1", auth }, cancel } as unknown as HookContext;
   const usage = (runId: string, costUsd: number) => credits.events["usage.recorded"]!({
     type: "usage.recorded", scope: { turnId: "turn_0" },
-    data: { kind: "model", owner: { runId }, usage: { costUsd, inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 0 } },
-  }, ctx);
+    data: { kind: "model", owner: { runId }, usage: { costUsd, inputTokens: 10, outputTokens: 5, cacheReadTokens: 4, cacheWriteTokens: 0 } },
+  }, { ...ctx, view: modelView });
+  const modelView = foldEvents(emptySessionView(), [
+    { type: "model.requested", data: { runId: "positive-balance", owner: { turnId: "turn_0" } } },
+    { type: "model.started", data: { runId: "positive-balance", modelId: "anthropic/claude-sonnet-5.5", attempt: 0 } },
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date().toISOString(), endOfLine: true } })) as never);
   await usage("positive-balance", 0.000001);
   assert.equal(await readCreditBalance(orgId), balance - BigInt(1));
   assert.equal(cancel.mock.callCount(), 0);
+  // The charge names the model that ran. Charges without a known model, and paid data, name none.
+  const models = await db.query.message.findMany({
+    where: { organizationId: orgId, model: { isNotNull: true } }, columns: { model: true, inputTokens: true, cachedInputTokens: true, outputTokens: true },
+  });
+  assert.deepEqual(models, [{ model: "anthropic/claude-sonnet-5.5", inputTokens: 10, cachedInputTokens: 4, outputTokens: 5 }]);
 
   const settled = {
     type: "call.settled", data: { callId: "drain", outcome: "completed", output: { spentMicros: Number(balance) } },
@@ -227,19 +236,34 @@ test("model.requested cancels the turn once the member is removed, even with bil
 });
 
 test("detects only new balance crossings and selects the highest credit usage alert", () => {
-  const trigger = (before: number, after: number, threshold: number | null = null, period = 100) =>
-    spendNotification(BigInt(before), BigInt(after), threshold === null ? null : BigInt(threshold), BigInt(period));
+  // The whole balance is the period's allowance: grant "plan" pays for everything.
+  const trigger = (before: number, after: number, threshold: number | null = null, period = 100, key: string | null = "period") =>
+    spendNotification(
+      { before: BigInt(before), after: BigInt(after), taken: [{ id: "plan", micros: BigInt(before - after) }] },
+      threshold === null ? null : BigInt(threshold),
+      { grantIds: new Set(["plan"]), amountMicros: BigInt(period), remainingMicros: BigInt(after), key, endsAt: new Date(0) },
+    );
+  const alert = (level: 70 | 90, remaining: number) => ({
+    level, remainingMicros: String(remaining), usedMicros: String(100 - remaining), allowanceMicros: "100",
+    periodKey: "period", periodEndsAt: new Date(0).toISOString(),
+  });
   assert.equal(trigger(31, 31, 30), undefined);
   assert.equal(trigger(30, 29, 30), undefined);
   assert.equal(trigger(28, 27, 30), undefined);
   assert.deepEqual(trigger(51, 50, 50), { alertOnly: false, alert: undefined });
-  assert.deepEqual(trigger(31, 30, 30), { alertOnly: false, alert: { level: 70, remainingMicros: "30" } });
-  assert.deepEqual(trigger(31, 30), { alertOnly: true, alert: { level: 70, remainingMicros: "30" } });
-  assert.deepEqual(trigger(31, 10), { alertOnly: true, alert: { level: 90, remainingMicros: "10" } });
+  assert.deepEqual(trigger(31, 30, 30), { alertOnly: false, alert: alert(70, 30) });
+  assert.deepEqual(trigger(31, 30), { alertOnly: true, alert: alert(70, 30) });
+  assert.deepEqual(trigger(31, 10), { alertOnly: true, alert: alert(90, 10) });
   assert.deepEqual(trigger(200, 0, 0), { alertOnly: false, alert: { level: 100, remainingMicros: "0" } });
   assert.equal(trigger(0, 0, 0), undefined);
   assert.equal(trigger(10, 0, null, 0), undefined);
   assert.deepEqual(trigger(100, 20, 25, -1), { alertOnly: false, alert: undefined });
+  // During an unpaid renewal's grace only an empty balance alerts.
+  assert.equal(trigger(31, 10, null, 100, null), undefined);
+  assert.deepEqual(trigger(31, 0, null, 100, null), { alertOnly: true, alert: { level: 100, remainingMicros: "0" } });
+  // Spend from another grant, such as rolled-over credits, is not spend from this period's allowance.
+  const period = { grantIds: new Set(["plan"]), amountMicros: BigInt(100), remainingMicros: BigInt(30), key: "period", endsAt: null };
+  assert.equal(spendNotification({ before: BigInt(530), after: BigInt(40), taken: [{ id: "old", micros: BigInt(490) }] }, null, period), undefined);
 });
 
 test("charges the member's web chat and notifies only once after a committed threshold crossing", async (t) => {
@@ -282,9 +306,11 @@ test("charges the member's web chat and notifies only once after a committed thr
   await spend("usage70", 601);
   await spend("usage90", 200);
   await spend("usage100", 101);
-  assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [70, 90, 100].map((level, index) => [{
-    organizationId: orgId, alertOnly: true, alert: { level, remainingMicros: ["300", "100", "0"][index] },
-  }]));
+  assert.deepEqual(notify.mock.calls.slice(1).map(call => call.arguments), [
+    { level: 70, remainingMicros: "300", usedMicros: "700", allowanceMicros: "1000", periodKey: "starter:1000", periodEndsAt: null },
+    { level: 90, remainingMicros: "100", usedMicros: "900", allowanceMicros: "1000", periodKey: "starter:1000", periodEndsAt: null },
+    { level: 100, remainingMicros: "0" },
+  ].map(alert => [{ organizationId: orgId, alertOnly: true, alert }]));
   const chats = await db.query.chat.findMany({ where: { organizationId: orgId }, columns: { platform: true, channelId: true, threadRootId: true } });
   assert.deepEqual(chats, [{ platform: "web", channelId: webThreadId, threadRootId: memberId }]);
 });

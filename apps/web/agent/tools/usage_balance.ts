@@ -1,5 +1,5 @@
-import { db, listActiveCreditGrants, readCreditBalance, readCreditPeriod, transaction } from "@waka/db";
-import { billingEnabled, readCreditUsd, STARTER_SOURCES } from "@waka/db/credits";
+import { db, readCreditBalance, readCreditPeriod } from "@waka/db";
+import { billingEnabled, readCreditUsd } from "@waka/db/credits";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -23,15 +23,8 @@ async function verifiedChat(auth: MemberAuth, audience: () => ReturnType<typeof 
 
 // Match the Billing overview's grant snapshot. Top-ups and rollover must not offset the current allowance's usage.
 async function periodSpent(orgId: string) {
-  return transaction(async tx => {
-    const period = await readCreditPeriod(orgId, tx);
-    const grants = await listActiveCreditGrants(orgId, tx);
-    const starter = Object.values<string>(STARTER_SOURCES);
-    const remaining = grants.filter(g => period.subscriptionGrantIds.size
-      ? period.subscriptionGrantIds.has(g.id) : starter.includes(g.source))
-      .reduce((sum, g) => sum + g.remainingMicros, BigInt(0));
-    return period.amountMicros - remaining;
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  const { amountMicros, remainingMicros } = await readCreditPeriod(orgId);
+  return amountMicros - remainingMicros;
 }
 
 const inputSchema = z.object({ range: z.enum(usageRanges).default("30d") }).strict();

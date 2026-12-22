@@ -1,5 +1,8 @@
 import { BLOCKED_SUBNETS, ROUTABLE_SUBNETS } from "@waka/connector-client/mcp";
 
+/** Carries a sign-in between Waka and the browser. It is in memory, and whoever reads it deletes it. */
+export const SIGN_IN_FILE = "/dev/shm/waka-sign-in.json";
+
 /**
  * One process in the browser's sandbox that decides what the browser may reach and who drives it.
  *
@@ -9,7 +12,8 @@ import { BLOCKED_SUBNETS, ROUTABLE_SUBNETS } from "@waka/connector-client/mcp";
  * - It shows the browser to someone who has a ticket from Waka (lib/browser-live.ts) and passes on their clicks and keys.
  *   While a person has control, `waka-browser` refuses the agent. Nothing a person types is written down.
  * - Once a person had control the browser counts as signed in. It then reaches only the hosts used in that time, and
- *   the agent's first step on each site needs an approval.
+ *   the agent's first step on each site needs an approval. The same holds after Waka loads a sign-in the person kept.
+ * - It reads and loads a sign-in for one site. The state passes through a file in memory, never through its output.
  *
  * Plain JavaScript in String.raw: no backticks or template placeholders.
  */
@@ -17,13 +21,14 @@ export const BROWSER_GUARD = String.raw`import { execFile, spawn } from "node:ch
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { once } from "node:events";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { promisify } from "node:util";
 import { WebSocketServer } from "ws";
 
 const KEY = "/dev/shm/waka-guard.key", GATE = "/dev/shm/waka-guard.gate", LOCK = "/dev/shm/waka-guard.lock";
+const SIGN_IN = ` + JSON.stringify(SIGN_IN_FILE) + String.raw`;
 
 const site = (url) => URL.canParse(url) ? new URL(url).host : "";
 
@@ -43,6 +48,7 @@ let control = null;     // the viewer that has control, or true while the one th
 let allowed = null;     // once a person had control: the only hosts the browser may reach
 const approved = new Set(); // the sites the person let the agent act on since then
 const open = new Map(); // open connection -> host
+const kept = new Map(); // site -> the sign-in Waka keeps: its page, and its state while the person's choice is not stored yet
 
 // The same rule as isBlockedAddress in @waka/connector-client/mcp, from the same lists.
 function addressList(subnets) {
@@ -111,9 +117,11 @@ async function answer(request, response) {
   if (!same(Buffer.from(String(request.headers["x-waka-key"] ?? "")), Buffer.from(key))) return void response.writeHead(404).end();
   const [command, value] = request.url.slice(1).split("?").map(decodeURIComponent);
   if (command === "release") await inOrder(release);
+  if (command === "load") await inOrder(load);
+  if (command === "collect") await inOrder(collect);
   if (command === "approve") approved.add(value);
   if (command === "step" && !approved.has(value || site((await browser("get", "url")).url))) response.statusCode = 403;
-  response.end(JSON.stringify({ key, person: Boolean(control), signedIn: Boolean(allowed) }));
+  response.end(JSON.stringify({ key, person: Boolean(control), signedIn: Boolean(allowed), hosts: [...allowed ?? []], keeps: kept.size > 0 }));
 }
 
 const browser = async (...args) => {
@@ -122,7 +130,7 @@ const browser = async (...args) => {
 };
 
 let last = Promise.resolve();
-const inOrder = (work) => last = last.then(work, work);
+const inOrder = (work) => last = last.then(() => work(), () => work());
 let lock, leaving, watching, tab, size;
 
 async function take(viewer, wanted) {
@@ -134,6 +142,8 @@ async function take(viewer, wanted) {
     lock = holder;
     allowed ??= new Set();
     control = viewer;
+    // What they do now is kept only if they choose it again.
+    for (const [name, { chosen }] of kept) if (!chosen) kept.delete(name);
     // An open connection would not show which host it goes to.
     for (const socket of open.keys()) socket.destroy();
     await inEveryFrame(REMEMBER);
@@ -147,12 +157,13 @@ async function take(viewer, wanted) {
 }
 
 /** If this fails the process ends, and with it the browser: the next command starts an empty one. */
-async function release() {
+async function release(keep) {
   if (!control) return;
   clearTimeout(leaving);
   clearInterval(watching);
   control = true;
   tell();
+  if (keep) await choose(keep).catch(() => {});
   await inEveryFrame(CLEAR);
   await resize({ width: 1280, height: 720 });
   control = null;
@@ -161,6 +172,55 @@ async function release() {
   for (const [socket, name] of open) if (!allowed.has(name)) socket.destroy();
   lock.stdin.end();
   tell();
+}
+
+/** The person stays signed in to the site they saw next to the box they ticked, and to no other. */
+async function choose(name) {
+  const { url } = await browser("get", "url");
+  if (site(url) !== name) return;
+  const page = new URL(url).origin + new URL(url).pathname;
+  kept.set(name, { page, chosen: true, state: await stateOf(page) });
+}
+
+/** What signs the browser in at this page: the cookies the browser itself would send there, and what its origin stored. */
+const stateOf = (url) => devtools(async (send) => {
+  const { origin } = new URL(url);
+  const { targetInfos = [] } = await send("Target.getTargets");
+  const tab = targetInfos.find((target) => target.type === "page" && URL.canParse(target.url) && new URL(target.url).origin === origin);
+  if (!tab) return null;
+  const { sessionId } = await send("Target.attachToTarget", { targetId: tab.targetId, flatten: true });
+  const { cookies } = await send("Network.getCookies", { urls: [url] }, sessionId);
+  const { entries } = await send("DOMStorage.getDOMStorageItems", { storageId: { securityOrigin: origin, isLocalStorage: true } }, sessionId);
+  return cookies && entries ? { url, cookies, origins: [{ origin, localStorage: entries.map(([name, value]) => ({ name, value })) }] } : null;
+});
+
+/** Writes the sign-ins to store: new choices, and the newest state of the others while their site is open. */
+async function collect() {
+  const found = [];
+  for (const [name, entry] of kept) {
+    const state = await stateOf(entry.page).catch(() => null) ?? entry.state;
+    if (state) found.push({ site: name, chosen: Boolean(entry.chosen), hosts: [...allowed], state });
+    kept.set(name, { page: entry.page });
+  }
+  rmSync(SIGN_IN, { force: true });
+  writeFileSync(SIGN_IN, JSON.stringify(found), { mode: 0o600 });
+}
+
+/** Signs the browser in with a state Waka stored. From here on it is as after a person had control. */
+async function load() {
+  try {
+    if (control) return;
+    const { url, hosts } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
+    // Nothing that was open before gets to run next to a signed-in site.
+    if (!allowed) await browser("close");
+    allowed = new Set([...allowed ?? [], ...hosts, new URL(url).hostname]);
+    writeFileSync(GATE, "");
+    for (const [socket, name] of open) if (!allowed.has(name)) socket.destroy();
+    // The browser's own user reads it. A site that does not answer now fails again when the agent opens it.
+    chmodSync(SIGN_IN, 0o644);
+    await browser("state", "load", SIGN_IN).catch(() => {});
+    kept.set(site(url), { page: url });
+  } finally { rmSync(SIGN_IN, { force: true }); }
 }
 
 /** A phone that switches to another app for a code drops the connection. It gets a minute to come back. */
@@ -196,7 +256,18 @@ const CLEAR = '(() => { ' + FIELDS + ' const before = globalThis[Symbol.for("wak
   + ' return hosts; })()';
 
 /** Runs one of the two scripts above in every frame of every tab, also frames of other websites, and allows the hosts they use. */
-async function inEveryFrame(expression) {
+const inEveryFrame = (expression) => devtools(async (send, contexts) => {
+  const { targetInfos = [] } = await send("Target.getTargets");
+  await Promise.all(targetInfos.filter(({ type }) => type === "page" || type === "iframe").map(async ({ targetId }) => {
+    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+    if (sessionId) await send("Runtime.enable", {}, sessionId);
+  }));
+  const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId)));
+  for (const { result } of results) for (const host of result?.value ?? []) if (host) allowed.add(host);
+});
+
+/** Lets "work" talk to the browser over its DevTools protocol. */
+async function devtools(work) {
   const socket = new WebSocket((await browser("get", "cdp-url")).cdpUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const waiting = new Map(), contexts = [];
@@ -212,14 +283,7 @@ async function inEveryFrame(expression) {
     setTimeout(resolve, 3_000, {});
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
-  const { targetInfos = [] } = await send("Target.getTargets");
-  await Promise.all(targetInfos.filter(({ type }) => type === "page" || type === "iframe").map(async ({ targetId }) => {
-    const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    if (sessionId) await send("Runtime.enable", {}, sessionId);
-  }));
-  const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId)));
-  for (const { result } of results) for (const host of result?.value ?? []) if (host) allowed.add(host);
-  socket.close();
+  try { return await work(send, contexts); } finally { socket.close(); }
 }
 
 /** A ticket is signed with this process's key, works once, and expires (lib/browser-live.ts). */
@@ -254,7 +318,7 @@ view.on("connection", async (viewer) => {
     try { message = JSON.parse(data) ?? {}; } catch { return; }
     if (message.type === "take") return void inOrder(() => take(viewer, message)).catch(() => viewer.close());
     if (message.type !== "ack" && control !== viewer) return;
-    if (message.type === "release") return void inOrder(release);
+    if (message.type === "release") return void inOrder(() => release(message.keep));
     if (message.type === "resize") return void resize(message);
     if (/^(ack|input_(mouse|keyboard))$/.test(message.type) && stream?.readyState === 1) stream.send(JSON.stringify(message));
   });
@@ -280,6 +344,9 @@ exec /usr/bin/sudo -n -u waka-browser /usr/bin/env -i PATH="$PATH" LANG=C.UTF-8 
   /bin/sh -c 'mkdir -p -m 700 "$HOME" && cd "$HOME" && exec /opt/waka-browser/node_modules/.bin/agent-browser "$@"' waka-browser "$@"
 `;
 
+export const ASK_FIRST = "This browser may be signed in as the person. Ask them before your first step on each site: "
+  + "repeat this step with effect changes_something and let its description say everything you plan to do on this site.";
+
 /**
  * The agent's way to the browser. It starts the guard when that is not running (a sandbox that was stopped loses its
  * processes). A new guard does not know whether a person signed in, so it starts with an empty browser.
@@ -302,7 +369,7 @@ guard() { /usr/bin/env node /opt/waka-browser/guard.mjs "$@"; }
 if [ "$1" = guard ]; then shift; guard "$@"; exit; fi
 refuse() { echo '{"isError":true,"content":[{"type":"text","text":"'"$1"'"}]}'; exit 1; }
 case "$3" in agent_browser_open|agent_browser_click|agent_browser_fill|agent_browser_select|agent_browser_press)
-  [ ! -e /dev/shm/waka-guard.gate ] || guard step "$4" >/dev/null || refuse "The person used this browser, so it may be signed in as them. Ask them before your first step on each site: repeat this step with effect changes_something and let its description say everything you plan to do on this site." ;;
+  [ ! -e /dev/shm/waka-guard.gate ] || guard step "$4" >/dev/null || refuse "` + ASK_FIRST + String.raw`" ;;
 esac
 code=0
 flock -n -s -o -E 75 /dev/shm/waka-guard.lock /opt/waka-browser/run "$@" || code=$?

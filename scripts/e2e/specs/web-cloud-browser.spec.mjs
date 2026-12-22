@@ -40,6 +40,16 @@ const signIn = [
   ["browser_snapshot", { text: true }],
 ];
 
+/** The next task, with the sign-in the person kept. */
+const READ_ORDERS = "Read your orders and open order 1177";
+const signedIn = [
+  signIn[0],
+  ["browser_open", { url: "https://shop.example/account", effect: "changes_something", description: READ_ORDERS }],
+  ["browser_snapshot", {}],
+  ["browser_click", { selector: "@e5", effect: "browse", description: "Open the order" }],
+  ["browser_snapshot", { text: true }],
+];
+
 /** `#e2e <word>` is the whole script: the main agent hands the word to the browser agent, which follows it. */
 function fakeModel() {
   const requests = [];
@@ -61,9 +71,12 @@ function fakeModel() {
     } else if (word === "read" || word === "broke") {
       call = visit.slice(0, 2)[results.length];
       text = "Read one page.";
-    } else if (word === "signin") {
-      call = signIn[results.length];
+    } else if (word === "signin" || word === "again") {
+      call = (word === "again" ? signedIn : signIn)[results.length];
       text = JSON.stringify(results.at(-1) ?? "").includes("Reference 4821") ? "Order 1177 has reference 4821." : "The order was not read.";
+    } else if (word === "removed") {
+      call = [signIn[0], ["browser_snapshot", { text: true }]][results.length];
+      text = "The orders need you to sign in.";
     } else if (word === "skip" || word === "late") {
       call = signIn.slice(0, 2)[results.length];
       text = "The orders need you to sign in.";
@@ -223,7 +236,7 @@ test("web chat: only the listed team has the browser, a change waits for approva
   }
 }, { timeout: 240_000 });
 
-test("web chat: the person signs in on the browser's page, or skips it, or does not come", async t => {
+test("web chat: the person signs in on the browser's page and stays signed in until they remove it, or skips it, or does not come", async t => {
   const person = await t.user("Morgan Reed");
   const team = await t.team(person, "Corner office");
   const admin = await t.member(person, team, "Second admin", { role: "admin" });
@@ -232,7 +245,7 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
     web = await t.stack.startWeb("web-browser-sign-in", { ...env, POSTHOG_KEY: "phc_e2e", POSTHOG_HOST: posthog.origin, WAKA_MODEL: model, WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, AI_GATEWAY_API_KEY: "local-fixture",
-      WAKA_E2E_BASE_SANDBOX: "1", WAKA_E2E_BROWSER_CLI: await browserWithPictures(t), WAKA_E2E_BROWSER_WAIT_MS: "25000", WAKA_FLAG_CLOUD_BROWSER: team.id, RESEND_API_KEY: "" }, { cleanEnv: true });
+      WAKA_E2E_BASE_SANDBOX: "1", WAKA_E2E_BROWSER_CLI: await browserWithPictures(t), WAKA_E2E_BROWSER_WAIT_MS: "30000", WAKA_FLAG_CLOUD_BROWSER: team.id, RESEND_API_KEY: "" }, { cleanEnv: true });
     const page = await t.page(person);
     await page.goto(web.url + "/chat");
     await page.getByText("Ready to help.").waitFor({ timeout: 90_000 });
@@ -255,6 +268,14 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
     await guest.goto(address);
     await guest.waitForURL(/\/login\?next=/);
 
+    const desktop = await t.page(person);
+    await desktop.goto(address);
+    const stay = view => view.getByRole("checkbox", { name: "Stay signed in to shop.example" });
+    await stay(desktop).waitFor({ timeout: 40_000 });
+    t.assert.equal(await stay(desktop).isChecked(), false);
+    await t.screenshot(desktop, "sign-in-desktop", { caption: "The browser's page. The person signs in on the website itself, and may choose to stay signed in there.", fullPage: false });
+    await desktop.close();
+
     const phone = await t.page(person, { viewport: { width: 390, height: 844 }, touch: true });
     await phone.goto(address);
     await phone.getByRole("button", { name: "Done" }).waitFor({ timeout: 40_000 });
@@ -267,7 +288,9 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
     await phone.keyboard.type("2");
     await phone.keyboard.press("Enter");
     await phone.waitForTimeout(400);
-    await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka.", fullPage: false });
+    await stay(phone).tap();
+    t.assert.equal(await stay(phone).isChecked(), true);
+    await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka. The person ticks the box to stay signed in to this website.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();
     await phone.getByText("Waka is using the browser").waitFor();
     t.assert.equal(await phone.getByRole("button", { name: "Skip" }).count(), 0);
@@ -285,6 +308,47 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
     t.assert.doesNotMatch(JSON.stringify(fake.requests), /hunter/, "the model never sees what the person typed");
     await phone.getByRole("heading", { name: "This browser is closed" }).waitFor({ timeout: 30_000 });
 
+    const saved = async () => (await t.query('SELECT site, "stateSealed" FROM browser_sign_in WHERE "organizationId" = $1', [team.id]));
+    const [{ site, stateSealed }] = await waitFor(async () => { const rows = await saved(); return rows.length && rows; }, { message: "the sign-in to be stored" });
+    t.assert.equal(site, "shop.example");
+    t.assert.match(stateSealed, /^v1:/);
+
+    await say("#e2e again");
+    await page.getByText(READ_ORDERS).waitFor({ timeout: 40_000 });
+    await t.screenshot(page, "next-task-approval", { caption: "The next task. The browser can use the sign-in the person kept, so Waka asks before its first step on the website." });
+    await page.getByRole("button", { name: "Approve" }).last().click();
+    await page.getByText("Finished again.").waitFor({ timeout: 40_000 });
+    const next = fake.of("again", true).at(-1).results;
+    t.assert.match(next[0], /Ask them before your first step/, "nothing is opened before the person agrees");
+    t.assert.match(next[2], /Order 1177/, "already signed in, without a hand-over");
+    t.assert.match(next.at(-1), /Reference 4821/);
+    await waitFor(async () => (await saved())[0].stateSealed !== stateSealed, { message: "the renewed session to be stored when the browser closes" });
+
+    const list = `/api/orgs/${team.id}/browser-sign-ins`;
+    t.assert.deepEqual((await t.api(admin, list)).signIns, [], "an admin does not see it");
+    const profile = page => page.getByRole("region", { name: "Signed-in websites" });
+    const small = await t.page(person, { viewport: { width: 390, height: 844 }, touch: true });
+    await small.goto(web.url + "/account");
+    await profile(small).getByText("shop.example").waitFor({ timeout: 40_000 });
+    await profile(small).scrollIntoViewIfNeeded();
+    await t.screenshot(small, "profile-phone", { caption: "The profile on a phone lists the websites the person stays signed in to.", fullPage: false });
+    const account = await t.page(person);
+    await account.goto(web.url + "/account");
+    await profile(account).getByText("shop.example").waitFor({ timeout: 40_000 });
+    await t.screenshot(account, "profile", { caption: "The profile lists the websites the person stays signed in to. Only they see this list." });
+    await account.getByRole("button", { name: "Remove shop.example" }).click();
+    await profile(account).waitFor({ state: "detached" });
+    t.assert.deepEqual(await saved(), []);
+    await t.screenshot(account, "profile-removed", { caption: "Removed. With no websites left, the list is gone." });
+    for (const view of [small, account]) await view.close();
+
+    await say("#e2e removed");
+    await page.getByText("Finished removed.").waitFor({ timeout: 40_000 });
+    t.assert.match(fake.of("removed", true).at(-1).results.at(-1), /Sign in to see your orders/, "the next task is not signed in");
+    t.assert.doesNotMatch(JSON.stringify(fake.requests), /shop-session-cookie/, "the model never sees what signs the browser in");
+    const stored = await t.query('SELECT 1 FROM message WHERE "organizationId" = $1 AND parts::text LIKE $2', [team.id, "%shop-session-cookie%"]);
+    t.assert.deepEqual(stored, []);
+
     await say("#e2e skip");
     await page.getByRole("button", { name: "Skip" }).last().click({ timeout: 40_000 });
     await page.getByText("Finished skip.").waitFor({ timeout: 40_000 });
@@ -297,9 +361,10 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
     const events = name => posthog.events.filter(event => event.event === name && event.properties.org_id === team.id).map(event => event.properties);
     await waitFor(() => events("waka_browser_handover_finished").length === 3, { message: "the three hand-overs' events" });
     t.assert.deepEqual(events("waka_browser_handover_finished").map(event => event.outcome), ["done", "skipped", "expired"]);
+    t.assert.deepEqual(events("waka_browser_sign_in_changed").map(event => event.action), ["saved", "removed"]);
     // A page that connects again sends the same event ID, which the collector counts once.
     const opened = posthog.events.filter(event => event.event === "waka_browser_live_opened");
-    t.assert.deepEqual([new Set(opened.map(event => event.uuid)).size, opened[0].properties.waiting], [1, true]);
+    t.assert.deepEqual([new Set(opened.map(event => event.uuid)).size, opened[0].properties.waiting], [1, true], "on the desktop and on the phone it is one wait");
     t.assert.doesNotMatch(JSON.stringify(posthog.events.filter(event => /browser/.test(event.event))), /shop\.example|password|hunter/i, "no site, reason or typed text");
   } finally {
     await web?.stop();

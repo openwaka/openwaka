@@ -4,11 +4,13 @@
 // as each call is a new process. "relay" is the live view: a small WebSocket server in place of agent/lib/browser-guard.ts.
 import { spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname, join } from "node:path";
 
 const FILE = process.env.WAKA_FAKE_BROWSER_STATE || "/tmp/waka-fake-browser.json";
 const state = existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { url: "about:blank", fields: {}, sent: 0 };
+const SIGN_IN = process.env.WAKA_FAKE_BROWSER_STATE ? join(dirname(FILE), "waka-sign-in.json") : "/dev/shm/waka-sign-in.json";
 const SITE = "https://shop.example";
 const el = (ref, role, name, value) => ({ ref, role, name, value });
 const pages = {
@@ -24,6 +26,12 @@ const pages = {
 // A spec may put pictures of the sign-in page and the orders here, as { path: { wide, phone } }.
 const FRAMES = {};
 const PASSWORD = "hunter2";
+const COOKIE = "shop-session-cookie-1";
+/** The shop has an older address too, and shows the orders to someone who is signed in. */
+const arrive = (url) => {
+  const address = url.replace("https://old.shop.example", SITE);
+  return state.signedIn && address === SITE + "/account" ? SITE + "/orders" : address;
+};
 /** The elements of the page, as a test may have changed them (state.elements). */
 const elements = (path) => (state.elements ?? pages[path] ?? []).map((item) => item.ref && state.fields["@" + item.ref] !== undefined ? { ...item, value: state.fields["@" + item.ref] } : item);
 const snapshot = (list) => ({
@@ -51,16 +59,28 @@ else if (args[0] === "guard") {
   }
   if (args[1] === "release" && state.person) Object.assign(state, { person: undefined, phone: undefined, approved: [] });
   if (args[1] === "approve") state.approved?.push(args[2]);
-  finish({ key: state.key, person: Boolean(state.person), signedIn: Boolean(state.signedIn) });
+  if (args[1] === "load") {
+    const { url, hosts, cookies } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
+    rmSync(SIGN_IN);
+    if (!state.person) Object.assign(state, { hosts, approved: [], signedIn: true, cookie: cookies[0].value, kept: { site: new URL(url).host } });
+  }
+  if (args[1] === "collect") {
+    // The shop gives out a new cookie all the time, as many sites do.
+    state.cookie = state.cookie.replace(/\d+$/, (count) => Number(count) + 1);
+    const { site, chosen = false } = state.kept;
+    writeFileSync(SIGN_IN, JSON.stringify([{ site, chosen, hosts: state.hosts, state: { url: `https://${site}/orders`, cookies: [{ name: "session", value: state.cookie }], origins: [] } }]));
+    state.kept = { site };
+  }
+  finish({ key: state.key, person: Boolean(state.person), signedIn: Boolean(state.approved), hosts: state.hosts ?? [], keeps: Boolean(state.kept) });
 } else if (args[0] === "mcp" && state.person) {
   fail("The person is using the browser now. Call browser_hand_over to wait for them.");
 } else if (args[0] === "mcp" && state.approved && /_(open|click|fill|select|press)$/.test(args[2]) && !state.approved.includes(new URL(JSON.parse(args[3]).url ?? state.url).host)) {
-  fail("The person used this browser, so it may be signed in as them. Ask them before your first step on each site.");
+  fail("This browser may be signed in as the person. Ask them before your first step on each site.");
 } else if (args[0] === "mcp") {
   const input = JSON.parse(args[3]);
   const path = state.url.startsWith(SITE) ? state.url.slice(SITE.length) : "";
   switch (args[2].slice("agent_browser_".length)) {
-    case "open": Object.assign(state, { url: input.url, fields: {}, elements: undefined }); reply({ url: state.url, title: "Corner shop", lifecycle: { launched: true } }); break;
+    case "open": Object.assign(state, { url: arrive(input.url), fields: {}, elements: undefined }); reply({ url: state.url, title: "Corner shop", lifecycle: { launched: true } }); break;
     case "get_url": reply({ url: state.url }); break;
     case "snapshot": {
       const list = elements(path).filter((item) => !input.interactive || item.ref);
@@ -130,11 +150,14 @@ function relay() {
         waiting = waiting.subarray(start + length);
         if (closing) return void socket.end();
         const message = JSON.parse(text);
-        if (message.type === "take") change({ person: id, phone: message.width < 600 ? [message.width, message.height] : undefined });
+        if (message.type === "take") change({ person: id, hosts: [new URL(SITE).host], kept: undefined, phone: message.width < 600 ? [message.width, message.height] : undefined });
         else if (read().person !== id) continue;
-        else if (message.type === "release") change({ person: undefined, phone: undefined, approved: [] });
+        else if (message.type === "release") {
+          const kept = message.keep && message.keep === new URL(read().url).host ? { site: message.keep, chosen: true } : undefined;
+          change({ person: undefined, phone: undefined, approved: [], kept });
+        }
         else if (message.type === "input_keyboard" && message.eventType === "keyDown") {
-          if (message.key === "Enter" && typed === PASSWORD) change({ url: SITE + "/orders", signedIn: true });
+          if (message.key === "Enter" && typed === PASSWORD) change({ url: SITE + "/orders", signedIn: true, cookie: COOKIE });
           else if (message.key === "Backspace") typed = typed.slice(0, -1);
           else typed += message.text ?? "";
         }

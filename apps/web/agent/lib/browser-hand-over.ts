@@ -4,7 +4,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { liveBrowserUrl } from "../../lib/browser-live";
 import type { Locale } from "../../lib/locale";
-import { browserMember, guard, pageHost, shareBrowser } from "./cloud-browser";
+import { browserMember, guard, keepSignIns, pageHost, shareBrowser } from "./cloud-browser";
 import { cardText } from "./connector-approval-copy";
 import { memberLocale } from "./connector-sign-in";
 import { agentActor, agentDimensions } from "./product-events";
@@ -94,7 +94,7 @@ export const NEXT: Record<HandOver, string> = {
 export async function takeBrowserBack(outcome: HandOver, startedAt: number, ctx: WorkflowStepToolContext) {
   "use step";
   await guard("release", ctx);
-  await shareBrowser(ctx);
+  await Promise.all([shareBrowser(ctx), keepSignIns(ctx)]);
   const caller = ctx.session.auth.current;
   captureProductEvent("waka_browser_handover_finished", agentActor(caller, `${ctx.session.id}:${ctx.callId}`), {
     ...agentDimensions(caller), outcome, wait_ms: Date.now() - startedAt,

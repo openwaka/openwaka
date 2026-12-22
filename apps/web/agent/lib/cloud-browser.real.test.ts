@@ -8,12 +8,14 @@ import { DEFAULT_EVE_GIT_SANDBOX_IMAGE } from "eve/sandbox/docker";
 import type { SandboxRunOptions } from "eve/sandbox";
 
 import { liveBrowserTicket, readLiveBrowser } from "../../lib/browser-live";
+import { listBrowserSignIns, openBrowserSignIn, removeBrowserSignIn } from "../../lib/browser-sign-in";
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
 import { approvalCard } from "./approval-fixture";
 import { LIVE_PORT } from "./browser-address";
 import { offerBrowser, takeBrowserBack } from "./browser-hand-over";
 import { BROWSER_BINARY, installBrowser } from "./browser-runtime";
 import * as tools from "./cloud-browser";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
@@ -37,6 +39,12 @@ async function dockerSandbox() {
       return { ...result, stdout: result.stdout.toString() };
     },
     readBinaryFile: async ({ path }: { path: string }) => exec(`cat ${path}`).stdout,
+    readTextFile: async ({ path }: { path: string }) => exec(`cat ${path}`).stdout.toString(),
+    writeTextFile: async ({ path, content }: { path: string; content: string }) => {
+      const written = spawnSync("docker", ["exec", "--interactive", "--user", "vercel-sandbox", id, "bash", "-c", `cat > ${path}`], { input: content });
+      assert.equal(written.status, 0, String(written.stderr));
+    },
+    removePath: async ({ path }: { path: string }) => void exec(`rm -f ${path}`),
   };
 }
 
@@ -52,6 +60,9 @@ async function vercelSandbox(sessionId: string) {
       return { exitCode: result.exitCode ?? 1, stdout: await result.stdout(), stderr: await result.stderr() };
     },
     readBinaryFile: async ({ path }: { path: string }) => box.readFileToBuffer({ path }),
+    readTextFile: async ({ path }: { path: string }) => String(await box.readFileToBuffer({ path })),
+    writeTextFile: async ({ path, content }: { path: string; content: string }) => box.writeFiles([{ path, content }]),
+    removePath: async ({ path }: { path: string }) => void await box.runCommand("rm", ["-f", path]),
   };
 }
 
@@ -209,20 +220,50 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   const left = await sandbox.run({ command: `sudo -n grep -rlF ${unsent} /tmp /home /var /dev/shm /root /vercel 2>/dev/null; true` });
   assert.equal(left.stdout, "", "nothing they typed is in a file");
 
-  // They sign in, and a window that opens meanwhile is shown too.
+  // They sign in. On the way the browser visits another site, as with "Sign in with …", which sets its own cookies.
+  const HOST = "the-internet.herokuapp.com", owner = { organizationId: f.orgId, userId: f.userId };
+  /** Runs a script in the page, past the guard: what the person or the website does. */
+  const inPage = async (js: string) => {
+    const { exitCode, stdout, stderr } = await sandbox.run({ command: `/opt/waka-browser/run --session waka --json eval "${js}"` });
+    assert.equal(exitCode, 0, stdout + stderr);
+    return (JSON.parse(stdout.trim().split("\n").at(-1)!) as { data: { result: unknown } }).data.result;
+  };
   const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
   again.send({ type: "take", width: 1280, height: 720 });
   await again.until("control", ({ you }) => you);
+  await inPage("location.href = 'https://postman-echo.com/cookies/set?elsewhere=1'");
+  await again.until("the other site", ({ url }) => url?.endsWith("postman-echo.com/cookies"));
+  assert.match(String(await inPage("localStorage.setItem('elsewhere', '1'); document.cookie")), /elsewhere=1/);
+  const visited = await again.until("the other site", ({ url }) => url?.endsWith("postman-echo.com/cookies"));
+  await inPage(`location.href = '${LOGIN}'`);
+  await again.until("the sign-in page", ({ url }) => url === LOGIN, visited);
+  await sleep(1_000);
   again.click(username);
   again.type("tomsmith");
   again.click(secret);
   again.type(password);
   again.key("Enter", "\r");
   await again.until("the signed-in page", ({ url }) => url?.endsWith("/secure"));
-  again.send({ type: "release" });
+  await inPage("localStorage.setItem('theme', 'dark')");
+  again.send({ type: "release", keep: HOST });
   await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, 2);
   assert.match((await takeBrowserBack("done", Date.now(), hand)).next, /first step on each site/);
   assert.match(await text(), /Secure Area/);
+
+  // Only this site's own cookies and localStorage are kept, encrypted.
+  const [kept, ...others] = await listBrowserSignIns(owner);
+  assert.deepEqual([kept.site, others.length], [HOST, 0]);
+  const saved = (await openBrowserSignIn(owner, HOST))!;
+  const state = saved.state as { url: string; cookies: { name: string; value: string; domain: string }[]; origins: object[] };
+  const session = state.cookies.find(({ name }) => name === "rack.session") ?? assert.fail("The session cookie is missing.");
+  for (const { name, domain } of state.cookies) assert.equal(domain.replace(/^\./, ""), HOST, name);
+  assert.equal(state.url, `https://${HOST}/secure`);
+  assert.deepEqual(state.origins, [{ origin: `https://${HOST}`, localStorage: [{ name: "theme", value: "dark" }] }]);
+  assert.doesNotMatch(JSON.stringify(state), /elsewhere|postman/);
+  assert.ok(saved.allowedHosts.includes(HOST) && saved.allowedHosts.includes("postman-echo.com"), String(saved.allowedHosts));
+  /** The cookie is nowhere but in the browser's own profile. */
+  const leaks = async () => (await sandbox.run({ command: `ls /dev/shm; sudo -n grep -rlF '${session.value.slice(0, 60)}' /tmp /home /var /root /vercel /dev/shm --exclude-dir=waka-browser 2>/dev/null; true` })).stdout;
+  assert.doesNotMatch(await leaks(), /sign-in|\//);
 
   // The agent's first step waits for the person, and an approval does not open a site they did not use.
   const look = { url: LOGIN.replace("login", "secure"), description: "Read the account page" };
@@ -246,9 +287,57 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await assert.rejects(() => late.execute(), /The browser closed while it waited/);
   await open("https://example.com/");
   assert.match(await text(), /documentation examples/, "the browser starts again");
+
+  // It is empty. The site they stay signed in to is loaded after they agree, and the guard is as strict as before.
+  await assert.rejects(open(look.url), /Ask them before your first step on each site/);
+  assert.match(await text(), /documentation examples/, "nothing was loaded yet");
+  const back = approvalCard(tools.open, { ...look, effect: "changes_something" }, ctx);
+  await back.approve();
+  const opened = await back.execute();
+  const seen = await text();
+  assert.match(seen, /Secure Area/);
+  assert.equal(await inPage("localStorage.getItem('theme')"), "dark");
+  assert.doesNotMatch(JSON.stringify(opened) + seen, new RegExp(session.value.slice(0, 60)));
+  assert.doesNotMatch(await leaks(), /sign-in|\//);
+  await assert.rejects(open("https://www.iana.org/"), /Ask them before your first step on each site/);
+  const outside = approvalCard(tools.open, { url: "https://www.iana.org/", effect: "changes_something", description: "Open another site" }, ctx);
+  await outside.approve();
+  await assert.rejects(() => outside.execute(), /reaches only the sites they opened/);
   await open(look.url);
-  assert.match(await text(), /You must login/, "and is not signed in any more");
+  await tools.keepSignIns(ctx as never);
+  assert.doesNotMatch(await leaks(), /sign-in|\//);
+  assert.ok(((await openBrowserSignIn(owner, HOST))!.state as typeof state).cookies.some(({ name }) => name === "rack.session"));
+
+  // A scheduled run of theirs reads there and follows links, and cannot press a button.
+  await sandbox.stop();
+  const { ctx: scheduled } = await scheduledToolsContext(f, "web", "personal");
+  const run = (tool: { execute?: unknown }, input: object) => (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(
+    { ...input, effect: "browse", description: "Read" }, Object.assign(scheduled, { getSandbox: async () => sandbox, callId: "run" }));
+  await run(tools.open, { url: look.url });
+  assert.match(await text(), /Secure Area/);
+  await run(tools.open, { url: LOGIN });
+  await assert.rejects(run(tools.click, { selector: await ref("Login") }), /nobody can approve a step now/);
+  await assert.rejects(run(tools.fill, { selector: await ref("Username"), text: "x" }), /nobody can approve a step now/);
+  await run(tools.open, { url: `https://${HOST}/` });
+  await run(tools.click, { selector: await ref("Checkboxes") });
+  assert.match(await text(), /checkbox 1/);
+
+  // Removed, it is gone for the next browser.
+  await removeBrowserSignIn(owner, kept.id);
+  await sandbox.stop();
+  await open(look.url);
+  assert.match(await text(), /You must login/);
   const next = (await readLiveBrowser(ctx.session.id))!;
   assert.notEqual(next.key, live.key);
-  (await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.")).close();
+  const last = await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.");
+  // Done keeps nothing without the box, or when the page went to another site than the one next to it.
+  for (const keep of [undefined, "example.com"]) {
+    last.send({ type: "take", width: 1280, height: 720 });
+    const taken = await last.until("control", ({ you }) => you);
+    last.send({ type: "release", keep });
+    await last.until("the browser given back", ({ type, person: anyone }) => type === "control" && !anyone, taken);
+    await takeBrowserBack("done", Date.now(), hand);
+    assert.deepEqual(await listBrowserSignIns(owner), []);
+  }
+  last.close();
 });

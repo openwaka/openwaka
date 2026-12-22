@@ -10,6 +10,7 @@ import { Loader2, LogOut, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { errorCopyKey } from "@/lib/error-copy";
 
+import { AccountUsage } from "@/components/account-usage";
 import { OrgAvatar } from "@/components/org-avatar";
 import { PageHeader } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -19,6 +20,7 @@ import { useMemberTimeZone } from "@/hooks/use-member-time-zone";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { useBrowserTimeZone } from "@/hooks/use-browser-time-zone";
 import { useSwitchLocale } from "@/hooks/use-switch-locale";
+import { useTabParam } from "@/hooks/use-tab-param";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,8 +37,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authClient } from "@/lib/auth/client";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { billingCopy } from "@/lib/billing-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { isLocale, LOCALES, LOCALE_LABELS, type Locale } from "@/lib/locale";
 import { canonicalTimeZone, looksLikeIana, timeZoneOptions } from "@/lib/time-zone";
@@ -59,8 +63,12 @@ const LANGUAGES: { value: Locale; label: string }[] = [
 const panel = settingsPanel;
 const Section = SettingsSection;
 
-/** emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email. */
-export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
+/**
+ * emailCodes: this deployment sends email codes (not password mode), so a WhatsApp-only account can add an email.
+ * creditUsd: the value of a credit, null when billing is off and there is no usage to show.
+ */
+export function AccountPanel({ emailCodes, creditUsd }: { emailCodes: boolean; creditUsd: string | null }) {
+  const [requestedTab, changeTab] = useTabParam("profile");
   const { locale, t } = useLocale();
   const switchLocale = useSwitchLocale();
   const router = useRouter();
@@ -196,17 +204,41 @@ export function AccountPanel({ emailCodes }: { emailCodes: boolean }) {
   const currentOrg = workbench.organizations.find((org) => org.id === workbench.orgId) ?? null;
   const nameValue = nameDraft ?? user.name;
 
-  return (
-    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
-      <PageHeader
-        title={t("accountTitle")}
-        actions={
+  const usage = creditUsd !== null && workbench.orgId ? { creditUsd, orgId: workbench.orgId } : null;
+  const showUsage = usage && requestedTab === "usage";
+  const header = (
+    <PageHeader
+      title={t("accountTitle")}
+      actions={
+        <>
+          {usage ? (
+            <Tabs value={showUsage ? "usage" : "profile"} onValueChange={changeTab}>
+              <TabsList aria-label={t("accountTitle")}>
+                <TabsTrigger value="profile">{t("accountTitle")}</TabsTrigger>
+                <TabsTrigger value="usage">{billingCopy(locale).usage}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ) : null}
           <Button type="button" variant="outline" disabled={signingOut} onClick={() => void onSignOut()}>
             <LogOut />
             {signingOut ? t("accountSigningOut") : t("accountSignOut")}
           </Button>
-        }
-      />
+        </>
+      }
+    />
+  );
+  if (showUsage) {
+    return (
+      <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+        {header}
+        <AccountUsage key={usage.orgId} {...usage} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[896px] flex-col gap-9">
+      {header}
 
       <Section title={t("accountProfile")}>
         <div className={panel}>

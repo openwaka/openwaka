@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 09752d1aa86b
+source: 314db30d8572
 ---
 
 ## Überblick
@@ -47,8 +47,8 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 - Skills: Nur Admins können Team-Skills hinzufügen, importieren, bearbeiten, ein- oder ausschalten oder löschen sowie integrierte Skills ein- oder ausschalten.
 - Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.
 - Mitglieder: Alle sehen die Liste. Nur Admins laden Personen ein, verwalten Einladungen und den Einladungslink, ändern Rollen und entfernen Personen.
-- Abrechnung: Alle sehen das Guthaben und den aktuellen Tarif, und Mitglieder können einen Admin um mehr Guthaben bitten. Nur Admins ändern den Tarif, laden Guthaben auf, richten automatisches Aufladen ein und sehen Rechnungen. Unter Nutzung sehen Sie Ihren Verbrauch. Admins sehen die Teamnutzung nach Mitglied, geplanter Aufgabe und Kanal und können Berichte erstellen.
-- Profil: immer Ihr eigenes. Jede Person bearbeitet nur ihr eigenes Profil.
+- Abrechnung: Alle sehen das Guthaben und den aktuellen Tarif, und Mitglieder können einen Admin um mehr Guthaben bitten. Nur Admins ändern den Tarif, laden Guthaben auf, richten automatisches Aufladen ein und sehen Rechnungen. Unter Nutzung sehen Sie Ihren Verbrauch, Admins den des ganzen Teams.
+- Profil: immer Ihr eigenes. Jede Person bearbeitet nur ihr eigenes Profil. Ist die Abrechnung aktiviert, zeigt der Reiter Nutzung Ihre eigene Nutzung.
 
 ## Grenzen
 

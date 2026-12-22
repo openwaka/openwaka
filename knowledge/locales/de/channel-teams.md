@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 68256229469d
+source: ee22d16ced56
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
-- Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Bei einer automatischen Installation durch einen Admin oder ohne Zugriff auf Waka wird keine gesendet.
+- Fügen Sie Waka Ihrem privaten Chat hinzu, um eine einmalige Begrüßung mit drei Vorschlägen zum Ausprobieren zu erhalten. Sie kann auch kommen, wenn ein Admin Waka für Sie installiert. Ohne Zugriff auf Waka wird keine gesendet.
 - Ist Ihre Organisation noch nicht verbunden, kann Waka mit einem Einrichtungslink für einen Admin antworten, höchstens einmal pro Stunde und Chat.
 - Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Prüfen Sie mit **Unterhaltung öffnen**, wohin die Antwort geht. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.

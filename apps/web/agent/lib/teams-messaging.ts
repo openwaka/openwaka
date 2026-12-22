@@ -171,8 +171,9 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
   const scope = data.conversation.conversationType;
   const silent = data.channelData.settings?.backgroundInstall === true;
   if (data.conversation.tenantId && data.conversation.tenantId !== tenantId) return;
-  // Teams sends both events for a personal install. Only the installation update reliably says whether it was
-  // automatic, so it alone sends the private welcome. The conversation update recovers cards.
+  // Teams sends both events for a personal install. Only the installation update can carry the background mark, so it
+  // alone sends the private welcome. Installs through Microsoft Graph have no mark and look like the employee's own.
+  // The conversation update recovers cards.
   const install = data.type === "installationUpdate";
   if (install) {
     if (data.action !== "add" || (!silent && scope !== "personal")) return;

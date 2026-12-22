@@ -1,0 +1,55 @@
+import { changeEventHandler, createEventTrigger, eventTriggers, issueWebhookSetup, webhookSetup } from "@waka/db";
+import { z } from "zod";
+
+import { inboundUrl, setupUrl, trackHandler } from "../event-links";
+import { resolveRequestUserId } from "../auth/session-user";
+import { requireOrgMember } from "./org-context";
+
+const response = (data: unknown, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+const missing = () => response({ error: "not_found" }, 404);
+const invalid = () => response({ error: "invalid_request" }, 400);
+const webhookInput = z.object({
+  name: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(100),
+  instruction: z.string().trim().min(1).max(2000), filterDescription: z.string().trim().max(500).optional(),
+  authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
+}).strict();
+
+type Context = { params: Promise<{ orgId: string; handlerId?: string; sourceId?: string }> };
+export async function triggerRequest(request: Request, context: Context) {
+  const { orgId, sourceId, handlerId } = await context.params;
+  const session = await requireOrgMember(request, orgId);
+  if (!session.ok) return response({ error: session.error }, session.status);
+  const { actor } = session;
+  if (sourceId) {
+    const token = await issueWebhookSetup(actor, sourceId);
+    if (!token) return missing();
+    trackHandler(actor, "web", "webhook", "setup");
+    return response({ setupUrl: setupUrl(token), inboundUrl: inboundUrl(sourceId) });
+  }
+  if (handlerId) {
+    const action = request.method === "DELETE" ? "delete" :
+      z.object({ status: z.enum(["active", "paused"]) }).strict().safeParse(await request.json().catch(() => null)).data;
+    if (!action) return invalid();
+    const handler = await changeEventHandler(actor, handlerId, action);
+    if (!handler) return missing();
+    trackHandler(actor, "web", handler.source.kind, action === "delete" ? action : action.status === "active" ? "resume" : "pause");
+    return response(action === "delete" ? { ok: true } : { handler });
+  }
+  if (request.method === "GET") return response(await eventTriggers(actor));
+  const parsed = webhookInput.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return invalid();
+  const { name, authMode, ...instruction } = parsed.data;
+  const created = await createEventTrigger(actor, { kind: "webhook", name, authMode }, instruction);
+  trackHandler(actor, "web", created.kind, "create", created.handlerId);
+  return response({ handlerId: created.handlerId, sourceId: created.sourceId, inboundUrl: inboundUrl(created.sourceId), setupUrl: setupUrl(created.token!) }, 201);
+}
+
+export async function revealRequest(request: Request, { params }: { params: Promise<{ token: string }> }) {
+  const userId = await resolveRequestUserId(request);
+  if (!userId) return response({ error: "unauthorized" }, 401);
+  const result = await webhookSetup((await params).token, userId, true);
+  if (result.state === "expired") return response({ error: "expired" }, 410);
+  if (result.state !== "ready" || !result.secret || !result.sourceId) return missing();
+  const url = inboundUrl(result.sourceId);
+  return response(result.mode === "shared_token" ? { url: url + "?token=" + result.secret } : { url, secret: result.secret });
+}

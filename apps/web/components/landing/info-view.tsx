@@ -19,7 +19,7 @@ function pagePath(page: InfoPageId): PublicPath {
   return `/${page}`;
 }
 
-const INLINE_LINK = /(https:\/\/[^\s）)。,]+|developer@aisa\.one|privacy@aisa\.one)/g;
+const INLINE_LINK = /(https:\/\/[^\s）)。,]+|(?:support|privacy)@openwaka\.com)/g;
 
 function renderInlineLinks(text: string) {
   const parts = text.split(INLINE_LINK);

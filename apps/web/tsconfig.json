@@ -91,6 +91,8 @@
     ".next-e2e-web-model-picker/dev/types/**/*.ts",
     ".next-e2e-personalization/types/**/*.ts",
     ".next-e2e-personalization/dev/types/**/*.ts",
+    ".next-e2e-web-events/types/**/*.ts",
+    ".next-e2e-web-events/dev/types/**/*.ts",
     ".next-e2e-slack-direct/types/**/*.ts",
     ".next-e2e-slack-direct/dev/types/**/*.ts"
   ],

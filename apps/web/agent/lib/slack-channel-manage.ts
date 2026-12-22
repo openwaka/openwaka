@@ -181,13 +181,13 @@ export function channelPlanPrompt({ request, requester, people, channelName, isP
     ...(isPrivate ? [copy.historyNote] : []), ...(joinFirst ? [copy.joinFirst] : [])].join("\n");
 }
 
-type WriteResult = { ok: true; response: Record<string, unknown> } | { ok: false; code?: string };
+type WriteResult = { ok: true; response: Record<string, unknown> } | { ok: false; code?: string; response?: Record<string, unknown> };
 async function write(botToken: string, operation: string, body: Record<string, unknown>, signal: AbortSignal): Promise<WriteResult> {
   try {
     const response = await callSlackApi({
       botToken, operation, body, api: verificationApi(AbortSignal.any([signal, AbortSignal.timeout(WRITE_MS)])),
     });
-    return response.ok ? { ok: true, response } : { ok: false, code: sanitizedSlackError(response.error) };
+    return response.ok ? { ok: true, response } : { ok: false, code: sanitizedSlackError(response.error), response };
   } catch {
     return { ok: false };
   }
@@ -199,7 +199,7 @@ const failed = (code?: string) => code
 
 async function invite(botToken: string, channel: string, people: Person[], signal = new AbortController().signal) {
   const response = await write(botToken, "conversations.invite", { channel, users: people.map(({ id }) => id).join(","), force: true }, signal);
-  const errors = response.ok && Array.isArray(response.response.errors) ? response.response.errors : [];
+  const errors = Array.isArray(response.response?.errors) ? response.response.errors : [];
   if (response.ok && !errors.length) return { outcome: "success" as const, code: undefined, members: people.map(label) };
   // Slack can add some people and refuse others, so the member list decides what is reported.
   const present = await slackChannelMembers(botToken, channel, AbortSignal.timeout(SLACK_VERIFICATION_MS));
@@ -208,10 +208,11 @@ async function invite(botToken: string, channel: string, people: Person[], signa
   const missing = people.filter(({ id }) => !present.has(id));
   if (!missing.length) return { outcome: "success" as const, code: undefined, members };
   // Slack also lists people who were already in the channel. Give only the reasons of those who are missing.
-  const codes = response.ok ? missing.map(({ id }) => {
+  // The response can be ok or not when only some people were refused.
+  const codes = errors.length ? missing.map(({ id }) => {
     const error = errors.map(record).find(entry => entry?.user === id)?.error;
     return error === undefined ? undefined : sanitizedSlackError(error);
-  }) : [response.code];
+  }) : [response.ok ? undefined : response.code];
   return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), members,
     notAdded: missing.map(label), message: [...new Set(codes.map(code => failed(code).message))].join(" ") };
 }

@@ -36,7 +36,7 @@ async function setup(t: TestContext, source = "DDM") {
     { id: "COLD0001", name: "old", is_member: false, is_archived: true },
   ];
   const members = new Map([["CTEAM001", ["UBOT", "USENDER"]], ["CSECRET1", ["UBOT", "USENDER"]], ["CSHARED1", ["UBOT", "USENDER"]]]);
-  const state = { scopes: SLACK_BOT_SCOPES.join(","), refuse: {} as Record<string, string>, offline: new Set<string>(), inviteErrors: {} as Record<string, string> };
+  const state = { scopes: SLACK_BOT_SCOPES.join(","), refuse: {} as Record<string, string>, offline: new Set<string>(), inviteErrors: {} as Record<string, string>, invitePartialOk: true };
   const calls: { op: string; fields: Record<string, string> }[] = [];
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -76,7 +76,7 @@ async function setup(t: TestContext, source = "DDM") {
           if (state.inviteErrors[id]) errors.push({ user: id, ok: false, error: state.inviteErrors[id] });
           else members.get(fields.channel)!.push(id);
         }
-        return ok(errors.length ? { errors } : {});
+        return errors.length ? Response.json({ ok: state.invitePartialOk, errors, ...(!state.invitePartialOk && { error: errors[0].error }) }) : ok({});
       }
       default: return previous(input, init);
     }
@@ -254,12 +254,15 @@ test("refusals, partial invitations and lost responses are reported as they are"
   // Alice is already there, so Slack's reason for her must not be given for Bob.
   f.members.get("CTEAM001")!.push("UALICE01");
   f.state.inviteErrors = { UALICE01: "already_in_channel", UBOB0001: "ura_max_channels" };
-  const mixed = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice", "bob"] });
-  assert.equal(await mixed.request(), "user-approval");
-  const reported = await mixed.execute();
-  assert.deepEqual([reported.members, reported.notAdded], [["Alice (@alice)"], ["Bob (@bob)"]]);
-  assert.match(String(reported.message), /ura_max_channels/);
-  assert.doesNotMatch(String(reported.message), /already_in_channel/);
+  for (const ok of [true, false]) {
+    f.state.invitePartialOk = ok;
+    const mixed = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice", "bob"] });
+    assert.equal(await mixed.request(), "user-approval");
+    const reported = await mixed.execute();
+    assert.deepEqual([reported.members, reported.notAdded], [["Alice (@alice)"], ["Bob (@bob)"]]);
+    assert.match(String(reported.message), /ura_max_channels/);
+    assert.doesNotMatch(String(reported.message), /already_in_channel/);
+  }
   // Waka stays in a channel it joined even if the invitation is refused.
   f.state.refuse["conversations.invite"] = "cant_invite";
   const refused = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"] });

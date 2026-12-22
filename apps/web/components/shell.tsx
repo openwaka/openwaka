@@ -41,6 +41,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
   return (
     pathname === "/" ||
     pathname === "/login" ||
+    pathname === "/checkout" ||
     pathname === "/connector/callback" ||
     pathname.startsWith("/teams/upload/") ||
     pathname.startsWith("/connect/") ||
@@ -54,6 +55,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
 function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): string {
   if (pathname === "/") return `${t("appName")} · ${t("landingTagline")}`;
   if (pathname === "/login") return t("loginTitle");
+  if (pathname === "/checkout") return `Waka Team · ${t("navBilling")}`;
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
@@ -254,7 +256,7 @@ export function Shell({ children, billing = null }: { children: React.ReactNode;
     return (
       <>
         <title>{pageTitle}</title>
-        {children}
+        {pathname === "/checkout" ? <WorkbenchOrgProvider>{children}</WorkbenchOrgProvider> : children}
       </>
     );
   }

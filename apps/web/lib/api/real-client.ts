@@ -6,6 +6,7 @@ import type { CustomOAuthClient } from "@waka/connector-client";
 import { MeContextResponseSchema, type MeContextBody } from "../contracts/me";
 import type { SlackChannelsPatchPayload } from "../slack-channels-view-model";
 import type { UsageRange } from "../billing-model";
+import type { PromotionInput, PromotionQuote } from "../billing/stripe";
 import type { InvitationPreview } from "./invitation-preview";
 
 type JsonBody = Record<string, unknown> & { items?: unknown[]; empty?: boolean; error?: unknown };
@@ -391,6 +392,11 @@ export async function saveConnectorOAuthApplication(orgId: string, service: stri
 
 export async function removeConnectorOAuthApplication(orgId: string, service: string) {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/oauth-application`, "DELETE");
+}
+
+export async function previewOrgPromotion(orgId: string, input: PromotionInput) {
+  const { status, body } = await sendJson(`/api/orgs/${orgId}/billing/promotion`, "POST", input);
+  return status === 200 && Array.isArray(body.plans) ? body as PromotionQuote : String(body.error ?? "unavailable");
 }
 
 /** Billing writes (admins): a one-time top-up and the automatic top-up or reminder settings. */

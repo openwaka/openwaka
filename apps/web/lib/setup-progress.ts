@@ -51,8 +51,8 @@ export function setupCard(progress: SetupProgress): { done: number; total: numbe
   return { done, total: steps.length, locked: progress.rewards ? rewardTotals(progress.rewards).locked : 0 };
 }
 
-/** Workbench pages an admin can use before setup's required steps are done: the ones that do the steps, and settings. */
+/** Admins can complete setup, manage settings and check out before the rest of the workbench opens. */
 export function openDuringSetup(pathname: string): boolean {
-  return ["/setup", "/channels", "/connector", "/team", "/account", "/billing"]
+  return ["/setup", "/channels", "/connector", "/team", "/account", "/billing", "/checkout"]
     .some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 8b5aafc3b121
+source: 1471422174b9
 ---
 
 ## Überblick
@@ -44,7 +44,8 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 - Fragen Sie Waka in einem verifizierten internen Chat außerhalb von Microsoft Teams nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
 - Tarife: Ein Team startet im Tarif Kostenlos. Ein Admin kann auf Team wechseln, das jeden Monat Guthaben hinzufügt. Die Seite Abrechnung listet die Tarifgrößen mit Preisen und monatlichem Guthaben auf. Die Preise gelten in US-Dollar, für Teams in Brasilien in brasilianischen Real.
 - In einem Team im Tarif Kostenlos wird das Monatsguthaben, das Sie auf der Startseite oder der Seite Preise wählen, in der Abrechnung vorausgewählt, sofern es verfügbar ist. Ein Admin kann den lokalen Preis prüfen, die Auswahl ändern und das Upgrade bestätigen. Die Auswahl eines Monatsguthabens allein startet nie ein Abo.
-- Beim Abschluss eines Team-Abos kann ein Admin den Aktionscode im Tarifdialog eingeben und den Betrag bei Stripe prüfen. Manche Codes gelten nur einmal pro Team, auch wenn ein anderer Admin das Abo erneut abschließt. Für Aufladungen und Tarifwechsel gelten keine Aktionscodes.
+- Öffnen Sie den Angebotslink in Ihrer E-Mail und melden Sie sich bei Bedarf an. Die Zahlungsseite wendet den Rabatt automatisch an. Prüfen Sie das Team, den Preis für den ersten Monat und den Betrag bei der Verlängerung. Wenn Sie nur einen Code haben, wählen Sie unter „Preise“ die Option „Haben Sie einen Aktionscode?“ oder fügen Sie den Code unter „Abrechnung“ bei den Tarifen ein. Waka prüft ihn während der Eingabe.
+- Ein Admin kann das monatliche Guthaben ändern und den Rabatt vor dem Wechsel zu Stripe prüfen. Prüfen Sie dort den Endbetrag. Manche Codes gelten nur einmal pro Team, auch wenn ein anderer Admin das Abo erneut abschließt. Für Aufladungen und Tarifwechsel gelten keine Aktionscodes.
 - Im Team-Test teilen sich alle das Guthaben des kleinsten Team-Tarifs. Eine Karte ist nicht erforderlich. Der Test verlängert sich nicht automatisch. Die Abrechnung zeigt das Restguthaben und das Enddatum. Auch bei einem früheren Upgrade gilt das ursprüngliche Ablaufdatum.
 - Übertragung: Nicht genutztes Guthaben des Team-Tarifs wird einen Monat lang übertragen und verfällt dann.
 - Waka verbraucht zuerst das Guthaben, das am frühesten abläuft, dann aufgeladenes und zuletzt kostenloses Guthaben.

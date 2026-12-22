@@ -46,31 +46,26 @@ test("billing: Pix free state, mandate, prorated upgrade, unpaid renewal, Pix to
       "R$99/mo10,000 credits", "R$199/mo20,000 credits", "R$399/mo40,000 credits", "R$799/mo80,000 credits",
     ]);
     t.assert.equal(await credits.getByRole("button", { name: /Upgrade to Team/ }).count(), 0);
-    await plan.getByRole("button", { name: "Upgrade to Team · R$99/mo" }).waitFor();
+    await plan.getByRole("button", { name: "Pay R$99.00 with Pix" }).waitFor();
     await page.getByText("Top-up reminders come with Team. On Free, Waka pauses when the free credits run out.").waitFor();
     await plan.getByText("Free gives up to 10,000 credits one time, unlocked as your team sets up Waka. They never expire. Team adds credits every month that roll over for one month, and top-ups.").waitFor();
     await sizeGroup.getByRole("radio", { name: /40,000 credits/ }).click();
-    await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).waitFor();
-    await t.screenshot(page, "Free plan in BRL", { caption: "巴西的免费团队：右侧套餐卡以方正网格展示按雷亚尔定价的 Team 档位（R$99/月起）及通栏升级按钮，左侧专注余额与明细。" });
-    await plan.getByRole("button", { name: "Upgrade to Team · R$399/mo" }).click();
-    await dialog.getByRole("heading", { name: "Start Team with 40,000 credits a month?" }).waitFor();
+    await plan.getByRole("textbox", { name: "Promotion code (optional)" }).waitFor();
+    t.assert.equal(await dialog.count(), 0);
     // The mandate Waka creates covers the most expensive plan, so a later upgrade needs no new approval.
-    await dialog.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 5,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
-    await dialog.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
-    await t.screenshot(page, "Start Team with Pix", { caption: "开通 Team（Pix）：弹窗内置档位网格可随时切档；确认框写明现在支付 R$399.00，银行还会请你授权每月最多 R$799（最贵套餐的价格）的 Pix Automático。" });
-    // Switching tiers directly inside the dialog updates the title, breakdown and CTA live.
-    await dialog.getByRole("radio", { name: /80,000 credits/ }).click();
-    await dialog.getByRole("heading", { name: "Start Team with 80,000 credits a month?" }).waitFor();
-    await dialog.getByText("R$799.00", { exact: true }).waitFor();
-    await dialog.getByRole("button", { name: "Pay R$799.00 with Pix" }).waitFor();
-    await dialog.getByRole("radio", { name: /40,000 credits/ }).click();
-    await dialog.getByRole("heading", { name: "Start Team with 40,000 credits a month?" }).waitFor();
-    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await plan.getByText("Your bank also asks you to approve Pix Automático for up to R$799 a month. Your 5,000 free credits stay. Waka uses them after plan and top-up credits.").waitFor();
+    await plan.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
+    await t.screenshot(page, "Start Team with Pix", { caption: "The plan card shows the code field, amount due and Pix mandate before leaving for Stripe." });
+    await sizeGroup.getByRole("radio", { name: /80,000 credits/ }).click();
+    await plan.getByText("R$799.00", { exact: true }).waitFor();
+    await plan.getByRole("button", { name: "Pay R$799.00 with Pix" }).waitFor();
+    await sizeGroup.getByRole("radio", { name: /40,000 credits/ }).click();
+    await plan.getByRole("button", { name: "Pay R$399.00 with Pix" }).waitFor();
     await setLocale(admin, "zh");
     const mobile = await t.page(admin, { headers, locale: "zh", viewport: { width: 390, height: 844 } });
     await mobile.goto(web.url + "/billing");
     await mobile.getByRole("radiogroup", { name: "Team 套餐规格" }).waitFor();
-    await mobile.getByRole("button", { name: /^升级到 Team · R\$99\/月$/ }).waitFor();
+    await mobile.getByRole("button", { name: "用 Pix 支付 R$99.00" }).waitFor();
     await mobile.getByText("充值提醒随 Team 提供。免费版的积分用完后，Waka 会暂停。").waitFor();
     t.assert.ok(await noSideScroll(mobile));
     await t.screenshot(mobile, "Phone-width free plan in Chinese", { caption: "手机宽度的中文免费版：积分卡、方正套餐档位网格、升级主按钮和锁着的充值提醒。" });
@@ -367,11 +362,11 @@ test("billing: the pricing selection follows a free team into its own catalog wi
   await page.waitForURL("**/billing?tier=80k");
   const size = page.getByRole("radiogroup", { name: "Team plan size" });
   await size.getByRole("radio", { name: /80,000 credits/, checked: true }).waitFor();
-  await page.getByRole("button", { name: "Upgrade to Team · R$799/mo" }).waitFor();
+  await page.getByRole("button", { name: "Pay R$799.00 with Pix" }).waitFor();
   t.assert.equal(await page.getByRole("dialog").count(), 0);
   await t.screenshot(page, "pricing-to-billing", { caption: "The chosen credit allowance is selected in Billing at the local price. The admin can still change it." });
   await size.getByRole("radio", { name: /20,000 credits/ }).click();
-  await page.getByRole("button", { name: "Upgrade to Team · R$199/mo" }).waitFor();
+  await page.getByRole("button", { name: "Pay R$199.00 with Pix" }).waitFor();
   // The fake BRL catalog tops out at 80k. An unavailable tier falls back to the ordinary first choice.
   await page.goto("/billing?tier=400k");
   await size.getByRole("radio", { name: /10,000 credits/, checked: true }).waitFor();
@@ -389,18 +384,14 @@ test("billing: a Team trial shows its remaining credits and expiry without start
   const page = await t.page(admin, { viewport: { width: 1440, height: 900 } });
   await page.goto("/billing");
   await page.getByText(/5,000 of 10,000 trial credits left\. Ends .+ at .+\. No automatic renewal\./).waitFor();
-  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
-  await t.screenshot(page, "Team trial", { caption: "A team can see the shared trial balance and deadline, with a separate choice to subscribe." });
-
-  await page.getByRole("button", { name: /^Upgrade to Team/ }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByText(/Your 1,000 free credits stay\./).waitFor();
+  await page.getByRole("button", { name: /^Continue to Stripe/ }).waitFor();
+  await page.getByText(/Your 1,000 free credits stay\./).waitFor();
+  t.assert.equal(await page.getByRole("dialog").count(), 0);
   await t.screenshot(page, "Trial upgrade", { caption: "The upgrade keeps the team's 1,000 free credits separate from its 5,000 remaining trial credits." });
-  await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await t.query(`UPDATE credit_grant SET "expiresAt" = now() - interval '1 minute' WHERE id = $1`, [id]);
   await page.reload();
-  await page.getByRole("button", { name: /^Upgrade to Team/ }).waitFor();
+  await page.getByRole("button", { name: /^Continue to Stripe/ }).waitFor();
   t.assert.equal(await page.getByText(/trial credits left/).count(), 0);
   t.assert.deepEqual(page.errors, []);
 }, { billing: true, stripe: true, timeout: 90_000 });

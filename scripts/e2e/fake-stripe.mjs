@@ -166,8 +166,14 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
           return send(list([...customers.values()].filter((customer) => org && customer.metadata.organizationId === org)));
         }
         if (group === "customers" && customers.has(resource)) return send(customers.get(resource));
+        if (group === "promotion_codes" && resource) {
+          assert.ok(expand.includes("promotion.coupon.applies_to"));
+          const promo = promotionCodes.find(item => item.id === resource);
+          return promo ? send(promo) : send({ error: { type: "invalid_request_error", code: "resource_missing", message: "Unknown promotion" } }, 404);
+        }
         if (group === "promotion_codes" && !resource) {
           assert.equal(searchParams.get("active"), "true");
+          assert.ok(expand.includes("data.promotion.coupon.applies_to"));
           return send(list(promotionCodes.filter((promo) => promo.active && promo.code === searchParams.get("code")?.toUpperCase())));
         }
         if (group === "subscriptions") {
@@ -261,6 +267,7 @@ export async function startFakeStripe({ webUrl, extraPack = undefined }) {
           if (promotion) assert.equal(form.has("allow_promotion_codes"), false);
           assert.equal(form.has("metadata[promotionCode]"), false);
           assert.equal(form.has("subscription_data[metadata][promotionCode]"), false);
+          assert.ok(![...form.keys()].some(key => key.includes("promotionQuote")));
           const currency = form.get("currency");
           const price = prices.find((price) => price.id === form.get("line_items[0][price]"));
           assert.ok(priceAmount(price, currency) > 0);

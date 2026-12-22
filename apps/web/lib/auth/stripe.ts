@@ -43,11 +43,11 @@ export function stripePlugins(dub?: Dub) {
           model: "organization", where: [{ field: "id", value: subscription.referenceId }],
         });
         if (!org?.stripeCustomerId) throw new APIError("SERVICE_UNAVAILABLE");
-        const code = "promotionCode" in ctx.context && typeof ctx.context.promotionCode === "string" ? ctx.context.promotionCode : "";
-        const promotion = await checkoutPromotion(stripeClient, org.stripeCustomerId, code);
+        if (!("resolvePromotion" in ctx.context) || typeof ctx.context.resolvePromotion !== "function") throw new APIError("SERVICE_UNAVAILABLE");
+        const promotion: Awaited<ReturnType<typeof checkoutPromotion>> = await ctx.context.resolvePromotion(org.stripeCustomerId);
         if (promotion === "used") throw new APIError("CONFLICT", { code: "PROMOTION_ALREADY_USED", message: "This team has already used this promotion code." });
-        if (promotion === "invalid") throw new APIError("BAD_REQUEST", { code: "PROMOTION_INVALID", message: "This promotion code is unavailable." });
         if (promotion === "unavailable") throw new APIError("SERVICE_UNAVAILABLE");
+        if (typeof promotion === "string") throw new APIError("BAD_REQUEST", { code: "PROMOTION_INVALID", message: "This promotion code is unavailable." });
         // Dub links this Stripe customer to the creator's customer from sign-up, then handles all invoices and reversals itself.
         const creator = dub && await firstTeamCreator(db, subscription.referenceId);
         return {
@@ -168,8 +168,10 @@ export function stripePlugins(dub?: Dub) {
           if (ctx.body.subscriptionId && ctx.body.subscriptionId !== current?.stripeSubscriptionId) {
             throw new APIError("BAD_REQUEST", { message: "Invalid subscription reference" });
           }
-          const { promotionCode = "", ...metadata } = ctx.body.metadata ?? {};
-          if (typeof promotionCode !== "string" || !/^[a-zA-Z0-9-]{0,500}$/.test(promotionCode.trim()) || (subscription && promotionCode.trim())) {
+          const { promotionCode = "", promotionQuote, ...metadata } = ctx.body.metadata ?? {};
+          if (typeof promotionCode !== "string" || !/^[a-zA-Z0-9-]{0,500}$/.test(promotionCode.trim()) || (subscription && promotionCode.trim())
+            || (promotionQuote !== undefined && (!promotionCode.trim() || promotionQuote?.currency !== currency
+              || promotionQuote.priceCents !== target.priceCents || !Number.isInteger(promotionQuote.firstCents) || typeof promotionQuote.id !== "string"))) {
             throw new APIError("BAD_REQUEST", { code: "PROMOTION_INVALID", message: "This promotion code is unavailable." });
           }
           const body = {
@@ -203,14 +205,16 @@ export function stripePlugins(dub?: Dub) {
               }
               // Better Auth creates the customer mapping and incomplete subscription on this connection.
               const adapter = drizzleAdapter(db, { provider: "pg", schema: tables })(ctx.context.options);
+              const resolvePromotion = (customer: string) => checkoutPromotion(stripeClient, customer, promotionCode.trim(),
+                promotionQuote && { ...promotionQuote, currency, plan: target.name });
               return plugin.endpoints.upgradeSubscription({
-                context: { ...ctx.context, adapter, promotionCode: promotionCode.trim().toUpperCase() }, request: ctx.request, body,
+                context: { ...ctx.context, adapter, resolvePromotion }, request: ctx.request, body,
                 headers: ctx.headers ?? ctx.request?.headers ?? new Headers(),
               });
             }, teamBillingTransaction);
             if (result.url) captureProductEvent("waka_checkout_started", {
               orgId: referenceId, userId: session.user.id, key: "id" in result && typeof result.id === "string" ? result.id : undefined,
-            }, { kind: "subscription", currency });
+            }, { kind: "subscription", currency, promotion: Boolean(promotionCode.trim()) });
             return ctx.json(result);
           }
           if (current?.status !== "active" && current?.status !== "trialing") {

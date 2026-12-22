@@ -35,11 +35,11 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - Open **Usage** for credits, runs and active days over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Overview splits spend by channel and model, Activity lists recent chats and tasks, and Routines lists scheduled tasks. Admins see the whole team, plus Team for spend by member. Other members’ private chats and tasks never show a name. Members see only their own activity. Older charges may lack a task or model name.
 - For your own usage in the current team, open **Usage** in Profile. It also shows the hours you work and the models used.
 - In a verified internal chat outside Microsoft Teams, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
-- Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.
-- On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
-- When starting Team, enter a promotion code in the plan dialog and check the total on Stripe. Some codes work once per team, even if a different admin resubscribes. Codes do not apply to top-ups or plan changes.
-- A Team trial shares the smallest Team allowance without a card or automatic renewal. Billing shows the balance and end date. Unused trial credits expire on that date even if you upgrade earlier.
-- Rollover: unused Team plan credits roll over for one month, then expire.
+- Teams start on Free. Choosing monthly credits on Home or Pricing only preselects a Team size in Billing, if available. Admins confirm upgrades in USD (BRL in Brazil).
+- Email links apply offers automatically after sign-in. With just a code, choose **Have a promotion code?** on Pricing or paste it in Billing for an automatic check. Admins can switch plans and review the team, first month and renewal before paying on Stripe.
+- Codes are for new subscriptions only. Some work once per team, even across admins and resubscriptions.
+- Team trials share the smallest allowance without a card or auto-renewal. Billing shows the balance and expiry, which an upgrade does not change.
+- Unused plan credits roll over for one month, then expire.
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
@@ -59,7 +59,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## Common misconceptions
 
-- "Each member has their own credits." Everyone draws from the team balance.
+- "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
 - "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
-- "Members can buy credits." Only admins change plans or buy credits. Members can ask in Billing.
+- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

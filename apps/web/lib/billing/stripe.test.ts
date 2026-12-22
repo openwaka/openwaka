@@ -8,6 +8,8 @@ import { after, before, describe, it, mock } from "node:test";
 import Stripe from "stripe";
 
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
+import { POST as previewPromotion } from "../../app/api/orgs/[orgId]/billing/promotion/route";
+import { captureBillingLifecycle } from "./lifecycle-events";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { signupAttribution } from "../analytics/attribution";
 import { consentedClick } from "../analytics/ad-click";
@@ -155,6 +157,74 @@ for (const currency of ["brl", "usd"] as const) {
   });
 }
 
+it("quotes only eligible prices for a link or typed code without creating a customer or expiring a Checkout", async t => {
+  const stripe = getStripeConnection()!.stripe;
+  t.after(() => { resetAuthForTests(); resetStripeForTests(); });
+  const coupon = { valid: true, duration: "once", amount_off: 525, currency: "usd", applies_to: { products: ["prod_team"] } };
+  const promo = { id: "promo_mail", active: true, code: "SECRET", promotion: { coupon }, restrictions: {}, metadata: { source: "openwaka_admin_subscription" } };
+  t.mock.method(stripe.prices, "list", async function* () {
+    yield price("small", 500, { product: "prod_team" });
+    yield price("normal", 2500, { product: "prod_team" });
+    yield price("other", 5000, { product: "prod_other" });
+  });
+  const retrieve = t.mock.method(stripe.promotionCodes, "retrieve", async (id: string) => {
+    if (id === "promo_elsewhere") return { ...promo, customer: "cus_elsewhere" };
+    if (id === "promo_foreign") return { ...promo, metadata: {} };
+    if (id === "promo_old") return { ...promo, active: false, expires_at: 1 };
+    if (id === "promo_full") return { ...promo, max_redemptions: 2, times_redeemed: 2 };
+    return promo;
+  });
+  t.mock.method(stripe.promotionCodes, "list", async function* ({ code }: Stripe.PromotionCodeListParams) {
+    if (code === promo.code) yield promo;
+  });
+  const customerWrite = t.mock.method(stripe.customers, "create");
+  const checkoutWrite = t.mock.method(stripe.checkout.sessions, "create");
+  const expire = t.mock.method(stripe.checkout.sessions, "expire");
+  const cookie = await adminCookie();
+  const preview = (body: unknown, country = "US", orgId = teamId) => previewPromotion(new Request("http://localhost:3000/", {
+    method: "POST", headers: { cookie, "x-vercel-ip-country": country }, body: JSON.stringify(body),
+  }), { params: Promise.resolve({ orgId }) });
+  const product = captureProductEvents(t);
+  assert.equal((await preview({ offer: promo.id }, "US", otherId)).status, 404);
+  assert.equal((await preview({ code: "SECRET", offer: promo.id })).status, 400);
+  assert.equal(retrieve.mock.callCount(), 0);
+  for (const body of [{ offer: promo.id }, { code: " secret " }]) {
+    const response = await preview(body);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await response.json(), { id: promo.id, code: "SECRET", once: true, shareable: true, currency: "usd", plans: [
+      { name: "small", priceCents: 500, firstCents: 0 }, { name: "normal", priceCents: 2500, firstCents: 1975 },
+    ] });
+    const event = await product.next();
+    assert.equal(event.event, "waka_promotion_checked");
+    assert.equal(event.properties.entry_point, body.offer ? "link" : "manual");
+    assert.doesNotMatch(JSON.stringify(event), /SECRET|promo_mail/);
+  }
+  for (const [offer, error] of [["promo_old", "expired"], ["promo_full", "invalid"], ["promo_foreign", "invalid"],
+    ["promo_elsewhere", "invalid"], ["../price", "invalid"], [promo.id, "currency"]]) {
+    assert.deepEqual(await (await preview({ offer }, error === "currency" ? "BR" : "US")).json(), { error });
+    assert.equal((await product.next()).properties.outcome, error);
+  }
+  for (const write of [customerWrite, checkoutWrite, expire]) assert.equal(write.mock.callCount(), 0);
+});
+
+it("counts a discounted first invoice once by invoice ID, including a zero total", async t => {
+  const product = captureProductEvents(t);
+  const invoice = { id: "in_offer", customer, total: 0, billing_reason: "subscription_create", total_discount_amounts: [{ amount: 2500 }] };
+  const send = (fields: object) => captureBillingLifecycle({ id: randomUUID(), type: "invoice.paid", created: 1700000000,
+    data: { object: { ...invoice, ...fields } } } as Stripe.InvoicePaidEvent);
+  await send({ billing_reason: "subscription_cycle" });
+  await send({ total_discount_amounts: [] });
+  await product.none();
+  await send({});
+  const first = await product.next();
+  assert.equal(first.event, "waka_discount_redeemed");
+  assert.equal(first.properties.fully_discounted, true);
+  assert.ok(first.uuid);
+  await send({});
+  assert.equal((await product.next()).uuid, first.uuid);
+});
+
 it("checks shared codes against the team's completed Checkouts before issuing a payable link", async (t) => {
   const stripe = getStripeConnection()!.stripe;
   t.after(async () => {
@@ -166,13 +236,14 @@ it("checks shared codes against the team's completed Checkouts before issuing a 
   t.mock.method(stripe.prices, "retrieve", async () => basic);
   t.mock.method(stripe.subscriptions, "list", () => Object.assign(Promise.resolve({ data: [] }), { async *[Symbol.asyncIterator]() {} }));
   const policy = { source: "openwaka_admin_subscription", once_per_customer: "true" };
+  const details = { active: true, promotion: { coupon: { valid: true, duration: "once", percent_off: 20 } }, restrictions: {} };
   t.mock.method(stripe.promotionCodes, "list", async function* (params: Stripe.PromotionCodeListParams) {
     assert.equal(params.active, true);
-    if (params.code === "PRIVATE") yield { id: "promo_private", customer: "cus_elsewhere", metadata: policy };
-    if (params.code === "SHARED") yield { id: "promo_shared", metadata: policy };
-    if (params.code === "NEXT") yield { id: "promo_next", metadata: policy };
-    if (params.code === "LEGACY") yield { id: "promo_old", metadata: { source: policy.source } };
-    if (params.code === "REUSE") yield { id: "promo_multi", metadata: { ...policy, once_per_customer: "false" } };
+    if (params.code === "PRIVATE") yield { ...details, id: "promo_private", customer: "cus_elsewhere", metadata: policy };
+    if (params.code === "SHARED") yield { ...details, id: "promo_shared", metadata: policy };
+    if (params.code === "NEXT") yield { ...details, id: "promo_next", metadata: policy };
+    if (params.code === "LEGACY") yield { ...details, id: "promo_old", metadata: { source: policy.source } };
+    if (params.code === "REUSE") yield { ...details, id: "promo_multi", metadata: { ...policy, once_per_customer: "false" } };
   });
   const open = new Set<string>();
   let redeemed = false;
@@ -203,11 +274,16 @@ it("checks shared codes against the team's completed Checkouts before issuing a 
   });
   const cookie = await adminCookie();
   const product = captureProductEvents(t);
-  const start = (promotionCode?: string) => authPost(new Request("http://localhost:3000/api/auth/subscription/upgrade", {
+  const start = (promotionCode?: string, promotionQuote?: object) => authPost(new Request("http://localhost:3000/api/auth/subscription/upgrade", {
     method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie },
-    body: JSON.stringify({ plan: "basic", customerType: "organization", referenceId: teamId, metadata: { promotionCode } }),
+    body: JSON.stringify({ plan: "basic", customerType: "organization", referenceId: teamId, metadata: { promotionCode, promotionQuote } }),
   }));
-  for (const response of await Promise.all([start(" shared "), start("SHARED")])) {
+  const quote = { id: "promo_shared", currency: "usd", priceCents: 2000, firstCents: 1600 };
+  for (const stale of [{ id: "promo_retired" }, { firstCents: 1599 }, { priceCents: 2500 }, { currency: "brl" }]) {
+    assert.equal((await start("SHARED", { ...quote, ...stale })).status, 400);
+  }
+  assert.equal(checkout.mock.callCount(), 0);
+  for (const response of await Promise.all([start(" shared ", quote), start("SHARED")])) {
     assert.equal(response.status, 200, await response.text());
     const event = await product.next();
     assert.equal(event.event, "waka_checkout_started");
@@ -218,6 +294,7 @@ it("checks shared codes against the team's completed Checkouts before issuing a 
     assert.deepEqual(params?.discounts, [{ promotion_code: "promo_shared" }]);
     assert.equal(params?.allow_promotion_codes, undefined);
     assert.equal(params?.metadata?.promotionCode, undefined);
+    assert.equal(params?.metadata?.promotionQuote, undefined);
     assert.equal(params?.subscription_data?.metadata?.promotionCode, undefined);
   }
   // Stripe has completed the payment and the subscription has since ended. No webhook is needed.

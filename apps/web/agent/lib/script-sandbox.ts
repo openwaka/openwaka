@@ -11,7 +11,7 @@ export type SandboxLike = {
 type OpenOptions = { timeoutMs: number; allowNetwork?: boolean; signal: AbortSignal };
 
 /** Eve's default Docker image, with the same overrides. It is already present wherever the chat sandbox runs. */
-export const dockerImage = () => "ghcr.io/vercel/eve:" + (process.env.EVE_SANDBOX_IMAGE_TAG?.trim() || "dockerfile-ab54608e02d2");
+export const dockerImage = () => "ghcr.io/vercel/eve:" + (process.env.EVE_SANDBOX_IMAGE_TAG?.trim() || "dockerfile-8859ed401f25");
 const SHELL = ["--noprofile", "--norc", "-c"];
 const CLOSE_TIMEOUT_MS = 30_000;
 

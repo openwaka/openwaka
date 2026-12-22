@@ -1,1 +1,1 @@
-export const SUPPORT_EMAIL = "developer@aisa.one";
+export const SUPPORT_EMAIL = "support@openwaka.com";

@@ -228,6 +228,16 @@ describe("search snippets", () => {
 });
 
 describe("legal and support pages", () => {
+  it("uses OpenWaka contact emails in every language", () => {
+    assert.equal(SUPPORT_EMAIL, "support@openwaka.com");
+    assert.equal(PRIVACY_EMAIL, "privacy@openwaka.com");
+    for (const locale of LOCALES) {
+      for (const page of ["privacy", "terms", "support", "security"] as const) {
+        assert.doesNotMatch(JSON.stringify(getInfoDocument(page, locale)), /@aisa\.one/i, `${locale}/${page} contains a legacy email address`);
+      }
+    }
+  });
+
   it("matches the exact Slack bot scope set in the Privacy Policy and includes support contact in every language", () => {
     const expectedScopes = [...SLACK_BOT_SCOPES].sort();
     for (const locale of LOCALES) {

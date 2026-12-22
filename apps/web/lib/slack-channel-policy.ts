@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { isSlackExternalPermissionsEnabled } from "./feature-flags";
-import { isAllowedModelId } from "./model-catalog";
+import { isAllowedModelId, upgradeRetiredModelId } from "./model-catalog";
 import { usesModelEndpoint } from "./model-endpoint";
 
 const slackPostMode = z.enum(["preview", "auto"]);
@@ -32,7 +32,8 @@ export const slackChannelPatchSchema = z.strictObject({
 
 export function normalizeSlackChannelPolicy(input: unknown): SlackChannelPolicyValue {
   const value = slackChannelPolicySchema.parse(input);
-  return value.allowExternalPrompt ? { ...value, threadReplyMode: "auto" } : value;
+  const defaultModel = value.defaultModel === null ? null : upgradeRetiredModelId(value.defaultModel, process.env);
+  return value.allowExternalPrompt ? { ...value, defaultModel, threadReplyMode: "auto" } : { ...value, defaultModel };
 }
 
 export async function resolveSlackChannelPolicy(orgId: string, slackTeamId: string, channelId: string) {

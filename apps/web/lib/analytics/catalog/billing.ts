@@ -4,7 +4,6 @@ const kinds = ["subscription", "upgrade", "downgrade", "top_up"] as const;
 
 export const events = {
   waka_usage_read: { scope: ["team", "self"], range: ["7d", "30d", "90d", "cycle"], outcome: ["loaded", "empty", "failed"] },
-  waka_usage_report_generated: { outcome: ["ready", "failed", "busy"] },
   waka_starter_stage_unlocked: { stage: starterStages, amount_band: amountBands },
   waka_starter_reward_shown: { stage: starterStages, surface: ["setup", "toast"] },
   waka_starter_reward_next_clicked: { stage: starterStages },

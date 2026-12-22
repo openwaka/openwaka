@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 16f1d1b45b69
+source: 85c5730e750e
 ---
 
 ## Überblick
@@ -39,8 +39,8 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Verwendung
 
-- Öffnen Sie in der Abrechnung neben Übersicht den Reiter Nutzung. Er zeigt den täglichen Verbrauch für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Admins sehen die Teamnutzung nach Mitglied, geplanter Aufgabe und Kanal. Private Aufgaben anderer erscheinen zusammen ohne Titel. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Aufgabenname fehlen.
-- Admins können den Reiter **Berichte** öffnen und Bericht erstellen wählen. Der Bericht fasst die letzten 30 Tage zusammen: Läufe, Credits, aktivste Kanäle, geplante Aufgaben und die geschätzte Zeitersparnis. Alle Admins sehen den neuesten Bericht. Namen privater Aufgaben bleiben verborgen. Neu erstellen ersetzt ihn.
+- Öffnen Sie in der Abrechnung den Reiter Nutzung. Er zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Übersicht teilt den Verbrauch nach Kanal und Modell auf, Aktivität listet die letzten Chats und Aufgaben und Routinen die geplanten Aufgaben. Admins sehen das ganze Team und unter Team den Verbrauch nach Mitglied. Private Chats und Aufgaben anderer erscheinen nie mit Namen. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Name der Aufgabe oder des Modells fehlen.
+- Ihre eigene Nutzung im aktuellen Team finden Sie im Profil unter Nutzung. Dort sehen Sie auch, zu welchen Stunden Sie arbeiten und welche Modelle verwendet wurden.
 - Fragen Sie Waka in einem verifizierten internen Chat außerhalb von Microsoft Teams nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
 - Tarife: Ein Team startet im Tarif Kostenlos. Ein Admin kann auf Team wechseln, das jeden Monat Guthaben hinzufügt. Die Seite Abrechnung listet die Tarifgrößen mit Preisen und monatlichem Guthaben auf. Die Preise gelten in US-Dollar, für Teams in Brasilien in brasilianischen Real.
 - In einem Team im Tarif Kostenlos wird das Monatsguthaben, das Sie auf der Startseite oder der Seite Preise wählen, in der Abrechnung vorausgewählt, sofern es verfügbar ist. Ein Admin kann den lokalen Preis prüfen, die Auswahl ändern und das Upgrade bestätigen. Die Auswahl eines Monatsguthabens allein startet nie ein Abo.
@@ -57,7 +57,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 - Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
-- Nicht abgeschlossene AIsa-Aufträge reservieren Guthaben, bis sie enden. Siehe [AIsa](aisa-web-data.md).
+- Laufende [AIsa](aisa-web-data.md)-Aufträge reservieren Guthaben.
 - Geplante Aufgaben, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Aufgabe erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird.
 - Solange eine Verlängerungsrechnung des Team-Tarifs unbezahlt ist, gewährt Waka nur eine begrenzte vorübergehende Kulanz (10 % des monatlichen Guthabens des Tarifs, höchstens 25 US-Dollar) für bis zu 7 Tage und zeigt auf der Seite Abrechnung ein Banner mit der Frist. Mit der Zahlung der Rechnung wird das übrige Tarif-Guthaben hinzugefügt und der volle Gültigkeitszeitraum wiederhergestellt. Bleibt sie unbezahlt, verfällt die nicht genutzte Kulanz. Bei einer teilweisen Erstattung oder einer Zahlungsanfechtung ist das verbleibende Guthaben aus dieser Rechnung auf seinen nicht erstatteten, nicht strittigen Anteil begrenzt. Bei einer vollständigen Erstattung, einer vollständigen Zahlungsanfechtung oder einer stornierten oder uneinbringlichen Rechnung entfällt das verbleibende Guthaben.

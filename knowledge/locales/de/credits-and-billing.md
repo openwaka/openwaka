@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 787667ae97d9
+source: 4f0d3c6ef04b
 ---
 
 ## Überblick
@@ -56,6 +56,7 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 - Bei null Credits pausiert Waka für das ganze Team. Neue Anfragen erhalten einen kurzen Hinweis statt einer Antwort: Admins erhalten einen Link zur Abrechnung, Mitglieder werden gebeten, einen Admin zu fragen. Eine Anfrage, die bereits läuft, stoppt bei ihrem nächsten Schritt.
 - Liegt das Guthaben eines Teams bei 0,50 US-Dollar oder darunter und ist das automatische Aufladen per Karte aus, läuft für dieses Team nur eine Anfrage gleichzeitig. Eine zweite Anfrage, die gleichzeitig gestartet wird, bittet Sie, es erneut zu versuchen, sobald die laufende Anfrage beendet ist, oder Guthaben aufzuladen.
+- Manche kostenpflichtigen AIsa-Aufträge, etwa die Videoerstellung, werden erst fertig, nachdem Waka geantwortet hat. Waka reserviert beim Start den veranschlagten Betrag und bucht die endgültigen Kosten ab, sobald der Auftrag fertig ist. Reserviertes Guthaben lässt sich nicht ausgeben und löst kein automatisches Aufladen aus. Deckt es das gesamte restliche Guthaben, pausiert Waka neue Anfragen, bis die Aufträge fertig sind oder Guthaben aufgeladen wird. Die Abrechnung zeigt das Guthaben vor Abzug der reservierten Beträge.
 - Geplante Aufgaben, die fällig werden, während das Team kein Guthaben hat, werden übersprungen und nicht später ausgeführt. Die Person, die die Aufgabe erstellt hat, erhält eine Nachricht, dass sie nicht laufen konnte.
 - Waka arbeitet wieder, sobald Guthaben aufgeladen wird.
 - Solange eine Verlängerungsrechnung des Team-Tarifs unbezahlt ist, gewährt Waka nur eine begrenzte vorübergehende Kulanz (10 % des monatlichen Guthabens des Tarifs, höchstens 25 US-Dollar) für bis zu 7 Tage und zeigt auf der Seite Abrechnung ein Banner mit der Frist. Mit der Zahlung der Rechnung wird das übrige Tarif-Guthaben hinzugefügt und der volle Gültigkeitszeitraum wiederhergestellt. Bleibt sie unbezahlt, verfällt die nicht genutzte Kulanz. Bei einer teilweisen Erstattung oder einer Zahlungsanfechtung ist das verbleibende Guthaben aus dieser Rechnung auf seinen nicht erstatteten, nicht strittigen Anteil begrenzt. Bei einer vollständigen Erstattung, einer vollständigen Zahlungsanfechtung oder einer stornierten oder uneinbringlichen Rechnung entfällt das verbleibende Guthaben.

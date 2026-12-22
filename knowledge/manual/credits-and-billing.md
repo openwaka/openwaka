@@ -49,6 +49,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 - At zero credits Waka pauses, including balance checks in chat. Ongoing work stops at the next step. New requests point admins to Billing and members to an admin.
 - At US$0.50 or less without automatic card top-up, the team runs one request at a time. Retry after it finishes or add credits.
+- Paid AIsa jobs such as video generation finish after Waka replies. Waka sets aside the quote at the start and charges the final cost at the end. Credits set aside cannot be spent or trigger automatic top-up. If they cover all remaining credits, new requests pause until jobs finish or credits are added. Billing shows the balance before amounts set aside.
 - At zero, Waka skips scheduled runs permanently and notifies the task creator.
 - Waka starts working again as soon as credits are added.
 - While a Team renewal invoice is unpaid, Waka grants only a limited temporary grace (10% of the plan's monthly credits, capped at US$25) for up to 7 days and shows a banner with the deadline on Billing. Paying the invoice adds the rest of the plan credits and restores the full validity period; if it goes unpaid, the unused grace expires. A partial refund or payment dispute limits the remaining credits from that invoice to its unrefunded, undisputed share. A full refund, full dispute, void or uncollectible invoice removes the remaining credits.

@@ -1,4 +1,4 @@
-import { billingEnabled, db, readCreditBalance } from "@waka/db";
+import { billingEnabled, db, readAvailableCredits } from "@waka/db";
 import { runs, type SessionView, type TurnSettledData } from "eve/events";
 
 import { isOrgAdminRole } from "../../lib/api/org-role";
@@ -44,6 +44,26 @@ const lowBalanceBusy = {
   },
 };
 
+// The team has credits, but jobs that have not finished billing hold all of them. Topping up or waiting both work.
+const creditsHeld = {
+  en: {
+    admin: (url: string) => `Your team's remaining credits are held by tasks still in progress. Retry once they finish or add credits in [Billing](${url}).`,
+    member: "Your team's remaining credits are held by tasks still in progress. Retry once they finish or ask an admin to add credits.",
+  },
+  zh: {
+    admin: (url: string) => `你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或前往[账单](${url})充值。`,
+    member: "你的团队剩余积分已被进行中的任务暂时占用。请等任务完成后重试，或联系管理员充值。",
+  },
+  "pt-BR": {
+    admin: (url: string) => `Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou adicione créditos em [Faturamento](${url}).`,
+    member: "Os créditos restantes da sua equipe estão reservados por tarefas ainda em andamento. Tente novamente quando terminarem ou peça a um administrador para adicionar créditos.",
+  },
+  de: {
+    admin: (url: string) => `Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder laden Sie Guthaben in der [Abrechnung](${url}) auf.`,
+    member: "Das restliche Guthaben des Teams ist durch noch laufende Aufgaben reserviert. Versuchen Sie es nach deren Abschluss erneut oder bitten Sie einen Admin, Guthaben aufzuladen.",
+  },
+};
+
 type ChatMember = { orgId: string; memberId: string | null; userId: string | null };
 type NoticeMember = { role: string; locale: string | null };
 
@@ -56,10 +76,13 @@ export async function creditNotice(
   const { view, webMember, sessionId } = options;
   if (data.outcome !== "cancelled" || !billingEnabled() ||
       (view && runs(view, { turnId: data.turnId }).length) || !scope?.memberId || !scope.userId) return null;
-  const balance = await readCreditBalance(scope.orgId);
-  let kind: "exhausted" | "low_balance_busy" | null = null;
-  if (balance <= BigInt(0)) {
+  const credits = await readAvailableCredits(scope.orgId);
+  const balance = credits.available;
+  let kind: "exhausted" | "held" | "low_balance_busy" | null = null;
+  if (credits.balance <= BigInt(0)) {
     kind = "exhausted";
+  } else if (balance <= BigInt(0)) {
+    kind = "held";
   } else if (
     balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS &&
     await hasCompetingLowBalanceLease({ orgId: scope.orgId, sessionId, turnId: data.turnId })
@@ -77,7 +100,7 @@ export async function creditNotice(
     .then((row) => row && { role: row.role, locale: row.user.locale });
   if (!member) return null;
   const locale = isLocale(member.locale) ? member.locale : "en";
-  const copy = kind === "exhausted" ? outOfCredits[locale] : lowBalanceBusy[locale];
+  const copy = (kind === "exhausted" ? outOfCredits : kind === "held" ? creditsHeld : lowBalanceBusy)[locale];
   return isOrgAdminRole(member.role)
     ? copy.admin(webMember ? "/billing" : new URL("/billing", authBaseURL()).href)
     : copy.member;

@@ -7,7 +7,8 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
+export * from "./aisa-async-jobs";
 export { starterClaimHashes } from "./starter-claim";
 
 export {

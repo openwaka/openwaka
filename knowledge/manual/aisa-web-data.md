@@ -37,6 +37,7 @@ The budget applies only to you in this conversation or Slack thread for seven da
 
 - Waka can only run calls it has quoted in the same request, with exactly the same inputs. If a new quote for the same lookup fails, Waka must get a fresh price before it can run that lookup.
 - One batch holds at most 20 calls.
+- Video generation and other long-running jobs are charged when they finish, not when they start. The amount set aside at the start counts toward your budget once. Checking progress is free. The team is charged the final cost, which can be lower or higher than the amount set aside. A job that fails or is cancelled is not charged. See [Credits and billing](credits-and-billing.md).
 - If any lookup has no price ceiling, the approval card warns that the actual cost may be higher, even when the estimate is zero.
 - Scheduled tasks cannot answer approvals on the spot. By default, a lookup that would bring the run above US$0.30 is refused in a scheduled run unless you pre-approve a per-run AIsa data budget on that task when creating or editing it. Setting the task's budget to US$0.00 blocks paid or uncapped lookups on it.
 - With billing on, Waka refuses a lookup whose quote is more than the team's remaining credits and tells you the team does not have enough credits. When the balance reaches zero, Waka cannot take requests until credits are added. Admins get a link to the Billing page; other members are asked to contact an admin.

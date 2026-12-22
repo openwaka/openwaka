@@ -1,4 +1,4 @@
-import { billingEnabled, db, readCreditBalance, tables } from "@waka/db";
+import { billingEnabled, db, readAvailableCredits, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
 import { call } from "eve/events";
@@ -21,15 +21,16 @@ import {
   releaseLowBalanceLease,
 } from "../lib/turn-credits";
 
-async function cancelForCredits(ctx: HookContext, turnId?: string) {
+/** `heldByJobs`: the team still has credits, but unsettled jobs hold all of them. */
+async function cancelForCredits(ctx: HookContext, turnId?: string, heldByJobs = false) {
   const segmentId = ctx.session.auth.current?.attributes.scheduledSegmentId;
   if (typeof segmentId === "string") {
     // Channel settlement records the failure and lets only the winning update send the notice.
     await db.update(tables.message).set({ error: "credits_exhausted" }).where(and(eq(tables.message.id, segmentId), eq(tables.message.status, "unknown")));
   }
   logEvent("turn.failed", { ...turnDimensions(ctx.session.auth.current), reason: "credits_exhausted" }, "ERROR");
-  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, "exhausted");
-  ctx.cancel("The team has run out of credits.");
+  creditBlocked(ctx.session.auth.current, turnId && ctx.session.id + ":" + turnId, heldByJobs ? "held_by_pending_jobs" : "exhausted");
+  ctx.cancel(heldByJobs ? "The team's remaining credits are held by tasks still in progress." : "The team has run out of credits.");
 }
 
 async function cancelForLowBalanceContention(ctx: HookContext, turnId?: string) {
@@ -64,7 +65,7 @@ export default defineHook({
           turnId,
         });
         if (lease.status === "exhausted") {
-          await cancelForCredits(ctx, turnId);
+          await cancelForCredits(ctx, turnId, lease.heldByJobs);
           return;
         }
         if (lease.status === "busy") {
@@ -73,9 +74,10 @@ export default defineHook({
         }
         return;
       }
-      if (await readCreditBalance(scope.orgId) > BigInt(0)) return;
+      const credits = await readAvailableCredits(scope.orgId);
+      if (credits.available > BigInt(0)) return;
 
-      await cancelForCredits(ctx, turnId);
+      await cancelForCredits(ctx, turnId, credits.balance > BigInt(0));
     },
     async "model.requested"({ data }, ctx) {
       const scope = memberScope(ctx.session.auth);
@@ -94,7 +96,7 @@ export default defineHook({
         sessionId: ctx.session.id,
         turnId: data.owner.turnId,
       });
-      if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId);
+      if (lease.status === "exhausted") await cancelForCredits(ctx, data.owner.turnId, lease.heldByJobs);
       else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, data.owner.turnId);
     },
     async "usage.recorded"({ data, scope }, ctx) {
@@ -109,15 +111,21 @@ export default defineHook({
         await cancelForCredits(ctx, turnId);
         return;
       }
-      if (charge.after <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
-        const member = memberScope(ctx.session.auth);
-        if (!member) return;
+      const member = memberScope(ctx.session.auth);
+      if (!member) return;
+      // What is left to spend excludes the credits unsettled jobs hold.
+      const { available } = await readAvailableCredits(member.orgId);
+      if (available <= BigInt(0)) {
+        await cancelForCredits(ctx, turnId, true);
+        return;
+      }
+      if (available <= LOW_BALANCE_LEASE_THRESHOLD_MICROS) {
         const lease = await acquireOrRenewLowBalanceLease({
           orgId: member.orgId,
           sessionId: ctx.session.id,
           turnId,
         });
-        if (lease.status === "exhausted") await cancelForCredits(ctx, turnId);
+        if (lease.status === "exhausted") await cancelForCredits(ctx, turnId, lease.heldByJobs);
         else if (lease.status === "busy") await cancelForLowBalanceContention(ctx, turnId);
       }
     },

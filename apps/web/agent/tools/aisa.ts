@@ -2,12 +2,13 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, creditBlocked } from "../lib/product-events";
 import { waitUntil } from "@vercel/functions";
 import { createHash, randomUUID } from "node:crypto";
-import { billingEnabled, db, markedUpMicros, readCreditBalance, readCreditMarkup, sniffContentType } from "@waka/db";
+import { billingEnabled, db, markedUpMicros, readAvailableCredits, readCreditMarkup, sniffContentType } from "@waka/db";
 import { defineState } from "eve/context";
 import { calls, type CallObservation } from "eve/events";
 import { defineDynamic, defineTool, toolOutput, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
+import { AISA_MCP_URL, AisaResponseTooLarge, boundedText, rpcResult } from "../lib/aisa-router";
 import { eventLogsEnabled, logEvent } from "../../lib/event-log";
 import { upstreamStatusReason, type UpstreamFailureReason } from "../../lib/upstream-events";
 import { budgetOffer } from "../../lib/aisa-choices";
@@ -19,6 +20,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
+import { parseAisaSettlement, registerAisaAsyncJob, settleAisaAsyncJob, type AisaSettlement } from "../lib/aisa-async-charges";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
@@ -31,6 +33,7 @@ import {
 } from "../lib/turn-credits";
 
 const usd = (micros: number) => micros / 1_000_000;
+const CREDITS_HELD_MESSAGE = "The team's remaining credits are held by tasks still in progress. Retry once they finish or add credits.";
 const DEFAULT_ABORT_SETTLE_GRACE_MS = 3_000;
 let abortSettleGraceMsForTests: number | null = null;
 
@@ -271,43 +274,6 @@ function byId(body: Record<string, unknown>, duplicates?: Set<string>) {
   return results;
 }
 
-class AisaResponseTooLarge extends Error {}
-
-async function boundedText(response: Response, limit: number) {
-  const reader = response.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  try {
-    for (;;) {
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      bytes += chunk.value.byteLength;
-      if (bytes > limit) throw new AisaResponseTooLarge("AIsa response exceeded its size limit.");
-      chunks.push(chunk.value);
-    }
-    return Buffer.concat(chunks, bytes).toString("utf8");
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-}
-
-function rpcResult(text: string, isSse: boolean) {
-  const candidates = isSse
-    ? text.split(/\r?\n\r?\n/).map((event) => event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5)).join("\n"))
-    : [text];
-  for (const candidate of candidates) {
-    let rpc;
-    try {
-      rpc = record(JSON.parse(candidate));
-    } catch {
-      continue;
-    }
-    if (rpc?.id === 1) return rpc;
-  }
-  return null;
-}
-
 function failure(value: unknown) {
   const error = record(value);
   if (error?.type === "payment" || error?.status === 402) return "insufficient_balance";
@@ -404,7 +370,7 @@ export function aisaTools(
   const projectSearch = externalOutput({ session, folder: "aisa", inlineLimit: SEARCH_INLINE_RESULT_CHARS });
   const projectQuote = externalOutput({ session, folder: "aisa", inline: toolOutput.json });
   const apiKey = key;
-  const url = env.AISA_MCP_URL?.trim() || "https://tools.aisa.one/mcp";
+  const url = env.AISA_MCP_URL?.trim() || AISA_MCP_URL;
 
   const orgId = session && memberScope(session.auth)?.orgId;
   function report(reason: UpstreamFailureReason | undefined) {
@@ -612,6 +578,8 @@ export function aisaTools(
   const baseUnboundedUnknown = hasSaved ? (saved!.unboundedUnknownBatches ?? 0) : 0;
 
   let stepSpent = 0;
+  // The part of stepSpent that recorded job holds already take out of the team's available credits.
+  let stepJobHeld = 0;
   let inFlight = 0;
   const stepUnknownCalls: UnknownCallRef[] = [];
   let stepUnboundedUnknown = 0;
@@ -962,13 +930,14 @@ export function aisaTools(
         const billing = billingEnabled(env);
         const sessionId = ctx.session && "id" in ctx.session && typeof ctx.session.id === "string" ? ctx.session.id : null;
         const creditKey = turnId && sessionId ? sessionId + ":" + turnId : undefined;
-        let balance = billing ? await readCreditBalance(scope.orgId) : null;
+        // What the team can spend: its credits minus the holds of jobs that have not settled.
+        let balance = billing ? (await readAvailableCredits(scope.orgId)).available : null;
         if (billing && balance !== null && balance <= LOW_BALANCE_LEASE_THRESHOLD_MICROS && turnId && sessionId) {
           const lease = await acquireOrRenewLowBalanceLease({ orgId: scope.orgId, sessionId, turnId });
           balance = lease.balance;
           if (lease.status === "exhausted") {
-            creditBlocked(ctx.session.auth.current, creditKey, "exhausted");
-            throw new Error("The team does not have enough credits for this AIsa quote.");
+            creditBlocked(ctx.session.auth.current, creditKey, lease.heldByJobs ? "held_by_pending_jobs" : "exhausted");
+            throw new Error(lease.heldByJobs ? CREDITS_HELD_MESSAGE : "The team does not have enough credits for this AIsa quote.");
           }
           if (lease.status === "busy") {
             creditBlocked(ctx.session.auth.current, creditKey, "low_balance_busy");
@@ -982,10 +951,10 @@ export function aisaTools(
         if (billing && holdId) {
           const hold = await reserveAisaCredits({ orgId: scope.orgId, holdId, micros: markedUpMicros(total, readCreditMarkup(env)) });
           if (!hold.ok) {
-            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : "quote_exceeds_balance");
+            creditBlocked(ctx.session.auth.current, creditKey, hold.held > BigInt(0) ? "low_balance_busy" : hold.jobHeld > BigInt(0) ? "held_by_pending_jobs" : "quote_exceeds_balance");
             throw new Error(hold.held > BigInt(0)
               ? "The team's remaining credits are reserved by other running data queries. Retry once they finish or add credits."
-              : "The team does not have enough credits for this AIsa quote.");
+              : hold.jobHeld > BigInt(0) ? CREDITS_HELD_MESSAGE : "The team does not have enough credits for this AIsa quote.");
           }
         }
         const releaseHold = () => billing && holdId ? releaseAisaCredits({ orgId: scope.orgId, holdId }) : undefined;
@@ -1003,7 +972,7 @@ export function aisaTools(
               throw new Error("This batch exceeds the remaining automatic spending limit. Request approval for this batch in the next step.");
             }
           }
-          if (billing && balance !== null && markedUpMicros(stepSpent + inFlight + total, readCreditMarkup(env)) > balance) {
+          if (billing && balance !== null && markedUpMicros(Math.max(0, stepSpent - stepJobHeld) + inFlight + total, readCreditMarkup(env)) > balance) {
             creditBlocked(ctx.session.auth.current, creditKey, "quote_exceeds_balance");
             throw new Error("The team does not have enough credits for this AIsa quote.");
           }
@@ -1102,6 +1071,7 @@ export function aisaTools(
         let unknownCount = 0;
         const missingUnknownRefs: UnknownCallRef[] = [];
         let missingUnbounded = false;
+        const jobs: { settlement: AisaSettlement; heldMicros: number }[] = [];
         const settled = withIds(input).map((call, index): RunCall => {
           const response = results.get(call.call_id);
           if (!response || duplicates.has(call.call_id) || typeof response.successful !== "boolean") {
@@ -1120,6 +1090,14 @@ export function aisaTools(
             unknownQuotedMicros += quoted[index].micros;
           }
           if (!response.successful) return { ok: false, ...itemFailure(call, index, response.error, apiKey) };
+          // A job bills after this call returns. Its charge is separate from this call's own cost above.
+          const settlement = parseAisaSettlement(response.settlement);
+          if (settlement) {
+            // Only the submission holds funds, so only it counts against the budget; reading a job again never does.
+            const heldMicros = settlement.action === "submit" ? settlement.authorizedMicros ?? quoted[index].micros : 0;
+            if (reported !== null) budgetMicros += heldMicros;
+            jobs.push({ settlement, heldMicros });
+          }
           return { tool: call.tool, ok: true, costUsd: usd(reported ?? quoted[index].micros), data: response.data ?? null, next_calls: response.next_calls };
         });
         if (unknownCount > 0) {
@@ -1131,6 +1109,17 @@ export function aisaTools(
             reportedMicros: billedMicros,
             unknownCount,
           });
+        }
+        // Jobs are recorded and settled here, not in call.settled, so an aborted call cannot lose them.
+        if (billing && turnId && sessionId) {
+          for (const { settlement, heldMicros } of jobs) {
+            if (settlement.action === "submit" && await registerAisaAsyncJob({
+              auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
+            })) stepJobHeld += heldMicros;
+            if (settlement.status === "settled" && settlement.chargedMicros !== null) {
+              await settleAisaAsyncJob({ orgId: scope.orgId, jobId: settlement.jobId, chargedMicros: settlement.chargedMicros, source: "chat" });
+            }
+          }
         }
         // When aborted mid-flight, Eve may not deliver call.settled(completed). Settle confirmed upstream costs once now.
         const settledCharge = ctx.abortSignal.aborted && billing && billedMicros > 0 && callId && turnId && sessionId

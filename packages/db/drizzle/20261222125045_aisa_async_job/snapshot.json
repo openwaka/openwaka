@@ -1,0 +1,512 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "fc75af29-9e26-45a4-ad0c-d830c801e963",
+  "prevIds": [
+    "94ef6213-d231-44cc-902e-879ed1ddf626"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "aisa_async_job"
+      ],
+      "writes": [
+        "s|tbl|public.aisa_async_job",
+        "n|tbl|public.aisa_async_job",
+        "e|tbl|public.aisa_async_job",
+        "n|rel|public.aisa_async_job",
+        "n|type|public.aisa_async_job",
+        "n|rel|public.aisa_async_job_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aisa_async_job",
+        "aisa_async_job_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.aisa_async_job_due_idx",
+        "n|idx|public.aisa_async_job_due_idx",
+        "e|idx|public.aisa_async_job_due_idx",
+        "n|rel|public.aisa_async_job_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.nextPollAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aisa_async_job",
+        "aisa_async_job_pending_org_idx"
+      ],
+      "writes": [
+        "s|idx|public.aisa_async_job_pending_org_idx",
+        "n|idx|public.aisa_async_job_pending_org_idx",
+        "e|idx|public.aisa_async_job_pending_org_idx",
+        "n|rel|public.aisa_async_job_pending_org_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.organizationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aisa_async_job",
+        "aisa_async_job_pending_created_idx"
+      ],
+      "writes": [
+        "s|idx|public.aisa_async_job_pending_created_idx",
+        "n|idx|public.aisa_async_job_pending_created_idx",
+        "e|idx|public.aisa_async_job_pending_created_idx",
+        "n|rel|public.aisa_async_job_pending_created_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "aisa_async_job",
+        "aisa_async_job_closed_idx"
+      ],
+      "writes": [
+        "s|idx|public.aisa_async_job_closed_idx",
+        "n|idx|public.aisa_async_job_closed_idx",
+        "e|idx|public.aisa_async_job_closed_idx",
+        "n|rel|public.aisa_async_job_closed_idx"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.closedAt"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "aisa_async_job"
+      ],
+      "writes": [
+        "s|fk|public.aisa_async_job.aisa_async_job_organizationId_organization_id_fkey",
+        "n|fk|public.aisa_async_job.aisa_async_job_organizationId_organization_id_fkey",
+        "e|fk|public.aisa_async_job.aisa_async_job_organizationId_organization_id_fkey",
+        "n|con|public.aisa_async_job.aisa_async_job_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "aisa_async_job"
+      ],
+      "writes": [
+        "s|fk|public.aisa_async_job.aisa_async_job_anchorMessageId_message_id_fkey",
+        "n|fk|public.aisa_async_job.aisa_async_job_anchorMessageId_message_id_fkey",
+        "e|fk|public.aisa_async_job.aisa_async_job_anchorMessageId_message_id_fkey",
+        "n|con|public.aisa_async_job.aisa_async_job_anchorMessageId_message_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.aisa_async_job",
+        "n|sch|public",
+        "n|tbl|public.message",
+        "n|sch|public",
+        "n|col|public.aisa_async_job.anchorMessageId",
+        "n|col|public.message.id",
+        "e|uniqueness|public.message.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "aisa_async_job",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "jobId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "anchorMessageId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "heldMicros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "chargedMicros",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "readCall",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "nextPollAt",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "createdAt",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "closedAt",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_due_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "nextPollAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_pending_org_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_pending_created_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_closed_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "closedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" <> 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_anchorMessageId_message_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "anchorMessageId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "message",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_pkey",
+        "columns": [
+          "jobId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_status_check",
+        "value": "\"status\" IN ('pending','settled','expired')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_held_check",
+        "value": "\"heldMicros\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_charged_check",
+        "value": "(\"status\" = 'settled') = (\"chargedMicros\" IS NOT NULL) AND (\"chargedMicros\" IS NULL OR \"chargedMicros\" >= 0)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "aisa_async_job",
+        "name": "aisa_async_job_closed_check",
+        "value": "(\"status\" = 'pending') = (\"closedAt\" IS NULL)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

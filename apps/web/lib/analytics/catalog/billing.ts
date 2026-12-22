@@ -13,5 +13,10 @@ export const events = {
   waka_payment_failed: { kind: ["subscription_started", "subscription_renewed", "subscription_upgraded", "top_up", "auto_top_up"], attempt_band: ["first", "repeat", "unknown"] },
   waka_auto_top_up_changed: { enabled: "boolean", threshold_band: amountBands, amount_band: amountBands, mode: ["card", "reminder"] },
   waka_entitlement_applied: { kind: ["plan", "top_up"], latency_band: ["under_minute", "under_hour", "hour_plus"] },
+  waka_async_charge_settled: {
+    observed_by: ["chat", "background"], cost_band: ["free", "up_to_5c", "up_to_1usd", "over_1usd"], vs_hold: ["equal", "under", "over"],
+    latency_band: ["under_5m", "under_1h", "under_24h"], balance_covered: "boolean",
+  },
+  waka_async_charge_expired: { has_read_call: "boolean", hold_band: ["free", "up_to_5c", "up_to_1usd", "over_1usd"] },
   waka_feature_exposed: { experiment_code: ["slack_external_permissions", "slack_external_ux"], variant: ["enabled"], surface: ["slack_review"] },
 } as const;

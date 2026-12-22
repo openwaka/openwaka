@@ -1,11 +1,11 @@
 import { boundRow, db, effectiveContextMode, tables, type MessagePart } from "@waka/db";
 import { and, eq } from "drizzle-orm";
-import { teamsContinuationToken, type TeamsHandle } from "eve/channels/teams";
+import { type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { teamsEnabled } from "../../lib/teams-config";
 import { noteTeamsReply } from "./teams-follow";
-import { teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
+import { teamsRetryCheck, teamsSessionAddress, verifiedTeamsConversation } from "./teams-directory";
 import { failScheduledRun, finishScheduledRun, recordScheduledOutcome } from "./scheduled-result";
 import type { MemberAuth } from "./tool-support";
 
@@ -96,10 +96,10 @@ async function verifyRecipient({ attrs, userId }: Claim, signal = new AbortContr
   if (!verified) return;
   const { room, scope, tenant, installation } = verified;
   const replyToActivityId = attrs.teamsReplyToId || null;
-  const token = teamsContinuationToken({
+  const address = teamsSessionAddress({
     tenantId: tenant, conversationId: room, replyToActivityId: scope === "channel" ? replyToActivityId : null,
+    connectionId: installation, memberId, senderId: attrs.teamsUserId,
   });
-  const address = JSON.stringify([token, installation, memberId, attrs.teamsUserId]);
   return { userId, memberId, ...verified, address, conversationId: attrs.teamsConversationId, replyToActivityId, threadId: attrs.threadId };
 }
 

@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { setTimeout } from "node:timers/promises";
 import type { ChannelResolveSession, RouteHandlerArgs } from "eve/channels";
 import {
-  teamsChannel, teamsContinuationToken, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle,
+  teamsChannel, type TeamsChannelConfig, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle,
   type TeamsInboundResult, type TeamsMessageActivity,
 } from "eve/channels/teams";
 
@@ -21,7 +21,7 @@ import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
 import { admitTeamsMessage, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
-import { matchesTeamsThread, teamsHandle, teamsRetryCheck, validService, verifiedTeamsConversation } from "./teams-directory";
+import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
@@ -283,15 +283,15 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
 
       // In group chats the reply anchor changes with each mention. Keep it in
       // Eve's delivery state, but only use an anchor for channel sessions.
-      const token = teamsContinuationToken({
-        tenantId: activity.tenantId,
+      const external = auth.attributes.teamsExternalFingerprint;
+      const key = teamsSessionAddress({
+        tenantId: activity.tenantId!,
         conversationId: ctx.teams.conversationId.split(";messageid=")[0]!,
         replyToActivityId: activity.scope === "channel" ? ctx.teams.replyToActivityId : null,
+        connectionId, memberId, senderId: activity.from.id,
+        // External drafts cannot inherit internal history or another request's review.
+        ...(external && { isolate: ["external", String(external), activity.id] }),
       });
-      const external = auth.attributes.teamsExternalFingerprint;
-      // External drafts cannot inherit internal history or another request's review.
-      const key = JSON.stringify([token, connectionId, memberId, activity.from.id,
-        ...(external ? ["external", external, activity.id] : [])]);
       // An ambient message must never answer or withdraw a pending private approval.
       if (follow && (!resolve || await awaitingInput(resolve, key))) return null;
       const attributes = { ...auth.attributes, teamsConnectionId: connectionId, teamsUserId: activity.from.id, teamsAddress: key, teamsServiceUrl: activity.serviceUrl,

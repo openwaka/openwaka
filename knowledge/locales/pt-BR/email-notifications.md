@@ -2,7 +2,7 @@
 id: email-notifications
 title: E-mails da Waka
 summary: Quais e-mails a Waka envia (códigos de acesso, convites, mudanças de equipe e conta, cobrança, tarefas agendadas, contas expiradas), quem recebe cada um e em qual idioma.
-source: 5516e7abda72
+source: 26a965fd8a8e
 ---
 
 ## O que faz
@@ -12,7 +12,7 @@ Quando o e-mail está configurado na instalação, a Waka envia e-mails curtos s
 E-mails para você:
 
 - Códigos de acesso e códigos de verificação adicional.
-- Um e-mail de boas-vindas quando você cria uma conta.
+- Um e-mail de boas-vindas quando você cria uma conta. Contas criadas com "Continuar com o Slack" ou "Adicionar ao Slack" não recebem esse e-mail.
 - Uma confirmação depois que sua conta é excluída.
 - Um convite quando um admin convida você para uma equipe.
 - Quando um admin remove você de uma equipe, quando sua função muda entre Admin e Membro, ou quando uma equipe de que você faz parte é excluída.

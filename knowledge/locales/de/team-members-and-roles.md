@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Teammitglieder und Rollen
 summary: So finden Sie E-Mail-Adressen und Slack-IDs, treten Teams bei, laden Personen ein, entfernen Mitglieder, verwalten Rollen und wechseln Teams.
-source: 9f407a03f685
+source: d5152cba9d9d
 ---
 
 ## Überblick
@@ -56,4 +56,4 @@ Waka versendet Einladungen per E-Mail, falls eingerichtet. Sonst kopiert ein Adm
 - „Admins können meine privaten Dateien lesen oder meine privaten Konten nutzen.“ Nein. Admin-Rechte gelten für Team-Einstellungen und gemeinsame Ressourcen, nicht für Ihre privaten Dateien, nicht mit ihnen geteilte Konten oder Ihr persönliches Gedächtnis.
 - „Nur Admins können die Seite Team nutzen.“ Alle Mitglieder sehen die Einstellungen und können ihr [persönliches Modell](model-selection.md) wählen.
 - „Wenn ich ein Team verlasse, wird das Team gelöscht.“ Nein. Das Team und seine gemeinsamen Dateien bleiben für alle anderen bestehen. Nur ein Admin kann ein Team löschen, und zwar auf der Seite Team.
-- „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder entfernt.“ Nein. Sie bleiben im Team, bis ein Admin sie entfernt.
+- „Wenn ich Slack trenne, werden Nur-Slack-Mitglieder sofort entfernt.“ Nein. Sie werden innerhalb von 14 Arbeitstagen entfernt, sofern Slack nicht erneut verbunden wird.

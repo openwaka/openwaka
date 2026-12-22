@@ -123,7 +123,7 @@ test("setup: a departing team's progress cannot overwrite the next team's steps"
   await focus(page);
   await departing.captured;
   try {
-    await page.getByRole("link", { name: "Finish setup" }).click();
+    await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/chat");
   } finally {
     await departing.release();

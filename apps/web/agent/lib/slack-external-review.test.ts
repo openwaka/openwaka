@@ -4,8 +4,8 @@ import { readdir } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import { createReminder, db, ensureChat, LocalDirBlobStore, readDoc, tables } from "@waka/db";
-import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
-import { eq } from "drizzle-orm";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+import { eq, type SQL } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 import type { SlackChannelState } from "eve/channels/slack";
 import type { ToolContext } from "eve/tools";
@@ -15,7 +15,7 @@ import { APPROVAL_COPY } from "../../lib/approval-copy";
 import slack from "../channels/slack";
 import { publishDocTool } from "../tools/docs";
 import {
-  clearOrgSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
+  clearOrgSlackReviews, expireAllSlackReviews, isExternalSlackTurn, SLACK_EXT_REVIEW_POST_ACTION_ID as post,
   SLACK_EXT_REVIEW_POST_AUTO_ACTION_ID as postAuto, SLACK_EXT_REVIEW_REJECT_ACTION_ID as reject, stageSlackFile,
 } from "./slack-external-review";
 import { dispatchDueReminders } from "./scheduled-run";
@@ -643,6 +643,36 @@ test("an expired review cleans up previews without publishing", async t => {
   assert.equal(await f.pending(), undefined);
   assert.deepEqual(await f.files(), []);
   assert.equal(f.all("files.delete").length, 1);
+});
+
+test("the scheduled cleanup removes every team's expired drafts without another review and keeps current ones", async t => {
+  const f = await fixture(t);
+  const [quiet, busy] = [await makeTestOrg(), await makeTestOrg()];
+  t.after(() => dropTestOrgs([quiet, busy]));
+  const stageFor = (orgId: string) => stageSlackFile(orgId, "session", "turn", { filename: orgId, data: Buffer.from("file") }, new AbortController().signal, f.userId);
+  const expire = (where: SQL) => db.update(tables.chatStateCache).set({ expiresAt: new Date(0) }).where(where);
+  await f.stage();
+  const draft = await f.doc();
+  await f.settle();
+  const unsent = await f.doc();
+  await stageFor(quiet);
+  await stageFor(busy);
+  await expire(eq(tables.chatStateCache.cacheKey, f.buttons()[0].value));
+  await expire(eq(tables.chatStateCache.keyPrefix, "openwaka:slack-review-files:" + quiet));
+
+  assert.equal((await f.files()).length, 3);
+  assert.equal(await expireAllSlackReviews(1), 1, "one run removes at most the limit");
+  assert.ok(await expireAllSlackReviews() >= 1);
+  await draft.removed();
+  assert.equal(await f.pending(), undefined);
+  assert.equal(f.all("files.delete").length, 1);
+  assert.equal((await f.files()).length, 1, "the busy team's file is still current");
+  assert.equal((await readDoc({ userId: f.userId, docId: unsent.docId })).doc.id, unsent.docId);
+
+  await expire(eq(tables.chatStateCache.keyPrefix, "openwaka:slack-review-docs:" + f.orgId));
+  assert.ok(await expireAllSlackReviews() >= 1);
+  await unsent.removed();
+  f.privateOnly();
 });
 
 test("parallel sessions with the same turn ID cannot consume each other's files", async t => {

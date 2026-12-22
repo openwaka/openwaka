@@ -2,7 +2,7 @@
 id: web-chat
 title: Web-Chat
 summary: Chatten Sie mit Waka auf der Seite Chat: eine private Unterhaltung pro Team, gestreamte Antworten, anklickbare Freigaben, private Downloads und Verbindungskarten für WhatsApp, Telegram und Slack.
-source: 98574de15dd7
+source: 33399a67afb0
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Die Seite Chat der Waka-Web-Konsole ist eine private Eins-zu-eins-Unterhaltung z
 
 ## Verfügbarkeit und Voraussetzungen
 
-- Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet.
+- Der Web-Chat braucht keine Einrichtung. Er funktioniert, sobald Sie angemeldet sind, außer Ihre Installation verlangt, dass Admins eines neuen Teams zuerst [zwei Einrichtungsschritte](getting-started.md) erledigen, und die Seite Chat ist die Seite, auf der sich die Konsole nach der Anmeldung öffnet.
 - Sie haben eine Unterhaltung pro Team. Wenn Sie in der Konsole das Team wechseln, öffnet sich die Unterhaltung dieses Teams.
 
 ## Verwendung

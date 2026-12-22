@@ -1,8 +1,8 @@
 import { db, openChannelSecret, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { clearSlackThreadCache } from "../agent/lib/slack-thread-cache";
 import { captureConversion } from "./analytics/server";
+import { forgetSlackWorkspace } from "./slack-purge";
 
 export function slackOpenUrl(connection: { slackTeamId: string; appId: string } | null) {
   if (!connection) return null;
@@ -78,14 +78,13 @@ export async function removeRevokedSlackConnection(connection: Connection) {
         eq(tables.slackConnection.id, connection.id),
         eq(tables.slackConnection.botTokenSealed, connection.botTokenSealed),
       ));
-    if (result.rowCount) {
-      await tx.delete(tables.slackChannelPolicy).where(eq(tables.slackChannelPolicy.organizationId, connection.organizationId));
-      await clearSlackThreadCache(connection.id, tx);
-    }
+    if (result.rowCount) await forgetSlackWorkspace(connection, tx);
     return result.rowCount;
   });
   if (count) {
     invalidateSlackConnections();
+    // Loaded on demand: the review module reads connections from this one.
+    await import("../agent/lib/slack-external-review").then(reviews => reviews.clearOrgSlackReviews(connection.organizationId)).catch(() => {});
     if (connection.createdById) {
       captureConversion("waka_channel_disconnected", connection.createdById, undefined, { org_id: connection.organizationId, channel: "slack", source: "slack" });
     }

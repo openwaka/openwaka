@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 096e8eda6855
+source: 09752d1aa86b
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Einstellungsseiten:
 - Abrechnung: das Guthaben und der Tarif des Teams. Die Seite erscheint nur, wenn die Abrechnung für Ihre Installation aktiviert ist.
 - Profil: Ihr Name, Ihre E-Mail-Adresse, Ihre Sprache (Englisch, vereinfachtes Chinesisch, brasilianisches Portugiesisch oder Deutsch) und Zeitzone, die Teams, denen Sie angehören, Team verlassen, Konto löschen und Abmelden.
 
-Ein neues Team beginnt auf der Einrichtungsseite mit den ersten Schritten: eine Chat-App verknüpfen, ein Tool verbinden und Waka eine Aufgabe erledigen lassen, daraus eine Routine machen und Kolleginnen und Kollegen einladen. Einrichtung abschließen öffnet den Chat. Bis Sie eine Chat-App verknüpfen, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind, und öffnet die Einrichtung erneut; das × blendet sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md). Für den Tool-Schritt brauchen Sie ein aktives Konto, das Sie nutzen dürfen, oder einen aktivierten eigenen MCP-Server. Abgelaufene Konten und laufende Anmeldungen zählen nicht. Schließen Sie bei einem eigenen OAuth-Server die Autorisierung unter Integrationen ab, damit der Werkzeugschritt zählt.
+Ein neues Team beginnt auf der Einrichtungsseite mit drei Schritten und dem, was jeder bringt: Waka zu Slack oder, im [Pilotprogramm](channel-teams.md), zu Microsoft Teams hinzufügen (ohne beide: eine Chat-App verknüpfen), ein Tool verbinden und Kolleginnen und Kollegen einladen. Manche Installationen verlangen die ersten beiden Schritte: Bis beide erledigt sind, sehen die Admins eines neuen Teams ein Schloss an Chat, Geplante Aufgaben, Docs und Skills, die zur Einrichtung zurückführen, und unter Chat-Apps keine persönlichen Apps. Solange ein Schritt offen ist, zeigt eine Karte „Waka einrichten“ unten in der Seitenleiste, wie viele Schritte erledigt sind und welche Credits noch freizuschalten sind, und öffnet die Einrichtung erneut; wo die Schritte nicht verlangt werden, blendet das × sie für dieses Team in Ihrem Browser aus. Siehe [Erste Schritte](getting-started.md).
 
 Unter Geplante Aufgaben erstellen Sie [Ereignisaktionen](event-triggers.md) für Webhooks und verwalten sie zusammen mit denen für Ihre Slack-Kanäle in der Liste.
 

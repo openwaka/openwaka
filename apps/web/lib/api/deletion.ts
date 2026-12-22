@@ -796,7 +796,7 @@ async function executeOrganizationDeletion(orgId: string): Promise<{ deleted: bo
       const memKeys = collectOrgMemoryKeys({
         orgId,
         memberIds: snapshot.members.map((m) => m.id),
-        slackTeamIds: snapshot.slackConnection ? [snapshot.slackConnection.slackTeamId] : [],
+        slackTeamIds: snapshot.slackTeamIds,
         slackChannelIds: snapshot.slackCacheChannelIds,
         reminders: snapshot.reminders,
         chats: snapshot.chats,

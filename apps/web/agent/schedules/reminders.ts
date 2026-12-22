@@ -11,7 +11,9 @@ import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { dispatchDueReminders } from "../lib/scheduled-run";
 import { slackThreadTarget } from "../lib/slack-auth";
+import { expireAllSlackReviews } from "../lib/slack-external-review";
 import { teamsRun } from "../lib/teams-scheduled";
+import { purgeDueSlackData } from "../../lib/slack-purge";
 
 export default defineSchedule({
   cron: reminderCron(process.env),
@@ -20,7 +22,13 @@ export default defineSchedule({
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
       await expireEventRuns().catch(() => console.warn("Event timeout cleanup unavailable"));
-      await dispatchDueReminders(reminderSender(to));
+      try {
+        await dispatchDueReminders(reminderSender(to));
+      } finally {
+        // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
+        await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
+        await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+      }
     });
   },
 });

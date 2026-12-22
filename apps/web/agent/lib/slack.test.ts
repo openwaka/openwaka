@@ -1847,7 +1847,6 @@ test("signed Slack mentions name thread participants, limit channel context to r
   const reads: Record<string, string>[] = [];
   let room = "internal";
   let profileReads = 0;
-  let audienceChecks = 0;
   let limitedReads = 0;
   let dmReads = 0;
   const helpPosts: string[] = [];
@@ -1870,10 +1869,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     if (operation === "conversations.info") return Response.json(room === "unknown"
       ? { ok: false, error: "missing_scope" }
       : { ok: true, channel: { id: fields.channel, is_channel: true, is_private: false, is_shared: room === "external" } });
-    if (operation === "conversations.members") {
-      audienceChecks++;
-      return Response.json({ ok: true, members: [user, "UFOLLOWUP"] });
-    }
+    if (operation === "conversations.members") return Response.json({ ok: true, members: [user, "UFOLLOWUP"] });
     if (operation === "users.list") return Response.json({ ok: true, members: [
       { id: user, team_id: teamId, is_restricted: false },
       { id: "UFOLLOWUP", team_id: teamId, is_restricted: room === "guest" },
@@ -1910,8 +1906,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.match(sends[0].context?.join("") ?? "", /<slack_channel_context>[\s\S]*Earlier discussion/);
   assert.equal(reads[0].channel, channel);
   assert.equal(reads[0].latest, root);
-  const names = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n";
-  const sender = names + "email: reviewer@example.test\n</sender>";
+  const sender = "<sender>\ntype: user\nid: UASK\ndisplay_name: Amber\nreal_name: Amber Reviewer\n</sender>";
   assert.ok(sends[0].message.includes(sender));
   await deliver({ type: "message", channel, channel_type: "channel", user: "ULIMITED", text: "Check the notes",
     ts: slackTs(Date.now() - 2_000), thread_ts: root });
@@ -1920,8 +1915,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.ok(history.includes(sender));
   assert.ok(history.includes("<sender>\ntype: user\nid: ULIMITED\n</sender>"));
   assert.equal(limitedReads, 2, "first-post membership verification is separate from thread profile lookup");
-  assert.ok(current.includes("<sender>\ntype: user\nid: UFOLLOWUP\ndisplay_name: Blue\nreal_name: Blue Author\nemail: author@example.test\n</sender>"));
-  assert.equal(audienceChecks, 2, "one audience check per mention, shared by all thread participants");
+  assert.ok(current.includes("<sender>\ntype: user\nid: UFOLLOWUP\ndisplay_name: Blue\nreal_name: Blue Author\n</sender>"));
   await deliver({ type: "message", channel_type: "im", channel: "DDIRECT", user: "UDIRECT", text: "Hello", ts: slackTs(Date.now(), 3) });
   assert.equal(sends.length, 3, "thread reply and DM");
   const copied = { type: "message", user, channel, channel_type: "channel", text: "<@UBOT> Again", ts: slackTs(Date.now(), 5) };
@@ -1972,8 +1966,7 @@ test("signed Slack mentions name thread participants, limit channel context to r
     assert.equal(sends.length, sent + 1, room);
     const [history, current] = sends.at(-1)!.message.split("</slack_thread_context>");
     assert.ok(history.includes("display_name: Blue\nreal_name: Blue Author\n</sender>"), room);
-    assert.ok(current.includes(names + "</sender>"), room);
-    assert.doesNotMatch(history + current, /email:|@example\.test/, room);
+    assert.ok(current.includes(sender), room);
   }
   const dm = { type: "message", channel_type: "im", channel: "DASK", user, text: "Hello", ts: slackTs(Date.now(), 25) };
   await deliver(dm);
@@ -1981,7 +1974,12 @@ test("signed Slack mentions name thread participants, limit channel context to r
   await deliver({ ...dm, text: "Follow up", thread_ts: dm.ts, ts: slackTs(Date.now(), 26) });
   const [dmHistory, dmCurrent] = sends.at(-1)!.message.split("</slack_thread_context>");
   assert.ok(dmHistory.includes(sender) && dmCurrent.includes(sender));
-  assert.equal(profileReads, before, "cached profiles are filtered for each delivery");
+  assert.equal(profileReads, before, "cached profiles are reused in every room");
+  // Slack returned an email address for every sender. No room, internal channel or DM, passes it to the model.
+  for (const send of sends) {
+    const prompt = send.message + (send.context?.join("") ?? "");
+    for (const text of ["email:", "reviewer@example.test", "author@example.test"]) assert.ok(!prompt.includes(text), text);
+  }
 });
 
 test("Slack inbound timing excludes slow history reads, marks redeliveries and counts rate-limited reads", async t => {

@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: beb5eedcc234
+source: 8a6c49714fb5
 ---
 
 ## Überblick
@@ -34,7 +34,7 @@ Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwor
 7. Fragen Sie „In welchen Kanälen bist du?“ oder „Fasse #vertrieb täglich zusammen.“ In verifizierten internen Slack-Chats können Aufgaben Nachrichten und Dateien ihres Zielkanals lesen. Private und geteilte Kanäle listet und liest Waka nur im jeweiligen Kanal oder in Ihrer Einzel-Direktnachricht mit Waka, damit deren Nachrichten und Dateien nicht in andere Kanäle gelangen. Sie müssen diesen Kanälen selbst angehören. Für Aufgaben gilt dasselbe. Um weitere Kanäle aufzulisten oder zu lesen, denen Waka beigetreten ist, muss die Person, die die Aufgabe erstellt hat, ein verifiziertes Workspace-Mitglied sein. Nennen Sie in einer Direktnachricht den Kanal. Aufgaben lesen keine Direkt- oder Gruppendirektnachrichten.
 8. Probieren Sie „Schick Anna die Zusammenfassung als Direktnachricht.“ Prüfen Sie vor der Freigabe Empfänger und Vorschau. Geben Sie bei Namensgleichheit den Benutzernamen an. Bei Nachrichten an andere Vollmitglieder desselben Workspaces nennt Waka Ihren Namen. Sie können sich auch selbst schreiben. In externen oder ungeprüften Räumen und Räumen mit Gästen kann Waka nur auf direkte Anfrage den aktuellen Kanal lesen, keine Kanäle suchen und keine Direktnachrichten an Kollegen senden. Andere Direktnachrichten kann Waka nicht lesen. Wenn Waka Ihnen eine Nachricht von jemandem aus dem Team übermittelt, können Sie Ihre Antwort zurückschicken lassen. Waka fragt Sie vor dem Versand um Erlaubnis.
 
-Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Verbinden Sie einen anderen Workspace, geschieht dasselbe mit dem bisherigen. Eine Neuinstallation aktualisiert den Zugang.
+Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Ohne erneute Verbindung löscht Waka innerhalb von 14 Arbeitstagen die Slack-Chats, Auslöser, das Kanalgedächtnis und die reinen Slack-Mitglieder. Verbinden Sie einen anderen Workspace, geschieht dasselbe mit dem bisherigen. Nur Chats von Mitgliedern mit Konsolenzugang bleiben dann erhalten. Eine Neuinstallation aktualisiert den Zugang.
 
 ## Grenzen
 
@@ -57,5 +57,4 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Ein Admin verbindet Slack für alle. Es gibt keinen Verknüpfungscode.
 - Waka antwortet auf Direktnachrichten, Erwähnungen und Antworten in Threads, an denen er beteiligt ist.
 - In Einzelchats und bei ausschließlich persönlichen Konten in Kanälen und Gruppen bleiben Gespräche pro Person getrennt. Das gilt auch für externe Teilnehmende. Nur die anfragende Person kann eine offene Frage beantworten oder eine Aktion freigeben.
-- Nach dem Trennen bleiben reine Slack-Mitglieder im Team.
 - Meldet Slack den Beitritt oder das Öffnen des Direktchats nicht, kann die Begrüßung fehlen. Nachrichten funktionieren trotzdem.

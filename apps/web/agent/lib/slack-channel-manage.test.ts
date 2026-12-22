@@ -27,7 +27,7 @@ async function setup(t: TestContext, source = "DDM") {
   const person = (id: string, name: string, extra = {}) => ({ id, name, team_id: team, is_restricted: false,
     profile: { display_name: name[0].toUpperCase() + name.slice(1), email: `${name}@example.test` }, ...extra });
   const users = new Map<string, Record<string, unknown>>([
-    person("USENDER", "sender", { profile: { display_name: "Tom", email: workspace.userId + "@example.test" } }),
+    person("USENDER", "sender", { is_admin: true, profile: { display_name: "Tom", email: workspace.userId + "@example.test" } }),
     person("UALICE01", "alice"), person("UBOB0001", "bob"), person("UGUEST01", "guest", { is_restricted: true }),
     person("UBOT0001", "helper", { is_bot: true }), person("UOTHER01", "other", { team_id: "TOTHER" }),
   ].map(user => [user.id, user]));
@@ -141,6 +141,39 @@ test("a private channel is created privately and only the requester can answer",
   assert.equal(draft.tool.approval.response({ request: { principal: actor }, response: { principal: { ...actor, principalId: "other" } } }).status, "rejected");
   assert.equal((await draft.execute()).isPrivate, true);
   assert.equal(f.writes()[0][1] && (f.writes()[0][1] as Record<string, string>).is_private, "true");
+});
+
+test("only workspace admins and owners can create a channel, checked before the card and again before creating it", async t => {
+  const f = await setup(t);
+  const message = "Only Slack workspace admins or owners can ask Waka to create channels, so workspace channel-creation rules are respected.";
+  const role = (flags: object) => f.users.set("USENDER", { ...f.users.get("USENDER"), is_admin: false, is_owner: false, is_primary_owner: false, ...flags });
+  const create = () => propose("create_slack_channel", f.ctx, { name: "launch", language: "en" });
+  role({});
+  assert.equal(reason(await create().request()), message);
+  // A slow approval must not outlive the requester's role.
+  role({ is_admin: true });
+  const demoted = create();
+  assert.equal(await demoted.request(), "user-approval");
+  assert.doesNotMatch(demoted.prompt(), /admin|owner/i);
+  role({});
+  await assert.rejects(demoted.execute(), new RegExp(message.replace(".", "\\.") + " Nothing was changed in Slack"));
+  assert.deepEqual(f.writes(), []);
+
+  // Inviting people and joining stay open to every full member.
+  const invite = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["bob"] });
+  assert.equal(await invite.request(), "user-approval");
+  assert.equal((await invite.execute()).status, "success");
+  const join = propose("join_slack_channel", f.ctx, { channel: "#sales" });
+  assert.equal(await join.request(), "user-approval");
+  assert.equal((await join.execute()).status, "joined");
+  assert.ok(!f.writes().some(([op]) => op === "create"));
+
+  for (const flags of [{ is_owner: true }, { is_primary_owner: true }]) {
+    role(flags);
+    const draft = create();
+    assert.equal(await draft.request(), "user-approval");
+    assert.equal((await draft.execute()).status, "created");
+  }
 });
 
 test("cards are localized", async t => {

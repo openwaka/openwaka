@@ -131,10 +131,12 @@ describe("account access", () => {
     assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map(([, label]) => label), ["Remove from my list"]);
   });
 
-  it("keeps the teammate picker full width so it aligns with the account metadata card below it", () => {
+  it("keeps the teammate picker full width with exact integer row height (5 rows)", () => {
     const source = readFileSync(new URL("./connector-access.tsx", import.meta.url), "utf8");
     const picker = source.slice(source.indexOf("function TeammatePicker("), source.indexOf("export function SharedWithYou("));
     assert.ok(picker.includes('className="w-full space-y-3"'), "TeammatePicker root fills the parent account column");
     assert.doesNotMatch(picker, /\bmax-w-(?:xs|sm|md|lg|xl|2xl)\b/, "TeammatePicker must not pinch narrower than the account card below it");
+    assert.ok(picker.includes("max-h-[286px]"), "5 × 56px rows + 4 × 1px dividers + 2px border = 286px exact");
+    assert.ok(picker.includes("h-14"), "each teammate row has a uniform 56px height so scrolling never clips a half row");
   });
 });

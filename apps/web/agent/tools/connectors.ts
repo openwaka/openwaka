@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, reminderAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -173,13 +173,14 @@ function sharedTeamsChat(auth: MemberAuth) {
 
 const teamsManagementUnavailable = "Account management is unavailable in shared Teams chats. Use a private chat or Integrations.";
 async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
-  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  const read = () => turn ? turnChatAudience(turn) : chatAudience(auth);
+  if (auth.current?.authenticator !== "waka-teams") return read();
   const attrs = auth.current.attributes;
   if (attrs.teamsExternalFingerprint !== undefined ||
       (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
     return { audience: "unknown", teamAllowed: false };
   }
-  if (sharedTeamsChat(auth)) return reminderAudience(auth);
+  if (sharedTeamsChat(auth)) return read();
   if (!await requireMember(auth).catch(() => null)) {
     return { audience: "unknown", teamAllowed: false };
   }

@@ -1,6 +1,6 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 
-import { reminderAudience } from "../lib/chat-audience";
+import { turnChatAudience } from "../lib/chat-audience";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChatOf } from "../lib/identity";
 import { memberScope } from "../lib/tool-support";
@@ -10,7 +10,7 @@ export default defineDynamic(async (ctx) => {
   const attrs = ctx.session.auth.current?.attributes;
   const chat = reminderChatOf(ctx.session.auth.current);
   if (!scope || attrs?.scheduledOccurrenceId || !chat) return null;
-  const { audience, teamAllowed, policy, room, channelName } = await reminderAudience(ctx.session.auth, ctx);
+  const { audience, teamAllowed, policy, room, channelName } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const { timeZone } = await memberPreferences(ctx, scope);
   const slackChannelLabel = channelName ? `#${channelName}` : room?.[1] ? `<#${room[1]}>` : "this channel";

@@ -34,7 +34,7 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
-import { reminderAudience } from "../lib/chat-audience";
+import { chatAudience, turnChatAudience } from "../lib/chat-audience";
 import { readTeamsDestination } from "../lib/teams-scheduled";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
@@ -384,7 +384,7 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       timeZone: resolveTimeZone(null, installation.organization.timeZone), chatId: chat.id, installationId: installation.id };
   }
   if (!scope.userId || !scope.memberId) throw new Error("A linked member's chat is required to manage reminders.");
-  const { audience, teamAllowed } = await reminderAudience(auth);
+  const { audience, teamAllowed } = await chatAudience(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience !== "direct" && visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   switch (destination.platform) {
@@ -522,7 +522,7 @@ async function scheduledRunTask(auth: MemberAuth) {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
   if (!scope?.userId || attrs?.scheduledVisibility !== "personal") return null;
-  if ((await reminderAudience(auth)).audience !== "direct") return null;
+  if ((await chatAudience(auth)).audience !== "direct") return null;
   const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
   if (typeof occurrenceId !== "string" || typeof reminderId !== "string") return null;
   const occurrence = await db.query.reminderOccurrence.findFirst({
@@ -616,7 +616,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
-  const { audience, teamAllowed } = await reminderAudience(ctx.session.auth, ctx);
+  const { audience, teamAllowed } = await turnChatAudience(ctx);
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
@@ -650,7 +650,7 @@ export async function reminderTools(ctx: DynamicContext) {
         async request({ toolInput, session, callId }) {
           let task;
           try {
-            const { audience: liveAudience, teamAllowed, policy } = await reminderAudience(session.auth);
+            const { audience: liveAudience, teamAllowed, policy } = await chatAudience(session.auth);
             if (!teamAllowed) return { type: "denied", reason: "Team resources are unavailable in this chat." };
             const parsedInput = parseToolInput(newTask, toolInput);
             const slackChannel = typeof parsedInput.slackChannel === "string" ? parsedInput.slackChannel : undefined;

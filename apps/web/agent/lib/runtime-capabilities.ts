@@ -7,7 +7,7 @@ import { isPlaceholderEmail, isTeamPlaceholderEmail, isTeamsPlaceholderEmail } f
 import { slackConfigured } from "../../lib/chat-apps";
 import { chatConnectionAccounts } from "./connector-accounts";
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
-import { chatAudience, reminderAudience } from "./chat-audience";
+import { chatAudience } from "./chat-audience";
 import { telegramBotToken } from "../../lib/telegram-bot";
 import { reminderChatOf } from "./identity";
 import { hasMemoryStorage, memoryGrant, type MemorySlot } from "./memory-scope";
@@ -46,7 +46,8 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const teams = auth.current?.authenticator === "waka-teams";
   const attrs = auth.current?.attributes;
   const canSendFiles = !teams || !attrs?.teamsExternalFingerprint;
-  const room = teams ? await reminderAudience(auth) : await chatAudience(auth, signal);
+  // Recheck the Teams roster on every call. A guest may have joined since the turn started.
+  const room = await chatAudience(auth, teams ? undefined : signal);
   let { audience } = room;
   if (!chat) audience = "unknown";
   if (chat?.platform === "whatsapp") {
@@ -87,8 +88,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
-    teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
-      snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
+    snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),
     snapshot(() => availableSkills(orgId)),
     snapshot(async () => {
       const slots: MemorySlot[] = ["organization", "personal", "channel", "task"];
@@ -134,7 +134,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
       },
     },
     personalConnectorsVisibility: personal ? "visible" : channelOnly ? "requires_link" : "dm_only",
-    connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !teams && !!userId,
+    connectors, mcpServers, skills, memory, scheduledTasks: !!chat && !!userId, docs: !!userId,
     files: { send: canSendFiles, webComposerAcceptsAttachments: true }, billing: billingEnabled(),
     aisa: !!process.env.AISA_API_KEY?.trim(),
   };

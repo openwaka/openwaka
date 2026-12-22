@@ -309,6 +309,12 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
   return teamDocPublisher(orgId, { reminderId, occurrenceId, segmentId });
 }
 
+async function lacksWebLogin(userId?: string | null) {
+  if (!userId) return false;
+  const user = await db.query.user.findFirst({ where: { id: userId }, columns: { email: true } });
+  return isPlaceholderEmail(user?.email);
+}
+
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
@@ -324,7 +330,9 @@ export function listDocsTool(origin = authBaseURL()) {
       const reader = await docActor(ctx.session);
       const publicOrigin = docsPublicOrigin();
       const result = await listDocs(reader, args);
+      const cannotOpen = result.items.some((doc) => doc.visibility === "team") && await lacksWebLogin(reader.userId);
       return {
+        ...(cannotOpen && { requesterCannotOpenTeamDoc: true }),
         items: result.items.map((doc) => ({
           docId: doc.id,
           title: doc.title,
@@ -387,6 +395,7 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
         currentVersion: found.currentVersion,
         visibility: found.doc.visibility,
         canManage: found.canManage,
+        ...(found.doc.visibility === "team" && await lacksWebLogin(reader.userId) && { requesterCannotOpenTeamDoc: true }),
         url: docUrl(found.doc.id, { visibility: found.doc.visibility, primaryOrigin: origin, publicOrigin }),
       };
     },
@@ -865,6 +874,9 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
       } else if (auth?.authenticator === "waka-telegram" && typeof telegramChatId === "string") {
         if (!await currentTelegramLink(auth, telegramChatId)) throw new Error("Your Telegram account is no longer linked to this chat.");
         await sendTelegramDocument(telegramChatId, filename, found.bytes, ctx.abortSignal);
+      } else if (auth?.authenticator === "waka-teams") {
+        const { deliverTeamsFile } = await import("../lib/teams-delivery");
+        await deliverTeamsFile(ctx.session.auth, { filename, data: Buffer.from(found.bytes) }, ctx.abortSignal);
       }
       return { docId, ...selection, filename, url: url.href };
     },

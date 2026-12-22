@@ -2,7 +2,9 @@ import { db } from "@waka/db";
 
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
+import { teamsVerificationDeadline } from "./teams-channel-members";
 import { verifiedTeamsConversation } from "./teams-directory";
+import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
@@ -87,6 +89,25 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     personalAccountsOnly: audience !== "direct" && !connection.allowTeamAccountsInChannels };
 }
 
+// Leave `room` unset: callers read it as a Slack workspace and channel.
+async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAudience> {
+  const principal = auth.current;
+  if (!principal || principal.attributes.teamsExternalFingerprint !== undefined) return unknown;
+  const scheduled = scheduledTeamsPrincipal(principal);
+  let verified: { scope: string } | undefined;
+  if (scheduled) {
+    verified = await teamsRun(principal, signal);
+  } else {
+    const { orgId, userId, memberId } = await requireMember(auth);
+    if (!userId || !memberId) return unknown;
+    verified = await verifiedTeamsConversation(orgId, userId, principal.attributes, signal);
+  }
+  if (!verified) return unknown;
+  if (verified.scope === "personal") return { audience: "direct", teamAllowed: true };
+  // Scheduled posts to a shared room have no connector accounts. Without team accounts or a member, none are listed.
+  return { audience: "group", teamAllowed: true, ...(scheduled && { personalAccountsOnly: true }) };
+}
+
 const TURN_CACHE_TTL_MS = 10 * 60_000;
 const MAX_TURN_CACHE_ENTRIES = 512;
 
@@ -102,7 +123,9 @@ export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>)
     attrs.userId ?? null,
     ...(principal.authenticator === "waka-teams" ? [
       attrs.teamsConnectionId, attrs.teamsTenantId, attrs.teamsUserId, attrs.teamsAadObjectId,
-      attrs.teamsConversationType, attrs.teamsConversationId, attrs.scheduledSegmentId,
+      attrs.teamsConversationType, attrs.teamsConversationId, attrs.teamsReplyToId, attrs.teamsServiceUrl,
+      attrs.teamsExternalFingerprint, attrs.teamsFollow,
+      attrs.scheduledTurnId, attrs.scheduledChatId, attrs.scheduledPlatform, attrs.scheduledContextMode,
     ] : []),
     attrs.slackTeamId ?? null,
     attrs.slackUserId ?? null,
@@ -158,12 +181,13 @@ function withAbortSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T
   });
 }
 
-function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
+function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSignal): Promise<ChatAudience> {
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
-    const deadline = AbortSignal.timeout(SLACK_VERIFICATION_MS);
-    pending = withAbortSignal(slackRoom(auth, deadline), deadline).catch(() => {
-      console.warn("Slack audience lookup failed; falling back to restricted mode");
+    const teams = auth.current?.authenticator === "waka-teams";
+    const deadline = teams ? teamsVerificationDeadline(String(auth.current?.attributes.teamsConversationType)) : AbortSignal.timeout(SLACK_VERIFICATION_MS);
+    pending = withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
+      console.warn(`${teams ? "Teams" : "Slack"} audience lookup failed; falling back to restricted mode`);
       return unknown;
     }).finally(() => {
       if (inFlightReads.get(principalKey) === pending) inFlightReads.delete(principalKey);
@@ -176,7 +200,7 @@ function readSlackRoomOnce(auth: MemberAuth, principalKey: string, signal?: Abor
 export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | { id: string } | null): Promise<ChatAudience> {
   const principal = auth.current;
   if (!principal) return unknown;
-  if (principal.authenticator !== "waka-slack") {
+  if (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") {
     return ["waka-web", "waka-telegram", "waka-whatsapp", "waka-imessage"].includes(principal.authenticator) ? { audience: "direct", teamAllowed: true } : unknown;
   }
   const key = principalCacheKey(principal);
@@ -185,18 +209,18 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     let cache = signalReads.get(readScope);
     if (!cache) signalReads.set(readScope, cache = new Map());
     let result = cache.get(key);
-    if (!result) cache.set(key, result = readSlackRoomOnce(auth, key, readScope));
+    if (!result) cache.set(key, result = readRoomOnce(auth, key, readScope));
     return result;
   }
   if (readScope && typeof readScope.id === "string" && readScope.id) {
     const turnKey = `${readScope.id}\0${key}`;
     const cached = readTurnCache(turnKey);
     if (cached) return cached;
-    const result = readSlackRoomOnce(auth, key);
+    const result = readRoomOnce(auth, key);
     writeTurnCache(turnKey, result);
     return result;
   }
-  return readSlackRoomOnce(auth, key);
+  return readRoomOnce(auth, key);
 }
 
 type TurnAudienceContext = {
@@ -206,14 +230,14 @@ type TurnAudienceContext = {
 };
 
 /**
- * Resolve Slack room audience once per turn for `defineDynamic` assembly.
+ * Resolve the Slack or Teams room audience once per turn for `defineDynamic` assembly.
  * Uses Eve's durable `ctx.memo` (surviving serverless step boundaries) plus string-keyed
  * single-flight deduplication in `chatAudience` so all dynamic tools, instructions, skills,
- * and MCP definitions share a single Slack directory lookup and keep the prompt prefix stable.
+ * and MCP definitions share a single directory lookup and keep the prompt prefix stable.
  */
 export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAudience> {
   const principal = ctx.session.auth.current;
-  if (!principal || principal.authenticator !== "waka-slack" || !ctx.turn?.id || !ctx.memo) {
+  if (!principal || (principal.authenticator !== "waka-slack" && principal.authenticator !== "waka-teams") || !ctx.turn?.id || !ctx.memo) {
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
@@ -221,19 +245,6 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
     ["chat-audience", principalCacheKey(principal), turn.id],
     () => chatAudience(ctx.session.auth, turn),
   );
-}
-
-// Scheduling in a verified Teams room does not grant unrelated tools access to that room.
-export async function reminderAudience(auth: MemberAuth, turn?: TurnAudienceContext): Promise<ChatAudience> {
-  const principal = auth.current;
-  if (principal?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
-  if (principal.attributes.scheduledSegmentId && !principal.attributes.scheduledOccurrenceId) return unknown;
-  const identity = await requireMember(auth).catch(() => null);
-  if (!identity?.userId || !identity.memberId) return unknown;
-  const room = await verifiedTeamsConversation(identity.orgId, identity.userId, principal.attributes, new AbortController().signal)
-    .catch(() => undefined);
-  if (!room) return unknown;
-  return { audience: room.scope === "personal" ? "direct" : "group", teamAllowed: true };
 }
 
 export function teamAudience(audience: SlackAudience) {

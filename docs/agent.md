@@ -204,7 +204,7 @@ The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope
 2. `usage.recorded` charges each model call's cost and uses the balance returned by the deduction.
 3. `call.settled` charges the reported spend of a completed `aisa_run` and uses the balance returned by the deduction.
 
-At zero, any of these hooks cancels the turn with "The team has run out of credits." Scheduled runs are recorded as failed with `credits_exhausted`.
+At zero, any of these hooks cancels the turn with "The team has run out of credits." Scheduled runs are recorded as failed with `credits_exhausted`. In a chat, [`credit-notice.ts`](../apps/web/agent/lib/credit-notice.ts) posts a notice in the member's language, with a Billing link for admins. When the turn had already called the model, the notice says the request is unfinished and to ask Waka to continue after a top-up. Slack messages that did not mention Waka stay silent.
 
 [`turn-credits.ts`](../apps/web/agent/lib/turn-credits.ts) records each charge once, as a `Message` row with `costMicrosUsd`, and deducts from the team's grants with the configured markup. With billing off, nothing is gated or charged. See [billing.md](billing.md).
 

@@ -306,10 +306,25 @@ test("the shared chat notice uses the member's stored locale and role on a cance
   const options = { view: emptySessionView() };
   assert.equal(await creditNotice(event, scope, options), "Sua equipe está sem créditos. Peça a um administrador para adicionar créditos.");
   assert.match(await creditNotice(event, scope, { webMember: { role: "admin", locale: "zh" } }) ?? "", /你的团队积分已用完。请前往\[账单\]\(\/billing\)。/);
+  // Credits that run out after the first model call still end in a notice, worded as unfinished work.
+  const viewOf = (...more: object[]) => ({ view: foldEvents(emptySessionView(), [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+    { type: "model.requested", data: { runId: "run", owner: { turnId: "turn" } } },
+    ...more,
+  ].map((fact, line) => ({ ...fact, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never) });
+  const started = viewOf();
+  const content = (phase: string) => ({ type: "content.completed", data: { partId: "part", runId: "run", kind: "text", phase, value: "Text" } });
+  assert.equal(await creditNotice(event, scope, viewOf(content("reply"))), null, "a finished answer needs no notice");
+  assert.match(await creditNotice(event, scope, viewOf(content("narration"))) ?? "", /parei antes de terminar/);
+  assert.equal(await creditNotice(event, scope, started), "Os créditos da sua equipe acabaram e eu parei antes de terminar. Peça a um administrador para adicionar créditos e depois peça para eu continuar.");
+  assert.match(await creditNotice(event, scope, { started: true, webMember: { role: "admin", locale: "zh" } }) ?? "", /还没做完就停止了。请前往\[账单\]\(\/billing\)充值/);
   assert.equal(await creditNotice({ ...event, outcome: "completed" }, scope, options), null);
   assert.equal(await creditNotice(event, { ...scope, memberId: "other" }, options), null);
   process.env.WAKA_BILLING = "0";
   assert.equal(await creditNotice(event, scope, options), null);
+  process.env.WAKA_BILLING = "1";
+  await grantManualCredits(orgId, BigInt(10_000_000));
+  assert.equal(await creditNotice(event, scope, started), null, "a turn a member stopped while credits remain gets no credits notice");
 });
 
 test("aisa_run separates budget occupancy from confirmed billing, settles aborted in-flight calls once within grace window, and logs OTLP-independent reconciliation", async (t) => {

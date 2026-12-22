@@ -28,7 +28,8 @@ export function useDocData(url: string | null, frame: RefObject<HTMLIFrameElemen
 
   useEffect(() => {
     latest.current = null;
-    if (!url) return;
+    // Without Trusted Types the page could send rows away over WebRTC, so it gets none (packages/db/src/doc-data.ts).
+    if (!url || !("trustedTypes" in window)) return;
     let live = true, timer: ReturnType<typeof setTimeout>, due = false;
     const later = (wait: number) => { timer = setTimeout(() => { if (document.visibilityState === "hidden") due = true; else void load(); }, wait); };
     async function load() {
@@ -36,7 +37,7 @@ export function useDocData(url: string | null, frame: RefObject<HTMLIFrameElemen
       try {
         const data = await docsRequest<LiveData>(url!);
         if (!live) return;
-        // A replaced version has no rows any more. Keep what is on screen and let the reader offer the new version.
+        // A replaced version has no rows any more, so the reader offers the new one.
         if (Object.values(data.sources).every(view => view.updatedAt === null) && latest.current) newer(data.currentVersion);
         latest.current = data.sources;
         setState({ url: url!, data, failed: false });
@@ -58,13 +59,13 @@ export function useDocData(url: string | null, frame: RefObject<HTMLIFrameElemen
   return { send, state: state?.url === url ? state : null };
 }
 
-/** One short phrase in the reader's toolbar: how old the rows on the page are. */
-export function DocDataStatus({ state }: { state: ReturnType<typeof useDocData>["state"] }) {
+/** One short phrase in the reader's toolbar: how old the rows on the page are. `missing` is the page's own report of a name without a source. */
+export function DocDataStatus({ state, missing }: { state: ReturnType<typeof useDocData>["state"]; missing: boolean }) {
   const { locale, tr } = useDocsText();
   const views = Object.values(state?.data?.sources ?? {}), times = views.flatMap(view => view.updatedAt ?? []).sort();
-  if (!state) return <span>{tr("Updating data…", "正在更新数据…", "Atualizando dados…", "Daten werden aktualisiert …")}</span>;
-  if (!times.length) return <span className="text-warning">{tr("Live data unavailable", "实时数据不可用", "Dados ao vivo indisponíveis", "Live-Daten nicht verfügbar")}</span>;
-  if (times.length < views.length) return <span className="text-warning">{tr("Some live data unavailable", "部分实时数据不可用", "Parte dos dados ao vivo indisponível", "Live-Daten teilweise nicht verfügbar")}</span>;
+  if (!state && !missing) return <span>{tr("Updating data…", "正在更新数据…", "Atualizando dados…", "Daten werden aktualisiert …")}</span>;
+  if (!state || !times.length) return <span className="text-warning">{tr("Live data unavailable", "实时数据不可用", "Dados ao vivo indisponíveis", "Live-Daten nicht verfügbar")}</span>;
+  if (missing || times.length < views.length) return <span className="text-warning">{tr("Some live data unavailable", "部分实时数据不可用", "Parte dos dados ao vivo indisponível", "Live-Daten teilweise nicht verfügbar")}</span>;
   const at = new Date(times[0]!), today = at.toDateString() === new Date().toDateString();
   const time = today ? new Intl.DateTimeFormat(localeTag(locale), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at) : formatDocTime(at, locale, false);
   const stale = state.failed || views.some(view => view.stale);

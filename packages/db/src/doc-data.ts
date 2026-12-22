@@ -134,13 +134,29 @@ export function docDataJson(views: Record<string, DocDataView>) {
   return JSON.stringify(views).replace(/[<>&\u2028\u2029]/g, char => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
 }
 
+/** The policy the script below needs. Every response that carries rows sends it. */
+export const DOC_DATA_CSP = "require-trusted-types-for 'script'; trusted-types default";
+
 /**
- * Runs before anything the author wrote. It removes the one network API the frame's policy cannot block (WebRTC), then
- * offers `waka.data(name, callback)`. A page whose rows are gone says so itself, so a download or a PDF is not read as empty.
+ * Runs before anything the author wrote. It closes the one network API a content policy cannot block (WebRTC): it removes the
+ * constructors, and its Trusted Types policy refuses the ways to get a fresh window that still has them: `srcdoc`, also inside
+ * markup or behind an XML entity, `document.write` and `javascript:` addresses. It uses builtins saved at the start, because the
+ * author can replace them. A browser without Trusted Types gets no rows.
+ *
+ * Then it offers `waka.data(name, callback)`. A name without rows, or without a source because its account was deleted, calls
+ * back with an empty, stale result. The page says so itself, so nobody takes it for an empty list, and tells the reader page
+ * when a source is missing: the server has no trace of a deleted one.
  */
 const SCRIPT = String.raw`
 (() => {
-  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport"]) {
+  const { apply } = Reflect, { includes, toLowerCase } = String.prototype, supported = !!window.trustedTypes;
+  const has = (text, part) => apply(includes, apply(toLowerCase, text, []), [part]);
+  if (supported) trustedTypes.createPolicy("default", {
+    createHTML: (html, type, sink) => has(sink, "srcdoc") || has(sink, "write") || has(html, "srcdoc") || has(html, "<!entity") ? "" : html,
+    createScript: (code, type, sink) => has(sink, "location") ? null : code,
+    createScriptURL: (url) => url,
+  });
+  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "XSLTProcessor"]) {
     try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }); } catch {}
   }
   const gone = {
@@ -149,19 +165,29 @@ const SCRIPT = String.raw`
     pt: "Os dados ao vivo não estão disponíveis no momento. Esta página está incompleta.",
     de: "Live-Daten sind derzeit nicht verfügbar. Diese Seite ist unvollständig.",
   };
-  const parse = JSON.parse, listeners = [], used = new Set();
-  let views = parse(document.getElementById("waka-doc-data").textContent), notice;
+  const old = {
+    en: "Update your browser to see the live data on this page.",
+    zh: "请更新浏览器以查看此页面的实时数据。",
+    pt: "Atualize o navegador para ver os dados ao vivo desta página.",
+    de: "Aktualisieren Sie Ihren Browser, um die Live-Daten dieser Seite zu sehen.",
+  };
+  const listeners = [], used = new Set(), holder = document.getElementById("waka-doc-data");
+  let views = supported ? JSON.parse(holder.textContent) : {}, notice;
+  if (!supported) holder.textContent = "{}";
   const view = (name) => Object.hasOwn(views, name) ? views[name] : { rows: [], updatedAt: null, stale: true };
   const show = () => {
-    const missing = [...used].some((name) => view(name).updatedAt === null);
-    if (missing && !notice?.isConnected) {
+    const empty = [...used].some((name) => view(name).updatedAt === null);
+    if (empty && !notice?.isConnected) {
       notice = document.createElement("p");
       notice.className = "waka-callout is-warning";
       notice.setAttribute("role", "status");
       notice.dataset.wakaDataNotice = "";
-      notice.textContent = gone[document.documentElement.lang.slice(0, 2).toLowerCase()] ?? gone.en;
+      const texts = supported ? gone : old;
+      notice.textContent = texts[document.documentElement.lang.slice(0, 2).toLowerCase()] ?? texts.en;
       (document.querySelector(".waka-doc") ?? document.body).prepend(notice);
-    } else if (!missing) notice?.remove();
+    } else if (!empty) notice?.remove();
+    const missing = [...used].some((name) => !Object.hasOwn(views, name));
+    if (window.parent !== window) window.parent.postMessage({ type: "waka:doc-data-state", missing }, "*");
   };
   const call = ({ name, callback }) => {
     // One failing callback must not stop the others.
@@ -174,8 +200,15 @@ const SCRIPT = String.raw`
       ready(() => { listeners.push(listener); used.add(listener.name); call(listener); show(); });
     },
   });
+  // In a downloaded file "#part" would resolve to the file around this frame, and following it would close the page.
+  if (location.href === "about:srcdoc") addEventListener("click", (event) => {
+    const link = event.target.closest?.("a[href^='#']");
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    document.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView();
+  });
   addEventListener("message", (event) => {
-    if (window.parent === window || event.source !== window.parent || event.data?.type !== "waka:doc-data") return;
+    if (!supported || window.parent === window || event.source !== window.parent || event.data?.type !== "waka:doc-data") return;
     views = event.data.sources;
     listeners.forEach(call);
     show();
@@ -186,7 +219,7 @@ const SCRIPT = String.raw`
 const DATA_OPEN = '<script type="application/json" id="waka-doc-data" data-waka-ui-kit="">';
 const EMPTY = DATA_OPEN + "{}</script>";
 
-/** Goes into the head of a live Doc's snapshot, after the UI kit and before the author's tags. */
+/** Goes first into the head of a live Doc's snapshot: the UI kit and the author's scripts need its policy. */
 export const DOC_DATA_HEAD = `${EMPTY}<script data-waka-ui-kit="">${SCRIPT}</script>`;
 
 /** Put the current rows into a stored snapshot. The first placeholder is ours: publication writes it ahead of the author's tags. */
@@ -204,5 +237,5 @@ const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, 
  * the frame inherits this policy, and `frame-src 'none'` stops it from navigating anywhere with the rows.
  */
 export function docDataFile(page: Uint8Array, title: string) {
-  return Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${attribute(title)}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe sandbox="allow-scripts" title="${attribute(title)}" srcdoc="${attribute(Buffer.from(page).toString())}"></iframe></body></html>`);
+  return Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'; ${DOC_DATA_CSP}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${attribute(title)}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe sandbox="allow-scripts" title="${attribute(title)}" srcdoc="${attribute(Buffer.from(page).toString())}"></iframe></body></html>`);
 }

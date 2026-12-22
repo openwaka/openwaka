@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { mcpFetch } from "@waka/connector-client/mcp";
-import { readDocPdf, type DocSourceFormat } from "@waka/db";
+import { DOC_DATA_CSP, DOC_DATA_HEAD, readDocPdf, type DocSourceFormat } from "@waka/db";
 import { chromium, type Browser, type Route } from "playwright-core";
 
 import { authBaseURL } from "../auth/origin";
@@ -124,6 +124,8 @@ export function resolveFontCssPath(
 
 export function interactivePdfRoute(snapshot: Uint8Array) {
   let served = false;
+  // The snapshot of a live Doc carries the policy this rule needs. Its scripts run with rows on our own server.
+  const live = Buffer.from(snapshot).includes(DOC_DATA_HEAD.slice(DOC_DATA_HEAD.indexOf("</script>")));
   return async (route: Route) => {
     const request = route.request();
     if (served || request.method() !== "GET" || request.resourceType() !== "document" || request.url() !== `${PDF_ORIGIN}/`) {
@@ -133,7 +135,7 @@ export function interactivePdfRoute(snapshot: Uint8Array) {
     return route.fulfill({
       contentType: "text/html; charset=utf-8",
       headers: {
-        "content-security-policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'",
+        "content-security-policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" + (live ? "; " + DOC_DATA_CSP : ""),
       },
       body: Buffer.from(snapshot),
     });

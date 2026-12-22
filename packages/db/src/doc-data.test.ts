@@ -101,13 +101,16 @@ test("definitions compare by meaning; only literal names are read from a page", 
 test("the page API calls back on load and on every refresh from the reader only", async () => {
   const [, json, script] = /^<script type="application\/json"[^>]*>(\{\})<\/script><script[^>]*>([\s\S]*)<\/script>$/.exec(DOC_DATA_HEAD)!;
   assert.equal(json, "{}");
-  const parent = {}, notices: string[] = [];
+  const states: unknown[] = [], parent = { postMessage: (data: unknown) => states.push(data) }, notices: string[] = [];
+  type Policy = Record<"createHTML" | "createScript", (value: string, type: string, sink: string) => string | null>;
+  let policy: Policy | undefined;
+  const trustedTypes = { createPolicy: (name: string, rules: Policy) => { assert.equal(name, "default"); policy = rules; } };
   let message: (event: unknown) => void = () => {};
   const view = (n: number) => ({ rows: [{ n }], updatedAt: "2026-05-10T00:00:00.000Z", stale: false });
-  const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {} };
+  const window: Record<string, unknown> = { parent, RTCPeerConnection: class {}, webkitRTCPeerConnection: class {}, WebTransport: class {}, trustedTypes };
   const calls: unknown[] = [];
   runInNewContext(script!, {
-    window, structuredClone, queueMicrotask, JSON, Object, Set, String, console: { error: () => calls.push("error") },
+    window, trustedTypes, location: { href: "https://waka.example/p/1/raw" }, structuredClone, queueMicrotask, JSON, Reflect, Object, Set, String, console: { error: () => calls.push("error") },
     addEventListener: (_: string, listener: typeof message) => { message = listener; },
     document: {
       readyState: "complete", documentElement: { lang: "de-DE" }, querySelector: () => null, body: { prepend: (node: { textContent: string }) => notices.push(node.textContent) },
@@ -115,10 +118,14 @@ test("the page API calls back on load and on every refresh from the reader only"
       createElement: () => ({ dataset: {}, setAttribute() {}, isConnected: true, remove: () => notices.push("removed") }),
     },
   });
-  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport"]) {
+  for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "mozRTCPeerConnection", "WebTransport", "XSLTProcessor"]) {
     assert.equal(window[name], undefined);
     assert.equal(Object.getOwnPropertyDescriptor(window, name)?.configurable, false);
   }
+  // The ways to a fresh window with the constructors back are refused; ordinary page code is not.
+  for (const [html, sink] of [["<p>", "HTMLIFrameElement srcdoc"], ["<p>", "Document write"], ["<IFrame SrcDoc=x>", "Element innerHTML"], ["<!ENTITY x '&#105;frame'>", "DOMParser parseFromString"]] as const) assert.equal(policy!.createHTML(html, "TrustedHTML", sink), "");
+  assert.equal(policy!.createHTML("<b>1</b>", "TrustedHTML", "Element innerHTML"), "<b>1</b>");
+  assert.equal(policy!.createScript("x()", "TrustedScript", "Location href"), null);
   const { data } = window.waka as { data: (name: string, callback: (view: { rows: { n: number }[] }) => void) => void };
   data("orders", () => { throw new Error("broken chart"); });
   data("orders", ({ rows }) => { calls.push(rows[0]!.n); rows[0]!.n = 99; });
@@ -130,10 +137,12 @@ test("the page API calls back on load and on every refresh from the reader only"
   // One failing callback does not stop the next, and a page cannot edit another callback's rows.
   assert.deepEqual(calls, ["error", 1, "error", 2]);
   assert.deepEqual(notices, []);
-  data("missing", ({ rows }) => calls.push(rows.length));
+  assert.deepEqual({ ...states.at(-1) as object }, { type: "waka:doc-data-state", missing: false });
+  data("missing", view => calls.push({ ...view, rows: view.rows.length }));
   await Promise.resolve();
-  assert.equal(calls.at(-1), 0);
+  assert.deepEqual({ ...calls.at(-1) as object }, { rows: 0, updatedAt: null, stale: true });
   assert.match(notices[0]!, /^Live-Daten/);
+  assert.deepEqual({ ...states.at(-1) as object }, { type: "waka:doc-data-state", missing: true });
 });
 
 async function liveDoc(personal = false) {

@@ -421,7 +421,7 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   assert.ok(text.includes(DOC_FRAME_SCRIPT_PATH));
   const csp = framed.headers.get("content-security-policy")!;
   assert.match(csp, /^sandbox allow-scripts; default-src 'none'/);
-  for (const rule of ["connect-src 'none'", "img-src data: blob:", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "worker-src 'none'", "webrtc 'block'"]) assert.ok(csp.includes(rule), rule);
+  for (const rule of ["connect-src 'none'", "img-src data: blob:", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "worker-src 'none'", "require-trusted-types-for 'script'", "trusted-types default"]) assert.ok(csp.includes(rule), rule);
   assert.doesNotMatch(csp, /popups|downloads|navigation|https:;/);
   assert.equal(framed.headers.get("x-dns-prefetch-control"), "off");
   assert.equal(framed.headers.get("cache-control"), "private, no-store");
@@ -453,6 +453,19 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   assert.deepEqual(await kinds(), [["doc", false], ["doc", true]]);
   const listing = await (await docsListResponse(actor, new URL("http://localhost/"))).json() as { items: { kind: string }[] };
   assert.deepEqual(listing.items.map(item => item.kind), ["doc"]);
+});
+
+test("a page whose account was deleted still answers, without rows", async t => {
+  const { blobs, actor, docId, data } = await liveDoc(t);
+  const input = { blobs, docId, userId: actor.userId }, read = async () => (await docDataResponse(input)).json();
+  assert.deepEqual((await read()).sources.orders.rows, [{ id: 1, owner: { name: "Ana" } }]);
+  await db.delete(tables.connection).where(eq(tables.connection.id, data[0]!.connectionId));
+  // The reader sends this to a page that is already open: no name has a source, so every callback gets an empty, stale result.
+  assert.deepEqual(await read(), { sources: {}, nextRefreshAt: null, currentVersion: 1 });
+  assert.equal((await (await docDetailResponse(docId, actor.userId, undefined, blobs)).json()).live, false);
+  const text = await (await docFileResponse({ ...input, mode: "frame", destination: "iframe", site: "same-origin" })).text();
+  assert.match(text, /id="waka-doc-data"[^>]*>\{\}<\/script>/);
+  assert.doesNotMatch(text, /"Ana"/);
 });
 
 test("closing a public Doc stops outsiders at every address at once", async t => {

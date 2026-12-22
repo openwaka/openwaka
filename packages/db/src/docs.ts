@@ -208,7 +208,7 @@ function interactiveSnapshot(bytes: Uint8Array, live = false) {
   head.childNodes = head.childNodes.filter(n => !("tagName" in n && (n.attrs.some(a => a.name === "data-waka-ui-kit") || (n.tagName === "meta" &&
     n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))))));
   // The charset stays first for the reader's frame script. The kit precedes author styles and scripts.
-  head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${DOC_UI_KIT}${live ? DOC_DATA_HEAD : ""}`).childNodes);
+  head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${live ? DOC_DATA_HEAD : ""}${DOC_UI_KIT}`).childNodes);
   try { return Buffer.from(serialize(root)); } catch { throw new DocError("invalid_doc"); }
 }
 

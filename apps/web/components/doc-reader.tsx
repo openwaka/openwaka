@@ -92,9 +92,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   const [attachmentBusy, setAttachmentBusy] = useState<string | null>(null);
   const [attachmentError, setAttachmentError] = useState<{ key: string; message: string } | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  // The version whose page asks for live data that no longer has a source.
+  const [missingData, setMissingData] = useState<string | null>(null);
   // Members pin the version they see; visitors pin the snapshot the metadata described.
   const pinned = doc && (doc.member ? `version=${doc.version.number}` : `snapshot=${encodeURIComponent(doc.version.snapshot ?? "")}`);
   const latestShown = doc?.version.number === doc?.currentVersion;
+  const dataMissing = !!pinned && missingData === pinned, showsData = latestShown && (doc?.live || dataMissing);
   const liveData = useDocData(doc?.live && latestShown ? `/api/docs/${docId}/data?${pinned}` : null, frame, {
     denied: () => setReload((n) => n + 1), newer: (version) => { if (doc && version > doc.currentVersion) setNewVersion(version); },
   });
@@ -225,7 +228,7 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
   // toolbar already says so and offers Retry.
   const onFrameMessage = useEffectEvent((event: MessageEvent) => {
     if (!doc || event.source !== frame.current?.contentWindow) return;
-    const data = event.data as { type?: unknown; name?: unknown; href?: unknown } | null;
+    const data = event.data as { type?: unknown; name?: unknown; href?: unknown; missing?: unknown } | null;
     if (data?.type === "waka:doc-ready") {
       liveData.send();
       if (!publicDocs && doc.id === docId && !observedOpen.current) {
@@ -234,9 +237,13 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
       }
       return;
     }
+    if (data?.type === "waka:doc-data-state") {
+      setMissingData(data.missing === true && pinned ? pinned : null);
+      return;
+    }
     if (data?.type === "waka:doc-link") {
       // Only a click can ask, and only one question at a time.
-      if (doc.live && navigator.userActivation?.isActive !== false) setLink((open) => open ?? docLinkHref(data.href));
+      if ((doc.live || dataMissing) && navigator.userActivation?.isActive !== false) setLink((open) => open ?? docLinkHref(data.href));
       return;
     }
     if (doc.version.sourceFormat === "html" || data?.type !== "waka:doc-attachment" || typeof data.name !== "string") return;
@@ -411,9 +418,9 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
                     <span className={shared ? "text-success" : undefined}>{doc.visibility === "specific" ? tr("Specific people", "仅指定人", "Pessoas específicas", "Bestimmte Personen") : shared ? tr("Public", "公开", "Público", "Öffentlich") : tr("Team only", "仅团队可见", "Somente a equipe", "Nur Team")}</span>
                   </>
                 ) : null}
-                <span className={cn("truncate whitespace-pre", doc.live && latestShown && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
-                {doc.live && latestShown ? (
-                  <span role="status" className="truncate whitespace-pre"><span className={doc.member ? undefined : "max-md:hidden"}>{" · "}</span><DocDataStatus state={liveData.state} /></span>
+                <span className={cn("truncate whitespace-pre", showsData && "max-md:hidden")}>{`${doc.member ? " · " : ""}v${doc.version.number} · ${formatDocTime(doc.version.createdAt, locale, false)}`}</span>
+                {showsData ? (
+                  <span role="status" className="truncate whitespace-pre"><span className={doc.member ? undefined : "max-md:hidden"}>{" · "}</span><DocDataStatus state={liveData.state} missing={dataMissing} /></span>
                 ) : null}
               </p>
             </div>

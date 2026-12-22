@@ -4,7 +4,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, docDataConfirmation, docDataFile, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, docDataConfirmation, docDataFile, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 
@@ -43,7 +43,7 @@ export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), 
 export function docHtmlContentCsp(origin?: string, frame = false, live = false) {
   const url = frame && origin ? URL.parse(origin) : null;
   const runtime = url && ["http:", "https:"].includes(url.protocol) ? ` ${url.origin}${DOC_FRAME_SCRIPT_PATH}` : "";
-  return `sandbox ${live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"}; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${live ? "; worker-src 'none'; webrtc 'block'" : ""}`;
+  return `sandbox ${live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"}; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${live ? `; worker-src 'none'; ${DOC_DATA_CSP}` : ""}`;
 }
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
@@ -166,9 +166,9 @@ export function docFileHeaders(title: string, version: number, format: "html" | 
 
 export async function docDataResponse(input: { docId: string; userId: string | null; version?: number; snapshot?: string }) {
   const found = await readDoc(input);
-  const live = input.snapshot === undefined || found.version.sourceSha256 === input.snapshot ? await docLiveData(found, true) : null;
-  if (!live) throw new DocError("not_found");
-  return docJson({ ...live, currentVersion: found.currentVersion });
+  if (input.snapshot !== undefined && found.version.sourceSha256 !== input.snapshot) throw new DocError("not_found");
+  // An open page whose accounts were deleted since asks once more. No sources is the answer that clears its rows.
+  return docJson({ ...(await docLiveData(found, true) ?? { sources: {}, nextRefreshAt: null }), currentVersion: found.currentVersion });
 }
 
 type DocFileInput = { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal;

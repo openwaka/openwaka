@@ -74,6 +74,13 @@ export function vercelDomains(
   }
 
   return {
+    async exists(hostname: string) {
+      const response = await api(domainPath(hostname));
+      if (response.status === 404) return false;
+      await json(response);
+      return true;
+    },
+
     async add(hostname: string) {
       const response = await api(`/v10/${project}`, "POST", {}, JSON.stringify({ name: hostname }));
       // Never adopt (or later delete) a deployment alias that already belonged to this project.

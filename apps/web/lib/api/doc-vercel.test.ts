@@ -41,7 +41,7 @@ test("project verification, team TXT, routing and certificate coverage are indep
   let verified = false, misconfigured = true, verifyCalls = 0, certCalls = 0;
   let txt: string[][] = [];
   let certName = "other.example.org";
-  let addStatus = 200, removeStatus = 204;
+  let addStatus = 200, removeStatus = 204, lookupStatus = 404;
   const requests: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://localhost");
@@ -64,6 +64,7 @@ test("project verification, team TXT, routing and certificate coverage are indep
       return send({ verified }, verified ? 200 : 400);
     }
     if (url.pathname.startsWith("/v9/projects/prj/domains/")) {
+      if (lookupStatus !== 200) return send({}, lookupStatus);
       return send({ name: url.pathname.split("/").at(-1), projectId: "prj", apexName: "example.org", verified,
         verification: [{ type: "TXT", domain: "_vercel.example.org", value: "challenge" }] });
     }
@@ -93,6 +94,11 @@ test("project verification, team TXT, routing and certificate coverage are indep
       assert.ok(name.startsWith("_waka."));
       return txt;
     });
+  assert.equal(await client.exists(hostname), false);
+  lookupStatus = 503;
+  await assert.rejects(client.exists(hostname), /503/);
+  lookupStatus = 200;
+  assert.equal(await client.exists(hostname), true);
   assert.equal(await client.add(hostname), true);
   addStatus = 409;
   assert.equal(await client.add(hostname), false);

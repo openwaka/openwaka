@@ -15,7 +15,8 @@ async function fakeVercel() {
       state.attached = true;
       return send({ name: hostname });
     }
-    if (path === "/v9/projects/prj_fixture/domains/" + hostname && state.attached) {
+    if (path === "/v9/projects/prj_fixture/domains/" + hostname) {
+      if (!state.attached) return res.writeHead(404).end();
       if (req.method === "DELETE") state.attached = false;
       return send({ name: hostname, apexName: "example.test", projectId: "prj_fixture", verified: true });
     }

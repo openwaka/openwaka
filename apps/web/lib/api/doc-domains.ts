@@ -1,5 +1,5 @@
 import { db, tables } from "@waka/db";
-import { and, eq, isNotNull, not } from "drizzle-orm";
+import { and, eq, isNotNull, not, sql } from "drizzle-orm";
 import { z } from "zod";
 import { captureProductEvent } from "../analytics/product-server";
 import { disconnect, expiredClaim, releaseDocDomain } from "./doc-domain-cleanup";
@@ -9,26 +9,37 @@ import { docFailure, docJson } from "./docs-api";
 import { requireOrgMember } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
 
-const { docDomain: domains, organization } = tables;
+const { docDomain: domains } = tables;
 type Provider = ReturnType<typeof vercelDomains>;
 const change = z.object({ action: z.enum(["add", "check", "remove"]), hostname: z.string() });
 
 async function claim(hostname: string, organizationId: string, docId: string, provider: Provider) {
   // A rightful owner can reclaim an expired domain without waiting for the daily cleanup.
   await releaseDocDomain(hostname, provider);
-  return db.transaction(async tx => {
-    // Serialize the quota check only within this team. The primary key arbitrates across teams.
-    await tx.select({ id: organization.id }).from(organization).where(eq(organization.id, organizationId)).for("no key update");
+  if (await provider.exists(hostname)) return "domain_conflict";
+  const reserved = await db.transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"waka:doc-domains:" + organizationId}, 0))`);
     const active = and(eq(domains.organizationId, organizationId), isNotNull(domains.docId), not(expiredClaim));
     if (await tx.$count(domains, active) >= 20) return "domain_limit";
     const [row] = await tx.insert(domains).values({ hostname, organizationId, docId }).onConflictDoNothing().returning();
+    return row ?? "domain_conflict";
+  });
+  if (typeof reserved === "string") return reserved;
+
+  // The reservation is durable before POST. Serialize only this hostname with concurrent removal.
+  const reservation = and(eq(domains.hostname, hostname), eq(domains.createdAt, reserved.createdAt),
+    eq(domains.organizationId, organizationId), eq(domains.docId, docId));
+  return db.transaction(async tx => {
+    const [row] = await tx.select().from(domains).where(reservation).for("update");
     if (!row) return "domain_conflict";
-    if (!await provider.add(hostname)) {
-      // Already registered outside this feature. Never queue that alias for remote deletion.
-      await tx.delete(domains).where(eq(domains.hostname, hostname));
-      return "domain_conflict";
-    }
-    return row;
+    if (await provider.add(hostname)) return row;
+    // A deployment alias raced the preflight. Never enqueue it for remote deletion.
+    await tx.delete(domains).where(reservation);
+    return "domain_conflict";
+  }).catch(async error => {
+    // A lost response may have followed a successful POST. Cleanup can safely retry DELETE.
+    await db.update(domains).set(disconnect).where(reservation);
+    throw error;
   });
 }
 

@@ -42,7 +42,8 @@ async function fixture(t: TestContext) {
   const provider = {
     status: "pending" as DocDomain["status"],
     adds: [] as string[], deletes: [] as string[], failDelete: false,
-    async add(name: string) { this.adds.push(name); return !name.startsWith("reserved."); },
+    async exists(name: string) { return name.startsWith("reserved."); },
+    async add(name: string) { this.adds.push(name); return true; },
     async remove(name: string) {
       this.deletes.push(name);
       if (this.failDelete) throw new Error("provider unavailable");
@@ -78,6 +79,37 @@ test("only the public Doc creator or a team admin can list and change domains, a
   const reserved = "reserved.domain-test.example";
   assert.equal((await call(creator, "add", primary, reserved)).status, 409);
   assert.equal(await lookupDocDomain(reserved), undefined);
+  assert.deepEqual(provider.adds, [hostname], "a pre-existing alias never reaches POST");
+  assert.deepEqual(provider.deletes, [hostname]);
+});
+
+test("a 409 racing the preflight drops only the local claim and never deletes the project alias", async t => {
+  const { creator, call, provider } = await fixture(t);
+  provider.add = async () => false;
+  assert.equal((await call(creator, "add")).status, 409);
+  assert.equal(await lookupDocDomain(hostname), undefined);
+  assert.equal(await pruneDocDomains(provider), 0);
+  assert.deepEqual(provider.deletes, []);
+});
+
+test("a timeout after remote registration leaves a durable isolated row for cleanup without locking the team", async t => {
+  const { creator, primary, provider, call } = await fixture(t);
+  let attached = false;
+  provider.add = async name => {
+    const row = await lookupDocDomain(name);
+    await db.transaction(async tx => {
+      await tx.select().from(tables.organization).where(eq(tables.organization.id, primary.orgId)).for("update", { noWait: true });
+    });
+    attached = row?.docId === primary.docId && !row.verifiedAt;
+    throw new Error("response timed out");
+  };
+  assert.equal((await call(creator, "add")).status, 503);
+  assert.ok(attached);
+  assert.equal((await lookupDocDomain(hostname))?.docId, null);
+  assert.equal((await visit()).status, 404);
+  assert.equal(await pruneDocDomains(provider), 1);
+  assert.deepEqual(provider.deletes, [hostname]);
+  assert.equal(await lookupDocDomain(hostname), undefined);
 });
 
 test("expired claims stop checking and can be reclaimed by another team immediately", async t => {

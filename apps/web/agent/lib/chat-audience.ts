@@ -187,7 +187,7 @@ function readRoomOnce(auth: MemberAuth, principalKey: string, signal?: AbortSign
   let pending = inFlightReads.get(principalKey);
   if (!pending) {
     const teams = auth.current?.authenticator === "waka-teams";
-    const deadline = teams ? teamsVerificationDeadline(String(auth.current?.attributes.teamsConversationType)) : AbortSignal.timeout(SLACK_VERIFICATION_MS);
+    const deadline = teams ? teamsVerificationDeadline() : AbortSignal.timeout(SLACK_VERIFICATION_MS);
     pending = withAbortSignal((teams ? teamsRoom : slackRoom)(auth, deadline), deadline).catch(() => {
       console.warn(`${teams ? "Teams" : "Slack"} audience lookup failed; falling back to restricted mode`);
       return unknown;

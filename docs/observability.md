@@ -24,7 +24,7 @@ For a self-hosted deployment or local override, set `WAKA_FLAG_<NAME>` using the
 
 The [Slack Connect permissions](channels.md#slack-connect-permissions) flag `slack-external-permissions` defaults to off. It uses only `team.id`. Set `WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS` to a team ID for local testing.
 
-The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. Set `WAKA_FLAG_CLOUD_BROWSER` to a comma-separated list of team IDs.
+The [cloud browser](agent.md#cloud-browser) flag `cloud-browser` defaults to off and uses only `team.id`. It is on only for team IDs listed in [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser); `FLAGS` alone cannot turn it on.
 
 The [Slack external UX](channels.md#identity) flag `slack-external-ux` defaults to off. To try it for one team, target its OpenWaka `team.id` in Vercel Flags or set `WAKA_FLAG_SLACK_EXTERNAL_UX=org_beta_1` with your team ID. Refusals supply only `team.id`. Review cards also supply the requester's OpenWaka `user.id`. Neither passes email.
 

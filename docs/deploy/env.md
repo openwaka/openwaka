@@ -117,7 +117,7 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Overrides the default-off `cloud-browser` flag, which lets Waka [use websites](../agent.md#cloud-browser). Use a comma-separated list of team IDs. The browser's sandbox template is built only when this or `FLAGS` is set at build time. |
+| `WAKA_FLAG_CLOUD_BROWSER` | Optional | Comma-separated list of team IDs that may let Waka [use websites](../agent.md#cloud-browser). The build installs the browser in its sandbox template only when this is set, so redeploy after setting it. A `cloud-browser` flag in `FLAGS` has no effect without it. With it set, a failed browser install fails the build. |
 
 ### Microsoft Teams
 

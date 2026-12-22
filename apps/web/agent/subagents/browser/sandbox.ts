@@ -4,11 +4,12 @@ import { DockerSandbox } from "eve/sandbox/docker";
 import { VercelSandbox } from "eve/sandbox/vercel";
 
 import { logEvent } from "../../../lib/event-log";
+import { cloudBrowserInstalled } from "../../../lib/feature-flags";
 import { BROWSER_SETUP, installBrowser } from "../../lib/browser-runtime";
 import { VERCEL_WORKSPACE_IMAGE } from "../../sandbox";
 
-/** A deployment that cannot turn the cloud browser on for any team does not build its template. */
-const prepare = process.env.WAKA_FLAG_CLOUD_BROWSER || process.env.FLAGS
+/** Without the feature a build prepares nothing here, so it cannot take longer or fail because of it. */
+const prepare = cloudBrowserInstalled()
   ? async (sandbox: Pick<SandboxSession, "run">) => {
     try {
       await installBrowser(sandbox);

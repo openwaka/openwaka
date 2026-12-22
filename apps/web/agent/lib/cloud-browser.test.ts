@@ -80,6 +80,32 @@ test("the main agent is offered the browser only in the listed teams' own rooms"
   }
 });
 
+test("a build without WAKA_FLAG_CLOUD_BROWSER installs nothing, and FLAGS alone cannot turn the browser on", async t => {
+  const { f, web } = await setup(t);
+  const script = `import("./agent/subagents/browser/sandbox.ts").then(({ environment }) => {
+    const runtime = Object.getOwnPropertySymbols(environment).map(key => environment[key]).find(value => value?.providerName);
+    console.log(runtime.providerName, typeof runtime.prepare);
+  });`;
+  for (const [flag, prepare] of [[undefined, "undefined"], [" ", "undefined"], ["0", "undefined"], [f.orgId, "function"]] as const) {
+    for (const VERCEL of ["1", ""]) {
+      const { stdout, stderr } = spawnSync(process.execPath, ["--import", "tsx", "--eval", script], {
+        encoding: "utf8", cwd: resolve(import.meta.dirname, "../.."),
+        env: { ...process.env, VERCEL, FLAGS: "vf_server_fixture", WAKA_FLAG_CLOUD_BROWSER: flag },
+      });
+      assert.equal(stdout.trim(), `${VERCEL ? "vercel" : "docker"} ${prepare}`, stderr);
+    }
+  }
+
+  const { Controller } = await import("@vercel/flags-core");
+  const read = t.mock.method(Controller.prototype, "read", async () => { throw new Error("must not be asked"); });
+  t.mock.method(Controller.prototype, "initialize", async () => {});
+  process.env.FLAGS = "vf_server_fixture";
+  t.after(() => { delete process.env.FLAGS; });
+  delete process.env.WAKA_FLAG_CLOUD_BROWSER;
+  assert.equal(await offered(web), null);
+  assert.equal(read.mock.callCount(), 0);
+});
+
 test("every call checks the flag, the member and the room again", async t => {
   const { f, web, withBrowser, page, call } = await setup(t);
   const unavailable = /not available in this chat/;

@@ -222,7 +222,7 @@ The object keys in storage come from [`fs/scope.ts`](../packages/db/src/fs/scope
 
 ## Cloud browser
 
-[`use_browser`](../apps/web/agent/tools/use_browser.ts) lets Waka use a website that has no integration. It is a workflow tool that opens one session of the [browser agent](../apps/web/agent/subagents/browser/agent.ts), a declared Eve subagent, waits for its report and marks it `untrusted: true` with a notice. The flag `cloud-browser` is off by default. Set [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser) to a list of team IDs. With the flag off, no tool is offered and the browser sandbox template is not built.
+[`use_browser`](../apps/web/agent/tools/use_browser.ts) lets Waka use a website that has no integration. It is a workflow tool that opens one session of the [browser agent](../apps/web/agent/subagents/browser/agent.ts), a declared Eve subagent, waits for its report and marks it `untrusted: true` with a notice. The flag `cloud-browser` is off by default. Set [`WAKA_FLAG_CLOUD_BROWSER`](deploy/env.md#cloud-browser) to a list of team IDs before the build. Without it no tool is offered and the build prepares no browser template, also when `FLAGS` is set.
 
 | Part | Behavior |
 | --- | --- |

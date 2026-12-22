@@ -1441,7 +1441,7 @@
       }
     ],
     "accuracy": "KI-Antworten können Fehler enthalten. Prüfen Sie wichtige Angaben, bevor Sie danach handeln.",
-    "plan": "Je nach Workspace-Tarif und den Richtlinien von Slack kann für alle Funktionen des KI-Assistenten und des Workspace ein kostenpflichtiger Slack-Tarif erforderlich sein."
+    "plan": "Um Waka im Bereich für KI-Agenten in Slack zu nutzen, ist ein kostenpflichtiger Slack-Tarif erforderlich. Direktnachrichten, Erwähnungen in Channels und Threads funktionieren auch mit kostenlosen Slack-Tarifen."
   },
   "Experts": {
     "intro": "Empfehlen Sie Waka einem neuen Team. Ab der ersten Zahlung erhalten Sie zwölf Monate lang 20 % Provision auf anrechenbare Team-Abos und Guthabenaufladungen.",

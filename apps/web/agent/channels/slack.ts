@@ -528,7 +528,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved }, next(card), pending?.locale) as ReturnType<typeof next>;
+      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -677,6 +677,7 @@ const slack = slackChannel({
             kind: request.kind,
             prompt: request.prompt,
             options: request.options,
+            requester: typeof attrs?.slackUserId === "string" ? attrs.slackUserId : undefined,
           },
           fallback,
         );

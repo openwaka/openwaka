@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 89159618a702
+source: 43a7c5ff3774
 ---
 
 ## Überblick
@@ -31,10 +31,10 @@ Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwor
 4. Nach jeder Nachricht, Datei oder Begrüßung von Waka können Sie 7 Tage lang ohne @Erwähnung im Thread antworten. Vollmitglieder können automatische Antworten in einem Kanal-Thread mit `!mute` für 7 Tage pausieren. Erwähnt ein Mitglied @Waka erneut, geht es mit dem bisherigen Kontext weiter. Beide Befehle sind kostenlos.
 5. Freigaben und Anmeldelinks finden Sie in Ihren Direktnachrichten. Antworten und [geplante Ergebnisse](scheduled-tasks.md) gehen standardmäßig in den ursprünglichen Thread oder Direktchat.
 6. Bitten Sie Waka im Direktchat oder Kanal „Poste diese Zusammenfassung in #vertrieb“. Oder fügen Sie einen Slack-Nachrichtenlink ein und bitten Sie „Antworte in diesem Thread“. In einem anderen Kanal oder Thread fügt Waka Ihren Namen hinzu, sofern er verfügbar ist. Falls eine Freigabe nötig ist, prüfen Sie den Zielthread und den Entwurf in Ihrer Direktnachricht. Waka muss im Kanal sein. In privaten oder geteilten Kanälen müssen auch Sie Mitglied sein. Externe können nur im aktuellen Kanal posten lassen, wenn neue Beiträge automatisch veröffentlicht werden.
-7. Fragen Sie „In welchen Kanälen bist du?“ oder „Fasse #vertrieb täglich zusammen.“ In verifizierten internen Slack-Chats können Aufgaben Nachrichten und Dateien ihres Zielkanals lesen. Um weitere Kanäle aufzulisten oder zu lesen, denen Waka beigetreten ist, muss die Person, die die Aufgabe erstellt hat, ein verifiziertes Workspace-Mitglied sein. Privaten oder geteilten Kanälen muss sie selbst angehören. Nennen Sie in einer Direktnachricht den Kanal. Aufgaben lesen keine Direkt- oder Gruppendirektnachrichten.
+7. Fragen Sie „In welchen Kanälen bist du?“ oder „Fasse #vertrieb täglich zusammen.“ In verifizierten internen Slack-Chats können Aufgaben Nachrichten und Dateien ihres Zielkanals lesen. Private und geteilte Kanäle listet und liest Waka nur im jeweiligen Kanal oder in Ihrer Einzel-Direktnachricht mit Waka, damit deren Nachrichten und Dateien nicht in andere Kanäle gelangen. Sie müssen diesen Kanälen selbst angehören. Für Aufgaben gilt dasselbe. Um weitere Kanäle aufzulisten oder zu lesen, denen Waka beigetreten ist, muss die Person, die die Aufgabe erstellt hat, ein verifiziertes Workspace-Mitglied sein. Nennen Sie in einer Direktnachricht den Kanal. Aufgaben lesen keine Direkt- oder Gruppendirektnachrichten.
 8. Probieren Sie „Schick Anna die Zusammenfassung als Direktnachricht.“ Prüfen Sie vor der Freigabe Empfänger und Vorschau. Geben Sie bei Namensgleichheit den Benutzernamen an. Bei Nachrichten an andere Vollmitglieder desselben Workspaces nennt Waka Ihren Namen. Sie können sich auch selbst schreiben. In externen oder ungeprüften Räumen und Räumen mit Gästen kann Waka nur auf direkte Anfrage den aktuellen Kanal lesen, keine Kanäle suchen und keine Direktnachrichten an Kollegen senden. Andere Direktnachrichten kann Waka nicht lesen. Wenn Waka Ihnen eine Nachricht von jemandem aus dem Team übermittelt, können Sie Ihre Antwort zurückschicken lassen. Waka fragt Sie vor dem Versand um Erlaubnis.
 
-Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Eine Neuinstallation aktualisiert den Zugang.
+Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack entfernen. Waka antwortet dann nicht mehr und leert den Thread-Cache. Für Direktnachrichten und relevante Threads speichert er bis zu 50 Nachrichten für 30 Tage, einzelne Nachrichten für 7 Tage. Verbinden Sie einen anderen Workspace, geschieht dasselbe mit dem bisherigen. Eine Neuinstallation aktualisiert den Zugang.
 
 ## Grenzen
 

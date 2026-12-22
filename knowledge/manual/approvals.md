@@ -16,6 +16,7 @@ ownerDoc: docs/channels.md
 Declining cancels the action. Waka asks before these actions.
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
+- [Creating a Slack channel, inviting people or having Waka join one](slack-channel-management.md).
 - An admin changing the team’s communication style or workspace instructions in chat.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
 - Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.

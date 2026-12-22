@@ -252,6 +252,7 @@ test("refusals, partial invitations and lost responses are reported as they are"
   f.state.inviteErrors.UBOB0001 = "user_is_restricted";
   const partial = await run({ name: "launch", people: ["alice", "bob"] });
   assert.deepEqual([partial.ok, partial.members, partial.notAdded], [true, ["Tom (@sender)", "Alice (@alice)"], ["Bob (@bob)"]]);
+  assert.match(String(partial.message), /^The requester approved this on the card, but Slack did not add everyone\./);
   f.state.inviteErrors = {};
 
   // Alice is already there, so Slack's reason for her must not be given for Bob.

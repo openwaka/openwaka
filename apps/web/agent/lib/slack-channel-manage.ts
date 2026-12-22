@@ -220,7 +220,7 @@ async function invite(botToken: string, channel: string, people: Person[], signa
     return error === undefined ? undefined : sanitizedSlackError(error);
   }) : [response.ok ? undefined : response.code];
   return { outcome: members.length ? "partial" as const : "failed" as const, code: codes.find(Boolean), ...known,
-    notAdded: missing.map(label), message: [...(codes.some(Boolean) ? [REFUSED] : []), ...new Set(codes.map(code => failed(code).message))].join(" ") };
+    notAdded: missing.map(label), message: [...(codes.some(Boolean) ? ["The requester approved this on the card, but Slack did not add everyone."] : []), ...new Set(codes.map(code => failed(code).message))].join(" ") };
 }
 
 type Outcome = "success" | "partial" | "failed" | "unconfirmed" | "blocked";

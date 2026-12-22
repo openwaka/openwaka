@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@waka/db";
 import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
@@ -39,6 +40,27 @@ const conversation = z.object({
   teamsTenantId: z.string().min(1), teamsUserId: z.string().min(1), teamsAadObjectId: z.string().min(1),
 });
 
+// Progress and approval callbacks can exhaust the Connector roster quota just before
+// a final reply. Retry only member GETs within the original verification deadline.
+const verificationFetch: typeof fetch = async (input, init) => {
+  const read = () => fetch(input, init);
+  let response = await read();
+  if (init?.method !== "GET" || typeof input !== "string" ||
+      !/\/v3\/conversations\/[^/]+\/members(?:\/[^/]+)?$/.test(new URL(input).pathname)) return response;
+  const signal = init.signal ?? undefined;
+  for (const fallback of [2000, 4000]) {
+    if (response.status !== 429) break;
+    const header = response.headers.get("retry-after")?.trim();
+    const delay = !header ? fallback : /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+    if (!Number.isFinite(delay) || delay > 20_000) break;
+    await response.body?.cancel();
+    await sleep(Math.max(0, delay), undefined, { signal });
+    signal?.throwIfAborted();
+    response = await read();
+  }
+  return response;
+};
+
 // Callers must verify current workspace membership. Never auto-enroll anyone on a resumed turn.
 async function verifyRoom(orgId: string, userId: string, attrs: Record<string, unknown>, signal?: AbortSignal) {
   const settings = readTeamsSettings();
@@ -60,7 +82,7 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   const handle = installedTeamsHandle(settings, {
     tenantId: id.teamsTenantId, conversationId: room, conversationType: scope,
     serviceUrl: link.serviceUrl, bot: recipient, triggeringUser: from,
-  }, timeout);
+  }, timeout, verificationFetch);
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
   if (!roster || timeout.aborted) return;

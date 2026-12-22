@@ -8,7 +8,7 @@ import { teamsMembership } from "./teams-member";
 import { teamsChannelHost } from "./teams-history";
 import { createTeamsTypingEvents, stopTeamsTyping } from "./teams-feedback";
 import { captureEvents } from "../../lib/event-log-fixture";
-import { teamsHandle } from "./teams-directory";
+import { matchesTeamsThread, teamsHandle } from "./teams-directory";
 import { teamsMessaging } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
@@ -189,12 +189,20 @@ test("Teams emits a single localized progress note for active work and rechecks 
   const pending: Promise<unknown>[] = [];
   const ctx = { session, channel: adapter.createAdapterContext({ state }), waitUntil: (task: Promise<unknown>) => pending.push(task) } as never;
   let now = Date.now(), external = false, onRateLimit: (() => void) | undefined;
+  let limits = 0, reads = 0;
   const posts: { path: string; text: string }[] = [];
   t.mock.method(Date, "now", () => now);
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (pathname.endsWith("/members/sender")) return Response.json(sender);
+    if (pathname.endsWith("/members")) {
+      reads++;
+      if (limits > 0) {
+        limits--;
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+    }
     if (pathname.endsWith("/members")) return Response.json(external ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
     const body = JSON.parse(String(init.body));
     if (body.type === "message") {
@@ -207,6 +215,20 @@ test("Teams emits a single localized progress note for active work and rechecks 
     }
     return Response.json({ id: "posted" });
   });
+  const verify = () => matchesTeamsThread(orgId, userId, attrs, adapter.createAdapterContext({ state }));
+  limits = 1;
+  assert.equal(await verify(), true, "a throttled roster read can recover before posting");
+  assert.equal(reads, 2);
+  limits = 1;
+  external = true;
+  assert.equal(await verify(), false, "never reuse the previous membership after a 429");
+  assert.equal(reads, 4);
+  external = false;
+  limits = 5;
+  assert.equal(await verify(), false, "persistent throttling fails closed");
+  assert.equal(reads, 7);
+  limits = 0;
+
   const start = () => {
     session.turn.id = randomUUID();
     hooks["turn.started"]({ data: { turnId: session.turn.id } } as never, ctx);

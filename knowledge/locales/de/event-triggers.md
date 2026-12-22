@@ -2,12 +2,12 @@
 id: event-triggers
 title: Auf Webhooks und Slack-Nachrichten reagieren
 summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
-source: 0fc34bd7681f
+source: c8a49306c190
 ---
 
 ## Überblick
 
-Waka kann reagieren, sobald eine App ein Update sendet oder jemand in Slack schreibt. Die Quelle bestimmt, wo Waka auf Ereignisse achtet. Die Aktion legt fest, was dann passiert. So kann Waka etwa Bestellungen markieren, bei denen ein Anruf nötig ist. Das Ergebnis erhält der Ersteller im privaten Webchat.
+Waka kann reagieren, sobald eine App ein Update sendet oder jemand in Slack schreibt. Die Quelle bestimmt, wo Waka auf Ereignisse achtet. Die Aktion legt fest, was dann passiert. So kann Waka etwa Bestellungen markieren, bei denen ein Anruf nötig ist. Wer die Aktion erstellt hat, erhält die Ergebnisse standardmäßig im privaten **Web-Chat**. Wählen Sie **Slack-DM** für eine private Nachricht in Slack. Sie können Waka auch später bitten, die Zustellung zu ändern.
 
 Für jede Aktion gibt es zwei Arten:
 
@@ -18,13 +18,16 @@ Für jede Aktion gibt es zwei Arten:
 
 Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
 
+Verbinden Sie Slack, bevor Sie **Slack-DM** wählen. Waka prüft bei jedem Lauf das Slack-Konto der Person, die die Aktion erstellt hat. Scheitert die Prüfung oder ist Slack getrennt, schlägt die Zustellung fehl. Bei einer neuen Direktnachricht sendet Waka eventuell zuerst den Titel der Aktion.
+
 ## Verwendung
 
 1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Für ein Skript sagen Sie zum Beispiel „Schreib ein Skript, das mir Bestellungen über 500 US-Dollar meldet und den Rest ignoriert“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe. Die Freigabe zeigt das ganze Skript. Ist es für Ihre Chat-App zu lang, bittet Waka Sie, im Webchat weiterzumachen.
 2. Öffnen Sie bei einem Webhook den Einrichtungslink im privaten Webchat. Melden Sie sich an und wählen Sie **Zugangsdaten anzeigen**. Kopieren Sie die Angaben in die sendende App. Kann sie Updates nicht signieren, bitten Sie beim Einrichten um eine Adresse mit gemeinsamem Token. Halten Sie die gesamte Adresse geheim.
 3. Testen Sie die Aktion mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Ein echter Test erfordert Ihre Freigabe.
 4. Wählen Sie unter **Geplante Aufgaben** den Bereich **Ereignisaktionen**. **Neue Aktion** erstellt dort eine Webhook-Aktion, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen, den letzten Lauf zu prüfen oder die Aktion zu pausieren, fortzusetzen oder zu löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
-5. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
+5. Öffnen Sie bei **Skript** vor dem Speichern **Skript testen**. Passen Sie das Beispielereignis im JSON-Format an und wählen Sie **Vorschau ausführen**. Nach höchstens 30 Sekunden sehen Sie die Ausgabe, einen Hinweis zum Überspringen oder einen Python-Fehler. Die Vorschau läuft offline, sendet nichts, speichert keinen Lauf und verbraucht kein Guthaben.
+6. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
 
 ## Grenzen
 

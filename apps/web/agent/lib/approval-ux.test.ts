@@ -14,7 +14,7 @@ import { LOCALES } from "../../lib/locale";
 import { selectedIndices, webBatchCard } from "../../lib/batch-selection";
 import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { slackAlwaysSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
-import { batchPrompt, singlePrompt } from "./connector-approval-copy";
+import { batchPrompt, renamePrompt, singlePrompt } from "./connector-approval-copy";
 import { formatScheduleSummary } from "../tools/reminders";
 import {
   buildLocalizedChatSdkApproval,
@@ -202,6 +202,32 @@ describe("approval-ux typed resolution", () => {
 
 describe("connector approval text", () => {
   const item = { actionId: "mailbox.send_email", account: "Sales", input: { to: "nina@example.test", subject: "Desk lamps", body: "8 lamps at $45 each." } };
+
+  it("shows the entire rename plan with localized headings, scopes and approval controls", () => {
+    const changes = [{ from: "收件箱", scope: "personal" as const, to: "Orders" }, { from: "Staff", scope: "team" as const, to: "Sales" }];
+    for (const locale of LOCALES) {
+      const [single, batch, personal, team] = {
+        en: ["Rename Gmail account?", "Rename 2 Gmail accounts?", "personal", "team"],
+        zh: ["重命名 Gmail 账号？", "重命名 2 个 Gmail 账号？", "个人", "团队"],
+        "pt-BR": ["Renomear a conta do Gmail?", "Renomear 2 contas do Gmail?", "pessoal", "equipe"],
+        de: ["Gmail-Konto umbenennen?", "2 Gmail-Konten umbenennen?", "persönlich", "Team"],
+      }[locale];
+      const one = renamePrompt("Gmail", changes.slice(0, 1), locale, "waka-web");
+      const prompt = renamePrompt("Gmail", changes, locale, "waka-slack");
+      assert.equal(one, `${single}\n• 收件箱 (${personal}) → Orders`);
+      const details = `• 收件箱 (${personal}) → Orders\n• Staff (${team}) → Sales`;
+      assert.equal(prompt, batch + "\n" + details);
+      for (const text of [one, prompt]) assert.equal(inferApprovalLocale(text, locale === "en" ? "zh" : "en"), locale);
+      const interaction = { status: "open", call: { name: "connector_manage_account" }, request: { kind: "approval", prompt } };
+      const blocks = [{ type: "container", child_blocks: [{ type: "rich_text", elements: [] }] }];
+      const slack = localizeSlackApprovalCard({ interaction }, { controls: { text: prompt, blocks } });
+      assert.deepEqual(slack.controls.blocks[0].title, { type: "plain_text", text: batch });
+      assert.deepEqual(slack.controls.blocks[0].child_blocks, [{ type: "section", text: { type: "plain_text", text: details } }]);
+    }
+    const long = Array(20).fill({ from: "a".repeat(40), to: "b".repeat(40), scope: "team" });
+    assert.throws(() => renamePrompt("Gmail", long, "en", "waka-whatsapp"), /fewer/);
+    assert.equal(renamePrompt("Gmail", long, "en", "waka-web").split("\n").length, 21);
+  });
 
   it("names the action, recipient and mailbox, with separate subject and body lines", () => {
     assert.equal(singlePrompt(item, "waka-telegram"),
@@ -1019,7 +1045,7 @@ it("binds localized persistent approvals to the original native card across chan
     const children = slack.controls.blocks[0].child_blocks as typeof actions[];
     assert.deepEqual(children[0].elements.map(b => b.text.text), expected);
     assert.deepEqual(slackAlwaysSelection(children[0].elements[1]), { actionId: actions.elements[0].action_id, attributes: attrs });
-    for (const name of ["connector_disconnect", "connector_execute_batch"]) {
+    for (const name of ["connector_disconnect", "connector_manage_account", "connector_execute_batch"]) {
       const other = localizeSlackApprovalCard({ interaction: { ...interaction, call: { name } } }, parts, locale);
       assert.doesNotMatch(JSON.stringify(other), /waka_always/);
     }

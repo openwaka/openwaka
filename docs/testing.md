@@ -118,13 +118,13 @@ To add a case, create a `*.eval.ts` file under [apps/web/evals/](../apps/web/eva
 
 ### Parallel offline CI
 
-[CI](../.github/workflows/ci.yml) runs 128 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
+[CI](../.github/workflows/ci.yml) runs 131 offline cases in five parallel jobs. Each job has a 20-minute timeout, its own checkout and PostgreSQL service, and pulls the pinned Eve image. No Gateway credentials are required.
 
 | Job | Command | Cases |
 | --- | --- | ---: |
-| `slack-baseline` | `pnpm evals:slack:baseline` | 24 |
+| `slack-baseline` | `pnpm evals:slack:baseline` | 25 |
 | `user-cases-baseline` | `pnpm evals:user-cases:baseline` | 26 |
-| `everyday-baseline` | `pnpm evals:everyday:baseline` | 26 |
+| `everyday-baseline` | `pnpm evals:everyday:baseline` | 28 |
 | `workflows-baseline` | `pnpm evals:workflows:baseline` | 26 |
 | `core-baseline` | `pnpm evals:core:baseline` | 26 |
 
@@ -157,20 +157,27 @@ Use a single ID such as `slack/S37` in place of the folder and tag for a targete
 
 ### User case evals
 
-The [manifest](../apps/web/evals/user-cases/baseline.json) records the category, mode, group, verdict and minimum deterministic and semantic gate counts for each of U01–U50. The [runner](../scripts/run-user-case-baseline.mjs) checks a fresh Eve summary for each group. A missing or duplicate case, error, skip, failed gate or lower per-case gate count fails the run. Additional passes elsewhere cannot offset a regression.
+The [manifest](../apps/web/evals/user-cases/baseline.json) records the category, mode, group, verdict and minimum deterministic and semantic gate counts for each of U01–U55. The [runner](../scripts/run-user-case-baseline.mjs) checks a fresh Eve summary for each group. A missing or duplicate case, error, skip, failed gate or lower per-case gate count fails the run. Additional passes elsewhere cannot offset a regression.
 
 - `CI=true pnpm evals:user-cases:baseline` runs the 24 core and 2 credit cases sequentially by group in its own CI job. It uses local Postgres, Docker, UTC and fake services with no Gateway credentials. All 26 cases and at least 558 core plus 42 credit gates must pass at zero model cost.
-- `pnpm evals:user-cases:live` runs 24 cases outside CI. Supply a development Gateway key or use `vercel env run --environment development --project openwaka -- pnpm evals:user-cases:live`. This spends real model credits on the agent and grading. Other services are local fixtures. Each case has at most 12 calls including grading. Each semantic question requires 0.90 or better. Append distinct case IDs for a targeted recheck.
+- `pnpm evals:user-cases:live` runs 29 cases outside CI. [U51](../apps/web/evals/user-cases/U51.eval.ts) checks a restricted dashboard and its personal weekday refresh. Supply a development Gateway key or use `vercel env run --environment development --project openwaka -- pnpm evals:user-cases:live`. This spends real model credits on the agent and grading. Other services are local fixtures. Each case has at most 12 calls including grading. Each semantic question requires 0.90 or better. Append distinct case IDs for a targeted recheck.
 - Run `pnpm --filter @waka/web evals:list` to check discovery. The [drift tests](../apps/web/evals/user-cases/baseline.test.ts) compare the files, tags and totals with the manifest. Review clean run results before updating the manifest by hand. Run baseline commands sequentially because they watch the same Eve output directory.
 
 ### Everyday evals
 
-The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 50 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
+The [everyday manifest](../apps/web/evals/everyday/baseline.json) covers 52 scenarios. Its [runner](../scripts/run-everyday-baseline.mjs) checks fresh results, case identities, per-case gate floors, traffic and usage. It never updates the manifest automatically.
 
-- `pnpm evals:everyday:baseline` runs the 23 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 26 cases and at least 601 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
+- `pnpm evals:everyday:baseline` runs the 25 core and three credit cases offline in its own CI job. It requires local PostgreSQL and the same cached Eve Docker image. All 28 cases and at least 692 deterministic gates must pass with zero skips, errors or external calls. No credentials or model spend are needed.
 - After editing a managed skill, run `node apps/web/scripts/build-managed-skills.mjs` from the repository root before starting Eve. The [managed skills test](../apps/web/agent/lib/managed-skills.test.ts) compares the packaged instructions with each source file.
 - Before the first live run, prepare the separate Office image with `pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts` without Gateway credentials. Image preparation needs network access.
 - `vercel env run --environment development --project openwaka -- pnpm evals:everyday:live` spends development Gateway credits on 24 real-model cases with local service fixtures. Each case permits up to 11 agent calls and one judge batch. All deterministic gates and each individual judge score of at least 0.90 are required. Append distinct live IDs for a targeted check. A subset verifies only those cases.
+
+### Settings evals
+
+Every management action in chat needs both kinds of coverage. Add a case here when you add or expand one.
+
+- **Cards, permissions and rooms, offline.** [E51](../apps/web/evals/everyday/E51.eval.ts) covers `user_settings` and `workspace_settings`. [E52](../apps/web/evals/everyday/E52.eval.ts) covers account, Doc and task actions. A scripted model calls the real tools on the local Eve server. The cases check the card text, that nothing changes before approval, that a declined or outdated card changes nothing, that members without the right get no card, and that scheduled runs and Slack Connect get none of these tools. They run in `pnpm evals:everyday:baseline`. The [shared helpers](../apps/web/evals/everyday/parity.ts) keep a new check to a few lines.
+- **Tool choice, real model.** `pnpm evals settings --strict` runs the [tool choice cases](../apps/web/evals/settings/tool-choice.eval.ts) with a development `AI_GATEWAY_API_KEY`. They give the configured model Waka's instructions with the shipped tool descriptions and schemas, and in-memory results. Each request must lead to exactly the one expected change, or to none plus a pointer to the web console for roles, keys and payments. They have no recorded baseline.
 
 ### Workflow evals
 
@@ -240,7 +247,7 @@ Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-slack-onboarding-and-chat --report` t
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-automation-templates --report` for the [automation template walkthrough](../scripts/e2e/specs/web-automation-templates.spec.mjs). It covers public search and sign-in return, skipping connections, preserving a custom draft, rerunning setup, the editable web chat prompt and a 375px Chinese layout. A scripted model asks for details and calls `schedule_task` after the reply. Only approval creates the team task. It also copies the captioned shots to `/tmp/openwaka-automation-templates-screenshots/`. [Catalog checks](../apps/web/lib/automation-templates.test.ts) cover localization. [Member API tests](../apps/web/lib/api/automation-templates-api.test.ts) cover account visibility, concurrent installs, deletion, Slack verification and analytics. Run the Slack baseline separately from the browser stack so each can start Eve.
 
-For headless Firefox, install it with `pnpm exec playwright-core install firefox` and run `WAKA_E2E_BROWSER=firefox pnpm e2e web-billing-usage web-billing-reports --report`.
+For headless Firefox, install it with `pnpm exec playwright-core install firefox` and run `WAKA_E2E_BROWSER=firefox pnpm e2e web-billing-usage --report`. The spec covers Usage on Billing and Profile and also copies its screenshots to `/tmp/usage-parity-shots/`.
 
 Chrome is found in this order: `CHROME_PATH`, Playwright's cached `chrome-headless-shell`, then system Chrome ([`browser.mjs`](../scripts/e2e/browser.mjs)). Install the headless shell with `pnpm exec playwright-core install chromium-headless-shell`. The exit code is 1 when any test fails.
 

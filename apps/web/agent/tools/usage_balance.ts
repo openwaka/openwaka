@@ -1,5 +1,5 @@
-import { db, listActiveCreditGrants, readCreditBalance, readCreditPeriod, transaction } from "@waka/db";
-import { billingEnabled, readCreditUsd, STARTER_SOURCES } from "@waka/db/credits";
+import { db, readCreditBalance, readCreditPeriod } from "@waka/db";
+import { billingEnabled, readCreditUsd } from "@waka/db/credits";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -8,30 +8,14 @@ import { isOrgAdminRole } from "../../lib/api/org-role";
 import { usageRanges } from "../../lib/billing-model";
 import { findCurrentSubscription } from "../../lib/billing/stripe";
 import { formatCredits } from "../../lib/credits";
-import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
-import { memberScope, parseToolInput, requireMember, type MemberAuth } from "../lib/tool-support";
-
-async function verifiedChat(auth: MemberAuth, audience: () => ReturnType<typeof chatAudience>) {
-  const attrs = auth.current?.attributes;
-  const scope = memberScope(auth);
-  if (!scope?.memberId || !scope.userId || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId) return null;
-  if (!await requireMember(auth).catch(() => null)) return null;
-  const room = await audience();
-  if (!room.teamAllowed || !teamAudience(room.audience)) return null;
-  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
-}
+import { turnChatAudience } from "../lib/chat-audience";
+import { parseToolInput } from "../lib/tool-support";
+import { verifiedChat } from "../lib/verified-chat";
 
 // Match the Billing overview's grant snapshot. Top-ups and rollover must not offset the current allowance's usage.
 async function periodSpent(orgId: string) {
-  return transaction(async tx => {
-    const period = await readCreditPeriod(orgId, tx);
-    const grants = await listActiveCreditGrants(orgId, tx);
-    const starter = Object.values<string>(STARTER_SOURCES);
-    const remaining = grants.filter(g => period.subscriptionGrantIds.size
-      ? period.subscriptionGrantIds.has(g.id) : starter.includes(g.source))
-      .reduce((sum, g) => sum + g.remainingMicros, BigInt(0));
-    return period.amountMicros - remaining;
-  }, { isolationLevel: "repeatable read", accessMode: "read only" });
+  const { amountMicros, remainingMicros } = await readCreditPeriod(orgId);
+  return amountMicros - remainingMicros;
 }
 
 const inputSchema = z.object({ range: z.enum(usageRanges).default("30d") }).strict();
@@ -42,7 +26,7 @@ const usageBalance = defineTool({
   inputSchema,
   async execute(value, ctx) {
     const { range } = parseToolInput(inputSchema, value);
-    const verified = await verifiedChat(ctx.session.auth, () => chatAudience(ctx.session.auth));
+    const verified = await verifiedChat(ctx.session.auth);
     if (!verified) throw new Error("Credit checks require a verified internal chat.");
     const { sharedRoom, ...member } = verified;
     const current = await db.query.member.findFirst({ where: member, columns: { role: true } });

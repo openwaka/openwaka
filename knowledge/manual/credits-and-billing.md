@@ -32,8 +32,8 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## How to use it
 
-- Open **Usage** for daily costs over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Admins see team spend by member, scheduled task and channel. Other members’ private tasks appear together without titles. Members see only their own activity. Older charges may lack a task name.
-- Admins can open **Reports** and choose Generate report for a 30-day summary of runs, credits, busiest channels, scheduled tasks and estimated time saved. All admins see the latest report. It hides private task names. Regenerate replaces it.
+- Open **Usage** for credits, runs and active days over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Overview splits spend by channel and model, Activity lists recent chats and tasks, and Routines lists scheduled tasks. Admins see the whole team, plus Team for spend by member. Other members’ private chats and tasks never show a name. Members see only their own activity. Older charges may lack a task or model name.
+- For your own usage in the current team, open **Usage** in Profile. It also shows the hours you work and the models used.
 - In a verified internal chat outside Microsoft Teams, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.
 - On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
@@ -43,7 +43,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
 - Changing size: a larger plan starts at once, prorated for the days left in the cycle. A smaller size starts at the next renewal.
 - Cancelling: the Team plan continues to the end of the period. Plan and rolled-over credits stop then; top-up credits stay. Changing the card or payment method and cancelling go through Stripe's billing portal.
-- Members who run low choose Ask an admin for more. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
+- Members who run low choose Ask an admin for more, or [ask Waka in chat](change-settings-in-chat.md) and confirm. Waka emails the team's admins who have a verified email address. Each member can send one request every 10 minutes.
 - To add credits between renewals, see Top-ups and auto top-up.
 
 ## Limits and boundaries
@@ -61,5 +61,5 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 - "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
 - "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
-- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
+- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin in Billing or chat.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

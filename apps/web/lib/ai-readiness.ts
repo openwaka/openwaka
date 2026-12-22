@@ -1,9 +1,10 @@
 import { sql } from "drizzle-orm";
 import { db } from "@waka/db";
+import { DEFAULT_WORKSPACE_MODEL_ID } from "./model-catalog";
 import { usesModelEndpoint } from "./model-endpoint";
 
 function configuredModel(): string {
-  return process.env.WAKA_MODEL?.trim() || "anthropic/claude-sonnet-5.5";
+  return process.env.WAKA_MODEL?.trim() || DEFAULT_WORKSPACE_MODEL_ID;
 }
 
 type Readiness = "payment_required" | "model_unavailable";

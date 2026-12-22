@@ -13,15 +13,18 @@ import {
   deleteDoc,
   isValidDocAttachmentName,
   listDocs,
+  listDocAccessMembers,
   publishDoc,
   readDoc,
   readDocCarryForwardAttachments,
   readDocSource,
   sha256Hex,
   teamDocPublisher,
+  updateDoc,
   validateDocAttachmentBytes,
   type BlobStore,
   type DocAttachment,
+  type DocVisibility,
 } from "@waka/db";
 import { defineState } from "eve/context";
 import type { SandboxSession } from "eve/sandbox";
@@ -30,18 +33,20 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
-import { docVersionParam } from "../../lib/api/docs-api";
+import { docVersionParam, restoreDocVersion } from "../../lib/api/docs-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
-import type { Locale } from "../../lib/locale";
+import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
@@ -50,10 +55,13 @@ import { CHAT_FILE_LIMIT, sandboxFilePath } from "../lib/whatsapp-files";
 import { shellQuote, workspaceDirectory } from "../lib/workspace";
 
 const PUBLISH_DOC_DESCRIPTION =
-  "Create a new team-only Doc or publish a new version of an existing Doc from Markdown; the system renders a styled standalone HTML snapshot. " +
-  "Do not write raw HTML/CSS/JS, and do not publish a Doc when the user is only asking for feedback or a review. " +
+  "Publish one source as a new Doc or update an existing Doc. Do not publish for feedback or review alone. " +
+  "Use html or htmlPath (.html/.htm) for interactive dashboards and filters. Supply a complete self-contained HTML document with inline CSS, JS, SVG or Canvas only. No forms, frames, external resources or network requests. " +
+  "HTML Docs come with a built-in light UI kit. Wrap the page in .waka-doc and prefer its classes over custom resets, card CSS or loud solid badges: .waka-header, .waka-grid with .cols-2/.cols-3/.cols-4, .waka-card (.waka-card-header, .waka-card-title), .waka-kpi (.waka-kpi-value, .waka-kpi-meta), .waka-toolbar, " +
+  ".waka-tabs/.waka-tab (aria-selected), .waka-pills/.waka-pill (aria-pressed), .waka-input, .waka-btn with -primary/-ghost, .waka-badge with -success/-warning/-danger/-info/-neutral and an optional .waka-dot, .waka-table-wrap > .waka-table (.num, th[data-sort]), .waka-bar-row, .waka-progress > .waka-progress-bar and .waka-callout (both take .is-success/.is-warning/.is-danger), .waka-empty. " +
+  "Use a plain labeled <select> for dropdowns; it becomes a styled menu and still fires change. Color charts with var(--chart-1) to var(--chart-5) and accents with var(--waka-accent). The kit styles tabs, pills and sortable headers; your script handles their clicks. " +
   "When using a skill, translate its headings and labels into the language of the user's latest message before publishing. " +
-  "Pass either markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
+  "For reports pass markdown (inline Markdown body) or markdownPath (workspace .md file path; prefer markdownPath for long documents or edits after read_doc). " +
   "Supports GFM headings, tables, lists, task lists, blockquotes, footnotes, syntax-highlighted fenced code blocks, links, and fenced ```mermaid diagrams and data charts: " +
   "flowcharts (flowchart), sequence (sequenceDiagram), state (stateDiagram-v2), class (classDiagram), ER (erDiagram), Gantt (gantt), mindmap, timeline, " +
   "plus data visualizations including pie charts (pie), bar/line charts (xychart-beta), Sankey flows (sankey-beta), quadrant matrices (quadrantChart), radar (radar-beta), and treemaps (treemap-beta). " +
@@ -62,13 +70,17 @@ const PUBLISH_DOC_DESCRIPTION =
   "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique safe basenames, no symlinks), pass their workspace paths in attachments so readers of the Doc page or shared link can download them directly. " +
   "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
   "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list. " +
-  "Create: pass title (no docId or expectedVersion); new Docs are team-only. " +
+  "Create: pass title (no docId or expectedVersion); default visibility is team. Use private for creator and admins, or specific with sharedWith (exact teammate names, emails or IDs). Only create accepts sharing options. " +
   "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
 
 const publishInputSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
+    html: z.string().min(1).optional(),
+    htmlPath: z.string().trim().min(1).max(1000).optional(),
+    visibility: z.enum(["team", "specific", "private"]).optional(),
+    sharedWith: z.array(z.string().trim().min(1)).optional(),
     markdown: z.string().min(1).optional(),
     markdownPath: z.string().trim().min(1).max(1000).optional(),
     docId: z.string().trim().min(1).max(128).optional(),
@@ -100,23 +112,30 @@ function normalizeUserLocale(value: string | null | undefined): Locale {
 }
 
 function validatePublishArgs(args: PublishArgs): string | null {
-  const hasInline = args.markdown !== undefined;
-  const hasPath = args.markdownPath !== undefined;
-  if (hasInline === hasPath) {
-    return "Provide either markdown or markdownPath (not both).";
+  const sources = [args.markdown, args.markdownPath, args.html, args.htmlPath];
+  if (sources.filter(value => value !== undefined).length !== 1) {
+    return "Provide exactly one of markdown, markdownPath, html or htmlPath.";
   }
-  if (hasInline) {
-    if (!args.markdown!.trim() || args.markdown!.includes("\0") || Buffer.byteLength(args.markdown!) > DOC_SOURCE_MAX_BYTES) {
-      return "Markdown must be nonempty UTF-8 text up to 2 MiB with no NUL bytes.";
-    }
-  } else if (!/\.md$/i.test(args.markdownPath!) || args.markdownPath!.includes("\0")) {
+  const inline = args.markdown ?? args.html;
+  if (inline !== undefined && (!inline.trim() || inline.includes("\0") || Buffer.byteLength(inline) > DOC_SOURCE_MAX_BYTES)) {
+    return "Doc source must be nonempty UTF-8 text up to 2 MiB with no NUL bytes.";
+  }
+  if (args.markdownPath !== undefined && (!/\.md$/i.test(args.markdownPath) || args.markdownPath.includes("\0"))) {
     return "markdownPath must point to a .md file inside the workspace.";
   }
-
+  if (args.htmlPath !== undefined && (!/\.html?$/i.test(args.htmlPath) || args.htmlPath.includes("\0"))) {
+    return "htmlPath must point to a .html or .htm file inside the workspace.";
+  }
   const updating = args.docId !== undefined;
+  if (updating && (args.visibility !== undefined || args.sharedWith !== undefined)) {
+    return "Updates preserve access. Change sharing on the Doc page.";
+  }
+  if (args.sharedWith?.length && args.visibility !== "specific") {
+    return "Use visibility specific with sharedWith. Private Docs have no additional readers.";
+  }
   if (updating) {
     if (args.title !== undefined) {
-      return "Omit title when updating an existing Doc; renaming lives on the Doc's web page.";
+      return "Omit title when updating an existing Doc. Rename it with manage_doc or on the Doc's web page.";
     }
     if (!Number.isSafeInteger(args.expectedVersion) || (args.expectedVersion ?? 0) < 1) {
       return "Provide expectedVersion (the version returned by read_doc) when updating an existing Doc.";
@@ -130,6 +149,23 @@ function validatePublishArgs(args: PublishArgs): string | null {
     }
   }
   return null;
+}
+
+async function resolveDocReaders(organizationId: string, identifiers: string[]) {
+  if (!identifiers.length) return [];
+  const members = await db.query.member.findMany({
+    where: { organizationId }, columns: { id: true, userId: true },
+    with: { user: { columns: { name: true, email: true } } },
+  });
+  return identifiers.map(value => {
+    const key = value.trim().toLowerCase();
+    const matches = members.filter(m => m.id === value || m.userId === value ||
+      m.user.email.toLowerCase() === key || m.user.name?.trim().toLowerCase() === key);
+    if (matches.length !== 1) throw new Error(matches.length
+      ? "Ambiguous teammate. Use a unique team email or member ID."
+      : "No active teammate matches the supplied name, email or ID.");
+    return matches[0]!.id;
+  });
 }
 
 function sameDocMemberResponder({ request, response }: {
@@ -298,7 +334,7 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
       ((audience !== "external" || action !== "read") && await hasSlackReview(session, session.turn?.id))) {
     throw new Error("Team resources are unavailable in this chat.");
   }
-  if (userId) return { organizationId: orgId, userId };
+  if (userId && attrs?.scheduledVisibility !== "org") return { organizationId: orgId, userId, teamOnly: audience !== "direct" };
   if (audience === "external" && isExternalSlackSender(session.auth)) return teamDocPublisher(orgId);
   if (!scheduled || !attrs) throw new Error("A current workspace member is required.");
   if (action === "create") return teamDocPublisher(orgId);
@@ -312,7 +348,7 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
-      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Sharing, rename and version restore live on the Doc's web page.",
+      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Rename or restore a version with manage_doc when available. Sharing lives on the Doc's web page.",
     inputSchema: z
       .object({
         query: z.string().max(200).optional(),
@@ -343,7 +379,7 @@ export function listDocsTool(origin = authBaseURL()) {
 export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin = authBaseURL()) {
   return defineTool({
     description:
-      "Retrieve a published Doc's exact Markdown source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and markdownPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
+      "Retrieve a published Doc's exact Markdown or HTML source, local images, and attached files into a unique workspace draft directory. Returns paths and version metadata, never the full body. Use read_file/edit_file for targeted edits, then publish_doc with docId, expectedVersion (the selected version returned here), and the matching markdownPath or htmlPath. For a historical snapshot, read the latest version first and reconcile changes before publishing; currentVersion is informational. Omit version for latest.",
     inputSchema: z
       .object({
         docId: z.string().trim().min(1).max(128),
@@ -362,10 +398,10 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
       const draftDir = posix.join(directory, "drafts", "docs", found.doc.id, randomUUID());
-      const markdownPath = posix.join(draftDir, "source.md");
+      const sourcePath = posix.join(draftDir, found.format === "html" ? "source.html" : "source.md");
       await sandbox.writeFiles({
         files: [
-          { path: markdownPath, content: found.source },
+          { path: sourcePath, content: found.source },
           ...found.assets.map((asset) => ({ path: posix.join(draftDir, asset.path), content: asset.bytes })),
           ...found.attachments.map((attachment) => ({ path: posix.join(draftDir, attachment.path), content: attachment.bytes })),
         ],
@@ -374,7 +410,11 @@ export function readDocTool(blobs: () => BlobStore = workspaceBlobStore, origin 
       return {
         docId: found.doc.id,
         title: found.doc.title,
-        path: markdownPath,
+        path: sourcePath,
+        format: found.format,
+        sharedWith: found.doc.visibility === "specific" && found.canManage && reader.userId
+          ? (await listDocAccessMembers({ organizationId: reader.organizationId, userId: reader.userId }, docId)).map(m => m.email)
+          : undefined,
         assets: found.assets.map((asset) => ({ path: posix.join(draftDir, asset.path), size: asset.bytes.byteLength })),
         attachments: found.attachments.map((attachment) => ({
           name: posix.basename(attachment.path),
@@ -447,7 +487,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
             docId: doc.id,
             title: doc.title,
             expectedVersion: args.expectedVersion!,
-            markdownPath: args.markdownPath,
+            markdownPath: args.markdownPath ?? args.htmlPath,
             attachments: args.attachments,
             fallbackLocale: normalizeUserLocale(user?.locale),
           };
@@ -465,7 +505,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           docId: target?.docId ?? input.docId ?? "doc",
           title: target?.title,
           expectedVersion: target?.expectedVersion ?? input.expectedVersion,
-          markdownPath: target?.markdownPath ?? input.markdownPath,
+          markdownPath: target?.markdownPath ?? input.markdownPath ?? input.htmlPath,
           attachments: target?.attachments ?? input.attachments,
           fallbackLocale: target?.fallbackLocale ?? "en",
         });
@@ -481,10 +521,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const actor = await docActor(ctx.session, updating ? "update" : "create");
       const { organizationId: orgId, userId } = actor;
 
-      const review =
-        !updating &&
-        interactiveSlack &&
-        (slackNeedsReview(await chatAudience(auth)) || (await hasSlackReview(ctx.session, turn?.id)));
+      const room = !updating && interactiveSlack ? await chatAudience(auth) : undefined;
+      const review = room &&
+        (slackNeedsReview(room) || (await hasSlackReview(ctx.session, turn?.id)));
       if (review && (!sessionId || !turn?.id || !userId)) {
         throw new Error("Slack turn is unavailable.");
       }
@@ -492,6 +531,11 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const validationError = validatePublishArgs(args);
       if (validationError) throw new Error(validationError);
 
+      const restricted = args.visibility === "specific" || args.visibility === "private";
+      if (restricted && (!userId || review || (room && (!room.teamAllowed || !teamAudience(room.audience))))) {
+        throw new Error("Specific Docs require an internal member chat.");
+      }
+      const sharedMemberIds = restricted ? await resolveDocReaders(orgId, args.sharedWith ?? []) : undefined;
       const publicOrigin = docsPublicOrigin();
       const store = blobs();
 
@@ -510,7 +554,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
 
       // Pre-write phase: resolve workspace inputs, carry-forward attachments, and render HTML.
       // Errors here never mutated storage and must surface directly rather than as WRITE_UNKNOWN.
-      let markdown: string;
+      const sourceFormat = args.html !== undefined || args.htmlPath !== undefined ? "html" : "markdown";
+      let expectedVisibility: DocVisibility | undefined;
+      let source: string;
       let attachments: DocAttachment[] = [];
       let targetDocId: string;
       let needsChatFiles: boolean;
@@ -519,21 +565,22 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       let warnings: string[];
       try {
         let assetBaseDir: string | undefined;
-        if (args.markdownPath !== undefined) {
+        const path = args.markdownPath ?? args.htmlPath;
+        if (path !== undefined) {
           const { directory, sandbox } = await getWorkspace();
-          const resolvedMd = await resolveStrictWorkspaceFile(sandbox, args.markdownPath, directory, ctx.abortSignal);
-          const rawMd = await readBoundedWorkspaceFile(sandbox, resolvedMd, DOC_SOURCE_MAX_BYTES, ctx.abortSignal);
+          const resolvedSource = await resolveStrictWorkspaceFile(sandbox, path, directory, ctx.abortSignal);
+          const rawSource = await readBoundedWorkspaceFile(sandbox, resolvedSource, DOC_SOURCE_MAX_BYTES, ctx.abortSignal);
           try {
-            markdown = new TextDecoder("utf-8", { fatal: true }).decode(rawMd);
+            source = new TextDecoder("utf-8", { fatal: true }).decode(rawSource);
           } catch {
             throw new DocError("invalid_doc");
           }
-          if (!markdown.trim() || markdown.includes("\0")) {
+          if (!source.trim() || source.includes("\0")) {
             throw new DocError("invalid_doc");
           }
-          assetBaseDir = posix.dirname(resolvedMd);
+          assetBaseDir = posix.dirname(resolvedSource);
         } else {
-          markdown = args.markdown!;
+          source = (args.markdown ?? args.html)!;
         }
 
         if (args.attachments !== undefined) {
@@ -581,11 +628,10 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
 
         let effectiveTitle = args.title;
         if (updating) {
-          const existing = await db.query.doc
-            .findFirst({ where: { id: args.docId!, organizationId: orgId }, columns: { title: true } })
-            .then((row) => row ?? null);
-          if (!existing) throw new DocError("not_found");
-          effectiveTitle = existing.title;
+          const { doc } = await readDoc({ ...actor, docId: args.docId! });
+          effectiveTitle = doc.title;
+          if (doc.visibility === "public" && (!ctx.approval || scheduled)) throw new DocError("visibility_conflict");
+          expectedVisibility = doc.visibility;
         }
 
         targetDocId = args.docId ?? randomUUID();
@@ -604,31 +650,37 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           });
           needsChatFiles = !!unlinkedMember;
         }
-        const locale = detectDocLocale(effectiveTitle!, markdown, publisher?.locale);
-        const runtimeBaseUrl = new URL("/docs-runtime", origin).href;
-        const attachmentDigests = attachments.map((item) => ({
-          name: posix.basename(item.path),
-          size: item.bytes.byteLength,
-          sha256: sha256Hex(item.bytes),
-        }));
+        if (sourceFormat === "html") {
+          bytes = Buffer.from(source);
+          assets = [];
+          warnings = [];
+        } else {
+          const locale = detectDocLocale(effectiveTitle!, source, publisher?.locale);
+          const runtimeBaseUrl = new URL("/docs-runtime", origin).href;
+          const attachmentDigests = attachments.map((item) => ({
+            name: posix.basename(item.path),
+            size: item.bytes.byteLength,
+            sha256: sha256Hex(item.bytes),
+          }));
 
-        const rendered = await renderDocMarkdown({
-          title: effectiveTitle!,
-          markdown,
-          locale,
-          runtimeBaseUrl,
-          docId: targetDocId,
-          attachments: attachmentDigests,
-          readAsset: async (assetPath, remainingBytes) => {
-            const { directory, sandbox } = await getWorkspace();
-            const baseDir = assetBaseDir ?? directory;
-            const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, ctx.abortSignal);
-            return readBoundedWorkspaceFile(sandbox, resolvedAsset, remainingBytes, ctx.abortSignal);
-          },
-        });
-        bytes = rendered.bytes;
-        assets = rendered.assets;
-        warnings = rendered.warnings;
+          const rendered = await renderDocMarkdown({
+            title: effectiveTitle!,
+            markdown: source,
+            locale,
+            runtimeBaseUrl,
+            docId: targetDocId,
+            attachments: attachmentDigests,
+            readAsset: async (assetPath, remainingBytes) => {
+              const { directory, sandbox } = await getWorkspace();
+              const baseDir = assetBaseDir ?? directory;
+              const resolvedAsset = await resolveStrictWorkspaceFile(sandbox, posix.join(baseDir, assetPath), directory, ctx.abortSignal);
+              return readBoundedWorkspaceFile(sandbox, resolvedAsset, remainingBytes, ctx.abortSignal);
+            },
+          });
+          bytes = rendered.bytes;
+          assets = rendered.assets;
+          warnings = rendered.warnings;
+        }
         ctx.abortSignal?.throwIfAborted();
       } catch (error) {
         const mapped = mapDocError(error);
@@ -645,9 +697,12 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           docId: updating ? args.docId : undefined,
           createId: updating ? undefined : targetDocId,
           expectedVersion: updating ? args.expectedVersion : undefined,
-          expectedVisibility: updating && (!ctx.approval || scheduled) ? "team" : undefined,
+          expectedVisibility,
+          visibility: restricted ? "specific" : undefined,
+          sharedMemberIds,
+          sourceFormat,
           bytes,
-          source: Buffer.from(markdown),
+          source: Buffer.from(source),
           assets,
           attachments,
           allowedRuntimeOrigin: origin,
@@ -666,13 +721,14 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           }
         }
         if (!review && !updating && result.changed && result.version.number === 1) {
-          captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility });
+          captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility, source_format: result.version.sourceFormat });
         }
         return {
           docId: result.doc.id,
           title: result.doc.title,
           version: result.version.number,
           changed: result.changed,
+          format: result.version.sourceFormat,
           visibility: result.doc.visibility,
           ...(result.doc.visibility === "team" && needsChatFiles ? { requesterCannotOpenTeamDoc: true } : {}),
           attachments: attachments.map((item) => ({ name: posix.basename(item.path), size: item.bytes.byteLength })),
@@ -680,6 +736,9 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           url,
         };
       } catch (error) {
+        if (sourceFormat === "html" && error instanceof DocError && ["unsupported_resources", "invalid_doc"].includes(error.code)) {
+          throw new Error("Provide a complete self-contained HTML document up to 2 MiB. Inline scripts and styles only, no external resources, frames, forms or network calls.");
+        }
         const mapped = mapDocError(error);
         if (mapped) throw mapped;
         throw new Error(`Could not confirm Doc publication. ${WRITE_UNKNOWN}`);
@@ -716,15 +775,18 @@ function formatDeleteDocPrompt(target: DeleteTarget) {
   }
 }
 
-async function deletionActor(session: ToolContext["session"]) {
+async function managingActor(session: ToolContext["session"], change = "Doc deletion") {
   const { auth } = session;
-  if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth) ||
-      !teamAudience(await requireTeamAudience(auth)) || await hasSlackReview(session, session.turn?.id)) {
-    throw new Error("Doc deletion requires an interactive internal team chat.");
+  if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth)) {
+    throw new Error(`${change} requires an interactive internal team chat.`);
+  }
+  const audience = await requireTeamAudience(auth);
+  if (!teamAudience(audience) || await hasSlackReview(session, session.turn?.id)) {
+    throw new Error(`${change} requires an interactive internal team chat.`);
   }
   const { orgId, userId } = await requireMember(auth);
   if (!userId) throw new Error("A current workspace member is required.");
-  return { organizationId: orgId, userId };
+  return { organizationId: orgId, userId, teamOnly: audience !== "direct" };
 }
 
 function deletionError(error: unknown) {
@@ -746,7 +808,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       async request({ callId, session, toolInput }) {
         try {
           const { docId } = parseToolInput(deleteInputSchema, toolInput);
-          const actor = await deletionActor(session);
+          const actor = await managingActor(session);
           const { doc, canManage } = await readDoc({ ...actor, docId });
           if (!canManage) throw new DocError("forbidden");
           const locale = inferApprovalLocale(doc.title, await memberLocale(actor.userId));
@@ -770,7 +832,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       },
     },
     async execute({ docId }, ctx) {
-      const actor = await deletionActor(ctx.session);
+      const actor = await managingActor(ctx.session);
       if (!sameInteractiveRequester(ctx.session.auth.current, ctx.approval?.responder)) {
         throw new Error("Deleting a Doc requires the requester's approval.");
       }
@@ -783,6 +845,72 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
         return { docId, title: target.title, visibility: target.visibility, ...result };
       } catch (error) {
         throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
+      }
+    },
+  });
+}
+
+const manageInputSchema = z.object({
+  action: z.enum(["rename", "restore"]),
+  docId: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(200).optional().describe("rename: the new title."),
+  version: z.number().int().min(1).max(999_999_999).optional().describe("restore: the earlier version number to bring back."),
+  language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
+}).strict();
+
+export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
+    const { action, docId, title, version } = input;
+    if (action === "rename" ? !title || version !== undefined : !version || title !== undefined) {
+      throw new Error("Pass a new title to rename a Doc, or a version number to restore one.");
+    }
+    const actor = await managingActor(session, "Changing a Doc");
+    const { doc, currentVersion, canManage } = await readDoc({ ...actor, docId });
+    if (!canManage) throw new DocError("forbidden");
+    if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
+    if (version !== undefined) {
+      if (version === currentVersion) throw new Error(`Version ${version} is already the current version. Nothing changed.`);
+      if (version > currentVersion) throw new Error(`The latest version is ${currentVersion}.`);
+      await readDoc({ ...actor, docId, version });
+    }
+    return { actor, doc, currentVersion, pin: JSON.stringify([action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version]) };
+  }
+  function failure(error: unknown) {
+    if (!(error instanceof DocError)) return null;
+    if (error.code === "not_found") return new Error("The Doc or version could not be found in this team.");
+    if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can change this Doc.");
+    if (error.code === "version_conflict") return new Error("The Doc changed. Request fresh approval.");
+    return error;
+  }
+  return defineTool({
+    description: "Rename a published Doc, or restore one of its earlier versions as the new current version, only when explicitly asked. Uses the docId from /p/{id} or list_docs. The requester confirms. To change content, use publish_doc.",
+    inputSchema: manageInputSchema,
+    availableInSubagents: false,
+    approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {
+      const input = parseToolInput(manageInputSchema, toolInput);
+      const { actor, doc, currentVersion, pin } = await plan(input, session).catch(error => { throw failure(error) ?? error; });
+      const locale = input.language ?? await memberLocale(actor.userId);
+      const labels = SETTINGS_LABELS[locale];
+      const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
+        { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
+      ];
+      return { actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
+        [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, session.auth.current!.authenticator) };
+    }),
+    async execute(raw, ctx) {
+      const input = parseToolInput(manageInputSchema, raw);
+      const requireSamePlan = await claimReview("doc-change-target", await managingActor(ctx.session, "Changing a Doc"), ctx);
+      const { actor, doc, currentVersion, pin } = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
+      requireSamePlan(pin);
+      try {
+        if (input.action === "rename") {
+          const renamed = await updateDoc(actor, doc.id, { title: input.title });
+          return { ok: true, docId: doc.id, previousTitle: doc.title, title: renamed.title };
+        }
+        const restored = await restoreDocVersion(actor, doc.id, { version: input.version!, expectedVersion: currentVersion }, blobs(), "chat");
+        return { ok: true, docId: doc.id, title: doc.title, restoredVersion: input.version, version: restored.version.number };
+      } catch (error) {
+        throw failure(error) ?? new Error(`Could not confirm the Doc change. ${WRITE_UNKNOWN}`);
       }
     },
   });
@@ -871,13 +999,13 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools(allowDelete = false) {
+export function docTools(allowManage = false) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
-    ...(allowDelete && { delete_doc: deleteDocTool() }),
+    ...(allowManage && { delete_doc: deleteDocTool(), manage_doc: manageDocTool() }),
   };
 }
 
@@ -899,9 +1027,9 @@ export default defineDynamic(async (ctx) => {
   if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
-    const allowDelete = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
+    const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowDelete);
+    return docTools(allowManage);
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }

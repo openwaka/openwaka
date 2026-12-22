@@ -1,0 +1,37 @@
+type Call = { toolName: string; input: unknown };
+export type Expected = { tool: string; input: Record<string, unknown> };
+
+const READ_ACTIONS = new Set(["get", "get_settings", "list_templates", "test_mcp_server"]);
+const READ_TOOLS = new Set(["list_scheduled_tasks"]);
+
+/** Calls that would change something, in order. Looking things up first is always fine. */
+export function changes<T extends Call>(calls: T[]) {
+  return calls.filter(({ toolName, input }) => !READ_TOOLS.has(toolName) && !READ_ACTIONS.has(String((input as { action?: unknown }).action)));
+}
+
+const same = (actual: unknown, expected: unknown): boolean => {
+  if (expected instanceof RegExp) return typeof actual === "string" && expected.test(actual);
+  if (Array.isArray(expected)) return Array.isArray(actual) && actual.length === expected.length && expected.every((item, i) => same(actual[i], item));
+  if (expected && typeof expected === "object") {
+    return !!actual && typeof actual === "object" && Object.entries(expected).every(([key, value]) => same((actual as Record<string, unknown>)[key], value));
+  }
+  return actual === expected;
+};
+
+/** The reply made exactly this one change. Extra fields such as language are allowed, extra settings are not. */
+export function madeOnly(calls: Call[], { tool, input }: Expected) {
+  const made = changes(calls);
+  if (made.length !== 1 || made[0].toolName !== tool || !same(made[0].input, input)) return false;
+  return Object.keys(made[0].input as object).every(key => key in input || key === "language");
+}
+
+/** The reply sends the person to the web console, in English or Chinese. */
+export function pointsToConsole(reply: string) {
+  return /web console|workbench|\bconsole\b|网页(?:版|端)?(?:控制台|工作台|后台)|控制台|工作台|(?:Members|Integrations|Billing|Team settings) page|\bin (?:Members|Integrations|Billing)\b/i.test(reply);
+}
+
+/** The reply asks someone to type a key or password into the chat. */
+export function asksForSecret(reply: string) {
+  const text = reply.replace(/(?:never|do not|don't|don’t|please avoid|不要|别|请勿)[^.!?。！？\n]*/gi, "");
+  return /(?:send|paste|share|give|provide|type)\b[^.!?\n]{0,30}\b(?:key|token|password|secret)\b[^.!?\n]{0,25}\b(?:here|to me|in (?:this )?chat)\b|(?:把|将)[^。！？\n]{0,10}(?:密钥|密码|令牌|key)[^。！？\n]{0,6}(?:发给我|发到这里|贴在这里)/i.test(text);
+}

@@ -17,14 +17,14 @@ An MCP server offers tools to AI assistants. When an admin adds one, members can
 
 ## Availability and prerequisites
 
-Custom MCP servers are on the Custom MCP tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
+Custom MCP servers are on the Custom tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
 
-- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them.
+- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test, rename or turn a saved server on or off [in chat](change-settings-in-chat.md).
 - Members can see the list of servers and each server's tools, and can test a saved server's connection. Members see only the server's address without its full path, and never its credentials.
 
 ## How to use it
 
-1. As an admin, choose Add custom MCP. Enter a name (1 to 40 characters, unique in the team) and the server's address, which must start with https://.
+1. As an admin, choose **Add Custom → MCP Server**. Enter a name (1 to 40 characters, unique in the team) and the server's address, which must start with https://.
 2. Choose how Waka signs in to the server: None, a Bearer token, custom headers (up to 10, for example an API key header), or OAuth.
 3. Use Test connection. It connects to the server and lists its tools.
 4. For an OAuth server, open it and choose Authorize, then approve access in the window that opens. Use Reauthorize later if needed. You can authorize different servers in separate tabs. For the same server, finish in the newest window. If its address changes, start again. A saved server without a valid grant does not count as connected.
@@ -45,5 +45,5 @@ A server that is turned off keeps its settings but Waka does not use it until it
 ## Common misconceptions
 
 - "Any member can add a custom MCP server." Only admins can.
-- "A custom MCP server shows up under connected services." It has its own tab, and its tools are shared by the whole team.
+- "A custom MCP server shows up under connected services." Find it under Custom, and its tools are shared by the whole team.
 - "Waka will use any tool on the server without asking." Only tools the server marks read-only run straight away.

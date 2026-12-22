@@ -28,7 +28,7 @@ Main modules:
 1. **Chat** (`/chat`): web chat for the current team, with `!fast` and `!deep` for one reply.
 2. **Chat apps** (`/channels`): WhatsApp, Telegram and iMessage as this deployment has configured them, with each member's own link; the team's own Slack app, which an admin connects and disconnects here. Admins can set models for joined Slack channels. Unconfigured apps show an admin setup hint.
 3. **Scheduled tasks** (`/reminders`, `/reminders/[reminderId]`): one-off and recurring tasks, as a list or a calendar. Create, edit, pause, resume, cancel (final), run now, and see run history.
-4. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with accounts that are private, shared with specific teammates or open to the team, plus custom MCP servers (`/connector/mcp/[id]`).
+4. **Integrations** (`/connector`, `/connector/[service]`): catalog of connectors with accounts that are private, shared with specific teammates or open to the team, plus custom REST APIs (`/connector/api/[id]`) and custom MCP servers (`/connector/mcp/[id]`).
 5. **Docs** (`/docs`): the team's published documents, with search, filters and sharing. `/docs/[docId]` is the reader, which has no sidebar.
 6. **Skills** (`/skills`, `/skills/[name]`): the team's skills. Everyone reads the files; admins upload, edit text files and download.
 
@@ -37,7 +37,7 @@ Settings:
 - **Team** (`/team`): all members can set their personal model and start brand kit setup in chat. Admins manage the name, avatar, agent display name, communication style, workspace instructions, workspace and command models, and team deletion.
 - **Members** (`/members`): members and pending invitations. Admins invite by email or share an invitation link, change roles and remove members; anyone can leave. Roles are admin and member.
 - **Billing** (`/billing`): credits, personal or team usage, plan, top-ups. Exists only when billing is enabled on the deployment; otherwise the page is a 404 and the link is hidden.
-- **Profile** (`/account`): name, email, language, time zone, teams, sign out.
+- **Profile** (`/account`): name, email, language, time zone, teams, sign out, and your own usage when billing is on.
 
 Standalone pages (no sidebar): sign-in, create team, pick team, accept invitation or join link, and the 404 page.
 

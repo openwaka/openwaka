@@ -4,7 +4,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, listDocs, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 
 export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
@@ -37,6 +37,11 @@ export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), 
   }
   const scriptSrc = [...sources].join(" ") || "'none'";
   return `sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: https:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+}
+export function docHtmlContentCsp(origin?: string, frame = false) {
+  const url = frame && origin ? URL.parse(origin) : null;
+  const runtime = url && ["http:", "https:"].includes(url.protocol) ? ` ${url.origin}${DOC_FRAME_SCRIPT_PATH}` : "";
+  return `sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 }
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
@@ -80,18 +85,26 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   return docJson({ id: f.doc.id, title: f.doc.title, visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
-    version: { number: f.version.number, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } });
+    createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
+    sharedMembers: f.canManage && userId ? f.doc.visibility === "specific"
+      ? await listDocAccessMembers({ organizationId: f.doc.organizationId, userId }, docId) : [] : undefined,
+    version: { number: f.version.number, sourceFormat: f.version.sourceFormat, createdAt: f.version.createdAt, size: f.version.size, snapshot: f.version.sourceSha256 } });
 }
 export async function docHistoryResponse(actor: DocActor, docId: string) {
   const versions = await listDocVersions(actor, docId);
-  return docJson({ items: versions.map(v => ({ number: v.number, createdAt: v.createdAt, publisherName: v.publisher?.name ?? null })) });
+  return docJson({ items: versions.map(v => ({ number: v.number, sourceFormat: v.sourceFormat, createdAt: v.createdAt, publisherName: v.publisher?.name ?? null })) });
 }
 export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");
   const b = body as Record<string, unknown>;
-  if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic"].includes(k)) || (b.title !== undefined && typeof b.title !== "string") || (b.visibility !== undefined && b.visibility !== "team" && b.visibility !== "public")) throw new DocError("invalid_doc");
+  if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic", "sharedMemberIds"].includes(k))
+    || (b.title !== undefined && typeof b.title !== "string")
+    || (b.visibility !== undefined && b.visibility !== "team" && b.visibility !== "specific" && b.visibility !== "public")
+    || (b.sharedMemberIds !== undefined && (!Array.isArray(b.sharedMemberIds) || b.sharedMemberIds.some(id => typeof id !== "string")))) {
+    throw new DocError("invalid_doc");
+  }
   if (b.visibility === "public" && b.confirmPublic !== true) return docJson({ error: "public_confirmation_required" }, 400);
-  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as "team" | "public" | undefined });
+  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as DocVisibility | undefined, sharedMemberIds: b.sharedMemberIds as string[] | undefined });
   if (doc.visibility !== previousVisibility) {
     captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined });
   }
@@ -100,9 +113,15 @@ export async function docManageResponse(actor: DocActor & { role?: string }, doc
 export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
   const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean } | null;
   if (!b || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
-  const r = await restoreDoc(actor, docId, b.version!, b.expectedVersion!, blobs);
-  captureProductEvent("waka_doc_version_restored", { userId: actor.userId, orgId: actor.organizationId, key: r.version.id, at: r.version.createdAt }, { source_surface: "reader" });
+  const r = await restoreDocVersion(actor, docId, { version: b.version!, expectedVersion: b.expectedVersion! }, blobs, "reader");
   return docJson({ id: r.doc.id, version: r.version.number });
+}
+export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion }: { version: number; expectedVersion: number }, blobs: BlobStore, surface: "reader" | "chat") {
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs);
+  captureProductEvent("waka_doc_version_restored", {
+    userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
+  }, { source_surface: surface });
+  return restored;
 }
 export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
 export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {
@@ -125,12 +144,13 @@ export function docFileHeaders(title: string, version: number, format: "html" | 
 export async function docFileResponse(input: { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal }) {
   const f = await openDocHtml(input);
   const frame = input.mode === "frame";
-  return new Response(frame ? withDocFrameScript(f.body) : f.body, {
+  const interactive = f.version.sourceFormat === "html";
+  return new Response(frame ? withDocFrameScript(f.body, interactive ? f.version.size : undefined) : f.body, {
     headers: {
       ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),
       ...(frame ? {} : { "content-length": String(f.version.size) }),
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": docContentCsp(input.origin, undefined, frame),
+      "content-security-policy": interactive ? docHtmlContentCsp(input.origin, frame) : docContentCsp(input.origin, undefined, frame),
     },
   });
 }

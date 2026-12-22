@@ -1,6 +1,6 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export * from "./custom-api";
 export * from "./connector-tool-policy";
-export * from "./usage-reports";
 export * as tables from "./schema";
 export {
   billingEnabled,
@@ -8,7 +8,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -122,6 +122,8 @@ export type { McpServerRecord } from "./mcp-server";
 
 export {
   type DocActor,
+  type DocVisibility,
+  listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
@@ -158,6 +160,7 @@ export {
   isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
+  type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
   type DocAttachmentDigest,
@@ -228,6 +231,7 @@ export {
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   SLACK_PURGE_PREFIX,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

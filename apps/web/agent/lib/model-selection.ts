@@ -6,7 +6,7 @@ import type { DynamicContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isLocale, type Locale } from "../../lib/locale";
-import { deploymentModels, isAllowedModelId, modelDisplayName, MODEL_USE_DEFAULT } from "../../lib/model-catalog";
+import { deploymentModels, modelDisplayName, MODEL_USE_DEFAULT, resolveStoredModelId } from "../../lib/model-catalog";
 import { parseModelCommand, type ModelCommand } from "../../lib/model-command";
 import { modelEndpoint, statedContextWindow, usesModelEndpoint } from "../../lib/model-endpoint";
 import { chatAudience, teamAudience } from "./chat-audience";
@@ -86,7 +86,7 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     });
     const member = org?.members[0];
     const locale = isLocale(org?.replyLanguage) ? org.replyLanguage : isLocale(member?.user.locale) ? member.user.locale : "en";
-    const allowed = (id?: string | null) => isAllowedModelId(id, env) ? id : undefined;
+    const allowed = (id?: string | null) => resolveStoredModelId(id, env) ?? undefined;
     const fallback = allowed(org?.slackChannelPolicies[0]?.defaultModel) ?? allowed(member?.defaultModel)
       ?? allowed(org?.defaultModel) ?? deployment.workspace;
     const override = command === "fast" ? org?.fastModel : org?.deepModel;

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: a2d03369c435
+source: 9db2641882dd
 ---
 
 ## O que faz
@@ -39,8 +39,8 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 ## Como usar
 
-- Em Cobrança, abra Uso ao lado de Visão geral para ver o gasto diário em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Admins veem o uso da equipe por membro, tarefa agendada e canal. As tarefas privadas de outras pessoas aparecem juntas, sem título. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa.
-- Admins podem abrir **Relatórios** e escolher Gerar relatório para ver um resumo dos últimos 30 dias: execuções, créditos, canais mais ativos, tarefas agendadas e tempo estimado economizado. Todos os admins veem o relatório mais recente. Os nomes das tarefas privadas ficam ocultos. Gerar novamente substitui o relatório.
+- Em Cobrança, abra Uso para ver créditos, execuções e dias ativos em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Visão geral divide o gasto por canal e modelo, Atividade lista conversas e tarefas recentes e Rotinas lista as tarefas agendadas. Admins veem a equipe inteira e, em Equipe, o gasto por membro. As conversas e tarefas privadas de outras pessoas nunca mostram o nome. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa ou do modelo.
+- Para ver seu próprio uso na equipe atual, abra Uso em Perfil. Lá aparecem também os horários em que você trabalha e os modelos usados.
 - Em uma conversa interna verificada fora do Microsoft Teams, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.
@@ -50,7 +50,7 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 - A Waka usa primeiro os créditos que vencem mais cedo, depois os de recarga e por último os grátis.
 - Mudança de tamanho: um plano maior começa na hora, com valor proporcional aos dias que faltam no ciclo. Um tamanho menor começa na próxima renovação.
 - Cancelamento: o plano Team continua até o fim do período. Aí os créditos do plano e os acumulados deixam de valer; os de recarga continuam. A troca de cartão ou de forma de pagamento e o cancelamento são feitos no portal de cobrança da Stripe.
-- Membros com pouco saldo escolhem "Pedir mais a um administrador". A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
+- Membros com pouco saldo escolhem "Pedir mais a um administrador" ou [pedem à Waka no chat](change-settings-in-chat.md) e confirmam. A Waka manda um e-mail para os admins da equipe que têm e-mail verificado. Cada membro pode enviar um pedido a cada 10 minutos.
 - Para adicionar créditos entre renovações, veja Recargas e recarga automática.
 
 ## Limites
@@ -68,5 +68,5 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 - "Cada membro tem os próprios créditos." Não. O saldo é da equipe, e os pedidos de todos saem dele.
 - "Só mensagens no chat gastam créditos." Execuções de tarefas agendadas e chamadas pagas da AIsa também gastam.
-- "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança".
+- "Membros podem comprar créditos." Só admins trocam o plano ou compram créditos. Membros podem pedir a um admin na página "Cobrança" ou no chat.
 - "A Waka pode adicionar créditos para mim." Não. Os créditos são adicionados por um admin na página "Cobrança".

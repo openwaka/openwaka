@@ -52,4 +52,6 @@ test("saving part of a channel policy keeps the other saved fields and checks th
   const changed = await events.next();
   assert.deepEqual([changed.properties.thread_reply, changed.properties.external_prompt], ["auto", true]);
   await events.none();
+  const upgraded = normalizeSlackChannelPolicy({ ...DEFAULT_SLACK_CHANNEL_POLICY, defaultModel: "anthropic/claude-opus-5.5" });
+  assert.equal(upgraded.defaultModel, "anthropic/claude-opus-5.6");
 });

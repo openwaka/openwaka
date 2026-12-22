@@ -2,7 +2,7 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 6d1c9ecfc62c
+source: 53c74fc564aa
 ---
 
 ## Überblick
@@ -11,14 +11,14 @@ Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Server
 
 ## Verfügbarkeit und Voraussetzungen
 
-Eigene MCP-Server finden Sie auf dem Tab Eigene MCP-Server der Seite Integrationen in der Web-Konsole. Sie hängen nicht vom Integrationskatalog ab, der für verbundene Dienste genutzt wird.
+Eigene MCP-Server finden Sie auf dem Tab Eigene der Seite Integrationen in der Web-Konsole. Sie hängen nicht vom Integrationskatalog ab, der für verbundene Dienste genutzt wird.
 
-- Admins können Server hinzufügen, bearbeiten, ein- oder ausschalten, autorisieren und löschen. Nur Admins können neue Einstellungen testen, bevor sie sie speichern.
+- Admins können Server hinzufügen, bearbeiten, ein- oder ausschalten, autorisieren und löschen. Nur Admins können neue Einstellungen testen, bevor sie sie speichern. Gespeicherte Server können sie auch [im Chat](change-settings-in-chat.md) testen, umbenennen sowie ein- oder ausschalten.
 - Mitglieder sehen die Liste der Server und die Tools jedes Servers und können die Verbindung eines gespeicherten Servers testen. Mitglieder sehen nur die Adresse des Servers ohne seinen vollständigen Pfad und nie seine Zugangsdaten.
 
 ## Verwendung
 
-1. Wählen Sie als Admin Eigenen MCP-Server hinzufügen. Geben Sie einen Namen (1 bis 40 Zeichen, im Team eindeutig) und die Adresse des Servers ein, die mit https:// beginnen muss.
+1. Wählen Sie als Admin **Eigene hinzufügen → MCP-Server**. Geben Sie einen Namen (1 bis 40 Zeichen, im Team eindeutig) und die Adresse des Servers ein, die mit https:// beginnen muss.
 2. Wählen Sie, wie sich Waka beim Server anmeldet: Keine, ein Bearer-Token, benutzerdefinierte Header (bis zu 10, zum Beispiel ein API-Schlüssel-Header) oder OAuth.
 3. Nutzen Sie Verbindung testen. Dabei wird eine Verbindung zum Server hergestellt und seine Tools werden aufgelistet.
 4. Öffnen Sie bei einem OAuth-Server den Server und wählen Sie Autorisieren, dann geben Sie den Zugriff im Fenster, das sich öffnet, frei. Nutzen Sie später bei Bedarf Erneut autorisieren. Sie können verschiedene Server in getrennten Tabs autorisieren. Für denselben Server gilt das neueste Fenster. Starten Sie bei einer Adressänderung erneut. Ohne gültige Autorisierung zählt ein gespeicherter Server nicht als verbunden.
@@ -39,5 +39,5 @@ Ein ausgeschalteter Server behält seine Einstellungen, aber Waka nutzt ihn nich
 ## Häufige Irrtümer
 
 - „Jedes Mitglied kann einen eigenen MCP-Server hinzufügen.“ Nur Admins können das.
-- „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er hat einen eigenen Tab, und seine Tools werden vom ganzen Team gemeinsam genutzt.
+- „Ein eigener MCP-Server erscheint unter den verbundenen Diensten.“ Er steht unter Eigene, und seine Tools werden vom ganzen Team gemeinsam genutzt.
 - „Waka nutzt jedes Tool auf dem Server ohne Rückfrage.“ Nur Tools, die der Server als schreibgeschützt kennzeichnet, laufen sofort.

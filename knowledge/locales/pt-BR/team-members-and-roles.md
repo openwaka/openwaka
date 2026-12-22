@@ -2,25 +2,20 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: d5152cba9d9d
+source: 50036d14e237
 ---
 
 ## O que faz
 
-Uma equipe é o grupo de pessoas que compartilha uma Waka: as habilidades, os arquivos da equipe, as conexões da equipe e a memória da equipe. Cada pessoa da equipe tem uma de duas funções:
+A equipe compartilha habilidades, arquivos, conexões e memória.
 
-- Admin: gerencia a equipe. Admins convidam e removem pessoas, mudam funções, editam as configurações da equipe, conectam o Slack, gerenciam as habilidades da equipe, as contas conectadas da equipe e os servidores MCP personalizados e, quando a cobrança está ativada, mudam o plano e compram créditos.
-- Quando a configuração do Microsoft Teams está disponível, um administrador da Waka que também seja Administrador Global da Microsoft pode vincular a organização. Qualquer administrador da equipe pode desconectá-la ou definir em Apps de mensagens quem pode [ingressar pelo Teams](channel-teams.md).
-- Membros veem as permissões das ferramentas da equipe. Admins e quem conectou a conta por último podem alterá-las. Só você altera as das suas próprias contas.
-- Membro: usa a Waka no chat na web e nos apps de mensagem que vinculou, vê a lista de membros e as configurações da equipe, adiciona e [compartilha](connected-accounts.md) as próprias contas e gerencia as próprias tarefas agendadas.
-- Todos podem consultar o saldo da equipe e o próprio uso. Só admins veem o detalhamento da equipe. Consulte [Créditos e cobrança](credits-and-billing.md).
-- Todos podem consultar o [estilo e as instruções](personalization-and-brand-kit.md) e ajudar a montar o kit de marca. Só administradores podem mudar o estilo ou as instruções.
+- Admins gerenciam pessoas, funções, configurações, Slack, habilidades da equipe, contas da equipe, APIs REST e servidores MCP. Com cobrança, mudam planos e compram créditos. Admins com acesso de Administrador Global da Microsoft vinculam organizações habilitadas. Qualquer admin da Waka pode desvincular ou gerenciar a [entrada automática](channel-teams.md) em Apps de mensagens.
+- Membros conversam na web e nos apps, veem membros e configurações, adicionam e [compartilham](connected-accounts.md) contas próprias e gerenciam suas tarefas. Todos veem permissões das ferramentas da equipe. Admins e quem conectou por último definem essas permissões. Só você altera as suas.
+- Todos veem [saldo e uso próprio](credits-and-billing.md), leem [estilo e instruções](personalization-and-brand-kit.md) e ajudam no kit de marca. Só admins veem o detalhamento da equipe e alteram estilo e instruções.
 
-No [Microsoft Teams](channel-teams.md), procure participantes pelo nome ou e-mail em um grupo ou canal interno verificado. A Waka mostra apenas os nomes das pessoas daquela conversa e seus e-mails, quando disponíveis. A busca fica indisponível em chats privados, conversas externas ou não verificadas e tarefas agendadas.
+Quem cria vira admin. Deve ficar ao menos um. Em chats internos verificados, peça sua função, nomes e e-mails de admins ou e-mails e IDs do Slack de colegas. Tarefas também buscam colegas. Use nome, e-mail ou identificador do Slack, inclusive de membros plenos fora da Waka. Listas podem ser incompletas e não comprovam participação no canal. Sem busca em Slack Connect ou salas com convidados ou sem verificação.
 
-Quem cria a equipe é admin. A equipe precisa de pelo menos um. Em conversas internas verificadas fora do Microsoft Teams, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega. Tarefas agendadas nessas conversas também podem consultar colegas.
-
-Busque por nome, e-mail ou nome de usuário do Slack. A busca inclui membros plenos do workspace conectado que nunca usaram a Waka. Em workspaces grandes, pode ser parcial. Ela não indica quem participa de um canal e fica indisponível no Slack Connect e em conversas com convidados ou participantes não verificados.
+No [Teams](channel-teams.md) só há busca interna verificada de participantes por nome ou e-mail, com nome e e-mail disponível. Não vale em chat privado, externo ou tarefa.
 
 ## Disponibilidade e pré-requisitos
 
@@ -30,15 +25,13 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Como usar
 
-- Em "Membros", admins escolhem "Convidar pessoas". Na aba "E-mail", cole até 20 endereços separados por vírgula, espaço ou quebra de linha. Escolha "Administrador" ou "Membro". Use o endereço de e-mail da própria pessoa. Cada endereço pode ter apenas um convite pendente por vez.
-- Na aba "Link de convite", admins criam um link para qualquer pessoa com conta na Waka entrar como membro. Se vazar, gere outro ou desative-o. O antigo para de funcionar na hora, sem afetar quem já entrou. Se alguém sair ou for removido, o link é desativado.
-- A aba "Convites" mostra função, remetente e validade. Admins podem copiar links, revogar convites ou reenviá-los por e-mail se configurado. Convites pendentes expiram se o remetente sair ou perder a administração, ou se o destinatário sair ou for removido.
-- Abra o link e entre ou crie uma conta para aceitar. Use o endereço convidado se recebeu o convite por e-mail. Troque de conta se necessário. Você também pode recusar.
-- Mudar uma função (admins): escolha "Administrador" ou "Membro" na linha da pessoa em "Membros".
-- Remover alguém (admins): use o menu da linha e confirme. A pessoa perde o acesso à equipe, e as contas do WhatsApp, do Telegram ou do iMessage que ela vinculou para essa equipe são desvinculadas. Você pode convidá-la de novo depois.
-- Deixar de ser admin: na página "Equipe", na seção "Transferir administração", escolha "Transferir" e o novo administrador; você passa a ser membro.
-- Sair de uma equipe: em "Perfil", escolha "Sair da equipe". Você precisa de um novo convite para voltar, e os seus vínculos do WhatsApp, do Telegram ou do iMessage com essa equipe são removidos.
-- Troque de equipe pelo menu lateral ou pelo "Perfil". Onde várias equipes são permitidas (inclusive em openwaka.com), use "Criar equipe" para ser admin. A opção some ao atingir o limite de equipes que você administra (três por padrão). Outras associações não contam. Cada equipe tem seu chat, arquivos, memória e configurações.
+- Admins usam Membros → Convidar pessoas. Em E-mail, cole até 20 endereços separados por vírgula, espaço ou linha e escolha a função. Também pode convidar [no chat](change-settings-in-chat.md). Um convite pendente por endereço.
+- Crie link para qualquer conta Waka entrar como membro. Redefinir ou desativar invalida o antigo na hora sem remover membros. Saída ou remoção desativa o link.
+- Convites mostra função, remetente e validade. Copie, revogue ou reenvie se houver e-mail. Saída ou remoção de qualquer parte ou perda de administração do remetente invalida pendências.
+- Abra o link, entre ou crie conta ali para entrar na equipe ao voltar. Convite por e-mail exige o endereço convidado. Troque de conta ou recuse.
+- Admins mudam função na linha da pessoa ou confirmam remoção pelo menu. Cessam acesso e vínculos de WhatsApp, Telegram e iMessage. Pode convidar de novo.
+- Em Equipe transfira a administração para virar membro. Em Perfil saia da equipe. Os mesmos vínculos terminam e voltar exige novo convite.
+- Troque de equipe no Perfil ou menu lateral. Onde permitido (inclusive openwaka.com), Criar equipe torna você admin até o limite (três por padrão, outras participações não contam). Chats, arquivos, memória e configurações são separados.
 
 ## Limites
 

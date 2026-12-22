@@ -1,40 +1,48 @@
 ---
 id: online-docs
 title: Online-Docs
-summary: Waka kann formatierte Online-Docs mit Diagrammen, Codeblöcken, Bildern, Anhängen zum Download, Versionsverlauf und PDF-Export veröffentlichen, finden, aktualisieren und löschen.
-source: 6175b0d4cdb5
+summary: Berichte und interaktive Dashboards veröffentlichen, Leserechte festlegen, denselben Link regelmäßig aktualisieren, Dateien herunterladen, Versionen wiederherstellen oder Docs löschen.
+source: 8c40acec6393
 ---
 
 ## Überblick
 
-Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Teammitglieder können das Doc nach der Anmeldung öffnen. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen.
+Wenn Sie um ein Dokument bitten, kann Waka es als Online-Doc veröffentlichen: eine formatierte Seite mit eigenem Link, Inhaltsverzeichnis, Tabellen, Codeblöcken mit Syntaxhervorhebung, Mermaid-Diagrammen und Charts, Bildern und optionalen Dateianhängen zum Download. Waka antwortet mit dem Link im Chat. Interaktive Dashboards bieten Filter, Registerkarten und anklickbare Diagramme. Die erstellende Person oder ein Team-Admin kann es direkt aktualisieren oder öffentlich teilen.
 
-Einen langen Bericht, eine Recherche oder Analyse veröffentlicht Waka auch ungefragt als Doc, in Direkt- und Team-Chats mit Doc-Unterstützung, und hängt die Datendateien (etwa CSV oder Excel) an das Doc an, sofern Sie keine Datei verlangen. Wenn Sie sich mit Ihrem Chatkonto nicht im Web anmelden können, sendet Waka die Datendateien zusätzlich im Chat. Bei geplanten Berichten außerhalb des Webchats gilt das, sobald ein Teammitglied keinen Webzugang hat.
+Einen langen Bericht, eine Recherche oder Analyse veröffentlicht Waka auch ungefragt als Doc, in Direkt- und Team-Chats mit Doc-Unterstützung, und hängt die Datendateien (etwa CSV oder Excel) an das Doc an, sofern Sie keine Datei verlangen. Bei Team-Docs sendet Waka die Dateien zusätzlich im Chat, wenn Sie sich mit Ihrem Chatkonto nicht im Web anmelden können. Bei geplanten Berichten außerhalb des Webchats gilt das, sobald ein Teammitglied keinen Webzugang hat.
 
 Waka kann auch bestehende Team-Docs nach Titel finden, eine veröffentlichte Version in einen Entwurf im Workspace laden, um gezielte Änderungen vorzunehmen, und unter demselben Link eine neue Version veröffentlichen. Jedes Doc behält seine Versionen, kann als HTML heruntergeladen oder als PDF exportiert werden und steht auf der Seite Docs der Web-Konsole.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp, Telegram und iMessage Docs veröffentlichen und PDFs exportieren. In Teams-Chats und geplanten Teams-Aufgaben sind Online-Docs nicht verfügbar. In verifizierten internen Chats können Team-Aufgaben Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
+Angemeldete oder verknüpfte Mitglieder können im Web-Chat, in Slack, WhatsApp, Telegram und iMessage Docs veröffentlichen und PDFs exportieren. In Teams-Chats und geplanten Teams-Aufgaben sind Online-Docs nicht verfügbar. In verifizierten internen Chats können Team-Aufgaben Team-Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
 
-Ein neues Doc ist nur für Teammitglieder sichtbar. Alle anderen werden gebeten, sich mit einem Teamkonto anzumelden. Vollwertige Mitglieder des verbundenen Slack-Workspaces können dort „Mit Slack fortfahren“ wählen: Sie treten damit dem Team bei, und das Doc öffnet sich. Die erstellende Person oder ein Team-Admin kann das öffentliche Teilen einschalten. Dann kann jede Person mit dem Link es ohne Anmeldung lesen und herunterladen, auch spätere Versionen. Das Ausschalten des öffentlichen Teilens blockiert neue Besuche, bereits heruntergeladene Kopien lassen sich aber nicht zurückrufen.
+Auch in privaten Chats sind neue Docs standardmäßig für **Teammitglieder** sichtbar. Die erstellende Person und Team-Admins können die Freigabe unter **Teilen** ändern. Vollmitglieder des verbundenen Slack-Workspaces können dem Team über „Mit Slack fortfahren“ beitreten.
+
+- **Bestimmte Personen** beschränkt den Zugriff auf die erstellende Person, Admins und ausgewählte Teammitglieder. Lassen Sie die Liste leer, wenn nur Sie und die Admins Zugriff haben sollen. Wählen Sie Personen aus oder ab und speichern Sie. Entfernte Personen verlieren den Zugriff sofort.
+- **Teammitglieder** erlaubt allen angemeldeten Mitgliedern des Teams den Zugriff.
+- **Öffentlicher Link** erlaubt allen mit dem Link, die aktuelle Version und künftige Aktualisierungen ohne Anmeldung zu lesen und herunterzuladen. Bestätigen Sie das Ein- oder Ausschalten. Bereits geladene Kopien lassen sich nicht zurückrufen.
 
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 
 ## Verwendung
 
-- „Schreib das als Doc auf.“ Waka veröffentlicht es und antwortet mit dem Link.
-- „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, liest sein aktuelles Markdown in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.
+- Bitten Sie im Direktchat um ein privates Dashboard mit Kundenfilter, das montags bis freitags morgens unter demselben Link aktualisiert wird. Bestätigen Sie den Zeitplan. Die persönliche Aufgabe behält die Zugriffsrechte bei.
+- Geben Sie für die Freigabe eines neuen Docs an bestimmte Personen Namen oder Team-E-Mail-Adressen an. Nutzen Sie bei gleichen Namen die E-Mail-Adresse.
+- „Finde das Onboarding-Doc und ergänze einen Abschnitt zur Sicherheit.“ Waka findet das Doc, lädt die aktuelle Version in einen Entwurf im Workspace, bearbeitet es und veröffentlicht unter demselben Link eine neue Version. Ist das Doc öffentlich geteilt, bittet Waka Sie vor dem Veröffentlichen der Aktualisierung um Freigabe.
 - „Füge die CSV-Daten als Anhang zum Download bei.“ Waka kann Workspace-Dateien mit der veröffentlichten Version bündeln, sodass Lesende sie direkt aus dem Doc herunterladen können.
 - „Sende mir das Onboarding-Doc als PDF.“ Nennen Sie das Doc mit Link oder Titel. Sie können auch eine bestimmte Version anfordern. Passen mehrere Titel, fügen Sie den Link zum gewünschten Doc ein.
-- „Lösche das Onboarding-Doc.“ Nur Ersteller und Team-Admins können das anfordern. Prüfen Sie den Titel. Nur Sie können bestätigen. Waka warnt, falls der öffentliche Link ungültig wird.
+- „Benenne das Onboarding-Doc um“, „stelle Version 3 wieder her“ oder „lösche es“. Nur Ersteller und Team-Admins können das anfordern. Prüfen Sie den Titel. Nur Sie können bestätigen. Waka warnt, falls der öffentliche Link ungültig wird.
 - Auf der Seite Docs durchsuchen Sie Docs, filtern nach Freigabe oder erstellender Person und sortieren nach Erstellungs- oder Aktualisierungsdatum.
 - Öffnen Sie ein Doc, um seinen Link zu kopieren, es als HTML oder PDF herunterzuladen oder seinen Versionsverlauf zu durchsuchen.
-- Wer das Doc erstellt hat oder Team-Admin ist, kann es auch teilen, ohne Linkänderung umbenennen, wiederherstellen oder löschen. Eine Wiederherstellung fügt eine neue Version hinzu, erhält den Verlauf und ist bei öffentlichen Docs sofort öffentlich. Das Löschen entfernt alle Versionen endgültig. Der Link wird sofort ungültig.
+- Wer das Doc erstellt hat oder Team-Admin ist, kann es auch teilen, umbenennen, wiederherstellen oder löschen. Eine Wiederherstellung fügt eine neue Version hinzu, erhält den Verlauf und ist bei öffentlichen Docs sofort öffentlich. Das Löschen entfernt alle Versionen endgültig. Der Link wird sofort ungültig.
 
 ## Grenzen
 
-- Geplante Aufgaben können keine Docs löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
+- Suchen, lesen, bearbeiten und exportieren Sie eingeschränkte Docs im Direktchat. Gemeinsame Chats und Teamaufgaben haben keinen Zugriff darauf.
+- Interaktives HTML darf bis zu 2 MB groß sein. Es läuft in einem isolierten Rahmen mit eingebetteten Stilen, Skripten und Daten. Externe Ressourcen, Formularversand und Live-Abrufe sind gesperrt. Eine geplante Aufgabe kann die Daten aktualisieren. Das PDF zeigt die Startansicht. Öffnen Sie heruntergeladenes HTML nur aus vertrauenswürdigen Quellen.
+
+- Geplante Aufgaben können Docs weder umbenennen noch wiederherstellen oder löschen. In Slack geht das nur per verifizierter Direktnachricht oder in internen Kanälen ohne private Prüfung. Slack Connect ist ausgeschlossen.
 - Bei von Mitgliedern erstellten Docs kann nur die erstellende Person oder ein Team-Admin eine neue Version eines bestehenden Docs veröffentlichen. Die Aktualisierung eines Docs, das gerade öffentlich geteilt ist, wartet auf die Freigabe des anfragenden Mitglieds, weil jede Person mit dem Link die neue Version sofort sieht.
 - Der Markdown-Quelltext darf bis zu 2 MB groß sein. Bilder können HTTPS-Links oder bis zu 32 lokale statische PNG-, JPEG- oder WebP-Dateien sein (zusammen 10 MB, jeweils bis 20 Millionen Pixel, keine Animation). Eine Version kann bis zu 16 Dateianhänge zum Download bündeln (zusammen 10 MB. Unveränderte Aktualisierungen verwenden die Anhänge der vorherigen Version weiter, sofern sie nicht ersetzt oder entfernt werden).
 - Wenn Quelltext, Bilder und Anhänge unverändert bleiben, erzeugt das erneute Veröffentlichen keine doppelte Version.

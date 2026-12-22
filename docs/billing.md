@@ -70,19 +70,19 @@ New turns can run as soon as a grant raises the balance above zero.
 
 `/billing` is in the console for every member ([billing-view.tsx](../apps/web/components/billing-view.tsx)).
 
-**Overview** is the default. [Usage](../apps/web/components/billing-usage-view.tsx) opens at `/billing?tab=usage` and reuses the Overview balance and runway. `GET /api/orgs/{orgId}/billing/usage` and the [chat tool](../apps/web/agent/tools/usage_balance.ts) share [readUsageBreakdown](../apps/web/lib/api/billing-usage.ts). Both use local records without contacting Stripe.
+**Overview** is the default. [Usage](../apps/web/components/billing-usage-view.tsx) opens at `/billing?tab=usage` and reuses the Overview balance and runway. The old `?tab=reports` address opens it too. Its views are Overview, Team (admins only), Activity and Routines. Usage shows credits only, never money. `GET /api/orgs/{orgId}/billing/usage` and the [chat tool](../apps/web/agent/tools/usage_balance.ts) share [readUsageBreakdown](../apps/web/lib/api/billing-usage.ts). Both use local records without contacting Stripe.
 
 - `range` accepts `7d`, `30d` (default), `90d` or `cycle`. Fixed ranges include today in UTC, with a zero for every quiet day. The cycle starts at the current subscription start or falls back to 30 days without a current period. The response includes the requested and effective ranges and ISO bounds.
+- `scope=self` limits an admin to their own usage and adds `whenYouWork`. Other values return 400 `invalid_scope`. Without it, admins read the team and members read themselves.
 - Spend uses the runway calculation on each assistant cost at the current markup. Multiple model steps and data calls count as one run per turn. The author is normally on the user anchor. Members see only their own costs, channels and tasks. Admins also see member totals and team tasks. Other members’ personal tasks share one row with no title or identifier. Shared chats hide all personal task names.
-- The [scheduler](../apps/web/agent/lib/scheduled-run.ts) supplies the occurrence’s trigger id for the separate content-free charge anchor. This preserves charges when a private chat is deleted. Charges without a task link, including older Eve records, still count toward totals and their recorded channel. The report never guesses a task from timing.
+- The [scheduler](../apps/web/agent/lib/scheduled-run.ts) supplies the occurrence’s trigger id for the separate content-free charge anchor. This preserves charges when a private chat is deleted. Charges without a task link, including older Eve records, still count toward totals and their recorded channel. Usage never guesses a task from timing.
+- `scheduledRuns` counts the runs of scheduled tasks and `activeDays` the UTC days with at least one run.
+- `byModel` groups by the model that [the credits hook](../apps/web/agent/hooks/credits.ts) records on each model charge. Paid data and charges recorded before models were have `model: null`.
+- `recentActivity` is the latest 30 rows, one per conversation or scheduled task, member and UTC day. Other members' direct chats and personal tasks are `private: true`: no title, identifier or link. In shared chats, the reader's own are private too. `href` is set only for the reader's own web chat and for a task they can open.
+- `whenYouWork` counts the member's own runs by the hour they started, in the member's time zone, over the last 30 days whatever the range. Scheduled runs are left out.
 - In verified internal interactive chats, members can also read the shared balance and current plan. Admins get the seven-day pace, projected runout and credit use from the current plan allowance or starter grants. Without billing the tool reports unmetered usage. The normal zero-balance stop still applies to chat.
 
-**Reports** (admins only) opens at `/billing?tab=reports` ([billing-report-view.tsx](../apps/web/components/billing-report-view.tsx)) and shows the team's latest usage report. [GET and POST `/api/orgs/{orgId}/billing/report`](../apps/web/app/api/orgs/%5BorgId%5D/billing/report/route.ts) return `status` (`idle`, `generating`, `ready` or `failed`), `reportMarkdown`, `periodFrom`, `periodTo` and `generatedAt`, with `Cache-Control: private, no-store`. Members get 403.
-
-- `GET` reads the stored report. The page polls it every 2.5 seconds while the status is `generating`.
-- `POST` claims the team's single [`workspace_usage_report`](../packages/db/src/usage-reports.ts) row, reads the last 30 days through `readUsageBreakdown` and replaces the report, in the caller's language. While another request is generating, it returns 409 `busy` and changes nothing. A failure returns 500, sets `failed` and keeps the last report. A run still `generating` after 15 minutes counts as interrupted: it reads as `failed` and the next `POST` replaces it.
-- [The report](../apps/web/lib/usage-report.ts) lists total runs and credits, the top three channels and scheduled tasks, and an estimate of time saved at an assumed five minutes per scheduled run. It shows credits only, never money. All admins share it, so personal tasks appear as one row without titles, including the caller's own.
-- [One optional sentence](../apps/web/lib/api/usage-insight.ts) comes from the deployment's fast model, which receives only run counts by channel type. The team is not charged for it. Without a usable answer within 15 seconds the report names the most active channel instead.
+**Profile → Usage** ([account-usage.tsx](../apps/web/components/account-usage.tsx)) opens at `/account?tab=usage` for every member when billing is on. It reads the same endpoint with `scope=self` for the active team, so an admin also sees only their own usage.
 
 A link from the homepage or Pricing may include `?tier=80k`. On a free team, Billing preselects the matching monthly allowance from the local catalog if it exists. The catalog supplies the price and currency. A missing tier leaves the normal default in place. A selection never opens Checkout, requests a plan change or overrides a return from payment.
 
@@ -93,9 +93,8 @@ A link from the homepage or Pricing may include `?tier=80k`. On a free team, Bil
 | Current plan, status, renewal or end date | read-only | yes |
 | Unpaid-renewal banner and its deadline | yes | yes, with the invoice link |
 | Credit grants list | no | yes |
-| Usage report: read and generate | no | yes |
 | Plans, change plan, cancel, payment method, top-up, auto top-up, invoices | no | yes (Stripe) |
-| Ask an admin for credits (one request per member per 10 minutes, per server process) | yes | n/a |
+| Ask an admin for credits (one request per member per 10 minutes, per server process), also [in chat](agent.md#settings-from-chat) | yes | n/a |
 
 The account menu shows the balance, read from the database only. APIs: `GET /api/orgs/{orgId}/billing` (members; `?view=balance` for the balance alone), `POST .../billing/top-up`, `PUT .../billing/auto-top-up`, `POST .../billing/credit-request` ([billing.ts](../apps/web/lib/api/billing.ts)). Admin-only calls return 403 `forbidden_role` to members.
 
@@ -178,7 +177,14 @@ Teams billed in BRL can subscribe with Pix Automático or a card. Pix subscripti
 
 ## Emails
 
-When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%). Usage compares the total remaining balance with the current period’s plan credits, or all starter stages granted so far without a current plan grant. Teams with a configured, available auto top-up pack receive only the 100% usage alert. Without email, none are sent, and the credit request returns 503 `email_unavailable`.
+When email is configured ([auth-and-teams.md](auth-and-teams.md#what-changes-when-resend-is-configured)), billing mail goes to up to five of the team's earliest verified admins, in their saved language: a failed renewal, an automatic top-up or Pix reminder invoice, a card-budget notice, or a member's credit request. Spending also emails the highest newly crossed usage level (70%, 90% or 100%).
+
+- 70% and 90% measure spend from the current period's plan credits, or from all starter stages granted so far without a current plan grant. Rolled-over and top-up credits do not count. The email gives the credits used and left, the projected run-out date if it comes before the period ends, and the period's end.
+- Each of the two is sent once per team and billing period. [The sender](../apps/web/lib/api/billing-balance.ts) first claims a `chat_state_cache` row under `openwaka:usage-alert`, which expires after 90 days. A failed email is not retried.
+- Teams with a configured, available auto top-up pack do not receive them. Neither do teams on the temporary grace of an unpaid renewal, whose smaller grant is not the monthly allowance.
+- 100% is sent whenever a charge empties the balance.
+
+Without email, none are sent, and the credit request returns 503 `email_unavailable`.
 
 The same admins also get:
 

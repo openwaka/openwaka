@@ -44,7 +44,7 @@ Suppose you ask in web chat, **“Save a draft thanking Jo for the proposal, the
 
 - **Tools.** Some writes, including routine CRM updates, can run directly. An MCP server's tool annotations affect whether Waka asks. [Scheduled runs cannot approve actions](security.md#actions-that-need-a-members-approval).
 - **Files and network.** The [sandbox](security.md#what-the-sandbox-can-reach) can access the internet. It gets temporary credentials for authorized mounts. External rooms without [Slack Connect permissions](channels.md#slack-connect-permissions), guest or unverified Slack rooms get scratch space without those credentials.
-- **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
+- **Secrets and logs.** OOMOL holds connected account tokens. OpenWaka stores custom REST API and MCP credentials encrypted in PostgreSQL. [Telemetry exports](privacy.md#telemetry-exports-all-off-by-default) start disabled. [Server logs](privacy.md#server-logs-on-by-default-stay-on-your-host) start enabled.
 
 See [where credentials live](security.md#where-credentials-live) and [which services receive data](privacy.md#services-openwaka-uses-to-work) for details.
 
@@ -90,11 +90,12 @@ Chat SDK keeps subscriptions, locks and thread history for the channels in `chat
 | `ImessageBinding` | Links a member to one phone number or Apple ID email on the deployment's iMessage line: hash of a pending code, the linked handle, the provider's chat, the line (the Photon project ID on shared lines) and when it was linked. |
 | `CreditGrant` | One block of team credits (a starter stage, manual, subscription, top-up). Turns draw down `remainingMicros`. See [billing.md](billing.md). |
 | `Subscription` | Stripe subscription state per team, maintained by the Better Auth Stripe plugin. |
-| `workspace_usage_report` | The latest usage report of a team and the state of its generation. See [billing.md](billing.md#billing-page). |
+| `workspace_usage_report` | Unused. Usage reports were removed; the table stays because dropping it is destructive. Rows are deleted with their team. |
 | `Reminder` | A scheduled task: instruction, structured schedule (`once`, `weekly`, `monthly`, `interval`), time zone, visibility (`personal` or `org`), context mode (`conversation` or `task`), status and `nextRunAt`. See [scheduled-tasks.md](scheduled-tasks.md). |
 | `ReminderOccurrence` | One run slot of a task (scheduled or manual) and its outcome. |
 | `Connection` | One connector account (OOMOL) owned by the team or by a member. See [integrations.md](integrations.md). |
 | `connection_member_access` | The teammates a member shares one of their connector accounts with. |
+| `CustomApi`, `CustomApiToolPolicy` | Team [REST configuration](integrations.md#custom-rest-apis), sealed credentials, setup link state and overrides per method. |
 | `McpServer` | A custom team MCP server: URL and encrypted headers or OAuth grant. |
 | `ConnectorRevocation` | A record, written by a database trigger, of remote connector authorizations to revoke after a connection row is deleted or replaced. Holds identifiers only, no credentials. |
 | `TeamsConnection` | One Microsoft tenant per team and one team per tenant. The installation ID changes on reconnect. The installer reference clears on user deletion, and team deletion cascades. Bot ID and service URL remain empty until verified activity is available. |
@@ -111,7 +112,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, and pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`, and the [usage alerts](billing.md) already sent in a billing period under `openwaka:usage-alert`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 
@@ -144,12 +145,13 @@ Scheduled tasks are `Reminder` rows created in the console or by the agent in a 
 
 `Doc` and `DocVersion` model a published HTML document with versions. HTML snapshots are stored in object storage at `{orgId}/docs/{docId}/{version}/index.html` and checked against the stored size and SHA-256.
 
-- Members can ask Waka in any chat channel to create, find, read, or update a Doc. The [`publish_doc`, `list_docs`, and `read_doc` tools](../apps/web/agent/tools/docs.ts) render Markdown (GFM, Shiki code cards, Mermaid diagrams and charts, HTTPS or local `assets/*` images, and optional downloadable attachments) as styled standalone HTML snapshots, support versioned in-place updates (with member approval when the target Doc is publicly shared), and return the reader URL. In every chat, including direct chats and team tasks, the [agent instructions](../apps/web/agent/instructions.md) deliver long reports, research and analyses as a new Doc with their data files as attachments unless the user asks for a file. New Docs are visible to the whole team.
-- The workbench page `/pages` lists a team's Docs; the reader at `/p/{docId}` shows a version to any team member and lets team admins and the Doc creator manage it (rename, switch between team and public visibility, restore a version, delete).
+- Members can ask Waka in any chat channel to create, find, read, or update a Doc. The [`publish_doc`, `list_docs`, and `read_doc` tools](../apps/web/agent/tools/docs.ts) render Markdown (GFM, Shiki code cards, Mermaid diagrams and charts, HTTPS or local `assets/*` images, and optional downloadable attachments) as styled standalone HTML snapshots, support versioned in-place updates (with member approval when the target Doc is publicly shared), and return the reader URL. In every chat, including direct chats and team tasks, the [agent instructions](../apps/web/agent/instructions.md) deliver long reports, research and analyses as a new Doc with their data files as attachments unless the user asks for a file. New Docs default to team access. An interactive Doc stores a self-contained HTML source and a normalized UTF-8 snapshot. Publication adds the [Doc UI kit](../packages/db/src/doc-ui-kit.ts) (inline styles and a script that upgrades `<select>`) to the snapshot's head after the charset and before the author's tags, so the reader, HTML download and PDF look the same. `read_doc` returns the source without the kit. Existing versions keep their snapshots, and publishing unchanged source adds no version. Each version's `sourceFormat` selects `source.md` or `source.html`, the reader policy and the PDF renderer. Restoring a version restores its format.
+- The [access checks](../packages/db/src/docs.ts) apply to the directory at `/pages`, search, totals, creator filters, history, drafts, downloads and the reader at `/p/{docId}`. For `specific`, only the active creator, team admins and selected current members have access. Other viewers get the same result as a missing Doc. Only the creator and admins may manage a Doc.
+- [Doc grants](../packages/db/src/schema.ts) link a member to a Doc in the same team. Changing readers or leaving `specific` synchronizes grants under the Doc lock. Removing a member deletes their grants. Version updates leave sharing and the reader URL intact. A public link requires explicit confirmation.
 - `app/api/docs/*` serves a Doc as JSON, raw HTML, an attachment and a PDF; `app/api/orgs/{orgId}/docs/*` lists, patches, restores and deletes. Public Docs are readable and exportable as PDF without signing in.
 - With a [separate public origin](deploy/env.md#auth-and-email), public links use that host. Anonymous visits to public Docs on the app host redirect there. Team links, management and signed-in visits to the app stay on the app host. The [proxy](../apps/web/proxy.ts) forwards other paths on the share host to the app with a 308, preserving the path and query. The reader and its [read endpoints](../apps/web/lib/api/doc-access.ts) ignore sessions on the share host, so even a member can only read the latest public snapshot there.
 - PDF export checks access before reading the cache. The first export renders the published HTML and stores a PDF next to that version's snapshot in object storage, outside the team and member file trees. Later exports use the stored PDF. A new publication has its own cache entry.
-- The reader and [`delete_doc`](agent.md#tools) use [`deleteDoc`](../packages/db/src/docs.ts). Both check the current team and require the creator or a team admin. In chat, Eve keeps the title and visibility shown for each approval. A change to either before deletion requires fresh confirmation. The transaction checks both under the Doc lock.
+- The reader and [`delete_doc`](agent.md#tools) use [`deleteDoc`](../packages/db/src/docs.ts). Both check the current team and require the creator or a team admin. In chat, Eve keeps the title and visibility shown for each approval. A change to either before deletion requires fresh confirmation. The transaction checks both under the Doc lock. [`manage_doc`](agent.md#settings-from-chat) renames a Doc or restores a version with the same rights, through the operations the management API uses.
 - Deleting a Doc revokes access immediately and attempts to remove its files. If cleanup fails, `cleanupPending` is true. The [daily Eve schedule](../apps/web/agent/schedules/prune-doc-artifacts.ts) runs at 03:00 UTC and logs how many objects it removed. It collects Doc files at least 24 hours old whose version is missing, including leftovers from failed deletes, deleted teams and interrupted publications.
 - In chat, members can ask for a Doc as a PDF using its reader link, ID or a title in the current team. [Agent tools](agent.md#tools)
 - [`publishDoc`](../packages/db/src/docs.ts) in `packages/db` creates a Doc or a new version.
@@ -163,13 +165,13 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
 | `/skills`, `/skills/{name}` | Team skills: list, view, upload, import, export. |
-| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}` | Integrations: connector services and accounts, custom MCP servers. |
+| `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates) and run history. |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |
-| `/account` | Your profile, language and time zone. |
+| `/account` | Your profile, language and time zone. With billing on, a Usage tab with your own usage in the active team. |
 
 Other app routes: `/login`, `/onboarding/org` (create a team), `/setup` (a new team's first steps; see [Creating a team and the setup page](auth-and-teams.md#creating-a-team-and-the-setup-page)), `/orgs` (pick a team), `/invite/{id}` (accept an invitation), `/join/{token}` (shared invite link), `/connector/callback` (connector OAuth return). `/overview` redirects to `/chat`. The Doc reader lives at `/p/{docId}`, outside the workbench layout; links from before the move (`/docs/{docId}`) redirect there permanently, because `/docs` is reserved for the product documentation.
 
@@ -185,7 +187,7 @@ Locales are `en`, `zh`, `pt-BR` and `de` ([`lib/locale.ts`](../apps/web/lib/loca
 
 - `/api/auth/*`: Better Auth.
 - `/api/me/context`: the signed-in user and active team.
-- `/api/orgs/{orgId}/*`: team-scoped APIs behind the console (members, channels, skills, connectors, MCP servers, reminders, automation templates, billing, docs).
+- `/api/orgs/{orgId}/*`: team-scoped APIs behind the console (members, channels, skills, connectors, custom APIs, MCP servers, reminders, automation templates, billing, docs).
 - `/api/docs/*`, `/api/invitations/*`, `/api/join/*`, `/api/mcp-oauth/callback`, `/oauth/mcp-client`: Doc reads, invitation and invite-link acceptance, and MCP OAuth.
 - `/api/platform/*`: an operator API (list teams, read and manage credit grants) guarded by `Authorization: Bearer $WAKA_PLATFORM_API_TOKEN`. It returns `404` when the variable is unset.
 

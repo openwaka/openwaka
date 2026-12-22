@@ -1,0 +1,319 @@
+import { db, normalizeMcpServerName, tables } from "@waka/db";
+import { billingEnabled } from "@waka/db/credits";
+import { eq } from "drizzle-orm";
+import { defineDynamic, defineTool } from "eve/tools";
+import { z } from "zod";
+
+import { localizedMemberTemplates } from "../../lib/api/automation-templates-api";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { creditRequestCoolingDown, requestCredits } from "../../lib/api/credit-request";
+import { disabledManagedSkills, managedSkillNames, toggleManagedSkill } from "../../lib/api/managed-skills";
+import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
+import { isOrgAdminRole } from "../../lib/api/org-role";
+import { emailSenderFromEnv } from "../../lib/email";
+import { INVITE_BATCH_MAX, normalizeInviteBatch } from "../../lib/invite-emails";
+import { isLocale, LOCALE_LABELS, LOCALES } from "../../lib/locale";
+import { isAllowedModelId, modelDisplayName, resolveStoredModelId } from "../../lib/model-catalog";
+import { teamAdminRecipients } from "../../lib/notification-emails";
+import { normalizeTeamPatch, TEAM_NAME_MAX } from "../../lib/team-settings";
+import { turnChatAudience } from "../lib/chat-audience";
+import { memberLocale } from "../lib/connector-sign-in";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
+import { parseToolInput } from "../lib/tool-support";
+import { settingsActor, verifiedChat } from "../lib/verified-chat";
+
+/** Every action, with the fields it takes. One flat schema keeps the tool small; model providers reject a union at its root. */
+const FIELDS = {
+  get_settings: [], list_templates: [], test_mcp_server: ["server"], request_credits: [],
+  update_org: ["name", "locale", "timeZone", "defaultModel"], toggle_managed_skill: ["skill", "enabled"],
+  manage_mcp_server: ["server", "newName", "enabled"], invite_members: ["emails"],
+} as const;
+type Action = keyof typeof FIELDS;
+const READS = new Set<Action>(["get_settings", "list_templates", "test_mcp_server"]);
+
+const inputSchema = z.object({
+  action: z.enum(Object.keys(FIELDS) as [Action, ...Action[]]),
+  name: z.string().optional().describe("update_org: new team name."),
+  locale: z.enum(LOCALES).nullable().optional().describe("update_org: reply language. Null answers in the language of each message."),
+  timeZone: z.string().nullable().optional().describe("update_org: IANA name."),
+  defaultModel: z.string().nullable().optional().describe("update_org: a model id from get_settings. Null restores the deployment's default."),
+  skill: z.string().optional().describe("toggle_managed_skill: exact name from get_settings."),
+  server: z.string().optional().describe("test_mcp_server, manage_mcp_server: exact current name."),
+  newName: z.string().optional().describe("manage_mcp_server: rename it."),
+  enabled: z.boolean().optional().describe("toggle_managed_skill, manage_mcp_server: on or off."),
+  emails: z.array(z.string()).min(1).max(INVITE_BATCH_MAX).optional().describe("invite_members: everyone joins as a member."),
+  language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
+}).strict();
+type Input = z.infer<typeof inputSchema>;
+type Actor = Awaited<ReturnType<typeof settingsActor>>;
+
+function parse(value: unknown): Input {
+  const input = parseToolInput(inputSchema, value);
+  const allowed: readonly string[] = [...FIELDS[input.action], "action", "language"];
+  const extra = Object.keys(input).filter(key => !allowed.includes(key));
+  if (extra.length) throw new Error(`${input.action} does not take ${extra.join(", ")}.`);
+  return input;
+}
+
+function requireAdmin(actor: Actor) {
+  if (!isOrgAdminRole(actor.role)) throw new Error("Only a team admin can do this. Ask an admin. Nothing changed.");
+}
+
+// The MCP client takes about half a second to load. Loaded with this file, it would delay the first turn on every new server.
+const mcpServers = () => import("../../lib/api/mcp-servers");
+
+async function models(actor: Actor) {
+  const settings = await readModelSettings(actor);
+  if (!settings) throw new Error("A current team member is required.");
+  return settings;
+}
+
+async function findServer(actor: Actor, name: string | undefined) {
+  if (!name) throw new Error("Name the MCP server.");
+  const { servers } = await (await mcpServers()).listMcpServerViews(actor);
+  const server = servers.find(item => item.name === name);
+  if (!server) throw new Error(`No MCP server named "${name}". Check get_settings for the exact name.`);
+  return { server, servers };
+}
+
+async function team(actor: Actor) {
+  const org = await db.query.organization.findFirst({ where: { id: actor.organizationId }, columns: { name: true, replyLanguage: true, timeZone: true } });
+  if (!org) throw new Error("The team was not found.");
+  return { ...org, replyLanguage: isLocale(org.replyLanguage) ? org.replyLanguage : null };
+}
+
+async function readSettings(actor: Actor) {
+  const [{ name, replyLanguage, timeZone }, model, memberCount, disabled, { servers }] = await Promise.all([
+    team(actor), models(actor), db.$count(tables.member, eq(tables.member.organizationId, actor.organizationId)),
+    disabledManagedSkills(workspaceBlobStore().objects(), actor.organizationId), mcpServers().then(({ listMcpServerViews }) => listMcpServerViews(actor)),
+  ]);
+  return {
+    name, locale: replyLanguage, timeZone, memberCount, isAdmin: isOrgAdminRole(actor.role),
+    ...(model.multiModelEnabled ? {
+      defaultModel: model.workspaceDefaultModel, deploymentDefaultModel: model.deployment.workspace,
+      availableModels: model.catalog.map(({ id, name }) => ({ id, name })),
+    } : { modelChoiceAvailable: false }),
+    managedSkills: managedSkillNames.map(skill => ({ name: skill, enabled: !disabled.includes(skill) })),
+    // Pick fields by name. A server's URL, header names and icon addresses can reveal credentials.
+    mcpServers: servers.map(server => ({
+      name: server.name, enabled: server.enabled, auth: server.auth.type,
+      ...(server.auth.type === "oauth" && { authorized: server.auth.authorized === true }),
+    })),
+  };
+}
+
+async function testServer(actor: Actor, input: Input) {
+  requireAdmin(actor);
+  const { server } = await findServer(actor, input.server);
+  const tested = await (await mcpServers()).testMcpServer(actor, { id: server.id, manual: true });
+  if (!tested.ok) throw new Error(`The connection could not be tested (${tested.error}).`);
+  const { result } = tested;
+  // The admin page also shows what the server answered. That text can echo a key, so chat gets only the reason code.
+  if (!result.ok) return { ok: false, server: server.name, error: result.error, ...(result.status !== undefined && { httpStatus: result.status }) };
+  return { ok: true, server: server.name, toolCount: result.tools.length, tools: result.tools.slice(0, 50).map(tool => tool.name) };
+}
+
+type Labels = typeof SETTINGS_LABELS["en"];
+type Change = {
+  heading: Parameters<typeof settingsPrompt>[0];
+  lines: (labels: Labels) => Parameters<typeof settingsPrompt>[1];
+  /** The current state and the change. Execution plans again and refuses when this differs from what was approved. */
+  pin: unknown[];
+  apply: () => Promise<Record<string, unknown>>;
+};
+
+async function updateOrg(actor: Actor, input: Input): Promise<Change> {
+  requireAdmin(actor);
+  const current = await team(actor);
+  const wanted = normalizeTeamPatch({ name: input.name, replyLanguage: input.locale, timeZone: input.timeZone });
+  if (!wanted.ok) {
+    throw new Error(wanted.error === "team_name_invalid" ? `The team name must be 1–${TEAM_NAME_MAX} characters.` : "The time zone must be an IANA name such as Europe/Berlin.");
+  }
+  const { name, replyLanguage, timeZone } = wanted.data;
+  const patch = {
+    ...(name !== undefined && name !== current.name && { name }),
+    ...(replyLanguage !== undefined && replyLanguage !== current.replyLanguage && { replyLanguage }),
+    ...(timeZone !== undefined && timeZone !== current.timeZone && { timeZone }),
+  };
+  const { defaultModel } = input;
+  let model: { from: string; to: string; stored: string | null; affected: number } | null = null;
+  if (defaultModel !== undefined) {
+    const { multiModelEnabled, workspaceDefaultModel, deployment } = await models(actor);
+    if (!multiModelEnabled) throw new Error("This deployment uses a single model.");
+    if (defaultModel !== null && !isAllowedModelId(defaultModel, process.env)) throw new Error("That model is not available. Use an id from get_settings.");
+    if (defaultModel !== workspaceDefaultModel) {
+      const members = await db.query.member.findMany({ where: { organizationId: actor.organizationId }, columns: { defaultModel: true } });
+      model = {
+        from: workspaceDefaultModel ?? deployment.workspace, to: defaultModel ?? deployment.workspace, stored: defaultModel,
+        affected: members.filter(member => !resolveStoredModelId(member.defaultModel, process.env)).length,
+      };
+    }
+  }
+  const changesProfile = Object.keys(patch).length > 0;
+  if (!changesProfile && !model) throw new Error("Pass at least one setting that differs from the current one. Nothing changed.");
+  return {
+    heading: "team",
+    lines: labels => [
+      ...(patch.name !== undefined ? [{ label: labels.teamName, from: current.name, to: patch.name }] : []),
+      ...(patch.replyLanguage !== undefined ? [{ label: labels.replyLanguage,
+        from: current.replyLanguage ? LOCALE_LABELS[current.replyLanguage] : labels.sameAsMessage,
+        to: patch.replyLanguage ? LOCALE_LABELS[patch.replyLanguage] : labels.sameAsMessage }] : []),
+      ...(patch.timeZone !== undefined ? [{ label: labels.timeZone, from: current.timeZone ?? labels.notSet, to: patch.timeZone ?? labels.notSet }] : []),
+      ...(model ? [
+        { label: labels.defaultModel, from: modelDisplayName(model.from), to: modelDisplayName(model.to) },
+        { label: labels.affected, to: String(model.affected) },
+      ] : []),
+    ],
+    pin: [current, patch, model],
+    async apply() {
+      if (changesProfile) {
+        // Better Auth is heavy and only this change and invitations need it.
+        const { updateTeamProfile } = await import("../../lib/api/team-api");
+        await updateTeamProfile(actor, patch);
+      }
+      if (model) {
+        const saved = await saveModelSettings(actor, { workspaceDefaultModel: model.stored });
+        if (!saved.ok) throw new Error(`The default model was not changed (${saved.error}).${changesProfile ? " The other settings were saved." : ""}`);
+      }
+      const { name, locale, timeZone, ...rest } = await readSettings(actor);
+      return { name, locale, timeZone, ...("defaultModel" in rest && { defaultModel: rest.defaultModel }) };
+    },
+  };
+}
+
+async function toggleSkill(actor: Actor, { skill, enabled }: Input): Promise<Change> {
+  requireAdmin(actor);
+  if (!skill || enabled === undefined) throw new Error("Pass the skill's exact name and whether it should be on.");
+  if (!managedSkillNames.includes(skill)) throw new Error(`"${skill}" is not a built-in managed skill. Team skills are changed on the Skills page.`);
+  const objects = workspaceBlobStore().objects();
+  const isOn = !(await disabledManagedSkills(objects, actor.organizationId)).includes(skill);
+  if (isOn === enabled) throw new Error(`"${skill}" is already ${enabled ? "on" : "off"}. Nothing changed.`);
+  return {
+    heading: enabled ? "skillOn" : "skillOff", lines: () => [{ to: skill }], pin: [skill, isOn, enabled],
+    async apply() {
+      if (!await toggleManagedSkill(actor, objects, skill, enabled)) throw new Error("The skill was not changed because someone else was changing skills. Try again.");
+      return { skill, enabled };
+    },
+  };
+}
+
+async function changeServer(actor: Actor, input: Input): Promise<Change> {
+  requireAdmin(actor);
+  const { server, servers } = await findServer(actor, input.server);
+  const name = input.newName === undefined ? server.name : normalizeMcpServerName(input.newName);
+  if (!name) throw new Error("The new name must be 1–40 characters without control characters.");
+  const enabled = input.enabled ?? server.enabled;
+  if (name === server.name && enabled === server.enabled) throw new Error("Pass a new name or a different on/off state. Nothing changed.");
+  if (servers.some(item => item.id !== server.id && item.name === name)) throw new Error(`The name "${name}" is already taken.`);
+  if (enabled && !server.enabled && server.allowExternalChannels) {
+    throw new Error("This server is also open to external Slack channels, so turning it on is done on its page in Integrations.");
+  }
+  return {
+    heading: "mcp",
+    lines: labels => [
+      name === server.name ? { label: labels.name, to: name } : { label: labels.name, from: server.name, to: name },
+      ...(enabled === server.enabled ? [] : [{ label: labels.status, from: server.enabled ? labels.on : labels.off, to: enabled ? labels.on : labels.off }]),
+    ],
+    pin: [server.id, server.name, server.enabled, server.allowExternalChannels, name, enabled],
+    async apply() {
+      const saved = await (await mcpServers()).editMcpServer(actor, server.id, { ...(name !== server.name && { name }), ...(enabled !== server.enabled && { enabled }) });
+      if (!saved.ok) throw new Error(`The MCP server was not changed (${saved.error}).`);
+      return { server: saved.server.name, enabled: saved.server.enabled };
+    },
+  };
+}
+
+async function inviteMembers(actor: Actor, input: Input): Promise<Change> {
+  requireAdmin(actor);
+  const batch = normalizeInviteBatch(input.emails);
+  if (!batch.ok) throw new Error(`Pass 1–${INVITE_BATCH_MAX} valid email addresses.`);
+  const { emails } = batch;
+  const { name } = await team(actor);
+  return {
+    heading: "invite",
+    lines: labels => [{ label: labels.team, to: name }, { label: labels.role, to: labels.member }, ...emails.map(item => ({ item }))],
+    pin: [name, "member", emails],
+    async apply() {
+      const { batchInviteMembers } = await import("../../lib/api/team-api");
+      const sent = await batchInviteMembers(actor, { emails, role: "member" }, null);
+      if (!sent.ok) throw new Error(`Nobody was invited (${sent.error}).`);
+      return {
+        invited: sent.results.filter(item => !item.error).map(item => item.email),
+        failed: sent.results.flatMap(({ email, error }) => error ? [{ email, reason: error.code ?? "request_failed" }] : []),
+        ...(!await emailSenderFromEnv() && { note: "This deployment does not send email. An admin has to copy each invitation link from the Members page." }),
+      };
+    },
+  };
+}
+
+const CREDIT_FAILURES = {
+  rate_limited: "This person already asked in the last 10 minutes. Try again later.",
+  email_unavailable: "This deployment does not send email. Ask an admin directly.",
+  no_admin_email: "No team admin has a verified email address. Ask an admin directly.",
+  email_failed: "The email could not be sent. Nobody was asked.",
+};
+
+async function askForCredits(actor: Actor): Promise<Change> {
+  if (!billingEnabled()) throw new Error("This workspace does not use credits.");
+  if (creditRequestCoolingDown(actor)) throw new Error(CREDIT_FAILURES.rate_limited);
+  const admins = (await teamAdminRecipients(actor.organizationId))?.recipients.map(admin => admin.name.trim() || admin.email) ?? [];
+  if (!admins.length) throw new Error(CREDIT_FAILURES.no_admin_email);
+  return {
+    heading: "credits", lines: labels => [{ label: labels.emails, to: admins.join(", ") }], pin: [admins],
+    async apply() {
+      const sent = await requestCredits(actor);
+      if (!sent.ok) throw new Error(CREDIT_FAILURES[sent.error]);
+      return { asked: sent.admins };
+    },
+  };
+}
+
+async function plan(actor: Actor, input: Input): Promise<Change> {
+  switch (input.action) {
+    case "update_org": return updateOrg(actor, input);
+    case "toggle_managed_skill": return toggleSkill(actor, input);
+    case "manage_mcp_server": return changeServer(actor, input);
+    case "invite_members": return inviteMembers(actor, input);
+    case "request_credits": return askForCredits(actor);
+    default: throw new Error("This action changes nothing.");
+  }
+}
+
+const pinned = (input: Input, change: Change) => JSON.stringify([input.action, ...change.pin]);
+
+export const workspaceSettings = defineTool({
+  description: "Read or change the team's settings. Anyone: get_settings (name, language, time zone, default model, member count, managed skills, MCP servers), list_templates (automation ideas), request_credits (emails the admins). " +
+    "Admins: test_mcp_server, update_org, toggle_managed_skill, manage_mcp_server (rename or turn an existing server on or off), invite_members (as members only). " +
+    "Change something only when explicitly asked; the requester confirms every change. Adding servers or keys, admin roles, removing members, billing and deletion happen in the web console.",
+  inputSchema,
+  availableInSubagents: false,
+  approval: reviewedApproval("workspace-settings-target", async (toolInput, { session }) => {
+    const input = parse(toolInput);
+    if (READS.has(input.action)) return null;
+    const actor = await settingsActor(session.auth);
+    const change = await plan(actor, input);
+    const locale = input.language ?? await memberLocale(actor.userId);
+    return { actor, pin: pinned(input, change), prompt: settingsPrompt(change.heading, change.lines(SETTINGS_LABELS[locale]), locale, session.auth.current!.authenticator) };
+  }),
+  async execute(value, ctx) {
+    const input = parse(value);
+    const actor = await settingsActor(ctx.session.auth);
+    if (input.action === "get_settings") return readSettings(actor);
+    if (input.action === "test_mcp_server") return testServer(actor, input);
+    if (input.action === "list_templates") {
+      const templates = await localizedMemberTemplates(actor, input.language ?? await memberLocale(actor.userId));
+      return { templates: templates.map(({ id, title, summary, scope, suggestedCadence, installed, missingTools }) =>
+        ({ id, title, summary, scope, suggestedCadence, installed, missingTools })) };
+    }
+    const requireSamePlan = await claimReview("workspace-settings-target", actor, ctx);
+    const change = await plan(actor, input);
+    requireSamePlan(pinned(input, change));
+    return { ok: true, ...await change.apply() };
+  },
+});
+
+export default defineDynamic(async ctx => {
+  const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
+  return chat ? { workspace_settings: workspaceSettings } : null;
+});

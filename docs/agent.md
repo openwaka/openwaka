@@ -53,12 +53,16 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `schedule_task` | Creates a scheduled task (`once`, `weekly`, `monthly`, `interval`) with a context mode (`conversation` or `task`, see [scheduled-tasks.md](scheduled-tasks.md#how-a-run-executes)). In Slack, `slackChannel` selects fresh channel posts for a team task. Eve asks the user to approve first. A personal one-off follow-up due within 7 days saves without asking while the member has fewer than 5 active one-off tasks ([Follow-ups](scheduled-tasks.md#creating-a-task)). At most 30 active or paused tasks per member. | Interactive web, WhatsApp, Telegram, iMessage and Slack chats. |
 | `list_scheduled_tasks` | Lists this chat's tasks and the member's own console tasks. External requesters see team-owned tasks in their current channel. | Same as `schedule_task`. |
 | `update_scheduled_task` | Changes, pauses or resumes a task, including its context mode. In interactive Slack chats, `slackChannel` can [move a team task](scheduled-tasks.md#destination) to top-level posts with approval. Permissions follow task ownership. In a scheduled run of the recipient's own personal one-off task, only moves that task later, up to 7 days after it was created, without approval. | Same, and scheduled runs of a personal one-off task. |
+| `run_scheduled_task` | Queues one run of an active task after the requester confirms. The result goes to the task's own chat and the schedule stays the same. A second request within a minute returns the same run. | Verified internal interactive member chats except Teams, for tasks the requester [can manage](scheduled-tasks.md). Never in runs or subagents. |
 | `cancel_scheduled_task` | Cancels a task for good. Checks the id first: an unknown or unmanageable task is refused without a prompt; otherwise the approval names the task and its next run. In a scheduled run of the recipient's own personal task, cancels only that task, without approval. | Same, and scheduled runs of a personal task. |
-| `publish_doc` | Publishes inline Markdown or a workspace `.md` file as a new team-only Doc or a new version of an existing Doc (`docId` + `expectedVersion`), with GFM, Shiki code cards, Mermaid diagrams/charts, optional local static PNG/JPEG/WebP images (`assets/*`) and downloadable file attachments (max 16 files, 10 MiB total). For team-only Docs, `requesterCannotOpenTeamDoc: true` signals that the requester has a placeholder email or a scheduled run outside web chat has a team member with one. In either case, send companion data in chat too. Updating a publicly shared Doc waits for the requester’s approval. By default in external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats, authorized external requests and internal scheduled runs. Public updates require interactive approval. |
-| `list_docs` | Lists and searches published Docs in the current team by title substring. | Chats and internal scheduled runs with team access. |
-| `read_doc` | Retrieves a published Doc's exact Markdown source, local images and attachments into a unique workspace draft directory for editing. | Chats and internal scheduled runs with team access. |
+| `publish_doc` | Accepts one of `markdown`, `markdownPath` (.md), `html` or `htmlPath` (.htm or .html), up to 2 MiB. Markdown supports GFM, code cards, Mermaid and local images. [Self-contained HTML](security.md#published-doc-isolation) supports interactive controls. Both support 16 attachments up to 10 MiB combined. Creation defaults to team. Use `private` for creator and admins, or `specific` with `sharedWith` for exact team names, emails or IDs. Unknown or ambiguous readers fail. Updates require `docId` and `expectedVersion` and preserve access. For team-only Docs, `requesterCannotOpenTeamDoc: true` signals that the requester has a placeholder email or a scheduled run outside web chat has a team member with one. In either case, send companion data in chat too. Updating a publicly shared Doc waits for the requester’s approval. By default in external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats, authorized external requests and internal scheduled runs. Public updates require interactive approval. |
+| `list_docs` | Lists visible Docs by title substring. Shared chat and team task results exclude restricted Docs. | Chats and internal scheduled runs with team access. |
+| `read_doc` | Copies the selected Markdown or HTML source, images and attachments to a unique workspace draft and returns its path, format, version, visibility and (for restricted Doc managers) selected readers. Use direct chat for restricted Docs. | Chats and internal scheduled runs with team access. |
 | [`delete_doc`](../apps/web/agent/tools/docs.ts) | Permanently deletes a Doc by `docId` after the requester confirms. The prompt names the Doc and warns when the public link will stop working. Missing or unauthorized targets are refused before approval. | The creator or a team admin in a direct chat or verified internal Slack room. Never in Slack Connect, review turns, scheduled runs or subagents. |
+| `manage_doc` | Renames a Doc, or restores an earlier version as a new current version, after the requester confirms the exact change. Refuses when the Doc changed since the card. | Same as `delete_doc`. |
 | `export_doc_pdf` | Exports a published Doc from the current team by link, ID or matching title. Sends a PDF file in WhatsApp, Telegram, iMessage and Slack, or a download link in web chat. | Chats and internal scheduled runs with team access and direct delivery. |
+| [`user_settings`](../apps/web/agent/tools/user_settings.ts) | Reads or changes the requester's own name, language, time zone and default model. Applies without a card because it affects nobody else. | Verified internal interactive member chats except Teams, for members with a console account. |
+| [`workspace_settings`](../apps/web/agent/tools/workspace_settings.ts) | Reads team settings and automation templates, tests a custom MCP server, and [changes team settings](#settings-from-chat) after a localized card. | Verified internal interactive member chats except Teams. Changes need an admin, apart from asking the admins for credits. |
 | `teams_channel_settings` | Reports unmentioned follow-ups, direct thread replies, support for scheduled posts and support for team connections in the current room. Read-only. | Interactive turns in a verified internal Teams group chat or channel. |
 | [`workspace_instructions`](../apps/web/agent/tools/workspace_instructions.ts) | Reads the team's communication style, standing instructions, character limit and caller's admin status. | Verified internal interactive member chats. |
 | `update_workspace_instructions` | Changes one or both [preferences](auth-and-teams.md#roles) with a localized approval card. Rechecks audience and membership before saving. | Same chats, requesting admin only. |
@@ -80,9 +84,11 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
+| `connector_manage_account` | Renames [connected accounts](integrations.md#how-the-agent-uses-connectors), shares the requester's own account with specific teammates, or removes an account a teammate shares from the requester's list. The requester confirms each call. | Verified internal interactive chats where the requester manages the accounts. Sharing and leaving need a direct chat. |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
+| [Custom REST APIs](../apps/web/agent/tools/custom_api.ts) | One tool per allowed method on a configured API. The setup tool issues a private link. | See [permissions](integrations.md#custom-rest-apis). |
 | Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
@@ -100,6 +106,18 @@ Notes:
 - After a member approves a call, [an agent-wide layer](../apps/web/agent/lib/approval-note.ts) adds the recorded approval to what the model sees, for a result or an error. Calls that needed no approval stay unchanged. Eve already reports declined and ignored requests.
 - [Conversation budgets](../apps/web/agent/lib/aisa-budget.ts) use the existing `chat_state_cache`, keyed by organization, member, user and Eve session. A grant lasts seven days. Spend includes earlier interactive batches and is retained for seven days after the last update. A row lock serializes reservations before dispatch. Settlement replaces the reservation with the reported charge or the quote for an unknown outcome. The quote exposes the cap, spent, reserved and remaining USD. The next batch over the remaining budget needs approval, even below the default limits. Unknown retries and further paid lookups after two uncapped unknown batches are blocked. [Scheduled tasks](scheduled-tasks.md) use their own independent per-run policy.
 - For general web research, the AIsa skill uses the catalog operations `web.search` for search and `web.markdown` for reading a known public URL. The same schema, quote and run tools apply.
+
+### Settings from chat
+
+`workspace_settings`, `manage_doc`, `run_scheduled_task` and `connector_manage_account` call the same services as the console pages, so roles, validation and limits match. [`verified-chat.ts`](../apps/web/agent/lib/verified-chat.ts) resolves the member and their current role from the database on every call and refuses scheduled runs, external rooms, unverified rooms and Teams.
+
+Every change goes through [`reviewed-change.ts`](../apps/web/agent/lib/reviewed-change.ts):
+
+1. Before the card opens, the tool plans the change from current data. A missing right or an invalid value is refused without a card.
+2. The card, in the four product languages, lists the exact old and new values. The plan is stored in `chat_state_cache` under a hash of the team, user and call.
+3. Only the requester can answer. Execution plans again and refuses when anything differs from the stored plan. Each approval works once.
+
+`user_settings` and the reads in `workspace_settings` run without a card. An MCP server test returns the outcome, a reason code and tool names, never the server's address, header names or response text. Consent screens, secrets, billing, admin roles, removing members, the invite link, team-wide or external access and deletion have no chat action.
 
 ## Tool × Context Availability Matrix
 
@@ -119,8 +137,11 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update with approval | — | — | — |
 | `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |
 | `export_doc_pdf` | Yes | Automatic replies | Yes | Yes |
-| `delete_doc` | Creator or admin, with approval | — | — | — |
+| `delete_doc`, `manage_doc` | Creator or admin, with approval | — | — | — |
 | `schedule_task`, `list_scheduled_tasks` | Yes | Allowed tasks | — | — |
+| `run_scheduled_task` | Creator or admin, with approval | — | — | — |
+| `user_settings` | Members with a console account | — | — | — |
+| `workspace_settings` | Yes, changes with approval and most only by admins | — | — | — |
 | `update_scheduled_task`, `cancel_scheduled_task` | Yes | Allowed tasks | Own task, move one-offs only | — |
 | `read_slack_channel_history`, `read_slack_channel_file` | This DM and joined channels | Current channel only | Named channel | Target channel, others with verified creator |
 | `list_slack_channels` | Slack | — | Verified Slack member | Verified Slack creator |
@@ -135,7 +156,10 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_search_actions`, `connector_list_actions`, `connector_get_action`, `connector_execute_action` | Eligible accounts | External-enabled team accounts | Permitted actions | Team accounts only |
 | `connector_execute_batch` | With approval | With approval | — | — |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
+| `connector_manage_account` | Account managers with approval, sharing in direct chats | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
+| `create_custom_api` | Team admins | — | — | — |
+| Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 
@@ -156,9 +180,10 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 `skill-creator` and `aisa` are reserved names. Managing skills (console, upload, ZIP and GitHub import, format) is in [skills.md](skills.md).
 
-## Connectors and custom MCP servers
+## Connectors and custom integrations
 
 - **Connectors** are OOMOL-backed accounts, personal or team. The `connector_*` tools search, inspect and execute actions with the member's accounts and the team's. Missing accounts are added on the Integrations page.
+- **[Custom REST APIs](integrations.md#custom-rest-apis)** expose a method tool for each allowed method after credentials are saved. The internal capability inventory and connected summary use names only. Calls use the shared result projection under `drafts/connectors` after redaction.
 - **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. Read-only tools run without approval; every other tool call asks the chat user.
 
 Setup and permissions are in [integrations.md](integrations.md).

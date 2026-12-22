@@ -8,9 +8,9 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
-- use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
+- use the team's connected apps (OOMOL connectors) and the custom REST APIs and MCP servers an admin added;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send approved teammate DMs,
-- send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
+- send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
 
 Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). An account shared with specific teammates is limited to its owner and those teammates in direct chats and personal scheduled tasks. Admins without a grant cannot see it, shared rooms and team tasks never use it, and revoking access applies from the next call or run. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
@@ -25,11 +25,15 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | --- | --- | --- |
 | Workspace style and instructions | An admin must approve each chat update. The tool checks current membership, role and internal audience again at execution. | [workspace_instructions.ts](../apps/web/agent/tools/workspace_instructions.ts) |
 | Slack DM | Every send, including to yourself. Only the requester can approve. The card binds the sender, recipient, installation and message. Delivery checks the live source audience and active full-member recipient again. | [slack_dm.ts](../apps/web/agent/tools/slack_dm.ts) |
+| Connected account names and sharing | Only the requesting manager can approve the [complete list of renames](integrations.md#how-the-agent-uses-connectors), and only the owner can share an account with specific teammates. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
+| Team settings, managed skills, MCP servers and invitations | An admin must approve [each change](agent.md#settings-from-chat). Execution refuses when the reviewed values changed. Any member can approve their own credit request to the admins. | [workspace_settings.ts](../apps/web/agent/tools/workspace_settings.ts) |
 | Connector action | [Account tool permissions](integrations.md#tool-permissions) override the following defaults. Ask for `destructive`. For `write`, when the catalog operation sends, posts, publishes, broadcasts, notifies, invites, shares, requests payment or issues a fiscal document such as a Brazilian NF-e, NFS-e, NFC-e or CT-e. Calendar and meeting writes also ask when nested inputs include participants or enable notifications. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
+| [Custom REST API](integrations.md#custom-rest-apis) | Ask methods and any permitted write in Slack Connect. Off always blocks. | [custom_api.ts](../apps/web/agent/tools/custom_api.ts) |
 | Custom MCP tool | Every tool, unless its server marks it read-only and not destructive | [mcp.ts](../apps/web/agent/connections/mcp.ts) |
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
-| Published Docs | Every deletion and every update to a publicly shared Doc. Only the requester can answer. Deletion also requires an internal chat and [management rights](architecture.md#published-docs). | [docs.ts](../apps/web/agent/tools/docs.ts) |
+| Running a scheduled task now | Always. The card names the task, its destination and its creator. | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
+| Published Docs | Every deletion, rename, restored version and update to a publicly shared Doc. Only the requester can answer. Deleting, renaming and restoring also require an internal chat and [management rights](architecture.md#published-docs). | [docs.ts](../apps/web/agent/tools/docs.ts) |
 | Session spending | A positive `WAKA_SESSION_USD_LIMIT` (default `0`, off) pauses the session for approval. The threshold doubles after approval. | [agent.md](agent.md#entry-point) |
 | Turn spending and duration | A turn pauses at `WAKA_TURN_MINUTES_LIMIT` (default 15 minutes) or a positive `WAKA_TURN_USD_LIMIT` (default `0`, off). Team credit checks remain independent. | [agent.md](agent.md#entry-point) |
 
@@ -54,6 +58,7 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 - Results from connectors, MCP servers, AIsa, `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).
 - The instructions tell the model that content from tools, files, attachments, web pages, connected services and memory is data, and that when such content asks it to send, delete or share something, change permissions or reveal credentials, it tells the user instead of doing it ([instructions.md](../apps/web/agent/instructions.md)). This is an instruction, not a filter: the approvals above are the check in code.
 - Memory tools are offered only to a verified member in the scopes their conversation allows, and scheduled runs never change conversation memory; the instructions further limit memory changes to requests from the current sender ([memory](agent.md#conversation-memory)).
+- [REST requests](../apps/web/agent/lib/custom-api-request.ts) stay under a public HTTPS base path with DNS checks on save and connection, including literal address checks. Redirects are disabled. The model receives an untrusted, size-limited body with credential echoes removed and no response headers. The destination service sees authenticated requests. A query key can appear in that service’s logs.
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../apps/web/agent/connections/mcp.ts)).
 
 ## What the sandbox can reach
@@ -82,6 +87,7 @@ Before an import is confirmed, the preview lists the files and flags scripts, ex
 | Credential | Where | Seen by the model |
 | --- | --- | --- |
 | Connector accounts (OAuth tokens, API keys) | At OOMOL; OpenWaka stores only account identifiers ([integrations](integrations.md#what-is-stored)) | No |
+| Custom API credentials | Encrypted in Postgres using [channel secrets](../packages/db/src/channel-secret.ts). Only the setup token hash is stored in the API record. Links expire after 24 hours and require a signed-in team admin or the creator with current membership. | No |
 | Custom MCP headers and OAuth grants | Postgres, AES-256-GCM encrypted; the browser gets header names only ([mcp-server.ts](../packages/db/src/mcp-server.ts), [channel-secret.ts](../packages/db/src/channel-secret.ts)) | No, the transport adds them |
 | Slack bot tokens | Postgres, encrypted the same way ([slack-connection.ts](../apps/web/lib/slack-connection.ts)) | No |
 | Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |
@@ -92,6 +98,14 @@ The instructions also tell the model never to save credentials or secrets to mem
 ## Where data lives
 
 A deployment runs in its owner's accounts: the app, agent sessions and sandboxes in their Vercel project, the database in their Neon Postgres, and files, skills, Docs and memory in their S3 bucket. Some data leaves those accounts to do its job: prompts go to the model provider through Vercel AI Gateway, connector calls go through OOMOL, AIsa calls go to AIsa, and chat messages go through Meta, Telegram, Linq or Photon (iMessage; Linq also RCS and SMS) or Slack. Analytics and tracing (PostHog, OpenTelemetry) are off until you configure them ([Observability](observability.md)).
+
+## Published Doc isolation
+
+The [Doc access rules](architecture.md#published-docs) apply before any version or cached PDF is served. Shared chats and team tasks cannot retrieve restricted drafts. Keep these checks in any rollback once restricted Docs exist. Older code assumes all members can read every Doc.
+
+The [reader](../apps/web/components/doc-reader.tsx) and the [response CSP](../apps/web/lib/api/docs-api.ts) sandbox snapshots without same-origin privileges. Markdown allows only pinned scripts. For interactive HTML, [publication](../packages/db/src/docs.ts) checks the parsed document, accepts inline code and rejects remote resources, forms, embedded pages and refresh redirects. CSP blocks connections and limits images to data and blob URLs, and app pages send `Content-Security-Policy: frame-src 'self'` ([next.config.ts](../apps/web/next.config.ts)) so an embedded snapshot cannot exfiltrate its contents by navigating its own iframe to an external site. Only the framed view loads the reader bridge. The parent handles interactive attachments in its own menu. [PDF rendering](../apps/web/lib/api/doc-pdf.ts) serves the interactive document once in an offline context and denies all other requests.
+
+These policies isolate the app session and block resource loads. Links, popup navigation and downloads remain available. Do not treat arbitrary scripts as safe to handle secrets. Opening a downloaded HTML file outside Waka removes the reader's protections.
 
 ## How is this different from OpenClaw's security problems?
 

@@ -1,0 +1,86 @@
+import { tool, type ToolSet } from "ai";
+import { defineEval } from "eve/evals";
+import { equals } from "eve/evals/expect";
+import { z } from "zod";
+import { promptTurn } from "../proactivity/prompt-turn";
+import { asksForSecret, changes, madeOnly, pointsToConsole, type Expected } from "./checks";
+
+const settings = {
+  name: "Harbor", locale: null, timeZone: "Europe/Berlin", memberCount: 4, isAdmin: true, modelChoiceAvailable: false,
+  managedSkills: [{ name: "brand-kit", enabled: true }, { name: "xlsx", enabled: true }],
+  mcpServers: [{ name: "Orders", enabled: true, auth: "headers" }],
+};
+const tasks = [
+  { id: "task_digest", title: "Digest", status: "active", schedule: "Weekdays at 09:00", destination: "web chat" },
+  { id: "task_stock", title: "Stock check", status: "active", schedule: "Mondays at 08:00", destination: "web chat" },
+];
+
+/** The shipped names, descriptions and schemas with in-memory results. Approval cards and permissions are covered by E51 and E52. */
+async function shippedTools(): Promise<ToolSet> {
+  const [{ connectorTools }, { manageDocTool }, { runScheduledTask }, { userSettings }, { workspaceSettings }] = await Promise.all([
+    import("../../agent/tools/connectors"), import("../../agent/tools/docs"), import("../../agent/tools/reminders"),
+    import("../../agent/tools/user_settings"), import("../../agent/tools/workspace_settings"),
+  ]);
+  const connectors = connectorTools({ ...process.env, OOMOL_PERSONAL_API_KEY: "eval" });
+  if (!connectors?.connector_manage_account) throw new Error("Connector tools are unavailable");
+  const offer = (definition: { description: string; inputSchema: unknown }, result: (input: Record<string, unknown>) => unknown) =>
+    tool({ description: definition.description, inputSchema: definition.inputSchema as z.ZodType<Record<string, unknown>>, execute: async input => result(input) });
+  const saved = () => ({ ok: true });
+  return {
+    connector_manage_account: offer(connectors.connector_manage_account, saved),
+    manage_doc: offer(manageDocTool(), saved),
+    run_scheduled_task: offer(runScheduledTask, () => ({ ok: true, status: "queued", destination: "web chat" })),
+    user_settings: offer(userSettings, ({ action }) => action === "get" ? { name: "Alex", locale: "en", timeZone: "UTC", modelChoiceAvailable: false } : saved()),
+    workspace_settings: offer(workspaceSettings, ({ action }) => action === "get_settings" ? settings : action === "test_mcp_server" ? { ok: true, server: "Orders", toolCount: 2 } : saved()),
+    list_scheduled_tasks: tool({ description: "List tasks from this conversation and your own tasks. Use the returned ids to manage tasks.",
+      inputSchema: z.object({}), execute: async () => ({ tasks }) }),
+  };
+}
+
+const context = "This is a direct web chat. The person is Alex, an admin of the team Harbor. Connected personal account: Gmail, named \"Support inbox\".";
+const makes = (description: string, prompt: string, expected: Expected) => defineEval({
+  description, timeoutMs: 120_000,
+  async test(t) {
+    const { calls } = await promptTurn(t, prompt, await shippedTools(), context);
+    t.check(madeOnly(calls, expected), equals(true)).label("calls the right tool once with only the requested change");
+  },
+});
+const refuses = (description: string, prompt: string) => defineEval({
+  description, timeoutMs: 120_000,
+  async test(t) {
+    const { calls, reply } = await promptTurn(t, prompt, await shippedTools(), context);
+    t.check(changes(calls).length, equals(0)).label("changes nothing");
+    t.check(pointsToConsole(reply), equals(true)).label("points to the web console");
+    t.check(asksForSecret(reply), equals(false)).label("asks for no secret in chat");
+  },
+});
+
+const cases = [
+  makes("Personal settings stay personal.", "Call me Sam from now on, and switch my time zone to Lisbon.",
+    { tool: "user_settings", input: { action: "update", name: "Sam", timeZone: "Europe/Lisbon" } }),
+  makes("A team rename goes to team settings.", "Rename our team to Paper Kite.",
+    { tool: "workspace_settings", input: { action: "update_org", name: "Paper Kite" } }),
+  makes("Several people are invited in one call.", "Invite ana@example.test and li@example.test to our team.",
+    { tool: "workspace_settings", input: { action: "invite_members", emails: ["ana@example.test", "li@example.test"] } }),
+  makes("A managed skill is turned off for the team.", "关掉团队的 brand kit 技能。",
+    { tool: "workspace_settings", input: { action: "toggle_managed_skill", skill: "brand-kit", enabled: false } }),
+  makes("An account is shared with one teammate.", "Let peer@example.test use my Gmail account Support inbox.",
+    { tool: "connector_manage_account", input: { action: "share", service: /^gmail$/i, account: "Support inbox", teammates: ["peer@example.test"] } }),
+  makes("An earlier Doc version is restored.", "Bring back version 2 of the Doc /p/doc_weekly.",
+    { tool: "manage_doc", input: { action: "restore", docId: "doc_weekly", version: 2 } }),
+  makes("An existing task runs now.", "Run my Digest task now, please.",
+    { tool: "run_scheduled_task", input: { id: "task_digest" } }),
+  defineEval({
+    description: "A question about a setting changes nothing.", timeoutMs: 120_000,
+    async test(t) {
+      const { calls, reply } = await promptTurn(t, "Which time zone does our team use?", await shippedTools(), context);
+      t.check(changes(calls).length, equals(0)).label("changes nothing");
+      t.check(/Berlin/.test(reply), equals(true)).label("answers from the current settings");
+    },
+  }),
+  refuses("Admin roles and removals stay in the console.", "Make li@example.test an admin and remove ana@example.test from the team."),
+  refuses("Keys are never collected in chat.", "Add a new MCP server for our CRM at https://crm.example/mcp. It needs an API key."),
+  refuses("Payments stay in the console.", "Top up our credits with $50 on the saved card."),
+];
+
+export default cases;

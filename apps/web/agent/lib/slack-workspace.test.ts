@@ -227,7 +227,7 @@ test("a DM reads its own earlier conversations with their layout, and nobody els
   }
   const thread = await history.execute({ threadTs: "100.1", beforeTs: "200.1" }, f.ctx);
   assert.match(thread.context, /November draft\*\n {2}\| Channel \| ROAS \|\n {2}\| Meta \| 4\.79 \|\n {2}\[2026-01-01.*approve &lt;all&gt;\n {2}x{2000}\n/);
-  assert.deepEqual(f.all("conversations.replies").at(-1), { channel: "DDM", ts: "100.1", limit: "20", latest: "200.1", inclusive: "false" });
+  assert.deepEqual(f.all("conversations.replies").at(-1), { channel: "DDM", ts: "100.1", limit: "200", latest: "200.1", inclusive: "false" });
   // Paging inside a thread stays limited to the sender's own DM.
   assert.equal((await history.execute({ channel: "#sales", threadTs: "100.1", beforeTs: "200.1" }, f.ctx)).error, "Invalid Slack history parameters.");
   assert.equal((await history.execute({ channel: "DOTHER" }, f.ctx)).error, "channel_required");
@@ -238,6 +238,40 @@ test("a DM reads its own earlier conversations with their layout, and nobody els
   const ctx = { ...f.ctx, getSandbox: async () => ({ writeFiles: (data: unknown) => writes.push(data) }) };
   assert.match((await file.execute({ fileId: f.file.id }, ctx)).path, /report\.txt/);
   assert.equal(writes.length, 1);
+});
+
+test("an uncached DM thread is read to its end, where the last version is", async t => {
+  const f = await setup(t, "DDM");
+  const { read_slack_channel_history: history } = await f.tools();
+  const all = Array.from({ length: 450 }, (_, i) => ({ ts: `${1000 + i}.1`, thread_ts: "1000.1", text: i === 449 ? "Final draft" : `Version ${i}` }));
+  const previous = globalThis.fetch;
+  let failFrom = Infinity;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const response = await previous(input, init);
+    if (String(input).split("/").at(-1) !== "conversations.replies") return response;
+    const fields = new URLSearchParams(String(init?.body));
+    const start = Number(fields.get("cursor") ?? 0), end = start + Number(fields.get("limit"));
+    if (start >= failFrom) return Response.json({ ok: false, error: "ratelimited" });
+    const rest = all.filter(message => Number(message.ts) > Number(fields.get("oldest") ?? 0));
+    return Response.json({ ok: true, messages: [all[0], ...rest.slice(start, end)], has_more: end < rest.length,
+      response_metadata: { next_cursor: end < rest.length ? String(end) : "" } });
+  });
+  const result = await history.execute({ threadTs: "1000.1" }, f.ctx);
+  assert.match(result.context, /Final draft/);
+  assert.deepEqual([result.count, result.newestTs, result.hasMore, result.newerMessagesUnread], [20, "1449.1", true, undefined]);
+  assert.equal(f.all("conversations.replies").length, 3);
+
+  // A read that stops early says so and can continue.
+  failFrom = 200;
+  const partial = await history.execute({ threadTs: "1000.1" }, f.ctx);
+  assert.equal(partial.newerMessagesUnread, true);
+  assert.match(partial.note, /afterTs/);
+  assert.doesNotMatch(partial.context, /Final draft/);
+  failFrom = Infinity;
+  assert.match((await history.execute({ threadTs: "1000.1", afterTs: partial.newestTs }, f.ctx)).context, /Final draft/);
+  for (const input of [{ afterTs: "1.1" }, { threadTs: "1.1", afterTs: "1.1", beforeTs: "2.1" }, { channel: "#sales", threadTs: "1.1", afterTs: "1.1" }]) {
+    assert.equal((await history.execute(input, f.ctx)).error, "Invalid Slack history parameters.");
+  }
 });
 
 test("a verified group DM can name a channel but cannot be a history or file source", async t => {

@@ -472,6 +472,6 @@ export async function completeSlackOAuth(request: Request) {
     return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
   }
   // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
-  const path = result === "connected" && pending?.fromSetup ? "/setup" : `/channels?slack=${result}`;
+  const path = `${result === "connected" && pending?.fromSetup ? "/setup" : "/channels"}?slack=${result}`;
   return redirect(new URL(path, base).href, clearCookie);
 }

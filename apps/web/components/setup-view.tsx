@@ -11,6 +11,7 @@ import { ChannelLogo } from "@/components/brand-icons";
 import { ImessageLinkRow } from "@/components/imessage-link-row";
 import { PageHeader, PageLoadError } from "@/components/page-header";
 import { TaskChannelLogo } from "@/components/reminder-parts";
+import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import { RewardBurst, RewardSummary, StepGain } from "@/components/starter-reward";
 import { TelegramLinkRow } from "@/components/telegram-link-row";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -42,10 +43,34 @@ type StepName = "app" | "tools" | "team" | "more_apps" | "first_task";
  */
 export function SetupView() {
   const { organizationId } = useDemo();
-  return <TeamSetup key={organizationId} organizationId={organizationId} />;
+  const router = useRouter();
+  // Slack's approval page returns with "?slack=connected": first pick channels, then see the step done and what it brought.
+  const fromSlack = useSearchParams().get("slack") === "connected";
+  const [picking, setPicking] = React.useState(fromSlack);
+  const donePicking = React.useCallback(() => setPicking(false), []);
+  React.useEffect(() => {
+    if (fromSlack) router.replace("/setup", { scroll: false });
+  }, [fromSlack, router]);
+  return <TeamSetup key={organizationId} organizationId={organizationId} picking={picking} onPicked={donePicking} />;
 }
 
-function TeamSetup({ organizationId }: { organizationId: string | null }) {
+/** The channel picker for the workspace just connected. Done at once if this member cannot manage a connected one. */
+function SlackChannelPicker({ orgId, onDone }: { orgId: string; onDone(): void }) {
+  const [workspace, setWorkspace] = React.useState<string>();
+  React.useEffect(() => {
+    let cancelled = false;
+    void readSlackConnection(orgId).then(({ status, body }) => {
+      if (cancelled) return;
+      const connection = status === 200 ? parseSlackConnection(body) : null;
+      if (connection?.connected && connection.canManage) setWorkspace(connection.workspaceName ?? "Slack");
+      else onDone();
+    });
+    return () => { cancelled = true; };
+  }, [orgId, onDone]);
+  return workspace ? <SlackChannelOnboardingDialog orgId={orgId} workspace={workspace} onClose={onDone} /> : null;
+}
+
+function TeamSetup({ organizationId, picking, onPicked }: { organizationId: string | null; picking: boolean; onPicked(): void }) {
   const { t, locale } = useLocale();
   const router = useRouter();
   const { reloadWorkbench } = useDemo();
@@ -84,6 +109,8 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
   }, [organizationId]);
 
   React.useEffect(() => {
+    // The credits a finished step adds are not announced behind the channel picker.
+    if (picking) return;
     const timer = window.setTimeout(() => void refresh(), 0);
     const onFocus = () => void refresh();
     window.addEventListener("focus", onFocus);
@@ -92,7 +119,7 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [refresh]);
+  }, [refresh, picking]);
 
   // A newly linked app becomes a target for the first task: read the targets again.
   const linkedKey = progress?.linked.join(",") ?? null;
@@ -143,6 +170,7 @@ function TeamSetup({ organizationId }: { organizationId: string | null }) {
   return (
     <div className="mx-auto w-full max-w-[720px] space-y-6">
       <PageHeader title={t("setupTitle")} />
+      {picking && organizationId ? <SlackChannelPicker orgId={organizationId} onDone={onPicked} /> : null}
       {error && !progress ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void refresh()} /> : null}
       {!progress ? (
         error ? null : <Skeleton className="h-64 w-full" />

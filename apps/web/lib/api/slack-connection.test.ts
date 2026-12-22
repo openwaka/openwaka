@@ -201,7 +201,7 @@ test("An install started on the setup page returns there once connected, and exp
   const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
   await finish({ state, cookie }, "denied", { query: { error: "access_denied" } });
   const response = await callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, code: "primary" })}`, { headers: { cookie } }));
-  assert.equal(response.headers.get("location"), `${base}/setup`);
+  assert.equal(response.headers.get("location"), `${base}/setup?slack=connected`);
 });
 
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {

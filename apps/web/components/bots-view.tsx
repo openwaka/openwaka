@@ -92,7 +92,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   // here: a personal one would be a way around the steps. A link that opens a personal app's dialog waits until then.
   const { setupRequired } = useWorkbenchOrg();
   React.useEffect(() => {
-    if (slackResult !== null) router.replace(slackResult === "connected" && setupRequired ? "/setup" : "/channels", { scroll: false });
+    if (slackResult !== null) router.replace(slackResult === "connected" && setupRequired ? "/setup?slack=connected" : "/channels", { scroll: false });
   }, [slackResult, setupRequired, router]);
   const slack = useTeamConnection(organizationId, readSlackConnection, parseSlackConnection);
   const teams = useTeamConnection(organizationId, readTeamsConnection, parseTeamsConnection);
@@ -144,7 +144,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           <p className="text-muted-foreground">{t(aiReadiness.error === "payment_required" ? "aiAddPaymentMethod" : aiReadiness.endpoint ? "aiPickModelEndpoint" : "aiPickModel", { model: aiReadiness.model })}</p>
         </div>
       ) : null}
-      {showPicker && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
+      {showPicker && !setupRequired && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
         <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
           onClose={() => setShowPicker(false)} />
       )}

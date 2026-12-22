@@ -213,7 +213,14 @@ test("setup: a new team picks Telegram, links it on the setup page and has Waka 
 }, { timeout: 240_000 });
 
 test("setup: a new team adds Slack, connects a tool, then the console opens and credits arrive on the way", async (t) => {
-  const fake = await startFakeSlack({ teamId: "TSETUP", appId: "ASETUP", botUserId: "USETUP", botToken: "xoxb-test-setup" });
+  const channels = ["general", "sales"].map((name, index) => ({
+    id: `CSETUP${index}`, name, is_channel: true, is_private: false, is_shared: false, is_ext_shared: false, is_member: false, num_members: 12, topic: { value: "" },
+  }));
+  const fake = await startFakeSlack({
+    teamId: "TSETUP", appId: "ASETUP", botUserId: "USETUP", botToken: "xoxb-test-setup",
+    handleRequest: (req, res) => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(
+      req.url.endsWith("/conversations.list") ? { ok: true, channels } : { ok: req.url.endsWith("/conversations.join") })),
+  });
   let web;
   try {
     web = await t.stack.startWeb("web-setup-slack", { ...fake.env, WAKA_BILLING: "1", WAKA_SETUP_REQUIRED_FROM: "2026-01-01" });
@@ -278,14 +285,20 @@ test("setup: a new team adds Slack, connects a tool, then the console opens and 
     await page.getByRole("link", { name: "Back to setup" }).click();
     await page.waitForURL((url) => url.pathname === "/setup");
 
-    // Step 1: Slack's approval page returns to setup with the credits added.
+    // Step 1: Slack's approval page returns to setup, which offers Slack channels first and then shows the credits added.
     await slack.getByRole("link", { name: "Add to Slack" }).click({ timeout: 60_000 });
     await page.waitForURL((url) => url.origin === fake.env.WAKA_E2E_SLACK_ORIGIN);
     await page.getByRole("link", { name: "Allow", exact: true }).click();
-    await page.waitForURL((url) => url.origin === web.url && url.pathname === "/setup", { timeout: 60_000 });
+    await page.waitForURL((url) => url.href === web.url + "/setup", { timeout: 60_000 });
+    const picker = page.getByRole("dialog", { name: "Add Waka to channels" });
+    await picker.getByRole("checkbox", { name: "#sales" }).check({ timeout: 60_000 });
+    t.assert.equal(await credits.count(), 0, "credits wait until the picker closes");
+    await t.screenshot(page, "slack-channels", { caption: "Back from Slack, setup first offers the public channels Waka can join. Skipping is fine." });
+    await picker.getByRole("button", { name: "Add Waka to 1 channel" }).click();
+    await picker.waitFor({ state: "hidden" });
     await slack.getByText("4,000 credits added", { exact: true }).waitFor({ timeout: 30_000 });
     await has("5,000 of 10,000 free credits unlocked");
-    await t.screenshot(page, "slack-added", { caption: "Back from Slack: the step is done and its 4,000 credits are in. A tool is the one thing left before the console opens." });
+    await t.screenshot(page, "slack-added", { caption: "Then the step is done and its 4,000 credits are in. A tool is the one thing left before the console opens." });
     t.assert.equal(await page.getByRole("button", { name: "Finish setup" }).isDisabled(), true);
 
     // Step 2 opens the console and the third step.
@@ -359,6 +372,7 @@ test("setup: a link that opens chat with a request keeps it through the required
     await page.waitForURL((url) => url.origin === fake.env.WAKA_E2E_SLACK_ORIGIN);
     await page.getByRole("link", { name: "Allow", exact: true }).click();
     await page.waitForURL((url) => url.origin === web.url && url.pathname === "/setup", { timeout: 60_000 });
+    await page.getByRole("button", { name: "Skip for now" }).click({ timeout: 60_000 });
     await step(page, "Add Waka to Slack").getByText("Done", { exact: true }).waitFor({ timeout: 30_000 });
     await t.query(
       `insert into mcp_server (id, "organizationId", name, url, "createdByUserId", "updatedAt") values ($1, $2, 'Shop', $3, $4, now())`,

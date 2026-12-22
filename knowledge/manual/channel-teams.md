@@ -52,7 +52,7 @@ External rooms support text mentions only. Progress notices, `!stop`, attachment
 
 Even if you decline a private file card, the copy stays in your private workspace. Ask Waka in web chat to delete it by name. Shared room downloads expire after seven days. Waka removes expired room copies on later shared deliveries or when the team is deleted.
 
-In internal channels and group chats Waka can read team memory and save facts for that room. Threads share their channel’s memory. A Teams-only member has no personal memory or console login. In an internal room, ask Waka to “tidy up the above”. It can use up to 20 recent messages (8,000 characters) from the group chat, thread or, for a new post, earlier channel posts. It keeps excerpts for 24 hours, only since installation, and never treats them as instructions. Editing or deleting a message updates its excerpt. Disconnecting Teams or deleting the Waka team clears them all.
+In internal channels and group chats Waka can read team memory and save facts for that room. Threads share their channel’s memory. A Teams-only member has no personal memory or console login. In an internal room, ask Waka to “tidy up the above”. It uses up to 20 recent messages from the group chat, thread or, for a new post, earlier channel posts. It keeps excerpts for 24 hours, only since installation, never as instructions. After someone joins a group chat, Waka uses only later messages. Edits and deletions update excerpts. Disconnecting Teams or deleting the team clears them.
 
 Waka reads files in your private conversation without automatically saving them to your workspace. Scheduled tasks can send files to the original chat.
 

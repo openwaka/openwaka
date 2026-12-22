@@ -260,18 +260,36 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await inPage("location.reload()");
   await sleep(2_000);
 
-  // They sign in, and a window that opens meanwhile is shown too.
+  // They type until the moment they give the browser back. The next time they only click, and what the agent filled in stays.
   const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
-  again.send({ type: "take", width: 1280, height: 720 });
-  await again.until("control", ({ you }) => you);
+  let seen = 0;
+  const take = async () => {
+    again.send({ type: "take", width: 1280, height: 720 });
+    seen = await again.until("control", ({ you }) => you, seen);
+  };
+  const giveBack = async () => {
+    again.send({ type: "release" });
+    seen = await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, seen);
+  };
+  await take();
+  again.click(username);
+  again.type(unsent);
+  await giveBack();
+  assert.equal(await inPage("const name = document.querySelector('#username'), typed = name.value; name.value = 'Berlin'; typed"), "");
+  await take();
+  again.click(secret);
+  await giveBack();
+  assert.equal(await inPage("const city = document.querySelector('#username').value; document.querySelector('#username').value = ''; city"), "Berlin");
+
+  // They sign in, and a window that opens meanwhile is shown too.
+  await take();
   again.click(username);
   again.type("tomsmith");
   again.click(secret);
   again.type(password);
   again.key("Enter", "\r");
   await again.until("the signed-in page", ({ url }) => url?.endsWith("/secure"));
-  again.send({ type: "release" });
-  await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, 2);
+  await giveBack();
   assert.match((await takeBrowserBack("done", Date.now(), hand)).next, /first step on each site/);
   assert.match(await text(), /Secure Area/);
 

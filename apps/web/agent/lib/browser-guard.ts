@@ -159,6 +159,7 @@ async function release() {
   if ((await browser("dialog", "status"))?.hasDialog) await browser("dialog", "dismiss");
   await inEveryField(CLEAR, [[...hasty]], true);
   hasty.clear();
+  pressed = false;
   await resize({ width: 1280, height: 720 });
   control = null;
   approved.clear();

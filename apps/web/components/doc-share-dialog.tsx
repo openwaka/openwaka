@@ -226,8 +226,8 @@ export function DocShareDialog({
           ) : null}
         </div>
 
-        {open && customDomains && shared && choice === "public" &&
-          <DocDomains key={doc.id} organizationId={doc.organizationId} docId={doc.id} />}
+        {open && customDomains &&
+          <DocDomains key={doc.id + visibility} organizationId={doc.organizationId} docId={doc.id} active={shared && choice === "public"} />}
 
         {loadFailed && <p role="alert" className="text-[13px] text-destructive">{tr("Could not load access. Reopen to retry.", "无法加载权限，请重新打开。", "Reabra para tentar carregar o acesso.", "Zugriff konnte nicht geladen werden. Bitte erneut öffnen.")}</p>}
         {error ? (

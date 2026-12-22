@@ -17,7 +17,8 @@ const configuration = z.object({
 });
 const certificates = z.object({
   certs: z.array(z.object({ cns: z.array(z.string()), expiresAt: z.number() })),
-  pagination: z.object({ next: z.number().nullable() }),
+  // The documented example is a string, the documented type a number.
+  pagination: z.object({ next: z.union([z.number(), z.string()]).nullish() }),
 });
 
 function routingRecords(domain: z.infer<typeof projectDomain>, config: z.infer<typeof configuration>): DomainRecord[] {
@@ -67,8 +68,9 @@ export function vercelDomains(
       const page = certificates.parse(await json(await api("/v8/certs", "GET", until ? { until: String(until) } : {})));
       if (page.certs.some(cert => cert.expiresAt > Date.now() &&
         cert.cns.some(cn => cn.toLowerCase() === hostname || cn.toLowerCase() === wildcard))) return true;
-      if (until !== null && page.pagination.next !== null && page.pagination.next >= until) break;
-      until = page.pagination.next;
+      const next: number | null = page.pagination.next == null ? null : Number(page.pagination.next);
+      if (until !== null && next !== null && !(next < until)) break;
+      until = next;
     } while (until !== null);
     return false;
   }
@@ -121,7 +123,8 @@ export function vercelDomains(
       }
       const ready = owned && domain.verified && !config.misconfigured && ["A", "CNAME", "http"].includes(config.configuredBy ?? "");
       if (!ready) return { hostname, status: "pending", records };
-      return { hostname, status: await hasCertificate(hostname) ? "live" : "issuing", records };
+      // Ownership and routing are settled. Failing here would keep a verified domain from ever opening.
+      return { hostname, status: await hasCertificate(hostname).catch(() => false) ? "live" : "issuing", records };
     },
   };
 }

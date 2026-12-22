@@ -5,6 +5,7 @@ import { captureProductEvent } from "../analytics/product-server";
 import { disconnect, expiredClaim, releaseDocDomain } from "./doc-domain-cleanup";
 import { docHostname } from "./doc-hostname";
 import { docDomainSettings, vercelDomains } from "./doc-vercel";
+import type { DocDomain } from "../doc-domain";
 import { docFailure, docJson } from "./docs-api";
 import { requireOrgMember } from "./org-context";
 import { isOrgAdminRole } from "./org-role";
@@ -53,18 +54,21 @@ export async function docDomainsResponse(request: Request, { orgId, docId }: { o
   if (!ctx.ok) return docJson({ error: ctx.error }, ctx.status);
   const { userId, role } = ctx.actor;
   const doc = await db.query.doc.findFirst({
-    where: { id: docId, organizationId: orgId, visibility: "public" }, columns: { createdByUserId: true },
+    where: { id: docId, organizationId: orgId }, columns: { createdByUserId: true, visibility: true },
   });
   if (!doc) return docJson({ error: "not_found" }, 404);
   if (doc.createdByUserId !== userId && !isOrgAdminRole(role)) return docJson({ error: "forbidden" }, 403);
+  const isPublic = doc.visibility === "public";
   const scope = and(eq(domains.organizationId, orgId), eq(domains.docId, docId));
   if (request.method === "GET") {
     const rows = await db.select().from(domains).where(and(scope, not(expiredClaim))).orderBy(domains.hostname);
-    const items = await Promise.all(rows.map(async row => {
-      const domain = await provider.inspect(row.hostname, orgId, false);
+    const items = await Promise.all(rows.map(async ({ hostname, verifiedAt }): Promise<DocDomain> => {
+      if (!isPublic) return { hostname, status: "paused", records: [] };
+      // One name the provider cannot answer for must not hide the others or its own Remove button.
+      const domain = await provider.inspect(hostname, orgId, false).catch(() => null);
+      if (!domain) return { hostname, status: "failed", records: [] };
       // Only an explicit check can finish verification.
-      if (!row.verifiedAt) domain.status = "pending";
-      return domain;
+      return verifiedAt ? domain : { ...domain, status: "pending" };
     }));
     return docJson({ items });
   }
@@ -72,6 +76,7 @@ export async function docDomainsResponse(request: Request, { orgId, docId }: { o
   const input = change.safeParse(await request.json().catch(() => null));
   if (!input.success) return docJson({ error: "invalid_request" }, 400);
   const { action } = input.data;
+  if (!isPublic && action !== "remove") return docJson({ error: "not_found" }, 404);
   const record = (outcome: string) => captureProductEvent("waka_doc_domain_finished", { userId, orgId }, { action, outcome });
   function reject(error: string, status = 409) {
     record("rejected");

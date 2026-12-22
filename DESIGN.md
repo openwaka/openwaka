@@ -150,7 +150,7 @@ Charts use `--chart-1` to `--chart-5`; the billing credit bar uses `--credit-1` 
 
 ### Custom domains in Share
 
-The [domain controls](apps/web/components/doc-domains.tsx) follow the public link in Share when the saved access and selected option are both public. Use an Input and an outline Add button. Give each address a flat bordered panel with a wrapping hostname and a status badge. Use warning for DNS, secondary for certificate issuance and success for a live link. Each pending record has selectable, wrapping name and value fields with separate copy buttons. Keep Check again and Remove together and confirm removal in place. Let the dialog scroll vertically at phone widths.
+The [domain controls](apps/web/components/doc-domains.tsx) follow the link in Share. The saved access and the selected option must both be public to add or check an address. Otherwise show only connected addresses, with a Paused badge and Remove. Use an Input and an outline Add button. Give each address a flat bordered panel with a wrapping hostname and a status badge. Use warning for DNS and a failed check, secondary for certificate issuance and success for a live link. Each pending record has selectable, wrapping name and value fields with separate copy buttons. Keep Check again and Remove together and confirm removal in place. Let the dialog scroll vertically at phone widths.
 
 ## Interaction Choices
 

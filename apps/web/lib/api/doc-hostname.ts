@@ -11,11 +11,13 @@ export function docHostname(input: string, env: Record<string, string | undefine
   if (!name.includes(".") || name.length > 247 || isIP(name) ||
       name.split(".").some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
       /(?:^|\.)(?:localhost|vercel\.app)$/.test(name)) return null;
+  // Names below the deployment's own hosts belong to its operator, not to a team.
   const reserved = [authBaseURL(env), docsPublicOrigin(env), env.VERCEL_PROJECT_PRODUCTION_URL,
     env.VERCEL_BRANCH_URL, env.VERCEL_URL, env.WAKA_DOCS_PUBLIC_ORIGIN, env.NEXT_PUBLIC_WAKA_DOCS_PUBLIC_ORIGIN];
   return reserved.some(value => {
     if (!value) return false;
     const url = URL.parse(value.includes("://") ? value : `https://${value}`);
-    return url?.hostname.replace(/\.$/, "") === name;
+    const own = url?.hostname.replace(/\.$/, "");
+    return !!own && (name === own || name.endsWith("." + own));
   }) ? null : name;
 }

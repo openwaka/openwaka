@@ -142,9 +142,21 @@ test("a creator connects a custom domain in Share on desktop and at 375px", asyn
       for (const resource of ["/", path + "/raw", ...["", "/file", "/pdf", "/attachments/data.csv"].map(s => "/api/docs/" + id + s)]) {
         t.assert.equal((await read(resource)).status(), 404, resource);
       }
+      // A Doc that is no longer public still lists the address, so it can be removed or wait for the Doc.
+      const openShare = async name => {
+        await page.reload();
+        await page.getByRole("button", { name, exact: true }).click({ timeout: 60000 });
+      };
+      const remove = button(mobile ? "移除" : "Remove");
+      await openShare(mobile ? "分享" : "Share");
+      await dialog.getByText(mobile ? "已暂停" : "Paused", { exact: true }).waitFor();
+      t.assert.equal(await field.count(), 0);
+      await remove.waitFor();
+      await shot("paused", "The address stops opening while the Doc is not public. It can still be removed.");
       await update("public");
       t.assert.equal((await read("/")).status(), 200);
-      const remove = button(mobile ? "移除" : "Remove");
+      await openShare(mobile ? "已公开" : "Public");
+      await dialog.getByText(mobile ? "已上线" : "Live", { exact: true }).waitFor();
       await remove.click();
       await dialog.getByRole("alert").waitFor();
       await shot("remove", "Removing an address requires confirmation and preserves the public link.");

@@ -8,16 +8,17 @@ import { docDomainSettings, vercelDomains } from "./doc-vercel";
 test("only bare IDNA DNS names outside deployment hosts are eligible", () => {
   const env = {
     BETTER_AUTH_URL: "https://app.example.org:8443", WAKA_DOCS_PUBLIC_ORIGIN: "https://docs.example.org",
-    VERCEL_PROJECT_PRODUCTION_URL: "example.org", VERCEL_BRANCH_URL: "branch.example.org", VERCEL_URL: "build.example.org",
+    VERCEL_PROJECT_PRODUCTION_URL: "www.example.org", VERCEL_BRANCH_URL: "branch.example.org", VERCEL_URL: "build.example.org",
   };
   assert.equal(docHostname("Bücher.Example.", env), "xn--bcher-kva.example");
   assert.equal(docHostname("例子。测试", env), "xn--fsqu00a.xn--0zwm56d");
   assert.equal(docHostname("notvercel.app", env), "notvercel.app");
+  assert.equal(docHostname("myapp.example.org", env), "myapp.example.org");
   for (const name of ["", "LOCALHOST", "x.localhost", "a", "127.1", "0x7f000001", "127.0.0.1.", "2130706433",
     "[::1]", "::ffff:192.0.2.1", "a.example:443", "https://a.example", "*.example.com", "user@a.example",
     "a.example/", "a.example\\bad", "a.example?x", "a.example#x", "a.example\n", "ab\tc.example", "a.example%2f",
     "x..example", ".example.org", "a.example..", "a-.org", "-a.org", "_foo.bar", "xn--.example", "a.exam ple",
-    "a.example,b.example", "A.VERCEL.APP.", "vercel.app", "APP.EXAMPLE.ORG.", "docs.example.org", "example.org",
+    "a.example,b.example", "A.VERCEL.APP.", "vercel.app", "APP.EXAMPLE.ORG.", "docs.example.org", "www.example.org", "login.app.example.org", "a.b.docs.example.org",
     "branch.example.org", "build.example.org", "a".repeat(64) + ".org", ("a".repeat(61) + ".").repeat(4) + "x"]) {
     assert.equal(docHostname(name, env), null, name);
   }
@@ -41,7 +42,7 @@ test("project verification, team TXT, routing and certificate coverage are indep
   let verified = false, misconfigured = true, verifyCalls = 0, certCalls = 0;
   let txt: string[][] = [];
   let certName = "other.example.org";
-  let addStatus = 200, removeStatus = 204, lookupStatus = 404;
+  let addStatus = 200, removeStatus = 204, lookupStatus = 404, certStatus = 200;
   const requests: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, "http://localhost");
@@ -76,7 +77,7 @@ test("project verification, team TXT, routing and certificate coverage are indep
     if (url.pathname === "/v8/certs") {
       certCalls++;
       const first = !url.searchParams.has("until");
-      return send({ certs: [{ cns: [certName], expiresAt: first ? 1 : Date.now() + 60_000 }], pagination: { next: first ? 100 : null } });
+      return send({ certs: [{ cns: [certName], expiresAt: first ? 1 : Date.now() + 60_000 }], pagination: { next: first ? "100" : null } }, certStatus);
     }
     return send({}, 500);
   });
@@ -127,6 +128,8 @@ test("project verification, team TXT, routing and certificate coverage are indep
   certName = "*.example.org";
   assert.equal((await client.inspect(hostname, "first", false)).status, "live");
   assert.equal(certCalls, 4);
+  certStatus = 403;
+  assert.equal((await client.inspect(hostname, "first", true)).status, "issuing", "an unreadable certificate list does not undo verification");
   removeStatus = 503;
   await assert.rejects(client.remove(hostname), /removal failed/);
   removeStatus = 404;

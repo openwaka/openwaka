@@ -167,6 +167,33 @@ test("the real proxy checks all resources on pending, verified, restricted, repu
   assert.deepEqual(provider.deletes, [hostname]);
 });
 
+test("one domain missing at the provider hides no other domain and can be removed", async t => {
+  const { creator, primary, call, provider } = await fixture(t);
+  const second = "two.domain-test.example";
+  await call(creator, "add");
+  await call(creator, "add", primary, second);
+  provider.inspect = async name => {
+    if (name === hostname) throw new Error("Domain provider returned 404");
+    return { hostname: name, status: "live", records: [] };
+  };
+  const { items } = await (await call(creator)).json();
+  assert.deepEqual(items.map((item: DocDomain) => [item.hostname, item.status]), [[hostname, "failed"], [second, "pending"]]);
+  assert.equal((await call(creator, "remove")).status, 200);
+  assert.equal(await lookupDocDomain(hostname), undefined);
+});
+
+test("a Doc that is no longer public lists its domains as paused and only lets them go", async t => {
+  const { creator, member, primary, call, provider } = await fixture(t);
+  provider.status = "live";
+  await call(creator, "add");
+  await db.update(doc).set({ visibility: "specific" }).where(eq(doc.id, primary.docId));
+  assert.deepEqual(await (await call(creator)).json(), { items: [{ hostname, status: "paused", records: [] }] });
+  for (const action of ["add", "check"]) assert.equal((await call(creator, action)).status, 404);
+  assert.equal((await call(member, "remove")).status, 403);
+  assert.equal((await call(creator, "remove")).status, 200);
+  assert.equal(await lookupDocDomain(hostname), undefined);
+});
+
 test("failed project deletion after manual removal or team deletion stays isolated until one successful retry", async t => {
   const { creator, admin, primary, other, provider, call } = await fixture(t);
   provider.status = "live";

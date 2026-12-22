@@ -252,6 +252,39 @@ test("a pinned Google Drive file reports comments even when Drive lists no chang
   assert.deepEqual(await poll(), []);
 });
 
+test("Google Drive eventKind filters out edits for comment-only sources and skips comment reads for change-only sources", async t => {
+  const { api, clock, poll, connect, listen } = await workspace(t);
+  const account = await connect("googledrive");
+  await listen(account.id, "googledrive.comment_or_change", { fileId: "doc-0000001", eventKind: "comment" });
+  await listen(account.id, "googledrive.comment_or_change", { fileId: "doc-0000002", eventKind: "change" });
+  let commentCalls: string[] = [];
+  api.respond = ({ endpoint }) => {
+    if (endpoint === "/drive/v3/changes/startPageToken") return { startPageToken: "1" };
+    if (endpoint === "/drive/v3/changes") {
+      return {
+        newStartPageToken: "2",
+        changes: [
+          { file: { id: "doc-0000001", name: "Pricing", mimeType: "application/vnd.google-apps.document", modifiedTime: clock.at(1), lastModifyingUser: { displayName: "Ana", me: false } } },
+          { file: { id: "doc-0000002", name: "Roadmap", mimeType: "application/vnd.google-apps.document", modifiedTime: clock.at(1), lastModifyingUser: { displayName: "Ana", me: false } } },
+        ],
+      };
+    }
+    if (endpoint.endsWith("/comments")) {
+      commentCalls.push(endpoint);
+      return { comments: [{ id: "c1", content: "@me check row 4", createdTime: clock.at(1), author: { displayName: "Ana", me: false } }] };
+    }
+    throw new Error("Unexpected call: " + endpoint);
+  };
+  assert.deepEqual(await poll(), []);
+  commentCalls = [];
+  const events = await poll();
+  assert.deepEqual(events.map(e => ({ fileId: e.fileId, eventKind: e.eventKind })), [
+    { fileId: "doc-0000001", eventKind: "comment" },
+    { fileId: "doc-0000002", eventKind: "change" },
+  ]);
+  assert.deepEqual(commentCalls, ["/drive/v3/files/doc-0000001/comments"]);
+});
+
 test("Linear reports each update of an issue, and GitHub each notification with a page link", async t => {
   const { api, clock, poll, connect, listen } = await workspace(t);
   await listen((await connect("linear")).id, "linear.issue_updated", { teamKey: "ENG" });

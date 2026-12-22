@@ -204,8 +204,8 @@ export default defineDynamic(async ctx => {
         "A connector_trigger checks an account that is already connected about once a minute and reports only what is new after it is created. " +
         "Its events are JSON. gmail.new_message: from, subject, snippet. googledrive.comment_or_change: eventKind comment or change, fileName, author, content, quotedText. " +
         "linear.issue_updated: identifier, title, state, assignee. github.notification: reason, title, repo. All have id fields and most have a link. " +
-        "Drive lists some comments late or not at all, so pass a fileId to follow the comments on one file. " +
-        "byConnectedAccount marks the account's own Drive activity. A handler that writes back to the app must ignore its own changes. " +
+        "Drive lists some comments late or not at all, so pass fileId to follow the comments on one file, and pass config.eventKind \"comment\" or \"change\" when only one kind matters so edits do not trigger comment-only handlers. " +
+        "byConnectedAccount marks the account's own Drive activity. A handler that writes back to the app must ignore its own changes; Linear issue updates do not identify the actor, so avoid handlers that edit the same Linear issues they watch. " +
         "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
         "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
         "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +

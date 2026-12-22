@@ -81,14 +81,17 @@ const COMMENT_FIELDS = "id,content,createdTime,author(displayName,me),quotedFile
 
 const googledrive: Adapter = {
   service: "googledrive",
-  config: z.object({ fileId: z.string().regex(/^[\w-]{10,200}$/).optional() }).strict(),
+  config: z.object({
+    fileId: z.string().regex(/^[\w-]{10,200}$/).optional(),
+    eventKind: z.enum(["comment", "change"]).optional(),
+  }).strict(),
   tools: ["googledrive.changes.list", "googledrive.comments.list"],
   async start(call) {
     const token = (await call({ endpoint: "/drive/v3/changes/startPageToken", query: { supportsAllDrives: true } })).startPageToken;
     if (typeof token !== "string") throw new Error("Drive returned no start token");
     return token;
   },
-  async poll(call, { fileId }, since, cursor) {
+  async poll(call, { fileId, eventKind }, since, cursor) {
     const page = await call({ endpoint: "/drive/v3/changes", query: {
       // Every changed file costs a comment lookup, unless one file is pinned.
       pageToken: cursor, pageSize: fileId ? 1000 : MAX_EVENTS, includeRemoved: false, supportsAllDrives: true, includeItemsFromAllDrives: true,
@@ -99,21 +102,21 @@ const googledrive: Adapter = {
     const files = !fileId || changed.length ? changed : [await call({
       endpoint: `/drive/v3/files/${encodeURIComponent(fileId)}`, query: { supportsAllDrives: true, fields: FILE_FIELDS },
     })];
-    const items = await Promise.all(files.map(file => driveItems(call, file, since)));
+    const items = await Promise.all(files.map(file => driveItems(call, file, since, eventKind)));
     return { items: items.flat(), cursor: String(page.nextPageToken ?? page.newStartPageToken ?? cursor), more: Boolean(page.nextPageToken) };
   },
 };
 
-async function driveItems(call: Call, file: Fields, since: Date): Promise<Item[]> {
+async function driveItems(call: Call, file: Fields, since: Date, eventKind?: string): Promise<Item[]> {
   const id = String(file.id);
   const base = { fileId: id, fileName: text(file.name), webViewLink: text(file.webViewLink, 1000) };
   // Opening or moving a file also lists it as changed. Report edits and files that were newly shared.
   const touched = Math.max(time(file.modifiedTime), time(file.sharedWithMeTime));
   const editor = record(file.lastModifyingUser);
-  const items: Item[] = touched < since.getTime() ? [] : [{ id: `change:${id}:${touched}`, event: () => ({
+  const items: Item[] = eventKind === "comment" || touched < since.getTime() ? [] : [{ id: `change:${id}:${touched}`, event: () => ({
     ...base, eventKind: "change", author: text(editor?.displayName), byConnectedAccount: editor?.me === true, modifiedTime: new Date(touched).toISOString(),
   }) }];
-  if (file.mimeType === "application/vnd.google-apps.folder") return items;
+  if (eventKind === "change" || file.mimeType === "application/vnd.google-apps.folder") return items;
   const { comments } = await call({ endpoint: `/drive/v3/files/${encodeURIComponent(id)}/comments`, query: {
     startModifiedTime: since.toISOString(), pageSize: MAX_EVENTS, fields: `comments(${COMMENT_FIELDS},replies(${COMMENT_FIELDS.split(",quoted")[0]}))`,
   } });

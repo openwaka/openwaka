@@ -201,7 +201,7 @@ A `connector_trigger` source reads an account that is already [connected](integr
 | Trigger | Reports | Optional filter |
 | --- | --- | --- |
 | `gmail.new_message` | New messages with sender, subject, date and snippet. Drafts and messages the account sent are left out. | `query`, a Gmail search |
-| `googledrive.comment_or_change` | `eventKind: "change"` for edited or newly shared files, `eventKind: "comment"` for comments and replies in changed files, with the quoted text | `fileId`, one file |
+| `googledrive.comment_or_change` | `eventKind: "change"` for edited or newly shared files, `eventKind: "comment"` for comments and replies in changed files, with the quoted text | `fileId` (one file), `eventKind` (`"comment"` or `"change"`) |
 | `linear.issue_updated` | Each update of an issue, with its state, priority and assignee | `teamKey` |
 | `github.notification` | Each notification of the account, with its reason, title and repository | `repo` as `owner/name` |
 

@@ -31,7 +31,7 @@ test("Patch 1 (web_fetch): accepts http:// URLs while preserving SSRF guard and 
   );
 });
 
-test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxDuration max", async () => {
+test("Patch 2 (web stream): web chat and the routes that run event scripts get maxDuration max", async () => {
   const { createHostRouteTable } = await import(eveModule("dist/src/internal/nitro/host/host-routes.js"));
   const { createEveVercelOptions } = await import(eveModule("dist/src/internal/nitro/host/vercel-build-output-config.js"));
 
@@ -44,6 +44,8 @@ test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxD
       effective: [
         { method: "POST", urlPath: "/eve/v1/web", name: "web" },
         { method: "POST", urlPath: "/eve/v1/slack", name: "slack" },
+        { method: "POST", urlPath: "/eve/v1/events/:sourceId", name: "events" },
+        { method: "POST", urlPath: "/eve/v1/telegram", name: "telegram" },
       ],
       preflight: [],
     },
@@ -60,15 +62,16 @@ test("Patch 2 (web stream): /eve/v1/web gets vercelFunction web-stream with maxD
     },
   });
 
-  const webRoute = routeTable.routes.find((r) => r.method === "POST" && r.path === "/eve/v1/web");
-  assert.equal(webRoute?.vercelFunction, "web-stream");
+  const extended = ["/eve/v1/web", "/eve/v1/slack", "/eve/v1/events/:sourceId"];
+  assert.deepEqual(routeTable.routes.filter((r) => r.vercelFunction === "web-stream").map((r) => r.path), extended);
 
   const vercelOpts = createEveVercelOptions({
     enabled: true,
     agentName: "waka",
     routeTable,
   });
-  assert.deepEqual(vercelOpts.functionRules["/eve/v1/web"], { maxDuration: "max" });
+  for (const path of extended) assert.deepEqual(vercelOpts.functionRules[path], { maxDuration: "max" });
+  assert.equal(vercelOpts.functionRules["/eve/v1/telegram"], undefined);
 });
 
 test("Eve (compaction): skips prompt measurement on provider-executed web_search and preserves it otherwise", async () => {

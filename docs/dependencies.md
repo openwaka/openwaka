@@ -13,9 +13,9 @@
 
 ## npm advisories
 
-**npm registry** · 2026-12-22 05:37 UTC · Stale after 2026-12-23 05:37 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
+**npm registry** · 2026-12-22 08:58 UTC · Stale after 2026-12-23 08:58 UTC · [Daily reports](https://github.com/openwaka/openwaka/actions/workflows/dependency-audit.yml?query=branch%3Amain)
 
-| Severity | Production (890) | All (1,300) |
+| Severity | Production (899) | All (1,300) |
 | --- | ---: | ---: |
 | 🔴 Critical | 0 | 0 |
 | 🟠 High | 0 | 0 |
@@ -71,6 +71,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | Package | Version | What it does | Security | Patched range |
 | --- | --- | --- | --- | --- |
 | [eve](https://www.npmjs.com/package/eve/v/1.24.0) | 1.24.0 + [patch](../patches/eve@1.24.0.patch) | Runs agent turns, tools, approvals and scheduled work | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:eve+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=eve@1.24.0) | — |
+| [@vercel/sandbox](https://www.npmjs.com/package/@vercel/sandbox/v/4.0.0) | 4.0.0 | Runs event scripts in isolated sandboxes on Vercel | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/sandbox+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/sandbox@4.0.0) | — |
 | [ai](https://www.npmjs.com/package/ai/v/7.1.7) | 7.1.7 | Handles model calls, chat streams and voice transcription | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ai+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ai@7.1.7) | — |
 | [@ai-sdk/openai-compatible](https://www.npmjs.com/package/@ai-sdk/openai-compatible/v/3.0.101) | 3.0.101 | Calls an optional OpenAI-compatible model endpoint | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/openai-compatible+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/openai-compatible@3.0.101) | — |
 | [@ai-sdk/react](https://www.npmjs.com/package/@ai-sdk/react/v/4.0.203) | 4.0.203 | Provides React hooks for AI SDK chat clients | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@ai-sdk/react+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@ai-sdk/react@4.0.203) | — |
@@ -188,7 +189,6 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 | [@tailwindcss/node](https://www.npmjs.com/package/@tailwindcss/node/v/4.3.3) | 4.3.3 | Compiles CSS for the published Doc theme | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@tailwindcss/node+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@tailwindcss/node@4.3.3) | — |
 | [@tailwindcss/turbopack](https://www.npmjs.com/package/@tailwindcss/turbopack/v/4.3.3) | 4.3.3 | Integrates Tailwind CSS with Turbopack | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@tailwindcss/turbopack+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@tailwindcss/turbopack@4.3.3) | — |
 | [@tailwindcss/typography](https://www.npmjs.com/package/@tailwindcss/typography/v/0.5.20) | 0.5.20 | Styles long-form document content | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@tailwindcss/typography+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@tailwindcss/typography@0.5.20) | — |
-| [@vercel/sandbox](https://www.npmjs.com/package/@vercel/sandbox/v/4.0.0) | 4.0.0 | Exercises hosted file mounts in workspace tests | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@vercel/sandbox+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@vercel/sandbox@4.0.0) | — |
 | [@types/node](https://www.npmjs.com/package/@types/node/v/26.6.5) | 26.6.5 | Supplies TypeScript definitions for Node.js | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@types/node+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@types/node@26.6.5) | — |
 | [@types/pg](https://www.npmjs.com/package/@types/pg/v/8.23.1) | 8.23.1 | Supplies TypeScript definitions for the PostgreSQL client | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@types/pg+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@types/pg@8.23.1) | — |
 | [@types/qrcode](https://www.npmjs.com/package/@types/qrcode/v/1.5.6) | 1.5.6 | Supplies TypeScript definitions for QR code generation | 🟢 No known advisories<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:@types/qrcode+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=@types/qrcode@1.5.6) | — |

@@ -16,6 +16,7 @@ import {
   type ApprovalDecision,
 } from "../../lib/approval-copy";
 import type { Locale } from "../../lib/locale";
+import { splitScript } from "../../lib/script-approval";
 
 import { memberLocale as chatLocale } from "./chat-link-copy";
 import { memberLocale } from "./connector-sign-in";
@@ -462,7 +463,8 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
   const localized = localizeSlackOpenBlock(blocks, locale, undefined, requester) as SlackBlock[];
   const offer = dm ? undefined : offeredBudget(prompt);
   const always = single && offeredAlwaysApprove(prompt);
-  const lines = dm ? prompt.split("\n") : prompt.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const script = dm ? null : splitScript(prompt);
+  const lines = dm ? prompt.split("\n") : (script?.text ?? prompt).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length < 2 && !structured) return localized;
 
   const [heading, ...detailLines] = lines;
@@ -475,6 +477,9 @@ function localizeSlackOpenBlocks(blocks: readonly SlackBlock[], prompt: string, 
     : structured
       ? chunkPlainText(details, 2900).map((chunk) => ({ type: "section", text: { type: "plain_text", text: chunk } }))
       : [{ type: "section", text: { type: "mrkdwn", text: truncateSlackMrkdwn(escapeSlackMrkdwn(details), 2900) } }];
+  if (script) detailBlocks.push(...chunkPlainText(script.source).map((text) => ({
+    type: "rich_text", elements: [{ type: "rich_text_preformatted", elements: [{ type: "text", text }] }],
+  })));
   function buttons(elements: SlackBlock[]) {
     if (always) return elements.flatMap(button => button.value === "approve" ? [button, {
       type: "button", text: { type: "plain_text", text: always.label },
@@ -528,7 +533,7 @@ export function localizeSlackApprovalCard(
   // Eve's Slack container otherwise puts the full prompt in its short title and shows raw arguments below it.
   const tool = card.interaction.call?.name;
   const dm = tool === "send_slack_dm";
-  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions";
+  const structured = dm || tool === "connector_execute_action" || tool === "connector_execute_batch" || tool === "aisa_run" || tool === "aisa_set_budget" || tool === "delete_doc" || tool === "update_workspace_instructions" || tool === "connector_update_tool_permissions" || splitScript(prompt) !== null;
   const scheduledTask = tool === "schedule_task" || tool === "update_scheduled_task" || tool === "cancel_scheduled_task";
   const open = card.interaction.status === "open" && card.interaction.answer === undefined;
   if (kind === "approval" && locale === "en" && !structured && !scheduledTask) {

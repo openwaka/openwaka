@@ -309,8 +309,8 @@ export class McpSession {
  * The fetch every MCP-related request uses, OAuth discovery and token requests included: public HTTPS only with DNS checked on
  * each connection (unless allowPrivateNetwork), the response size cap, and a per-request timeout joined with the caller's signal.
  */
-export function mcpFetch(options: McpConnectOptions = {}): typeof fetch {
-  const inner = limitedFetch(options.fetchImpl ?? guardedFetch(Boolean(options.allowPrivateNetwork)));
+export function mcpFetch(options: McpConnectOptions & { maxResponseBytes?: number } = {}): typeof fetch {
+  const inner = limitedFetch(options.fetchImpl ?? guardedFetch(Boolean(options.allowPrivateNetwork)), options.maxResponseBytes);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const deadline = AbortSignal.timeout(timeoutMs);
@@ -358,6 +358,7 @@ for (const [network, prefix] of [
   ["10.0.0.0", 8],
   ["100.64.0.0", 10],
   ["127.0.0.0", 8],
+  ["168.63.129.16", 32], // Azure platform endpoint.
   ["169.254.0.0", 16],
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
@@ -381,6 +382,7 @@ for (const [network, prefix] of [
   ["2001::", 23],
   ["2001:db8::", 32],
   ["2002::", 16],
+  ["3fff::", 20],
   ["fc00::", 7],
   ["fe80::", 10],
   ["fec0::", 10],
@@ -396,7 +398,8 @@ export function isBlockedAddress(address: string): boolean {
   if (family !== 6) return true;
   const mapped = mappedIpv4(address);
   if (mapped) return BLOCKED.check(mapped, "ipv4");
-  return BLOCKED.check(address, "ipv6");
+  // Only global unicast addresses are routable. Exclude the documentation range as well.
+  return !/^[23][0-9a-f]{3}:/i.test(address) || BLOCKED.check(address, "ipv6");
 }
 
 function blockedHostname(hostname: string): boolean {
@@ -465,6 +468,13 @@ function guardedLookup(hostname: string, options: { all?: boolean } | number | u
   });
 }
 
+/** Validate all DNS answers before storing an endpoint. The connection still performs its own lookup. */
+export function publicHostname(hostname: string): Promise<boolean> {
+  if (blockedHostname(hostname)) return Promise.resolve(false);
+  if (isIP(hostname.replace(/^\[|\]$/g, ""))) return Promise.resolve(true);
+  return new Promise(resolve => guardedLookup(hostname, { all: true }, error => resolve(!error)));
+}
+
 let guardedAgent: Agent | null = null;
 let openAgent: Agent | null = null;
 
@@ -483,11 +493,11 @@ function guardedFetch(allowPrivateNetwork: boolean): typeof fetch {
 }
 
 /** Disconnect when the response body exceeds the limit, before buffering it all in memory. */
-function limitedFetch(inner: typeof fetch): typeof fetch {
+function limitedFetch(inner: typeof fetch, limit = MCP_MAX_RESPONSE_BYTES): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const response = await inner(input, init);
     const declared = Number(response.headers.get("content-length") ?? "");
-    if (Number.isFinite(declared) && declared > MCP_MAX_RESPONSE_BYTES) {
+    if (Number.isFinite(declared) && declared > limit) {
       await response.body?.cancel().catch(() => undefined);
       throw new ResponseTooLargeError();
     }
@@ -504,7 +514,7 @@ function limitedFetch(inner: typeof fetch): typeof fetch {
           return;
         }
         seen += value.byteLength;
-        if (seen > MCP_MAX_RESPONSE_BYTES) {
+        if (seen > limit) {
           controller.error(new ResponseTooLargeError());
           reader.cancel().catch(() => undefined);
           return;

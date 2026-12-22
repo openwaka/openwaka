@@ -15,7 +15,7 @@ ownerDoc: docs/auth-and-teams.md
 
 A team shares Waka’s skills, files, connections and memory. It has two roles:
 
-- Admins manage members, roles, settings, Slack, team skills, team connections and custom MCP servers. With billing on, they change plans and buy credits.
+- Admins manage members, roles, settings, Slack, team skills, team connections, REST APIs and MCP servers. With billing, they change plans and buy credits.
 - A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
 - Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their scheduled tasks.
 - Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.

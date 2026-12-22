@@ -12,6 +12,7 @@ const COPY_BATCH = 8;
 const AUTHORED = [
   [tables.connection, tables.connection.connectedByUserId, "connectedByUserId"],
   [tables.connectionMemberAccess, tables.connectionMemberAccess.grantedByUserId, "grantedByUserId"],
+  [tables.customApi, tables.customApi.createdByUserId, "createdByUserId"],
   [tables.doc, tables.doc.createdByUserId, "createdByUserId"],
   [tables.docMemberAccess, tables.docMemberAccess.grantedByUserId, "grantedByUserId"],
   [tables.eventHandler, tables.eventHandler.createdByUserId, "createdByUserId"],

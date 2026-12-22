@@ -1,6 +1,6 @@
 ---
 name: influencer-outreach
-description: Find, vet, and shortlist creators on TikTok, Instagram, or YouTube using built-in AIsa creator data, verify public contact emails, build a ready-to-use Excel shortlist and summary doc, and optionally draft personalized Gmail outreach with approval before sending. Use when asked to find influencers, KOLs, creators, TikTok Shop affiliates, or prepare creator outreach and rate evaluation.
+description: Find influencers, KOLs, creators, YouTubers, TikTok Shop affiliates, 达人, 博主, 网红, 创作者, influenciadores, criadores de conteúdo, creadores de contenido or Content-Ersteller. Use for YouTube creator discovery and contact email lookup, TikTok and Instagram screening, Excel shortlists, rate evaluation and outreach drafts.
 allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
@@ -20,17 +20,18 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 
 ## Core Rules
 
-1. **Skip `aisa_search()` for pinned tools.** Call `aisa_quote()` then `aisa_run()` directly with the exact tool names and parameter shapes in `references/aisa-tools.md`. Only call `aisa_get_schema()` or `aisa_search()` if a pinned call returns `invalid_arguments` or an unrecognized tool error.
+1. **Start YouTube sourcing in the creator database.** Pre-filter with `post_waveinflu_ai_search`, then check missing or unverified emails on the shortlist with `post_waveinflu_email_lookup` or `influencersclub.creators-enrich-profile`. YouTube hides emails behind a click-to-reveal button. Never use raw YouTube search scraping for bulk discovery.
+   - Quote the exact arguments with `aisa_quote()` before `aisa_run()` in the same turn (<= 20 calls per batch). Skip `aisa_search()` for pinned tools unless a named tool or its arguments are rejected.
+   - Never fan out parallel subagents to write ad-hoc parsing scripts or hit the same endpoint concurrently. Use one shared pipeline for consistent dates and deduplication and to avoid rate limits and wasted tokens.
 2. **Zero fabricated metrics, vetting claims, or emails.**
    - Every numeric claim (followers, average views, engagement rate, GMV) must include its **source platform/tool** and **collection date**.
    - Never copy a platform's self-reported database total as verified cross-source coverage.
-   - **Never label discovery-only rows as "vetted".** If only the discovery search ran (no recency/profile check or independent site check), explicitly label rows as **Discovery Candidates (Unvetted)** and track **Content Language Match**, **30-Day Activity Status**, and **Email Verification Level** (`Independently verified on external site` vs. `Present in API + bio (not independently opened)` vs. `Not public`) as separate evidence columns.
+   - **Never label discovery-only rows as "vetted".** Mark them **Discovery Candidates (Unvetted)**. Track **Content Language Match**, **30-Day Activity Status**, and **Email Verification Level** separately.
    - Keep the raw API `region` field verbatim, and flag when a creator's content language differs from the target market language so buyers can verify actual audience fit.
-   - Never guess or synthesize creator email addresses. If unverified, leave the email cell blank and note `"Unverified / not public"`.
+   - Match a found email to its source using `Verified in creator database (bio_email)` or `Verified in creator database (across_platform)`. Use `Verified in creator database (valid)` only for a valid email status and `Independently verified on external site` only after checking the same address on that site. Leave the public email blank for `Not public` (confirmed missing) or `Unverified` (discovery only, failed or unchecked). Never guess addresses.
 3. **Never send outreach without explicit approval.** Only if the user wants outreach (never when excluded) and Gmail is connected, draft personalized emails and request confirmation before sending.
 4. **Keep raw data out of context & script the spreadsheet.**
-   - If `aisa_run()` returns a file path and summary, **do not read the full file into chat/context** (never open it with `read_file()`, `cat`, or raw JSON stdout dumps). Use Python or `jq` in `bash` directly on that file to filter, deduplicate, compute stats, and extract only key fields (`handle`, `display_name`, `platform`, `profile_url`, `region`, `language`, `followers`, `avg_views`, `likes`, `comments`, `bio`, `bio_links`, `email`, `latest_post_date`), printing at most a compact 1-line-per-creator digest (`<= 2 KB`, truncating bios in stdout while keeping full values on disk).
-   - `web_fetch` returns full page content inline into context; prefer `web.markdown` inside the single batched `aisa_run()` enrichment call when budget allows (so large pages stay on disk and Python extracts emails/links). If budget requires `web_fetch`, use `format: "text"` only for creators still missing an email and never re-echo full page text.
+   - Run `python3 <skill-dir>/scripts/creators.py parse` on the saved files in `bash` to normalize profiles, filter, parse multilingual relative and ISO dates, and merge matching channel IDs, handles and URLs. Read only the compact digest (<= 2 KB). Never load raw results into chat with `read_file()`, `cat` or stdout dumps.
    - Generate `.xlsx` with Python (`openpyxl`) directly from the on-disk result files using `references/build_xlsx.py` — **never write Excel rows cell-by-cell in model output** (pass only your short per-handle judgment notes such as tier, fit reason, and flags into the script).
    - Merge `bash` work into as few calls as possible (e.g. filter/extract together; merge enrichment, generate `.xlsx`, and verify sheets/row counts/formulas together).
 
@@ -47,21 +48,21 @@ If the request already names niche, platform, and market, start discovery immedi
 
 ### Step 2: Discover Candidates (Cheap & Direct First)
 Pick the pinned discovery tool from `references/aisa-tools.md` matching the brief and run **one** quoted batch:
-- **Global / Regional TikTok, Instagram, or YouTube discovery**: `post_waveinflu_ai_search` (supports `regions`, `languages`, `minFollowers`, `maxFollowers`, `minPlayCount`).
+- **YouTube first**. Run `post_waveinflu_ai_search` with `platform: "youtube"` and the brief's `filters.regions`, `filters.languages`, `filters.minFollowers`, `filters.maxFollowers` and `filters.minPlayCount`. Use `filters.creatorTypes: ["solo_creator"]` to exclude brands, vendors and agencies when seeking individuals. Screen the returned `biography`, `email`, `averagePlayCount`, `medianPlayCount`, `averageEngagementRate` and `faceVisibility` before spending more. The same search supports TikTok and Instagram.
 - **US / UK cross-source discovery or Chinese platforms (`douyin`, `xiaohongshu`, `bilibili`)**: `task_creators.search` (`creator_countries` only accepts `["US"]` or `["GB"]`; omit for other regions).
 - **TikTok Shop e-commerce GMV creators**: `post_fastmoss_apis_v1_fastmoss_creator_rank_topecommerce`.
 - **Seed-to-similar expansion** (when given 1–3 benchmark creators): `influencersclub.creators-similar` or `post_waveinflu_similar_creators`.
 
-If `aisa_run()` returns a file path and summary, run a `bash` Python/`jq` command directly on that file to deduplicate by `(normalized handle, platform)`, apply follower/view filters, and print a compact 1-line-per-creator digest (`<= 2 KB`) to pick the shortlist (up to target count).
+Preview discovery with `scripts/creators.py parse` and the brief's filters. On later rounds, add `--exclude-file drafts/creators-seen.json` to skip previous results without recording this round yet. Shortlist up to the target count.
 
 ### Step 3: Vet Quality & Cross-Verify Contact Emails
 For the top shortlisted candidates only (up to target count and within remaining budget), batch needed paid lookups into **one** `aisa_quote()` → `aisa_run()` call:
 1. Check recency (active within 30 days), average views vs. follower count, content relevance, and red flags (pure AI-voice/slideshow farms, bot comments, or direct competitor founders — flag competitors as `"Exclude — competitor"`).
 2. Enrich only shortlisted candidates using:
-   - `post_waveinflu_email_lookup` (~`$0.002`/creator) for contact email lookup from profile URL.
+   - For missing emails or verification, batch `post_waveinflu_email_lookup` (~`$0.002`/creator) with YouTube `/channel/UC...` or `/@handle` profile URLs. For deeper checks use `influencersclub.creators-enrich-profile` with `platform: "youtube"`, a full URL or `@handle` (never a bare channel ID), and `email_required: "preferred"` or `"must_have"`.
    - `crawl4ai.tiktok-user-profile` (~`$0.0006`/creator) or `influencersclub.creators-enrich-raw` (~`$0.018`/creator) when profile metrics need confirmation.
-   - `web.markdown` (~`$0.014`/call, preferred inside the batch so large pages stay on disk) or `web_fetch` (`format: "text"`, only when budget is tight) on the creator's public bio link / Linktree / website to cross-verify business email.
-3. Deduplicate by normalized handle + platform and extract emails/activity directly from the returned file(s) in Python without reading raw JSON into chat.
+   - Reserve `crawl4ai.youtube-*` and `web_fetch` for shortlisted creators only when the user explicitly requests per-video or per-comment audits or independent website checks. For a requested website check, prefer batched `web.markdown` to keep large pages on disk.
+3. Parse discovery and enrichment files together with the same filters. Use `--state-file drafts/creators-seen.json` once per completed round of the same brief to exclude previous creators and record the kept profiles. Use a fresh file for unrelated briefs. See `references/aisa-tools.md` for the commands.
 
 ### Step 4: Deliver Decision-Ready Assets
 Produce deliverables in the user's language:

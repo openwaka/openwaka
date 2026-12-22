@@ -19,7 +19,7 @@ import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotic
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, teamsSender } from "./teams-member";
+import { admitTeamsMessage, teamsInstallerAccess, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
@@ -185,9 +185,14 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
   });
   if (scope !== "personal" || install) {
-    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
-      kind: scope === "personal" ? "welcome" : "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
-    });
+    const sender = { ...data, scope, raw: raw as TeamsMessageActivity["raw"] };
+    await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : scope === "personal" ? {
+      // Do not suggest tasks to someone whose first message would be refused.
+      kind: "welcome", verified: async () => {
+        const access = await teamsInstallerAccess(sender, teams, tenantId).catch(() => null);
+        return access === "refused" ? "silent" : !!access;
+      },
+    } : { kind: "hello", verified: async () => !!await teamsSender(sender, teams, tenantId).catch(() => null) });
     return;
   }
   const message: TeamsMessageActivity = {

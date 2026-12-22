@@ -31,7 +31,7 @@ Direct file reads need a Waka admin to enable them in Chat apps and Microsoft ad
 
 ## How to use it
 
-- Add Waka to your private chat to get one welcome with three things to try. An automatic installation by an administrator sends none.
+- Add Waka to your private chat to get one welcome with three things to try. Automatic installations by an administrator, and people without access, get none.
 - If your organization is not connected, Waka may reply with a setup link for an admin, at most once an hour per chat.
 - In a verified internal group chat or channel, ask “Who here is named Alex?” to [find participants](team-members-and-roles.md). Ask “What can Waka do here?” to see the settings. Waka can reply in the thread, send scheduled posts and use a team account. Everyone here sees the reply.
 - Review external drafts in private chat. Choose **View conversation** to check the destination. Message Waka if the card is missing. Approve within 24 hours. If the audience has changed or cannot be verified, Waka keeps the draft out of the room.

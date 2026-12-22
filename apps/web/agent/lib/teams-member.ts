@@ -225,6 +225,7 @@ function directoryEmail(tenant: string, directoryId: string) {
   return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
 }
 
+/** Without `enroll`, someone a first message would add to the team is `joinable`. */
 async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string, enroll: boolean) {
   const { organizationId, teamsTenantId } = link;
   const placeholder = directoryEmail(teamsTenantId, person.aadObjectId);
@@ -269,7 +270,8 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
     if (existing) return admitted(existing);
     // Read the locked installation, not the snapshot from before the directory calls.
-    if (!enroll || !current.allowAutoJoin) return null;
+    if (!current.allowAutoJoin) return null;
+    if (!enroll) return "joinable" as const;
     await tx.insert(tables.user).values({
       id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
     }).onConflictDoNothing({ target: tables.user.email });
@@ -279,6 +281,14 @@ async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, p
     }).returning({ id: tables.member.id, userId: tables.member.userId });
     return admitted(requireRow(member));
   });
+}
+
+/** Whether a verified internal installer could use Waka: they are a member, or their first message would make them one. */
+export async function teamsInstallerAccess(activity: SenderActivity & { serviceUrl: string }, target: TeamsHandle, tenant: string) {
+  const person = await teamsSender(activity, target, tenant);
+  const link = person && await db.query.teamsConnection.findFirst({ where: { teamsTenantId: tenant } });
+  if (!link) return null;
+  return await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, false) ? "allowed" as const : "refused" as const;
 }
 
 async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity) {
@@ -392,7 +402,7 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   }
   const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
     await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint);
-  if (!member) {
+  if (!member || member === "joinable") {
     if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
       if (team) await respond(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);

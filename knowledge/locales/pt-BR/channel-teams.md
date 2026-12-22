@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 2dbe5efe68c5
+source: 68256229469d
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 
 ## Como usar
 
-- Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Uma instalação automática feita por um administrador não envia mensagem.
+- Adicione a Waka à sua conversa privada para receber uma única mensagem de boas-vindas com três ideias para experimentar. Instalações automáticas feitas por um administrador e pessoas sem acesso não recebem a mensagem.
 - Se sua organização ainda não estiver conectada, a Waka pode responder com um link de configuração para um administrador, no máximo uma vez por hora em cada conversa.
 - Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. Você pode pedir que a Waka use uma conta já conectada pela equipe. Todos na conversa podem ver a resposta.
 - Depois de perguntar em uma conversa externa, confira o rascunho no seu chat privado do Teams. Selecione **Ver conversa** para conferir o destino. Se ele não chegar, envie uma mensagem privada à Waka. Você tem 24 horas para aprovar o envio do texto à discussão original. Se a lista de participantes mudar ou não puder ser verificada, a Waka não publica o texto.

@@ -141,6 +141,38 @@ test("A personal install is welcomed once, in the team's language, without a mem
   await events.none();
 });
 
+test("Someone who may not use Waka is not welcomed until they can, but their install is confirmed", async t => {
+  const orgId = randomUUID();
+  const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: orgId });
+  await linkedTeam(t, orgId, f.tenant, "en");
+  const autoJoin = (allowAutoJoin: boolean) => db.update(tables.teamsConnection).set({ allowAutoJoin })
+    .where(eq(tables.teamsConnection.organizationId, orgId));
+  await autoJoin(false);
+  await f.install();
+  assert.equal(f.posts.length, 0);
+  assert.equal((await teamsStatus(orgId, true)).installed, true);
+
+  await autoJoin(true);
+  await f.install();
+  assert.match(f.posts[0]!.text, /Hi, I’m Waka/);
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), 1, "the welcome adds nobody");
+  await f.say("dm");
+  assert.equal(f.state.turns, 1);
+
+  // A member keeps the welcome with automatic joining off. A removed one does not.
+  await autoJoin(false);
+  await f.install("dm-member");
+  assert.match(f.posts.at(-1)!.text, /Hi, I’m Waka/);
+  const sent = f.posts.length;
+  const joined = await db.query.member.findFirst({ where: { organizationId: orgId, role: "member" }, with: { user: true } });
+  await db.insert(tables.slackAutoJoinBlock).values({ organizationId: orgId, email: joined!.user.email });
+  await db.delete(tables.member).where(eq(tables.member.id, joined!.id));
+  await autoJoin(true);
+  await f.install("dm-removed");
+  assert.equal(f.posts.length, sent);
+  await db.delete(tables.user).where(eq(tables.user.id, joined!.userId));
+});
+
 test("A background install confirms the installation silently and leaves the first answer's AI notice in place", async t => {
   const orgId = randomUUID();
   const f = fixture(t, { WAKA_FLAG_TEAMS_CHANNEL: orgId });

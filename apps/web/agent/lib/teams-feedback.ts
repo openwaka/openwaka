@@ -40,7 +40,7 @@ const copy = {
 
 type Notice =
   | { kind: "help"; installationId: string; activityId: string }
-  | { kind: "hello" | "welcome"; verified: () => Promise<boolean> }
+  | { kind: "hello" | "welcome"; verified: () => Promise<boolean | "silent"> }
   | { kind: "intro"; installationId: string }
   | { kind: "silent" };
 
@@ -48,7 +48,6 @@ type Notice =
 // per activity, including when the same person asks twice in one thread.
 async function claimNotice(target: TeamsHandle, botId: string, notice: Notice) {
   if (!target.tenantId || !target.conversationId) return;
-  const { kind } = notice;
   const c = tables.teamsConnection;
   const [link] = await db.select({
     id: c.id, organizationId: c.organizationId, botId: c.botId, locale: tables.organization.replyLanguage,
@@ -56,13 +55,15 @@ async function claimNotice(target: TeamsHandle, botId: string, notice: Notice) {
     .where(eq(c.teamsTenantId, target.tenantId));
   if (!link || (link.botId && link.botId !== botId) || !await teamsEnabled(link.organizationId)) return;
   if ("installationId" in notice && notice.installationId !== link.id) return;
-  if ("verified" in notice && !await notice.verified()) return;
+  const verified = "verified" in notice ? await notice.verified() : true;
+  if (!verified) return;
+  const kind = verified === "silent" ? verified : notice.kind;
   const cache = tables.chatStateCache;
   const room = target.conversationId.split(";messageid=")[0];
   if (!room) return;
-  const activityId = kind === "help" ? notice.activityId : null;
+  const activityId = notice.kind === "help" ? notice.activityId : null;
   const noticeKey = (id: string | null) => createHash("sha256").update(JSON.stringify([link.id, room, id])).digest("hex");
-  // An automatic personal install only confirms that the organization has the app. One marker
+  // An automatic personal install, or one by someone who may not use Waka, only confirms that the organization has the app. One marker
   // covers every employee, and each private chat still gets the AI notice with its first answer.
   const cacheKey = kind === "silent" && target.conversationType === "personal"
     ? createHash("sha256").update(JSON.stringify([link.id, "installed"])).digest("hex") : noticeKey(activityId);

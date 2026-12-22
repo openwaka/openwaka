@@ -10,8 +10,14 @@ import { memberAuth } from "./whatsapp-auth";
 
 type Send = RouteHandlerArgs["to"];
 
-async function settle(id: string, status: "completed" | "failed" | "skipped", error?: string | null, output?: string) {
-  const run = await finishEventRun(id, status, error, output);
+async function settle(
+  id: string,
+  status: "completed" | "failed" | "skipped",
+  error?: string | null,
+  output?: string,
+  options?: { countFailure?: boolean },
+) {
+  const run = await finishEventRun(id, status, error, output, options);
   if (run) captureProductEvent("waka_event_run_finished", {
     orgId: run.organizationId, key: id, source: "agent",
   }, { status, handler_type: run.handlerType });
@@ -22,7 +28,7 @@ async function runScript(
   id: string, { item, userId, memberId }: NonNullable<Awaited<ReturnType<typeof startEventRun>>>, payload: string, run: typeof runEventScript,
 ) {
   const result = await run({ scriptSource: item.scriptSource!, payload });
-  if (!result.ok) return settle(id, "failed", result.error);
+  if (!result.ok) return settle(id, "failed", result.error, undefined, { countFailure: !result.unavailable });
   if (!result.output) return settle(id, "skipped", null, "No output.");
   // The handler may have been deleted, or the run given up on, while the script was busy.
   if (!await db.query.eventHandlerRun.findFirst({ where: { id, status: "running" }, columns: { id: true } })) return;

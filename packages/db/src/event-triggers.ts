@@ -162,6 +162,8 @@ export async function webhookSetup(token: string, userId: string, consume: boole
 
 const pending = inArray(run.status, ["queued", "running"]);
 const LIMIT = 240;
+export const SCRIPT_CONCURRENT_LIMIT = 10;
+export const SCRIPT_MINUTE_LIMIT = 30;
 
 // Serialize admission across sources in the same workspace. Count events once even when several handlers match.
 export async function enqueueEvent(organizationId: string, sourceId: string, bytes: number, handlerId?: string) {
@@ -169,7 +171,7 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"event:" + organizationId}, 0))`);
     const parent = await tx.query.eventSource.findFirst({ where: { organizationId, id: sourceId, status: "active" }, columns: { kind: true } });
     if (!parent) return { status: 409, runs: [] } as const;
-    const targets = await tx.select({ handlerId: handler.id }).from(handler).where(and(
+    const targets = await tx.select({ handlerId: handler.id, handlerType: handler.handlerType }).from(handler).where(and(
       eq(handler.organizationId, organizationId), eq(handler.sourceId, sourceId), eq(handler.status, "active"),
       handlerId ? eq(handler.id, handlerId) : undefined,
     )).limit(LIMIT + 1);
@@ -180,42 +182,71 @@ export async function enqueueEvent(organizationId: string, sourceId: string, byt
     if (recent.length >= LIMIT || (await tx.$count(run, and(eq(run.organizationId, organizationId), pending))) + targets.length > LIMIT) {
       return { status: 429, runs: [] } as const;
     }
+    const scriptTargets = targets.filter(target => target.handlerType === "script").length;
+    const scriptKey = { keyPrefix: "event-script-org", cacheKey: organizationId };
+    let scriptRecent: number[] | null = null;
+    if (scriptTargets > 0) {
+      const [{ count: pendingScripts }] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(run)
+        .innerJoin(handler, eq(run.handlerId, handler.id))
+        .where(and(eq(run.organizationId, organizationId), pending, eq(handler.handlerType, "script")));
+      const scriptRow = await tx.query.chatStateCache.findFirst({ where: scriptKey, columns: { value: true } });
+      scriptRecent = scriptRow ? (JSON.parse(scriptRow.value) as number[]).filter(time => time > now - 60_000) : [];
+      if (pendingScripts + scriptTargets > SCRIPT_CONCURRENT_LIMIT || scriptRecent.length + scriptTargets > SCRIPT_MINUTE_LIMIT) {
+        return { status: 429, runs: [] } as const;
+      }
+    }
     const window = { value: JSON.stringify([...recent, now]), expiresAt: new Date(now + 60_000) };
     await tx.insert(chatStateCache).values({ ...key, ...window }).onConflictDoUpdate({
       target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: window,
     });
+    if (scriptTargets > 0 && scriptRecent) {
+      const scriptWindow = { value: JSON.stringify([...scriptRecent, ...Array<number>(scriptTargets).fill(now)]), expiresAt: new Date(now + 60_000) };
+      await tx.insert(chatStateCache).values({ ...scriptKey, ...scriptWindow }).onConflictDoUpdate({
+        target: [chatStateCache.keyPrefix, chatStateCache.cacheKey], set: scriptWindow,
+      });
+    }
     await tx.update(source).set({ lastEventAt: new Date(now), lastError: null }).where(eq(source.id, sourceId));
-    const runs = targets.length ? await tx.insert(run).values(targets.map(target => ({
-      ...target, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
+    const runs = targets.length ? await tx.insert(run).values(targets.map(({ handlerId: id }) => ({
+      handlerId: id, organizationId, sourceId, status: "queued" as const, eventSummary: parent.kind + " · " + bytes + " bytes",
     }))).returning({ id: run.id }) : [];
     return { status: 202, runs } as const;
   });
 }
 
 type Outcome = "failed" | "completed" | "skipped";
+type SettleOptions = { countFailure?: boolean };
 /** Settle a run that did its work. "skipped" means a script ran and had nothing to report, so it clears earlier failures too. */
-export function finishEventRun(id: string, status: Outcome, error?: string | null, outputSummary?: string) {
-  return transaction(tx => settleRun(tx, id, status, error, outputSummary));
+export function finishEventRun(id: string, status: Outcome, error?: string | null, outputSummary?: string, options?: SettleOptions) {
+  return transaction(tx => settleRun(tx, id, status, error, outputSummary, options));
 }
 
-async function settleRun(tx: Database, id: string, status: Outcome, error?: string | null, outputSummary?: string) {
+async function settleRun(tx: Database, id: string, status: Outcome, error?: string | null, outputSummary?: string, options?: SettleOptions) {
   const now = new Date();
   const [done] = await tx.update(run).set({
     status, errorMessage: error ?? null, finishedAt: now, outputSummary: outputSummary ?? (status === "completed" ? "Completed" : null),
   }).where(and(eq(run.id, id), pending)).returning({ handlerId: run.handlerId, organizationId: run.organizationId });
   if (!done) return;
   const failed = status === "failed";
+  const countFailure = failed && options?.countFailure !== false;
   const [{ handlerType }] = await tx.update(handler).set({
     lastRunAt: now, lastError: error ?? null,
-    consecutiveFailures: failed ? sql`${handler.consecutiveFailures} + 1` : 0,
-    ...(failed && { status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END` }),
+    ...(failed
+      ? countFailure
+        ? {
+          consecutiveFailures: sql`${handler.consecutiveFailures} + 1`,
+          status: sql`CASE WHEN ${handler.consecutiveFailures} >= 2 THEN 'paused' ELSE ${handler.status} END`,
+        }
+        : {}
+      : { consecutiveFailures: 0 }),
   }).where(eq(handler.id, done.handlerId)).returning({ handlerType: handler.handlerType });
   return { ...done, handlerType };
 }
 
 // Interrupted admissions cannot be replayed. Reap abandoned slots even if no new event arrives.
 export async function expireEventRuns() {
-  await db.delete(chatStateCache).where(and(eq(chatStateCache.keyPrefix, "event-source"), lt(chatStateCache.expiresAt, new Date())));
+  await db.delete(chatStateCache).where(and(inArray(chatStateCache.keyPrefix, ["event-source", "event-script-org"]), lt(chatStateCache.expiresAt, new Date())));
   const stale = await db.select({ id: run.id }).from(run).where(and(pending, lt(run.createdAt, new Date(Date.now() - 30 * 60_000)))).limit(240);
   for (const item of stale) await finishEventRun(item.id, "failed", "Event run timed out.");
 }

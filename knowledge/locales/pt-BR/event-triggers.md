@@ -2,7 +2,7 @@
 id: event-triggers
 title: Responder a webhooks e mensagens do Slack
 summary: Peça à Waka ou a um pequeno script que aja quando uma loja enviar novidades ou alguém escrever no Slack. Veja uma prévia, corrija falhas e saiba quem gerencia cada resposta.
-source: 97c674a342aa
+source: 0fc34bd7681f
 ---
 
 ## O que faz
@@ -22,17 +22,17 @@ Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o
 
 1. Peça “Quando chegar um pedido, avise se a entrega levar mais de uma semana” ou “Acompanhe pedidos de orçamento em #vendas”. Para um script, peça “Escreva um script que me avise sobre pedidos acima de US$ 500 e ignore os demais”. Confira a origem e as instruções antes de aprovar. A aprovação mostra o script inteiro. Se ele for longo demais para o aplicativo de chat, a Waka pede que você continue no chat na web.
 2. Para um webhook, abra o link de configuração no chat privado na web. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
-3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens nem alterar outros aplicativos. Um teste real exige aprovação.
+3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Um teste real exige aprovação.
 4. Em **Tarefas agendadas**, escolha **Respostas a eventos**. **Nova resposta** cria ali uma resposta a webhook, inclusive com um script seu. Expanda uma linha para ler o script, conferir a última execução, pausar, retomar ou excluir. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
 5. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a resposta.
 
 ## Limites
 
-Escolha um canal ou todos os canais permitidos que você pode ler. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento.
+Escolha um canal ou todos os canais permitidos que você pode ler. A Waka ignora robôs, mensagens diretas, canais compartilhados com outras empresas, canais com convidados e canais que não consegue verificar. Cada origem aceita até 240 atualizações por minuto. Cada equipe pode ter até 240 execuções na fila ou em andamento, incluindo até 10 execuções de script ao mesmo tempo e 30 por minuto.
 
-Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Ele pode acessar a internet. Não coloque senhas nele. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
+Um script pode rodar por até 10 minutos a cada evento. Algumas instalações o interrompem antes. Ele roda sozinho em um espaço isolado, sem acesso aos seus arquivos, contas conectadas ou memória. Execuções reais podem acessar a internet, enquanto prévias rodam sem acesso à internet. Não coloque senhas em um script. O script pode ter até 16.000 caracteres e enviar até 8.000 por evento. Se ele não gerar texto, nada é enviado.
 
-Após três falhas seguidas, a resposta é pausada. Um script que passa do tempo conta como falha. Confira o erro e corrija o problema antes de retomar.
+Após três falhas seguidas, a resposta é pausada. Um script que passa do tempo conta como falha, mas uma indisponibilidade temporária do sistema não pausa uma resposta saudável. Confira o erro e corrija o problema antes de retomar.
 
 ## Equívocos comuns
 

@@ -20,8 +20,8 @@ const COMMAND = [
 ].join("\n");
 
 export type EventScriptResult =
-  | { ok: true; timedOut: false; exitCode: 0; output: string | null; stderr: string; error?: undefined }
-  | { ok: false; timedOut: boolean; exitCode: number | null; output: null; error: string };
+  | { ok: true; timedOut: false; unavailable?: false; exitCode: 0; output: string | null; stderr: string; error?: undefined }
+  | { ok: false; timedOut: boolean; unavailable: boolean; exitCode: number | null; output: null; error: string };
 
 /** Postgres rejects NUL, and terminal control codes have no meaning in a chat message. */
 function clean(text: string) {
@@ -40,10 +40,10 @@ function duration(ms: number) {
 
 /** Run one event through a Python script in a fresh sandbox. No model is involved. */
 export async function runEventScript(
-  { scriptSource, payload, timeoutMs = EVENT_SCRIPT_TIMEOUT_MS, abortSignal }: {
-    scriptSource: string; payload: string; timeoutMs?: number; abortSignal?: AbortSignal;
+  { scriptSource, payload, timeoutMs = EVENT_SCRIPT_TIMEOUT_MS, allowNetwork = true, abortSignal }: {
+    scriptSource: string; payload: string; timeoutMs?: number; allowNetwork?: boolean; abortSignal?: AbortSignal;
   },
-  { openSandbox = openScriptSandbox }: { openSandbox?: (options: { timeoutMs: number; signal: AbortSignal }) => Promise<SandboxLike> } = {},
+  { openSandbox = openScriptSandbox }: { openSandbox?: (options: { timeoutMs: number; allowNetwork?: boolean; signal: AbortSignal }) => Promise<SandboxLike> } = {},
 ): Promise<EventScriptResult> {
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), timeoutMs);
@@ -55,7 +55,7 @@ export async function runEventScript(
   let sandbox: SandboxLike | undefined;
   try {
     abortSignal?.throwIfAborted();
-    opening = openSandbox({ timeoutMs, signal });
+    opening = openSandbox({ timeoutMs, allowNetwork, signal });
     sandbox = await Promise.race([opening, stopped]);
     await Promise.race([sandbox.writeFiles([{ path: SCRIPT, content: scriptSource }, { path: EVENT, content: payload }], { signal }), stopped]);
     const { exitCode, stdout, stderr } = await Promise.race([sandbox.run({
@@ -64,16 +64,16 @@ export async function runEventScript(
     // The end of a Python traceback names the error.
     const diagnostics = clean(stderr).slice(-MAX_ERROR_CHARS).replace(/^[\udc00-\udfff]/, "");
     if (exitCode !== 0) {
-      return { ok: false, timedOut: false, exitCode, output: null, error: diagnostics || "Script exited with code " + exitCode + "." };
+      return { ok: false, timedOut: false, unavailable: false, exitCode, output: null, error: diagnostics || "Script exited with code " + exitCode + "." };
     }
     return { ok: true, timedOut: false, exitCode, output: clip(clean(stdout), MAX_SCRIPT_OUTPUT_CHARS) || null, stderr: diagnostics };
   } catch {
     abortSignal?.throwIfAborted();
     if (sandbox && deadline.signal.aborted) {
-      return { ok: false, timedOut: true, exitCode: null, output: null, error: "Script timed out after " + duration(timeoutMs) + "." };
+      return { ok: false, timedOut: true, unavailable: false, exitCode: null, output: null, error: "Script timed out after " + duration(timeoutMs) + "." };
     }
     logEvent("sandbox.failed", { reason: "open_failed" }, "ERROR");
-    return { ok: false, timedOut: false, exitCode: null, output: null, error: "The script sandbox is unavailable. Try again later." };
+    return { ok: false, timedOut: false, unavailable: true, exitCode: null, output: null, error: "The script sandbox is unavailable. Try again later." };
   } finally {
     clearTimeout(timer);
     // A sandbox that opens after the deadline still has to be closed.

@@ -8,7 +8,7 @@ export type SandboxLike = {
   run(options: { command: string; env: Record<string, string>; signal: AbortSignal }): Promise<{ exitCode: number; stdout: string; stderr: string }>;
   delete(): Promise<unknown>;
 };
-type OpenOptions = { timeoutMs: number; signal: AbortSignal };
+type OpenOptions = { timeoutMs: number; allowNetwork?: boolean; signal: AbortSignal };
 
 /** Eve's default Docker image, with the same overrides. It is already present wherever the chat sandbox runs. */
 export const dockerImage = () => "ghcr.io/vercel/eve:" + (process.env.EVE_SANDBOX_IMAGE_TAG?.trim() || "dockerfile-ab54608e02d2");
@@ -23,8 +23,15 @@ export function openScriptSandbox(options: OpenOptions): Promise<SandboxLike> {
   return process.env.VERCEL ? openVercel(options) : openDocker(options);
 }
 
-async function openVercel({ timeoutMs, signal }: OpenOptions): Promise<SandboxLike> {
-  const box = await Sandbox.create({ image: VERCEL_WORKSPACE_IMAGE, timeout: timeoutMs + 60_000, persistent: false, signal });
+async function openVercel({ timeoutMs, allowNetwork = true, signal }: OpenOptions): Promise<SandboxLike> {
+  const box = await Sandbox.create({
+    image: VERCEL_WORKSPACE_IMAGE,
+    timeout: timeoutMs + 60_000,
+    persistent: false,
+    resources: { vcpus: 1 },
+    ...(allowNetwork ? {} : { networkPolicy: "deny-all" as const }),
+    signal,
+  });
   return {
     writeFiles: (files, options) => box.writeFiles(files, options),
     async run({ command, ...options }) {
@@ -35,10 +42,11 @@ async function openVercel({ timeoutMs, signal }: OpenOptions): Promise<SandboxLi
   };
 }
 
-async function openDocker({ timeoutMs, signal }: OpenOptions): Promise<SandboxLike> {
+async function openDocker({ timeoutMs, allowNetwork = true, signal }: OpenOptions): Promise<SandboxLike> {
   const started = await docker([
     "run", "--detach", "--rm", "--label", "waka.event-script=1", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-    "--memory", "1g", "--pids-limit", "256", "--entrypoint", "/bin/sleep", dockerImage(), String(Math.ceil(timeoutMs / 1000) + 60),
+    "--cpus", "1", "--memory", "1g", "--pids-limit", "256", ...(allowNetwork ? [] : ["--network", "none"]),
+    "--entrypoint", "/bin/sleep", dockerImage(), String(Math.ceil(timeoutMs / 1000) + 60),
   ], { signal });
   const id = started.stdout.trim();
   if (started.exitCode !== 0 || !id) throw new Error("Could not start the script container: " + started.stderr);

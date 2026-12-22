@@ -2,7 +2,7 @@
 id: event-triggers
 title: Auf Webhooks und Slack-Nachrichten reagieren
 summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
-source: 97c674a342aa
+source: 0fc34bd7681f
 ---
 
 ## Überblick
@@ -22,17 +22,17 @@ Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verkn
 
 1. Bitten Sie Waka etwa „Melde neue Bestellungen mit mehr als einer Woche Lieferzeit“ oder „Achte in #vertrieb auf Angebotsanfragen“. Für ein Skript sagen Sie zum Beispiel „Schreib ein Skript, das mir Bestellungen über 500 US-Dollar meldet und den Rest ignoriert“. Prüfen Sie die Quelle und die Anweisung vor der Freigabe. Die Freigabe zeigt das ganze Skript. Ist es für Ihre Chat-App zu lang, bittet Waka Sie, im Webchat weiterzumachen.
 2. Öffnen Sie bei einem Webhook den Einrichtungslink im privaten Webchat. Melden Sie sich an und wählen Sie **Zugangsdaten anzeigen**. Kopieren Sie die Angaben in die sendende App. Kann sie Updates nicht signieren, bitten Sie beim Einrichten um eine Adresse mit gemeinsamem Token. Halten Sie die gesamte Adresse geheim.
-3. Testen Sie die Aktion mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden oder in anderen Apps zu ändern. Ein echter Test erfordert Ihre Freigabe.
+3. Testen Sie die Aktion mit einer Beispielbestellung. Die Vorschau zeigt den Antwortentwurf oder das Ergebnis des Skripts, ohne etwas zu senden, auf das Internet zuzugreifen oder in anderen Apps etwas zu ändern. Ein echter Test erfordert Ihre Freigabe.
 4. Wählen Sie unter **Geplante Aufgaben** den Bereich **Ereignisaktionen**. **Neue Aktion** erstellt dort eine Webhook-Aktion, auf Wunsch mit Ihrem eigenen Skript. Öffnen Sie eine Zeile, um das Skript zu lesen, den letzten Lauf zu prüfen oder die Aktion zu pausieren, fortzusetzen oder zu löschen. **Neuer Einrichtungslink** ersetzt den alten Link. Jeder Link gilt einmal innerhalb von 30 Minuten.
 5. Schlägt ein Skript fehl, fragen Sie Waka „Warum kommt meine Bestellmeldung nicht mehr? Behebe den Fehler und teste mit einer Beispielbestellung“. Geben Sie das korrigierte Skript frei und setzen Sie die Aktion dann fort.
 
 ## Grenzen
 
-Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen.
+Wählen Sie einen oder alle geeigneten Kanäle mit Lesezugriff. Waka überspringt Bots, Direktnachrichten, unternehmensübergreifende Kanäle, Kanäle mit Gästen und solche, die sich nicht verifizieren lassen. Jede Quelle akzeptiert bis zu 240 Updates pro Minute. Pro Team dürfen bis zu 240 Läufe warten oder laufen, darunter höchstens 10 Skriptläufe gleichzeitig und 30 Skriptstarts pro Minute.
 
-Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Es kann auf das Internet zugreifen. Schreiben Sie keine Passwörter hinein. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
+Ein Skript darf pro Ereignis bis zu 10 Minuten laufen. Manche Installationen beenden es früher. Es läuft für sich in einer abgeschotteten Umgebung, ohne Ihre Dateien, verbundenen Konten oder Erinnerungen. Echte Läufe können auf das Internet zugreifen, Vorschauen laufen ohne Internetzugang. Schreiben Sie keine Passwörter in ein Skript. Ein Skript darf bis zu 16.000 Zeichen lang sein und pro Ereignis bis zu 8.000 Zeichen senden. Gibt es nichts aus, wird nichts gesendet.
 
-Nach drei Fehlern in Folge pausiert Waka die Aktion. Überschreitet ein Skript die Zeit, zählt das als Fehler. Beheben Sie den Fehler vor dem Fortsetzen.
+Nach drei Fehlern in Folge pausiert Waka die Aktion. Überschreitet ein Skript die Zeit, zählt das als Fehler; ein vorübergehender Systemausfall pausiert eine funktionierende Aktion hingegen nicht. Beheben Sie den Fehler vor dem Fortsetzen.
 
 ## Häufige Irrtümer
 

@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import { Sandbox } from "@vercel/sandbox";
 import {
-  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, EventHandlerConfigError, MAX_SCRIPT_SOURCE, tables,
+  changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, EventHandlerConfigError, finishEventRun,
+  MAX_SCRIPT_SOURCE, SCRIPT_CONCURRENT_LIMIT, SCRIPT_MINUTE_LIMIT, tables,
 } from "@waka/db";
-import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 import { eq, like } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
@@ -134,9 +135,9 @@ test("script output is bounded and cleaned, and failures keep the end of the tra
   assert.equal(failed.output, null);
   assert.match(failed.error!, /ValueError: bad order$/);
   assert.ok(failed.error!.length <= 1000);
-  assert.deepEqual(silent, { ok: false, timedOut: false, exitCode: 3, output: null, error: "Script exited with code 3." });
+  assert.deepEqual(silent, { ok: false, timedOut: false, unavailable: false, exitCode: 3, output: null, error: "Script exited with code 3." });
   assert.equal(flood.ok, false);
-  assert.deepEqual(slow, { ok: false, timedOut: true, exitCode: null, output: null, error: "Script timed out after 1.5 seconds." });
+  assert.deepEqual(slow, { ok: false, timedOut: true, unavailable: false, exitCode: null, output: null, error: "Script timed out after 1.5 seconds." });
 });
 
 test("a sandbox is always closed, and its failure is not blamed on the script", async t => {
@@ -145,7 +146,7 @@ test("a sandbox is always closed, and its failure is not blamed on the script", 
   const input = { scriptSource: "pass", payload: "{}" };
   assert.equal((await runEventScript(input, { openSandbox: async () => box(async () => ({ exitCode: 0, stdout: "hi", stderr: "" })) })).output, "hi");
   const broken = await runEventScript(input, { openSandbox: async () => box(async () => { throw new Error("secret host detail"); }) });
-  assert.deepEqual(broken, { ok: false, timedOut: false, exitCode: null, output: null, error: "The script sandbox is unavailable. Try again later." });
+  assert.deepEqual(broken, { ok: false, timedOut: false, unavailable: true, exitCode: null, output: null, error: "The script sandbox is unavailable. Try again later." });
   assert.equal((await runEventScript(input, { openSandbox: async () => { throw new Error("quota"); } })).error, broken.error);
   // The provider ignores the signal and opens after the deadline.
   let open: (sandbox: SandboxLike) => void = () => {};
@@ -178,10 +179,18 @@ test("Vercel runs the same command in a new, disposable sandbox without the serv
   assert.equal(result.output, "done");
   const { signal, ...options } = (create.mock.calls[0].arguments as unknown[])[0] as Record<string, unknown>;
   assert.ok(signal instanceof AbortSignal);
-  assert.deepEqual(options, { image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false });
+  assert.deepEqual(options, { image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false, resources: { vcpus: 1 } });
   assert.deepEqual(calls[0], { files: ["/tmp/event-script/handler.py", "/tmp/event-script/event.json"] });
   assert.deepEqual(calls[1].env, { WAKA_EVENT_PAYLOAD_FILE: "/tmp/event-script/event.json", PYTHONDONTWRITEBYTECODE: "1" });
   assert.deepEqual(calls.at(-1), { deleted: true });
+
+  // Dry-run previews disable outbound internet access on Vercel too.
+  await runEventScript({ scriptSource: "pass", payload: "{}", timeoutMs: 5000, allowNetwork: false }, { openSandbox: openScriptSandbox });
+  const { signal: previewSignal, ...previewOptions } = (create.mock.calls[1].arguments as unknown[])[0] as Record<string, unknown>;
+  assert.ok(previewSignal instanceof AbortSignal);
+  assert.deepEqual(previewOptions, {
+    image: VERCEL_WORKSPACE_IMAGE, timeout: 65_000, persistent: false, resources: { vcpus: 1 }, networkPolicy: "deny-all",
+  });
 });
 
 test("handlers accept a script only with the script type", async t => {
@@ -345,9 +354,14 @@ test("chat tools ask with the whole script, preview without delivery and update 
 
   const large = JSON.stringify({ id: "A-9", total: 500 });
   assert.equal(preview.approval.request({ toolInput: { handlerId, samplePayload: large } }), "not-applicable");
+  const logBeforePreview = !realDocker ? await readFile(join(docker, "log"), "utf8").catch(() => "") : "";
   assert.deepEqual(await preview.execute({ handlerId, samplePayload: large }, ctx), {
     dryRun: true, handlerType: "script", ok: true, timedOut: false, exitCode: 0, output: "Large order A-9", error: null, wouldNotify: true,
   });
+  if (!realDocker) {
+    const previewLog = (await readFile(join(docker, "log"), "utf8")).slice(logBeforePreview.length);
+    assert.match(previewLog, /--cpus 1 --memory 1g --pids-limit 256 --network none /);
+  }
   const quiet = await preview.execute({ handlerId, samplePayload: '{"total": 1}' }, ctx);
   assert.deepEqual([quiet.ok, quiet.output, quiet.wouldNotify], [true, null, false]);
   const failed = await preview.execute({ handlerId, samplePayload: "not json" }, ctx);
@@ -447,6 +461,59 @@ test("the console API creates, lists and updates script handlers and refuses mis
   assert.equal((await call("PATCH", { status: "paused" }, script.handlerId)).body.handler.status, "paused");
   assert.equal((await call("PATCH", { scriptSource: "pass" }, "missing")).status, 404);
   assert.equal((await call("DELETE", undefined, script.handlerId)).status, 200);
+});
+
+test("sandbox unavailability does not count toward auto-pause", async t => {
+  const { actor, orgId, state } = await workspace(t);
+  const created = await createEventTrigger(actor, webhook, handler(ECHO));
+  const unavailable = async () => ({
+    ok: false as const, timedOut: false, unavailable: true, exitCode: null, output: null,
+    error: "The script sandbox is unavailable. Try again later.",
+  });
+  for (let i = 0; i < 4; i++) {
+    const { runs } = await enqueueEvent(orgId, created.sourceId, 10);
+    assert.equal(runs.length, 1);
+    await dispatchEvents(noModel, runs, "{}", { runScript: unavailable });
+  }
+  const afterOutage = await state();
+  assert.deepEqual([afterOutage.status, afterOutage.consecutiveFailures, afterOutage.lastRun?.status], ["active", 0, "failed"]);
+  assert.equal(afterOutage.lastError, "The script sandbox is unavailable. Try again later.");
+  // A real script error after outages still counts normally.
+  const { runs } = await enqueueEvent(orgId, created.sourceId, 10);
+  await dispatchEvents(noModel, runs, "not json");
+  assert.deepEqual([(await state()).status, (await state()).consecutiveFailures], ["active", 1]);
+});
+
+test("per-team script concurrency and per-minute caps return 429 without starving other teams", async t => {
+  const { actor, orgId } = await workspace(t);
+  const otherOrgId = await makeTestOrg();
+  const otherUserId = await makeTestUser();
+  t.after(async () => {
+    await dropTestOrgs([otherOrgId]);
+    await dropTestUsers([otherUserId]);
+  });
+  await makeTestMember(otherOrgId, otherUserId);
+  const otherActor = { organizationId: otherOrgId, userId: otherUserId };
+  const created = await createEventTrigger(actor, webhook, handler(ECHO));
+  const otherCreated = await createEventTrigger(otherActor, webhook, handler(ECHO));
+  const admitted: string[] = [];
+  for (let i = 0; i < SCRIPT_CONCURRENT_LIMIT; i++) {
+    const res = await enqueueEvent(orgId, created.sourceId, 10);
+    assert.equal(res.status, 202);
+    admitted.push(res.runs[0].id);
+  }
+  // Concurrent limit reached for this team, while another team is unaffected.
+  assert.deepEqual(await enqueueEvent(orgId, created.sourceId, 10), { status: 429, runs: [] });
+  assert.equal((await enqueueEvent(otherOrgId, otherCreated.sourceId, 10)).status, 202);
+
+  // Settling queued runs frees concurrent slots, up to the per-team per-minute start cap.
+  for (const id of admitted) await finishEventRun(id, "completed", null, "ok");
+  for (let i = SCRIPT_CONCURRENT_LIMIT; i < SCRIPT_MINUTE_LIMIT; i++) {
+    const res = await enqueueEvent(orgId, created.sourceId, 10);
+    assert.equal(res.status, 202, `admission ${i + 1}`);
+    await finishEventRun(res.runs[0].id, "completed", null, "ok");
+  }
+  assert.deepEqual(await enqueueEvent(orgId, created.sourceId, 10), { status: 429, runs: [] });
 });
 
 test("the container image matches Eve's own", async () => {

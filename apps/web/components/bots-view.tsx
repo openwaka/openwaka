@@ -41,6 +41,8 @@ import { Switch } from "@/components/ui/switch";
 import { readTeamsConnection, readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { rememberSlackStart, useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
 import { rememberSetupDestination } from "@/lib/setup-destination";
 import { useDemo } from "@/lib/state";
 import { useWorkbenchOrg } from "@/components/workbench-state";
@@ -95,6 +97,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
     if (slackResult !== null) router.replace(slackResult === "connected" && setupRequired ? "/setup?slack=connected" : "/channels", { scroll: false });
   }, [slackResult, setupRequired, router]);
   const slack = useTeamConnection(organizationId, readSlackConnection, parseSlackConnection);
+  useSlackReturn("channels", organizationId, slackResult !== null, slack.connection?.connected);
   const teams = useTeamConnection(organizationId, readTeamsConnection, parseTeamsConnection);
   // A deployment without a Slack app lists Slack under "Not set up", like an unconfigured WhatsApp or Telegram.
   const slackNotSetUp = slack.connection?.configured === false;
@@ -145,7 +148,7 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
         </div>
       ) : null}
       {showPicker && !setupRequired && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
-        <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
+        <SlackChannelOnboardingDialog surface="channels" key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
           onClose={() => setShowPicker(false)} />
       )}
       {teamsNotice ? (
@@ -157,7 +160,10 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           </Button>
         </div>
       ) : null}
-      {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
+      {slackNotice ? (
+        <SlackNotice notice={slackNotice} orgId={organizationId} setupRequired={setupRequired}
+          retryUrl={slack.connection?.canManage ? slack.connection.installUrl : null} onDismiss={() => setSlackNotice(null)} />
+      ) : null}
       {installSlack ? teamApps : null}
       {!setupRequired && whatsappConfigured && !channelsReady && syncError ? (
         <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
@@ -286,7 +292,10 @@ function useTeamConnection<T>(orgId: string | null, read: typeof readSlackConnec
 }
 
 /** Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. */
-export function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; onDismiss: () => void }) {
+export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired }: {
+  notice: SlackResultNotice; onDismiss: () => void; orgId?: string | null; retryUrl?: string | null; setupRequired?: boolean;
+}) {
+  const track = useSlackNotice("channels", notice.result, orgId);
   const { t } = useLocale();
   return (
     <div
@@ -306,10 +315,24 @@ export function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; 
             </ol>
           </>
         ) : (
-          <p className="text-destructive">{t(notice.key)}</p>
+          <>
+            <p className="text-destructive">{t(notice.key)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 empty:hidden">
+              {retryUrl && (
+                <a href={retryUrl} className="font-medium text-primary hover:underline" onClick={() => {
+                  track("retry");
+                  if (orgId) rememberSlackStart(orgId, "channels");
+                }}>{t("retry")}</a>
+              )}
+              {!setupRequired && (
+                <Link href="/chat" className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  onClick={() => track("use_web")}>{t("slackUseWeb")}</Link>
+              )}
+            </div>
+          </>
         )}
       </div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={onDismiss}>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={() => { track("dismiss"); onDismiss(); }}>
         <X aria-hidden />
       </Button>
     </div>
@@ -412,7 +435,8 @@ function SlackCard({
           ) : slack.connected && !install ? (
             slack.openUrl || slack.canManage ? (
               <>
-                {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} /> : null}
+                {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} onClick={() =>
+                  trackProductEvent("waka_channel_opened", { org_id: orgId, channel: "slack", surface: "channels" })} /> : null}
                 {slack.canManage ? (
                   <Link href="/channels/slack" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
                     {t("slackManageChannels")}
@@ -427,7 +451,7 @@ function SlackCard({
             ) : null
           ) : slack.canManage && slack.installUrl ? (
             // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
-            <a href={slack.installUrl} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
+            <a href={slack.installUrl} onClick={() => rememberSlackStart(orgId, "channels")} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
               <ChannelLogo id="slack" className="size-4" />
               {t(slack.connected ? "slackReconnect" : "slackAddToSlack")}
             </a>

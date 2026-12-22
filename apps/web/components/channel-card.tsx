@@ -44,12 +44,13 @@ export function ChannelCard({
  * Primary external button on a connected chat-app card that jumps straight into chatting with Waka. An `sms:` link
  * opens in place: the system hands it to Messages, and a new tab would stay behind empty.
  */
-export function ChannelOpenLink({ href }: { href: string }) {
+export function ChannelOpenLink({ href, onClick }: { href: string; onClick?: () => void }) {
   const { t } = useLocale();
   const newTab = !href.startsWith("sms:");
   return (
     <a
       href={href}
+      onClick={onClick}
       target={newTab ? "_blank" : undefined}
       rel={newTab ? "noopener noreferrer" : undefined}
       className={cn(buttonVariants({ size: "sm" }))}

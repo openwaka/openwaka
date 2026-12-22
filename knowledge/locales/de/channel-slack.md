@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 8a6c49714fb5
+source: ae961fa3ab8b
 ---
 
 ## Überblick
@@ -25,7 +25,7 @@ Beim Beitritt begrüßt Waka den Kanal mit einem kurzen Überblick darüber, wob
 
 Admins können das [Kanalmodell](model-selection.md) festlegen. Für eine Antwort gibt es `!fast` und `!deep`.
 
-1. Klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. [Ein Konto ist nicht nötig](who-can-use-waka.md): Waka meldet Sie an, richtet Ihr Team ein und verbindet Slack für alle. Admins können auch Waka im Webchat bitten oder „Chat-Apps“ nutzen. Bestätigen Sie innerhalb von 10 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
+1. Klicken Sie auf der Slack-Seite von Waka auf „Zu Slack hinzufügen“. [Ein Konto ist nicht nötig](who-can-use-waka.md): Waka meldet Sie an, richtet Ihr Team ein und verbindet Slack für alle. Admins können auch Waka im Webchat bitten oder „Chat-Apps“ nutzen. Bestätigen Sie innerhalb von 30 Minuten im selben Browser. Fragen Sie Waka bei Bedarf nach Ihren Admins.
 2. Nach der Installation oder unter **Kanäle verwalten → Zu Channels hinzufügen** können Admins öffentliche Channels suchen oder alle auswählen (geteilte Channels einzeln), [Waka bitten, einem öffentlichen Kanal beizutreten](slack-channel-management.md), oder `/invite @Waka` verwenden (auch für private Channels). Direktnachrichten brauchen keine Einladung.
 3. Vollmitglieder des Workspaces, die zum Team gehören, können die jüngste laufende Antwort im Thread mit **Stopp** oder der Nachricht `!stop` abbrechen. Im Direktchat können nur Sie Ihre Antwort stoppen. Waka nennt die Person, die gestoppt hat. Geplante Aufgaben laufen weiter.
 4. Nach jeder Nachricht, Datei oder Begrüßung von Waka können Sie 7 Tage lang ohne @Erwähnung im Thread antworten. Vollmitglieder können automatische Antworten in einem Kanal-Thread mit `!mute` für 7 Tage pausieren. Erwähnt ein Mitglied @Waka erneut, geht es mit dem bisherigen Kontext weiter. Beide Befehle sind kostenlos.
@@ -42,7 +42,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 - Verifizierte Direktchats haben Zugriff auf persönliche und gemeinsame Ressourcen. Verifizierte interne Kanäle und Gruppenchats können Teamdateien, Aufgaben, Docs, MCP-Server und Skills verwenden.
 - Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [private Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
 - Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** löscht den Entwurf und unveränderte neue Docs.
-- Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf starten Sie die Verbindung erneut.
+- Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf können Sie es erneut versuchen oder den Webchat nutzen, sofern verfügbar.
 - Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne @Waka werden ignoriert.
 - Nach einer @Erwähnung können Sie noch vor der ersten Antwort Details im Thread ergänzen. Während Waka auf Ihre Freigabe, Antwort oder Anmeldung wartet, können Sie auch ohne @Waka um Änderungen bitten. Die Karte bleibt offen, wenn Sie nur „Ja“ oder „OK“ schreiben oder eine andere Person oder Gruppe erwähnen.
 - Reine Slack-Mitglieder haben weder Konsolenzugang noch Adminrechte oder persönliches Gedächtnis. Team- und Kanalgedächtnis bleiben verfügbar. Mit der Anmeldung bei Waka über Slack werden sie reguläre Mitglieder mit Konsolenzugang und persönlichem Gedächtnis.

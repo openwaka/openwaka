@@ -7,13 +7,15 @@ import { toast } from "sonner";
 import { PageLoadError, SearchInput } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { trackProductEvent } from "@/lib/analytics/product-client";
 import { joinSlackChannels, readPublicSlackChannels } from "@/lib/api/real-client";
 import { useLocale } from "@/lib/i18n";
 
 type Channel = { id: string; name: string; topic: string; numMembers: number; isMember: boolean; isExternal: boolean };
 const invite = "/invite @Waka";
 
-export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoined }: {
+export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoined, surface }: {
+  surface: "setup" | "channels" | "settings";
   orgId: string; workspace: string; onClose: () => void; onJoined?: () => void;
 }) {
   const { t } = useLocale();
@@ -26,16 +28,35 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
   const [saving, setSaving] = React.useState(false);
   const [failed, setFailed] = React.useState<string[]>([]);
 
+  const track = React.useCallback((action: "shown" | "skipped" | "load_failed" | "missing_scope" | "copy_invite" | "submit") => {
+    trackProductEvent("waka_slack_onboarding_channels", { org_id: orgId, surface, action });
+  }, [orgId, surface]);
+  const shown = React.useRef(false);
+  React.useEffect(() => {
+    if (!shown.current) track("shown");
+    shown.current = true;
+  }, [track]);
+
+  function skip() {
+    track("skipped");
+    onClose();
+  }
+
   React.useEffect(() => {
     let live = true;
     void readPublicSlackChannels(orgId).then(({ status, body }) => {
       if (!live) return;
-      if (body.missingScope) setMissingScope(true);
-      else if (status === 200 && Array.isArray(body.channels)) setChannels(body.channels);
-      else setError(true);
+      if (body.missingScope) {
+        track("missing_scope");
+        setMissingScope(true);
+      } else if (status === 200 && Array.isArray(body.channels)) setChannels(body.channels);
+      else {
+        track("load_failed");
+        setError(true);
+      }
     });
     return () => { live = false; };
-  }, [orgId, retry]);
+  }, [orgId, retry, track]);
 
   const search = query.trim().replace(/^#/, "").toLowerCase();
   const visible = channels?.filter(room => [room.name, room.topic].some(text => text.toLowerCase().includes(search))) ?? [];
@@ -43,6 +64,7 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
 
   async function join() {
     if (saving || !selected.length) return;
+    track("submit");
     setSaving(true);
     const joined: string[] = [];
     const existing: string[] = [];
@@ -65,6 +87,7 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
     }
     setSaving(false);
     setFailed(failures);
+    if (reconnect) track("missing_scope");
     setMissingScope(reconnect);
     const completed = new Set([...joined, ...existing]);
     if (completed.size) {
@@ -92,14 +115,17 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
   }
 
   return (
-    <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
+    <Dialog open onOpenChange={open => { if (!open && !saving) skip(); }}>
       <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto p-5 sm:max-w-lg sm:p-6" showCloseButton={!saving}>
         <DialogHeader className="pr-7">
           <DialogTitle>{t("slackJoinTitle")}</DialogTitle>
           <DialogDescription className="break-words">
             {t("slackJoinHint", { workspace })}{" "}
             <button type="button" title={t("skillsCopy")} className="inline-flex items-center gap-1 rounded bg-muted px-1.5 text-foreground"
-              onClick={() => navigator.clipboard.writeText(invite).then(() => toast.success(t("chatCopied")), () => toast.error(t("chatCopyFailed")))}>
+              onClick={() => {
+                track("copy_invite");
+                void navigator.clipboard.writeText(invite).then(() => toast.success(t("chatCopied")), () => toast.error(t("chatCopyFailed")));
+              }}>
               <code className="select-all">{invite}</code><Copy className="size-3" aria-hidden />
             </button>
           </DialogDescription>
@@ -147,7 +173,7 @@ export function SlackChannelOnboardingDialog({ orgId, workspace, onClose, onJoin
           </>
         )}
         <DialogFooter>
-          <Button variant="ghost" disabled={saving} onClick={onClose}>{t("slackJoinSkip")}</Button>
+          <Button variant="ghost" disabled={saving} onClick={skip}>{t("slackJoinSkip")}</Button>
           {!missingScope && !error && <Button onClick={join} disabled={!selected.length || saving} className="h-auto min-h-9 whitespace-normal">
             {saving && <Loader2 className="animate-spin" aria-hidden />}
             {t(selected.length === 1 ? "slackJoinOne" : "slackJoinSubmit", { count: selected.length })}

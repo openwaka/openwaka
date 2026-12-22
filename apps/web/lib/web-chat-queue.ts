@@ -1,0 +1,48 @@
+import type { FileUIPart, UIMessage } from "ai";
+
+export type SendMode = "steer" | "queue";
+export type QueuedMessage = { id: string; text: string; files: FileUIPart[]; createdAt: number };
+export const SEND_MODE_KEY = "waka:web-send-mode";
+
+export function preferredMode(): SendMode {
+  try {
+    return window.localStorage.getItem(SEND_MODE_KEY) === "queue" ? "queue" : "steer";
+  } catch {
+    return "steer";
+  }
+}
+
+export function alternateSend(event: { key: string; shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) {
+  return event.key === "Enter" && event.shiftKey && (event.metaKey || event.ctrlKey);
+}
+
+export function nextQueued(queue: QueuedMessage[], state: {
+  busy: boolean; pending: boolean; activePromptId: string | null; paused: boolean;
+}) {
+  return state.busy || state.pending || state.activePromptId || state.paused ? undefined : queue[0];
+}
+
+export function queuedUser({ id, text, files }: QueuedMessage): UIMessage {
+  return { id, role: "user", parts: text ? [...files, { type: "text", text }] : [...files] };
+}
+
+export function withSteers(messages: UIMessage[], steers: UIMessage[]) {
+  const missing = steers.filter(user => !messages.some(message => message.id === user.id));
+  if (!missing.length) return messages;
+  const last = messages.at(-1);
+  return last?.role === "assistant" ? [...messages.slice(0, -1), ...missing, last] : [...messages, ...missing];
+}
+
+export type InlinePaste = { text: string; draft: string; start: number; end: number };
+
+export function longPasteFile(text: string, names: string[]) {
+  if (text.length < 2000 && text.split(/\r?\n/, 30).length < 30) return;
+  let name = "pasted-text.txt";
+  for (let n = 2; names.includes(name); n++) name = `pasted-text-${n}.txt`;
+  return new File([text], name, { type: "text/plain" });
+}
+
+export function restorePaste(draft: string, paste: InlinePaste, caret: number) {
+  const { start, end } = draft === paste.draft ? paste : { start: caret, end: caret };
+  return { value: draft.slice(0, start) + paste.text + draft.slice(end), caret: start + paste.text.length };
+}

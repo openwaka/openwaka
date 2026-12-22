@@ -9,8 +9,9 @@ const localHosts = ["127.0.0.1", "localhost"];
 
 export async function startFakeSlack({
   teamId = "TE2E", workspaceName = "E2E Slack", botToken = "xoxb-e2e-slack", botUserId = "UBOT", appId = "AE2E",
-  installer, members = {}, handleRequest,
+  installer, members = {}, handleRequest, installerId,
 } = {}) {
+  const authedUserId = installer ? "UINSTALLER" : installerId;
   const codes = new Map();
   const operations = [];
   const clientAuth = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
@@ -61,7 +62,7 @@ export async function startFakeSlack({
       return json({
         ok: true, token_type: "bot", access_token: botToken,
         team: { id: teamId, name: workspaceName }, bot_user_id: botUserId, app_id: appId,
-        ...(installer ? { authed_user: { id: "UINSTALLER" } } : {}),
+        ...(authedUserId ? { authed_user: { id: authedUserId } } : {}),
       });
     }
     if (url.pathname === "/api/openid.connect.token") {
@@ -69,6 +70,7 @@ export async function startFakeSlack({
       return json(ok ? { ok: true, token_type: "Bearer", access_token: `xoxp-${fields.get("code")}` } : { ok: false, error: "invalid_code" });
     }
     if (req.headers.authorization !== `Bearer ${botToken}`) return json({ ok: false, error: "invalid_auth" });
+    if (url.pathname === "/api/conversations.list") return json({ ok: true, channels: [] });
     const userId = fields.get("user");
     const person = userId === "UINSTALLER" ? installer : members[userId];
     if (url.pathname === "/api/users.info" && person) {

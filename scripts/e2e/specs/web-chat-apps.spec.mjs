@@ -44,6 +44,7 @@ async function mockSlack(page, team, state, { admin }) {
     else if (method !== "GET") return route.fulfill({ status: method === "DELETE" ? 403 : 405, json: { error: "forbidden" } });
     await route.fulfill({ json: status() });
   });
+  await page.route(`**/api/orgs/${team.id}/channels/slack/join`, route => route.fulfill({ json: { channels: [] } }));
   await page.route(`**${install}`, async (route) => {
     Object.assign(state, {
       connected: true,
@@ -223,6 +224,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
 
     // One click: the browser leaves for Slack and comes back with ?slack=connected (mocked round trip).
     await addToSlack.click();
+    await page.getByRole("button", { name: "Skip for now" }).click();
     const success = page.getByRole("status").filter({ hasText: "Slack is connected." });
     await success.waitFor();
     await atChannels(page);
@@ -303,6 +305,7 @@ test("Slack: an admin adds Waka to Slack in one click, sees what came back, and 
     state.connected = false;
     const phone = await openChatApps(t, web, admin, { viewport: { width: 390, height: 844 }, slack: slack(admin) });
     await card(phone).getByRole("link", { name: "Add to Slack", exact: true }).click();
+    await phone.getByRole("button", { name: "Skip for now" }).click();
     await phone.getByRole("status").filter({ hasText: "Slack is connected." }).waitFor();
     await card(phone).getByText("Connected to Acme Inc", { exact: true }).waitFor();
     await atChannels(phone);

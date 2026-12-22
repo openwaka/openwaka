@@ -3,6 +3,7 @@ const dimensions = { channel, chat_type: ["p2p", "group"], trigger: ["message", 
 const cost = ["free", "up_to_5c", "up_to_1usd", "over_1usd"] as const;
 
 export const events = {
+  waka_composer_action: { action: ["steer", "queue", "flush", "edit", "remove", "send_now", "keep_inline"] },
   waka_model_command: { command: ["fast", "deep"], stage: ["selected", "applied", "ignored"] },
   waka_turn_finished: {
     ...dimensions, outcome: ["completed", "failed", "cancelled"], reply_kind: ["text", "file", "result", "empty", "no_reply"],

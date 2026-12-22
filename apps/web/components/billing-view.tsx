@@ -144,7 +144,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
           ) : null}
           {stripe && target ? (
             <PlanDialog
-              key={`plan-${restored}`} open={dialog === "plan"} onOpenChange={(open) => setDialog(open ? "plan" : null)}
+              key={`plan-${orgId}-${restored}-${planOpenedAt}`} open={dialog === "plan"} onOpenChange={(open) => setDialog(open ? "plan" : null)}
               orgId={orgId} format={format} data={stripe} pix={pix} target={target} onTarget={setTarget}
               freeMicros={report.breakdown.freeMicros} openedAt={planOpenedAt}
             />

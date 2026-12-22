@@ -176,11 +176,38 @@ export function pixInvoiceSettings(): Stripe.InvoiceCreateParams.PaymentSettings
   return { payment_method_types: ["pix"], payment_method_options: { pix: { amount_includes_iof: "always" } } };
 }
 
+/** Called under the team billing lock, after older Checkout links have been expired. */
+export async function checkoutPromotion(stripe: Stripe, customer: string, code: string) {
+  let promo: Stripe.PromotionCode | undefined;
+  if (code) {
+    for await (const candidate of stripe.promotionCodes.list({ code, active: true, limit: 100 }, stripeRequest)) {
+      if (candidate.customer_account || (candidate.customer && stripeId(candidate.customer) !== customer)) continue;
+      promo = candidate;
+      break;
+    }
+    if (!promo) return "invalid";
+  }
+  if (!promo || (promo.metadata?.source === "openwaka_admin_subscription" && promo.metadata.once_per_customer === "true")) {
+    for await (const session of stripe.checkout.sessions.list({ customer, status: "complete", limit: promo ? 100 : 1 }, stripeRequest)) {
+      // Stripe's input has no per-customer validation hook. Only offer it before the first completion.
+      if (!promo) return {};
+      if (session.discounts?.some((discount) => stripeId(discount.promotion_code) === promo.id)) return "used";
+      if (!session.discounts?.length && session.total_details?.amount_discount) {
+        const full = await stripe.checkout.sessions.retrieve(session.id, { expand: ["total_details.breakdown"] }, stripeRequest);
+        const applied = full.total_details?.breakdown?.discounts;
+        if (!applied?.length) return "unavailable";
+        if (applied.some(({ discount }) => stripeId(discount.promotion_code) === promo.id)) return "used";
+      }
+    }
+  }
+  return promo ? { discounts: [{ promotion_code: promo.id }] } : { allow_promotion_codes: true };
+}
+
 export async function stripeCheckoutParams(
   currency: BillingCurrency, plans?: Awaited<ReturnType<typeof getStripePlans>>,
 ): Promise<Partial<Stripe.Checkout.SessionCreateParams>> {
   // Waka sets the payment methods and Pix options itself, so Managed Payments stays off even where it is on by default.
-  const checkout = { allow_promotion_codes: true, managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, currency };
+  const checkout = { managed_payments: { enabled: false }, adaptive_pricing: { enabled: false }, currency };
   if (currency === "usd") return { ...checkout, allowed_payment_method_types: ["card"] };
   const amount = (plans ?? await getStripePlans(currency)).at(-1)?.priceCents;
   if (!amount) throw new Error("No BRL subscription plans configured");

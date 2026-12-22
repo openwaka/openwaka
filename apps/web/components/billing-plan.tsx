@@ -13,6 +13,7 @@ import { capitalize, type BillingFormat } from "./billing-format";
 import { BillingOptionGrid } from "./billing-option-grid";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Input } from "./ui/input";
 
 function reference(orgId: string) {
   return { referenceId: orgId, customerType: "organization" as const, disableRedirect: true };
@@ -262,8 +263,11 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
 }) {
   const { copy, fill, money } = format;
   const [pending, setPending] = useState(false);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
   const current = currentPlan(data);
   const subscription = data.subscription;
+  const promotionCode = subscription ? "" : code.trim();
   const plan = data.plans.find((item) => item.name === target) ?? defaultChangePlan(data.plans, current);
   if (!plan) return null;
   const sizeOf = (item: Plan) => format.credits(item.valueMicros);
@@ -278,7 +282,7 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
   if (isFreeStart) {
     title = fill(copy.startTitle, { credits });
     rows = [
-      [copy.payNow, money(plan.priceCents, true), true],
+      [promotionCode ? copy.beforeDiscount : copy.payNow, money(plan.priceCents, true), true],
       [copy.creditsAddedNow, credits, false],
       [copy.renewsRow, fill(copy.renewsValue, { date: format.day(nextMonth(new Date(openedAt))) }), false],
     ];
@@ -286,7 +290,7 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
     const mandate = data.plans.at(-1)?.priceCents ?? plan.priceCents;
     note = (pix ? fill(copy.startNotePix, { price: money(mandate) }) : "")
       + (freeMicros && BigInt(freeMicros) > BigInt(0) ? fill(copy.startNote, { credits: format.credits(freeMicros) }) : "");
-    cta = fill(pix ? copy.payWithPix : copy.payAndStart, { price: money(plan.priceCents, true) });
+    cta = promotionCode ? copy.reviewTotal : fill(pix ? copy.payWithPix : copy.payAndStart, { price: money(plan.priceCents, true) });
   } else if (isCurrent) {
     title = copy.changePlanTitle;
     rows = [
@@ -319,21 +323,25 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
   async function confirm() {
     if (!plan || isCurrent) return;
     setPending(true);
+    setCodeError("");
     const kind = isFreeStart ? "subscription" : downgrade ? "downgrade" : "upgrade";
     trackProductEvent("waka_plan_selected", { org_id: orgId, kind, currency: data.currency, amount_band: amountBand(plan.priceCents / 100) });
     let responseHadUrl = false;
-    let reason: "rejected" | "unavailable" | "no_redirect" = "unavailable";
+    let reason = "unavailable";
     const ok = await redirectToStripe(async () => {
       const result = await authClient.subscription.upgrade({
         ...reference(orgId),
         plan: plan.name,
+        ...(promotionCode && { metadata: { promotionCode } }),
         successUrl: "/billing?checkout=success",
         cancelUrl: "/billing",
         returnUrl: "/billing",
         scheduleAtPeriodEnd: downgrade,
       });
       responseHadUrl = Boolean(result.data?.url);
-      if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
+      if (result.error?.code === "PROMOTION_ALREADY_USED") reason = "promotion_used";
+      else if (result.error?.code === "PROMOTION_INVALID") reason = "promotion_invalid";
+      else if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
       else reason = "no_redirect";
       return result;
     });
@@ -342,7 +350,9 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
         trackProductEvent("waka_checkout_failed", { org_id: orgId, kind, phase: "request", reason });
       }
       setPending(false);
-      toast.error(copy.actionError);
+      if (reason === "promotion_used") setCodeError(copy.promotionUsed);
+      else if (reason === "promotion_invalid") setCodeError(copy.promotionInvalid);
+      else toast.error(copy.actionError);
     }
   }
 
@@ -387,6 +397,17 @@ export function PlanDialog({ open, onOpenChange, orgId, format, data, pix, targe
             </div>
           ))}
         </dl>
+        {!subscription && (
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="promotion-code" className="text-sm font-medium">{copy.promotionCode}</label>
+            <Input
+              id="promotion-code" autoComplete="off" spellCheck={false} maxLength={500}
+              disabled={pending} value={code} onChange={(event) => { setCode(event.target.value); setCodeError(""); }}
+              aria-invalid={Boolean(codeError)} aria-describedby={codeError ? "promotion-error" : undefined}
+            />
+            {codeError && <p id="promotion-error" role="alert" className="text-[13px] text-destructive">{codeError}</p>}
+          </div>
+        )}
         {note ? <p className="text-[13px] text-muted-foreground">{note}</p> : null}
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{copy.cancel}</Button>

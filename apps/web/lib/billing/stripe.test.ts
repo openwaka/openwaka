@@ -155,6 +155,99 @@ for (const currency of ["brl", "usd"] as const) {
   });
 }
 
+it("checks shared codes against the team's completed Checkouts before issuing a payable link", async (t) => {
+  const stripe = getStripeConnection()!.stripe;
+  t.after(async () => {
+    await db.delete(tables.subscription).where(eq(tables.subscription.referenceId, teamId));
+    resetAuthForTests();
+    resetStripeForTests();
+  });
+  t.mock.method(stripe.prices, "list", async function* () { yield basic; });
+  t.mock.method(stripe.prices, "retrieve", async () => basic);
+  t.mock.method(stripe.subscriptions, "list", () => Object.assign(Promise.resolve({ data: [] }), { async *[Symbol.asyncIterator]() {} }));
+  const policy = { source: "openwaka_admin_subscription", once_per_customer: "true" };
+  t.mock.method(stripe.promotionCodes, "list", async function* (params: Stripe.PromotionCodeListParams) {
+    assert.equal(params.active, true);
+    if (params.code === "PRIVATE") yield { id: "promo_private", customer: "cus_elsewhere", metadata: policy };
+    if (params.code === "SHARED") yield { id: "promo_shared", metadata: policy };
+    if (params.code === "NEXT") yield { id: "promo_next", metadata: policy };
+    if (params.code === "LEGACY") yield { id: "promo_old", metadata: { source: policy.source } };
+    if (params.code === "REUSE") yield { id: "promo_multi", metadata: { ...policy, once_per_customer: "false" } };
+  });
+  const open = new Set<string>();
+  let redeemed = false;
+  let missingDiscountDetails = false;
+  t.mock.method(stripe.checkout.sessions, "list", async function* (params: Stripe.Checkout.SessionListParams) {
+    assert.equal(params.customer, customer);
+    if (params.status === "open") {
+      for (const id of open) yield { id, mode: "subscription", client_reference_id: teamId };
+      return;
+    }
+    assert.equal(params.status, "complete");
+    for (const id of ["promo_old", "promo_multi"]) yield { discounts: [{ promotion_code: id }] };
+    if (redeemed) yield { payment_status: "no_payment_required", discounts: [{ promotion_code: { id: "promo_shared" } }] };
+    if (missingDiscountDetails) yield { id: "cs_discounted", discounts: null, total_details: { amount_discount: 400 } };
+  });
+  let appliedCode: string | undefined;
+  t.mock.method(stripe.checkout.sessions, "retrieve", async (id: string, params: Stripe.Checkout.SessionRetrieveParams) => {
+    assert.equal(id, "cs_discounted");
+    assert.deepEqual(params.expand, ["total_details.breakdown"]);
+    const discounts = appliedCode ? [{ discount: { promotion_code: appliedCode } }] : [];
+    return { total_details: { amount_discount: 400, breakdown: { discounts } } };
+  });
+  t.mock.method(stripe.checkout.sessions, "expire", async (id: string) => { assert.ok(open.delete(id)); });
+  const checkout = t.mock.method(stripe.checkout.sessions, "create", async () => {
+    const id = "cs_" + randomUUID();
+    open.add(id);
+    return { id, url: "https://checkout.stripe.test/" + id };
+  });
+  const cookie = await adminCookie();
+  const product = captureProductEvents(t);
+  const start = (promotionCode?: string) => authPost(new Request("http://localhost:3000/api/auth/subscription/upgrade", {
+    method: "POST", headers: { "content-type": "application/json", origin: "http://localhost:3000", cookie },
+    body: JSON.stringify({ plan: "basic", customerType: "organization", referenceId: teamId, metadata: { promotionCode } }),
+  }));
+  for (const response of await Promise.all([start(" shared "), start("SHARED")])) {
+    assert.equal(response.status, 200, await response.text());
+    const event = await product.next();
+    assert.equal(event.event, "waka_checkout_started");
+    assert.doesNotMatch(JSON.stringify(event), /shared/i);
+  }
+  assert.equal(open.size, 1);
+  for (const { arguments: [params] } of checkout.mock.calls) {
+    assert.deepEqual(params?.discounts, [{ promotion_code: "promo_shared" }]);
+    assert.equal(params?.allow_promotion_codes, undefined);
+    assert.equal(params?.metadata?.promotionCode, undefined);
+    assert.equal(params?.subscription_data?.metadata?.promotionCode, undefined);
+  }
+  // Stripe has completed the payment and the subscription has since ended. No webhook is needed.
+  open.clear();
+  redeemed = true;
+  const repeated = await start("shared");
+  assert.equal(repeated.status, 409);
+  assert.equal((await repeated.json()).code, "PROMOTION_ALREADY_USED");
+  missingDiscountDetails = true;
+  assert.equal((await start("NEXT")).status, 503, "an unidentified discount must not authorize another redemption");
+  appliedCode = "promo_next";
+  assert.equal((await start("NEXT")).status, 409);
+  appliedCode = "promo_other";
+  for (const code of ["PRIVATE", "BAD", "not valid"]) {
+    const response = await start(code);
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "PROMOTION_INVALID");
+  }
+  assert.equal(checkout.mock.callCount(), 2);
+  await product.none();
+  for (const [code, id] of [["NEXT", "promo_next"], ["LEGACY", "promo_old"], ["REUSE", "promo_multi"], ["", ""]]) {
+    const response = await start(code);
+    assert.equal(response.status, 200, await response.text());
+    const params = checkout.mock.calls.at(-1)!.arguments[0];
+    assert.deepEqual(params?.discounts, id ? [{ promotion_code: id }] : undefined);
+    assert.equal(params?.allow_promotion_codes, undefined, "returning customers cannot bypass the check in hosted Checkout");
+    assert.equal((await product.next()).event, "waka_checkout_started");
+  }
+});
+
 it("upgrades a USD subscription with a BRL-primary price from Brazil using USD amounts", async (t) => {
   const stripe = getStripeConnection()!.stripe;
   const stripeSubscriptionId = "sub_multicurrency";

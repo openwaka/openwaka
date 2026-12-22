@@ -132,7 +132,9 @@ Use the existing grant PUT with a unique prefixed ID, the exact allowance, and a
 
 Stripe is only for team subscriptions and top-ups. It runs inside Better Auth's Stripe plugin ([auth/stripe.ts](../apps/web/lib/auth/stripe.ts)) plus the handlers in [billing/](../apps/web/lib/billing). Subscriptions belong to teams only, and only a team admin can start, change or cancel one.
 
-New subscription Checkout sessions enable `allow_promotion_codes`. Stripe checks eligibility and applies the discount. The included credit allowance still comes from the plan. Invoice-based top-ups and changes to an existing subscription use separate flows.
+For a new subscription, the admin can enter a promotion code in the [plan dialog](../apps/web/components/billing-plan.tsx). Under the team billing lock, Waka expires earlier links and [checks the code](../apps/web/lib/billing/stripe.ts) against the team's Stripe customer before opening Checkout. Waka passes the active promotion ID in `discounts`, without forwarding the entered code in metadata. Stripe checks eligibility, including the global redemption cap, and shows the final amount. The included credit allowance still comes from the plan. Top-ups and plan changes do not accept codes.
+
+For promotion codes marked `source=openwaka_admin_subscription` and `once_per_customer=true`, a completed Checkout with that promotion ID blocks another use by the same Stripe customer, even after cancellation. Open and expired sessions do not count. If Stripe reports a discount without details, Waka checks the expanded breakdown and refuses to issue a discounted link if it still cannot verify the redemption. Other codes retain Stripe's rules. Stripe does not enforce this metadata outside Waka. When no code is supplied, Waka enables Stripe's own `allow_promotion_codes` input only if that customer has no completed Checkout, so a returning team cannot skip validation.
 
 ### Plans and prices
 

@@ -37,7 +37,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 - In a verified internal chat outside Microsoft Teams, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.
 - On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.
-- When starting a Team subscription, an admin can enter a promotion code at Stripe Checkout. Codes do not apply to top-ups or plan changes.
+- When starting Team, enter a promotion code in the plan dialog and check the total on Stripe. Some codes work once per team, even if a different admin resubscribes. Codes do not apply to top-ups or plan changes.
 - A Team trial shares the smallest Team allowance without a card or automatic renewal. Billing shows the balance and end date. Unused trial credits expire on that date even if you upgrade earlier.
 - Rollover: unused Team plan credits roll over for one month, then expire.
 - Credits expiring soonest are used first, followed by top-ups and then free credits.
@@ -59,7 +59,7 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## Common misconceptions
 
-- "Each member has their own credits." No. The balance belongs to the team, and everyone's requests draw from it.
+- "Each member has their own credits." Everyone draws from the team balance.
 - "Only chat messages cost credits." Scheduled task runs and paid AIsa calls use credits too.
-- "Members can buy credits." Only admins change the plan or buy credits. Members can ask an admin from the Billing page.
+- "Members can buy credits." Only admins change plans or buy credits. Members can ask in Billing.
 - "Waka can add credits for me." Ask an admin to add credits in Billing.

@@ -2,7 +2,7 @@
 id: use-websites
 title: Waka eine Website bedienen lassen
 summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: 481ba620d652
+source: 7d7b478c018e
 ---
 
 ## Überblick
@@ -26,7 +26,9 @@ Stellen Sie Ihre Anfrage im Chat und nennen Sie alle Angaben, die die Website br
 - „Suche auf der Website unseres Lieferanten nach A4-Papier und liste die drei günstigsten Angebote auf.“
 - „Fülle das Kontaktformular auf dieser Seite mit meinem Namen und meiner geschäftlichen E-Mail-Adresse aus und bitte um ein Angebot für 200 Tassen.“
 
-Prüfen Sie bei der Freigabeanfrage die Website und den Schritt. Nur Sie können antworten. Wenn Sie ablehnen, wird nichts gesendet, und Waka sagt Ihnen, was es ausgelassen hat.
+Die Freigabeanfrage zeigt die Website, den Schritt in Wakas Worten, wie die Website selbst die Schaltfläche nennt und was dort ausgefüllt ist. Passwörter werden nie angezeigt. Lehnen Sie ab, wenn etwas nicht zusammenpasst. Nur Sie können antworten. Wenn Sie ablehnen, wird nichts gesendet, und Waka sagt Ihnen, was es ausgelassen hat.
+
+Wenn Sie erst viel später antworten, kann die Website inzwischen geschlossen sein. Dann wird nichts gesendet, und Waka bietet an, neu zu beginnen.
 
 ## Grenzen
 

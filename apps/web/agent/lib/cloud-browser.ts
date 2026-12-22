@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import browser from "@eve/agent-browser";
 import * as official from "@eve/agent-browser/tools";
 import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolModelOutput } from "eve/tools";
@@ -8,9 +9,10 @@ import { isCloudBrowserEnabled } from "../../lib/feature-flags";
 import { BROWSER_BINARY } from "./browser-runtime";
 import { connectorRoom, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
+import { filledIn, pageElements } from "./page-elements";
 import { claimReview, reviewedApproval } from "./reviewed-change";
-import { settingsPrompt } from "./settings-approval-copy";
 import { parseToolInput, requireMember, type MemberAuth } from "./tool-support";
+import { websitePrompt } from "./website-approval-copy";
 
 const SESSION = "waka";
 const SCREENSHOT = "/dev/shm/waka-screenshot.jpg";
@@ -48,7 +50,7 @@ function modelOutput({ image, ...output }: Output): ToolModelOutput {
   return toolOutput.content([toolOutputPart.text(text.value), toolOutputPart.file(image, { mediaType: "image/jpeg" })]);
 }
 
-const selector = z.string().min(1).describe("@ref from the latest browser_snapshot, or a CSS selector.");
+const selector = z.string().regex(/^@e\d+$/).describe("@ref from the latest browser_snapshot, such as @e12.");
 
 function reading<T extends z.ZodRawShape>(description: string, shape: T, execute: (input: z.output<z.ZodObject<T>>, ctx: ToolContext) => Promise<Output>) {
   const inputSchema = z.object(shape).strict();
@@ -62,23 +64,44 @@ function reading<T extends z.ZodRawShape>(description: string, shape: T, execute
   });
 }
 
+/** The page as the browser's accessibility tree has it. Scripts in the page cannot change how it is read. */
+async function look(ctx: BrowserContext, part?: string) {
+  const output = await official.snapshot.execute!({ interactive: true, compact: true, ...(part && { selector: part }) } as never, ctx as ToolContext);
+  const { origin, snapshot: text, refs } = output as Output & { origin?: string; snapshot?: string; refs?: Record<string, { role: string; name: string }> };
+  return { url: String(origin ?? ""), elements: pageElements(String(text ?? ""), refs ?? {}) };
+}
+
 const CHANGE = "browser-step-target";
 const declared = {
   effect: z.enum(["browse", "changes_something"]).describe("changes_something when this step sends, submits, posts, buys, books, saves, deletes, signs up or changes anything outside this browser."),
   description: z.string().min(1).max(300).describe("What this step does, in one plain line for the person, in the task's language."),
 };
 
+const CLOSED = "The browser closed while it waited for the approval, so nothing was done on the website. "
+  + "Stop here. Report that in plain words, and that you can start again if the person wants.";
+
 /**
  * A step that can change something. The model declares whether it does. If so, the requester approves it first, and it
- * runs only on the page they were shown the site of.
+ * runs only while the page is as the card showed it: the address, what the page calls the target, and what is filled in.
  */
 function acting<T extends z.ZodRawShape>(name: keyof typeof official, description: string, shape: T) {
   const inputSchema = z.object({ ...shape, ...declared }).strict();
   type Input = z.output<z.ZodObject<T>> & z.output<z.ZodObject<typeof declared>>;
   const parse = (value: unknown) => parseToolInput(inputSchema, value) as Input;
   async function plan(input: Input, ctx: BrowserContext) {
-    const url = String("url" in input ? input.url : (await run("get_url", {}, ctx)).url);
-    return { site: URL.canParse(url) ? new URL(url).host : "", pin: JSON.stringify([url, input]) };
+    const url = "url" in input ? String(input.url) : undefined;
+    const page = url ? { url, elements: [] } : await look(ctx);
+    const target = url ? undefined
+      : "selector" in input ? page.elements.find(({ ref }) => "@" + ref === input.selector)
+      // A key goes to the focused element, or to the page when nothing has the focus.
+      : (await look(ctx, ":focus").catch(() => null))?.elements[0];
+    const filled = filledIn(page.elements);
+    const seen = [page.url, target && [target.role, target.name], filled, input];
+    return {
+      site: /^https?:/.test(page.url) && URL.canParse(page.url) ? new URL(page.url).host : "", target, filled,
+      // A digest, so what is typed on a website is not stored.
+      pin: createHash("sha256").update(JSON.stringify(seen)).digest("hex"),
+    };
   }
   return defineTool({
     description, inputSchema,
@@ -86,15 +109,15 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
       const input = parse(value);
       const { organizationId, userId } = await browserMember(ctx.session.auth);
       if (input.effect === "browse") return null;
-      const { site, pin } = await plan(input, ctx);
+      const { site, target, filled, pin } = await plan(input, ctx);
       if (!site) throw new Error("Open the website first.");
-      const typed = "text" in input ? [input.text] : "values" in input ? input.values as string[] : [];
+      if ("selector" in input && !target) throw new Error("This element is not on the page. Take a new browser_snapshot.");
+      const entered = ["url", "text", "values", "key"].flatMap(key => (input as Record<string, unknown>)[key] ?? []).map(String);
       const locale = inferApprovalLocale(input.description, userId ? await memberLocale(userId) : "en");
       return {
         // A run without a member is a scheduled one, which `reviewedApproval` refuses before it uses the actor.
         actor: { organizationId, userId: userId ?? "" }, pin,
-        prompt: settingsPrompt("website", [{ to: site }, { to: input.description }, ...typed.map(item => ({ item: String(item) }))],
-          locale, ctx.session.auth.current!.authenticator),
+        prompt: websitePrompt({ site, description: input.description, entered, target, filled }, locale, ctx.session.auth.current!.authenticator),
       };
     }),
     async execute(value, ctx) {
@@ -103,7 +126,10 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
       const changes = input.effect === "changes_something";
       if (changes) {
         const requireApproved = await claimReview(CHANGE, { organizationId, userId: userId ?? "" }, ctx);
-        requireApproved((await plan(input, ctx)).pin);
+        const now = await plan(input, ctx);
+        // A sandbox that stopped comes back with an empty browser.
+        if (!now.site) throw new Error(CLOSED);
+        requireApproved(now.pin);
       }
       const output = await run(name, omit(input, "effect", "description"), ctx);
       return output.dialogOpened ? { ...output, ...await answerDialog(changes, ctx) } : output;

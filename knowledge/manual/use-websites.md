@@ -32,7 +32,9 @@ Ask in chat and give every detail the site will need. For example:
 - “Go to our supplier's site, search for A4 paper and list the three cheapest offers.”
 - “Fill in the contact form on this page with my name and work email, and ask for a quote for 200 mugs.”
 
-When the approval request appears, check the site and the step. Only you can answer it. If you decline, nothing is sent and Waka tells you what it left out.
+The approval request shows the site, the step in Waka's words, what the website itself calls the button, and what is filled in there. Passwords are never shown. If something does not match, decline. Only you can answer. If you decline, nothing is sent and Waka tells you what it left out.
+
+If you answer much later, the website may have been closed in the meantime. Then nothing is sent, and Waka offers to start again.
 
 ## Limits and boundaries
 

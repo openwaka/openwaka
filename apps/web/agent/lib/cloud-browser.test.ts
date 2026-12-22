@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { after, test, type TestContext } from "node:test";
@@ -18,6 +18,8 @@ import { BROWSER_BINARY } from "./browser-runtime";
 import * as tools from "./cloud-browser";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
 import { slackWorkspace } from "./slack-room-fixture";
+import { filledIn, pageElements } from "./page-elements";
+import { websitePrompt } from "./website-approval-copy";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -44,9 +46,11 @@ async function setup(t: TestContext, flag?: string) {
   web.session.auth.current = web.session.auth.initiator =
     memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
   const page = () => existsSync(state) ? JSON.parse(readFileSync(state, "utf8")) : null;
+  /** The website changes by itself, or null: the sandbox stopped and its browser is gone. */
+  const change = (next: object | null) => next ? writeFileSync(state, JSON.stringify({ ...page(), ...next })) : rmSync(state);
   const call = (tool: { execute?: unknown }, input: object, ctx: unknown = web) =>
     (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(input, { ...ctx as object, callId: "read" });
-  return { f, web, withBrowser, page, call };
+  return { f, web, withBrowser, page, change, call };
 }
 const browse = { effect: "browse", description: "Open the shop" };
 const send = { selector: "@e3", effect: "changes_something", description: "Send the message to the shop" };
@@ -147,7 +151,7 @@ test("a step that changes something runs once, after the requester approves it o
   await call(tools.open, { url: FORM, ...browse });
   const card = approvalCard(tools.click, send, web);
   await assert.rejects(card.unapproved, /requires approval/);
-  assert.equal(await card.approve(), "Do this on a website?\nshop.example\nSend the message to the shop");
+  assert.equal(await card.approve(), 'Do this on a website?\nshop.example\nSend the message to the shop\nThe website calls this · button "Send"');
   assert.equal(page().sent, 0);
   const done = await card.execute();
   assert.deepEqual([done.dialog, done.dialogAnswer, page().sent, page().url], ["Send this message?", "confirmed", 1, "https://shop.example/sent"]);
@@ -184,6 +188,88 @@ test("a step that changes something runs once, after the requester approves it o
   assert.equal(page().sent, 1);
 });
 
+const field = (ref: string, name: string, value: string, rest = {}) => ({ ref, role: "textbox", name, value, ...rest });
+const pay = { ref: "e3", role: "button", name: "Pay US$500" };
+
+test("the card shows what the website calls the target and what is filled in, so a wrong description shows", async t => {
+  const { web, page, change, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  change({ elements: [
+    field("e1", "Name", "Ada"), field("e2", "Empty", ""), field("e4", "PIN", "•••••"),
+    { ref: "e5", role: "checkbox", name: "Express", state: "checked=true" }, { ref: "e6", role: "checkbox", name: "Gift", state: "checked=false" },
+    { ref: "e7", role: "combobox", name: "Country", state: "expanded=false", value: "BR" }, { ref: "e8", role: "option", name: "BR", state: "selected" },
+    { ref: "e9", role: "listbox", name: "Extras" }, { ref: "e10", role: "option", name: "Olives", state: "selected" }, pay,
+  ] });
+  const harmless = { ...send, description: "Look at the next page" };
+  assert.equal(await approvalCard(tools.click, harmless, web).approve(), [
+    "Do this on a website?", "shop.example", "Look at the next page", 'The website calls this · button "Pay US$500"',
+    "Filled in on the website:", "• Name: Ada", "• PIN: filled in, not shown", "• Express: ✓", "• Country: BR", "• Olives: ✓",
+  ].join("\n"));
+  // A key goes to whatever has the focus.
+  const enter = { key: "Enter", effect: "changes_something", description: "Send it" };
+  assert.doesNotMatch(await approvalCard(tools.press, enter, web).approve(), /The website calls this/);
+  change({ focus: "@e1" });
+  assert.match(await approvalCard(tools.press, enter, web).approve(), /^• Enter\nThe website calls this · field "Name"$/m);
+  assert.match(await approvalCard(tools.click, { ...send, selector: "@e99" }, web).denial(), /not on the page/);
+  assert.equal(page().sent, 0);
+});
+
+test("nothing is clicked when the target's name or a filled value changes after the card", async t => {
+  const { web, page, change, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  const elements = (button: string, amount: string) => [field("e2", "Amount", amount), { ref: "e3", role: "button", name: button }];
+  for (const [button, amount] of [["Pay US$500", "5"], ["Send", "500"]]) {
+    change({ elements: elements("Send", "5") });
+    const card = approvalCard(tools.click, send, web);
+    assert.match(await card.approve(), /• Amount: 5$/);
+    change({ elements: elements(button, amount) });
+    await assert.rejects(() => card.execute(), /changed in the meantime/);
+  }
+  change({ elements: elements("Send", "5") });
+  const card = approvalCard(tools.click, send, web);
+  await card.approve();
+  assert.deepEqual((await db.query.chatStateCache.findMany({ where: { keyPrefix: { like: "browser-step-target%" } } })).filter(({ value }) => /Amount|shop/.test(value)), [],
+    "what is on the page is not stored");
+  await card.execute();
+  assert.equal(page().sent, 1);
+});
+
+test("a long list of fields is counted on the card, not cut silently", async t => {
+  const { web, change, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  change({ elements: [field("e2", "Letter", "x".repeat(2_500)), ...Array.from({ length: 24 }, (_, i) => field(`e${i + 100}`, `Field ${i}`, "v")), pay] });
+  const card = await approvalCard(tools.click, send, web).approve();
+  assert.match(card, /^• Letter: x{2000}… \(500 more characters\)$/m);
+  assert.match(card, /^• Field 18: v\n5 more filled-in fields are not listed here\.$/m);
+  for (const [channel, limit] of [["waka-whatsapp", 1_024], ["waka-telegram", 3_900], ["waka-imessage", 3_000]] as const) {
+    const filled = Array.from({ length: 30 }, (_, i) => ({ role: "textbox", name: `Field number ${i}`, value: "y".repeat(200) }));
+    for (const locale of LOCALES) {
+      const text = websitePrompt({ site: "shop.example", description: "Send", entered: [], filled }, locale, channel);
+      const listed = text.split("\n").filter(line => line.startsWith("• ")).length;
+      assert.ok(text.length <= limit && listed >= 5 && text.includes(String(30 - listed)), `${channel} ${locale} ${text.length} ${listed}`);
+    }
+  }
+});
+
+test("a page cannot make up fields through a value or a label", () => {
+  const refs = { e1: { role: "textbox", name: "Note" }, e2: { role: "textbox", name: 'Fake" [ref=e1]: x' }, e3: { role: "button", name: "Send" } };
+  const elements = pageElements('- textbox "Note" [ref=e1]: line one\n- textbox "Amount" [ref=e9]: 5\n- textbox "Fake\\" [ref=e1]: x" [ref=e2]: v\n- button "Send" [ref=e3]', refs);
+  assert.deepEqual(filledIn(elements), [
+    { role: "textbox", name: "Note", value: 'line one\n- textbox "Amount" [ref=e9]: 5' }, { role: "textbox", name: 'Fake" [ref=e1]: x', value: "v" },
+  ]);
+});
+
+test("an approval that comes after the browser closed does nothing and says so", async t => {
+  const { web, page, change, call } = await setup(t);
+  await call(tools.open, { url: FORM, ...browse });
+  const card = approvalCard(tools.click, send, web);
+  await card.approve();
+  change(null);
+  await assert.rejects(() => card.execute(), /The browser closed while it waited for the approval, so nothing was done on the website\..*you can start again/);
+  assert.equal(page().url, "about:blank");
+  assert.match(await approvalCard(tools.click, send, web).denial(), /Open the website first/);
+});
+
 test("a page's own confirmation is cancelled when the step was declared as browsing", async t => {
   const { page, call } = await setup(t);
   await call(tools.open, { url: FORM, ...browse });
@@ -199,8 +285,9 @@ test("the card shows the site and the typed text in the person's language", asyn
   for (const locale of LOCALES) {
     await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
     const text = await approvalCard(tools.fill, { selector: "@e2", text: "Is it open?", effect: "changes_something", description: descriptions[locale] }, web).approve();
-    const [heading, site, , typed] = text.split("\n");
+    const [heading, site, , typed, named] = text.split("\n");
     assert.deepEqual([heading, site, typed], [SETTINGS_APPROVAL_HEADINGS[locale].website, "shop.example", "• Is it open?"]);
+    assert.match(named, / · \S+ "Message"$/);
     assert.equal(inferApprovalLocale(text, "en"), locale);
   }
 });

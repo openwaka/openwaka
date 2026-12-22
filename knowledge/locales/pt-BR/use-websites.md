@@ -2,7 +2,7 @@
 id: use-websites
 title: Deixe a Waka usar um site
 summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários, e pergunta a você antes de enviar ou alterar qualquer coisa.
-source: 481ba620d652
+source: 7d7b478c018e
 ---
 
 ## O que faz
@@ -26,7 +26,9 @@ Peça no chat e informe todos os dados de que o site vai precisar. Por exemplo:
 - “Entre no site do nosso fornecedor, pesquise papel A4 e liste as três ofertas mais baratas.”
 - “Preencha o formulário de contato desta página com meu nome e e-mail de trabalho e peça um orçamento de 200 canecas.”
 
-Quando o pedido de aprovação aparecer, confira o site e o passo. Só você pode responder. Se você recusar, nada é enviado, e a Waka diz o que deixou de fazer.
+O pedido de aprovação mostra o site, o passo nas palavras da Waka, o nome que o próprio site dá ao botão e o que está preenchido. Senhas nunca aparecem. Se algo não bater, recuse. Só você pode responder. Se você recusar, nada é enviado, e a Waka diz o que deixou de fazer.
+
+Se você responder muito tempo depois, o site pode já ter sido fechado. Nesse caso, nada é enviado, e a Waka se oferece para recomeçar.
 
 ## Limites
 

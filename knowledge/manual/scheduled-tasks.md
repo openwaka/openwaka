@@ -19,13 +19,13 @@ Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31;
 
 Personal tasks can use your accounts and, outside Teams, your files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats outside Teams they can find colleagues and [update team Docs](online-docs.md).
 
-Direct chats default to personal tasks, shared Slack and Teams rooms to team tasks. Personal tasks can continue the chat. Separate runs, including all team runs, start with the instruction, task memory and last three outcomes. Tasks created on the web page are separate personal runs sent to web, WhatsApp, Telegram or iMessage.
+DMs default to personal tasks, shared Slack and Teams rooms to team tasks. Personal tasks can continue the chat. Separate runs, including all team runs, start with the instruction, task memory and last three outcomes. Tasks created on the web page are separate personal runs sent to web, WhatsApp, Telegram or iMessage.
 
-Internal Slack tasks can [summarize channel messages and files](channel-slack.md). If a result is pending, Waka can schedule a follow-up and tell you when.
+Internal Slack tasks can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups for pending results and tell you when.
 
 ## Availability and prerequisites
 
-Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, Slack, the [Microsoft Teams pilot](channel-teams.md), and the Scheduled tasks page of the web app. Each run counts as a normal request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+Use signed-in web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or the Scheduled tasks page. Each run counts as one request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
 
 ## How to use it
 
@@ -34,10 +34,10 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Run now can reuse the same run within a minute. Wait a minute to retry. Runs refreshes unfinished results for up to two minutes. Only active tasks you still manage can run.
+- Run now may reuse a run for one minute. Wait a minute to retry. Runs refreshes pending results for two minutes at most. Only active tasks you manage can run.
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
-- Runs shows one status per run. The message explains any missing checks.
+- Runs shows one status per run and explains missing checks.
 - Export CSV downloads the latest 50 runs plus the selected run if it is older. For web chat, run history shows the filenames of delivered files and PDF exports. For Slack and private messaging chats it shows status and reason only, with messages and filenames hidden.
 - Editing another field keeps the exact budget. You can enter up to six decimal places in USD. A copy of a future one-off keeps its original instant. If a clock change makes that time ambiguous, check the zone shown in the form.
 

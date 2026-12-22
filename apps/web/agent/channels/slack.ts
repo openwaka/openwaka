@@ -82,10 +82,12 @@ import {
 } from "../lib/slack-agent-session";
 import {
   followsSlackThread,
+  greetAppHomeMessages,
   greetJoinedChannel,
   isSlackChannelJoinMessage,
   isSlackHelp,
   isWakaChannelJoin,
+  parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
   reactToSlackMessage,
   slackTextControl,
@@ -528,7 +530,7 @@ const slack = slackChannel({
   renderers: [{
     interactionCard(card, next) {
       const pending = renderingApprovals.getStore()?.[card.interaction.interactionId];
-      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved }, next(card), pending?.locale) as ReturnType<typeof next>;
+      return localizeSlackApprovalCard({ ...card, alwaysApproved: pending?.alwaysApproved, requester: pending?.requester }, next(card), pending?.locale) as ReturnType<typeof next>;
     },
     events: {
       async "turn.started"(event, ctx, next) {
@@ -677,6 +679,7 @@ const slack = slackChannel({
             kind: request.kind,
             prompt: request.prompt,
             options: request.options,
+            requester: typeof attrs?.slackUserId === "string" ? attrs.slackUserId : undefined,
           },
           fallback,
         );
@@ -1263,6 +1266,14 @@ const routes = slack.routes.map((route) => {
               await reactToSlackMessage(connection, joined.channel, joined.ts);
             })().catch((err) => console.warn("Could not react to the Slack channel join", err));
             args.waitUntil(reactTask);
+          }
+          return new Response("ok");
+        }
+        const opened = !form && parseSlackAppHomeMessagesOpen(connection, payload);
+        if (opened) {
+          if (!request.headers.get("x-slack-retry-num")) {
+            args.waitUntil(greetAppHomeMessages(connection, opened.channel, opened.user)
+              .catch((err) => console.warn("Could not welcome Slack Messages tab", err)));
           }
           return new Response("ok");
         }

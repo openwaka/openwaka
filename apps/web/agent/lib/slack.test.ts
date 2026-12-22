@@ -5,7 +5,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 
 import type { RouteHandlerArgs } from "eve/channels";
 import { slackContinuationToken, type SlackChannelState } from "eve/channels/slack";
@@ -31,21 +31,23 @@ import {
 import { slackBudgetSelection } from "./batch-channel-controls";
 import { checkSlackScheduledMember, slackSessionAddress } from "./slack-auth";
 import { readCurrentSlackChannelHistory } from "./slack-channel-history";
-import { createSlackMemberResolver, createSlackSenderResolver } from "./slack-member";
+import { createSlackMemberResolver, createSlackSenderResolver, placeholderEmail } from "./slack-member";
 import {
   followsSlackThread,
   isSlackHelp,
+  parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
   reactToSlackMessage,
   SLACK_CHANNEL_JOIN_REACTION,
   slackHelp,
   slackTextControl,
+  SLACK_DM_WELCOME,
   SLACK_FOLLOW_MS,
   SLACK_GREETING,
   SLACK_REFUSAL,
 } from "./slack-follow";
 import { isSlackRefusal, SLACK_EXTERNAL_NOTICE } from "./slack-refusal";
-import { claimPublicSlackRefusal, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
+import { claimPublicSlackRefusal, claimSlackHomeWelcome, hydrateSlackThreadCache, readSlackThreadCache, readWakaSlackPost, recordSlackInboundEvent, recordSlackOutboundMessage, recordWakaSlackEcho, recordWakaSlackPost } from "./slack-thread-cache";
 import { slackWorkspace } from "./slack-room-fixture";
 import { type MemberAuth } from "./tool-support";
 import { fetchSlack, slackWebhookContext, verifySlackWebhook } from "./slack-webhook";
@@ -365,6 +367,12 @@ test("Slack greetings, guest refusals and external access directions agree in ev
     assert.doesNotMatch(greeting, /don't need to mention|不用 @|não precisa me mencionar|admin|管理员|administrador/i, locale);
     if (locale !== "en") assert.doesNotMatch(greeting, /\bcoworker\b/i, locale);
 
+    const welcome = SLACK_DM_WELCOME[locale].join("\n\n");
+    assert.equal(welcome.split("\n").filter((line) => line.startsWith("• ")).length, 3, locale);
+    assert.match(welcome, /`help`/, locale);
+    assert.match(welcome, /`\/invite @Waka`/, locale);
+    if (locale !== "en") assert.doesNotMatch(welcome, /\bcoworker\b/i, locale);
+
     assert.ok(isSlackRefusal(SLACK_REFUSAL.guest[locale]), locale);
     assert.match(SLACK_REFUSAL.guest[locale], guestEmail[locale], locale);
     assert.doesNotMatch(SLACK_REFUSAL.guest[locale], /can't use Waka yet|暂时不能使用|ainda não podem usar|noch nicht nutzen/i, locale);
@@ -489,7 +497,10 @@ test("Slack deletes a connection only for a signed uninstall or revocation of it
   await hydrateSlackThreadCache(reinstalled.id, "CTEST", ts, [{ ts, text: "cached" }], true);
   await recordWakaSlackPost(reinstalled.id, "CTEST", ts, ts);
   assert.ok(await readWakaSlackPost(reinstalled.id, "CTEST", ts));
+  assert.equal(await claimSlackHomeWelcome(reinstalled.id, "UOPENED"), true);
+  assert.equal((await homeWelcomes(reinstalled.id)).length, 1);
   assert.equal((await post(uninstall, { signedWith: secret })).status, 200);
+  assert.deepEqual(await homeWelcomes(reinstalled.id), []);
   assert.equal(await readWakaSlackPost(reinstalled.id, "CTEST", ts), null);
   assert.equal(await readSlackThreadCache(reinstalled.id, "CTEST", ts), null);
   assert.equal(await db.query.slackConnection.findFirst({ where: { id: reinstalled.id } }).then((row) => row ?? null), null);
@@ -753,6 +764,185 @@ test("Slack channel greeting falls back from Auto reply language to inviter, the
   assert.equal((await post(joined("CDEF"), { signedWith: secret })).status, 200);
   assert.equal(posts.at(-1)?.text, SLACK_GREETING.en);
   assert.ok(connection.id);
+});
+
+const homeWelcomes = (connectionId: string) => db.query.chatStateCache.findMany({
+  where: { keyPrefix: "openwaka:slack-home-welcome", cacheKey: { like: `${connectionId}:%` } }, columns: { cacheKey: true },
+}).then(rows => rows.map(row => row.cacheKey.slice(connectionId.length + 1)).sort());
+
+const openedDm = (user: string, extra: object = {}) =>
+  eventBody({ type: "app_home_opened", user, channel: "D" + user, tab: "messages", event_ts: "1700000000.000100", ...extra }, { event_id: randomUUID() });
+
+/** Slack for Messages tab opens: every person is an active full member and every DM is empty unless the test says otherwise. */
+function slackHome(t: Pick<TestContext, "mock">) {
+  const state = {
+    calls: [] as [operation: string, fields: Record<string, string>][],
+    posts: [] as Record<string, string>[],
+    users: new Map<string, object>(),
+    messages: new Map<string, object[]>(),
+    fail: new Map<string, string>(),
+  };
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const operation = url.pathname.slice("/api/".length);
+    const fields = { ...Object.fromEntries(url.searchParams), ...Object.fromEntries(new URLSearchParams(String(init?.body ?? ""))) };
+    state.calls.push([operation, fields]);
+    const error = state.fail.get(operation);
+    if (error) return Response.json({ ok: false, error }, { status: error === "ratelimited" ? 429 : 200, headers: { "retry-after": "60" } });
+    if (operation === "users.info") {
+      return Response.json({ ok: true, user: { id: fields.user, team_id: teamId, is_restricted: false, profile: {}, ...state.users.get(fields.user!) } });
+    }
+    if (operation === "conversations.history") return Response.json({ ok: true, messages: state.messages.get(fields.channel!) ?? [] });
+    assert.equal(operation, "chat.postMessage");
+    const ts = slackTs(Date.now(), state.posts.length + 1);
+    state.posts.push(fields);
+    return Response.json({ ok: true, channel: fields.channel, ts, message: { text: fields.text, user: "UBOT", app_id: appId } });
+  });
+  return state;
+}
+
+test("Slack welcomes a full member once, the first time they open an empty Messages tab", async (t) => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.update(tables.organization).set({ replyLanguage: null }).where(eq(tables.organization.id, orgId));
+    await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:slack-home-welcome'`);
+    invalidateSlackConnections();
+  });
+  await db.update(tables.organization).set({ replyLanguage: "zh" }).where(eq(tables.organization.id, orgId));
+  const home = slackHome(t);
+  const events = captureProductEvents(t);
+  const members = () => db.$count(tables.member, eq(tables.member.organizationId, orgId));
+  const before = await members();
+
+  // `post` fails the test if the event reaches a session, so no model runs.
+  assert.equal((await post(openedDm("UNEW"), { signedWith: secret })).status, 200);
+  assert.deepEqual(home.posts, [{ channel: "DUNEW", text: SLACK_DM_WELCOME.zh.join("\n\n") }]);
+  assert.deepEqual(home.calls.map(([operation]) => operation), ["users.info", "conversations.history", "chat.postMessage"]);
+  assert.deepEqual(home.calls[1]![1], { channel: "DUNEW", limit: "1" });
+  assert.equal(await members(), before);
+  const sent = await events.next();
+  assert.equal(sent.event, "waka_channel_welcome_sent");
+  assert.deepEqual(ownProperties(sent), { product: "waka", source: "slack", org_id: orgId, channel: "slack", trigger: "dm_opened", outcome: "success" });
+
+  // A later open makes no Slack call at all.
+  home.calls.length = 0;
+  await post(openedDm("UNEW"), { signedWith: secret });
+  assert.equal(home.calls.length, 0);
+
+  // Concurrent deliveries send one message.
+  await Promise.all(Array.from({ length: 4 }, () => post(openedDm("UBUSY"), { signedWith: secret })));
+  assert.deepEqual(home.posts.slice(1).map(({ channel }) => channel), ["DUBUSY"]);
+  await events.next();
+
+  // Someone who already talks with Waka gets nothing and is not checked again.
+  home.messages.set("DUOLD", [{ ts: "1700000000.000200", user: "UOLD", text: "hi" }]);
+  await post(openedDm("UOLD"), { signedWith: secret });
+  home.calls.length = 0;
+  await post(openedDm("UOLD"), { signedWith: secret });
+  assert.equal(home.calls.length, 0);
+  assert.equal(home.posts.length, 2);
+  assert.deepEqual(await homeWelcomes(connection.id), ["UBUSY", "UNEW", "UOLD"]);
+  await events.none();
+});
+
+test("Slack Messages tab opens by anyone else, on another tab or redelivered send nothing", async (t) => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    await db.delete(tables.slackAutoJoinBlock).where(eq(tables.slackAutoJoinBlock.organizationId, orgId));
+    invalidateSlackConnections();
+  });
+  const app = { botUserId: "UBOT" };
+  const parse = (event: object) => parseSlackAppHomeMessagesOpen(app, JSON.parse(openedDm("UPERSON", event)));
+  assert.deepEqual(parse({}), { channel: "DUPERSON", user: "UPERSON" });
+  for (const event of [{ tab: "home" }, { tab: undefined }, { channel: "CROOM" }, { channel: undefined }, { user: "" }, { user: undefined },
+    { user: "UBOT" }, { user: "USLACKBOT" }, { type: "message" }]) assert.equal(parse(event), null, JSON.stringify(event));
+  assert.equal(parseSlackAppHomeMessagesOpen(app, null), null);
+  assert.equal(parseSlackAppHomeMessagesOpen(app, { ...JSON.parse(openedDm("UPERSON")), type: "block_actions" }), null);
+
+  const home = slackHome(t);
+  for (const event of [{ tab: "home" }, { user: "UBOT" }, { user: "USLACKBOT" }]) {
+    assert.equal((await post(openedDm("UPERSON", event), { signedWith: secret })).status, 200);
+  }
+  assert.equal((await post(openedDm("UPERSON"), { signedWith: secret, retry: 1 })).status, 200);
+  assert.equal((await post(openedDm("UPERSON"), { signedWith: "forged" })).status, 401);
+  assert.equal(home.calls.length, 0);
+
+  const strangers = {
+    UEXTERNAL: { team_id: "TELSEWHERE" }, USTRANGER: { is_stranger: true }, UCONNECT: { is_external: true },
+    UDELETED: { deleted: true }, UBOTTED: { is_bot: true }, UGUEST: { is_restricted: true }, UREMOVED: {},
+  };
+  await db.insert(tables.slackAutoJoinBlock).values({ organizationId: orgId, email: placeholderEmail(teamId, "UREMOVED") });
+  for (const [user, profile] of Object.entries(strangers)) {
+    home.users.set(user, profile);
+    assert.equal((await post(openedDm(user), { signedWith: secret })).status, 200);
+  }
+  assert.deepEqual(home.calls.map(([operation]) => operation), Object.keys(strangers).map(() => "users.info"));
+  // Nothing is remembered about them, so a guest who becomes a full member is welcomed.
+  assert.deepEqual(await homeWelcomes(connection.id), []);
+  home.users.delete("UGUEST");
+  await post(openedDm("UGUEST"), { signedWith: secret });
+  assert.deepEqual(home.posts.map(({ channel }) => channel), ["DUGUEST"]);
+});
+
+test("Slack Messages tab welcome waits for a later open when Slack fails before accepting it", async (t) => {
+  const connection = await connect();
+  t.after(async () => {
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  t.mock.method(console, "warn", () => {});
+  const home = slackHome(t);
+  const events = captureProductEvents(t);
+  for (const [operation, error] of [["users.info", "internal_error"], ["conversations.history", "ratelimited"], ["chat.postMessage", "internal_error"]]) {
+    home.fail.set(operation!, error!);
+    assert.equal((await post(openedDm("URETRY"), { signedWith: secret })).status, 200);
+    assert.equal(home.calls.at(-1)?.[0], operation);
+    assert.deepEqual(await homeWelcomes(connection.id), [], operation);
+    home.fail.clear();
+  }
+  // Only the attempted send counts, not the failed checks.
+  assert.equal(ownProperties(await events.next()).outcome, "failed");
+  await events.none();
+  assert.equal(home.posts.length, 0);
+  await post(openedDm("URETRY"), { signedWith: secret });
+  assert.deepEqual(home.posts.map(({ channel, text }) => [channel, text]), [["DURETRY", SLACK_DM_WELCOME.en.join("\n\n")]]);
+  assert.deepEqual(await homeWelcomes(connection.id), ["URETRY"]);
+});
+
+test("Slack Messages tab welcome uses the member's language on Auto and names team tools only", async (t) => {
+  const previousKey = process.env.OOMOL_PERSONAL_API_KEY;
+  process.env.OOMOL_PERSONAL_API_KEY = "test-key";
+  const connection = await connect();
+  const personId = randomUUID();
+  const memberId = randomUUID();
+  const personEmail = `${personId}@example.test`;
+  await db.insert(tables.user).values({ id: personId, name: "Member", email: personEmail, emailVerified: true, locale: "de" });
+  await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId: personId, role: "member" });
+  const account = { organizationId: orgId, connectedByUserId: personId, providerConfigId: "pc", remoteProjectId: "proj", status: "active" as const };
+  await db.insert(tables.connection).values([
+    { ...account, provider: "shopify", accountLabel: "Team Store", connectedAccountId: "ca-home-shopify", remoteUserId: orgId },
+    { ...account, provider: "gmail", accountLabel: "Private Mail", ownerMemberId: memberId, connectedAccountId: "ca-home-gmail", remoteUserId: memberId },
+  ]);
+  t.after(async () => {
+    if (previousKey === undefined) delete process.env.OOMOL_PERSONAL_API_KEY;
+    else process.env.OOMOL_PERSONAL_API_KEY = previousKey;
+    await db.delete(tables.connection).where(eq(tables.connection.organizationId, orgId));
+    await db.delete(tables.user).where(eq(tables.user.id, personId));
+    await db.delete(tables.slackConnection).where(eq(tables.slackConnection.id, connection.id));
+    invalidateSlackConnections();
+  });
+  // DMs can use team accounts even when they are off for channels.
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, connection.id));
+  const home = slackHome(t);
+  home.users.set("UGERMAN", { profile: { email: personEmail } });
+  await post(openedDm("UGERMAN"), { signedWith: secret });
+  const [start, more] = SLACK_DM_WELCOME.de;
+  const text = home.posts[0]?.text ?? "";
+  assert.ok(text.startsWith(start + "\n\n") && text.endsWith("\n\n" + more));
+  assert.match(text, /Bereits verbunden und einsatzbereit: Shopify \(Team Store\) —/);
+  assert.doesNotMatch(text, /Private Mail|Gmail/);
 });
 
 test("Slack reacts with :wave: when another member joins a public or private channel, skipping bots, retries, DMs and paused external rooms", async (t) => {

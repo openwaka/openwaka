@@ -1481,7 +1481,7 @@
       }
     ],
     "accuracy": "AI answers can be inaccurate. Check important details before acting on them.",
-    "plan": "Depending on your workspace tier and Slack’s policies, full AI assistant and workspace features may require a paid Slack plan."
+    "plan": "A paid Slack plan is required to use Waka in Slack's AI agent container. Direct messages, channel mentions, and threads work on free Slack plans."
   },
   "Experts": {
     "intro": "Refer a new team and earn 20% on eligible Team subscriptions and credit top-ups for 12 months from the first payment.",

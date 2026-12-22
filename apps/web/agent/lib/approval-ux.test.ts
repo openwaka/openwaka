@@ -10,6 +10,7 @@ import {
   parseTypedApprovalDecision,
 } from "../../lib/approval-copy";
 import { parseApprovalCardContent, parseChatPromptOptions } from "../../lib/web-chat";
+import { LOCALES } from "../../lib/locale";
 import { selectedIndices, webBatchCard } from "../../lib/batch-selection";
 import { alwaysApproved, alwaysOffer, offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import { slackAlwaysSelection, telegramAlwaysSelection, whatsappAlwaysSelection, slackBatchSelection, telegramBatchControls, telegramBudgetSelection, whatsappBudgetSelection } from "./batch-channel-controls";
@@ -564,7 +565,7 @@ describe("approval-ux channel card rendering", () => {
       ];
     };
     assert.equal(container.title.text, "安排「喝水提醒」吗？");
-    assert.equal(container.subtitle.text, "已暂停，等待你的确认。");
+    assert.equal(container.subtitle.text, "已暂停，等待发起人确认。");
     assert.equal(container.child_blocks[0].type, "section");
     assert.equal(
       container.child_blocks[0].text.text,
@@ -606,6 +607,43 @@ describe("approval-ux channel card rendering", () => {
       defaultParts,
     );
     assert.equal(localizedWithdrawn.controls.text, "已失效");
+  });
+
+  it("names the requester on every open Slack approval card and never says anyone can answer", () => {
+    const paused = { type: "mrkdwn", text: "I've paused until someone approves or denies." };
+    const actions = { type: "actions", elements: STD_OPTIONS.map(({ id, label }, i) => ({
+      type: "button", action_id: "eve_input:tool-approval:named:button:" + i, value: id, text: { type: "plain_text", text: label },
+    })) };
+    const cards = [
+      { type: "card", body: { type: "mrkdwn", text: "*Question*" }, subtext: paused, actions: actions.elements },
+      { type: "container", title: { type: "plain_text", text: "Question" }, subtitle: paused, child_blocks: [actions] },
+    ];
+    const expected = {
+      en: ["Waiting for <@U0123456789> to approve or deny.", "Waiting for the requester to approve or deny."],
+      zh: ["等待 <@U0123456789> 批准或拒绝。", "已暂停，等待发起人确认。"],
+      "pt-BR": ["Aguardando <@U0123456789> aprovar ou recusar.", "Aguardando quem fez a solicitação aprovar ou recusar."],
+      de: ["Wartet auf Freigabe oder Ablehnung durch <@U0123456789>.", "Wartet auf Freigabe oder Ablehnung durch die anfragende Person."],
+    };
+    // English cards of other tools otherwise keep Eve's default layout, so they are rendered on their own path.
+    for (const name of ["delete_file", "schedule_task", "connector_execute_action"]) {
+      for (const locale of LOCALES) {
+        for (const block of cards) {
+          const render = (requester?: string) => {
+            const { controls } = localizeSlackApprovalCard({ requester, interaction: {
+              status: "open", call: { name }, request: { kind: "approval", prompt: "Q3?" },
+            } }, { controls: { text: "Q3?", blocks: [block] } }, locale);
+            const shown = controls.blocks[0] as { subtext?: { text: string }; subtitle?: { text: string } };
+            assert.deepEqual(JSON.stringify(controls).match(/eve_input:[^"]+/g), actions.elements.map(e => e.action_id));
+            return (shown.subtext ?? shown.subtitle)?.text;
+          };
+          assert.deepEqual([render("U0123456789"), render()], expected[locale], `${locale} ${name} ${block.type}`);
+        }
+      }
+    }
+    const settled = localizeSlackApprovalCard({ requester: "U0123456789", interaction: {
+      status: "settled", outcome: "accepted", call: { name: "delete_file" }, request: { kind: "approval", prompt: "Q3?" },
+    } }, { controls: { text: "Approved", blocks: [] } });
+    assert.deepEqual(settled.controls, { text: "Approved", blocks: [] });
   });
 
   it("preserves safe Slack user/channel mentions in open and settled schedule cards while escaping dangerous tags", () => {
@@ -684,8 +722,9 @@ describe("approval-ux channel card rendering", () => {
       defaultParts,
       "en",
     );
-    const openEnBlock = openEn.controls.blocks[0] as { title: { text: string }; child_blocks: [{ type: string; text: { type: string; text: string } }] };
+    const openEnBlock = openEn.controls.blocks[0] as { title: { text: string }; subtitle: { text: string }; child_blocks: [{ type: string; text: { type: string; text: string } }] };
     assert.equal(openEnBlock.title.text, "Schedule Weekly standup?");
+    assert.equal(openEnBlock.subtitle.text, "Waiting for the requester to approve or deny.");
     assert.equal(openEnBlock.child_blocks[0].type, "section");
     assert.equal(openEnBlock.child_blocks[0].text.type, "mrkdwn");
     assert.match(openEnBlock.child_blocks[0].text.text, /Remind <@U0123456789> in <#C0123456789> \(not &lt;!here&gt;\)/);

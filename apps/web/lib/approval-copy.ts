@@ -33,7 +33,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Stopped",
     cancelled: "Cancelled",
     expired: "No longer needed",
-    waitingStatus: "I've paused until someone approves or denies.",
+    waitingStatus: "Waiting for the requester to approve or deny.",
     replyWithNumberHint: "Reply with a number to choose.",
     multiplePendingHint: "There are multiple pending approvals. Tap the button on the one you want to confirm.",
   },
@@ -47,7 +47,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "已停止",
     cancelled: "已取消",
     expired: "已失效",
-    waitingStatus: "已暂停，等待你的确认。",
+    waitingStatus: "已暂停，等待发起人确认。",
     replyWithNumberHint: "回复序号或确认词即可选择。",
     multiplePendingHint: "当前有多个待确认的操作，请直接点击对应卡片上的按钮。",
   },
@@ -61,7 +61,7 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Parado",
     cancelled: "Cancelado",
     expired: "Não é mais necessário",
-    waitingStatus: "Pausado aguardando sua aprovação.",
+    waitingStatus: "Aguardando quem fez a solicitação aprovar ou recusar.",
     replyWithNumberHint: "Responda com um número ou confirmação para escolher.",
     multiplePendingHint: "Há várias aprovações pendentes. Toque no botão do cartão que deseja confirmar.",
   },
@@ -75,11 +75,22 @@ export const APPROVAL_COPY: Record<Locale, {
     stopped: "Gestoppt",
     cancelled: "Abgebrochen",
     expired: "Nicht mehr nötig",
-    waitingStatus: "Pausiert, bis eine Freigabe oder Ablehnung vorliegt.",
+    waitingStatus: "Wartet auf Freigabe oder Ablehnung durch die anfragende Person.",
     replyWithNumberHint: "Antworten Sie mit einer Nummer oder einer Bestätigung, um auszuwählen.",
     multiplePendingHint: "Es warten mehrere Freigaben. Tippen Sie auf die Schaltfläche der Karte, die Sie bestätigen möchten.",
   },
 };
+
+/** Only the requester can answer, so name them where the chat knows who they are. */
+export function approvalWaitingStatus(locale: Locale, requester?: string): string {
+  if (!requester) return APPROVAL_COPY[locale].waitingStatus;
+  return {
+    en: `Waiting for ${requester} to approve or deny.`,
+    zh: `等待 ${requester} 批准或拒绝。`,
+    "pt-BR": `Aguardando ${requester} aprovar ou recusar.`,
+    de: `Wartet auf Freigabe oder Ablehnung durch ${requester}.`,
+  }[locale];
+}
 
 const DE_PATTERN = /\b(?:trennen|planen|ausführen|abbrechen|genehmigen|freigeben|ablehnen|persönlich|Konto|Aufgabe|fortfahren|stoppen|löschen|aktualisieren|endgültig)\b/iu;
 const CJK_PATTERN = /[\u3400-\u9fff]/;

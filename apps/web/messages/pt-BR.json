@@ -1481,7 +1481,7 @@
       }
     ],
     "accuracy": "As respostas geradas por IA podem conter erros. Confira as informações importantes antes de agir.",
-    "plan": "Dependendo do plano do workspace e das políticas do Slack, pode ser necessário um plano pago do Slack para usar todos os recursos do assistente de IA e do workspace."
+    "plan": "Para usar a Waka no espaço de agentes de IA do Slack, é necessário um plano pago do Slack. Mensagens diretas, menções em canais e tópicos funcionam nos planos gratuitos do Slack."
   },
   "Experts": {
     "intro": "Indique a Waka a uma nova equipe e ganhe 20% sobre assinaturas do plano Team e recargas de créditos elegíveis por 12 meses a partir do primeiro pagamento.",

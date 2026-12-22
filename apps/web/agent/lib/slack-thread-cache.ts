@@ -8,6 +8,7 @@ const CACHE_PREFIX = "openwaka:slack-thread";
 const HISTORY_PREFIX = "openwaka:slack-history";
 export const SLACK_ACTIVE_PREFIX = "openwaka:slack-active";
 const REFUSAL_PREFIX = "openwaka:slack-ext-refusal:";
+const HOME_WELCOME_PREFIX = "openwaka:slack-home-welcome";
 const MAX_THREAD_MESSAGES = 50;
 const MAX_DELETED_TS = 100;
 const ROOT_ONLY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -469,10 +470,31 @@ export async function claimSlackHistoryRead(teamId: string) {
   return rows.length > 0;
 }
 
+/**
+ * Claim the one-time welcome in a person's DM with Waka. One row per installation and Slack user, so concurrent opens
+ * send one message. It does not expire: clearSlackThreadCache removes it with the installation.
+ */
+export async function claimSlackHomeWelcome(connectionId: string, slackUserId: string): Promise<boolean> {
+  const rows = await db.execute(sql`
+    INSERT INTO chat_state_cache (key_prefix, cache_key, value)
+    SELECT ${HOME_WELCOME_PREFIX}, ${`${connectionId}:${slackUserId}`}, '1'
+    FROM slack_connection WHERE id = ${connectionId} FOR KEY SHARE
+    ON CONFLICT (key_prefix, cache_key) DO NOTHING
+    RETURNING 1
+  `, "objects");
+  return rows.length > 0;
+}
+
+export async function releaseSlackHomeWelcome(connectionId: string, slackUserId: string): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM chat_state_cache WHERE key_prefix = ${HOME_WELCOME_PREFIX} AND cache_key = ${`${connectionId}:${slackUserId}`}
+  `);
+}
+
 export async function clearSlackThreadCache(connectionId: string, database: Pick<typeof db, "execute"> = db): Promise<void> {
   await database.execute(sql`
     DELETE FROM chat_state_cache
-    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
+    WHERE key_prefix IN (${CACHE_PREFIX}, ${FOLLOW_PREFIX}, ${MUTE_PREFIX}, ${SLACK_ACTIVE_PREFIX}, ${HOME_WELCOME_PREFIX}) AND split_part(cache_key, ':', 1) = ${connectionId}
   `);
 }
 

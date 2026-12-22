@@ -1,4 +1,4 @@
-import type { DocVisibility } from "@waka/db";
+import type { DocKind, DocVisibility } from "@waka/db";
 import type { Locale } from "@/lib/locale";
 
 export class DocsRequestError extends Error {
@@ -24,4 +24,4 @@ export function docsErrorText(error: unknown, locale: Locale, operation: "read" 
   if (operation === "read") return zh ? "无法检查文档更新，请检查连接后重试。" : pt ? "Não foi possível verificar atualizações do documento. Confira sua conexão e tente novamente." : de ? "Updates für das Dokument konnten nicht geprüft werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut." : "Could not check for document updates. Check your connection and retry.";
   return zh ? "网络连接失败，操作结果未确认。请检查连接后重试。" : pt ? "Falha na conexão; o resultado não foi confirmado. Confira sua conexão e tente novamente." : de ? "Die Verbindung ist fehlgeschlagen, das Ergebnis ist nicht bestätigt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut." : "Connection failed; the result is unconfirmed. Check your connection and retry.";
 }
-export type DocRow = { id: string; title: string; createdByUserId: string | null; creatorName: string | null; visibility: DocVisibility; createdAt: string; canManage: boolean; version: { number: number; createdAt: string } | null };
+export type DocRow = { id: string; title: string; kind: DocKind; createdByUserId: string | null; creatorName: string | null; visibility: DocVisibility; createdAt: string; canManage: boolean; version: { number: number; createdAt: string } | null };

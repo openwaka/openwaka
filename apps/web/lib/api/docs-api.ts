@@ -4,8 +4,9 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, docDataConfirmation, docDataFile, docDataStore, docKind, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
+import { describeDocData, docLiveData } from "./doc-data";
 
 export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 export const DOC_ROBOTS_METADATA = {
@@ -38,14 +39,15 @@ export function docContentCsp(origin?: string, publishingOrigin = appBaseURL(), 
   const scriptSrc = [...sources].join(" ") || "'none'";
   return `sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: https:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
 }
-export function docHtmlContentCsp(origin?: string, frame = false) {
+/** A page with live data gets no popups and no downloads: each could carry rows away in an address. */
+export function docHtmlContentCsp(origin?: string, frame = false, live = false) {
   const url = frame && origin ? URL.parse(origin) : null;
   const runtime = url && ["http:", "https:"].includes(url.protocol) ? ` ${url.origin}${DOC_FRAME_SCRIPT_PATH}` : "";
-  return `sandbox allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`;
+  return `sandbox ${live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"}; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${live ? "; worker-src 'none'; webrtc 'block'" : ""}`;
 }
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403 })[error.code]);
   return docJson({ error: "doc_unavailable" }, 503);
 }
 export function docVersionParam(url: URL) {
@@ -82,7 +84,8 @@ export async function docDetailResponse(docId: string, userId: string | null, ve
   }
   // Members see the team in the reader's toolbar; visitors get no organization identifiers.
   const organization = f.member ? await db.query.organization.findFirst({ where: { id: f.doc.organizationId }, columns: { name: true } }).then((row) => row ?? null) : null;
-  return docJson({ id: f.doc.id, title: f.doc.title, visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
+  const live = await docDataStore.live([f.version.id, f.currentVersionId]);
+  return docJson({ id: f.doc.id, title: f.doc.title, kind: docKind(live.has(f.currentVersionId)), live: live.has(f.version.id), visibility: f.doc.visibility, organizationId: f.member ? f.doc.organizationId : undefined, organizationName: organization?.name,
     viewerRelation: !f.member ? "visitor" : !f.doc.createdByUserId ? "service_created" : f.doc.createdByUserId === userId ? "creator" : "other_member",
     member: f.member, canManage: f.canManage, currentVersion: f.currentVersion, attachments, attachmentsStatus,
     createdByUserId: f.canManage ? f.doc.createdByUserId : undefined,
@@ -94,30 +97,48 @@ export async function docHistoryResponse(actor: DocActor, docId: string) {
   const versions = await listDocVersions(actor, docId);
   return docJson({ items: versions.map(v => ({ number: v.number, sourceFormat: v.sourceFormat, createdAt: v.createdAt, publisherName: v.publisher?.name ?? null })) });
 }
+/** Nothing changed yet: the dialog shows this, and sends `confirm` back when the person agrees. */
+async function dataConfirmation(versionId: string, visibility: DocVisibility, memberIds: string[]) {
+  const records = await docDataStore.list(versionId);
+  return docJson({ error: "data_confirmation_required", confirm: docDataConfirmation(versionId, records, visibility, memberIds), sources: await describeDocData(records) }, 409);
+}
 export async function docManageResponse(actor: DocActor & { role?: string }, docId: string, body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new DocError("invalid_doc");
   const b = body as Record<string, unknown>;
-  if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic", "sharedMemberIds"].includes(k))
+  if (Object.keys(b).some(k => !["title", "visibility", "confirmPublic", "sharedMemberIds", "confirmData"].includes(k))
+    || (b.confirmData !== undefined && typeof b.confirmData !== "string")
     || (b.title !== undefined && typeof b.title !== "string")
     || (b.visibility !== undefined && b.visibility !== "team" && b.visibility !== "specific" && b.visibility !== "public")
     || (b.sharedMemberIds !== undefined && (!Array.isArray(b.sharedMemberIds) || b.sharedMemberIds.some(id => typeof id !== "string")))) {
     throw new DocError("invalid_doc");
   }
   if (b.visibility === "public" && b.confirmPublic !== true) return docJson({ error: "public_confirmation_required" }, 400);
-  const { doc, previousVisibility } = await updateDocWithPreviousVisibility(actor, docId, { title: b.title as string | undefined, visibility: b.visibility as DocVisibility | undefined, sharedMemberIds: b.sharedMemberIds as string[] | undefined });
+  const patch = { title: b.title as string | undefined, visibility: b.visibility as DocVisibility | undefined, sharedMemberIds: b.sharedMemberIds as string[] | undefined, confirmData: b.confirmData as string | undefined };
+  const updated = await updateDocWithPreviousVisibility(actor, docId, patch).catch(async error => {
+    if (!(error instanceof DocError) || error.code !== "data_confirmation_required") throw error;
+    const { doc, version } = await readDoc({ ...actor, docId });
+    return dataConfirmation(version.id, patch.visibility ?? doc.visibility, patch.sharedMemberIds ?? []);
+  });
+  if (updated instanceof Response) return updated;
+  const { doc, previousVisibility } = updated;
   if (doc.visibility !== previousVisibility) {
     captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined });
   }
   return docJson(doc);
 }
 export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
-  const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean } | null;
-  if (!b || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
-  const r = await restoreDocVersion(actor, docId, { version: b.version!, expectedVersion: b.expectedVersion! }, blobs, "reader");
+  const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean; confirmData?: unknown } | null;
+  if (!b || (b.confirmData !== undefined && typeof b.confirmData !== "string") || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
+  const r = await restoreDocVersion(actor, docId, { version: b.version!, expectedVersion: b.expectedVersion!, confirmData: b.confirmData }, blobs, "reader").catch(async error => {
+    if (!(error instanceof DocError) || error.code !== "data_confirmation_required") throw error;
+    const { doc, version } = await readDoc({ ...actor, docId, version: b.version });
+    return dataConfirmation(version.id, doc.visibility, doc.visibility === "specific" ? (await listDocAccessMembers(actor, docId)).map(member => member.memberId) : []);
+  });
+  if (r instanceof Response) return r;
   return docJson({ id: r.doc.id, version: r.version.number });
 }
-export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion }: { version: number; expectedVersion: number }, blobs: BlobStore, surface: "reader" | "chat") {
-  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs);
+export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion, confirmData }: { version: number; expectedVersion: number; confirmData?: string }, blobs: BlobStore, surface: "reader" | "chat") {
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs, confirmData);
   captureProductEvent("waka_doc_version_restored", {
     userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
   }, { source_surface: surface });
@@ -141,10 +162,43 @@ export function docFileHeaders(title: string, version: number, format: "html" | 
   return { ...HEADERS, "content-disposition": `${disposition}; filename*=UTF-8''${name}` };
 }
 
-export async function docFileResponse(input: { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal }) {
+export async function docDataResponse(input: { docId: string; userId: string | null; version?: number; snapshot?: string }) {
+  const found = await readDoc(input);
+  const live = input.snapshot === undefined || found.version.sourceSha256 === input.snapshot ? await docLiveData(found, true) : null;
+  if (!live) throw new DocError("not_found");
+  return docJson(live);
+}
+
+type DocFileInput = { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal;
+  /** The browser's Sec-Fetch-Dest and Sec-Fetch-Site. Plain-HTTP hosts do not get them. */
+  destination?: string | null; site?: string | null };
+
+async function docLiveFileResponse(input: DocFileInput, f: Awaited<ReturnType<typeof openDocHtml>>, sources: Parameters<typeof withDocData>[1]) {
+  const snapshot = Buffer.from(await new Response(f.body).arrayBuffer());
+  const headers = { ...HEADERS, "content-type": "text/html; charset=utf-8", "x-dns-prefetch-control": "off" };
+  if (input.mode !== "frame") {
+    const file = docDataFile(withDocData(snapshot, sources), f.doc.title);
+    return new Response(file, { headers: { ...headers, ...docFileHeaders(f.doc.title, f.version.number, "html"), "content-length": String(file.byteLength), "content-security-policy": docHtmlContentCsp(undefined, false, true) } });
+  }
+  // Outside the reader nothing stops the page from navigating away with its rows. Without proof of the frame, the reader sends them instead.
+  if (input.destination === "document") return new Response(null, { status: 303, headers: { ...HEADERS, location: docReaderPath(input.docId, input.version) } });
+  const page = withDocData(snapshot, input.destination === "iframe" ? sources : {});
+  return new Response(withDocFrameScript(new Blob([page]).stream(), page.byteLength), {
+    headers: { ...headers, ...docFileHeaders(f.doc.title, f.version.number, "html", "inline"), "content-security-policy": docHtmlContentCsp(input.origin, true, true) },
+  });
+}
+
+export async function docFileResponse(input: DocFileInput) {
   const f = await openDocHtml(input);
   const frame = input.mode === "frame";
   const interactive = f.version.sourceFormat === "html";
+  // A framed page may not replace itself with another Doc, whose rules can be looser than its own.
+  if (frame && interactive && input.destination === "iframe" && input.site !== "same-origin") {
+    await f.body.cancel();
+    throw new DocError("not_found");
+  }
+  const live = await docLiveData(f, !frame);
+  if (live) return docLiveFileResponse(input, f, live.sources);
   return new Response(frame ? withDocFrameScript(f.body, interactive ? f.version.size : undefined) : f.body, {
     headers: {
       ...docFileHeaders(f.doc.title, f.version.number, "html", input.mode === "attachment" || !input.mode ? "attachment" : "inline"),

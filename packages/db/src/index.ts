@@ -148,6 +148,7 @@ export {
   restoreDoc,
   deleteDoc,
   pruneDocArtifacts,
+  docDataConfirmation,
 } from "./docs";
 
 export {

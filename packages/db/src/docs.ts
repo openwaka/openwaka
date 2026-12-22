@@ -19,7 +19,7 @@ import {
   type DocAttachment,
   type DocAttachmentMeta,
 } from "./doc-source";
-import { DOC_DATA_HEAD, docDataFingerprint, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
+import { DOC_DATA_HEAD, docDataFingerprint, docKind, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
 import { docDataStore } from "./doc-data-store";
 import { DOC_UI_KIT } from "./doc-ui-kit";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
@@ -450,7 +450,8 @@ export async function listDocs(actor: Publisher | ReturnType<typeof teamDocReade
     database.selectDistinct({ id: tables.doc.createdByUserId, name: tables.user.name }).from(tables.doc).leftJoin(tables.user, eq(tables.doc.createdByUserId, tables.user.id)).where(whereSql("doc", visible)),
   ]);
   if (ordered) { const positions = new Map(ordered.map((d, i) => [d.id, i])); rows.sort((a, b) => positions.get(a.id)! - positions.get(b.id)!); }
-  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
+  const live = await docDataStore.live(rows.flatMap(({ versions }) => versions[0]?.id ?? []));
+  return { items: rows.slice(0, limit).map(({ versions, creator, ...doc }) => ({ ...doc, kind: docKind(live.has(versions[0]?.id ?? "")), creatorName: creator?.name ?? null, canManage: !!auth && mayManage(auth, doc), version: versions[0] ?? null })),
     nextOffset: (ordered?.length ?? rows.length) > limit ? offset + limit : null, total,
     creators: creators.map(d => ({ id: d.id ?? "deleted", name: d.name })) };
 }
@@ -468,7 +469,7 @@ export async function readDoc(input: { teamOnly?: boolean; [teamRead]?: true; [t
   if (!version || !current) throw new DocError("not_found");
   const auth = member ? await authority({ organizationId: doc.organizationId, userId: member.userId })
     : teamReader && input[teamPublish] ? await authority(teamDocPublisher(doc.organizationId, input[teamTask])) : null;
-  return { doc, version, sourceFormat: version.sourceFormat, currentVersion: current.number, member: Boolean(member), canManage: !!auth && mayManage(auth, doc) };
+  return { doc, version, sourceFormat: version.sourceFormat, currentVersion: current.number, currentVersionId: current.id, member: Boolean(member), canManage: !!auth && mayManage(auth, doc) };
 }
 type DocHtmlInput = Parameters<typeof readDoc>[0] & { blobs: BlobStore; snapshot?: string };
 

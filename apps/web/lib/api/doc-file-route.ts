@@ -18,6 +18,7 @@ export async function serveDocFile(request: Request, docId: string, mode: DocFil
     const origin = share ? (isDocsPublicHost(request) ? share : new URL(authBaseURL()).origin) : url.origin;
     return await docFileResponse({
       blobs, docId, mode, origin, signal: request.signal,
+      destination: request.headers.get("sec-fetch-dest"), site: request.headers.get("sec-fetch-site"),
       userId, version, snapshot: docSnapshotParam(url),
     });
   } catch (error) {

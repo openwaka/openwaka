@@ -18,6 +18,12 @@ export const DOC_DATA_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 /** `rows` is the path to the list, empty when the result is the list. `fields` are the only values kept from each row. */
 export type DocDataSelection = { rows: string; fields: string[] };
 
+/** A Doc whose current version has live data is called a Site. Only the name differs, so nothing stores it. */
+export type DocKind = "doc" | "site";
+export function docKind(currentVersionHasSources: boolean): DocKind {
+  return currentVersionHasSources ? "site" : "doc";
+}
+
 /** What the publisher approved. Exactly one of the three account columns is set. */
 export type DocDataSource = {
   name: string;
@@ -48,6 +54,8 @@ export type DocDataRecord = DocDataSource & {
 
 /** Where sources and their last rows live. Every write names the `nextAttemptAt` it saw, so a stale writer changes nothing. */
 export interface DocDataStore {
+  /** Which of these versions have sources. */
+  live(versionIds: string[]): Promise<Set<string>>;
   list(versionId: string, tx?: Database): Promise<DocDataRecord[]>;
   /** Attach sources to a new version and erase the rows of the one it replaces, in the publication's transaction. */
   save(tx: Database, versionId: string, sources: readonly DocDataSource[], replacedVersionId?: string): Promise<void>;

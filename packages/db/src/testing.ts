@@ -28,6 +28,7 @@ export function memoryDocData(t: TestContext) {
   const find = ({ versionId, name }: Pick<DocDataRecord, "versionId" | "name">) => rows.find(row => row.versionId === versionId && row.name === name);
   const empty = { data: null, fetchedAt: null, lastError: null };
   const memory: DocDataStore = {
+    live: async ids => new Set(rows.map(row => row.versionId).filter(id => ids.includes(id))),
     list: async versionId => rows.filter(row => row.versionId === versionId).map(row => ({ ...row })),
     async save(_tx, versionId, sources, replacedVersionId) {
       for (const row of rows) if (row.versionId === replacedVersionId) Object.assign(row, empty, { nextAttemptAt: new Date() });
@@ -49,7 +50,7 @@ export function memoryDocData(t: TestContext) {
     },
     async erase(source, now) { Object.assign(find(source) ?? {}, empty, { nextAttemptAt: now, lastError: "not_allowed" }); },
   };
-  for (const method of ["list", "save", "claim", "settle", "erase"] as const) t.mock.method(docDataStore, method, memory[method]);
+  for (const method of ["live", "list", "save", "claim", "settle", "erase"] as const) t.mock.method(docDataStore, method, memory[method]);
   return rows;
 }
 

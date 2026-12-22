@@ -7,6 +7,7 @@ import { readDocPdf, type DocSourceFormat } from "@waka/db";
 import { chromium, type Browser, type Route } from "playwright-core";
 
 import { authBaseURL } from "../auth/origin";
+import { docLiveData } from "./doc-data";
 
 const PDF_ORIGIN = "https://doc-pdf.invalid";
 const RUNTIME = "/docs-runtime/v1";
@@ -19,7 +20,8 @@ let exportsInProgress = 0;
 let serverlessExecutable: Promise<string> | undefined;
 
 export function exportDocPdf(input: Parameters<typeof readDocPdf>[0], signal?: AbortSignal) {
-  return readDocPdf(input, (html, format) => renderDocPdf(html, format, authBaseURL(), signal));
+  return readDocPdf(input, (html, format) => renderDocPdf(html, format, authBaseURL(), signal),
+    async found => (await docLiveData(found, true))?.sources ?? null);
 }
 
 /** Render a verified publication with its print stylesheet. The browser receives only routed assets. */

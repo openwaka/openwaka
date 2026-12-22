@@ -2,10 +2,10 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "b27ab345-e05e-49bb-bb39-163f101519c9",
+  "id": "e6e28761-0ca2-46e1-94dc-df8cfddb0909",
   "prevIds": [
-    "d4068bf5-9c4d-4e3e-a4bc-401bbe60b7a4",
-    "94ef6213-d231-44cc-902e-879ed1ddf626"
+    "d94db108-2efa-4d13-bc58-cfe5e14c8b08",
+    "453d93b9-e4db-4798-b0b1-bd7d8c2fcbab"
   ],
   "footprints": [
     {
@@ -523,7 +523,7 @@
         "schema": "public",
         "table": "proactive_routine_state",
         "name": "proactive_routine_state_pause_check",
-        "value": "(\"status\" = 'active' AND \"pauseReason\" IS NULL) OR (\"status\" = 'paused' AND \"pauseReason\" IS NOT NULL AND \"pauseReason\" IN ('manual', 'quiet_small_workspace', 'quiet_free_84d'))",
+        "value": "(\"status\" = 'active' AND \"pauseReason\" IS NULL) OR (\"status\" = 'paused' AND \"pauseReason\" IS NOT NULL AND \"pauseReason\" IN ('manual', 'not_enabled', 'quiet_small_workspace', 'quiet_free_84d'))",
         "entityType": "checks"
       }
     },

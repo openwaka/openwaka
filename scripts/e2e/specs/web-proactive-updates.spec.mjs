@@ -55,6 +55,10 @@ test("admins pause and resume system routines, members only read them", async t 
   t.assert.ok(await fits(phone));
   await shot(t, phone, "system-routines-mobile", "A member reads the same list on a 375 px screen, without controls.");
 
+  await t.query(`UPDATE proactive_routine_state SET "pauseReason"='not_enabled',"pausedByUserId"=NULL WHERE "organizationId"=$1 AND kind='heartbeat'`, [team.id]);
+  list = await open(page);
+  await list.getByText("Not started yet. It starts when an admin resumes it.").waitFor();
+  await shot(t, page, "system-routines-existing-team", "A team that had Slack before the routines existed starts them itself.");
   await list.getByRole("button", { name: "Resume Heartbeat" }).click();
   await page.getByText("System routine resumed", { exact: true }).waitFor();
   t.assert.equal(await list.getByText(/^Next check /).count(), 2);

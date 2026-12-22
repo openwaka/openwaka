@@ -25,7 +25,7 @@ Most checks end in silence. Waka writes only when it finds something concrete.
 
 All three need a [connected Slack workspace](channel-slack.md) and use the team's credits, even when a check ends in silence. When credits run out, they stop until there are credits again.
 
-Heartbeat and Workflow Discovery, together called System routines, start by themselves once Slack is connected. Everyone on the team can see them. Only admins can pause or resume them, or turn cover on.
+Heartbeat and Workflow Discovery, together called System routines, start by themselves once Slack is connected. If your team connected Slack before these routines existed, they stay paused until an admin resumes them. Everyone on the team can see them. Only admins can pause or resume them, or turn cover on.
 
 Waka reads team tasks, team Docs and the public channels it has joined. Out-of-office cover can also read the private channel where the question was asked.
 

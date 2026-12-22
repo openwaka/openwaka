@@ -2,7 +2,7 @@
 id: proactive-updates
 title: Atualizações proativas e cobertura de ausências
 summary: Quando a Waka escreve no Slack sem ser chamada, como admins pausam as Rotinas do sistema e como ela responde a perguntas factuais para colegas ausentes.
-source: b77e1b35cd91
+source: 2c86e871d197
 ---
 
 ## O que faz
@@ -19,7 +19,7 @@ A maioria das verificações termina em silêncio. A Waka só escreve quando enc
 
 As três precisam de um [workspace do Slack conectado](channel-slack.md) e usam os créditos da equipe, mesmo quando a verificação termina em silêncio. Quando os créditos acabam, elas param até haver créditos de novo.
 
-Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam sozinhas depois que o Slack é conectado. Toda a equipe pode vê-las. Só admins podem pausá-las, retomá-las ou ativar a cobertura.
+Heartbeat e Descoberta de rotinas, chamadas juntas de Rotinas do sistema, começam sozinhas depois que o Slack é conectado. Se a equipe já usava o Slack antes de essas rotinas existirem, elas ficam pausadas até um admin retomá-las. Toda a equipe pode vê-las. Só admins podem pausá-las, retomá-las ou ativar a cobertura.
 
 A Waka lê as tarefas da equipe, os Docs da equipe e os canais públicos em que entrou. A cobertura de ausências também pode ler o canal privado em que a pergunta foi feita.
 

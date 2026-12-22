@@ -34,7 +34,7 @@ export const events = {
     reason: ["window_closed", "notice_failed", "expired", "invalid_result", "recipient_replied", "send_failed"], channel, failure_notice: "boolean",
   },
   waka_system_routine_toggled: {
-    routine, action: ["pause", "resume"], previous: ["none", "manual", "quiet_small_workspace", "quiet_free_84d"],
+    routine, action: ["pause", "resume"], previous: ["none", "manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"],
   },
   waka_system_routine_run: {
     routine, outcome: ["delivered", "silent", "failed", "no_activity", "quiet", "paused", "no_channel", "no_credits"],

@@ -605,6 +605,7 @@
   "routineNextCheck": "Nächste Prüfung {time}",
   "routineNeedsSlack": "Zum Starten Slack verbinden",
   "routinePausedManual": "Von einem Admin pausiert",
+  "routineNotEnabled": "Noch nicht gestartet. Sie beginnt, sobald ein Admin sie fortsetzt.",
   "routinePausedSmall": "Pausiert, weil es in diesem kleinen Team ruhig ist. Ein Admin kann sie fortsetzen.",
   "routinePausedFree": "Nach 84 Tagen ohne Nachrichten pausiert. Sie läuft weiter, sobald jemand schreibt.",
   "routinePaused": "Systemroutine pausiert",

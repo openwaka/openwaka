@@ -105,6 +105,14 @@ test("planning, claiming, backoff and pauses in the database", async t => {
   assert.deepEqual(await statuses(), ["active", "active"]);
   assert.equal(await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: false, now }), null, "nothing to change");
 
+  // Teams that had Slack before the routines existed stay off through new messages, until an admin resumes them.
+  await db.update(tables.proactiveRoutineState).set({ status: "paused", pauseReason: "not_enabled", nextEligibleAt: null }).where(eq(tables.proactiveRoutineState.organizationId, orgId));
+  await recordHumanActivity(orgId, new Date(now.getTime() + 1_000));
+  await planRoutines(now);
+  assert.deepEqual(await statuses(), ["not_enabled", "not_enabled"]);
+  await setRoutinePaused({ organizationId: orgId, userId, kind: "heartbeat", paused: false, now });
+  assert.deepEqual(await statuses(), ["active", "not_enabled"]);
+
   // An older message never moves the latest activity back.
   await recordHumanActivity(orgId, at("2026-01-01T00:00:00Z"));
   assert.equal((await routineTeam(orgId))!.lastHumanActivityAt?.toISOString(), "2026-12-22T08:00:01.000Z");

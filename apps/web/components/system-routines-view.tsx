@@ -14,6 +14,7 @@ import type { TranslationKey } from "@/lib/i18n";
 
 const PAUSE_REASONS: Record<NonNullable<RoutineView["pauseReason"]>, TranslationKey> = {
   manual: "routinePausedManual",
+  not_enabled: "routineNotEnabled",
   quiet_small_workspace: "routinePausedSmall",
   quiet_free_84d: "routinePausedFree",
 };

@@ -904,7 +904,8 @@ export const proactiveRoutineState = pgTable("proactive_routine_state", {
   kind: text({ enum: ["heartbeat", "workflow_discovery"] }).notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   // Set only while paused. A manual pause never ends by itself; a quiet pause can.
-  pauseReason: text({ enum: ["manual", "quiet_small_workspace", "quiet_free_84d"] }),
+  /** `not_enabled`: the team had Slack before the routines existed, and no admin has turned this one on. */
+  pauseReason: text({ enum: ["manual", "not_enabled", "quiet_small_workspace", "quiet_free_84d"] }),
   // The admin of a manual pause. Null for quiet pauses and after that account is deleted.
   pausedByUserId: text().references(() => user.id, { onDelete: "set null" }),
   // The latest pause, moved to the resume when an admin resumes: a quiet period that began before it cannot pause again.
@@ -921,7 +922,7 @@ export const proactiveRoutineState = pgTable("proactive_routine_state", {
   uniqueIndex("proactive_routine_state_org_kind_key").on(t.organizationId, t.kind),
   index("proactive_routine_state_due_idx").on(t.nextEligibleAt).where(sql`${t.status} = 'active'`),
   check("proactive_routine_state_kind_check", sql`${t.kind} IN ('heartbeat', 'workflow_discovery')`),
-  check("proactive_routine_state_pause_check", sql`(${t.status} = 'active' AND ${t.pauseReason} IS NULL) OR (${t.status} = 'paused' AND ${t.pauseReason} IS NOT NULL AND ${t.pauseReason} IN ('manual', 'quiet_small_workspace', 'quiet_free_84d'))`),
+  check("proactive_routine_state_pause_check", sql`(${t.status} = 'active' AND ${t.pauseReason} IS NULL) OR (${t.status} = 'paused' AND ${t.pauseReason} IS NOT NULL AND ${t.pauseReason} IN ('manual', 'not_enabled', 'quiet_small_workspace', 'quiet_free_84d'))`),
   check("proactive_routine_state_proposal_check", sql`${t.proposalCount} >= 0`),
 ]);
 

@@ -9,7 +9,7 @@ import { currentSubscriptionWhere } from "./billing/stripe";
 export const ROUTINE_KINDS = ["heartbeat", "workflow_discovery"] as const;
 export type RoutineKind = (typeof ROUTINE_KINDS)[number];
 export type RoutineState = typeof tables.proactiveRoutineState.$inferSelect;
-export type PauseReason = NonNullable<RoutineState["pauseReason"]>;
+type QuietPause = "quiet_small_workspace" | "quiet_free_84d";
 
 const DAY_MS = 86_400_000;
 const CHECK_IN_HOURS = [9, 15];
@@ -63,7 +63,7 @@ export type QuietFacts = {
 
 /** Whether a quiet team's routine runs, waits for the next message or pauses. */
 export async function quietDecision({ now, paid, installedAt, lastActivityAt, state, slackMembers }: QuietFacts): Promise<
-  "run" | "wait" | Exclude<PauseReason, "manual">
+  "run" | "wait" | QuietPause
 > {
   const quietSince = lastActivityAt ?? state.createdAt;
   const quietDays = (now.getTime() - quietSince.getTime()) / DAY_MS;
@@ -90,7 +90,7 @@ export async function recordHumanActivity(organizationId: string, at = new Date(
 }
 
 /** Pause both routines of a quiet team. A manual pause stays as it is. */
-export async function pauseQuietRoutines(organizationId: string, pauseReason: Exclude<PauseReason, "manual">, at: Date): Promise<void> {
+export async function pauseQuietRoutines(organizationId: string, pauseReason: QuietPause, at: Date): Promise<void> {
   const { proactiveRoutineState: state } = tables;
   await db.update(state).set({ status: "paused", pauseReason, pausedAt: at, pausedByUserId: null, nextEligibleAt: null })
     .where(and(eq(state.organizationId, organizationId), eq(state.status, "active")));

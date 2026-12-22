@@ -252,6 +252,7 @@ A due row is claimed by moving `nextEligibleAt` before anything else happens. An
 
 | Trigger | Result | Ends |
 | --- | --- | --- |
+| The team had Slack before the routines were released | `not_enabled`, both routines, written once by the migration | An admin |
 | An admin pauses a routine | `manual`, for that routine | An admin resumes it |
 | At most two full Slack members, installed for four days, quiet for three | `quiet_small_workspace`, both routines | An admin resumes it |
 | Free plan, quiet for 21 days | Runs are skipped, the state stays active | The next message |

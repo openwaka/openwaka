@@ -18,13 +18,15 @@ const SPEND_ORDER = sql`
 `;
 
 /**
- * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack
- * workspace, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
+ * When each starter stage unlocks, as a condition on the team row `o`: at once for `signup`, a connected Slack workspace
+ * or Microsoft Teams organization, a member's linked WhatsApp, Telegram or iMessage account, and a second member or a paid plan (an active or
  * past-due Stripe subscription).
  */
 const STARTER_CONDITIONS: Record<StarterStage, SQL> = {
   signup: sql`true`,
-  slack: sql`EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)`,
+  // Keep the historical grant source and unique index. Connecting both earns the same stage once.
+  slack: sql`EXISTS (SELECT 1 FROM slack_connection s WHERE s."organizationId" = o.id)
+    OR EXISTS (SELECT 1 FROM teams_connection t WHERE t."organizationId" = o.id)`,
   chat_app: sql`EXISTS (SELECT 1 FROM member m JOIN whatsapp_binding w ON w."memberId" = m.id
       WHERE m."organizationId" = o.id AND w."waUserId" IS NOT NULL)
     OR EXISTS (SELECT 1 FROM member m JOIN telegram_binding t ON t."memberId" = m.id

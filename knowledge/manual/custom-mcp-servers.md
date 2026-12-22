@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An MCP server is a service that offers tools to AI assistants. When a team admin adds one, Waka can find and use its tools in every member's chats in that team, alongside its other abilities.
+An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. Custom MCP tools are unavailable in Microsoft Teams.
 
 ## Availability and prerequisites
 

@@ -366,14 +366,15 @@ test("a deployment that already hosts its one team creates no account and no sec
   await addTeam(owner);
   t.mock.property(process, "env", { ...process.env, WAKA_MULTI_TEAM: "" });
   const email = newEmail("late");
-  const teams = await db.$count(tables.organization);
-  const calls = slackApi(t, { email });
+  // Other test files create teams concurrently in this database. Scope the assertion to this installation.
+  const team = { ...workspace, name: `Late-${randomUUID()}` };
+  const calls = slackApi(t, { email, team });
   const result = await finish(await start());
   assert.equal(result.path, "/login?slack=team_limit");
   assert.equal(result.session, undefined);
   assert.equal(calls.at(-1), "apps.uninstall xoxb-new");
   assert.equal(await userByEmail(email), undefined);
-  assert.equal(await db.$count(tables.organization), teams);
+  assert.equal(await db.$count(tables.organization, eq(tables.organization.name, team.name)), 0);
   assert.equal(await connection(), undefined);
 });
 

@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: f14eb39db1d6
+source: 6573005dab5b
 ---
 
 ## Überblick
@@ -11,7 +11,7 @@ Waka kann später eine gespeicherte Anweisung ausführen, etwa eine Erinnerung o
 
 Zeitpläne sind einmalig, wöchentlich (an gewählten Tagen oder jeden Tag), monatlich (Tag 1 bis 31; kürzere Monate nutzen ihren letzten Tag) oder alle N Minuten. Uhrzeiten richten sich nach Ihrer Zeitzone bei der Erstellung (Konto, sonst Team, sonst UTC).
 
-Persönliche Aufgaben sind in Direktchats die Voreinstellung. Nur Sie sehen sie und sie dürfen Ihre privaten Dateien und Konten nutzen. In gemeinsamen Slack-Chats sind Team-Aufgaben voreingestellt. Alle Mitglieder sehen sie und sie nutzen nur Teamressourcen. In verifizierten internen Chats können sie Kollegen suchen und [Team-Docs aktualisieren](online-docs.md).
+In Direktchats sind persönliche Aufgaben voreingestellt. Nur Sie sehen sie. Gemeinsame Chats in Slack und Teams verwenden standardmäßig Teamaufgaben. Alle Mitglieder sehen sie und sie nutzen nur Teamressourcen. Persönliche Aufgaben können Ihre Konten nutzen, außerhalb von Teams auch Ihre privaten Dateien. Teamaufgaben können in verifizierten internen Chats außerhalb von Teams Kollegen suchen und [Team-Docs aktualisieren](online-docs.md).
 
 Persönliche Aufgaben können den Chat fortsetzen oder separat laufen. Team-Aufgaben laufen immer separat. Ein separater Lauf beginnt mit der Anweisung, dem Aufgabengedächtnis und den letzten drei Ergebnissen. [Automatisierungsvorlagen](automation-templates.md) führen durch die Einrichtung im Chat. Mit „Eigene Aufgabe“ erstellte Aufgaben sind persönlich und laufen separat. Die Ergebnisse gehen an den Web-Chat oder auf Wunsch an Ihr verknüpftes WhatsApp-, Telegram- oder iMessage-Konto.
 
@@ -21,7 +21,7 @@ Für Webhooks und Slack-Nachrichten siehe [Ereignisaktionen](event-triggers.md).
 
 ## Verfügbarkeit und Voraussetzungen
 
-Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack und auf der Seite Geplante Aufgaben der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
+Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iMessage-Chats, in Slack, im [Microsoft-Teams-Pilotprojekt](channel-teams.md) und auf der Seite Geplante Aufgaben der Web-App. Jeder Lauf zählt als normale Anfrage. In WhatsApp kann ein Ergebnis, das mehr als 24 Stunden nach Ihrer letzten Nachricht gesendet wird, warten, bis Sie wieder schreiben.
 
 ## Verwendung
 
@@ -46,9 +46,10 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Ein Nachfassen wird nur dann ohne Freigabe gespeichert, wenn es persönlich und einmalig ist, für diesen Chat gilt, innerhalb von 7 Tagen fällig ist, kein eigenes AIsa-Datenbudget hat und Sie weniger als 5 aktive einmalige persönliche Aufgaben haben.
 - Eine Aufgabe kann ein vorab freigegebenes AIsa-Datenbudget pro Lauf haben, das mit Ihrer Freigabe im Chat oder auf der Seite Geplante Aufgaben festgelegt wird. Kostenpflichtige AIsa-Abfragen innerhalb dieses Budgets laufen bei jedem geplanten Lauf automatisch. Das Erhöhen oder Aktivieren des Budgets, das Ändern der Anweisung, des Zeitplans oder der Sichtbarkeit einer Aufgabe oder das Fortsetzen im Chat erfordert Ihre Freigabe. Wird eine Team-Aufgabe wieder auf persönlich gestellt, müssen Sie außerdem die vollständige Anweisung angeben, damit Sie prüfen können, was in Ihrem Namen läuft.
 - Ein Lauf kann keine Aufgaben erstellen und keine anderen Aktionen ausführen, die eine Freigabe brauchen. Er kann seine eigene persönliche Aufgabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen nach der Erstellung, wenn die Aufgabe kein ausdrückliches positives AIsa-Datenbudget hat).
-- Konto-Tools mit **Auto** dürfen laufen. **Fragen** und **Aus** verhindern die Ausführung.
+- In Chats mit Kontozugriff dürfen Tools mit **Auto** laufen. **Fragen** und **Aus** verhindern die Ausführung.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Nur wer eine Aufgabe in WhatsApp, Telegram, iMessage oder Slack erstellt hat, kann ihre Anweisung ändern. In der Web-App können Sie diese Aufgaben weder verschieben noch sofort ausführen. In Slack können Sie eigene Slack-Teamaufgaben auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Externe dürfen das nur im bisherigen Kanal. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Aufgabe und brechen die alte gesondert ab.
+- Geplante Teams-Aufgaben können Dateien an den ursprünglichen Chat senden. Erstellen Sie persönliche Aufgaben im privaten Chat. Interne Gruppen und Kanäle erlauben nur Teamaufgaben, die beim Ausführen keinen Zugriff auf verbundene Konten haben. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Im Web ist kein manueller Start möglich. Der Verlauf zeigt keine gesendeten Inhalte. Mitglieder können nach einem Ergebnis sieben Tage lang im Gruppenchat oder Thread nachfragen. Erwähnen Sie Waka, wenn der Kanal dies erfordert.
 
 ## Häufige Irrtümer
 

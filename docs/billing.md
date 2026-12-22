@@ -47,7 +47,7 @@ The first team an account creates is eligible for a non-expiring **starter offer
 | Stage | Grant source | Default | Unlocked when |
 | --- | --- | --- | --- |
 | Sign-up | `starter` | US$2.50 (`WAKA_STARTER_USD`) | Always |
-| Slack | `starter_slack` | US$10 (`WAKA_STARTER_SLACK_USD`) | The team connects a Slack workspace |
+| Slack | `starter_slack` | US$10 (`WAKA_STARTER_SLACK_USD`) | The team connects Slack or, where enabled, Microsoft Teams. Both use this same one-time stage. |
 | Chat app | `starter_chat_app` | US$2.50 (`WAKA_STARTER_CHAT_APP_USD`) | A member links WhatsApp, Telegram or iMessage |
 | Team | `starter_team` | US$10 (`WAKA_STARTER_TEAM_USD`) | A second member joins, or the team has an active or past-due paid plan |
 

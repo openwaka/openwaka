@@ -2,7 +2,7 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: 0548a894523a
+source: 820156bd8dc2
 ---
 
 ## Überblick
@@ -19,11 +19,12 @@ Sie können [Waka anpassen](personalization-and-brand-kit.md) und für Ihr Team 
 
 ## Verfügbarkeit und Voraussetzungen
 
-Sie können an fünf Orten mit Waka sprechen:
+Sie können in diesen Apps mit Waka sprechen:
 
 - Im Web-Chat in der Konsole. Er funktioniert, sobald Sie angemeldet sind.
 - In WhatsApp, Telegram und iMessage, sobald sie für Ihre Installation eingerichtet sind. Sie verknüpfen Ihr eigenes Konto oder Ihre Nummer auf der Seite Chat-Apps.
 - In Slack, sobald ein Team-Admin Ihren Slack-Workspace verbunden hat. Waka erkennt Sie an Ihrem Slack-Profil.
+- [Microsoft Teams](channel-teams.md) für ausdrücklich freigeschaltete Pilotteams. Beschäftigte mit Zugangsberechtigung können Waka privat schreiben oder ihn in internen Kanälen und Gruppenchats mit @Waka erwähnen. Bestehende Mitglieder können auch nachfragen, nachdem Waka geantwortet oder ein geplantes Ergebnis veröffentlicht hat. Mit der separat aktivierten Vorschau können bestehende interne Mitglieder Textantworten privat prüfen und für eine externe Unterhaltung freigeben.
 
 Welche Tools verfügbar sind (Webdaten, Integrationen, MCP-Server des Teams), hängt davon ab, was Ihre Installation und Ihr Team eingerichtet haben.
 
@@ -49,5 +50,5 @@ Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automa
 ## Häufige Irrtümer
 
 - Andere Teammitglieder können Ihre privaten Chats nicht öffnen. Sie können Team-Docs lesen, auch Berichte, die Waka aus einem privaten Chat heraus veröffentlicht.
-- „Jede Chat-App ist ein anderer Assistent.“ Nein. Alle fünf Orte erreichen denselben Team-Agenten mit denselben Skills, Dateien und Verbindungen.
+- „Jede Chat-App ist ein anderer Assistent.“ Nein. Über jede App erreichen Sie den Waka-Assistenten Ihres Teams. Die verfügbaren Werkzeuge hängen von der Unterhaltung ab.
 - „Waka kann jedes meiner Konten sehen.“ Nein. Er kann nur die Verbindungen nutzen, die Sie oder Ihr Team hinzugefügt haben.

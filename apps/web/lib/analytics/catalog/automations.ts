@@ -1,4 +1,4 @@
-const channel = ["web", "whatsapp", "telegram", "slack", "imessage"] as const;
+const channel = ["web", "whatsapp", "telegram", "slack", "imessage", "teams"] as const;
 const schedule_kind = ["once", "weekly", "monthly", "interval"] as const;
 const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] as const;
 const mode = ["create", "edit", "duplicate"] as const;

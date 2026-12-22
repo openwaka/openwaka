@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: []
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: README.md
 ---
 
@@ -25,11 +25,12 @@ You can [personalize Waka](personalization-and-brand-kit.md) with a team tone, s
 
 ## Availability and prerequisites
 
-You can talk to Waka in five places:
+You can talk to Waka in these apps:
 
 - Web chat in the console. It works as soon as you sign in.
 - WhatsApp, Telegram and iMessage, once they are set up for your installation. You link your own account or number on the Chat apps page.
 - Slack, once a team admin has connected your Slack workspace. Waka recognizes you by your Slack profile.
+- [Microsoft Teams](channel-teams.md) for teams explicitly enabled for the pilot. Employees with access can send private messages or mention @Waka in internal channels and group chats. Existing members can also follow up after Waka has posted an answer or scheduled result. A separate preview lets existing employees review text replies privately before sharing them with an external room.
 
 Which tools are available (web data, connectors, team MCP servers) depends on what your installation and team have set up.
 
@@ -55,5 +56,5 @@ Each of these has its own article: [automation templates](automation-templates.m
 ## Common misconceptions
 
 - Your teammates cannot open your private chats. They can read team Docs, including reports Waka publishes from a private chat.
-- "Each chat app is a different assistant." No. All five places reach the same team agent with the same skills, files and connections.
+- "Each chat app is a different assistant." No. Each app reaches your team’s Waka. The tools it can use depend on the conversation.
 - "Waka can see any of my accounts." No. It can use only the connections you or your team have added.

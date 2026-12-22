@@ -34,7 +34,8 @@ import { aisaTurnLimitMicros } from "../../lib/aisa-limit";
 import { cancelTrackedReminder, captureReminderCreated, editTrackedReminder } from "../../lib/reminder-analytics";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { formatAisaUsd, latestTurnAisaQuote, type LatestAisaQuote } from "./aisa";
-import { chatAudience, requireTeamAudience, turnChatAudience } from "../lib/chat-audience";
+import { reminderAudience } from "../lib/chat-audience";
+import { readTeamsDestination } from "../lib/teams-scheduled";
 import { memberPreferences } from "../lib/member-preferences";
 import { reminderChannelNames, reminderChatOf } from "../lib/identity";
 import { resolveSlackPostTarget } from "../lib/slack-post";
@@ -347,7 +348,7 @@ function needsUpdateApproval(
 const related = { chat: { columns: destinationSelect }, createdBy: { columns: { name: true } } } as const;
 type Task = Awaited<ReturnType<typeof lookup>>;
 
-const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. Use visibility "org" for a team task in a shared Slack channel.';
+const PERSONAL_TASK_DIRECT_CHAT_ERROR = 'Personal tasks require a direct chat. Use visibility "org" for a team task in a shared conversation.';
 
 const PREVIEW_REQUIRES_MEMBER = "New posts require DM preview. Ask a workspace member to create this task or an admin to enable auto-send for new posts.";
 
@@ -383,7 +384,8 @@ async function reminderActor(auth: MemberAuth, visibility?: "org" | "personal", 
       timeZone: resolveTimeZone(null, installation.organization.timeZone), chatId: chat.id, installationId: installation.id };
   }
   if (!scope.userId || !scope.memberId) throw new Error("A linked member's chat is required to manage reminders.");
-  const audience = await requireTeamAudience(auth);
+  const { audience, teamAllowed } = await reminderAudience(auth);
+  if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience !== "direct" && visibility === "personal") throw new Error(PERSONAL_TASK_DIRECT_CHAT_ERROR);
   switch (destination.platform) {
     case "telegram":
@@ -433,7 +435,11 @@ function requireSlackMove(actor: ReminderActor, row: Task, requested: string, vi
 function view(task: Task) {
   const schedule = scheduleFromColumns(task);
   const platform = task.chat?.platform;
-  const destination = platform === "slack"
+  const destination = platform === "teams"
+    ? (task.chat?.chatType === "p2p" ? "Microsoft Teams private chat" :
+      readTeamsDestination(task.chat?.channelId ?? "")?.fields.teamsConversationType === "channel"
+        ? "Microsoft Teams channel thread" : "Microsoft Teams group chat")
+    : platform === "slack"
     ? (task.chat?.chatType === "p2p" || task.chat?.channelId?.startsWith("D") ? "Slack DM" : task.chat?.channelId?.includes(":") ? "Slack thread" : "Slack channel")
     : platform === "web" ? "creator's Web chat" :
     `creator's ${platform === "telegram" ? reminderChannelNames.telegram : platform === "imessage" ? reminderChannelNames.imessage : reminderChannelNames.whatsapp} chat`;
@@ -482,7 +488,7 @@ const MAX_SELF_RESCHEDULES = 3;
 const FOLLOW_UP_LIMIT = 5;
 export const FOLLOW_UP_LIMIT_MESSAGE = "Not saved: the limit of 5 active once tasks without approval was reached. Call schedule_task again and the user will be asked to approve it.";
 
-const updateDescription = (slack = false) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${slack ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat or Slack tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
+const updateDescription = (slack = false) => `Update a task by an id from list_scheduled_tasks. Set status to paused or active to pause or resume. Send the full new schedule when changing timing. ${slack ? "To move a Slack team task to a new top-level channel post, set slackChannel with approval. Never move to a DM or another platform." : "It cannot change the delivery channel."} contextMode switches a personal task between conversation and task; a team task stays task, and making a task a team task switches it to task. Switching a team task to personal requires supplying the full instruction so the user can review and approve it. aisaBudgetUsd sets the per-run AIsa data spend cap in USD (any non-negative amount), or null to return to the default automatic limit (up to ${formatAisaUsd(aisaTurnLimitMicros())}/run); raising or enabling budget, or changing instruction, schedule, visibility, or resuming a task, asks the user to approve. On private-chat, Slack or Teams tasks, only the creator can edit instruction; non-creator admins can edit title, schedule, contextMode, aisaBudgetUsd, pause and resume only.`;
 const updateScheduledSentence = `In a scheduled run of a personal once task without an explicit positive AIsa budget, it can only move that task to a later time, up to ${MAX_SELF_RESCHEDULES} times within 7 days after the task was created, without asking.`;
 const cancelDescription = "Permanently cancel a task by an id from list_scheduled_tasks after the user's approval. Use update_scheduled_task to pause it temporarily.";
 const cancelScheduledSentence = "In a scheduled run of a personal task, it can cancel only that task, without asking.";
@@ -516,7 +522,7 @@ async function scheduledRunTask(auth: MemberAuth) {
   const scope = memberScope(auth);
   const attrs = auth.current?.attributes;
   if (!scope?.userId || attrs?.scheduledVisibility !== "personal") return null;
-  if ((await chatAudience(auth)).audience !== "direct") return null;
+  if ((await reminderAudience(auth)).audience !== "direct") return null;
   const { scheduledOccurrenceId: occurrenceId, scheduledReminderId: reminderId } = attrs;
   if (typeof occurrenceId !== "string" || typeof reminderId !== "string") return null;
   const occurrence = await db.query.reminderOccurrence.findFirst({
@@ -610,7 +616,7 @@ export async function reminderTools(ctx: DynamicContext) {
   const attrs = ctx.session.auth.current?.attributes;
   const destination = reminderChatOf(ctx.session.auth.current);
   if (!scope || (!scope.userId && !isExternalSlackSender(ctx.session.auth)) || attrs?.scheduledOccurrenceId || !destination) return null;
-  const { audience, teamAllowed } = await turnChatAudience(ctx);
+  const { audience, teamAllowed } = await reminderAudience(ctx.session.auth, ctx);
   if (!teamAllowed) return null;
   const defaultVisibility: "org" | "personal" = audience === "direct" ? "personal" : "org";
   const channel = reminderChannelNames[destination.platform];
@@ -637,14 +643,14 @@ export async function reminderTools(ctx: DynamicContext) {
   }>();
   return {
     schedule_task: defineTool({
-      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
+      description: `Create a ${channel} task when the time, frequency and precise instructions are clear. ${slack ? 'Default to this exact thread or DM. Only for an explicit request to deliver each run as a new post in this or another joined channel, set slackChannel.' : 'Deliver to the current chat.'} Saving asks the user to approve it, except a personal once task for this chat within 7 days with no aisaBudgetUsd while the user has fewer than 5 active once tasks; that saves without asking. If the result says the limit was reached, call it again and the user will be asked. All times use the user's timezone. once needs at (YYYY-MM-DD HH:MM); weekly needs time (HH:MM) and ISO weekdays (1 Monday to 7 Sunday); monthly needs time and dayOfMonth (short months use their last day); interval needs everyMinutes (${minIntervalDesc}), optionally at for its first run. Weekly and monthly start at the next matching time. In shared Slack or Teams rooms visibility defaults to org (personal tasks require a direct chat). In direct chats visibility defaults to personal. contextMode: conversation (default for personal tasks) continues this chat's context; task runs each time in a fresh session with its own task memory and recent run outcomes, and is the only mode for team (org) tasks. aisaBudgetUsd: optional per-run AIsa data spend cap in USD (any non-negative amount); pass this whenever the scheduled task will run paid AIsa data lookups (after telling the user the expected per-run cost and suggested cap), so the user approves it once here.`,
       inputSchema: newTask,
       approval: {
         // The server decides whether a call needs approval; the model cannot ask to skip it.
         async request({ toolInput, session, callId }) {
           let task;
           try {
-            const { audience: liveAudience, teamAllowed, policy } = await chatAudience(session.auth);
+            const { audience: liveAudience, teamAllowed, policy } = await reminderAudience(session.auth);
             if (!teamAllowed) return { type: "denied", reason: "Team resources are unavailable in this chat." };
             const parsedInput = parseToolInput(newTask, toolInput);
             const slackChannel = typeof parsedInput.slackChannel === "string" ? parsedInput.slackChannel : undefined;

@@ -228,7 +228,7 @@ export function ReminderView() {
             {problem ? (
               <>
                 <MetaDot />
-                <span className="text-destructive">{problem}</span>
+                <span className={failingRun(item) ? "text-destructive" : undefined}>{problem}</span>
               </>
             ) : null}
             {next ? (

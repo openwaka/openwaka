@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 
@@ -48,13 +49,18 @@ async function workspace(t: import("node:test").TestContext) {
     return roster.map(p => ({ tenantId: tenant, aadObjectId: p.aadObjectId, roles: p.userRole === "guest" ? ["guest"] : [] }));
   });
   const posts: { id: string; text: string }[] = [];
+  const refusals: number[] = [];
+  let delay = 0;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (hostname === "graph.microsoft.com") return new Response(null, { status: 404 });
+    if (delay && pathname.includes("/members")) await sleep(delay);
     if (pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (pathname.endsWith("/members")) return Response.json(roster);
     if (pathname.includes("/members/")) return Response.json([alice, bob, guest].find(p => pathname.endsWith("/" + p.id)));
+    const status = refusals.shift();
+    if (status) return new Response(null, { status });
     const id = randomUUID();
     posts.push({ id, text: JSON.parse(String(init.body)).text });
     return Response.json({ id });
@@ -98,7 +104,7 @@ async function workspace(t: import("node:test").TestContext) {
       { ...adapter.createAdapterContext({ state: { ...adapter.state, ...states.get(request.key) } }), view: emptySessionView() }));
     return posts.at(-1)!.id;
   }
-  return { org, alice, bob, guest, roster, posts, sent, sessions, deliver, answer, rosterReads: () => rosterReads };
+  return { org, alice, bob, guest, roster, posts, refusals, slow: (milliseconds: number) => { delay = milliseconds; }, sent, sessions, deliver, answer, rosterReads: () => rosterReads };
 }
 
 const group = { id: "group", conversationType: "groupChat", isGroup: true };
@@ -232,12 +238,49 @@ test("an edit that adds the mention and the message it edits produce one answer"
     assert.equal(w.posts.length, before + 1);
     if (!early) assert.match(w.sent[start + 1]!.context, /may never have been delivered/);
   }
+  // A check that keeps failing posts nothing and leaves the message open for the edit.
+  const blocked = { id: String(Date.now() - 40), conversation: group, text: "Which quote is oldest?" };
+  await w.deliver(w.alice, blocked);
+  const posted = w.posts.length;
+  w.roster.push(w.guest);
+  await w.answer(w.sent.at(-1)!, "The fourth one.");
+  w.roster.pop();
+  assert.equal(w.posts.length, posted);
+  const turnsBefore = w.sent.length;
+  await w.deliver(w.alice, { ...blocked, ...edited, ...ask("Which quote is oldest?") });
+  assert.equal(w.sent.length, turnsBefore + 1);
+  // Only an answer that Teams certainly refused leaves the message open for the edit.
+  for (const [status, turns] of [[403, 2], [502, 1]] as const) {
+    const message = { id: String(Date.now() - status), conversation: group };
+    const start = w.sent.length, before = w.posts.length;
+    await w.deliver(w.alice, { ...message, text: "Which quote is higher?" });
+    w.refusals.push(status);
+    await assert.rejects(w.answer(w.sent[start]!, "The first one."));
+    await w.deliver(w.alice, { ...message, ...edited, ...ask("Which quote is higher?") });
+    assert.equal(w.sent.length, start + turns, String(status));
+    if (turns === 2) await w.answer(w.sent[start + 1]!, "The first one.");
+    assert.equal(w.posts.length, before + turns - 1);
+  }
   // The edit can also finish its checks before the original mention. A retry of the original still reaches Eve.
   const mentioned = { id: String(Date.now() - 5), conversation: group, ...ask("count them") };
   const start = w.sent.length;
   await w.deliver(w.bob, { ...mentioned, ...edited });
   await w.deliver(w.bob, mentioned);
   assert.equal(w.sent.length, start + 1);
+});
+
+test("slow directory reads before a reply do not discard the answer", async t => {
+  const w = await workspace(t);
+  await w.deliver(w.alice, { id: "1", conversation: group, ...ask("hello") });
+  await w.answer(w.sent[0]!, "Hi.");
+  await w.deliver(w.alice, { id: "2", conversation: group, text: "Which quote is newer?" });
+  await w.deliver(w.bob, { id: "3", conversation: group, ...ask("list the quotes") });
+  const before = w.posts.length;
+  assert.deepEqual(w.sent.slice(1).map(request => request.attributes.teamsFollow), ["true", undefined]);
+  // Each check reads the sender and then the members.
+  w.slow(2700);
+  await Promise.all([w.answer(w.sent[1]!, "The third one."), w.answer(w.sent[2]!, "One, two, three.")]);
+  assert.deepEqual(w.posts.slice(before).map(post => post.text).sort(), ["One, two, three.", "The third one."]);
 });
 
 test("a thumbs up answers only the asker's newest question and never a pending approval", async t => {

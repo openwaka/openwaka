@@ -26,7 +26,7 @@ import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
-import { claimTeamsRequest, noteTeamsJoin } from "./teams-history";
+import { claimTeamsRequest, noteTeamsJoin, releaseTeamsFollow } from "./teams-history";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -96,8 +96,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   };
   // The person can add @Waka while an unmentioned message is being answered. Only one of the two turns replies.
   const { orgId, teamsConnectionId: connectionId, teamsFollowId } = auth.attributes;
-  if (typeof teamsFollowId === "string" && typeof orgId === "string" && typeof connectionId === "string" &&
-      await claimTeamsRequest({ orgId, connectionId, room: channel.teams.conversationId.split(";messageid=")[0]! }, teamsFollowId, "follow") === "taken") return;
+  const request = typeof teamsFollowId === "string" && typeof orgId === "string" && typeof connectionId === "string" ? {
+    room: { orgId, connectionId, room: channel.teams.conversationId.split(";messageid=")[0]! }, id: teamsFollowId,
+  } : undefined;
+  if (request && await claimTeamsRequest(request.room, request.id, "follow") === "taken") return;
   if (follow) {
     const intro = await privateTeamsIntro(channel, auth.attributes.teamsConnectionId);
     if (intro) text += "\n\n" + intro;
@@ -106,9 +108,14 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   for (const part of replyParts(text)) {
     if (!await allowed()) {
       logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
+      if (request && !id) await releaseTeamsFollow(request.room, request.id);
       return;
     }
-    const posted = await teamsRetryCheck.run(allowed, () => channel.thread.post(part));
+    const posted = await teamsRetryCheck.run(allowed, () => channel.thread.post(part)).catch(async error => {
+      // Teams refused the post. After a timeout or a server error it may still appear, so keep that claim.
+      if (request && !id && error instanceof Error && /failed with HTTP 4\d\d\./.test(error.message)) await releaseTeamsFollow(request.room, request.id);
+      throw error;
+    });
     if (follow && !id) await noteTeamsReply(auth.attributes, channel.teams, { id: posted.id, text: reply });
     id = posted.id;
   }

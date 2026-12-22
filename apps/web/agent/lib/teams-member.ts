@@ -86,7 +86,7 @@ function unverifiableChannel(reason: "host_unavailable" | "count_mismatch" | "id
 async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
   scope: "channel" | "groupChat", raw?: unknown, signal?: AbortSignal) {
   const channel = scope === "channel";
-  const deadline = channel ? signal ?? teamsVerificationDeadline(scope) : undefined;
+  const deadline = channel ? signal ?? teamsVerificationDeadline() : undefined;
   const roster = deadline ? await channelConnectorRoster(target, room.room, deadline) : await readMembers(target, room.room, "members");
   if (!Array.isArray(roster)) return null;
   const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));

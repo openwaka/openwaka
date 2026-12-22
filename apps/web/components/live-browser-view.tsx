@@ -204,7 +204,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
             {reason !== null ? <Button variant="outline" onClick={() => void finish("skipped")}>{t("browserSkip")}</Button> : null}
             <Button onClick={() => void finish("done")}>{t("browserDone")}</Button>
             {mayStay && site ? (
-              <div className="order-2 flex basis-full flex-wrap items-center gap-x-3 text-xs text-muted-foreground max-sm:mt-1.5 sm:justify-end">
+              <div className="order-2 flex basis-full flex-wrap items-center gap-x-3 text-xs text-muted-foreground mt-1.5 sm:pl-9">
                 <label className="flex min-w-0 items-center gap-2 text-sm text-foreground pointer-coarse:min-h-11">
                   <input type="checkbox" className="size-4 shrink-0 accent-primary" aria-describedby="browser-stay" checked={stay === site} onChange={event => setStay(event.target.checked ? site : "")} />
                   <span className="min-w-0 break-words">{t("browserStay", { site })}</span>

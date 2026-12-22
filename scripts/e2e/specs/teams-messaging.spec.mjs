@@ -109,6 +109,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           tenantId: tenant, userId: person.aadObjectId, roles: person === visitor ? ["guest"] : [],
         })) });
       }
+      if (req.method === "GET" && req.headers.authorization === "Bearer local-roster-token" &&
+          path === `/v1.0/teams/${hostTeam}/channels/room/messages/request-file`) {
+        return json({ id: "request-file", messageType: "message", lastEditedDateTime: null, deletedDateTime: null,
+          from: { user: { id: member.aadObjectId } }, channelIdentity: { teamId: hostTeam, channelId: "room" },
+          attachments: [{ id: "file", name: "stock.txt", contentType: "reference", contentUrl: deniedShare }] });
+      }
       if (req.method !== "GET" || req.headers.authorization !== "Bearer local-graph-token") return json({}, 401);
       const { pathname } = new URL(path, "https://graph.microsoft.com");
       graphRequests.push(pathname);
@@ -116,9 +122,9 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
         if (pathname === sharePath(url)) return json({
           id, name: "stock.txt", webUrl: url, file: { mimeType: "text/plain" }, parentReference: { driveId: "drive1" },
         });
-        if (pathname === "/v1.0/drives/drive1/items/" + id + "/permissions") return json({ value: [
+        if (pathname === sharePath(url).replace("/driveItem", "/permission")) return json(
           { roles: ["read"], link: { scope: id === "item1" ? "organization" : "anonymous", type: "view", webUrl: url } },
-        ] });
+        );
       }
       if (pathname === "/v1.0/drives/drive1/items/item1/content") {
         return res.writeHead(302, { location: sharepoint + graphDownloadPath }).end();
@@ -454,22 +460,21 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const response = await getFile(colleague);
     t.assert.equal(response.status, 200);
     t.assert.equal(await response.text(), documentText);
-    const graphAttachment = { contentType: "reference", name: "stock.txt", contentUrl: graphShare };
     const graphStart = prompts.length;
-    t.assert.deepEqual(graphRequests, [], "messages without room references made no Graph requests");
-    t.assert.equal(await send("<at>Waka</at> Inspect the Graph stock file", {
-      id: "graph-file", conversation: room, entities, attachments: [graphAttachment],
+    t.assert.deepEqual(graphRequests, [], "messages without room references made no file access requests");
+    t.assert.equal(await send("<at>Waka</at> Inspect the Graph stock file " + graphShare, {
+      id: "graph-file", conversation: room, entities, attachments: [{ contentType: "text/html", content: "Inspect the Graph stock file" }],
     }), 200);
     t.assert.equal((await posted("Graph stock received")).path, "/emea/v3/conversations/room/activities/graph-file");
     t.assert.ok(prompts.slice(graphStart).some(call => call.fullPrompt.includes(graphDocumentText)),
       "the model read the bytes returned by the preauthenticated redirect");
-    t.assert.deepEqual(graphRequests, ["token", sharePath(graphShare), "/v1.0/drives/drive1/items/item1/permissions",
+    t.assert.deepEqual(graphRequests, ["token", sharePath(graphShare), sharePath(graphShare).replace("/driveItem", "/permission"),
       "/v1.0/drives/drive1/items/item1/content", "download"]);
+    t.assert.ok(prompts.slice(graphStart).every(call => !call.fullPrompt.includes(graphShare)), "share URL stays out of prompts");
     const beforeDenied = graphRequests.length;
-    const sharedAttachment = { ...graphAttachment, contentUrl: deniedShare };
     const uploadRoom = { ...room, id: "room;messageid=request-file" };
     const uploadPath = "/emea/v3/conversations/room%3Bmessageid%3Drequest-file/activities/request-file";
-    const roomRequest = { id: "request-file", conversation: uploadRoom, entities, attachments: [sharedAttachment] };
+    const roomRequest = { id: "request-file", conversation: uploadRoom, entities, attachments: [{ contentType: "text/html", content: "Inspect the stock file" }] };
     const questionText = "<at>Waka</at> Inspect the stock file";
     const initial = prompts.length;
     await send(questionText, roomRequest);
@@ -478,7 +483,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const offer = await waitFor(() => cards()[0], { message: "shared attachment upload card" });
     t.assert.equal(cards().length, 1);
     t.assert.deepEqual(graphRequests.slice(beforeDenied).filter(step => step !== "token"),
-      [sharePath(deniedShare), "/v1.0/drives/drive1/items/item2/permissions"],
+      [sharePath(deniedShare), sharePath(deniedShare).replace("/driveItem", "/permission")],
       "a share without the required permission falls back before any content request");
     t.assert.equal(prompts.length, initial);
     const uploadUrl = new URL(offer.attachments[0].content.buttons[0].value);

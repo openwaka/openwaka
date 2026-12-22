@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
-import { channelMembers } from "./teams-channel-members";
+import { channelMembers, teamsMessageReferences } from "./teams-channel-members";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
@@ -102,7 +102,7 @@ async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, bo
   const shared = await isTeamsShared(room);
   const fingerprint = (shared || internal.length !== identities.length)
     ? createHash("sha256").update(JSON.stringify([shared, identities.sort()])).digest("hex") : null;
-  return { internal, fingerprint };
+  return { internal, fingerprint, host };
 }
 
 async function installedRoom(tenant: string, room: string) {
@@ -141,11 +141,11 @@ async function verifySender(activity: SenderActivity, target: TeamsHandle, tenan
       [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
   const person = await senderProfile(target, room.room, tenant, activity.from);
   if (!person) return null;
-  if (activity.scope === "personal") return { person, fingerprint: null, roster: [] };
+  if (activity.scope === "personal") return { person, fingerprint: null, roster: [], host: null };
   if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
   const result = await audience(target, room, tenant, activity.recipient.id, activity.scope, activity.raw, signal);
   if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
-  return { person, fingerprint: result.fingerprint, roster: result.internal };
+  return { person, fingerprint: result.fingerprint, roster: result.internal, host: result.host };
 }
 
 async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string, installation?: string, signal?: AbortSignal) {
@@ -324,7 +324,18 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     }
     return null;
   }
-  if (command === "off" || command === "on") {
+  const roomMention = activity.isBotMentioned && !fingerprint && !stopping && activity.scope !== "personal" &&
+    activity.attachments.every(file => file.contentType === "text/html");
+  let references: TeamsMessageActivity["attachments"] = [];
+  if (roomMention) {
+    const message = { room: room.room, id: activity.id, author: person.aadObjectId };
+    if (activity.scope === "groupChat") {
+      references = await teamsMessageReferences(link.teamsTenantId, { ...message, scope: "groupChat" });
+    } else if (verified?.host && root) {
+      references = await teamsMessageReferences(link.teamsTenantId, { ...message, scope: "channel", team: verified.host, root });
+    }
+  }
+  if (!references.length && (command === "off" || command === "on")) {
     if (typeof activity.raw.timestamp !== "string") return null;
     const result = await setTeamsFollow(room, member.userId, command === "on", new Date(timestamp));
     if (result) {
@@ -336,10 +347,10 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   let context: string | undefined;
   if (!stopping && !fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
     context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
-    await remember();
+    if (!references.length) await remember();
   }
   return {
-    context, memberId: member.id, connectionId: link.id,
+    references, context, memberId: member.id, connectionId: link.id,
     auth: {
       authenticator: "waka-teams", principalType: "user" as const, principalId: member.userId,
       attributes: {

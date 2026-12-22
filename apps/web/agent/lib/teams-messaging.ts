@@ -13,7 +13,7 @@ import { retryPrivateCards, submitTeamsCard, teamsInteractionEvents } from "./te
 import { reviewTeamsDraft, retryTeamsDraft, submitTeamsDraft } from "./teams-draft";
 import { rememberSharedChannel } from "./teams-external";
 import { reserveTeamsUpload } from "./teams-upload";
-import { graphEnabled, graphRoomFiles } from "./teams-graph-files";
+import { graphEnabled, graphRoomFiles, teamsShareLinks } from "./teams-graph-files";
 import { isTeamsRoomFile, offerTeamsUpload } from "./teams-upload-card";
 import { createTeamsTypingEvents, stopTeamsTyping, teamsNotice } from "./teams-feedback";
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
@@ -28,6 +28,7 @@ import { turnFailureNotice } from "./turn-failure";
 
 type Auth = NonNullable<NonNullable<TeamsInboundResult>["auth"]>;
 type Admission = {
+  references?: TeamsMessageActivity["attachments"];
   context?: string;
   auth: Auth;
   connectionId: string;
@@ -45,7 +46,7 @@ function validMessage(activity: TeamsMessageActivity, target: TeamsHandle, roomF
   if (!tenantId?.trim() || (conversation.tenantId !== undefined && conversation.tenantId !== tenantId) ||
       activity.raw.channelId !== "msteams" || !activity.id.trim() || !target.conversationId.trim() ||
       !from.id.trim() || from.role?.toLowerCase() === "bot" || from.id === recipient.id ||
-      activity.value || (!activity.text.trim() && !roomFile && !(scope === "personal" && activity.attachments.some(isTeamsFile)))) return false;
+      activity.value || (!activity.text.trim() && !roomFile && !(scope !== "personal" && activity.isBotMentioned) && !(scope === "personal" && activity.attachments.some(isTeamsFile)))) return false;
   if (!validService(activity.serviceUrl)) return false;
   if (scope === "personal") return conversation.conversationType === "personal" && !conversation.isGroup && !target.replyToActivityId;
   return scope === conversation.conversationType && (scope === "groupChat" || scope === "channel") && !!target.replyToActivityId &&
@@ -238,7 +239,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
           if (await retryPrivateCards(activity, ctx.teams, resolve) || draft) return null;
         }
       }
-      const roomFile = (activity.scope === "channel" || activity.scope === "groupChat") && activity.attachments.some(isTeamsRoomFile);
+      if (activity.scope !== "personal" && activity.isBotMentioned && !activity.attachments.some(isTeamsRoomFile)) {
+        const links = teamsShareLinks(activity.text);
+        if (links.length) activity = { ...activity, attachments: links };
+      }
+      let roomFile = (activity.scope === "channel" || activity.scope === "groupChat") && activity.attachments.some(isTeamsRoomFile);
       if (!validMessage(activity, ctx.teams, roomFile) || (roomFile && !activity.isBotMentioned)) {
         await rememberSharedChannel(activity.raw);
         return null;
@@ -252,6 +257,11 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       const { auth, connectionId, memberId } = admission;
       if (!connectionId || !memberId || auth.attributes.memberId !== memberId) return null;
 
+      if (admission.references?.length) {
+        roomFile = true;
+        activity = { ...activity, text: activity.text.replace(/https?:\/\/[^\s<>"']+/gi, "").trim(), attachments: admission.references };
+      }
+      if (!activity.text.trim() && activity.scope !== "personal" && !roomFile) return null;
       // Teams can include an HTML representation of the message as an attachment.
       if (!follow && activity.text.trim().toLowerCase() === "help" &&
           activity.attachments.every(file => file.contentType === "text/html" && !file.contentUrl && !file.name)) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
-import { channelMembers } from "./teams-channel-members";
+import { channelMembers, teamsMessageReferences } from "./teams-channel-members";
 
 const tenant = randomUUID(), team = randomUUID(), channel = "19:channel@thread.tacv2";
 const endpoint = `https://graph.microsoft.com/v1.0/teams/${team}/channels/${encodeURIComponent(channel)}/allMembers`;
@@ -208,4 +208,42 @@ test("caller cancellation interrupts a pending Graph read without a retry", asyn
   });
   await assert.rejects(channelMembers(tenant, team, channel, controller.signal), unavailable);
   assert.equal(reads, 1);
+});
+
+test("reads reference metadata only from the exact signed chat, channel post or channel reply", async t => {
+  const author = randomUUID(), id = "1700000000";
+  const file = { id: "attachment", contentType: "reference", name: "Budget.xlsx", contentUrl: "https://tenant-my.sharepoint.com/personal/example/Budget.xlsx" };
+  const message = { id, messageType: "message", lastEditedDateTime: null, deletedDateTime: null,
+    from: { user: { id: author } }, attachments: [{ contentType: "text/html" }, file] };
+  for (const scope of ["groupChat", "channel", "reply"] as const) {
+    await t.test(scope, async sub => {
+      const root = scope === "reply" ? "123" : id;
+      const data = scope === "groupChat" ? { chatId: channel } : { channelIdentity: { teamId: team, channelId: channel }, replyToId: scope === "reply" ? root : null };
+      const calls = mockGraph(sub, { ...message, ...data });
+      const target = scope === "groupChat" ? { scope } : { scope: "channel" as const, team, root };
+      const files = await teamsMessageReferences(tenant, { ...target, room: channel, id, author });
+      assert.deepEqual(files, [{ contentType: file.contentType, name: file.name, contentUrl: file.contentUrl }]);
+      const path = scope === "groupChat" ? `chats/${encodeURIComponent(channel)}/messages/${id}` :
+        `teams/${team}/channels/${encodeURIComponent(channel)}/messages/${root}` + (scope === "reply" ? "/replies/" + id : "");
+      assert.deepEqual(calls.slice(1), ["https://graph.microsoft.com/v1.0/" + path]);
+    });
+  }
+  for (const [index, invalid] of [
+    { id: "another" }, { chatId: "another" }, { from: { user: { id: randomUUID() } } },
+    { from: { user: { id: author, tenantId: randomUUID() } } }, { deletedDateTime: "now" },
+    { lastEditedDateTime: "now" }, { messageType: "chatEvent" }, { channelIdentity: { teamId: team, channelId: channel } },
+  ].entries()) {
+    await t.test("ignores mismatched message " + index, async sub => {
+      mockGraph(sub, { ...message, chatId: channel, ...invalid });
+      assert.deepEqual(await teamsMessageReferences(tenant, { scope: "groupChat", room: channel, id, author }), []);
+    });
+  }
+  await t.test("ignores unavailable metadata", async sub => {
+    mockGraph(sub, new Response(null, { status: 403 }));
+    assert.deepEqual(await teamsMessageReferences(tenant, { scope: "groupChat", room: channel, id, author }), []);
+  });
+  await t.test("mismatched root", async sub => {
+    mockGraph(sub, { ...message, channelIdentity: { teamId: team, channelId: channel }, replyToId: "another" });
+    assert.deepEqual(await teamsMessageReferences(tenant, { scope: "channel", team, root: "123", room: channel, id, author }), []);
+  });
 });

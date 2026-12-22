@@ -50,6 +50,14 @@ async function applicationToken(key: string, tenant: string, app: string, passwo
   return access_token;
 }
 
+async function botToken(tenant: string, signal: AbortSignal) {
+  const app = process.env.TEAMS_APP_ID?.trim();
+  const password = process.env.TEAMS_APP_PASSWORD?.trim();
+  if (!app || !password) throw new Error("Teams bot authentication unavailable");
+  const key = createHash("sha256").update(JSON.stringify([tenant, app, password])).digest("hex");
+  return { key, bearer: await applicationToken(key, tenant, app, password, signal) };
+}
+
 function continuation(link: string, endpoint: URL) {
   const url = new URL(link);
   const query = [...url.searchParams];
@@ -67,16 +75,13 @@ function continuation(link: string, endpoint: URL) {
 export async function channelMembers(tenant: string, teamId: string, channelId: string, signal = teamsVerificationDeadline("channel")): Promise<ChannelMember[]> {
   let reason = "configuration";
   try {
-    const app = process.env.TEAMS_APP_ID?.trim();
-    const password = process.env.TEAMS_APP_PASSWORD?.trim();
     const tenantId = uuid.parse(tenant);
     const team = uuid.parse(teamId);
-    if (!app || !password || !channelId || /[\s/?#\\%;]/.test(channelId) || channelId === "." || channelId === "..") {
+    if (!channelId || /[\s/?#\\%;]/.test(channelId) || channelId === "." || channelId === "..") {
       throw new Error("Invalid Teams configuration or channel");
     }
-    const key = createHash("sha256").update(JSON.stringify([tenantId, app, password])).digest("hex");
     reason = "authentication";
-    const bearer = await applicationToken(key, tenantId, app, password, signal);
+    const { key, bearer } = await botToken(tenantId, signal);
     const get = (url: string) => fetch(url, { ...graphOptions, signal, headers: { authorization: `Bearer ${bearer}` } });
     let retried = false;
     const endpoint = new URL(`https://graph.microsoft.com/v1.0/teams/${team}/channels/${encodeURIComponent(channelId)}/allMembers`);
@@ -135,4 +140,51 @@ export async function channelMembers(tenant: string, teamId: string, channelId: 
   }
   console.warn("Teams channel verification failed", { reason });
   throw new Error("Unable to verify Teams channel membership");
+}
+
+const message = z.object({
+  id: z.string(), messageType: z.literal("message"), lastEditedDateTime: z.null(), deletedDateTime: z.null(),
+  from: z.object({ user: z.object({ id: uuid, tenantId: uuid.nullish() }), application: z.null().optional() }),
+  chatId: z.string().nullish(), channelIdentity: z.object({ teamId: uuid, channelId: z.string() }).nullish(),
+  replyToId: z.string().nullish(),
+  attachments: z.array(z.object({ contentType: z.string(), name: z.string().nullish(), contentUrl: z.string().nullish() })),
+});
+
+type RoomMessage = { room: string; id: string; author: string } & (
+  { scope: "groupChat" } | { scope: "channel"; team: string; root: string }
+);
+
+// The caller has already verified the installation, internal roster and sender. Use the bot's
+// resource-specific consent to read only the signed activity. File access is checked separately.
+export async function teamsMessageReferences(tenant: string, target: RoomMessage) {
+  try {
+    const tenantId = uuid.parse(tenant);
+    const author = uuid.parse(target.author);
+    const segments = [target.room, target.id, ...(target.scope === "channel" ? [target.root] : [])];
+    if (segments.some(part => !part || /[\s/?#\\%;]/.test(part) || part === "." || part === "..")) return [];
+    const room = encodeURIComponent(target.room), id = encodeURIComponent(target.id);
+    const path = target.scope === "groupChat" ? `chats/${room}/messages/${id}` :
+      `teams/${uuid.parse(target.team)}/channels/${room}/messages/${encodeURIComponent(target.root)}` +
+      (target.root === target.id ? "" : "/replies/" + id);
+    const signal = AbortSignal.timeout(3000);
+    const { key, bearer } = await botToken(tenantId, signal);
+    const response = await fetch("https://graph.microsoft.com/v1.0/" + path, {
+      ...graphOptions, signal, headers: { authorization: "Bearer " + bearer },
+    });
+    if (response.status !== 200) {
+      if (response.status === 401 && tokens.get(key)?.value === bearer) tokens.delete(key);
+      await response.body?.cancel();
+      return [];
+    }
+    const data = message.parse(await response.json());
+    if (data.id !== target.id || data.from.user.id !== author || (data.from.user.tenantId && data.from.user.tenantId !== tenantId)) return [];
+    if (target.scope === "groupChat" ? data.chatId !== target.room || data.channelIdentity != null :
+      data.channelIdentity?.teamId !== target.team.toLowerCase() || data.channelIdentity.channelId !== target.room ||
+      (data.replyToId ?? data.id) !== target.root) return [];
+    return data.attachments.filter(file => file.contentType === "reference").map(file => ({
+      contentType: file.contentType, ...(file.name && { name: file.name }), ...(file.contentUrl && { contentUrl: file.contentUrl }),
+    }));
+  } catch {
+    return [];
+  }
 }

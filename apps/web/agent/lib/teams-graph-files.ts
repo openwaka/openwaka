@@ -26,14 +26,20 @@ function sharePoint(url: string) {
   return /^https:\/\/[a-z0-9-]+\.sharepoint\.com\/[^\\#\s]+$/i.test(url) && URL.parse(url);
 }
 
+// Use the permission for the exact share, not any other grant on the same item.
+// Listing all permissions on the item can omit webUrl for app-only readers.
 export function sharedWithOrganization(body: unknown, url: string) {
-  // An app-only token can open private files. Require the actual link sent to
-  // the internal room, not some other link that happens to exist on this item.
-  return z.object({ value: z.array(z.unknown()) }).parse(body).value.some(row => {
-    const grant = permission.safeParse(row).data;
-    return grant?.link.webUrl === url && grant.roles.some(role => role === "read" || role === "write") &&
-      (grant.expirationDateTime == null || Date.parse(grant.expirationDateTime) > Date.now() + 30_000);
-  });
+  const grant = permission.safeParse(body).data;
+  return !!grant && grant.link.webUrl === url &&
+    grant.roles.some(role => role === "read" || role === "write") &&
+    (grant.expirationDateTime == null || Date.parse(grant.expirationDateTime) > Date.now() + 30_000);
+}
+
+export function teamsShareLinks(text: string) {
+  return [...new Set(text.split(/\s+/).filter(url =>
+    /^https:\/\/[a-z0-9-]+\.sharepoint\.com\/:[a-z]:\//i.test(url) && sharePoint(url)))].map(contentUrl => ({
+    contentType: "reference", contentUrl,
+  }));
 }
 
 export async function graphEnabled(installation: string, tenant: string, appId: string) {
@@ -72,7 +78,7 @@ export async function graphRoomFiles(installation: string, tenant: string, files
     const share = "u!" + Buffer.from(url).toString("base64url");
     const resource = item.parse(await metadata("shares/" + share + "/driveItem?$select=id,name,file,parentReference,remoteItem,deleted"));
     const path = "drives/" + resource.parentReference.driveId + "/items/" + resource.id;
-    if (!sharedWithOrganization(await metadata(path + "/permissions"), url) ||
+    if (!sharedWithOrganization(await metadata("shares/" + share + "/permission"), url) ||
         !await graphEnabled(installation, tenant, settings.appId)) return;
     const redirect = await get(path + "/content");
     await redirect.body?.cancel();

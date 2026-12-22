@@ -11,7 +11,7 @@ export const SIGN_IN_FILE = "/dev/shm/waka-sign-in.json";
  *   points inside.
  * - It shows the browser to someone who has a ticket from Waka (lib/browser-live.ts) and passes on their clicks and keys.
  *   While a person has control, `waka-browser` refuses the agent. Nothing a person types is written down.
- * - Once a person had control the browser counts as signed in. It then reaches only the hosts used in that time, and
+ * - Once a person had control the browser counts as signed in. It then reaches only the hosts contacted in that time, and
  *   the agent's first step on each site needs an approval. The same holds after Waka loads a sign-in the person kept.
  * - It reads and loads a sign-in for one site. The state passes through a file in memory, never through its output.
  *
@@ -131,27 +131,28 @@ const browser = async (...args) => {
 
 let last = Promise.resolve();
 const inOrder = (work) => last = last.then(() => work(), () => work());
-let lock, leaving, watching, tab, size;
+let lock, leaving, watching, tab, size, asked;
 
 async function take(viewer, wanted) {
   clearTimeout(leaving);
-  if (!control) {
+  const first = !control;
+  if (first) {
     // Waits for the step that runs now. Until the lock is released no other step starts.
     const holder = spawn("flock", ["-x", LOCK, "sh", "-c", "echo; cat"], { stdio: ["pipe", "pipe", "ignore"] });
     await once(holder.stdout, "data");
     lock = holder;
     allowed ??= new Set();
-    control = viewer;
     // What they do now is kept only if they choose it again.
     for (const [name, { chosen }] of kept) if (!chosen) kept.delete(name);
-    // An open connection would not show which host it goes to.
-    for (const socket of open.keys()) socket.destroy();
-    await inEveryFrame(REMEMBER);
-    // agent-browser notices a new tab, such as a sign-in window, on its next command.
-    watching = setInterval(() => follow().catch(() => {}), 1_000);
   }
   control = viewer;
+  asked = false;
   await resize(wanted);
+  if (first) {
+    // An open connection would not show which host it goes to.
+    for (const socket of open.keys()) socket.destroy();
+    await follow();
+  }
   tell();
   if (viewer.readyState !== viewer.OPEN) leave();
 }
@@ -160,11 +161,13 @@ async function take(viewer, wanted) {
 async function release(keep) {
   if (!control) return;
   clearTimeout(leaving);
-  clearInterval(watching);
+  clearTimeout(watching);
   control = true;
   tell();
+  // A page cannot run the script while its own dialog is open. One it opens again makes the clearing below fail.
+  if ((await browser("dialog", "status"))?.hasDialog) await browser("dialog", "dismiss");
   if (keep) await choose(keep).catch(() => {});
-  await inEveryFrame(CLEAR);
+  await inEveryField(CLEAR, true);
   await resize({ width: 1280, height: 720 });
   control = null;
   approved.clear();
@@ -234,53 +237,88 @@ async function resize({ width, height }) {
   size = [between(width, 320, 1280), between(height, 200, 900)].map(String);
   await browser("set", "viewport", ...size).catch(() => {});
 }
+
+/** Every second while a person has control: shows them a new tab or a dialog, and notes the fields that appeared. */
 async function follow() {
-  const { tabs } = await browser("tab", "list");
-  const active = tabs.find((item) => item.active)?.targetId;
-  if (tab !== active && tab) await browser("set", "viewport", ...size);
-  tab = active;
+  if (!control) return;
+  try {
+    // agent-browser notices a new tab, such as a sign-in window, on its next command.
+    const { tabs } = await browser("tab", "list");
+    const active = tabs.find((item) => item.active)?.targetId;
+    if (tab !== active && tab) await browser("set", "viewport", ...size);
+    tab = active;
+    const dialog = await browser("dialog", "status");
+    if (!dialog?.hasDialog) {
+      asked = false;
+      await inEveryField(REMEMBER);
+    } else if (!asked && control !== true) {
+      asked = true;
+      control.send(JSON.stringify({ type: "dialog", kind: dialog.type, message: dialog.message, value: dialog.defaultPrompt }));
+    }
+  } catch {}
+  watching = setTimeout(() => inOrder(follow), 1_000);
 }
 
-const FIELDS = 'const fields = []; (function visit(root) { for (const el of root.querySelectorAll("*")) {'
-  + ' if (el.shadowRoot) visit(el.shadowRoot);'
-  + ' if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !/^(checkbox|radio|hidden|submit|button|image|reset|file|range|color)$/.test(el.type))) fields.push(el);'
-  + ' } })(document);'
-  + ' const hosts = [location.href, ...performance.getEntriesByType("resource").map(entry => entry.name)]'
-  + '.flatMap(url => { try { return [new URL(url).hostname]; } catch { return []; } });';
-/** Notes what each field holds before the person types. */
-const REMEMBER = '(() => { ' + FIELDS + ' globalThis[Symbol.for("waka")] = new WeakMap(fields.map(el => [el, el.value])); return hosts; })()';
-/** Puts back what a field held, so the agent never reads what the person typed and did not send. */
-const CLEAR = '(() => { ' + FIELDS + ' const before = globalThis[Symbol.for("waka")];'
-  + ' for (const el of fields) { const value = before ? before.get(el) ?? "" : el.defaultValue; if (el.value === value) continue;'
-  + ' Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); }'
-  + ' return hosts; })()';
+const HOSTS = '[location.href, ...performance.getEntriesByType("resource").map(entry => entry.name)]'
+  + '.flatMap(url => { try { return [new URL(url).hostname]; } catch { return []; } })';
+/** Both run on a text field, and use the browser's own value property because a page can put another one on its fields. */
+const VALUE = 'const before = globalThis[Symbol.for("waka")] ??= new WeakMap();'
+  + ' const { get, set } = Object.getOwnPropertyDescriptor((this.localName === "textarea" ? HTMLTextAreaElement : HTMLInputElement).prototype, "value");';
+/** Notes what a field holds when the person first sees it. */
+const REMEMBER = 'function () { ' + VALUE + ' if (!before.has(this)) before.set(this, get.call(this)); }';
+/**
+ * Puts back what a field held, so the agent never reads what the person typed and did not send. Rich text editors are left
+ * alone: many save on their own, so clearing one could delete what the person wrote from the website.
+ */
+const CLEAR = 'function () { ' + VALUE + ' const value = before.get(this) ?? ""; before.delete(this);'
+  + ' if (get.call(this) === value) return; set.call(this, value); this.dispatchEvent(new Event("input", { bubbles: true })); }';
 
-/** Runs one of the two scripts above in every frame of every tab, also frames of other websites, and allows the hosts they use. */
-const inEveryFrame = (expression) => devtools(async (send, contexts) => {
+/** Every text field in a page, also in its frames and in shadow roots that the page's own scripts cannot open. */
+function textFields(node) {
+  const { nodeName = "", attributes = [], backendNodeId, children = [], shadowRoots = [], contentDocument } = node ?? {};
+  const type = attributes[attributes.findIndex((name, index) => index % 2 === 0 && name === "type") + 1 || -1] ?? "";
+  const text = nodeName === "TEXTAREA" || nodeName === "INPUT" && !/^(checkbox|radio|hidden|submit|button|image|reset|file|range|color)$/i.test(type);
+  return [...(text ? [backendNodeId] : []), ...[...children, ...shadowRoots, ...(contentDocument ? [contentDocument] : [])].flatMap(textFields)];
+}
+
+/**
+ * Runs one of the two functions above on every text field of every tab, also in frames of other websites, and allows the
+ * hosts the pages use. With "all" it fails when a page does not answer or a field refuses, because nobody knows what that
+ * page still holds.
+ */
+const inEveryField = (work, all) => devtools(async (send, contexts) => {
   const { targetInfos = [] } = await send("Target.getTargets");
   await Promise.all(targetInfos.filter(({ type }) => type === "page" || type === "iframe").map(async ({ targetId }) => {
     const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-    if (sessionId) await send("Runtime.enable", {}, sessionId);
+    if (!sessionId) return;
+    await send("Runtime.enable", {}, sessionId);
+    const { root } = await send("DOM.getDocument", { depth: -1, pierce: true }, sessionId);
+    await Promise.all(textFields(root).map(async (backendNodeId) => {
+      const { object } = await send("DOM.resolveNode", { backendNodeId }, sessionId);
+      if (object) await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: work }, sessionId);
+    }));
   }));
-  const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression, contextId, returnByValue: true }, sessionId)));
+  const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression: HOSTS, contextId, returnByValue: true }, sessionId)));
   for (const { result } of results) for (const host of result?.value ?? []) if (host) allowed.add(host);
-});
+}, all);
 
-/** Lets "work" talk to the browser over its DevTools protocol. */
-async function devtools(work) {
+/** Lets "work" talk to the browser over its DevTools protocol. With "all" a request that fails makes the work fail. */
+async function devtools(work, all = false) {
   const socket = new WebSocket((await browser("get", "cdp-url")).cdpUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  const waiting = new Map(), contexts = [];
+  const waiting = new Map(), contexts = [], gone = new Set();
   let count = 0;
   socket.onmessage = ({ data }) => {
     const { id, method, params, result, sessionId } = JSON.parse(data);
     if (method === "Runtime.executionContextCreated" && params.context.auxData?.isDefault) contexts.push([sessionId, params.context.id]);
+    if (method === "Target.detachedFromTarget") gone.add(params.sessionId);
     waiting.get(id)?.(result ?? {});
   };
-  // A page that a dialog blocks does not answer.
-  const send = (method, params = {}, sessionId) => new Promise((resolve) => {
-    waiting.set(++count, resolve);
-    setTimeout(resolve, 3_000, {});
+  // A page that a dialog blocks does not answer. One that closed has nothing left to clear.
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const failed = (why) => all && !gone.has(sessionId) ? reject(new Error(why)) : resolve({});
+    waiting.set(++count, (result) => result.exceptionDetails ? failed("A field was not cleared.") : resolve(result));
+    setTimeout(failed, 3_000, "A page did not answer.");
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
   try { return await work(send, contexts); } finally { socket.close(); }
@@ -320,6 +358,10 @@ view.on("connection", async (viewer) => {
     if (message.type !== "ack" && control !== viewer) return;
     if (message.type === "release") return void inOrder(() => release(message.keep));
     if (message.type === "resize") return void resize(message);
+    if (message.type === "dialog") return void inOrder(async () => {
+      await browser("dialog", ...(message.ok ? ["accept", ...(message.value ? ["--", String(message.value)] : [])] : ["dismiss"])).catch(() => {});
+      asked = false;
+    });
     if (/^(ack|input_(mouse|keyboard))$/.test(message.type) && stream?.readyState === 1) stream.send(JSON.stringify(message));
   });
   try {

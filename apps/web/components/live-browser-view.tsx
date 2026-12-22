@@ -14,6 +14,7 @@ import Link from "next/link";
 type Message =
   | { type: "frame"; seq: number; data: string; metadata: { deviceWidth: number; deviceHeight: number } }
   | { type: "url"; url: string }
+  | { type: "dialog"; kind: string; message: string; value?: string }
   | { type: "control"; person: boolean; you: boolean };
 
 const RETRY_MS = 2_000, STARTING_MS = 60_000;
@@ -27,6 +28,7 @@ const BUTTONS = ["left", "middle", "right"];
  */
 export function LiveBrowserView({ sessionId }: { sessionId: string }) {
   const { t } = useLocale();
+  const says = t("browserSays");
   const api = `/api/browser/${encodeURIComponent(sessionId)}`;
   const socket = React.useRef<WebSocket | null>(null);
   const image = React.useRef<HTMLImageElement>(null);
@@ -78,6 +80,11 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
           setState("live");
         } else if (message.type === "url") {
           setSite(URL.parse(message.url)?.host ?? "");
+        } else if (message.type === "dialog") {
+          // The picture does not show a website's own dialog, so the person's browser asks instead.
+          const text = `${says}\n\n${message.message}`;
+          const value = message.kind === "prompt" ? window.prompt(text, message.value) : window.confirm(text) ? "" : null;
+          send({ type: "dialog", ok: value !== null, value });
         } else {
           setMine(message.you);
           if (message.you) setTaking(false);
@@ -94,7 +101,7 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
     }
     void connect();
     return () => { stopped = true; window.clearTimeout(timer); socket.current?.close(); };
-  }, [post, send]);
+  }, [post, send, says]);
 
   // The website gets the room there is here, also when a phone turns or opens its keyboard.
   React.useEffect(() => {

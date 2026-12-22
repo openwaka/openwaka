@@ -156,8 +156,9 @@ function relay() {
           const kept = message.keep && message.keep === new URL(read().url).host ? { site: message.keep, chosen: true } : undefined;
           change({ person: undefined, phone: undefined, approved: [], kept });
         }
+        else if (message.type === "dialog" && message.ok) change({ url: SITE + "/orders", signedIn: true, cookie: COOKIE });
         else if (message.type === "input_keyboard" && message.eventType === "keyDown") {
-          if (message.key === "Enter" && typed === PASSWORD) change({ url: SITE + "/orders", signedIn: true, cookie: COOKIE });
+          if (message.key === "Enter" && typed === PASSWORD) send("dialog", { kind: "confirm", message: "Sign in on this device?" });
           else if (message.key === "Backspace") typed = typed.slice(0, -1);
           else typed += message.text ?? "";
         }

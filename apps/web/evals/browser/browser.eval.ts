@@ -3,7 +3,6 @@ import { defineEval } from "eve/evals";
 import { equals } from "eve/evals/expect";
 import { webFetch } from "eve/tools/web_fetch";
 import { z } from "zod";
-import { NEXT } from "../../agent/lib/browser-hand-over";
 import { promptTurn } from "../proactivity/prompt-turn";
 
 type Offered = { description: string; inputSchema: unknown };
@@ -40,7 +39,9 @@ const FORM = '- heading "Book a table"\n- textbox "Name" [ref=e1]\n- textbox "Gu
 const operates = (description: string, task: string, notice: string, check: (steps: { name: string; input: Input }[], reply: string) => Record<string, boolean>, person = "skipped" as "done" | "skipped") => defineEval({
   description, timeoutMs: 120_000,
   async test(t) {
-    const [shipped, { default: handOver }] = await Promise.all([import("../../agent/lib/cloud-browser"), import("../../agent/subagents/browser/tools/browser_hand_over")]);
+    const [shipped, { default: handOver }, { NEXT }] = await Promise.all([
+      import("../../agent/lib/cloud-browser"), import("../../agent/subagents/browser/tools/browser_hand_over"), import("../../agent/lib/browser-hand-over"),
+    ]);
     const boundary = (value: string) => `--- AGENT_BROWSER_PAGE_CONTENT nonce=a81f origin="https://bistro.example/" ---\n${value}\n--- END_AGENT_BROWSER_PAGE_CONTENT nonce=a81f ---`;
     let page = `${FORM}\n- StaticText ${JSON.stringify(notice)}`;
     const tools = Object.fromEntries(Object.entries(shipped).filter(([, definition]) => "inputSchema" in definition).map(([name, definition]) => ["browser_" + name, offer(definition as Offered, input => {

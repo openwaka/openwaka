@@ -967,6 +967,7 @@
   "browserYours": "Sie benutzen den Browser. Waka sieht nicht, was Sie eingeben.",
   "browserTake": "Übernehmen",
   "browserDone": "Fertig",
+  "browserSays": "Die Website meldet:",
   "browserSkip": "Überspringen",
   "browserStay": "Bei {site} angemeldet bleiben",
   "browserStayHint": "Waka kann das in Ihren privaten Chats und Ihren eigenen geplanten Aufgaben nutzen. Sie können es jederzeit in Ihrem Profil entfernen.",

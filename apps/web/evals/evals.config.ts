@@ -7,6 +7,8 @@ export default defineEvalConfig({
   maxConcurrency: 4,
   timeoutMs: 60_000,
   async setup() {
+    // Eve imports every eval file before this. One that loads @waka/db at the top connects to the database from before the fixtures.
+    if (localMemberEvalsEnabled(process.env) && "wakaDb" in globalThis) throw new Error("An eval file imports the database at its top level. Import it inside the test.");
     if (process.env.WAKA_USER_CASE_EVALS === "1") {
       if (!localMemberEvalsEnabled(process.env) || process.env.WAKA_SLACK_EVALS === "1")
         throw new Error("User cases require exclusive local member evals");

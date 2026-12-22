@@ -66,7 +66,7 @@ async function vercelSandbox(sessionId: string) {
   };
 }
 
-type Message = { type: string; url?: string; you?: boolean; person?: boolean; seq?: number };
+type Message = { type: string; kind?: string; message?: string; url?: string; you?: boolean; person?: boolean; seq?: number };
 
 /** What the browser's page does (components/live-browser-view.tsx). Null when the browser refuses the ticket. */
 async function watch(address: string, ticket: string) {
@@ -220,14 +220,49 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   const left = await sandbox.run({ command: `sudo -n grep -rlF ${unsent} /tmp /home /var /dev/shm /root /vercel 2>/dev/null; true` });
   assert.equal(left.stdout, "", "nothing they typed is in a file");
 
-  // They sign in. On the way the browser visits another site, as with "Sign in with …", which sets its own cookies.
-  const HOST = "the-internet.herokuapp.com", owner = { organizationId: f.orgId, userId: f.userId };
   /** Runs a script in the page, past the guard: what the person or the website does. */
   const inPage = async (js: string) => {
-    const { exitCode, stdout, stderr } = await sandbox.run({ command: `/opt/waka-browser/run --session waka --json eval "${js}"` });
+    const { exitCode, stdout, stderr } = await sandbox.run({ command: `echo ${Buffer.from(js).toString("base64")} | base64 -d | /opt/waka-browser/run --session waka --json eval --stdin` });
     assert.equal(exitCode, 0, stdout + stderr);
     return (JSON.parse(stdout.trim().split("\n").at(-1)!) as { data: { result: unknown } }).data.result;
   };
+  // Fields that the page hides from its own scripts, replaces or adds later are cleared too. The person answers the page's
+  // dialogs, and one that is still open when they give the browser back changes nothing.
+  await inPage(`
+    const place = (field, top) => { field.style = "position:fixed;left:0;width:300px;height:30px;z-index:9;top:" + top + "px"; return field; };
+    document.body.replaceChildren();
+    const host = document.body.appendChild(document.createElement("div")), native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get;
+    const hidden = host.attachShadow({ mode: "closed" }).appendChild(place(document.createElement("input"), 0));
+    customElements.define("card-input", class extends HTMLInputElement { get value() { return ""; } set value(_) {} }, { extends: "input" });
+    const custom = document.body.appendChild(place(document.createElement("input", { is: "card-input" }), 40)), late = place(document.createElement("input"), 80);
+    late.setAttribute("value", "from the website");
+    late.oninput = () => late.setAttribute("value", late.value);
+    setTimeout(() => document.body.append(late), 2000);
+    globalThis.fields = () => [hidden, custom, late].map(field => native.call(field));
+    globalThis.said = [];
+    addEventListener("keydown", event => { if (event.key === "~") setTimeout(() => { while (said.length < 3) said.push(said.length ? prompt("Your code?") : confirm("Go on?")); }); });
+    1`);
+  const asked = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open.");
+  asked.send({ type: "take", width: 1280, height: 720 });
+  await asked.until("control", ({ you }) => you);
+  await sleep(4_000);
+  for (const top of [0, 40, 80]) { asked.click([100, top + 15]); asked.type(unsent); }
+  asked.type("~");
+  const confirming = await asked.until("the question", ({ type, kind, message }) => type === "dialog" && kind === "confirm" && message === "Go on?");
+  asked.send({ type: "dialog", ok: true });
+  const prompting = await asked.until("the next question", ({ type, kind }) => type === "dialog" && kind === "prompt", confirming);
+  asked.send({ type: "dialog", ok: true, value: "-1234" });
+  await asked.until("the last question", ({ type }) => type === "dialog", prompting);
+  await takeBrowserBack("done", Date.now(), hand);
+  asked.close();
+  assert.equal((await tools.guard("status", ctx as never)).key, live.key, "the browser stays open");
+  assert.deepEqual(await inPage("[fields(), said]"), [["", "", "from the website"], [true, "-1234", null]]);
+  assert.doesNotMatch(await text(), new RegExp(unsent));
+  await inPage("location.reload()");
+  await sleep(2_000);
+
+  // They sign in. On the way the browser visits another site, as with "Sign in with …", which sets its own cookies.
+  const HOST = "the-internet.herokuapp.com", owner = { organizationId: f.orgId, userId: f.userId };
   const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
   again.send({ type: "take", width: 1280, height: 720 });
   await again.until("control", ({ you }) => you);
@@ -339,5 +374,17 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
     await takeBrowserBack("done", Date.now(), hand);
     assert.deepEqual(await listBrowserSignIns(owner), []);
   }
-  last.close();
+
+  // A page that cannot be cleared, because it asks again each time, ends the browser with everything in it.
+  await inPage(`location.href = "${LOGIN}"`);
+  await sleep(2_000);
+  await inPage("addEventListener('input', () => { confirm('Leave?'); }); 1");
+  last.send({ type: "take", width: 1280, height: 720 });
+  await last.until("control", ({ you }) => you);
+  last.click(username);
+  last.type("x");
+  await sleep(1_000);
+  await assert.rejects(tools.guard("release", ctx as never), /did not answer/);
+  assert.match(await text(), /\(empty page\)/);
+  assert.notEqual((await tools.guard("status", ctx as never)).key, next.key);
 });

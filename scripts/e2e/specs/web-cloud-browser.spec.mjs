@@ -296,7 +296,11 @@ test("web chat: the person signs in on the browser's page and stays signed in un
     await phone.keyboard.type("hunter3");
     await phone.keyboard.press("Backspace");
     await phone.keyboard.type("2");
+    // The website's own question is not in the picture, so the phone's browser asks it.
+    const question = phone.waitForEvent("dialog");
     await phone.keyboard.press("Enter");
+    t.assert.equal((await question).message(), "The website says:\n\nSign in on this device?");
+    await (await question).accept();
     await phone.waitForTimeout(400);
     await stay(phone).tap();
     t.assert.equal(await stay(phone).isChecked(), true);

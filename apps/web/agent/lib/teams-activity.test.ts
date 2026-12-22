@@ -127,6 +127,26 @@ test("a group mention sees who said what, including Waka's own answers, and each
   assert.match(w.sent[3]!.context, /Waka: Launch: Friday\. Budget: 4,000\./, "a colleague can refer to an answer Waka posted");
 });
 
+test("someone added to a group chat does not get earlier messages through Waka", async t => {
+  const w = await workspace(t);
+  const at = (secondsAgo: number) => {
+    const time = Date.now() - secondsAgo * 1000;
+    return { id: String(time), timestamp: new Date(time).toISOString(), conversation: group };
+  };
+  await w.deliver(w.alice, { ...at(60), text: "Bob is leaving in May" });
+  const late = { ...at(50), text: "Keep it quiet" };
+  const carol = { ...w.alice, id: "carol", name: "Carol", aadObjectId: randomUUID() };
+  w.roster.push(carol);
+  const join = (seconds: number, id: string) => w.deliver(w.alice, { ...at(seconds), type: "conversationUpdate", text: undefined, membersAdded: [{ id }] });
+  await join(40, carol.id);
+  await w.deliver(w.alice, late); // Its checks finished after the join.
+  await join(1, "bot"); // Waka itself never hides anything.
+  await w.deliver(w.alice, { ...at(30), text: "Welcome Carol" });
+  await w.deliver(w.bob, { ...at(0), ...ask("summarize the above") });
+  assert.match(w.sent[0]!.context, /Alice: Welcome Carol/);
+  assert.doesNotMatch(w.sent[0]!.context, /leaving|quiet/);
+});
+
 test("channel threads stay separate, start with their first post, and an external room stores nothing", async t => {
   const w = await workspace(t);
   const base = Date.now() - 10 * 60_000;
@@ -189,6 +209,34 @@ test("adding a mention to a recent message starts one request, however often it 
   await w.deliver(w.bob, { ...edited, id: String(Date.now() - 86_400_001), conversation: group, ...ask("old") });
   await w.deliver(w.bob, { ...edited, id: "1", conversation: { id: "dm", conversationType: "personal" }, ...ask("private") });
   assert.equal(w.sent.length, 3);
+});
+
+test("an edit that adds the mention and the message it edits produce one answer", async t => {
+  const w = await workspace(t);
+  // Waka answered here before, so an unmentioned message starts a turn as well.
+  await w.deliver(w.alice, { id: "1", conversation: group, ...ask("hello") });
+  await w.answer(w.sent[0]!, "Hi.");
+  for (const [index, early] of [false, true].entries()) {
+    const message = { id: String(Date.now() - 100 + index), conversation: group };
+    const start = w.sent.length, before = w.posts.length;
+    await w.deliver(w.alice, { ...message, text: "Which quote is lower?" });
+    const follow = w.sent[start]!;
+    assert.equal(follow.attributes.teamsFollow, "true");
+    if (early) await w.answer(follow, "The second one.");
+    await w.deliver(w.alice, { ...message, ...edited, ...ask("Which quote is lower?") });
+    assert.equal(w.sent.length, start + (early ? 1 : 2), "an answered message needs no second turn");
+    if (!early) {
+      await w.answer(follow, "The second one.");
+      await w.answer(w.sent[start + 1]!, "The second one.");
+    }
+    assert.equal(w.posts.length, before + 1);
+  }
+  // The edit can also finish its checks before the original mention. A retry of the original still reaches Eve.
+  const mentioned = { id: String(Date.now() - 5), conversation: group, ...ask("count them") };
+  const start = w.sent.length;
+  await w.deliver(w.bob, { ...mentioned, ...edited });
+  await w.deliver(w.bob, mentioned);
+  assert.equal(w.sent.length, start + 1);
 });
 
 test("a thumbs up answers only the asker's newest question and never a pending approval", async t => {

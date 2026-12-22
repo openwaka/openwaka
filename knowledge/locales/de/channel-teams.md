@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 9ac776f1c74e
+source: e3b5188de329
 ---
 
 ## Überblick
@@ -45,7 +45,7 @@ In externen Unterhaltungen muss jede Frage als Text mit einer Erwähnung gestell
 
 Auch wenn Sie die Dateikarte im privaten Chat ablehnen, bleibt die Kopie in Ihrem privaten Arbeitsbereich. Nennen Sie Waka im Web-Chat den Dateinamen und bitten Sie um Löschung. Downloads in Gruppen und Kanälen laufen nach sieben Tagen ab. Waka entfernt abgelaufene Kopien bei späteren Dateifreigaben oder beim Löschen des Teams.
 
-In internen Kanälen und Gruppenchats kann Waka das Team-Gedächtnis lesen und Fakten für die jeweilige Unterhaltung speichern. Threads desselben Kanals teilen sich ein Kanal-Gedächtnis. Reine Teams-Mitglieder haben weder ein persönliches Gedächtnis noch Zugang zur Konsole. In internen Unterhaltungen können Sie Waka bitten, „das oben Gesagte zusammenzufassen“. Waka nutzt bis zu 20 aktuelle Nachrichten (insgesamt 8.000 Zeichen) aus dem Gruppenchat, dem Thread oder bei einem neuen Beitrag aus früheren Kanalbeiträgen. Auszüge der seit der Installation empfangenen Nachrichten bleiben 24 Stunden gespeichert und gelten nie als Anweisungen. Wird eine Nachricht bearbeitet oder gelöscht, ändert sich auch ihr Auszug. Das Trennen der Teams-Verbindung oder das Löschen des Waka-Teams entfernt alle Auszüge.
+In internen Kanälen und Gruppenchats kann Waka das Team-Gedächtnis lesen und Fakten für die jeweilige Unterhaltung speichern. Threads desselben Kanals teilen sich ein Kanal-Gedächtnis. Reine Teams-Mitglieder haben weder ein persönliches Gedächtnis noch Zugang zur Konsole. In internen Unterhaltungen können Sie Waka bitten, „das oben Gesagte zusammenzufassen“. Waka nutzt bis zu 20 aktuelle Nachrichten aus dem Gruppenchat, dem Thread oder bei einem neuen Beitrag aus früheren Kanalbeiträgen. Auszüge der seit der Installation empfangenen Nachrichten bleiben 24 Stunden gespeichert und gelten nie als Anweisungen. Tritt jemand einem Gruppenchat bei, nutzt Waka nur noch spätere Nachrichten. Wird eine Nachricht bearbeitet oder gelöscht, ändert sich auch ihr Auszug. Das Trennen der Teams-Verbindung oder das Löschen des Waka-Teams entfernt alle Auszüge.
 
 Waka liest Dateien im privaten Chat, ohne sie automatisch im Arbeitsbereich zu speichern. Geplante Teams-Aufgaben können Dateien im ursprünglichen Chat senden.
 

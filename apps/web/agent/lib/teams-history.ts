@@ -199,9 +199,27 @@ export async function reviseTeamsMessage(room: TeamsStream, id: string, message?
   });
 }
 
+function joinedKey(room: TeamsRoom) {
+  return "joined:" + digest(room.connectionId, room.room);
+}
+
+/**
+ * Teams can add someone to a group chat without its history. Hide everything sent before the newest join from
+ * later turns. A marker also covers a message whose access checks finish after the join.
+ */
+export async function noteTeamsJoin(room: TeamsRoom, at: number) {
+  const keyPrefix = prefix(room), cacheKey = joinedKey(room), value = String(at);
+  await write(room, tx => tx.insert(cache).values({ keyPrefix, cacheKey, value, expiresAt: new Date(at + DAY) })
+    .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { value, expiresAt: new Date(at + DAY) },
+      setWhere: lt(cache.expiresAt, new Date(at + DAY)) }));
+}
+
 /** Messages before the trigger. `after` skips those an earlier turn of the same session already received. */
 export async function teamsChannelContext(room: TeamsStream, before: number, triggerId: string, after?: number): Promise<string | undefined> {
   if (!Number.isSafeInteger(before)) return;
+  const [joined] = await db.select({ value: cache.value }).from(cache)
+    .where(and(eq(cache.keyPrefix, prefix(room)), eq(cache.cacheKey, joinedKey(room))));
+  if (joined) after = Math.max(after ?? 0, Number(joined.value));
   const roomKey = messagePrefix(room);
   const stream = like(cache.cacheKey, roomKey + "%");
   // A thread's first message is stored with the channel's top-level posts.
@@ -237,9 +255,19 @@ export function claimTeamsStop(room: TeamsRoom, sender: string, activity: string
   return claim(room, "stop:" + digest(room.connectionId, room.room, sender, activity));
 }
 
-/** One message is one request, however often it is edited. Edits are only accepted while this record lives. */
-export function claimTeamsRequest(room: TeamsRoom, activity: string) {
-  return claim(room, "request:" + digest(room.connectionId, room.room, activity));
+/**
+ * One message is one request, whether its first delivery, an edit or an unmentioned follow-up answers it.
+ * "held" means the same path claimed it before, as a webhook retry or a later part of one answer does.
+ */
+export async function claimTeamsRequest(room: TeamsRoom, activity: string, by: "message" | "edit" | "follow") {
+  const keyPrefix = prefix(room), cacheKey = "request:" + digest(room.connectionId, room.room, activity);
+  return write(room, async tx => {
+    const [created] = await tx.insert(cache).values({ keyPrefix, cacheKey, value: by, expiresAt: sql`now() + interval '1 day'` })
+      .onConflictDoNothing().returning({ key: cache.cacheKey });
+    if (created) return "new" as const;
+    const [row] = await tx.select({ value: cache.value }).from(cache).where(and(eq(cache.keyPrefix, keyPrefix), eq(cache.cacheKey, cacheKey)));
+    return row?.value === by ? "held" as const : "taken" as const;
+  });
 }
 
 function questionKey(room: TeamsRoom, sender: string, messageId: string) {

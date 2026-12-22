@@ -22,11 +22,11 @@ import { createTeamsTypingEvents, privateTeamsIntro, stopTeamsTyping, teamsNotic
 import { isTeamsStop, stopTeamsTurn } from "./teams-stop";
 import { handleTeamsConsent } from "./teams-consent";
 import { isTeamsFile, teamsPrivateContent } from "./teams-files";
-import { admitTeamsMessage, teamsSender } from "./teams-member";
+import { admitTeamsMessage, installedRoom, teamsSender } from "./teams-member";
 import { requireMember, type MemberAuth } from "./tool-support";
 import { matchesTeamsThread, teamsHandle, teamsRetryCheck, teamsSessionAddress, validService, verifiedTeamsConversation } from "./teams-directory";
 import { noteTeamsReply } from "./teams-follow";
-import { claimTeamsRequest } from "./teams-history";
+import { claimTeamsRequest, noteTeamsJoin } from "./teams-history";
 import { deliverTeamsRun, settleTeamsRun } from "./teams-scheduled";
 import { turnFailureNotice } from "./turn-failure";
 
@@ -93,6 +93,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
     const identity = await requireMember({ current: auth }).catch(() => null);
     return !!identity?.userId && matchesTeamsThread(identity.orgId, identity.userId, auth.attributes, channel);
   };
+  // The person can add @Waka while an unmentioned message is being answered. Only one of the two turns replies.
+  const { orgId, teamsConnectionId: connectionId, teamsFollowId } = auth.attributes;
+  if (typeof teamsFollowId === "string" && typeof orgId === "string" && typeof connectionId === "string" &&
+      await claimTeamsRequest({ orgId, connectionId, room: channel.teams.conversationId.split(";messageid=")[0]! }, teamsFollowId, "follow") === "taken") return;
   if (follow) {
     const intro = await privateTeamsIntro(channel, auth.attributes.teamsConnectionId);
     if (intro) text += "\n\n" + intro;
@@ -173,7 +177,7 @@ function address() {
 // the inviter, open a model session or contact individual members.
 const installUpdate = z.object({
   type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), serviceUrl: z.string(),
-  action: z.string().optional(), id: z.string().optional(),
+  action: z.string().optional(), id: z.string().optional(), timestamp: z.string().optional(),
   from: z.object({ id: z.string().min(1), aadObjectId: z.string().optional(), role: z.string().optional() }),
   recipient: z.object({ id: z.string().min(1) }),
   conversation: z.object({ id: z.string().min(1), conversationType: z.enum(["personal", "channel", "groupChat"]),
@@ -191,6 +195,11 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
   const scope = data.conversation.conversationType;
   const silent = data.channelData.settings?.backgroundInstall === true;
   if (data.conversation.tenantId && data.conversation.tenantId !== tenantId) return;
+  if (scope === "groupChat" && data.type === "conversationUpdate" && data.membersAdded?.some(member => member.id !== data.recipient.id)) {
+    const room = await installedRoom(tenantId, data.conversation.id);
+    const at = Date.parse(data.timestamp ?? "");
+    if (room) await noteTeamsJoin(room, Number.isFinite(at) ? Math.min(at, Date.now()) : Date.now());
+  }
   if (data.type === "installationUpdate") {
     if (!silent || data.action !== "add") return;
   } else if (!data.membersAdded?.some(member => member.id === data.recipient.id)) return;
@@ -329,8 +338,10 @@ export function teamsMessaging({ credentials, admit = admitTeamsMessage }: Optio
       // Every addressed room message is recorded, so editing one that was already handled starts nothing.
       const { orgId } = auth.attributes;
       if (activity.scope !== "personal" && !follow && source?.kind !== "reaction" && typeof orgId === "string") {
-        const claimed = await claimTeamsRequest({ orgId, connectionId, room: ctx.teams.conversationId.split(";messageid=")[0]! }, activity.id);
-        if (source && !claimed) return null;
+        const claimed = await claimTeamsRequest({ orgId, connectionId, room: ctx.teams.conversationId.split(";messageid=")[0]! },
+          activity.id, source ? "edit" : "message");
+        // A webhook retry of the message itself still goes to Eve, which recognizes its activity ID.
+        if (claimed !== "new" && (source || claimed !== "held")) return null;
       }
       let graph;
       if (roomFile) {

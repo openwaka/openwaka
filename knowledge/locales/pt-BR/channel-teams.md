@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 9ac776f1c74e
+source: e3b5188de329
 ---
 
 ## O que faz
@@ -45,7 +45,7 @@ Em conversas externas, mencione a Waka a cada pergunta e use apenas texto. Aviso
 
 Mesmo que você recuse o cartão no chat privado, a cópia fica no seu workspace pessoal. Para apagá-la, informe o nome do arquivo à Waka no chat na web. Downloads de grupos e canais expiram após sete dias. A Waka remove as cópias vencidas em entregas compartilhadas posteriores ou quando a equipe é excluída.
 
-Em canais e grupos internos, a Waka pode ler a memória da equipe e guardar fatos para aquela conversa. As discussões de um mesmo canal compartilham a memória do canal. Quem usa apenas o Teams não tem memória pessoal nem acesso ao console. Em uma conversa interna, você pode pedir à Waka para “organizar o que foi dito acima”. Ela usa até 20 mensagens recentes (8.000 caracteres no total) do grupo, da discussão ou, em uma nova publicação, das publicações anteriores do canal. A Waka guarda por 24 horas trechos das mensagens recebidas após a instalação e nunca os trata como instruções. Editar ou excluir uma mensagem atualiza o trecho. Desconectar o Teams ou excluir a equipe da Waka apaga todos os trechos.
+Em canais e grupos internos, a Waka pode ler a memória da equipe e guardar fatos para aquela conversa. As discussões de um mesmo canal compartilham a memória do canal. Quem usa apenas o Teams não tem memória pessoal nem acesso ao console. Em uma conversa interna, você pode pedir à Waka para “organizar o que foi dito acima”. Ela usa até 20 mensagens recentes do grupo, da discussão ou, em uma nova publicação, das publicações anteriores do canal. A Waka guarda por 24 horas trechos das mensagens recebidas após a instalação e nunca os trata como instruções. Quando alguém entra no grupo, a Waka passa a usar só as mensagens posteriores. Editar ou excluir uma mensagem atualiza o trecho. Desconectar o Teams ou excluir a equipe da Waka apaga todos os trechos.
 
 A Waka lê os arquivos na conversa privada sem salvá-los automaticamente no espaço de trabalho. Tarefas agendadas no Teams podem enviar arquivos à conversa original.
 

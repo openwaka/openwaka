@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Check } from "lucide-react";
+import { cn } from "cn";
 import { toast } from "sonner";
 
 import type { AccountRow, AccountTeammate } from "@/components/connector-shared";
@@ -165,13 +167,30 @@ export function TeammatePicker({ organizationId, saved, selected, disabled, onCh
         {people.length === 0 ? <li className="p-6 text-center text-sm text-muted-foreground">{t("connectorShareEmpty")}</li> : null}
         {people.map(({ id, userId, user }) => {
           const checked = selected.includes(id);
+          const rowDisabled = disabled || (!forDoc && !checked && selected.length >= MAX_TEAMMATES);
           const name = teammateName(user), email = visibleEmail(user.email);
           return (
             <li key={id}>
-              <label className="flex h-14 cursor-pointer items-center gap-3 px-4 has-disabled:cursor-default has-enabled:hover:bg-accent/50">
-                <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
-                  disabled={disabled || (!forDoc && !checked && selected.length >= MAX_TEAMMATES)}
-                  onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])} />
+              <label className="group/row relative flex h-14 cursor-pointer items-center gap-3 px-4 transition-colors has-disabled:cursor-default has-enabled:hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                <input
+                  type="checkbox"
+                  className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                  checked={checked}
+                  disabled={rowDisabled}
+                  onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])}
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors",
+                    checked
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input bg-background group-hover/row:border-foreground/30",
+                    rowDisabled && "opacity-50",
+                  )}
+                >
+                  {checked ? <Check className="size-3 stroke-[2.75]" /> : null}
+                </span>
                 <PersonAvatar id={userId} label={name} className="size-7 text-xs" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm leading-5 font-medium text-foreground">{name}</span>

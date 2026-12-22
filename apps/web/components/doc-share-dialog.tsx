@@ -6,11 +6,12 @@ import { trackProductEvent } from "@/lib/analytics/product-client";
 
 import { useEffect, useState } from "react";
 import { Check, Copy, Globe, Loader2, Lock, Users } from "lucide-react";
+import { cn } from "cn";
 
 import { useDocsText } from "@/components/docs-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { docsRequest } from "@/lib/docs-client";
 import { docUrl } from "@/lib/docs-origin";
 
@@ -135,31 +136,57 @@ export function DocShareDialog({
           <DialogDescription className="break-words">{doc.title}</DialogDescription>
         </DialogHeader>
 
-        <fieldset disabled={busy} className="min-w-0 divide-y divide-border rounded-xl border border-border">
-          {options.map(({ value, Icon, label, hint }) => (
-            <div key={value}>
-              <label className="flex cursor-pointer items-start gap-3 px-4 py-3">
-                <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                <span className="flex-1">
-                  <span className="block text-sm font-medium">{label}</span>
-                  <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{hint}</span>
-                </span>
-                <input type="radio" name="doc-access" className="mt-1 size-4 shrink-0 accent-primary" aria-label={label}
-                  checked={choice === value} onChange={() => {
-                    setChoice(value);
-                    setConfirmRevoke(false);
-                    setNotice("");
-                    setError("");
-                  }} />
-              </label>
-              {value === "specific" && choice === value && saved && (
-                <div className="px-4 pb-3">
-                  <TeammatePicker organizationId={doc.organizationId} docCreatorId={doc.createdByUserId ?? null}
-                    saved={saved} selected={selected} disabled={busy} onChange={ids => { setSelected(ids); setNotice(""); setConfirmRevoke(false); }} />
-                </div>
-              )}
-            </div>
-          ))}
+        <fieldset disabled={busy} className="min-w-0 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {options.map(({ value, Icon, label, hint }) => {
+            const active = choice === value;
+            return (
+              <div key={value} className={cn("transition-colors", active && "bg-primary/[0.025]")}>
+                <label className="relative flex cursor-pointer items-start gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                      active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-foreground">{label}</span>
+                    <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground">{hint}</span>
+                  </span>
+                  <input
+                    type="radio"
+                    name="doc-access"
+                    className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                    aria-label={label}
+                    checked={active}
+                    onChange={() => {
+                      setChoice(value);
+                      setConfirmRevoke(false);
+                      setNotice("");
+                      setError("");
+                    }}
+                  />
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-1 flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors",
+                      active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background",
+                    )}
+                  >
+                    {active ? <span className="size-1.5 rounded-full bg-current" /> : null}
+                  </span>
+                </label>
+                {value === "specific" && active && saved && (
+                  <div className="px-4 pb-3.5">
+                    <TeammatePicker organizationId={doc.organizationId} docCreatorId={doc.createdByUserId ?? null}
+                      saved={saved} selected={selected} disabled={busy} onChange={ids => { setSelected(ids); setNotice(""); setConfirmRevoke(false); }} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </fieldset>
         {confirmRevoke && <p role="alert" className="rounded-lg bg-warning-bg p-3 text-[13px] text-warning">
           {tr("Disable public access? Downloaded copies cannot be recalled.", "确认关闭公开访问？已下载的副本无法撤回。", "Desativar o acesso público? Não é possível recuperar cópias baixadas.", "Öffentlichen Zugriff deaktivieren? Heruntergeladene Kopien lassen sich nicht zurückrufen.")}
@@ -176,16 +203,15 @@ export function DocShareDialog({
           <label htmlFor={linkId} className="text-[13px] font-medium text-foreground">
             {visibility === "specific" ? tr("Restricted link", "受限链接", "Link restrito", "Eingeschränkter Link") : shared ? tr("Public link", "公开链接", "Link público", "Öffentlicher Link") : tr("Team link", "团队链接", "Link da equipe", "Team-Link")}
           </label>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-            <Textarea
+          <div className="flex items-center gap-2">
+            <Input
               id={linkId}
               readOnly
-              rows={2}
               value={url}
               onFocus={(event) => event.target.select()}
-              className="min-h-0 flex-1 resize-none bg-muted/50 font-mono text-[12px] leading-5 break-all"
+              className="min-w-0 flex-1 bg-muted/40 font-mono text-[12px] text-muted-foreground"
             />
-            <Button variant="outline" className="sm:w-[112px]" disabled={!url} onClick={() => void copy()}>
+            <Button variant="outline" className="shrink-0" disabled={!url} onClick={() => void copy()}>
               {copied ? <Check /> : <Copy />}
               {copied ? tr("Copied", "已复制", "Copiado", "Kopiert") : tr("Copy link", "复制链接", "Copiar link", "Link kopieren")}
             </Button>

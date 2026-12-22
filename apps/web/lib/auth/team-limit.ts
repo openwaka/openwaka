@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getCurrentAuthEndpointContext, getCurrentDBAdapterAsyncLocalStorage } from "@better-auth/core/context";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db, requireRow, starterClaimHashes, tables, transaction, whereSql, type Database } from "@waka/db";
-import { isPlaceholderEmail, SLACK_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
+import { isPlaceholderEmail, SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN } from "@waka/db/placeholder-email";
 import type { BetterAuthOptions, DBAdapter } from "better-auth";
 import { APIError } from "better-auth/api";
 import { organization, type OrganizationOptions } from "better-auth/plugins";
@@ -15,7 +15,7 @@ import { setSlackAccountBlock } from "../../agent/lib/slack-member";
 const authTransaction = new AsyncLocalStorage<{ tx: Database; adapter: DBAdapter }>();
 const invalidInvitationStore = new AsyncLocalStorage<{ id: string | null }>();
 const MAX_TEAMS_PER_USER = 3;
-/** A team has at most this many members apart from Slack auto-members. */
+/** A team has at most this many members apart from Slack and Teams auto-members. */
 const MEMBERSHIP_LIMIT = 100;
 
 /** Return the active auth endpoint transaction when inside a transactionalOrganization wrapper, else top-level db. */
@@ -64,9 +64,12 @@ export async function canCreateTeam(userId?: string, database: Database = db): P
   return (await database.$count(tables.member, managed)) < MAX_TEAMS_PER_USER;
 }
 
-/** The number of members at which a team is full. It grows with the team's Slack-only members, which do not use up seats. */
+/** The number of members at which a team is full. It grows with the team's Slack-only and Teams-only members, which do not use up seats. */
 export async function membershipLimit(database: Database, organizationId: string): Promise<number> {
-  return MEMBERSHIP_LIMIT + await database.$count(tables.member, whereSql("member", { organizationId, user: { email: { ilike: `%@${SLACK_EMAIL_DOMAIN}` } } }));
+  const domains = [SLACK_EMAIL_DOMAIN, TEAMS_EMAIL_DOMAIN];
+  return MEMBERSHIP_LIMIT + await database.$count(tables.member, whereSql("member", {
+    organizationId, user: { OR: domains.map(domain => ({ email: { ilike: `%@${domain}` } })) },
+  }));
 }
 
 // Coordinate with the deletion service's session lock. Deletion uses its own SQL, never these endpoints.

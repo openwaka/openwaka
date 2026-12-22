@@ -1,8 +1,8 @@
 /** Sensitive token-bearing or private document routes. */
-export const PRIVATE_LINK_PATH = /^\/(?:invite|join|connect|p|connector\/callback)(?:\/|$)/i;
+export const PRIVATE_LINK_PATH = /^\/(?:invite|join|connect|p|teams\/upload|api\/teams\/files|connector\/callback)(?:\/|$)/i;
 
 /** Redirect targets carrying invitation, join, connect, document, or OAuth callback routes in query strings. */
-export const PRIVATE_LINK_NEXT = /(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|join|p|connector(?:%2F|\/)callback)(?:%2F|\/|%3F|\?|&|$)/i;
+export const PRIVATE_LINK_NEXT = /(?:^|[?&])next=(?:%2F|\/)(?:connect|invite|join|p|teams(?:%2F|\/)upload|api(?:%2F|\/)teams(?:%2F|\/)files|connector(?:%2F|\/)callback)(?:%2F|\/|%3F|\?|&|$)/i;
 
 /**
  * Return true when an auth request's Referer points to a public sign-up surface rather than a private link. Meta Pixel

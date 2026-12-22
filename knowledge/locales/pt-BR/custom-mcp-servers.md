@@ -2,12 +2,12 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 332679dcf399
+source: 6d1c9ecfc62c
 ---
 
 ## O que faz
 
-Um servidor MCP é um serviço que oferece ferramentas para assistentes de IA. Quando um admin da equipe adiciona um, a Waka consegue encontrar e usar as ferramentas dele nos chats de todos os membros daquela equipe, junto com suas outras capacidades.
+Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor, os membros podem usar suas ferramentas nas conversas compatíveis. As ferramentas de servidores MCP personalizados não estão disponíveis no Microsoft Teams.
 
 ## Disponibilidade e pré-requisitos
 

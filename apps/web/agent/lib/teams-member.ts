@@ -1,0 +1,385 @@
+import { createHash, randomUUID } from "node:crypto";
+import { db, requireRow, tables, transaction } from "@waka/db";
+import { eq, sql } from "drizzle-orm";
+import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import { z } from "zod";
+
+import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
+import { isLocale } from "../../lib/locale";
+import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
+import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
+import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
+
+const identifier = z.string().min(1).refine(value => value.trim() === value);
+const profile = z.object({
+  id: identifier, tenantId: identifier, aadObjectId: identifier,
+  role: z.string().nullish(), userRole: z.string().nullish(), name: z.string().nullish(),
+  email: z.string().nullish(), userPrincipalName: z.string().nullish(),
+});
+type Profile = z.infer<typeof profile>;
+
+const refusal = {
+  en: "I can’t verify access to this team. Please ask a team admin.",
+  zh: "我无法确认你有权使用这个团队，请联系团队管理员。",
+  "pt-BR": "Não consegui confirmar seu acesso à equipe. Fale com um administrador.",
+  de: "Ich konnte Ihren Teamzugriff nicht bestätigen. Wenden Sie sich an einen Teamadministrator.",
+};
+
+// Anonymous participants may lack Entra identifiers. They must still have a
+// stable Connector id and explicit external evidence to enter a review audience.
+// Connector roster entries may use objectId for the Entra identity.
+const participant = profile.extend({
+  tenantId: identifier.nullish(), aadObjectId: identifier.nullish(), objectId: identifier.nullish(),
+}).refine(person => !person.aadObjectId || !person.objectId || person.aadObjectId === person.objectId)
+  .transform(({ objectId, ...person }) => ({ ...person, aadObjectId: person.aadObjectId ?? objectId }));
+type Participant = z.infer<typeof participant>;
+
+function kind(person: Participant, tenant: string) {
+  const roles = [person.role, person.userRole].map(value => value?.trim().toLowerCase()).filter((value): value is string => !!value);
+  if (roles.includes("bot")) return null;
+  if ((!person.aadObjectId || !person.tenantId) && !roles.includes("anonymous")) return null;
+  if (roles.some(role => role === "guest" || role === "external" || role === "anonymous") ||
+      /#ext#/i.test(person.userPrincipalName ?? "") || /#ext#/i.test(person.email ?? "") ||
+      (person.tenantId && person.tenantId !== tenant)) return "external";
+  if (person.tenantId !== tenant || !person.aadObjectId ||
+      roles.some(role => !["user", "member", "owner", "admin"].includes(role))) return null;
+  return person.userRole?.trim() || person.userPrincipalName?.trim() ? "internal" : null;
+}
+
+async function readMembers(target: TeamsHandle, room: string, resource: string) {
+  // Eve's public method requires a body argument, but Connector GET must omit it.
+  const path = "/v3/conversations/" + encodeURIComponent(room) + "/" + resource;
+  const response = await target.request(path, undefined!, { method: "GET" });
+  return response.ok ? response.body : null;
+}
+
+const connectorPage = z.object({ members: z.array(z.unknown()), continuationToken: z.string().nullish() });
+
+async function channelConnectorRoster(target: TeamsHandle, room: string, signal: AbortSignal) {
+  const roster: unknown[] = [];
+  const seen = new Set<string>();
+  const query = new URLSearchParams({ pageSize: "200" });
+  while (seen.size < 100 && !signal.aborted) {
+    const page = connectorPage.safeParse(await readMembers(target, room, "pagedmembers?" + query));
+    if (!page.success || signal.aborted) return null;
+    for (const member of page.data.members) roster.push(member);
+    const next = page.data.continuationToken;
+    if (!next) return roster;
+    if (seen.has(next)) return null;
+    seen.add(next);
+    query.set("continuationToken", next);
+  }
+  return null;
+}
+
+export const teamsMembership = { channelMembers };
+
+function directoryKey(tenant: string, user: string) {
+  return JSON.stringify([tenant.toLowerCase(), user.toLowerCase()]);
+}
+
+function unverifiableChannel(reason: "host_unavailable" | "count_mismatch" | "identity_mismatch" | "role_mismatch") {
+  console.warn("Teams channel verification failed", { reason });
+  return null;
+}
+
+async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
+  scope: "channel" | "groupChat", raw?: unknown, signal?: AbortSignal) {
+  const channel = scope === "channel";
+  const deadline = channel ? signal ?? teamsVerificationDeadline(scope) : undefined;
+  const roster = deadline ? await channelConnectorRoster(target, room.room, deadline) : await readMembers(target, room.room, "members");
+  if (!Array.isArray(roster)) return null;
+  const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));
+  if (!parsed.success || !parsed.data.length) return null;
+  // Connector supplies conversation identities. Graph independently includes indirect channel members.
+  // Do not expose contacts, start a turn or send a draft when either list is incomplete.
+  const host = channel ? await teamsChannelHost(room, raw) : null;
+  if (channel && !host) return unverifiableChannel("host_unavailable");
+  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room, deadline).catch(() => null) : null;
+  if (channel && !members) return null;
+  if (members && members.length !== parsed.data.length) return unverifiableChannel("count_mismatch");
+  const graph = new Map(members?.map(member => [directoryKey(member.tenantId, member.aadObjectId), member]));
+  const internal: Profile[] = [];
+  const ids = new Set<string>();
+  const directoryIds = new Set<string>();
+  const identities: string[] = [];
+  for (const person of parsed.data) {
+    const type = kind(person, tenant);
+    const directoryId = person.tenantId && person.aadObjectId && directoryKey(person.tenantId, person.aadObjectId);
+    if (!type || ids.has(person.id) || (directoryId && directoryIds.has(directoryId))) return null;
+    if (channel) {
+      const entry = directoryId && graph.get(directoryId);
+      if (!entry) return unverifiableChannel("identity_mismatch");
+      const outside = entry.tenantId.toLowerCase() !== tenant.toLowerCase() || entry.roles.includes("guest");
+      if (outside !== (type === "external")) return unverifiableChannel("role_mismatch");
+    }
+    ids.add(person.id);
+    if (directoryId) directoryIds.add(directoryId);
+    if (type === "internal") internal.push(profile.parse(person));
+    identities.push(JSON.stringify([person.id, person.tenantId, person.aadObjectId, type, person.userRole, person.role,
+      person.email?.toLowerCase(), person.userPrincipalName?.toLowerCase()]));
+  }
+  const shared = await isTeamsShared(room);
+  const fingerprint = (shared || internal.length !== identities.length)
+    ? createHash("sha256").update(JSON.stringify([shared, identities.sort()])).digest("hex") : null;
+  return { internal, fingerprint, host };
+}
+
+async function installedRoom(tenant: string, room: string) {
+  const link = await db.query.teamsConnection.findFirst({
+    where: { teamsTenantId: tenant }, columns: { id: true, organizationId: true },
+  });
+  return link && { room, orgId: link.organizationId, connectionId: link.id };
+}
+
+/** A room is eligible only when every human in its current roster is verifiably internal. */
+export async function teamsRoster(target: TeamsHandle, room: string, tenant: string, botId: string, signal?: AbortSignal) {
+  const link = await installedRoom(tenant, room);
+  const scope = target.conversationType;
+  if (scope !== "channel" && scope !== "groupChat") return null;
+  const result = link && await audience(target, link, tenant, botId, scope, undefined, signal);
+  return result && !result.fingerprint ? result.internal : null;
+}
+
+type SenderActivity = Pick<TeamsMessageActivity, "conversation" | "scope" | "from" | "recipient"> &
+  Partial<Pick<TeamsMessageActivity, "raw">>;
+
+async function senderProfile(target: TeamsHandle, room: string, tenant: string, from: SenderActivity["from"]) {
+  if (!room || !from.id || !from.aadObjectId) return null;
+  const result = profile.safeParse(await readMembers(target, room, "members/" + encodeURIComponent(from.id)));
+  return result.success && result.data.id === from.id && result.data.aadObjectId === from.aadObjectId &&
+    kind(result.data, tenant) === "internal" ? result.data : null;
+}
+
+const inboundAccount = z.object({
+  tenantId: z.string().optional(), role: z.string().optional(), userRole: z.string().optional(),
+});
+
+async function verifySender(activity: SenderActivity, target: TeamsHandle, tenant: string, room: TeamsRoom, signal?: AbortSignal) {
+  const from = inboundAccount.safeParse(activity.raw?.from ?? activity.from);
+  if (!from.success || (from.data.tenantId !== undefined && from.data.tenantId !== tenant) ||
+      [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
+  const person = await senderProfile(target, room.room, tenant, activity.from);
+  if (!person) return null;
+  if (activity.scope === "personal") return { person, fingerprint: null, roster: [], host: null };
+  if (activity.scope !== "channel" && activity.scope !== "groupChat") return null;
+  const result = await audience(target, room, tenant, activity.recipient.id, activity.scope, activity.raw, signal);
+  if (!result?.internal.some(p => p.id === person.id && p.aadObjectId === person.aadObjectId)) return null;
+  return { person, fingerprint: result.fingerprint, roster: result.internal, host: result.host };
+}
+
+async function internalSender(activity: SenderActivity, target: TeamsHandle, tenant: string, installation?: string, signal?: AbortSignal) {
+  const room = await installedRoom(tenant, activity.conversation.id.split(";messageid=")[0]!);
+  if (!room || (installation && room.connectionId !== installation)) return null;
+  if (teamsSharedChannel(activity.raw)) {
+    await markTeamsShared(room);
+    return null;
+  }
+  const result = await verifySender(activity, target, tenant, room, signal);
+  return result && !result.fingerprint ? result : null;
+}
+
+export async function teamsSender(activity: SenderActivity, target: TeamsHandle, tenant: string) {
+  return (await internalSender(activity, target, tenant))?.person ?? null;
+}
+
+export async function teamsExternalFingerprint(target: TeamsHandle, room: string, tenant: string, botId: string,
+  from: { id: string; aadObjectId: string }, installation: string, orgId: string, userId: string, signal?: AbortSignal): Promise<string | null> {
+  const scope = target.conversationType;
+  if (scope !== "channel" && scope !== "groupChat") return null;
+  const result = await verifySender({ from, scope, conversation: { id: room }, recipient: { id: botId } },
+    target, tenant, { room, orgId, connectionId: installation }, signal).catch(() => null);
+  if (!result?.fingerprint) return null;
+  const [link, member] = await Promise.all([
+    db.query.teamsConnection.findFirst({ where: { id: installation, organizationId: orgId, teamsTenantId: tenant, botId }, columns: { id: true } }),
+    db.query.member.findFirst({ where: { userId, organizationId: orgId }, columns: { id: true },
+      with: { user: { columns: { email: true, emailVerified: true } } } }),
+  ]);
+  return link && member && teamsProfileMatchesUser(result.person, member.user) ? result.fingerprint : null;
+}
+
+export function teamsProfileMatchesUser(person: Profile, user: { email: string; emailVerified: boolean }) {
+  const email = person.email?.trim().toLowerCase();
+  return user.email === directoryEmail(person.tenantId, person.aadObjectId) ||
+    (user.emailVerified && !!email && user.email.toLowerCase() === email && email === person.userPrincipalName?.trim().toLowerCase());
+}
+
+export async function currentTeamsRoster(
+  activity: Parameters<typeof teamsSender>[0], target: TeamsHandle,
+  id: { teamsTenantId: string; userId: string; teamsConnectionId?: string }, signal?: AbortSignal,
+) {
+  const verified = await internalSender(activity, target, id.teamsTenantId, id.teamsConnectionId, signal).catch(() => null);
+  if (!verified) return null;
+  const user = await db.query.user.findFirst({ where: { id: id.userId }, columns: { email: true, emailVerified: true } });
+  return user && teamsProfileMatchesUser(verified.person, user) ? verified.roster : null;
+}
+
+export async function currentTeamsSender(...args: Parameters<typeof currentTeamsRoster>) {
+  return (await currentTeamsRoster(...args)) !== null;
+}
+
+function directoryEmail(tenant: string, directoryId: string) {
+  return createHash("sha256").update(JSON.stringify([tenant, directoryId])).digest("hex") + "@teams.invalid";
+}
+
+async function resolveMember(link: typeof tables.teamsConnection.$inferSelect, person: Profile, botId: string, serviceUrl: string, enroll: boolean) {
+  const { organizationId, teamsTenantId } = link;
+  const placeholder = directoryEmail(teamsTenantId, person.aadObjectId);
+  const email = person.email?.trim().toLowerCase();
+  const upn = person.userPrincipalName?.trim().toLowerCase();
+  if (isPlaceholderEmail(email) || isPlaceholderEmail(upn)) return null;
+
+  return transaction(async tx => {
+    const c = tables.teamsConnection;
+    const [current] = await tx.select().from(c).where(eq(c.id, link.id)).for("update");
+    if (!current || (current.botId && current.botId !== botId)) return null;
+
+    const blocked = await tx.query.slackAutoJoinBlock.findMany({
+      where: { organizationId, email: { in: [placeholder, ...(email ? [email] : []), ...(upn ? [upn] : [])] } },
+      columns: { email: true },
+    });
+    if (blocked.some(entry => entry.email !== placeholder)) return null;
+    const admitted = async (member: { id: string; userId: string }) => {
+      if (current.serviceUrl !== serviceUrl || current.botId !== botId) {
+        await tx.update(c).set({ botId, serviceUrl }).where(eq(c.id, link.id));
+      }
+      return member;
+    };
+
+    const columns = { id: true, userId: true } as const;
+    // Never promote an unverified or alternate contact address to a console identity.
+    if (email && upn === email) {
+      const matches = await tx.query.member.findMany({
+        where: { organizationId, user: { emailVerified: true, email: { ilike: email.replace(/[\\%_]/g, "\\$&") } } },
+        columns, limit: 2,
+      });
+      if (matches.length > 1) return null;
+      if (matches.length === 1) {
+        // Once an Entra identity has a console membership, never auto-create a second
+        // one after removal or a profile rename. Explicit readmission still matches above.
+        if (!blocked.length) await tx.insert(tables.slackAutoJoinBlock)
+          .values({ organizationId, email: placeholder }).onConflictDoNothing();
+        return admitted(matches[0]!);
+      }
+    }
+    if (blocked.length) return null;
+    const existing = await tx.query.member.findFirst({ where: { organizationId, user: { email: placeholder } }, columns });
+    if (existing) return admitted(existing);
+    // Read the locked installation, not the snapshot from before the directory calls.
+    if (!enroll || !current.allowAutoJoin) return null;
+    await tx.insert(tables.user).values({
+      id: randomUUID(), email: placeholder, emailVerified: false, name: person.name?.trim() || "Teams user",
+    }).onConflictDoNothing({ target: tables.user.email });
+    const user = await tx.query.user.findFirst({ where: { email: placeholder }, columns: { id: true } }).then(requireRow);
+    const [member] = await tx.insert(tables.member).values({
+      id: randomUUID(), userId: user.id, organizationId, role: "member",
+    }).returning({ id: tables.member.id, userId: tables.member.userId });
+    return admitted(requireRow(member));
+  });
+}
+
+async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity) {
+  // Limit public notices per room, even if each mention starts a fresh thread.
+  const room = activity.conversation.id.split(";messageid=")[0];
+  const key = createHash("sha256").update(JSON.stringify([connectionId, room,
+    activity.scope === "personal" ? activity.id : null])).digest("hex");
+  const cache = tables.chatStateCache;
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = 'openwaka:teams-refusal' AND expires_at <= now()`);
+  const expiresAt = sql`now() + interval '10 minutes'`;
+  const [claimed] = await db.insert(cache).values({
+    keyPrefix: "openwaka:teams-refusal", cacheKey: key, value: "1", expiresAt,
+  }).onConflictDoUpdate({
+    target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt }, setWhere: sql`${cache.expiresAt} <= now()`,
+  }).returning({ key: cache.cacheKey });
+  return !!claimed;
+}
+
+const followCopy = {
+  en: { on: "Follow-ups without a mention are on in this channel.", off: "Follow-ups without a mention are off in this channel.", forbidden: "Only Waka team admins can change follow-ups." },
+  zh: { on: "此频道已开启免提及追问。", off: "此频道已关闭免提及追问。", forbidden: "只有 Waka 团队管理员可以更改追问设置。" },
+  de: { on: "Nachfragen ohne Erwähnung sind in diesem Kanal aktiviert.", off: "Nachfragen ohne Erwähnung sind in diesem Kanal deaktiviert.", forbidden: "Nur Waka-Teamadmins können diese Einstellung ändern." },
+  "pt-BR": { on: "As respostas sem menção estão ativadas neste canal.", off: "As respostas sem menção estão desativadas neste canal.", forbidden: "Somente administradores da equipe Waka podem alterar esta opção." },
+};
+
+/** Called only after the Teams adapter has verified the webhook and the service URL. */
+export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, respond: (text: string) => Promise<unknown>, stopping = false) {
+  if (!activity.tenantId) return null;
+  const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
+  if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
+  const room = { orgId: link.organizationId, connectionId: link.id, room: activity.conversation.id.split(";messageid=")[0]! };
+  if (teamsSharedChannel(activity.raw)) {
+    await markTeamsShared(room);
+    if (activity.scope !== "channel") return null;
+  }
+  const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
+  const timestamp = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : Date.now();
+  // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
+  if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;
+  const root = activity.scope === "channel" ? target.replyToActivityId : "";
+  const topLevel = activity.scope === "channel" && root === activity.id && !activity.replyToId;
+  // Unaddressed top-level posts supply background only. Other messages outside
+  // an active thread need neither a directory lookup nor a membership write.
+  if (follow && !topLevel && (root == null || !await followsTeamsThread(room, root))) return null;
+  if (follow && !topLevel && activity.scope === "channel" && !await teamsFollowEnabled(room)) return null;
+  const command = activity.scope === "channel" && activity.isBotMentioned &&
+    activity.attachments.every(file => file.contentType === "text/html" && !file.name && !file.contentUrl)
+    ? /^follow-ups (on|off)$/i.exec(activity.text.trim())?.[1]?.toLowerCase() : undefined;
+  const verified = await verifySender(activity, target, link.teamsTenantId, room).catch(() => null);
+  const fingerprint = verified?.fingerprint;
+  const person = verified?.person;
+  if (fingerprint && (command || stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
+      activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
+  const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
+    .catch(() => console.warn("Could not cache Teams channel context"));
+  if (follow && topLevel) {
+    if (person) await remember();
+    return null;
+  }
+  const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint);
+  if (!member) {
+    if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
+      const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
+      if (team) await respond(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
+    }
+    return null;
+  }
+  const roomMention = activity.isBotMentioned && !fingerprint && !stopping && activity.scope !== "personal" &&
+    activity.attachments.every(file => file.contentType === "text/html");
+  let references: TeamsMessageActivity["attachments"] = [];
+  if (roomMention) {
+    const message = { room: room.room, id: activity.id, author: person.aadObjectId };
+    if (activity.scope === "groupChat") {
+      references = await teamsMessageReferences(link.teamsTenantId, { ...message, scope: "groupChat" });
+    } else if (verified?.host && root) {
+      references = await teamsMessageReferences(link.teamsTenantId, { ...message, scope: "channel", team: verified.host, root });
+    }
+  }
+  if (!references.length && (command === "off" || command === "on")) {
+    if (typeof activity.raw.timestamp !== "string") return null;
+    const result = await setTeamsFollow(room, member.userId, command === "on", new Date(timestamp));
+    if (result) {
+      const team = await db.query.organization.findFirst({ where: { id: room.orgId }, columns: { replyLanguage: true } });
+      await respond(followCopy[isLocale(team?.replyLanguage) ? team.replyLanguage : "en"][result === "forbidden" ? result : command]);
+    }
+    return null;
+  }
+  let context: string | undefined;
+  if (!stopping && !fingerprint && topLevel && timestamp >= link.createdAt.getTime()) {
+    context = await teamsChannelContext(room, timestamp, activity.id).catch(() => undefined);
+    if (!references.length) await remember();
+  }
+  return {
+    references, context, memberId: member.id, connectionId: link.id,
+    auth: {
+      authenticator: "waka-teams", principalType: "user" as const, principalId: member.userId,
+      attributes: {
+        orgId: link.organizationId, userId: member.userId, memberId: member.id,
+        teamsTenantId: link.teamsTenantId, teamsAadObjectId: person.aadObjectId,
+        teamsConversationId: activity.conversation.id, teamsConversationType: activity.scope,
+        ...(fingerprint && { teamsExternalFingerprint: fingerprint }),
+        teamsReplyToId: target.replyToActivityId ?? "",
+      },
+    },
+  };
+}

@@ -1,4 +1,5 @@
 import { SECURITY } from "@/components/landing/security-content";
+import { SUPPORT_EMAIL } from "@/lib/support-email";
 import type { Locale } from "@/lib/locale";
 
 export type InfoPageId = "privacy" | "terms" | "support" | "security";
@@ -39,7 +40,7 @@ export type InfoDocument = {
 
 export const LEGAL_ENTITY = "AIPay, Inc.";
 export const LEGAL_ADDRESS = "1111B South Governors Avenue, Dover, DE 19904, USA";
-export const SUPPORT_EMAIL = "support@openwaka.com";
+export { SUPPORT_EMAIL };
 export const PRIVACY_EMAIL = "privacy@openwaka.com";
 export const AISA_CONTACT_URL = "https://aisa.one/contact";
 

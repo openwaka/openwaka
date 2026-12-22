@@ -12,8 +12,8 @@ export default defineHook({
       const segmentId = auth?.attributes.scheduledSegmentId;
       if (typeof segmentId !== "string") return;
       // Channels claim failures in failScheduledRun so the handler that wins can send the notice.
-      // Web also records completion after writing the final reply to history.
-      if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web") {
+      // Web and Teams settle delivery and quiet turns in their channel handlers.
+      if (event.data.outcome === "completed" && auth?.authenticator !== "waka-web" && auth?.authenticator !== "waka-teams") {
         await recordScheduledOutcome(segmentId);
         await finishScheduledRun(segmentId, null);
       }

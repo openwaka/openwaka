@@ -38,6 +38,7 @@
       "@streamdown/mermaid": "Renders Mermaid diagrams in replies"
     },
     "Identity and billing": {
+      "jose": "Verifies Microsoft identity tokens against Entra signing keys for Teams installation",
       "better-auth": "Manages sign-in, sessions and team membership",
       "@better-auth/core": "Provides the active authentication context for team limits",
       "@better-auth/drizzle-adapter": "Persists Better Auth records through Drizzle",
@@ -66,6 +67,7 @@
       "@vercel/functions": "Keeps functions alive while background work finishes"
     },
     "Documentation and files": {
+      "@fumari/image-size": "Checks image dimensions before sending an inline Teams attachment",
       "fumadocs-core": "Provides search and navigation for the product manual",
       "fumadocs-ui": "Supplies styles and interface components for documentation",
       "micromark": "Parses manual content written in Markdown",

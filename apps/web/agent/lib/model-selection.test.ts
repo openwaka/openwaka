@@ -130,7 +130,7 @@ test("only the curated catalog and the deployment model are selectable", () => {
   assert.deepEqual(selectableModels({ ...env, WAKA_MODEL_BASE_URL: "https://example.test" }), []);
 });
 
-function context(current: ReturnType<typeof memberAuth>, text: string) {
+function context(current: ReturnType<typeof memberAuth>, text: string, latestMessage = text) {
   const cache = new Map<string, unknown>();
   let reads = 0;
   const turnId = randomUUID();
@@ -139,7 +139,7 @@ function context(current: ReturnType<typeof memberAuth>, text: string) {
     turn: { id: turnId, status: "running", input: [{ kind: "text", text }] },
     async messages() {
       reads++;
-      return [{ role: "user", content: "!deep" }, { role: "user", content: [{ type: "text", text }] }];
+      return [{ role: "user", content: "!deep" }, { role: "user", content: [{ type: "text", text: latestMessage }] }];
     },
     async memo(key: unknown, read: () => Promise<unknown>) {
       assert.deepEqual(key, ["model-selection", turnId]);
@@ -236,4 +236,26 @@ test("Slack uses only a signed trigger and records a command once without messag
   assert.equal(event.event, "waka_model_command");
   assert.deepEqual(ownProperties(event), { product: "waka", org_id: f.orgId, source: "agent", command: "fast", stage: "applied" });
   await events.none();
+});
+
+test("Teams selects from the opening request and applies the admitted room's model policy", async t => {
+  const f = await slackWorkspace(t);
+  await db.update(tables.organization).set({ defaultModel: "google/gemini-4-neon" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "openai/gpt-6.3-astra" }).where(eq(tables.member.id, f.memberId));
+  const room = { teamsConnectionId: "install", teamsTenantId: "tenant", teamsConversationType: "channel" };
+  const internal = memberAuth("waka-teams", f, room);
+  const external = memberAuth("waka-teams", f, { ...room, teamsExternalFingerprint: "verified-external-audience" });
+  const scheduled = memberAuth("waka-teams", f, { ...room, scheduledOccurrenceId: "run", scheduledSegmentId: "segment" });
+  const pick = async (auth: typeof internal, request: string) => {
+    const run = context(auth, request, "<teams_channel_context>Earlier !deep request</teams_channel_context>");
+    const result = await resolveTurnModel(run.ctx, {});
+    assert.equal(run.reads(), 0);
+    return [result.modelId, result.command, result.commandApplied];
+  };
+  assert.deepEqual(await pick(internal, "Hello"), ["openai/gpt-6.3-astra", null, false]);
+  assert.deepEqual(await pick(internal, "!deep"), ["anthropic/claude-opus-5.5", "deep", true]);
+  assert.deepEqual(await pick(external, "Hello"), ["google/gemini-4-neon", null, false]);
+  assert.deepEqual(await pick(external, "!deep"), ["google/gemini-4-neon", "deep", false]);
+  assert.deepEqual(await pick(external, "!fast"), ["anthropic/claude-haiku-5.5", "fast", true]);
+  assert.deepEqual(await pick(scheduled, "!fast"), ["google/gemini-4-neon", null, false]);
 });

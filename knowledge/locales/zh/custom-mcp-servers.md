@@ -2,12 +2,12 @@
 id: custom-mcp-servers
 title: 自定义 MCP 服务
 summary: 团队管理员可以在「集成」页面添加远程 MCP 服务，它的工具会对团队里的每个人开放。
-source: 332679dcf399
+source: 6d1c9ecfc62c
 ---
 
 ## 功能说明
 
-MCP 服务是一种为 AI 助手提供工具的服务。团队管理员添加一个 MCP 服务后，Waka 就能在这个团队每个成员的聊天里找到并使用它的工具，和 Waka 的其他能力一起用。
+MCP 服务为 AI 助手提供工具。管理员添加服务后，成员就可以在支持的聊天中使用这些工具。Microsoft Teams 无法使用自定义 MCP 工具。
 
 ## 适用范围和前提条件
 

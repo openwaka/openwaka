@@ -13,7 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 ## Budget & Scope
 
 - **Hard user caps**: Treat any user-stated brand count, ad count, platform list, or USD spend limit as a hard ceiling.
-- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
 - **Defaults when unspecified**: `1–3` brands (hard max `5`), `10–20` ads per brand, Meta + TikTok, max `$0.50` total AIsa spend.
 - **Upfront estimate & single-batch approval**: Estimate total AIsa spend upfront before calling `aisa_run()`; if projected spend exceeds the user's cap, stop and ask first. Merge all independent brand/platform pulls into **one** `aisa_quote()` → `aisa_run()` batch (up to 20 calls) so the user approves once—never split per brand or platform. Run optional landing-page checks (`web.markdown`) in one follow-up batch only if remaining budget allows.
 - **Minimal calls & stop on budget**: Prefer the fewest calls that answer the request; don't re-search or re-fetch what you already have. If the budget cap is reached, stop collecting, deliver with collected data, and mark unchecked items as **Unverified**.
@@ -73,7 +73,7 @@ Follow the delivery preferences above in the user's language.
    - Lead with a 5-line executive takeaway (what rivals are betting on + top 3 angles to test).
    - One dedicated section per competitor brand: active platforms, format mix, top hooks (verbatim quotes), offers, landing-page notes, and source/date stamp.
    - Cross-brand comparison table + concrete test matrix (Hook, Format, Offer, Target Audience).
-   - By default, pass `outputs/ad-library-teardown.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
+   - By default, pass `outputs/ad-library-teardown.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
 
 ## Chat Reply Format
 

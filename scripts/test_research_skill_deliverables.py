@@ -30,8 +30,9 @@ class ResearchSkillDeliverables(unittest.TestCase):
         for phrase in ("by default", "waka doc", "publish_doc()", "attachments",
                        "do not also call send_file() in chat", "use send_file() only for",
                        "no doc", "file only", "explicit request for the file in chat",
-                       "publish_doc() fails or is unavailable"):
+                       "publish_doc() fails, is unavailable, or returns"):
             self.assertIn(phrase, rule)
+        self.assertIn("returns requesterCannotOpenTeamDoc: true", text.replace("`", ""))
 
     def assert_no_duplicate_send(self, text):
         # Check other branches and supporting instructions even when the default is correct.
@@ -112,5 +113,7 @@ class ResearchSkillDeliverables(unittest.TestCase):
         for slug in RESEARCH_SKILLS:
             with self.subTest(skill=slug):
                 source = (ROOT / "skills" / slug / "SKILL.md").read_bytes()
-                self.assertEqual(base64.b64decode(bundle[slug]["files"]["SKILL.md"]), source,
+                bundled = base64.b64decode(bundle[slug]["files"]["SKILL.md"])
+                self.assertIn(b"requesterCannotOpenTeamDoc: true", bundled)
+                self.assertEqual(bundled, source,
                                  "Regenerate with node apps/web/scripts/build-managed-skills.mjs")

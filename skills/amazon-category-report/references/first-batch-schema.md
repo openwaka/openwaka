@@ -70,4 +70,4 @@ All three CSV outputs are written with **UTF-8 BOM (`utf-8-sig`)** so Windows Ex
 ## 5. Verified Waka Docs Rendering Contract
 
 - OpenWaka’s `publish_doc()` accepts a title, `markdown` or `markdownPath`, and optional `attachments` (workspace file paths stored as downloadable snapshots on the Doc page). It renders GitHub Flavored Markdown to a static HTML snapshot. Use native Markdown tables for the report’s distributions and HTTPS image URLs for product photos (or local static images under `assets/` for offline reports).
-- When including CSVs, name them in inline code and pass all three paths in the `attachments` of `publish_doc()` for download from the Doc or shared link. Follow the [delivery rules](../SKILL.md#delivering-the-report) for exceptions.
+- When including CSVs, name them in inline code and pass all three paths in the `attachments` of `publish_doc()` for download from the Doc or shared link. If `publish_doc()` returns `requesterCannotOpenTeamDoc: true`, also send the CSVs in chat. See the [delivery rules](../SKILL.md#delivering-the-report) for other exceptions.

@@ -34,6 +34,7 @@ import { docVersionParam } from "../../lib/api/docs-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
+import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
 import type { Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
@@ -58,8 +59,9 @@ const PUBLISH_DOC_DESCRIPTION =
   "plus data visualizations including pie charts (pie), bar/line charts (xychart-beta), Sankey flows (sankey-beta), quadrant matrices (quadrantChart), radar (radar-beta), and treemaps (treemap-beta). " +
   "Use Mermaid charts directly in reports and reviews when visualizing proportions, trends, or workflows; quote node labels containing parentheses or punctuation (e.g. A[\"Order (Paid)\"]) and quote non-ASCII x-axis labels in xychart-beta. " +
   "Images may use direct HTTPS URLs or local static PNG/JPEG/WebP files at assets/<ASCII-filename> beside the Markdown (max 32 local images, 10 MiB combined, max 20M pixels each, no animation or symlinks). Source max 2 MiB. " +
-  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique safe basenames, no symlinks), pass their workspace paths in attachments so readers of the Doc page or shared link can download them directly (in addition to send_file when sending files in chat); " +
-  "on update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list. " +
+  "Companion attachments: whenever a report or Doc has generated supporting files in the workspace (e.g. XLSX workbooks, CSV exports, PDFs, DOCX; max 16 files, 10 MiB combined, unique safe basenames, no symlinks), pass their workspace paths in attachments so readers of the Doc page or shared link can download them directly. " +
+  "If the result includes requesterCannotOpenTeamDoc: true, also deliver companion workbooks and data files in chat with send_file() for readers without web console access. " +
+  "On update, omit attachments to carry forward the base version's attachments, pass [] to remove all attachments, or pass the exact replacement list. " +
   "Create: pass title (no docId or expectedVersion); new Docs are team-only. " +
   "Update: pass docId and expectedVersion (from read_doc, no title); keeps URL and sharing. Updating a publicly shared Doc waits for the requester's approval. " +
   "Unchanged source, images, and attachments adds no new version. Returns the reader URL, metadata, and any rendering warnings; link to the returned URL in the reply using a standard Markdown link (e.g. [Title](url)).";
@@ -473,7 +475,8 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       const { auth, id: sessionId, turn } = ctx.session;
       const current = auth.current;
       const updating = args.docId !== undefined;
-      const interactiveSlack = current?.authenticator === "waka-slack" && !current.attributes.scheduledOccurrenceId;
+      const scheduled = !!current?.attributes.scheduledOccurrenceId;
+      const interactiveSlack = current?.authenticator === "waka-slack" && !scheduled;
 
       const actor = await docActor(ctx.session, updating ? "update" : "create");
       const { organizationId: orgId, userId } = actor;
@@ -510,6 +513,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
       let markdown: string;
       let attachments: DocAttachment[] = [];
       let targetDocId: string;
+      let needsChatFiles: boolean;
       let bytes: Buffer;
       let assets: Awaited<ReturnType<typeof renderDocMarkdown>>["assets"];
       let warnings: string[];
@@ -585,7 +589,21 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         }
 
         targetDocId = args.docId ?? randomUUID();
-        const publisher = userId ? await db.query.user.findFirst({ where: { id: userId }, columns: { locale: true } }).catch(() => null) : null;
+        const publisher = userId ? await db.query.user.findFirst({
+          where: { id: userId }, columns: { locale: true, email: true },
+        }) : null;
+        needsChatFiles = !scheduled && isPlaceholderEmail(publisher?.email);
+        if (scheduled && current?.authenticator !== "waka-web") {
+          // A scheduled post can reach teammates other than the task creator.
+          const unlinkedMember = await db.query.member.findFirst({
+            where: {
+              organizationId: orgId,
+              user: { OR: PLACEHOLDER_EMAIL_DOMAINS.map(domain => ({ email: { ilike: `%@${domain}` } })) },
+            },
+            columns: { id: true },
+          });
+          needsChatFiles = !!unlinkedMember;
+        }
         const locale = detectDocLocale(effectiveTitle!, markdown, publisher?.locale);
         const runtimeBaseUrl = new URL("/docs-runtime", origin).href;
         const attachmentDigests = attachments.map((item) => ({
@@ -627,7 +645,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           docId: updating ? args.docId : undefined,
           createId: updating ? undefined : targetDocId,
           expectedVersion: updating ? args.expectedVersion : undefined,
-          expectedVisibility: updating && (!ctx.approval || current?.attributes.scheduledOccurrenceId) ? "team" : undefined,
+          expectedVisibility: updating && (!ctx.approval || scheduled) ? "team" : undefined,
           bytes,
           source: Buffer.from(markdown),
           assets,
@@ -656,6 +674,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
           version: result.version.number,
           changed: result.changed,
           visibility: result.doc.visibility,
+          ...(result.doc.visibility === "team" && needsChatFiles ? { requesterCannotOpenTeamDoc: true } : {}),
           attachments: attachments.map((item) => ({ name: posix.basename(item.path), size: item.bytes.byteLength })),
           ...(warnings.length ? { warnings } : {}),
           url,

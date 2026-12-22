@@ -13,7 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, exact argument shape
 ## Budget & Scope
 
 - **Hard user caps**: Treat any user-stated domain count, market, metric list or USD spend limit as a hard ceiling.
-- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
 - **Defaults when unspecified**: `1–3` domains (hard max `5`), US search market, max `$0.50` total AIsa spend. The default 4-call bundle costs about `$0.065` per domain (about `$0.20` for 3 domains).
 - **One batch, one approval**: Build every domain's default calls into **one** `aisa_quote()` → `aisa_run()` batch. Tell the user the quoted total before running. If the quote exceeds the cap, drop the keyword lists first, then the least important domain, and say what was cut — never split into repeated small approvals.
 - **Unchecked channels**: Total all-channel visits, non-search channel mix, and top-country breakdowns are not included in the default bundle. Mark them **Unverified (not available)** rather than inventing estimates.
@@ -58,7 +58,7 @@ From the digest only, decide in plain words:
 - **3 concrete moves** for the user's site (or for a newcomer if no own site): each names the page, keyword or link gap it comes from.
 
 ### Step 5: Deliver
-By default, publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Use only the digest for a site comparison table with sources. Flag estimates, disagreements and unchecked metrics, then give the 3 moves from Step 4. Pass `outputs/<domains>_<YYYY-MM-DD>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
+By default, publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Use only the digest for a site comparison table with sources. Flag estimates, disagreements and unchecked metrics, then give the 3 moves from Step 4. Pass `outputs/<domains>_<YYYY-MM-DD>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
 
 ## Chat Reply Format
 

@@ -215,7 +215,10 @@ it("classifies plan credits by UTC period boundaries in a non-UTC session", asyn
     return readCreditPeriod(organizationId, db);
   });
   assert.equal(result.amountMicros, 100n);
+  assert.equal(result.remainingMicros, 100n);
   assert.equal(result.subscriptionGrantIds.size, 1);
+  assert.equal(result.key, periodStart.toISOString());
+  assert.equal(result.endsAt?.toISOString(), periodEnd.toISOString());
 });
 
 it("serializes credit deductions and rolls back a failed caller transaction", async () => {
@@ -232,9 +235,10 @@ it("serializes credit deductions and rolls back a failed caller transaction", as
 
   const deduct = () => db.transaction((tx) => deductCredits(tx, organizationId, 60n, 30));
   const results = await Promise.all([deduct(), deduct()]);
+  const grant = await db.query.creditGrant.findFirst({ where: { organizationId, expiresAt: { isNull: true } }, columns: { id: true } });
   assert.deepEqual(results.sort((a, b) => Number(b.before - a.before)), [
-    { before: 100n, after: 40n, requested: 60n, costDeltaMicros: 30 },
-    { before: 40n, after: 0n, requested: 60n, costDeltaMicros: 30 },
+    { before: 100n, after: 40n, requested: 60n, costDeltaMicros: 30, taken: [{ id: grant!.id, micros: 60n }] },
+    { before: 40n, after: 0n, requested: 60n, costDeltaMicros: 30, taken: [{ id: grant!.id, micros: 40n }] },
   ]);
   assert.equal(await readCreditBalance(organizationId), 0n);
 });

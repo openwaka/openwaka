@@ -1,5 +1,6 @@
 import { waitUntil } from "@vercel/functions";
-import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, ensureChat, markedUpMicros, readCreditBalance, readCreditMarkup, readCreditPeriod, requireRow, tables } from "@waka/db";
+import { CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, transaction, db, deductCredits, ensureChat, markedUpMicros, readCreditBalance, readCreditMarkup, readCreditPeriod, requireRow, tables, type CreditDeduction } from "@waka/db";
+import type { CreditUsageAlert } from "@waka/db/credits";
 import { and, eq, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { logEvent } from "../../lib/event-log";
@@ -187,14 +188,29 @@ export function splitChargeMicros(value: unknown, multiplier = 1): number[] {
   return chunks;
 }
 
-export function spendNotification(before: bigint, after: bigint, threshold: bigint | null, period: bigint) {
-  const crossedThreshold = threshold !== null && before > threshold && after <= threshold;
-  const previousUsage = creditUsagePercent(before, period);
-  const usage = creditUsagePercent(after, period);
-  const level = ([100, 90, 70] as const).find(level => previousUsage < level && usage >= level);
-  if (crossedThreshold || level) {
-    return { alertOnly: !crossedThreshold, alert: level ? { level, remainingMicros: after.toString() } : undefined };
-  }
+type CreditPeriod = Pick<Awaited<ReturnType<typeof readCreditPeriod>>, "grantIds" | "amountMicros" | "remainingMicros" | "key" | "endsAt">;
+
+/** The highest alert level this deduction reached: 100% is an empty balance, 70% and 90% are shares of the period's allowance. */
+function usageAlert({ before, after, taken }: Pick<CreditDeduction, "before" | "after" | "taken">, period: CreditPeriod): CreditUsageAlert | undefined {
+  const { amountMicros, remainingMicros, key, endsAt } = period;
+  if (amountMicros <= BigInt(0)) return;
+  if (before > BigInt(0) && after <= BigInt(0)) return { level: 100, remainingMicros: after.toString() };
+  if (key === null) return;
+  const spent = taken.reduce((sum, { id, micros }) => period.grantIds.has(id) ? sum + micros : sum, BigInt(0));
+  const previousUsage = creditUsagePercent(remainingMicros + spent, amountMicros);
+  const usage = creditUsagePercent(remainingMicros, amountMicros);
+  const level = ([90, 70] as const).find(level => previousUsage < level && usage >= level);
+  return level && {
+    level, remainingMicros: after.toString(), usedMicros: (amountMicros - remainingMicros).toString(),
+    allowanceMicros: amountMicros.toString(), periodKey: key, periodEndsAt: endsAt?.toISOString() ?? null,
+  };
+}
+
+/** `period` is read after the deduction. */
+export function spendNotification(deduction: Pick<CreditDeduction, "before" | "after" | "taken">, threshold: bigint | null, period: CreditPeriod) {
+  const crossedThreshold = threshold !== null && deduction.before > threshold && deduction.after <= threshold;
+  const alert = usageAlert(deduction, period);
+  if (crossedThreshold || alert) return { alertOnly: !crossedThreshold, alert };
 }
 
 export async function recordTurnCharge(input: {
@@ -204,8 +220,10 @@ export async function recordTurnCharge(input: {
   chargeId: string;
   costMicrosUsd: number;
   markup?: string;
+  /** The model a model charge paid for, with its tokens. Absent for paid data. */
+  model?: { id: string; inputTokens: number; cachedInputTokens: number; outputTokens: number };
 }, notify = notifyCreditBalance) {
-  const { auth, sessionId, turnId, chargeId, costMicrosUsd } = input;
+  const { auth, sessionId, turnId, chargeId, costMicrosUsd, model } = input;
   let orgId: string | undefined;
   try {
     const scope = memberScope(auth);
@@ -247,6 +265,9 @@ export async function recordTurnCharge(input: {
       const inserted = await tx.insert(tables.message).values({
           id, turnId: anchorId, organizationId, chatId: anchor.chatId, role: "assistant", status: "done",
           parts: [], costMicrosUsd, finishedAt: new Date(),
+          ...(model && {
+            model: model.id, inputTokens: model.inputTokens, cachedInputTokens: model.cachedInputTokens, outputTokens: model.outputTokens,
+          }),
         }).onConflictDoNothing().then(({ rowCount }) => ({ count: rowCount ?? 0 }));
       if (inserted.count !== 1) return;
       const deduction = await deductCredits(tx, organizationId, markedUpMicros(costMicrosUsd, markup), costMicrosUsd);
@@ -254,7 +275,7 @@ export async function recordTurnCharge(input: {
       const [settings, period] = await Promise.all([
         configuredAutoTopUp(organizationId, tx), readCreditPeriod(organizationId, tx),
       ]);
-      return { deduction, notification: spendNotification(deduction.before, deduction.after, settings?.thresholdMicros ?? null, period.amountMicros) };
+      return { deduction, notification: spendNotification(deduction, settings?.thresholdMicros ?? null, period) };
     });
     if (result?.notification) {
       const sent = notify({ organizationId: scope.orgId, ...result.notification }).catch(() => {

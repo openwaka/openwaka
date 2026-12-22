@@ -12,11 +12,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ orgI
   const ctx = await requireOrgMember(request, orgId);
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
 
-  const ranges = new URL(request.url).searchParams.getAll("range");
+  const query = new URL(request.url).searchParams;
+  const ranges = query.getAll("range");
   const range = z.enum(usageRanges).safeParse(ranges[0] ?? "30d");
   if (!range.success || ranges.length > 1) return json({ error: "invalid_range" }, 400);
+  // `self`: the caller's own usage, also for an admin.
+  const scopes = query.getAll("scope");
+  if (scopes.length > 1 || (scopes.length && scopes[0] !== "self")) return json({ error: "invalid_scope" }, 400);
   const period = range.data === "cycle" ? await findCurrentSubscription(orgId) : null;
-  const response = json(await readUsageBreakdown(ctx.actor, range.data, period));
+  const response = json(await readUsageBreakdown(ctx.actor, range.data, period, { self: scopes.length === 1 }));
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

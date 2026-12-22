@@ -59,6 +59,27 @@ const fieldNames = {
   subject: { en: "Subject", zh: "主题", "pt-BR": "Assunto", de: "Betreff" },
   id: { en: "Item", zh: "项目", "pt-BR": "Item", de: "Element" },
 } satisfies Record<string, Words>;
+/** Teams cards lay out one labelled field per line, so every reviewed value needs a name people recognize. */
+const cardFields = {
+  tool: { en: "Action", zh: "操作", "pt-BR": "Ação", de: "Aktion" },
+  mail: { en: "From", zh: "发件邮箱", "pt-BR": "De", de: "Von" },
+  account: { en: "Account", zh: "账号", "pt-BR": "Conta", de: "Konto" },
+  to: { en: "To", zh: "发送给", "pt-BR": "Para", de: "An" },
+  body: { en: "Message", zh: "内容", "pt-BR": "Mensagem", de: "Nachricht" },
+} satisfies Record<string, Words>;
+const eventFields: Record<string, Words> = {
+  summary: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
+  title: { en: "Title", zh: "标题", "pt-BR": "Título", de: "Titel" },
+  start: { en: "Start", zh: "开始", "pt-BR": "Início", de: "Beginn" },
+  end: { en: "End", zh: "结束", "pt-BR": "Fim", de: "Ende" },
+  attendees: { en: "Guests", zh: "参与者", "pt-BR": "Participantes", de: "Teilnehmende" },
+  location: { en: "Location", zh: "地点", "pt-BR": "Local", de: "Ort" },
+  "start time": { en: "Start", zh: "开始", "pt-BR": "Início", de: "Beginn" },
+  "end time": { en: "End", zh: "结束", "pt-BR": "Fim", de: "Ende" },
+  "time zone": { en: "Time zone", zh: "时区", "pt-BR": "Fuso horário", de: "Zeitzone" },
+};
+const MAX_CARD_LINES = 40;
+const localTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00)?$/;
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;
 const destination = /^(?:to|to recipients?|recipient(?:s| emails?)?|to emails?|channel(?: id)?|chat id|target|attendees|invitees)$/;
 const sensitive = /authorization|password|secret|(?:api key|token)\b|^headers$|^raw$/;
@@ -73,7 +94,14 @@ export function cardText(value: string, channel: string) {
   return displayText(value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ""), channel === "waka-web");
 }
 
-function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
+/** Keep the author's line breaks. Extra ones join the last line so a message cannot outgrow the card. */
+function cardLines(value: string) {
+  const lines = value.split(/\r\n|[\r\n\u2028\u2029]/).map(line => line.replace(/\s+/g, " ").trim())
+    .filter((line, i, all) => line || (i > 0 && all[i - 1]));
+  return [...lines.slice(0, MAX_CARD_LINES - 1), lines.slice(MAX_CARD_LINES - 1).filter(Boolean).join(" ")].join("\n").trim();
+}
+
+function fields(item: Item, locale: Locale, excerpt: number, web: boolean, card = false) {
   const to: string[] = [], subject: string[] = [], body: string[] = [], extra: string[] = [];
   function visit(key: string, value: unknown, parent = "") {
     const field = words(key);
@@ -93,18 +121,25 @@ function fields(item: Item, locale: Locale, excerpt: number, web: boolean) {
       return;
     }
     if (value == null || value === "") return;
-    const text = String(value).replace(/\s+/g, " ").trim();
     const role = parent || field;
-    if (destination.test(role)) to.push(displayText(text, web));
+    const multiline = card && textField.test(field) && !parent && !destination.test(role);
+    const text = multiline ? cardLines(String(value)) : String(value).replace(/\s+/g, " ").trim();
+    if (destination.test(role) && !(card && role === "attendees")) to.push(displayText(text, web));
     else if (field === "subject" && !parent) subject.push(displayText(text, web));
     else if (textField.test(field) && !parent) {
       const suffix = { en: "… (preview)", zh: "…（节选）", de: "… (Auszug)", "pt-BR": "… (trecho)" };
       const chars = text.length > excerpt ? Array.from(text) : null;
-      body.push(displayText(chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text, web));
+      const shown = chars && chars.length > excerpt ? chars.slice(0, excerpt).join("") + suffix[locale] : text;
+      body.push(card ? shown.replaceAll("\n", "\n  ") : displayText(shown, web));
     } else {
       const label = role.replace(/^(cc|bcc) recipients$/, "$1");
-      const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale] : label;
-      extra.push(displayText(name, web) + ": " + displayText(text, web));
+      const name = Object.hasOwn(fieldNames, label) ? fieldNames[label as keyof typeof fieldNames][locale]
+        : card && Object.hasOwn(eventFields, label) ? eventFields[label]![locale] : label;
+      const value = displayText(card ? text.replace(localTime, "$1 $2") : text, web);
+      const prefix = displayText(name, web) + ": ";
+      // A date and its time zone, or several guests, read as one field.
+      if (card && extra.at(-1)?.startsWith(prefix)) extra.push(extra.pop() + ", " + value);
+      else extra.push(prefix + value);
     }
   }
   for (const [key, value] of Object.entries(item.input ?? {})) visit(key, value);
@@ -176,14 +211,25 @@ export function singlePrompt(item: Item & { account?: string; scope?: "personal"
   const label = item.account && access ? `${item.account} (${access})` : item.account;
   const source = fromAccount(displayText(label ?? "", web), accountMode, locale);
   return fitPreview(limits[channel] ?? 1024, excerpt => {
-    const { to, subject, body, extra } = fields(item, locale, excerpt, web);
+    const { to, subject, body, extra } = fields(item, locale, excerpt, web, channel === "waka-teams");
     const verb = actions[kind][locale];
     const targeted = ["email", "draft", "message", "invite", "reply", "forward"].includes(kind) && to;
     const heading = locale === "de"
       ? insertBeforeGermanVerb(verb, source + (targeted ? ` an ${to}` : "")) + "?"
       : withAccount(!targeted ? verb : locale === "zh" ? "向 " + to + " " + verb : verb + (locale === "pt-BR" ? " para " : " to ") + to, source, locale);
-    const tool = (item.canAlwaysApprove || kind === "read") && displayText(connectorToolName(catalog,
-      typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
+    const toolName = displayText(connectorToolName(catalog, typeof catalog?.actionId === "string" ? catalog.actionId : item.actionId), web);
+    const tool = (item.canAlwaysApprove || kind === "read") && toolName;
+    if (channel === "waka-teams") {
+      const named = (name: keyof typeof cardFields, value?: string | false) => value && cardFields[name][locale] + ": " + value;
+      const prompt = [
+        locale === "zh" ? verb + "？" : verb + "?", named("tool", (catalog || item.canAlwaysApprove) && toolName),
+        named(accountMode === "mail" ? "mail" : "account", displayText(label ?? "", web)), named("to", to),
+        // Everything that decides who receives what comes before a message that may be long.
+        ...extra, subject && fieldNames.subject[locale] + ": " + subject, named("body", body),
+        item.canAlwaysApprove && alwaysOffer[locale],
+      ].filter(Boolean).join("\n");
+      return { prompt, displayed: prompt };
+    }
     // A quoted message must never become the offer line of a one-time approval.
     const content = offeredAlwaysApprove(body) ? `“${body}”` : body;
     const details = [heading, tool, !targeted && to, subject && fieldNames.subject[locale] + ": " + subject, content, ...extra];

@@ -58,5 +58,5 @@ No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login ch
 
 - Por padrão, salvar um rascunho é automático e enviá-lo exige aprovação.
 - "Um colega pode aprovar o meu pedido." Só quem pediu pode responder.
-- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só quem gerencia a conta vê essa opção em pedidos individuais em chats internos na web, Slack, Telegram ou WhatsApp. Altere em [Ferramentas](connected-accounts.md).
+- **Sempre aprovar esta ferramenta** executa a ação e ativa Auto para esta ferramenta nesta conta. Só quem gerencia a conta vê essa opção em pedidos individuais em chats internos na web, Slack, Telegram, WhatsApp ou em chats privados do Teams. Altere em [Ferramentas](connected-accounts.md).
 - "Minha tarefa agendada vai esperar eu aprovar." Ela é recusada. Peça a ação no chat.

@@ -956,7 +956,7 @@ export const docVersionSource = pgTable("doc_version_source", {
   fetchedAt: timestamp({ precision: 3 }),
   /** Schedule, lease and backoff in one: a refresh claims it by moving it forward, and saves only while its value is unchanged. */
   nextAttemptAt: timestamp({ precision: 3 }).notNull(),
-  /** A category from DOC_DATA_ERRORS, never upstream text. */
+  /** A DocDataError category, never upstream text. */
   lastError: text().$type<DocDataError>(),
 }, t => [
   primaryKey({ columns: [t.versionId, t.name] }),

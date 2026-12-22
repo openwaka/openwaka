@@ -138,9 +138,10 @@ test("the page API calls back on load and on every refresh from the reader only"
   assert.deepEqual(calls, ["error", 1, "error", 2]);
   assert.deepEqual(notices, []);
   assert.deepEqual({ ...states.at(-1) as object }, { type: "waka:doc-data-state", missing: false });
-  data("missing", view => calls.push({ ...view, rows: view.rows.length }));
+  const empty: object[] = [];
+  data("missing", view => empty.push({ ...view, rows: view.rows.length }));
   await Promise.resolve();
-  assert.deepEqual({ ...calls.at(-1) as object }, { rows: 0, updatedAt: null, stale: true });
+  assert.deepEqual(empty.map(view => ({ ...view })), [{ rows: 0, updatedAt: null, stale: true }]);
   assert.match(notices[0]!, /^Live-Daten/);
   assert.deepEqual({ ...states.at(-1) as object }, { type: "waka:doc-data-state", missing: true });
 });

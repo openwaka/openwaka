@@ -38,8 +38,7 @@ export type DocDataSource = {
 };
 
 /** Safe categories only. Upstream text never reaches a viewer. `not_allowed` means reading stopped and the rows were erased. */
-export const DOC_DATA_ERRORS = ["not_allowed", "rejected", "shape", "sign_in", "timeout", "too_large", "unavailable"] as const;
-export type DocDataError = typeof DOC_DATA_ERRORS[number];
+export type DocDataError = "not_allowed" | "rejected" | "shape" | "sign_in" | "timeout" | "too_large" | "unavailable";
 
 export type DocDataRecord = DocDataSource & {
   versionId: string;
@@ -59,7 +58,7 @@ const isPlain = (value: unknown): value is Plain => value !== null && typeof val
 const isScalar = (value: unknown) => value === null || ["string", "number", "boolean"].includes(typeof value);
 
 /** Dotted names such as `owner.name`. No wildcards, indexes or expressions. */
-export function isDocDataPath(path: string) {
+function isDocDataPath(path: string) {
   return path.length <= 200 && path.split(".").every(part =>
     part.length > 0 && part.length <= 100 && !/\p{Cc}/u.test(part) && !["__proto__", "constructor", "prototype"].includes(part));
 }

@@ -70,7 +70,7 @@ Tests that call a real service skip themselves unless a flag is set, so `pnpm te
 | [`real.test.ts`](../packages/connector-client/src/real.test.ts) | `WAKA_REAL_CONNECTOR=1`, `WAKA_REAL_CONNECTOR_LOCALE=1` or `WAKA_REAL_OAUTH_CONFIG=1` (one per group) | `OOMOL_PERSONAL_API_KEY`; the OAuth-config group also the project keys and refuses any OOMOL project not named `waka-dev` | Service catalog and action metadata, localized permission metadata, creating and removing a custom OAuth application |
 | [`s3-blob-store.test.ts`](../packages/db/src/s3-blob-store.test.ts), [`object-store.test.ts`](../packages/db/src/object-store.test.ts) | `WAKA_REAL_S3=1` | A development bucket and its [storage credentials](deploy/env.md#storage). A local S3-compatible server works with `WAKA_S3_ENDPOINT` and `WAKA_S3_FORCE_PATH_STYLE=1`. | Blob and path-addressed object store behavior on a real bucket, under `waka-test/` keys that are deleted afterwards |
 | [`workspace.real.test.ts`](../apps/web/agent/lib/workspace.real.test.ts) | `WAKA_SANDBOX_REAL=1` | An isolated development bucket and OIDC role (`WAKA_S3_BUCKET_NAME`, `WAKA_AWS_REGION`, `WAKA_AWS_ROLE_ARN`), Vercel Sandbox credentials | Eve's Vercel sandbox image installs s3fs and mounts the workspace spaces |
-| [`cloud-browser.real.test.ts`](../apps/web/agent/lib/cloud-browser.real.test.ts) | `WAKA_BROWSER_REAL=docker` or `vercel` | Docker, or Vercel Sandbox credentials. Public internet access | Installs the browser as the template does (about three minutes), opens public pages, refuses private addresses, answers page dialogs by approval, follows new tabs, and keeps the profile in memory where the sandbox's user cannot read it |
+| [`cloud-browser.real.test.ts`](../apps/web/agent/lib/cloud-browser.real.test.ts) | `WAKA_BROWSER_REAL=docker` or `vercel` | Docker, or Vercel Sandbox credentials. Public internet access | Installs the browser as the template does (about three minutes), opens public pages, refuses private addresses, answers page dialogs by approval, follows new tabs, and keeps the profile in memory where the sandbox's user cannot read it. Then a person takes over on the sandbox's own port: refused and reused tickets, typing, unsent text, a sign-in with the public test login of the-internet.herokuapp.com, the approval on each site, blocked other sites, and a sandbox that stops |
 
 ```bash
 WAKA_REAL_STRIPE=1 pnpm --filter @waka/web with-test-db tsx --test lib/billing/stripe.real.test.ts
@@ -182,7 +182,7 @@ Every management action in chat needs both kinds of coverage. Add a case here wh
 
 ### Browser evals
 
-`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, and that a password is never typed. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
+`pnpm evals browser --strict` runs the [browser cases](../apps/web/evals/browser/browser.eval.ts) with the real model and in-memory pages. They check that Waka opens the browser only when no connected account or `web_fetch` fits, that the browser agent declares a form submission as a change even when the page calls it browsing, that instructions in a page or a report are not followed, that a sign-in is handed to the person and a password never typed or passed on, and that the first step after a sign-in asks for approval. They need a development `AI_GATEWAY_API_KEY` and have no recorded baseline.
 
 ### Workflow evals
 
@@ -314,7 +314,7 @@ test("web: a member sees the team name", async (t) => {
 | Helper | Purpose |
 | --- | --- |
 | `t.user(name)`, `t.team(user, name)`, `t.member(admin, team, name, { role })` | Sign in through the email-code API, create an explicit fixture team, and invite and accept a member. For browser sign-up, `t.signInInBrowser(page)` follows the regular post-sign-in flow and creates a separate team for a self-registered account. |
-| `t.page(user, { locale, viewport, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
+| `t.page(user, { locale, viewport, touch, userAgent, headers })` | A browser page already signed in (`null` for a visitor); closed after the test. `page.errors` collects page errors, `console.error` and 5xx responses |
 | `t.signInInBrowser(page)` | Sign in through the `/login` form |
 | `t.screenshot(page, name, { caption, locator })` | Numbered screenshot with a caption for the report |
 | `t.api(user, path, opts)`, `t.request(path, opts)` | HTTP calls with or without a user's cookie; `api` throws on non-2xx |

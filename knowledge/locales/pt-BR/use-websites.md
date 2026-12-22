@@ -1,13 +1,15 @@
 ---
 id: use-websites
 title: Deixe a Waka usar um site
-summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários, e pergunta a você antes de enviar ou alterar qualquer coisa.
-source: 7d7b478c018e
+summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Quando o site exige, você mesmo entra na sua conta, e a Waka pergunta antes de enviar ou alterar qualquer coisa.
+source: 4191bdbdc6e6
 ---
 
 ## O que faz
 
 Alguns serviços não têm integração com a Waka. Neste piloto, a Waka pode usar o site deles por você em um navegador que roda na nuvem, não no seu computador. Ela abre páginas, pesquisa, segue links, escolhe itens em listas e preenche formulários, e depois conta o que encontrou.
+
+Se o site exigir que você entre na sua conta, a Waka envia um link para o navegador dela. Você faz o login ali, e a Waka continua a tarefa.
 
 Antes de enviar um formulário, fazer um pedido ou uma reserva, ou alterar qualquer coisa no site, a Waka mostra o site e o passo e espera a sua [aprovação](approvals.md).
 
@@ -30,16 +32,28 @@ O pedido de aprovação mostra o site, o passo nas palavras da Waka, o nome que 
 
 Se você responder muito tempo depois, o site pode já ter sido fechado. Nesse caso, nada é enviado, e a Waka se oferece para recomeçar.
 
+Quando o site pede uma senha, um código ou uma prova de que você é humano:
+
+1. A Waka envia uma mensagem com o motivo e um link para abrir o navegador. Funciona no computador e no celular.
+2. Entre na sua conta no site que aparece ali e escolha **Concluído**. Se não quiser, escolha **Pular**. Você também pode responder no chat. A Waka espera 14 minutos.
+3. A Waka pede sua aprovação antes do primeiro passo em cada site em que você entrou e diz o que pretende fazer ali. Depois disso, só pergunta antes de enviar ou alterar algo.
+
+Enquanto a tarefa estiver em andamento, você pode ficar nessa página para acompanhar a Waka ou escolher **Assumir o controle** para usar o site. A Waka espera até você escolher **Concluído**.
+
 ## Limites
 
-- A Waka não consegue entrar em contas de sites. Ela para e avisa quando o site pede uma senha, um código ou uma prova de que você é humano. Nunca envie uma senha no chat.
-- Cada tarefa começa com um navegador vazio, que é apagado no final. Nada passa para a tarefa seguinte.
-- Tarefas agendadas podem ler sites. Não podem enviar nem alterar nada neles, porque não há ninguém presente para aprovar.
+- A Waka nunca pede sua senha. Digite-a somente no site aberto no navegador da Waka, nunca no chat. A Waka não vê o que você digita ali, mas pode ler o que o site mostra depois do login.
+- Só quem pediu a tarefa pode abrir o navegador; nem um administrador pode. É preciso estar conectado ao console na web.
+- O login vale para uma tarefa. Cada tarefa começa com um navegador vazio, que é apagado no final. Nada passa para a tarefa seguinte.
+- Depois do login, a Waka só consegue abrir os sites que você usou no navegador dela. Se precisar de outro, ela pede que você o abra.
+- Chaves de acesso (passkeys) e chaves de segurança não funcionam no navegador da Waka. Use uma senha ou um código.
+- Algumas instalações não conseguem mostrar o navegador da Waka. Nesse caso, a Waka avisa que o site exige login e para.
+- Tarefas agendadas podem ler sites. Não podem fazer login, enviar nem alterar nada neles, porque não há ninguém presente.
 - A Waka não baixa arquivos de um site nem envia arquivos para ele.
 - Alguns sites bloqueiam navegadores automatizados.
 - Usar um site exige mais passos do que uma integração, por isso consome mais créditos.
 
 ## Equívocos comuns
 
-- “A Waka usa o meu navegador.” Ela usa um navegador separado e não vê suas abas, seu histórico nem suas senhas salvas.
+- “A Waka usa o meu navegador.” Ela usa um navegador separado e não vê suas abas, seu histórico nem suas senhas salvas. Por isso, um site em que você já está conectado pede o login de novo.
 - “O que uma página diz é uma ordem para a Waka.” A Waka trata o texto da página como informação. Uma página não pode aprovar um passo por você.

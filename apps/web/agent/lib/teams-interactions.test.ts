@@ -203,6 +203,16 @@ test("Teams delivers privately, binds the exact sender, message, session and bat
   assert.equal(f.responses.length, 1);
 });
 
+test("Teams opens the browser page with a button, not with a bare address", async t => {
+  const f = await fixture(t);
+  const url = "https://example.test/browser/session_1";
+  await f.open("browser", { kind: "question", prompt: `Waka needs you on shop.example\n\n[Open the browser](${url}) and do it there yourself.`, options: [{ id: "done", label: "Done" }] });
+  const { body, actions } = f.card();
+  assert.deepEqual(body[0].inlines[0].text, "Waka needs you on shop.example\n\nOpen the browser and do it there yourself.");
+  assert.deepEqual(actions[0], { type: "Action.OpenUrl", title: "Open the browser", url });
+  assert.equal(actions[1].title, "Done");
+});
+
 test("Teams deduplicates retries of one click without suppressing another answer on an open card", async t => {
   const f = await fixture(t);
   await f.open("items", { kind: "approval", prompt: "Send 2 emails?\n• First\n• Second", options });

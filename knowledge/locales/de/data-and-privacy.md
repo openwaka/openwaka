@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 097938d69307
+source: 38c386be278f
 ---
 
 ## Überblick
@@ -64,7 +64,7 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 - Als einziger Admin mit weiteren Konsolenmitgliedern müssen Sie vor der Kontolöschung unter Mitglieder einen Admin ernennen oder unter Team das Team löschen.
 - Offene oder aktive Stripe-Abos (auch zum Periodenende gekündigte) und offene Pix-Upgrade-Rechnungen blockieren die Teamlöschung, auch per Kontolöschung. Kündigen Sie zuerst unter Abrechnung. Bei Stripe-Ausfall versuchen Sie es später erneut. Nach Bestätigung beendet Waka offene Checkout-Sitzungen und storniert offene Aufladerechnungen vor der erneuten Abo-Prüfung.
 - Waka kann bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und an externe Dienste des Betreibers übermittelte Telemetrie nicht löschen.
-- Keine Passwörter im Chat. Verbinden Sie Konten unter Integrationen oder per privatem Chat-Link. Waka merkt sich keine Passwörter.
+- Keine Passwörter im Chat. Verbinden Sie Konten unter Integrationen oder per privatem Chat-Link. Waka merkt sich keine Passwörter. Im [Pilotversuch](use-websites.md) enden Website-Anmeldungen mit der Aufgabe.
 
 ## Häufige Irrtümer
 

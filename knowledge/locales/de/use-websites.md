@@ -1,13 +1,15 @@
 ---
 id: use-websites
 title: Waka eine Website bedienen lassen
-summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: 7d7b478c018e
+summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Wenn nötig, melden Sie sich dort selbst an. Bevor Waka etwas absendet oder ändert, fragt es Sie.
+source: 4191bdbdc6e6
 ---
 
 ## Überblick
 
 Manche Dienste haben keine Integration mit Waka. In diesem Pilotversuch kann Waka deren Website für Sie bedienen, und zwar in einem Browser in der Cloud, nicht auf Ihrem Computer. Waka öffnet Seiten, sucht, folgt Links, wählt aus Listen aus und füllt Formulare aus. Danach berichtet es, was es gefunden hat.
+
+Wenn Sie sich auf der Website anmelden müssen, schickt Waka Ihnen einen Link zu seinem Browser. Sie melden sich dort selbst an, und Waka setzt die Aufgabe fort.
 
 Bevor Waka ein Formular absendet, etwas bestellt oder bucht oder sonst etwas auf der Website ändert, zeigt es Ihnen die Website und den Schritt und wartet auf Ihre [Freigabe](approvals.md).
 
@@ -30,16 +32,28 @@ Die Freigabeanfrage zeigt die Website, den Schritt in Wakas Worten, wie die Webs
 
 Wenn Sie erst viel später antworten, kann die Website inzwischen geschlossen sein. Dann wird nichts gesendet, und Waka bietet an, neu zu beginnen.
 
+Wenn eine Website ein Passwort, einen Code oder einen Nachweis verlangt, dass Sie ein Mensch sind:
+
+1. Waka schickt Ihnen eine Nachricht mit dem Grund und einem Link, der den Browser öffnet. Das geht am Computer und am Telefon.
+2. Melden Sie sich auf der dort gezeigten Website an und wählen Sie **Fertig**. Wenn Sie das nicht möchten, wählen Sie **Überspringen**. Sie können auch im Chat antworten. Waka wartet 14 Minuten.
+3. Vor dem ersten Schritt auf jeder Website, auf der Sie sich angemeldet haben, bittet Waka um Ihre Freigabe und sagt, was es dort vorhat. Danach fragt es nur noch, bevor es etwas absendet oder ändert.
+
+Solange die Aufgabe läuft, können Sie auf dieser Seite zusehen oder mit **Übernehmen** die Website selbst bedienen. Waka wartet, bis Sie **Fertig** wählen.
+
 ## Grenzen
 
-- Waka kann sich nicht bei einer Website anmelden. Es hält an und informiert Sie, wenn eine Website ein Passwort, einen Code oder einen Nachweis verlangt, dass Sie ein Mensch sind. Senden Sie nie ein Passwort im Chat.
-- Jede Aufgabe beginnt mit einem leeren Browser, der am Ende gelöscht wird. Nichts wird in die nächste Aufgabe übernommen.
-- Geplante Aufgaben können Websites lesen. Sie können dort nichts absenden oder ändern, weil niemand für die Freigabe da ist.
+- Waka fragt nie nach Ihrem Passwort. Geben Sie es nur auf der Website in Wakas Browser ein, nie im Chat. Waka sieht nicht, was Sie dort eingeben, kann aber lesen, was die Website nach der Anmeldung zeigt.
+- Nur wer die Aufgabe gestellt hat, kann den Browser öffnen, auch kein Admin. Dafür müssen Sie in der Webkonsole angemeldet sein.
+- Eine Anmeldung gilt für eine Aufgabe. Jede Aufgabe beginnt mit einem leeren Browser, der am Ende gelöscht wird. Nichts wird in die nächste Aufgabe übernommen.
+- Nach der Anmeldung kann Waka nur die Websites öffnen, die Sie in seinem Browser benutzt haben. Für eine andere bittet es Sie, sie zu öffnen.
+- Passkeys und Sicherheitsschlüssel funktionieren in Wakas Browser nicht. Verwenden Sie stattdessen ein Passwort oder einen Code.
+- Manche Installationen können Wakas Browser nicht anzeigen. Waka sagt Ihnen dann, dass die Website eine Anmeldung braucht, und hört auf.
+- Geplante Aufgaben können Websites lesen. Sie können sich dort nicht anmelden und nichts absenden oder ändern, weil niemand anwesend ist.
 - Waka lädt keine Dateien von einer Website herunter und keine Dateien dorthin hoch.
 - Manche Websites sperren automatisierte Browser.
 - Eine Website zu bedienen braucht mehr Schritte als eine Integration und verbraucht daher mehr Credits.
 
 ## Häufige Irrtümer
 
-- „Waka benutzt meinen eigenen Browser.“ Waka benutzt einen getrennten Browser und sieht weder Ihre Tabs noch Ihren Verlauf oder Ihre gespeicherten Passwörter.
+- „Waka benutzt meinen eigenen Browser.“ Waka benutzt einen getrennten Browser und sieht weder Ihre Tabs noch Ihren Verlauf oder Ihre gespeicherten Passwörter. Deshalb fragt auch eine Website, auf der Sie sonst angemeldet sind, erneut nach der Anmeldung.
 - „Was auf einer Seite steht, ist ein Auftrag an Waka.“ Waka behandelt Seitentext als Information. Eine Seite kann keinen Schritt für Sie freigeben.

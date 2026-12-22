@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { after, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Sandbox } from "@vercel/sandbox";
 import { db, webThreadId } from "@waka/db";
 import { DEFAULT_EVE_GIT_SANDBOX_IMAGE } from "eve/sandbox/docker";
 import type { SandboxRunOptions } from "eve/sandbox";
 
+import { liveBrowserTicket, readLiveBrowser } from "../../lib/browser-live";
 import { VERCEL_WORKSPACE_IMAGE } from "../sandbox";
 import { approvalCard } from "./approval-fixture";
+import { LIVE_PORT } from "./browser-address";
+import { offerBrowser, takeBrowserBack } from "./browser-hand-over";
 import { BROWSER_BINARY, installBrowser } from "./browser-runtime";
 import * as tools from "./cloud-browser";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -36,8 +40,9 @@ async function dockerSandbox() {
   };
 }
 
-async function vercelSandbox() {
-  const box = await Sandbox.create({ image: VERCEL_WORKSPACE_IMAGE, timeout: 900_000, persistent: true });
+/** Tagged as Eve tags it, which is how the live view finds its address. */
+async function vercelSandbox(sessionId: string) {
+  const box = await Sandbox.create({ image: VERCEL_WORKSPACE_IMAGE, timeout: 900_000, persistent: true, ports: [LIVE_PORT], tags: { sessionId } });
   return {
     remove: async () => void await box.delete(),
     // The next command starts it again from its files, as it does for Eve.
@@ -50,17 +55,55 @@ async function vercelSandbox() {
   };
 }
 
-test("the real browser opens pages, blocks private addresses and keeps its profile off the disk", {
+type Message = { type: string; url?: string; you?: boolean; person?: boolean; seq?: number };
+
+/** What the browser's page does (components/live-browser-view.tsx). Null when the browser refuses the ticket. */
+async function watch(address: string, ticket: string) {
+  const socket = new WebSocket(address, ["waka", ticket]);
+  const seen: Message[] = [];
+  socket.onmessage = ({ data }) => {
+    const message = JSON.parse(data as string) as Message;
+    seen.push(message);
+    if (message.type === "frame") send({ type: "ack", seq: message.seq });
+  };
+  const send = (message: object) => socket.send(JSON.stringify(message));
+  if (!await new Promise(done => { socket.onopen = () => done(true); socket.onerror = socket.onclose = () => done(false); })) return null;
+  const key = (name: string, text?: string) => {
+    send({ type: "input_keyboard", eventType: "keyDown", key: name, ...(text && { text }) });
+    send({ type: "input_keyboard", eventType: "keyUp", key: name });
+  };
+  return {
+    send, key, close: () => socket.close(),
+    /** Waits for a message that arrives after `from`, and returns where it is. */
+    async until(what: string, matches: (message: Message) => boolean | undefined, from = 0) {
+      for (let tries = 0; tries < 200; tries++) {
+        const index = seen.findIndex((message, at) => at >= from && matches(message));
+        if (index >= 0) return index + 1;
+        await sleep(50);
+      }
+      return assert.fail(`${what}: ${JSON.stringify(seen.filter(({ type }) => type !== "frame").slice(-5))}`);
+    },
+    click([x, y]: number[]) {
+      for (const eventType of ["mousePressed", "mouseReleased"]) send({ type: "input_mouse", eventType, x, y, button: "left", clickCount: 1 });
+    },
+    type: (text: string) => { for (const char of text) key(char, char); },
+  };
+}
+
+test("the real browser opens pages, blocks private addresses, keeps its profile off the disk and lets a person take over", {
   skip: WHERE === "docker" || WHERE === "vercel" ? false : "set WAKA_BROWSER_REAL=docker, or vercel with development credentials",
   timeout: 900_000,
 }, async t => {
   const f = await slackWorkspace(t);
   process.env.WAKA_FLAG_CLOUD_BROWSER = f.orgId;
-  const sandbox = await (WHERE === "vercel" ? vercelSandbox() : dockerSandbox());
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  if (WHERE === "vercel") process.env.VERCEL = "1";
+  const context = f.makeContext("CROOM");
+  const sandbox = await (WHERE === "vercel" ? vercelSandbox(context.session.id) : dockerSandbox());
   t.after(() => sandbox.remove());
   await installBrowser(sandbox);
 
-  const ctx = Object.assign(f.makeContext("CROOM"), { getSandbox: async () => sandbox });
+  const ctx = Object.assign(context, { getSandbox: async () => sandbox });
   ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f, { webThreadId: webThreadId(f.memberId) });
   const call = (tool: { execute?: unknown }, input: object) =>
     (tool.execute as (input: unknown, ctx: unknown) => Promise<Record<string, unknown>>)(input, { ...ctx, callId: "read" });
@@ -81,7 +124,7 @@ test("the real browser opens pages, blocks private addresses and keeps its profi
     await open(url).catch(() => {});
     assert.match(await text(), /This address is not available|\(empty page\)/, url);
   }
-  await assert.rejects(open("https://127.0.0.1/"), /ERR_TUNNEL_CONNECTION_FAILED/);
+  await assert.rejects(open("https://127.0.0.1/"), /cannot reach this address/);
 
   // A script in a page has the same limits as the page itself, including for WebSockets.
   const script = "Promise.all(["
@@ -128,6 +171,69 @@ test("the real browser opens pages, blocks private addresses and keeps its profi
   assert.match(profile.stdout.trim(), /^\/dev\/shm\/waka-browser\/\S+Cookies\ntmpfs$/, profile.stdout);
   assert.notEqual((await sandbox.run({ command: "sudo -n -u waka-browser sudo -n true" })).exitCode, 0, "the browser's user cannot become root");
 
+  // The person's page needs a fresh ticket, signed for this browser, each time.
+  const LOGIN = "https://the-internet.herokuapp.com/login", unsent = "typed-but-not-sent", password = "SuperSecretPassword!";
+  await open(LOGIN);
+  assert.equal(typeof await offerBrowser("The site asks for a password.", "https://waka.test/resume/secret", ctx as never), "object");
+  const live = (await readLiveBrowser(ctx.session.id))!;
+  const ticket = liveBrowserTicket(live.key);
+  for (const bad of ["none", liveBrowserTicket("another key"), liveBrowserTicket(live.key, Date.now() - 31_000)]) assert.equal(await watch(live.address, bad), null);
+  const person = (await watch(live.address, ticket)) ?? assert.fail("The live view did not open.");
+  assert.equal(await watch(live.address, ticket), null, "a ticket works once");
+  await person.until("a picture", ({ type }) => type === "frame");
+  const places = await sandbox.run({ command: `${BROWSER_BINARY} --session waka --json eval "['#username', '#password'].map(css => { const box = document.querySelector(css).getBoundingClientRect(); return [box.x + 20, box.y + 20]; })"` });
+  const [username, secret] = (JSON.parse(places.stdout.trim().split("\n").at(-1)!) as { data: { result: number[][] } }).data.result;
+
+  // Clicks and keys do nothing before the person takes control. While they have it, the agent can do nothing.
+  person.click(username);
+  person.type("ignored");
+  person.send({ type: "take", width: 1280, height: 720 });
+  await person.until("control", ({ you }) => you);
+  for (const step of [() => call(tools.snapshot, {}), () => call(tools.screenshot, {}), () => open("https://example.com/")]) {
+    await assert.rejects(step, /The person is using the browser now/);
+  }
+  person.click(username);
+  person.type(unsent);
+  await sleep(1_000);
+  // They leave without Done. The agent takes the browser back, and what they typed is gone.
+  person.close();
+  await sleep(200);
+  assert.equal((await tools.guard("status", ctx as never)).person, true, "a dropped connection keeps the control for a minute");
+  const hand = { ...ctx, callId: "hand" } as never;
+  await takeBrowserBack("expired", Date.now(), hand);
+  assert.doesNotMatch(await text(), new RegExp(`${unsent}|ignored`));
+  const left = await sandbox.run({ command: `sudo -n grep -rlF ${unsent} /tmp /home /var /dev/shm /root /vercel 2>/dev/null; true` });
+  assert.equal(left.stdout, "", "nothing they typed is in a file");
+
+  // They sign in, and a window that opens meanwhile is shown too.
+  const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
+  again.send({ type: "take", width: 1280, height: 720 });
+  await again.until("control", ({ you }) => you);
+  again.click(username);
+  again.type("tomsmith");
+  again.click(secret);
+  again.type(password);
+  again.key("Enter", "\r");
+  await again.until("the signed-in page", ({ url }) => url?.endsWith("/secure"));
+  again.send({ type: "release" });
+  await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, 2);
+  assert.match((await takeBrowserBack("done", Date.now(), hand)).next, /first step on each site/);
+  assert.match(await text(), /Secure Area/);
+
+  // The agent's first step waits for the person, and an approval does not open a site they did not use.
+  const look = { url: LOGIN.replace("login", "secure"), description: "Read the account page" };
+  await assert.rejects(call(tools.open, { ...look, effect: "browse" }), /Ask them before your first step on each site/);
+  const first = approvalCard(tools.open, { ...look, effect: "changes_something" }, ctx);
+  await first.approve();
+  await first.execute();
+  await open("https://the-internet.herokuapp.com/windows");
+  await assert.rejects(open("https://example.com/"), /Ask them before your first step on each site/);
+  // Not example.com: a page seen before the sign-in may come from the browser's own cache, without a request.
+  const elsewhere = approvalCard(tools.open, { url: "https://www.iana.org/", effect: "changes_something", description: "Open another site" }, ctx);
+  await elsewhere.approve();
+  await assert.rejects(() => elsewhere.execute(), /reaches only the sites they opened/);
+  again.close();
+
   // The sandbox stops while a card waits. The browser and everything in it is gone, and the approval does nothing.
   await open("https://the-internet.herokuapp.com/javascript_alerts");
   const late = approvalCard(tools.click, { ...confirm, selector: await ref("Click for JS Confirm"), effect: "changes_something" }, ctx);
@@ -136,4 +242,9 @@ test("the real browser opens pages, blocks private addresses and keeps its profi
   await assert.rejects(() => late.execute(), /The browser closed while it waited/);
   await open("https://example.com/");
   assert.match(await text(), /documentation examples/, "the browser starts again");
+  await open(look.url);
+  assert.match(await text(), /You must login/, "and is not signed in any more");
+  const next = (await readLiveBrowser(ctx.session.id))!;
+  assert.notEqual(next.key, live.key);
+  (await watch(next.address, liveBrowserTicket(next.key)) ?? assert.fail("The live view did not open after the restart.")).close();
 });

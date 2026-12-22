@@ -377,7 +377,7 @@ function escapeSlackTextChunk(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function escapeSlackMrkdwn(value: string): string {
+export function escapeSlackMrkdwn(value: string): string {
   let out = "";
   let lastIndex = 0;
   for (const match of value.matchAll(SAFE_SLACK_ENTITY_TAG_RE)) {

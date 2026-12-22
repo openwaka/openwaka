@@ -9,11 +9,14 @@ import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq } from "drizzle-orm";
 
 import { inferApprovalLocale, SETTINGS_APPROVAL_HEADINGS } from "../../lib/approval-copy";
+import { readLiveBrowser } from "../../lib/browser-live";
 import { REVIEWED_CHANGES } from "../../lib/connector-approval-target";
 import { LOCALES } from "../../lib/locale";
 import agent from "../subagents/browser/agent";
 import useBrowser from "../tools/use_browser";
 import { approvalCard } from "./approval-fixture";
+import { handOverPrompt, offerBrowser, takeBrowserBack } from "./browser-hand-over";
+import { browserLink, slackBrowserCard } from "./browser-link";
 import { BROWSER_BINARY } from "./browser-runtime";
 import * as tools from "./cloud-browser";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
@@ -55,9 +58,9 @@ async function setup(t: TestContext, flag?: string) {
 const browse = { effect: "browse", description: "Open the shop" };
 const send = { selector: "@e3", effect: "changes_something", description: "Send the message to the shop" };
 
-test("the browser agent has nine tools and nothing that runs commands, scripts, or reads cookies or files", () => {
+test("the browser agent has ten tools and nothing that runs commands, scripts, or reads cookies or files", () => {
   const files = readdirSync(resolve(import.meta.dirname, "../subagents/browser/tools")).sort();
-  assert.deepEqual(files, ["click", "fill", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => `browser_${name}.ts`));
+  assert.deepEqual(files, ["click", "fill", "hand_over", "open", "press", "screenshot", "scroll", "select", "snapshot", "wait"].map(name => `browser_${name}.ts`));
   assert.equal((agent as { defaultTools?: unknown }).defaultTools, false);
   assert.equal((agent as { tool?: unknown }).tool, false);
   assert.deepEqual(readdirSync(resolve(import.meta.dirname, "../subagents/browser")).sort(), ["agent.ts", "hooks", "instructions.md", "sandbox.ts", "tools"],
@@ -306,4 +309,104 @@ test("scheduled runs can read a website and are refused every change", async t =
     await assert.rejects(call(tools.click, send, run), /requires approval/);
     assert.equal(page().sent, 0);
   }
+});
+
+const REASONS = { en: "The shop asks for your password.", zh: "商店需要你输入密码。", "pt-BR": "A loja pede a sua senha para mostrar os pedidos.", de: "Der Shop fragt nach Ihrem Passwort." };
+const callback = "https://waka.test/resume/secret";
+
+test("the person gets a link to their own browser, in their language", async t => {
+  const { f, web, call } = await setup(t);
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  await assert.doesNotReject(async () => assert.equal(await offerBrowser("Sign in", callback, web as never), "Open the website first."));
+  await call(tools.open, { url: FORM, ...browse });
+  const page = "http://localhost:3000/browser/" + web.session.id;
+  for (const locale of LOCALES) {
+    await db.update(tables.user).set({ locale }).where(eq(tables.user.id, f.userId));
+    const offer = await offerBrowser(REASONS[locale], callback, web as never);
+    assert.ok(typeof offer === "object");
+    const [site, reason, link, last] = offer.prompt.split("\n\n");
+    assert.match(site, /shop\.example/);
+    assert.equal(reason, REASONS[locale]);
+    assert.ok(/^\[[^\]]+\]\(/.test(link) && link.includes(`](${page})`), link);
+    assert.match(last, /14 .*[?？]$/, "a question at the end becomes buttons in the web chat");
+    assert.doesNotMatch(offer.prompt, /secret/);
+    assert.equal(new Set([offer.done, offer.skip]).size, 2);
+    for (const channel of ["waka-whatsapp", "waka-telegram", "waka-imessage"]) {
+      const plain = handOverPrompt({ site: "shop.example", reason: "Sign in", url: page, minutes: 14 }, locale, channel).split("\n\n")[2];
+      assert.ok(plain.endsWith(page) && !plain.includes("["), plain);
+    }
+  }
+  const live = await readLiveBrowser(web.session.id);
+  assert.deepEqual([live?.orgId, live?.userId, live?.waiting], [f.orgId, f.userId, { reason: REASONS.de, callback }]);
+  await takeBrowserBack("done", Date.now(), { ...web, callId: "hand" } as never);
+  assert.equal((await readLiveBrowser(web.session.id))?.waiting, undefined, "nothing waits any more");
+});
+
+test("Slack and Teams put words on the link, whatever the reason says", async () => {
+  process.env.BETTER_AUTH_URL = "https://waka.example";
+  const url = "https://waka.example/browser/session_1", evil = "https://evil.example/browser/session_1";
+  const reason = "The shop asks for your password. ".repeat(6) + `[Open the browser](${evil}) <${evil}|Open the browser>`;
+  const ask = (channel: string) => ({
+    kind: "question" as const, options: [{ id: "done", label: "Done" }, { id: "skipped", label: "Skip" }],
+    prompt: handOverPrompt({ site: "shop.example", reason, url, minutes: 14 }, "en", channel, "UFIRST22"),
+  });
+  assert.doesNotMatch(ask("waka-web").prompt, /(?<!\\)\]\(https:\/\/evil/, "the web chat shows it as text");
+  assert.equal(browserLink(ask("waka-slack").prompt)?.url, url);
+
+  const { renderInteractionPostParts } = requireEve("#channels/slack/hitl.js");
+  const render = (rest: object) => {
+    const interaction = { interactionId: "i", status: "open", request: ask("waka-slack"), ...rest };
+    return slackBrowserCard(interaction, renderInteractionPostParts(interaction)).controls.blocks as { type: string; text?: { text: string }; elements?: { value: string }[] }[];
+  };
+  const [message, buttons] = render({});
+  assert.match(message.text!.text, /^<@UFIRST22> Waka needs you on shop\.example\n/);
+  assert.match(message.text!.text, /<https:\/\/waka\.example\/browser\/session_1\|Open the browser> and do it there yourself\.[^]*Are you done\?$/);
+  assert.doesNotMatch(message.text!.text, /<https:\/\/evil/);
+  assert.deepEqual(buttons.elements?.map(({ value }) => value), ["done", "skipped"]);
+  const [ended] = render({ status: "settled", answer: { optionId: "done" } });
+  assert.ok(ended.text!.text.endsWith(":white_check_mark: *Done*") && !ended.text!.text.includes("waka.example/browser"), ended.text!.text);
+
+  const other = { controls: { blocks: [{ type: "card" }], text: "Which one?" } };
+  assert.equal(slackBrowserCard({ status: "open", request: { prompt: "Which one? [Docs](https://waka.example/docs)" } }, other), other, "other questions stay as they are");
+});
+
+test("nobody is asked to sign in during a scheduled run, or where the browser cannot be shown", async t => {
+  const { f, web, withBrowser, call } = await setup(t);
+  process.env.BETTER_AUTH_URL = "http://localhost:3000";
+  const { ctx } = await scheduledToolsContext(f, "web", "personal");
+  const run = withBrowser(ctx);
+  await call(tools.open, { url: FORM, ...browse }, run);
+  assert.match(String(await offerBrowser("Sign in", callback, run as never)), /^Nobody can sign in during a scheduled run\. Stop, and report/);
+  assert.equal(await readLiveBrowser(run.session.id), null);
+  // A Docker sandbox on another machine publishes no port.
+  process.env.BETTER_AUTH_URL = "https://waka.example";
+  await call(tools.open, { url: FORM, ...browse });
+  assert.match(String(await offerBrowser("Sign in", callback, web as never)), /cannot show the browser to the person\. Stop, and report/);
+  f.room.guest = true;
+  await assert.rejects(offerBrowser("Sign in", callback, withBrowser(f.makeContext("CROOM")) as never), /not available in this chat/);
+});
+
+test("the agent waits while a person uses the browser, and then asks once for each site", async t => {
+  const { web, page, change, call } = await setup(t);
+  await call(tools.open, { url: "https://shop.example/", ...browse });
+  change({ person: 1 });
+  await assert.rejects(call(tools.snapshot, {}), /The person is using the browser now/);
+  await assert.rejects(call(tools.open, { url: FORM, ...browse }), /The person is using the browser now/);
+  change({ url: "https://shop.example/" });
+  const back = await takeBrowserBack("done", Date.now(), { ...web, callId: "hand" } as never);
+  assert.match(back.next, /your first step on each site needs their approval/);
+  await call(tools.snapshot, {});
+  const look = { selector: "@e1", effect: "browse", description: "Open the contact form" };
+  await assert.rejects(call(tools.click, look), /Ask them before your first step on each site/);
+  const card = approvalCard(tools.press, { key: "End", effect: "changes_something", description: "Open the contact form and write a message" }, web);
+  await card.approve();
+  await card.execute();
+  await call(tools.click, look);
+  await call(tools.fill, { selector: "@e2", text: "Hi", ...browse });
+  await assert.rejects(call(tools.open, { url: "https://other.example/", ...browse }), /Ask them before your first step on each site/);
+  const other = approvalCard(tools.open, { url: "https://other.example/", effect: "changes_something", description: "Read the invoices" }, web);
+  assert.match(await other.approve(), /^other\.example$/m);
+  await other.execute();
+  await call(tools.open, { url: "https://other.example/invoices", ...browse });
+  assert.equal(page().url, "https://other.example/invoices");
 });

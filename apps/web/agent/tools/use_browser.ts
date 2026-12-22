@@ -19,7 +19,7 @@ async function runBrowser({ task }: { task: string }, ctx: WorkflowToolContext) 
 export const useBrowser = defineWorkflowTool({
   description: "Use a website in a cloud browser: open pages, click, search and fill in forms. "
     + "Use it only when no connected account, integration or other tool covers the site and web_fetch is not enough, such as when a page needs clicks, a form or a browser to show its content. "
-    + "It works on its own, cannot see this chat or its files, and asks the person before it changes anything on a site.",
+    + "It works on its own, cannot see this chat or its files, and asks the person before it changes anything on a site. If a site needs a sign-in, the person gets a link to do it there themselves.",
   inputSchema: z.object({
     task: z.string().min(1).max(8_000).describe("The whole task in the person's language: the address if known, every detail to enter, and what to report back. Never include passwords, codes or card numbers."),
   }).strict(),

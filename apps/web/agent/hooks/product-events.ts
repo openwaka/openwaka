@@ -6,6 +6,7 @@ import { captureProductEvent } from "../../lib/analytics/product-server";
 import { approvedBatchCount } from "../../lib/connector-approval-target";
 import { batchRows } from "../../lib/batch-selection";
 import { agentActor, agentDimensions } from "../lib/product-events";
+import { turnTiming } from "../lib/turn-timing";
 
 // Interaction timing is optional when a decision reaches a different worker.
 const openedAt = new Map<string, number>();
@@ -34,6 +35,7 @@ export default defineHook({
       const hasAttachment = deliveries(ctx.view, { turnId: data.turnId }).some(d => d.parts?.some(p => p.kind === "file"));
       captureProductEvent("waka_turn_finished", agentActor(caller, ctx.session.id + ":" + data.turnId, at), {
         ...agentDimensions(caller), outcome: data.outcome, reply_kind: kind, duration_ms: duration,
+        ...turnTiming(ctx.view, data.turnId),
         cancel_reason: stopReason, has_attachment: hasAttachment,
         tool_count: observed.filter(c => c.kind === "tool").length,
         has_problem: attrs?.scheduledOccurrenceId ? observed.some(c => c.name === "report_problem" && c.state === "completed") : undefined,
@@ -65,7 +67,9 @@ export default defineHook({
       }
       if (request?.kind !== "approval" && request?.kind !== "budget") return;
       const key = ctx.session.id + ":" + data.interactionId;
-      const opened = openedAt.get(key);
+      // The persisted open time survives a decision that reaches another instance.
+      const persisted = settled?.startedAt === undefined ? undefined : Date.parse(settled.startedAt);
+      const opened = persisted !== undefined && !Number.isNaN(persisted) ? persisted : openedAt.get(key);
       openedAt.delete(key);
       const rows = batchRows(request.prompt)?.rows.length;
       // On an answer-only step Eve retains the original turn principal, without the responder's selection.

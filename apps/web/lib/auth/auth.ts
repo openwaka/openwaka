@@ -328,10 +328,15 @@ function buildAuth(passwordSignIn: boolean) {
               // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
               : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
+            // An address that came from Slack is used for the account only: no welcome email, ad attribution or analytics profile.
+            if (method === "slack") {
+              captureConversion("waka_signed_up", user.id, undefined, { event_id: uuid, method }, { uuid, timestamp: user.createdAt });
+              return;
+            }
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "slack") ? await getOAuthState() : null;
+            const oauth = (google || meta) && (method === "google" || method === "aisa") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"

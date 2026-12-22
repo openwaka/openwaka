@@ -7,6 +7,7 @@ import { after, afterEach, before, test, type TestContext } from "node:test";
 import { GET as directInstall } from "../../app/api/slack/install/route";
 import { GET as callback } from "../../app/api/slack/oauth/callback/route";
 import { captureProductEvents, ownProperties, type SentEvent } from "../analytics/capture-fixture";
+import { CLICK_COOKIES, consentedClick } from "../analytics/ad-click";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { invalidateSlackConnections } from "../slack-connection";
 import { TEAM_NAME_MAX } from "../team-settings";
@@ -175,8 +176,18 @@ test("a first install creates a verified account and a team named after the work
   const email = newEmail("cold");
   const name = `  Acme   ${"é".repeat(80)} `;
   const calls = slackApi(t, { email: email.toUpperCase(), team: { ...workspace, name } });
+  const emailed: unknown[] = [];
+  const slack = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).hostname !== "api.resend.com") return slack(input, init);
+    emailed.push(init?.body);
+    return Response.json({});
+  });
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test",
+    NEXT_PUBLIC_META_PIXEL_ID: "123456789012345", WAKA_GOOGLE_ADS_ATTRIBUTION: "1", WAKA_META_ADS_ATTRIBUTION: "1" });
   const events = captureProductEvents(t);
-  const result = await finish(await start());
+  const clicks = [consentedClick({ key: "gclid", id: "google-click" }, Date.now() - 2_000), consentedClick({ key: "fbclid", id: "meta-click" }, Date.now() - 1_000)];
+  const result = await finish(await start(), { cookie: `${CLICK_COOKIES.google}=${clicks[0]}; ${CLICK_COOKIES.meta}=${clicks[1]}` });
   assert.equal(result.path, "/channels?slack=connected");
   assert.match(result.session!, /; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
 
@@ -202,7 +213,12 @@ test("a first install creates a verified account and a team named after the work
   await events.none();
   assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_channel_connected", "waka_channel_welcome_sent", "waka_signed_in", "waka_signed_up", "waka_team_created"]);
   assert.ok(sent.every(({ distinct_id }) => distinct_id === user.id));
-  assert.equal(sent.find(({ event }) => event === "waka_signed_up")!.properties.method, "slack");
+  const signup = sent.find(({ event }) => event === "waka_signed_up")!;
+  assert.deepEqual(ownProperties(signup), { source: "web", product: "waka", method: "slack", event_id: signup.uuid });
+  // The address came from Slack: no welcome email, ad conversion cookie, click or analytics profile.
+  assert.deepEqual(emailed, []);
+  assert.ok(!result.set.some(line => line.startsWith("waka_meta_reg=")));
+  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`${email}|google-click|meta-click`, "i"));
 });
 
 test("a verified account without a team is reused and gets a team", async (t) => {

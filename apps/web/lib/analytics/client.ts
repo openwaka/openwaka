@@ -7,17 +7,13 @@ import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
 
 export type EntryPlacement = "navigation" | "hero" | "use_cases" | "getting_started" | "bottom" | "pricing";
 
-let sessionUser: BrowserSessionUser | null = null;
 let clientPromise: Promise<PostHogInterface | null> | undefined;
 
 function applySessionIdentity(client: PostHogInterface, user: BrowserSessionUser | null) {
   const previousUser = client.get_property("$user_id");
   if (previousUser && previousUser !== user?.id) client.reset();
-  const emailChanged = user && sessionUser?.id === user.id && sessionUser.email !== user.email;
-  sessionUser = user;
-  if (user && (client.get_distinct_id() !== user.id || previousUser !== user.id || emailChanged)) {
-    client.identify(user.id, { email: user.email });
-  }
+  // The account ID only. Names and email addresses stay out of browser analytics.
+  if (user && (client.get_distinct_id() !== user.id || previousUser !== user.id)) client.identify(user.id);
 }
 
 /** No key means no SDK download, cookies, or requests. Failures never block the product. */
@@ -26,14 +22,10 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
   if (!config) return Promise.resolve(null);
   const { key, host } = config;
   clientPromise ??= Promise.all([import("posthog-js"), readBrowserSessionUser()]).then(([{ default: posthog }, user]) => {
-    let restoredUser: BrowserSessionUser | null = null;
     posthog.init(key, {
       api_host: host,
       // PostHog calls loaded after restoring persistence and before its first automatic pageview.
-      loaded: (client) => {
-        if (user && client.get_property("$user_id") === user.id && client.get_distinct_id() === user.id) restoredUser = user;
-        applySessionIdentity(client, user);
-      },
+      loaded: (client) => applySessionIdentity(client, user),
       defaults: "2026-08-29",
       capture_pageview: "history_change",
       capture_pageleave: true,
@@ -51,13 +43,6 @@ export function analyticsClient(): Promise<PostHogInterface | null> {
       before_send: (event) => {
         if (!event) return null;
         event.properties = { ...sanitizeAnalyticsProperties(event.properties), product: "waka" };
-        // Refresh returning profiles on the first existing pageview, including profiles created before email capture.
-        if (restoredUser && event.event === "$pageview") {
-          if (sessionUser?.id === restoredUser.id && event.properties.distinct_id === restoredUser.id) {
-            event.properties.$set = { ...event.properties.$set, email: sessionUser.email };
-          }
-          restoredUser = null;
-        }
         if (event.$set) event.$set = sanitizeAnalyticsProperties(event.$set);
         if (event.$set_once) event.$set_once = sanitizeAnalyticsProperties(event.$set_once);
         return event;

@@ -286,6 +286,9 @@ describe("email code sign-in", () => {
     const providerEnv = {
       DUB_API_KEY: "dub_test_oauth",
       WAKA_GOOGLE_ADS_ATTRIBUTION: "1",
+      NEXT_PUBLIC_META_PIXEL_ID: "123456789012345",
+      RESEND_API_KEY: "re_oauth",
+      RESEND_EMAIL_DOMAIN: "example.test",
       GOOGLE_CLIENT_ID: "test-google",
       GOOGLE_CLIENT_SECRET: "test-google-secret",
       SLACK_CLIENT_ID: "test-slack",
@@ -305,8 +308,13 @@ describe("email code sign-in", () => {
       resetAuthForTests();
     });
     const deferred: { clickId: string; customerExternalId: string; mode: string }[] = [];
+    const welcomed: string[] = [];
     t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const req = new Request(input, init);
+      if (req.url === "https://api.resend.com/emails") {
+        welcomed.push(...(await req.json()).to);
+        return Response.json({});
+      }
       if (req.url === "https://api.dub.co/track/lead") {
         const { clickId, customerExternalId, mode } = await req.json();
         deferred.push({ clickId, customerExternalId, mode });
@@ -354,7 +362,14 @@ describe("email code sign-in", () => {
       const conversions = [await product.next(), await product.next()];
       const signup = conversions.find(e => e.event === "waka_signed_up")!;
       assert.equal(signup.properties.method, provider);
-      assert.equal(signup.properties.gclid, destination.startsWith("/join") ? undefined : `test-${provider}`);
+      // Slack accounts get no welcome email, ad attribution or analytics profile. The other providers keep all of them.
+      const publicSignup = !destination.startsWith("/join");
+      const fromSlack = provider === "slack";
+      assert.equal(signup.properties.gclid, publicSignup && !fromSlack ? `test-${provider}` : undefined);
+      assert.deepEqual(signup.properties.$set, fromSlack ? undefined : { email });
+      assert.deepEqual(welcomed.splice(0), fromSlack ? [] : [email]);
+      if (fromSlack) assert.ok(!JSON.stringify(conversions).includes(email));
+      assert.equal(cookies.some(line => line.startsWith("waka_meta_reg=1;")), !fromSlack);
       assert.equal(signup.distinct_id, user.id);
       assert.equal(signup.properties.event_id, signup.uuid);
       assert.equal(new Date(signup.timestamp!).getTime(), user.createdAt.getTime());

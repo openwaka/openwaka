@@ -2,7 +2,7 @@
 id: online-docs
 title: Online-Docs
 summary: Waka kann formatierte Online-Docs mit Diagrammen, Codeblöcken, Bildern, Anhängen zum Download, Versionsverlauf und PDF-Export veröffentlichen, finden, aktualisieren und löschen.
-source: 5981d5dcda8e
+source: 890ad94b7fc1
 ---
 
 ## Überblick
@@ -17,7 +17,7 @@ Waka kann auch bestehende Team-Docs nach Titel finden, eine veröffentlichte Ver
 
 Angemeldete oder verknüpfte Mitglieder können in jeder Chat-App Docs veröffentlichen und exportieren. In verifizierten internen Chats können Team-Aufgaben Docs suchen und lesen, PDFs exportieren und Docs nur für das Team veröffentlichen. Sie dürfen interne Docs ohne persönlichen Eigentümer aktualisieren. Bei Docs von Mitgliedern muss die Person, die die Aufgabe erstellt hat, noch im Team sein und das Doc selbst erstellt haben oder Admin sein. Geplante Aufgaben können keine öffentlichen Docs aktualisieren.
 
-Ein neues Doc ist nur für Teammitglieder sichtbar. Alle anderen werden gebeten, sich mit einem Teamkonto anzumelden. Die erstellende Person oder ein Team-Admin kann das öffentliche Teilen einschalten. Dann kann jede Person mit dem Link es ohne Anmeldung lesen und herunterladen, auch spätere Versionen. Das Ausschalten des öffentlichen Teilens blockiert neue Besuche, bereits heruntergeladene Kopien lassen sich aber nicht zurückrufen.
+Ein neues Doc ist nur für Teammitglieder sichtbar. Alle anderen werden gebeten, sich mit einem Teamkonto anzumelden. Vollwertige Mitglieder des verbundenen Slack-Workspaces können dort „Mit Slack fortfahren“ wählen: Sie treten damit dem Team bei, und das Doc öffnet sich. Die erstellende Person oder ein Team-Admin kann das öffentliche Teilen einschalten. Dann kann jede Person mit dem Link es ohne Anmeldung lesen und herunterladen, auch spätere Versionen. Das Ausschalten des öffentlichen Teilens blockiert neue Besuche, bereits heruntergeladene Kopien lassen sich aber nicht zurückrufen.
 
 Beim gehosteten OpenWaka öffnen sich Team-Links und Slack-Vorschauen auf openwaka.com. Öffentliche Links öffnen sich ohne Sitzung auf openwaka.ai, auch wenn Sie auf der Hauptseite angemeldet sind. Um ein Doc zu verwalten oder ältere Versionen zu durchsuchen, öffnen Sie es auf der Seite Docs auf openwaka.com.
 

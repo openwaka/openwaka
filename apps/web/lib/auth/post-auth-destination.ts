@@ -47,6 +47,8 @@ export function sanitizeNextPath(value: string | null | undefined): string | nul
 export const CONSOLE_HOME = "/chat";
 
 export const SLACK_INSTALL_PATH = "/channels?install=slack";
+/** Public Slack install for visitors without a team yet (app/api/slack/install). Works only when the deployment has a Slack app. */
+export const SLACK_DIRECT_INSTALL_PATH = "/api/slack/install";
 export const SLACK_CREATE_TEAM_PATH = `/onboarding/org?next=${encodeURIComponent(SLACK_INSTALL_PATH)}`;
 
 export type PostAuthDestination = {

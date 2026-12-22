@@ -29,7 +29,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - You can list accessible channels and read earlier messages and files in a joined [Slack channel](channel-slack.md) from a DM or verified internal chat. Scheduled tasks in verified internal Slack chats can read their destination channel. Listing or reading other channels requires a verified member who created the task. Private and shared channels require that member to belong too. Tasks cannot read DMs or group DMs. You cannot read another DM, list channel members or search other channels from a Slack Connect, guest or unverified room.
 - Waka can offer a private link for WhatsApp or Telegram in web chat or a Slack DM, or for Slack in an admin’s web chat. Each person completes their own authorization. Link iMessage and manage or unlink apps in Chat apps. Admins can also ask in web chat or a Slack DM to see or change any joined channel’s [default model](model-selection.md) or an external channel’s posting modes where available. Approve changes on the card. Only Chat apps lets admins disconnect Slack or allow outside people to ask Waka.
 - WhatsApp AI replies are limited to supported regions by default. The installation’s admin can exempt a team or turn off the region check.
-- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage.
+- In iMessage, Waka cannot yet save an attachment to the member's private files, transcribe a voice note, or start a sign-in to connect an account. Suggest WhatsApp for saved attachments and voice notes if it is set up, and the Integrations page for accounts. Nobody can sign in to the web console with iMessage. Suggest Slack or email.
 
 ## Limits and boundaries
 
@@ -37,7 +37,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 - Waka cannot read another member's private files or use their private connected accounts, and admins cannot either. Suggest the colleague put the file in the team's shared files, or ask an admin to add a team account.
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.
 - Waka cannot add credits or change billing. Admins manage billing in the console. They can change the [communication style and workspace instructions](personalization-and-brand-kit.md) there or approve a change in an internal chat. Members can choose their own default model there. With billing off, workspace usage is unmetered and no top-up is needed. Outside services may still charge.
-- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Someone without access asks a team admin for an invitation or invite link.
+- An installation your organization runs has one team unless its operator turns on several teams, so nobody can create a second team there. Full members of a connected Slack workspace join by signing in with Slack. Others need an invitation.
 
 ## Common misconceptions
 

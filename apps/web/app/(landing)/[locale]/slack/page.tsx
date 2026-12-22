@@ -6,9 +6,10 @@ import { LANDING_FRAME, LandingPageShell } from "@/components/landing/landing-pr
 import { getLandingMessages } from "@/components/landing/messages";
 import { MUTED, PRIMARY_BUTTON } from "@/components/landing/palette";
 import { localePath, publicPageMetadata } from "@/i18n/metadata";
-import { loginHref, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
+import { loginHref, SLACK_DIRECT_INSTALL_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { docHref, PRIVACY_PATH, SLACK_PATH, SUPPORT_PATH } from "@/lib/landing-path";
 import type { Locale } from "@/lib/locale";
+import { readSlackSettings } from "@/lib/slack-config";
 
 type Props = { params: Promise<{ locale: string }> };
 
@@ -31,8 +32,8 @@ export default async function SlackPage({ params }: Props) {
           </h1>
           <p className="max-w-[52ch] text-[length:clamp(17px,1.3vw,20px)] leading-[1.65] text-pretty">{copy.intro}</p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-            {/* Sign-in also resolves the target team for a visitor with an existing session. */}
-            <a href={loginHref(SLACK_INSTALL_PATH)} className={`${PRIMARY_BUTTON} min-h-13 px-7`}>
+            {/* This page is prerendered, so the choice is made at build time. Sign-in also resolves the target team. */}
+            <a href={readSlackSettings() ? SLACK_DIRECT_INSTALL_PATH : loginHref(SLACK_INSTALL_PATH)} className={`${PRIMARY_BUTTON} min-h-13 px-7`}>
               {copy.add}<ArrowRight size={18} aria-hidden />
             </a>
             <a href={localePath(docHref("channel-slack"), locale)} className="inline-flex min-h-11 items-center gap-2 font-semibold hover:underline">

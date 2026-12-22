@@ -11,7 +11,7 @@ function publish(t, actor, exfilUrl) {
     <header class="waka-header"><div><h1>Client status</h1><p>Delivery review · Week 51</p></div></header>
     <section class="waka-grid cols-3"><div class="waka-kpi">Active clients<div class="waka-kpi-value">3</div></div>
     <div class="waka-kpi">Average progress<div class="waka-kpi-value">77%</div></div><div class="waka-kpi">At risk<div class="waka-kpi-value">1</div></div></section>
-    <div class="waka-toolbar"><label>Client<select><option>All clients</option><option>Studio A</option><option>Studio B</option><option>Studio C</option></select></label>
+    <div class="waka-toolbar" style="backdrop-filter:blur(8px);transform:translateY(0);overflow:hidden"><label>Client<select><option>All clients</option><option>Studio A</option><option>Studio B</option><option>Studio C</option></select></label>
     <button type="button" class="waka-btn waka-btn-ghost">Reset</button></div>
     <div class="waka-table-wrap"><table class="waka-table"><thead><tr><th>Client</th><th>Status</th><th>Progress</th><th class="num">Done</th><th>Next step</th></tr></thead><tbody>
     ${row("Studio A", "warning", "At risk", 48, "Confirm revised scope")}${row("Studio B", "success", "On track", 82, "Review launch plan")}${row("Studio C", "neutral", "Complete", 100, "Send final handoff")}
@@ -83,6 +83,13 @@ test("specific Docs isolate interactive filters, sharing and Markdown downloads"
   await trigger.click();
   await menu.waitFor();
   t.assert.equal(await menu.getByRole("option").count(), 4);
+  // Top-layer popover must align with the trigger even inside backdrop-filter/transform/overflow-hidden ancestors.
+  const align = await trigger.evaluate((btn) => {
+    const m = document.getElementById(btn.getAttribute("aria-controls"));
+    const tb = btn.getBoundingClientRect(), mb = m.getBoundingClientRect();
+    return { dx: Math.abs(mb.left - tb.left), dy: Math.abs(mb.top - (tb.bottom + 4)), popoverOpen: m.matches(":popover-open") };
+  });
+  t.assert.ok(align.popoverOpen && align.dx <= 2 && align.dy <= 4, JSON.stringify(align));
   await t.screenshot(page, "interactive-doc-menu", { caption: "The client dropdown opens as a styled menu inside the sandboxed Doc." });
   await page.keyboard.press("Escape");
   await shows("All clients", 3);

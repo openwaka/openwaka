@@ -58,7 +58,7 @@ select[data-waka-enhanced]{position:absolute!important;width:1px!important;heigh
 .waka-select-label::after{content:attr(data-size);display:block;height:0;overflow:hidden;visibility:hidden}
 .waka-select-wrap svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .waka-select-trigger svg{color:var(--waka-text-muted)}
-.waka-select-menu{position:fixed;z-index:1000;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:280px;overflow-y:auto;overscroll-behavior:contain;padding:4px;background:#fff;border:1px solid var(--waka-border);border-radius:10px;box-shadow:var(--waka-shadow-popover)}
+.waka-select-menu{position:fixed;inset:auto;margin:0;z-index:1000;box-sizing:border-box;max-width:calc(100vw - 16px);max-height:280px;overflow-y:auto;overscroll-behavior:contain;padding:4px;background:#fff;border:1px solid var(--waka-border);border-radius:10px;box-shadow:var(--waka-shadow-popover)}
 .waka-select-group{padding:8px 8px 4px;font-size:12px;font-weight:500;color:var(--waka-text-muted)}
 .waka-select-menu .waka-select-option{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:32px;padding:6px 8px;border-radius:var(--waka-radius-sm);font-size:13px;line-height:20px;color:var(--waka-text);cursor:pointer}
 .waka-select-menu .waka-select-option.is-focused{background:var(--waka-surface-hover)}
@@ -141,6 +141,14 @@ const SCRIPT = String.raw`
     return node;
   };
   const controls = new WeakMap(), owners = new WeakMap();
+  const nativeOptionSelected = Object.getOwnPropertyDescriptor(HTMLOptionElement.prototype, "selected");
+  if (nativeOptionSelected?.set) {
+    Object.defineProperty(HTMLOptionElement.prototype, "selected", {
+      configurable: true, enumerable: true,
+      get() { return nativeOptionSelected.get.call(this); },
+      set(value) { nativeOptionSelected.set.call(this, value); const sel = this.closest?.("select"); if (sel) controls.get(sel)?.sync(); },
+    });
+  }
   let count = 0;
 
   function enhance(select) {
@@ -148,7 +156,7 @@ const SCRIPT = String.raw`
     const wrap = el("span", "waka-select-wrap");
     const trigger = el("button", "waka-select-trigger", { type: "button", role: "combobox", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-controls": id });
     const label = el("span", "waka-select-label");
-    const menu = el("div", "waka-select-menu", { id, role: "listbox", hidden: "" });
+    const menu = el("div", "waka-select-menu", { id, role: "listbox", popover: "manual", hidden: "" });
     const name = select.getAttribute("aria-label") || [...select.labels].map((node) =>
       [...node.childNodes].filter((child) => !child.contains(select)).map((child) => child.textContent).join(" ")).join(" ").trim() || select.title;
     if (name) for (const node of [trigger, menu]) node.setAttribute("aria-label", name);
@@ -166,7 +174,8 @@ const SCRIPT = String.raw`
       // Write only real changes: the observer below reports a repeated true and would loop.
       const disabled = select.matches(":disabled");
       if (trigger.disabled !== disabled) trigger.disabled = disabled;
-      if (wrap.hidden !== select.hidden) wrap.hidden = select.hidden;
+      const hidden = select.hidden || getComputedStyle(select).display === "none";
+      if (wrap.hidden !== hidden) wrap.hidden = hidden;
       for (const item of items) item.node.setAttribute("aria-selected", item.option.selected);
     };
     const place = () => {
@@ -195,6 +204,7 @@ const SCRIPT = String.raw`
     };
     const outside = (event) => { if (!wrap.contains(event.target)) close(); };
     const close = () => {
+      if (typeof menu.hidePopover === "function" && menu.matches(":popover-open")) menu.hidePopover();
       menu.hidden = true;
       trigger.setAttribute("aria-expanded", "false");
       trigger.removeAttribute("aria-activedescendant");
@@ -228,6 +238,7 @@ const SCRIPT = String.raw`
       }
       sync();
       menu.hidden = false;
+      if (typeof menu.showPopover === "function" && !menu.matches(":popover-open")) menu.showPopover();
       trigger.setAttribute("aria-expanded", "true");
       place();
       document.addEventListener("pointerdown", outside, true);
@@ -295,6 +306,7 @@ const SCRIPT = String.raw`
     select.tabIndex = -1;
     select.setAttribute("aria-hidden", "true");
     select.setAttribute("data-waka-enhanced", "");
+    new MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ["style", "class"] });
     controls.set(select, { wrap, sync });
     owners.set(wrap, select);
   }

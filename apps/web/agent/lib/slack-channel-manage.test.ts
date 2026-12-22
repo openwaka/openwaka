@@ -248,6 +248,15 @@ test("private channels stay hidden from nonmembers and other rooms", async t => 
   assert.deepEqual(f.writes(), []);
 });
 
+test("a channel name with a leading # stays a name even when it looks like an ID", async t => {
+  const f = await setup(t);
+  f.channels.push({ id: "CNEW0002", name: "customers", is_member: false });
+  const draft = propose("join_slack_channel", f.ctx, { channel: "#CUSTOMERS" });
+  assert.equal(await draft.request(), "user-approval");
+  assert.match(draft.prompt(), /#customers/);
+  assert.equal((await draft.execute()).channel, "<#CNEW0002>");
+});
+
 test("joining a public channel", async t => {
   const f = await setup(t);
   const draft = propose("join_slack_channel", f.ctx, { channel: "<#CSALES01|sales>", language: "en" });

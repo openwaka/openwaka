@@ -127,9 +127,9 @@ async function existingChannel(
   chat: NonNullable<Awaited<ReturnType<typeof liveInternalSlackChat>>>, requested: string, pinnedId: string | undefined, signal: AbortSignal,
 ) {
   const { botToken } = chat.connection;
-  const reference = requested.match(/^<#([CG][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested.replace(/^#/, "");
+  const reference = requested.match(/^<#([CG][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? requested;
   const id = pinnedId ?? (/^[CG][A-Z0-9]{6,}$/.test(reference) ? reference
-    : await slackChannelIdByName(botToken, reference, signal).catch(() => { throw new Error("Slack did not return the channel list. Try again shortly."); }));
+    : await slackChannelIdByName(botToken, reference.replace(/^#/, ""), signal).catch(() => { throw new Error("Slack did not return the channel list. Try again shortly."); }));
   if (!id) throw new Error(NOT_FOUND);
   const room = await readSlackRoom(botToken, id, signal);
   // A private channel must look the same to a nonmember as one that does not exist.

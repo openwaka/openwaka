@@ -54,7 +54,7 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - After removal, exit, or account deletion, teams keep your lowercase email to block Slack auto-join until readmission or team deletion.
 - If your account received starter credits, Waka keeps an irreversible marker of your verified email or sign-in after account deletion, only to stop repeat starter-credit claims, not the email or sign-in ID itself.
 - Public Slack channel history may appear in another internal chat or scheduled report. Private and shared channel history stays there or in your DM. It never grants approval.
-- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also appear when checking permissions or admin contacts.
+- The AI sees Slack sender names. Member emails appear only in directory lookups; admin emails also appear for Waka help, permission, or admin-contact questions.
 - Slack channels never use personal memory. Enabled [Slack Connect channels](channel-slack.md) can use team resources, including reading and updating team memory.
 - Scheduled team tasks run as the team and never access personal files or accounts.
 - Internal chats read team memory. Keep private details out.

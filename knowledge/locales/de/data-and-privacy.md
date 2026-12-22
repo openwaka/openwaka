@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 1107868b6326
+source: 11836d3ff46b
 ---
 
 ## Überblick
@@ -55,7 +55,7 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 - Wer Start-Guthaben erhielt, kann es nach Kontolöschung nicht erneut beziehen. Dafür bleibt nur ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID.
 - Admins haben keinen Zugriff auf Ihre privaten Dateien, nicht mit ihnen geteilte Konten, Chats oder Ihr persönliches Gedächtnis.
 - Nachrichten aus öffentlichen Slack-Kanälen können in anderen internen Chats oder geplanten Berichten erscheinen. Der Verlauf privater und geteilter Kanäle bleibt im jeweiligen Kanal oder in Ihrer Direktnachricht. Der Verlauf gilt nie als Freigabe.
-- Die KI sieht die Namen der Absender in Slack, aber nicht deren E-Mail-Adressen. E-Mail-Adressen von Mitgliedern sieht sie nur, wenn jemand Waka bittet, ein Teammitglied nachzuschlagen, und die von Admins beim Prüfen von Teamberechtigungen oder Admin-Kontakten.
+- Die KI sieht die Namen der Absender in Slack, aber nicht deren E-Mail-Adressen. E-Mail-Adressen von Mitgliedern sieht sie nur, wenn jemand Waka bittet, ein Teammitglied nachzuschlagen, und die von Admins bei Fragen zu Waka, Teamberechtigungen oder Admin-Kontakten.
 - Slack-Kanäle nutzen nie persönliches Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Teamressourcen nutzen und das Team-Gedächtnis lesen und ändern.
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.
 - Legen Sie im intern lesbaren Team-Gedächtnis keine privaten Daten ab.

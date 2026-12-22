@@ -182,7 +182,8 @@ async function docLiveFileResponse(input: DocFileInput, f: Awaited<ReturnType<ty
     const file = docDataFile(withDocData(snapshot, sources), f.doc.title);
     return new Response(file, { headers: { ...headers, ...docFileHeaders(f.doc.title, f.version.number, "html"), "content-length": String(file.byteLength), "content-security-policy": docHtmlContentCsp(undefined, false, true) } });
   }
-  // Outside the reader nothing stops the page from navigating away with its rows. Without proof of the frame, the reader sends them instead.
+  // A security boundary, not a convenience: in a tab of its own the page could navigate away with its rows, and Chromium would
+  // follow its speculation rules, which can send whole rows. Without proof of the frame, the reader sends them instead.
   if (input.destination === "document") return new Response(null, { status: 303, headers: { ...HEADERS, location: docReaderPath(input.docId, input.version) } });
   const page = withDocData(snapshot, input.destination === "iframe" ? sources : {});
   return new Response(withDocFrameScript(new Blob([page]).stream(), page.byteLength), {

@@ -427,10 +427,13 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   assert.equal(framed.headers.get("cache-control"), "private, no-store");
   // Another frame, or a framed page replacing itself, gets nothing.
   for (const site of ["cross-site", "same-site", undefined]) await assert.rejects(frame("iframe", site), /not_found/);
-  // Opened on its own, the page could navigate away with its rows.
-  const alone = await frame("document", "none");
-  assert.equal(alone.status, 303);
-  assert.equal(alone.headers.get("location"), `/p/${docId}`);
+  // Opened on its own, the page could send its rows away by navigating or with speculation rules. It must get no content at all.
+  for (const site of ["none", "same-origin", "cross-site"]) {
+    const alone = await frame("document", site);
+    assert.equal(alone.status, 303);
+    assert.equal(alone.headers.get("location"), `/p/${docId}`);
+    assert.equal(await alone.text(), "");
+  }
   // Plain-HTTP hosts send no such headers. The reader passes the rows instead.
   assert.doesNotMatch(await (await frame()).text(), /"Ana"/);
   const file = await docFileResponse({ ...input, mode: "inline" });

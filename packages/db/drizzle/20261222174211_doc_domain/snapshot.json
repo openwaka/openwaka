@@ -1,0 +1,276 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "05702df1-277f-4a73-a818-f91929e7dcce",
+  "prevIds": [
+    "d94db108-2efa-4d13-bc58-cfe5e14c8b08",
+    "453d93b9-e4db-4798-b0b1-bd7d8c2fcbab"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_domain"
+      ],
+      "writes": [
+        "s|tbl|public.doc_domain",
+        "n|tbl|public.doc_domain",
+        "e|tbl|public.doc_domain",
+        "n|rel|public.doc_domain",
+        "n|type|public.doc_domain",
+        "n|rel|public.doc_domain_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "doc_domain",
+        "doc_domain_organizationId_docId_idx"
+      ],
+      "writes": [
+        "s|idx|public.doc_domain_organizationId_docId_idx",
+        "n|idx|public.doc_domain_organizationId_docId_idx",
+        "e|idx|public.doc_domain_organizationId_docId_idx",
+        "n|rel|public.doc_domain_organizationId_docId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.doc_domain",
+        "n|sch|public",
+        "n|col|public.doc_domain.organizationId",
+        "n|col|public.doc_domain.docId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_domain"
+      ],
+      "writes": [
+        "s|fk|public.doc_domain.doc_domain_organizationId_organization_id_fkey",
+        "n|fk|public.doc_domain.doc_domain_organizationId_organization_id_fkey",
+        "e|fk|public.doc_domain.doc_domain_organizationId_organization_id_fkey",
+        "n|con|public.doc_domain.doc_domain_organizationId_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_domain",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.doc_domain.organizationId",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "doc_domain"
+      ],
+      "writes": [
+        "s|fk|public.doc_domain.doc_domain_doc_fkey",
+        "n|fk|public.doc_domain.doc_domain_doc_fkey",
+        "e|fk|public.doc_domain.doc_domain_doc_fkey",
+        "n|con|public.doc_domain.doc_domain_doc_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.doc_domain",
+        "n|sch|public",
+        "n|tbl|public.doc",
+        "n|sch|public",
+        "n|col|public.doc_domain.organizationId",
+        "n|col|public.doc_domain.docId",
+        "n|col|public.doc.organizationId",
+        "n|col|public.doc.id",
+        "e|uniqueness|public.doc.id.organizationId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "doc_domain",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "hostname",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "organizationId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "docId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "verifiedAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "createdAt",
+        "type": "timestamp(3)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "doc_domain_organizationId_docId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organizationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "docId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "doc_domain_organizationId_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organizationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "doc_domain_doc_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "organizationId",
+          "docId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "doc",
+        "columnsTo": [
+          "organizationId",
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "doc_domain",
+        "name": "doc_domain_pkey",
+        "columns": [
+          "hostname"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

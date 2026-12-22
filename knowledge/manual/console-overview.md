@@ -55,7 +55,7 @@ What members can do, and what is reserved for admins:
 
 ## Limits and boundaries
 
-- Open the Creator Program from the website footer. When you submit, the Lark form collects your Waka account email and post details. Hide private content in screenshots or recordings.
+- Open the Creator Program in the site footer. Check the handle, add #openwaka and disclose possible credits. Lark collects your Waka email and post details. Redact screenshots and recordings.
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
 - Everything you see is for the current team. Switching team switches the chat, tasks, Docs, skills, members and billing shown.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".

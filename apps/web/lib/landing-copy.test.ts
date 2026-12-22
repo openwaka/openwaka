@@ -38,10 +38,16 @@ describe("creator program", () => {
       assert.ok(copy.questions.every(({ q, a }) => q.trim() && a.trim()));
       assert.ok(copy.submit && copy.formNote.includes("Lark") && copy.closed && MESSAGES[locale].Landing.footer.creatorProgram);
       assert.ok(!("actions" in copy));
-      assert.equal(copy.rewards.checks.length, 5);
+      assert.equal(copy.rewards.checks.length, 6);
+      assert.ok(copy.steps[0].body.includes("#openwaka"));
+      const disclosure = { en: "#ad", zh: "广告", "pt-BR": "#publi", de: "Werbung" }[locale];
+      assert.ok(copy.rewards.checks.some(check => check.includes(disclosure)), locale);
       for (const name of platforms) {
         const guide = copy.rewards.byPlatform[name];
-        assert.ok(/openwaka/i.test(guide.post) && guide.proof.trim());
+        assert.ok(guide.proof.trim());
+        assert.equal(guide.post.match(/#openwaka\b/g)?.length, 1, locale + " " + name);
+        assert.equal(guide.post.match(/@openwaka\b/g)?.length ?? 0, name === "Instagram" ? 0 : 1);
+        if (name === "Instagram") assert.ok(!guide.post.includes("@"));
       }
       assert.ok(copy.rewards.next.includes("{reach}") && copy.rewards.next.includes("{credits}"));
       assert.ok(!("samples" in copy) && !("examples" in copy) && !("film" in copy));

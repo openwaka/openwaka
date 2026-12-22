@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import type { Locale } from "@/lib/locale";
+import { OPENWAKA_PROFILE_URLS } from "@/lib/social-profiles";
 import { TOP_UP_PACKS } from "../pricing-copy";
 import { creditSteps, estimate, normalizeReach, platforms, reachSteps, type CreatorCopy, type Platform } from "./post";
 import { SocialIcon } from "./social";
@@ -34,6 +35,7 @@ export function RewardCalculator({ copy: c, locale, children }: Props) {
   const next = (result?.index ?? -1) + 1;
   const tiers = reachSteps[platform];
   const guide = c.byPlatform[platform];
+  const profile = platform === "Instagram" ? undefined : OPENWAKA_PROFILE_URLS[platform];
 
   return (
     <section id="rewards" className="page-width cp-rewards" aria-labelledby="cp-reward-title">
@@ -88,7 +90,15 @@ export function RewardCalculator({ copy: c, locale, children }: Props) {
         <div className="cp-guidelines">
           <div className="cp-guide" aria-live="polite" aria-atomic="true">
             <a href="#rewards"><SocialIcon name={platform} />{platform}<ArrowRight aria-hidden size={16} className="-rotate-90" /></a>
-            <p><strong>{c.postLabel}</strong>{guide.post}</p>
+            <p>
+              <strong>{c.postLabel}</strong>
+              {guide.post.split(/(@openwaka|#openwaka)/).map((part, index) => {
+                if (part === "@openwaka" && profile) {
+                  return <a key={index} href={profile} target="_blank" rel="noopener noreferrer">{part}</a>;
+                }
+                return part === "#openwaka" ? <b key={index}>{part}</b> : part;
+              })}
+            </p>
             <p><strong>{c.proofLabel}</strong>{guide.proof}</p>
           </div>
           <ul>{c.checks.map(item => <li key={item}><Check size={18} strokeWidth={2.3} aria-hidden />{item}</li>)}</ul>

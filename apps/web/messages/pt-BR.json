@@ -1362,7 +1362,7 @@
     "steps": [
       {
         "title": "Publique",
-        "body": "Mostre o resultado real, marque a Waka e informe a recompensa."
+        "body": "Mostre o que fez com a Waka, inclua #openwaka e avise logo no início que pode ganhar créditos."
       },
       {
         "title": "Envie o post",
@@ -1385,6 +1385,7 @@
       "next": "Se chegar a {reach} antes do envio, este post pode render {credits} créditos.",
       "checks": [
         "O foco deve ser sua experiência com a OpenWaka. Listas de ferramentas não se qualificam.",
+        "Explique a possível recompensa logo no início, no idioma da publicação. Por exemplo, “#publi Posso ganhar créditos da Waka por este post.”",
         "Mostre um resultado real da equipe em captura ou gravação de tela. Oculte nomes, dados de clientes e informações privadas.",
         "Só vale o alcance orgânico. Posts impulsionados, anúncios e tráfego comprado não se qualificam.",
         "A conta deve ter pelo menos uma publicação pública de mais de 90 dias.",
@@ -1392,23 +1393,23 @@
       ],
       "byPlatform": {
         "LinkedIn": {
-          "post": "Marque a página da OpenWaka no LinkedIn. Informe no início que pode ganhar créditos e termine com #ad.",
+          "post": "Digite @openwaka e selecione a página da empresa OpenWaka. Inclua #openwaka no post e ative a identificação de parceria com a marca.",
           "proof": "Envie o link e as impressões do painel. Abaixo de 15.000, anexe uma captura. A partir de 15.000, grave o caminho do post até a análise."
         },
         "X": {
-          "post": "Mencione @openwaka no post original. Ative a identificação de parceria paga e informe no início que pode ganhar créditos.",
+          "post": "Mencione @openwaka e inclua #openwaka no post original. Ative a identificação de parceria paga.",
           "proof": "Envie o link do post original e as visualizações públicas. Em uma sequência, conte apenas o post enviado, sem somar respostas."
         },
         "Instagram": {
-          "post": "Marque a OpenWaka no post ou Reel. Ative a parceria paga e inclua #ad e o aviso de créditos no início da legenda.",
+          "post": "Inclua #openwaka na legenda do post ou Reel. Ative a parceria paga e marque a parceira comercial oficial. A OpenWaka ainda não divulgou uma conta do Instagram. Confirme o perfil antes de publicar.",
           "proof": "Envie o link público do post ou Reel e uma captura dos Insights com conta, conteúdo e visualizações. Não use contas alcançadas."
         },
         "YouTube": {
-          "post": "Marque a OpenWaka na descrição, indique promoção paga no YouTube Studio e avise sobre os créditos no início do vídeo, em voz ou texto.",
+          "post": "Mencione @openwaka e inclua #openwaka na descrição do vídeo ou Short. Marque a opção de promoção paga no YouTube Studio e explique a possível recompensa em voz ou texto no início do vídeo.",
           "proof": "Envie o link público do vídeo ou Short e suas visualizações públicas. Não some dados do canal ou impressões da miniatura."
         },
         "TikTok": {
-          "post": "Marque a OpenWaka e inclua #ad na legenda. Ative a divulgação de conteúdo comercial de outra marca e informe os créditos no início do vídeo.",
+          "post": "Marque @openwaka e inclua #openwaka na legenda. Ative a divulgação de conteúdo comercial, selecione conteúdo de marca de terceiros e explique a possível recompensa no início do vídeo.",
           "proof": "Envie o link completo com @usuário e uma captura da análise com conta, post e visualizações. Abra links curtos no navegador antes de copiar."
         }
       },

@@ -17,7 +17,7 @@
 .cp-rewards { padding-block: clamp(54px, 6vw, 96px); }
 .cp-lede { font-size: 17px; margin-top: 16px; }
 .cp-tabs { display: flex; gap: 10px; flex-wrap: wrap; margin: 30px 0; }
-.cp-tabs button, .cp-guide a { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
+.cp-tabs button, .cp-guide > a { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
 .cp-tabs button { min-height: 44px; padding: 8px 18px; border-radius: 24px; border: 1px solid var(--rule); cursor: pointer; }
 .cp-tabs button:hover { border-color: var(--ink); }
 .cp-tabs button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -41,8 +41,11 @@
 #cp-result { min-height: 3.2em; }
 .cp-requirements { scroll-margin-top: var(--nav-height); margin-top: clamp(48px, 6vw, 96px); padding-top: clamp(40px, 5vw, 80px); border-top: 1px solid var(--rule); }
 .cp-guidelines { margin-top: 32px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); line-height: 1.7; gap: 8%; }
-.cp-guide a { font-size: 20px; }
-.cp-guide a:hover { color: var(--blue); }
+.cp-guide > a { font-size: 20px; }
+.cp-guide > a:hover, .cp-guide p a { color: var(--blue); }
+.cp-guide p a, .cp-guide p b { font-weight: 650; white-space: nowrap; }
+.cp-guide p a { text-decoration: underline; text-underline-offset: 3px; }
+.cp-guide p a:hover { text-decoration-thickness: 2px; }
 .cp-guide p { margin-top: 20px; color: #4d493f; }
 .cp-guide strong { display: block; color: var(--ink); margin-bottom: 3px; }
 .cp-guidelines li { display: flex; gap: 12px; text-wrap: pretty; }

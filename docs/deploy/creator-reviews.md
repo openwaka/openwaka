@@ -6,6 +6,8 @@ The [sitemap](../../apps/web/app/sitemap.ts) includes all four public language v
 
 When site analytics is enabled, use the existing public pageviews for each localized Creator Program path to count visits. A visit does not confirm a submission. Count actual submissions in Lark and use review status to count approvals. The website does not receive the form responses.
 
+The posting guide links to [confirmed official profiles](../../apps/web/lib/social-profiles.ts) for the selected platform. Check that the creator selected the right partner, included `#openwaka` and disclosed the possible credits in the language of the post. A brand hashtag alone does not disclose the incentive. The Social account field in Lark is for the creator’s own account. Do not treat a similarly named account as a verified partner.
+
 ## Configure the form
 
 1. In a restricted Lark Base, create a form view. Give outside visitors only the link for filling it out. Keep the grid, response summaries and review fields private. Use a separate test form for staging.

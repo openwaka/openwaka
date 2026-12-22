@@ -1362,7 +1362,7 @@
     "steps": [
       {
         "title": "Post publicly",
-        "body": "Show real Waka output, tag the brand and disclose the reward."
+        "body": "Show what you made with Waka, add #openwaka and disclose the potential reward up front."
       },
       {
         "title": "Submit your post",
@@ -1385,6 +1385,7 @@
       "next": "At {reach} before submission, this post could earn {credits} credits.",
       "checks": [
         "Make OpenWaka the focus. Roundups featuring multiple tools don’t qualify.",
+        "Disclose the potential reward at the start in the language of your post. For example, “#ad I may earn Waka credits for this post.”",
         "Show real team output in a screenshot or recording. Hide names, client information and private details.",
         "Use organic reach only. Boosted posts, ads and purchased traffic are ineligible.",
         "The posting account must have a public post more than 90 days old.",
@@ -1392,23 +1393,23 @@
       ],
       "byPlatform": {
         "LinkedIn": {
-          "post": "Tag the OpenWaka company page. Disclose possible credits up front and end your post with #ad.",
+          "post": "Type @openwaka and select the OpenWaka company page. Add #openwaka to the post and turn on the Brand partnership label.",
           "proof": "Submit the post link and analytics impressions. Below 15,000, attach a screenshot. At 15,000 or more, record the screen from the post to its analytics."
         },
         "X": {
-          "post": "Mention @openwaka in the original post. Enable the Paid partnership label and disclose the potential reward up front.",
+          "post": "Mention @openwaka and include #openwaka in the original post. Turn on the Paid partnership label.",
           "proof": "Submit the original post URL and its public view count. For a thread, only the linked post counts. Exclude replies."
         },
         "Instagram": {
-          "post": "Tag OpenWaka on the post or Reel. Enable Paid partnership, add #ad and disclose the possible credits at the start of the caption.",
+          "post": "Add #openwaka to your post or Reel caption. Use the Paid partnership label and tag the official business partner. OpenWaka hasn’t listed an Instagram account yet. Confirm the partner before publishing.",
           "proof": "Send the public post or Reel URL and an Insights screenshot showing the account, content and views. Use views, not accounts reached."
         },
         "YouTube": {
-          "post": "Mention OpenWaka in the description, enable paid promotion in YouTube Studio and disclose possible credits at the start of the video by voice or on screen.",
+          "post": "Mention @openwaka and add #openwaka in the video or Short description. Select paid promotion in YouTube Studio and disclose the potential reward out loud or on screen at the start of the video.",
           "proof": "Submit the public video or Short URL and its public views. Exclude channel totals and thumbnail impressions."
         },
         "TikTok": {
-          "post": "Tag OpenWaka and add #ad in the caption. Enable commercial content disclosure for a third-party brand and disclose possible credits at the start.",
+          "post": "Tag @openwaka and add #openwaka in the caption. Turn on content disclosure, select Branded content for a third-party brand and disclose the potential reward at the start of the video.",
           "proof": "Provide the full URL with @username and an analytics screenshot showing the account, post and views. Open short links in a browser before copying."
         }
       },

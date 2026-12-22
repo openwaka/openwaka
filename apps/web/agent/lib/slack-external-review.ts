@@ -153,10 +153,15 @@ const copy = {
   },
 };
 
-const filePrefix = (orgId: string) => `openwaka:slack-review-files:${orgId}`;
-const docPrefix = (orgId: string) => `openwaka:slack-review-docs:${orgId}`;
-const reviewPrefix = (orgId: string) => `openwaka:slack-review:${orgId}`;
-const turnPrefix = (orgId: string) => `openwaka:slack-review-turn:${orgId}`;
+const FILE_PREFIX = "openwaka:slack-review-files:";
+const DOC_PREFIX = "openwaka:slack-review-docs:";
+const REVIEW_PREFIX = "openwaka:slack-review:";
+const TURN_PREFIX = "openwaka:slack-review-turn:";
+const REVIEW_PREFIXES = [FILE_PREFIX, DOC_PREFIX, REVIEW_PREFIX, TURN_PREFIX];
+const filePrefix = (orgId: string) => FILE_PREFIX + orgId;
+const docPrefix = (orgId: string) => DOC_PREFIX + orgId;
+const reviewPrefix = (orgId: string) => REVIEW_PREFIX + orgId;
+const turnPrefix = (orgId: string) => TURN_PREFIX + orgId;
 const expires = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString();
 
 // Eve can number turns locally to a session, including separate sessions in the same Slack thread.
@@ -277,24 +282,46 @@ async function discardReview(review: Review) {
   await cleanup(review, connection?.id === review.connectionId ? slackApi(connection.botToken) : undefined);
 }
 
+type StateRow = { key_prefix: string; cache_key: string; value: string };
+
+/** Delete what a removed row still holds: staged files, unpublished Docs or a whole draft with its preview messages. */
+async function discardRow(row: StateRow, expired: boolean) {
+  const prefix = REVIEW_PREFIXES.find(value => row.key_prefix.startsWith(value));
+  if (!prefix || prefix === TURN_PREFIX) return;
+  const orgId = row.key_prefix.slice(prefix.length);
+  if (prefix === FILE_PREFIX) return removeFiles(orgId, JSON.parse(row.value));
+  if (prefix === DOC_PREFIX) {
+    const docs: (DocRef & { userId: string })[] = JSON.parse(row.value);
+    return removeDocs(orgId, docs[0].userId, docs);
+  }
+  const review: Review = JSON.parse(row.value);
+  if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
+  await discardReview(review);
+}
+
 async function clearReviews(orgId: string, filter: SQL, expired = false) {
-  const rows = await db.execute<{ key_prefix: string; cache_key: string; value: string }>(sql`
+  const rows = await db.execute<StateRow>(sql`
     DELETE FROM chat_state_cache
     WHERE key_prefix IN (${filePrefix(orgId)}, ${docPrefix(orgId)}, ${reviewPrefix(orgId)}, ${turnPrefix(orgId)})
       AND ${filter} RETURNING key_prefix, cache_key, value
   `, "objects");
+  for (const row of rows) await discardRow(row, expired);
+}
+
+/** Remove expired drafts of every team, including teams that never open another review. Returns how many rows it removed. */
+export async function expireAllSlackReviews(limit = 100): Promise<number> {
+  const rows = await db.execute<StateRow>(sql`
+    DELETE FROM chat_state_cache WHERE ctid = ANY(ARRAY(
+      SELECT ctid FROM chat_state_cache
+      WHERE (${sql.join(REVIEW_PREFIXES.map(prefix => sql`key_prefix LIKE ${prefix + "%"}`), sql` OR `)}) AND expires_at <= now()
+      LIMIT ${limit} FOR UPDATE SKIP LOCKED
+    )) RETURNING key_prefix, cache_key, value
+  `, "objects");
   for (const row of rows) {
-    if (row.key_prefix === turnPrefix(orgId)) continue;
-    if (row.key_prefix === filePrefix(orgId)) await removeFiles(orgId, JSON.parse(row.value));
-    else if (row.key_prefix === docPrefix(orgId)) {
-      const docs: (DocRef & { userId: string })[] = JSON.parse(row.value);
-      await removeDocs(orgId, docs[0].userId, docs);
-    } else {
-      const review: Review = JSON.parse(row.value);
-      if (expired) captureProductEvent("waka_approval_resolved", reviewActor(review, row.cache_key), { channel: "slack", decision: "expired" });
-      await discardReview(review);
-    }
+    // The rows are gone, so one that cannot be cleaned up must not leave the others' files behind.
+    await discardRow(row, true).catch(() => console.warn("Slack review expiry cleanup failed"));
   }
+  return rows.length;
 }
 
 export function clearOrgSlackReviews(orgId: string) {
@@ -308,7 +335,7 @@ export function clearMemberSlackReviews(orgId: string, userId: string) {
   END = ${userId}`);
 }
 
-// Reclaim abandoned previews on the next review or action in this workspace.
+// Reclaim abandoned previews on the next review or action in this workspace. expireAllSlackReviews covers quiet teams.
 function expireReviews(orgId: string) {
   return clearReviews(orgId, sql`expires_at <= now()`, true);
 }

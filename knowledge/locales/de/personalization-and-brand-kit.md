@@ -2,7 +2,7 @@
 id: personalization-and-brand-kit
 title: Kommunikationsstil, Anweisungen für den Arbeitsbereich und Markenkit
 summary: Wählen Sie den Ton für Ihr Team, speichern Sie bis zu 4.000 Zeichen an Anweisungen und nutzen Sie Ihre Farben, Schriften, Sprache und Logos für Wakas Arbeit.
-source: 6a48ae93b540
+source: 089b3c5bc1b9
 ---
 
 ## Überblick
@@ -12,6 +12,8 @@ Legen Sie fest, wie Waka schreibt, geben Sie dauerhafte Anweisungen und pflegen 
 ## Verfügbarkeit und Voraussetzungen
 
 Alle Mitglieder können Stil und Anweisungen in den Einstellungen unter Team einsehen oder im internen Chat danach fragen. Nur Admins können beides ändern. Das Markenkit liegt in den gemeinsamen Teamdateien. Wählen Sie Material, das alle im Team verwenden dürfen.
+
+Im Microsoft-Teams-Pilotprojekt gilt der Ton des Teams. Einstellungen können Sie in der Webkonsole ansehen oder ändern. In Teams-Chats und geplanten Teams-Aufgaben verwendet Waka weder die Anweisungen für den Arbeitsbereich noch das Markenkit.
 
 ## Verwendung
 

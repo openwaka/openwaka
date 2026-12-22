@@ -132,7 +132,28 @@ export const connection = pgTable("connection", {
     name: "connection_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("connection_organizationId_provider_accountLabel_key").on(table.organizationId, table.provider, table.accountLabel),
+  // Target of connection_member_access's composite foreign key.
+  uniqueIndex("connection_org_id_key").on(table.organizationId, table.id),
   check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
+]);
+
+// Teammates the owner shares an account with. Access is derived: no owner is the whole team, an owner without rows here is
+// private, an owner with rows is shared. organizationId repeats the account's team so the foreign key keeps them equal.
+// Rows go with the account, the teammate or the team, and are deleted when the account becomes a team account.
+export const connectionMemberAccess = pgTable("connection_member_access", {
+  connectionId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  grantedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.memberId] }),
+  foreignKey({
+    columns: [table.organizationId, table.connectionId],
+    foreignColumns: [connection.organizationId, connection.id],
+    name: "connection_member_access_connection_fkey",
+  }).onDelete("cascade"),
+  index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
 // Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.
@@ -530,6 +551,26 @@ export const slackAutoJoinBlock = pgTable("slack_auto_join_block", {
   check("slack_auto_join_block_email_lower", sql`${table.email} = lower(${table.email})`),
 ]);
 
+// A fresh installation id isolates sessions from a previous binding of the same tenant.
+export const teamsConnection = pgTable("teams_connection", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  teamsTenantId: text().notNull(),
+  // Optional file consent belongs to this installation and the exact Graph application.
+  graphFilesAppId: text(),
+  // Applies only to first-time enrollment. Existing members retain their access.
+  allowAutoJoin: boolean().default(true).notNull(),
+  createdById: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  // OAuth establishes ownership before a verified Bot Connector activity supplies these.
+  botId: text(),
+  serviceUrl: text(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("teams_connection_organizationId_key").on(table.organizationId),
+  uniqueIndex("teams_connection_teamsTenantId_key").on(table.teamsTenantId),
+]);
+
 export const slackConnection = pgTable("slack_connection", {
   id: text().primaryKey().$defaultFn(cuid),
   organizationId: text().notNull(),
@@ -769,6 +810,8 @@ export const eventHandler = pgTable("event_handler", {
   scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
+  // Both go to the creator alone: their private web chat, or their own Slack direct message.
+  deliveryChannel: text({ enum: ["web", "slack_dm"] }).default("web").notNull(),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -782,6 +825,7 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm')`),
   check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
   check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
     OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),
@@ -809,4 +853,19 @@ export const eventHandlerRun = pgTable("event_handler_run", {
   check("event_run_status", sql`${t.status} IN ('queued','running','completed','failed','skipped','dry_run')`),
   index("event_run_backlog_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} IN ('queued','running')`),
   index("event_run_handler_idx").on(t.handlerId, t.createdAt),
+]);
+
+// One snapshot per team, shared by its admins. Regenerating replaces it in place; deleting the team removes it.
+export const workspaceUsageReport = pgTable("workspace_usage_report", {
+  organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  status: text({ enum: ["idle", "generating", "ready", "failed"] }).default("idle").notNull(),
+  // The last successful report stays readable while a new one is generated or after it fails.
+  reportMarkdown: text(),
+  periodFrom: timestamp({ precision: 3 }),
+  periodTo: timestamp({ precision: 3 }),
+  generatedAt: timestamp({ precision: 3 }),
+  // While generating, the start time that identifies the run.
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (t) => [
+  check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
 ]);

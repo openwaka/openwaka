@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Ban, CalendarDays, ChevronRight, Clock, Copy, List, Pause, Pencil, Play, Plus, RotateCcw } from "lucide-react";
 import { cn } from "cn";
 
+import { localePrefix } from "@/i18n/routing";
+import { templateCopy } from "@/lib/automation-template-copy";
 import { ChannelsStaleBanner } from "@/components/channels-stale-banner";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import { DataTablePagination, RowActionsMenu, useSortedPage, type SortableColumn } from "@/components/data-table";
@@ -226,7 +228,7 @@ export function ReminderView() {
             {problem ? (
               <>
                 <MetaDot />
-                <span className="text-destructive">{problem}</span>
+                <span className={failingRun(item) ? "text-destructive" : undefined}>{problem}</span>
               </>
             ) : null}
             {next ? (
@@ -282,6 +284,9 @@ export function ReminderView() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+            {!events && <a href={`${localePrefix(locale)}/templates`} className="px-1 text-sm font-medium text-muted-foreground hover:text-foreground">
+              {templateCopy[locale].browse}
+            </a>}
             <Button onClick={(event) => events ? setCreatingHandler(true) : openForm({ kind: "create" }, event.currentTarget)}>
               <Plus />
               {t(events ? "eventNew" : "remindersNewBtn")}

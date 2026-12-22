@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -235,3 +235,70 @@ if event["total"] >= 100:
   await page.getByText("Event handler deleted", { exact: true }).waitFor();
   t.assert.deepEqual((await t.api(owner, path)).items.map(item => item.handlerType), ["agent"]);
 }, { timeout: 240_000 });
+
+test("Slack DM delivery and a script preview before saving", async t => {
+  const capture = (page, name, caption) => shot(t, page, name, caption, "/tmp/openwaka-event-preview-screenshots");
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  const path = "/api/orgs/" + team.id + "/event-triggers";
+  const page = await t.page(owner);
+  await openHandlers(page, false, null);
+  const form = page.getByRole("dialog");
+  const newHandler = () => page.getByRole("button", { name: "New handler" }).click();
+  const slackDm = form.getByRole("tab", { name: "Slack DM" });
+  await newHandler();
+  t.assert.ok(await slackDm.isDisabled());
+  t.assert.equal(await form.getByRole("link", { name: "Connect Slack first" }).getAttribute("href"), "/channels");
+  await capture(page, "01-slack-not-connected", "Slack DM stays off until the team connects Slack.");
+
+  await t.query(`INSERT INTO slack_connection (id, "organizationId", "slackTeamId", "slackTeamName", "appId", "botUserId", "botTokenSealed", "updatedAt")
+    VALUES ($1, $2, $3, 'Sales', 'AAPP', 'UBOT', 'sealed', now())`, [randomUUID(), team.id, "T" + randomUUID()]);
+  // Opening the dialog while the list is loading must preserve the draft when Slack becomes available.
+  const list = Promise.withResolvers();
+  await page.route("**" + path, async route => {
+    await list.promise;
+    await route.continue();
+  });
+  await openHandlers(page, false, null);
+  await newHandler();
+  await form.getByLabel("Title").fill("Large order alert");
+  list.resolve();
+  await form.getByRole("link", { name: "Connect Slack first" }).waitFor({ state: "detached" });
+  t.assert.equal(await form.getByLabel("Title").inputValue(), "Large order alert");
+  await form.getByRole("tab", { name: "Script" }).click();
+  await form.getByLabel("What does the script do?").fill("Tell me about orders of $100 or more.");
+  await form.getByRole("button", { name: "Test script" }).click();
+  const run = form.getByRole("button", { name: "Run preview" });
+  t.assert.ok(await run.isDisabled());
+  const source = form.getByLabel("Python script");
+  await source.fill('import json, sys\nevent = json.load(sys.stdin)\nif event["total"] >= 100\n    print("Large order", event["id"])');
+  await run.click();
+  await form.getByText(/SyntaxError: expected ':'/).waitFor({ timeout: 45_000 });
+  // With the test open, the form is taller than the screen and scrolls inside the dialog.
+  const box = await form.boundingBox();
+  t.assert.ok(box.y >= 0 && box.y + box.height <= 720, JSON.stringify(box));
+  await capture(page, "02-preview-syntax-error", "A preview shows the exact Python error before anything is saved.");
+  await source.fill('import json, sys\nevent = json.load(sys.stdin)\nif event["total"] >= 100:\n    print("Large order", event["id"])');
+  await run.click();
+  await form.getByLabel("Preview output").filter({ hasText: "Large order A-1042" }).waitFor({ timeout: 45_000 });
+  await capture(page, "03-preview-output", "A working script shows the message it would send.");
+  const sample = form.getByLabel("Sample event (JSON)");
+  await sample.fill("{");
+  t.assert.equal(await form.getByLabel("Preview output").count(), 0);
+  await run.click();
+  await form.getByText("Enter a valid JSON sample.").waitFor();
+  await sample.fill('{"id": "A-1043", "total": 20}');
+  await run.click();
+  await form.getByText("No output (would skip)", { exact: true }).waitFor({ timeout: 45_000 });
+  await capture(page, "04-preview-no-output", "A script that prints nothing would skip the event.");
+  t.assert.deepEqual((await t.api(owner, path)).items, []);
+  t.assert.equal((await t.query('SELECT count(*)::int AS n FROM event_handler_run WHERE "organizationId" = $1', [team.id]))[0].n, 0);
+
+  await slackDm.click();
+  await capture(page, "05-slack-delivery", "Results can go to the creator's own Slack DM.");
+  await form.getByRole("button", { name: "Create handler" }).click();
+  await page.getByText("Event handler created", { exact: true }).waitFor();
+  const row = title => page.getByRole("button", { name: title });
+  await row(/Large order alert.*Webhook.*Script.*Slack DM/).waitFor();
+  t.assert.equal((await t.api(owner, path)).items[0].deliveryChannel, "slack_dm");
+}, { timeout: 180_000 });

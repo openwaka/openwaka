@@ -5,7 +5,7 @@ summary: Waka can publish, find, update and delete online Docs with charts, code
 category: workspace
 visibility: public
 status: shipped
-coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf, delete_doc]
+coversTools: [publish_doc, list_docs, read_doc, export_doc_pdf, delete_doc, manage_doc]
 coversSkills: []
 coversChannels: [web, whatsapp, telegram, imessage, slack]
 ownerDoc: docs/architecture.md
@@ -15,15 +15,15 @@ ownerDoc: docs/architecture.md
 
 When you ask for a document, Waka can publish it as an online Doc: a formatted page with its own link, table of contents, tables, syntax-highlighted code blocks, Mermaid diagrams and charts, images, and optional downloadable file attachments. It replies with the link in the chat. Team members can open the Doc by signing in. Its creator or a team admin can update it in place or share it publicly.
 
-For a long report, research or analysis, Waka publishes a Doc without being asked, in direct chats and team chats alike, with its data files (such as CSV or Excel) attached to the Doc, unless you ask for a file. If your chat account has no web sign-in, Waka also sends the data files in chat. For scheduled reports outside web chat, it does this if anyone on the team lacks web sign-in.
+In chats that support Docs, Waka publishes long reports, research and analysis as Docs with data files (such as CSV or Excel) attached unless you ask for a file. If your chat account has no web sign-in, Waka also sends the data files in chat. For scheduled reports outside web chat, it does this if anyone on the team lacks web sign-in.
 
 Waka can also find existing team Docs by title, load a published version into a workspace draft to make targeted edits, and publish a new version under the same link. Each Doc keeps its versions, can be downloaded as HTML or exported as a PDF, and is listed on the Docs page of the web console.
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish and export in every chat app. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
+Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram and iMessage. Teams chats and tasks cannot use online Docs. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
 
-A new Doc is visible to team members only; anyone else is asked to sign in with a team account. Full members of your connected Slack workspace join with Continue with Slack. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
+A new Doc requires team sign-in. Full members of your connected Slack workspace can join with Continue with Slack. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
 
 On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public links open on openwaka.ai without a session, even if you are signed in on the main site. To manage a Doc or browse older versions, open it from the Docs page on openwaka.com.
 
@@ -33,14 +33,14 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - "Find the onboarding Doc and add a section on security." Waka finds the Doc, reads its current Markdown into a workspace draft, edits it, and publishes a new version at the same link. If the Doc is shared publicly, Waka asks you to approve before publishing the update.
 - "Include the CSV data as a downloadable attachment." Waka can bundle workspace files with the published version so readers can download them directly from the Doc.
 - "Send me the onboarding Doc as a PDF." Name the Doc by its link or title. You can also ask for a specific version. If several titles match, paste the link to the one you want.
-- "Delete the onboarding Doc." Only its creator or a team admin can ask. Check the title before you confirm. Waka warns you if a public link will stop working. Only you can answer.
+- "Rename the onboarding Doc", "bring back version 3" or "delete it." Only its creator or a team admin can ask. Check the title before you confirm. Waka warns you if a public link will stop working. Only you can answer.
 - On the Docs page, search Docs, filter by sharing or creator, and sort by created or updated date.
 - Open a Doc to copy its link, download it as HTML or PDF, or browse its version history.
-- If you created the Doc or are an admin, you can also share it, rename it (the link stays the same), restore an earlier version or delete it. Restoring adds the old content as a new version and keeps all history; on a public Doc, the restored content is public straight away. Deleting removes every version and the link stops working at once. It cannot be undone.
+- If you created the Doc or are an admin, you can also share it, rename it, restore an earlier version or delete it. Restoring adds the old content as a new version and keeps all history; on a public Doc, the restored content is public straight away. Deleting removes every version and the link stops working at once. It cannot be undone.
 
 ## Limits and boundaries
 
-- Scheduled tasks cannot delete Docs. In Slack, request deletion in a verified direct message or internal channel. Deletion is unavailable in Slack Connect, unverified rooms and conversations awaiting private review.
+- Scheduled tasks cannot rename, restore or delete Docs. In Slack, ask in a verified direct message or internal channel, not in Slack Connect, unverified rooms or conversations awaiting private review.
 - For Docs created by members, only the creator or a team admin can publish a new version. Updating a Doc that is currently shared publicly waits for the requesting member's approval because anyone with the link sees the new version immediately.
 - Markdown source can be up to 2 MB. Images can be HTTPS links or up to 32 local static PNG, JPEG, or WebP files (10 MB combined, up to 20 million pixels each, no animation). A version can bundle up to 16 downloadable file attachments (10 MB combined; unchanged updates reuse the previous version's attachments unless replaced or cleared).
 - Publishing unchanged source, images, and attachments does not create a duplicate version.

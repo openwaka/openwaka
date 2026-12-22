@@ -23,7 +23,7 @@ describe("Telegram connector sign-in card", () => {
     assert.match(card.text, /<i>链接 1 小时内有效/);
     assert.equal(card.parse_mode, "HTML");
     assert.deepEqual(card.reply_markup.inline_keyboard, [[{ text: "🔐 连接 GitHub", url: "https://openwaka.com/connect/t" }]]);
-    assert.match(signInCard({ locale: "en", scope: "team", service: "Gmail", url: "u" }).text, /team admin/);
+    assert.match(signInCard({ locale: "en", scope: "team", service: "Gmail", url: "u" }).text, /sign in to the web app with your own account/);
     assert.match(signInCard({ locale: "pt-BR", scope: "personal", service: "Gmail", url: "u" }).text, /Conecte sua conta Gmail/);
   });
 

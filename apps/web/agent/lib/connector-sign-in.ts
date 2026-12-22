@@ -43,19 +43,19 @@ export function connectAuthKey(target: Pick<ConnectTarget, "service" | "scope" |
 const SIGN_IN_TEXT: Record<Locale, Record<ConnectScope, (service: string) => string>> = {
   zh: {
     personal: (service) => `打开链接，连接你自己的 ${service} 账号。链接 1 小时内有效，只供你本人使用，请不要转发。连接后我会接着把刚才的事做完。`,
-    team: (service) => `打开链接，为团队连接 ${service}。需要用团队管理员身份登录网页，链接 1 小时内有效。`,
+    team: (service) => `打开链接，为团队连接 ${service}。需要用你自己的账号登录网页，链接 1 小时内有效。`,
   },
   en: {
     personal: (service) => `Open the link to connect your own ${service} account. It works for 1 hour and only for you, so don't forward it. Once you connect, I'll pick up where we left off.`,
-    team: (service) => `Open the link to connect ${service} for the team. You need to sign in to the web app as a team admin. The link works for 1 hour.`,
+    team: (service) => `Open the link to connect ${service} for the team. You need to sign in to the web app with your own account. The link works for 1 hour.`,
   },
   "pt-BR": {
     personal: (service) => `Abra o link para conectar sua própria conta ${service}. Ele vale por 1 hora e só para você, então não o encaminhe. Depois de conectar, eu continuo de onde paramos.`,
-    team: (service) => `Abra o link para conectar ${service} para a equipe. É preciso entrar no app web como administrador da equipe. O link vale por 1 hora.`,
+    team: (service) => `Abra o link para conectar ${service} para a equipe. É preciso entrar no app web com a sua própria conta. O link vale por 1 hora.`,
   },
   de: {
     personal: (service) => `Öffnen Sie den Link, um Ihr eigenes ${service}-Konto zu verbinden. Er gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter. Sobald die Verbindung steht, mache ich dort weiter, wo wir aufgehört haben.`,
-    team: (service) => `Öffnen Sie den Link, um ${service} für das Team zu verbinden. Sie müssen sich als Team-Admin in der Web-App anmelden. Der Link gilt 1 Stunde lang.`,
+    team: (service) => `Öffnen Sie den Link, um ${service} für das Team zu verbinden. Sie müssen sich mit Ihrem eigenen Konto in der Web-App anmelden. Der Link gilt 1 Stunde lang.`,
   },
 };
 

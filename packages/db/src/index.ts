@@ -7,7 +7,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -65,14 +65,17 @@ export {
 export {
   ACCOUNT_LABEL_MAX,
   ATTEMPT_TTL_MS,
+  CONNECTION_SHARE_LIMIT,
+  connectionAccessScope,
   connectionAccountStatus,
   listConnectionAccounts,
+  managedConnectionWhere,
   markConnectionExpired,
   normalizeAccountLabel,
   orgConnectionExternalName,
   visibleConnectionWhere,
 } from "./connector";
-export type { ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
+export type { ConnectionAccessScope, ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
 export {
   LocalDirBlobStore,
   sha256Hex,
@@ -214,16 +217,21 @@ export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  collectScopedMemoryKeys,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_PURGE_PREFIX,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,
+  type SlackPurgeJob,
 } from "./deletion";
 
 export * from "./event-triggers";

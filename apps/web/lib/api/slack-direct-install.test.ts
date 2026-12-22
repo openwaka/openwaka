@@ -7,6 +7,7 @@ import { after, afterEach, before, test, type TestContext } from "node:test";
 import { GET as directInstall } from "../../app/api/slack/install/route";
 import { GET as callback } from "../../app/api/slack/oauth/callback/route";
 import { captureProductEvents, ownProperties, type SentEvent } from "../analytics/capture-fixture";
+import { CLICK_COOKIES, consentedClick } from "../analytics/ad-click";
 import { getAuth, resetAuthForTests } from "../auth/auth";
 import { invalidateSlackConnections } from "../slack-connection";
 import { TEAM_NAME_MAX } from "../team-settings";
@@ -66,6 +67,8 @@ function slackApi(t: TestContext, { email, user, profile, token = "xoxb-new", te
     const url = new URL(input);
     assert.equal(url.origin, "https://slack.com");
     const method = url.pathname.replace("/api/", "");
+    // The installer's welcome DM runs after the response. slack-connection.test.ts covers it.
+    if (method === "chat.postMessage") return Response.json({ ok: true });
     const authorization = new Headers(init?.headers).get("authorization") ?? "";
     calls.push(method.startsWith("oauth") ? method : `${method} ${authorization.replace("Bearer ", "")}`);
     if (method === "oauth.v2.access") {
@@ -152,19 +155,23 @@ test("the public install sends a signed-out visitor to Slack with a sealed, call
   assert.equal(location.searchParams.get("client_id"), "local-client");
   assert.equal(location.searchParams.get("redirect_uri"), `${base}/api/slack/oauth/callback`);
   assert.ok(location.searchParams.get("scope")!.split(",").includes("users:read.email"));
-  assert.match(setCookie!, /; Path=\/api\/slack\/oauth\/callback; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/);
+  assert.match(setCookie!, /; Path=\/api\/slack\/oauth\/callback; Max-Age=1800; HttpOnly; SameSite=Lax; Secure$/);
   assert.equal(Buffer.from(state, "base64url").length, 24);
   assert.ok(!pending.includes(state));
   const { expiresAt, ...sealed } = JSON.parse(openChannelSecret(pending.slice(pending.indexOf("=") + 1)));
   assert.deepEqual(sealed, { mode: "direct_install", userId: null, locale: "pt-BR", state });
-  assert.ok(expiresAt > Date.now() && expiresAt <= Date.now() + 600_000);
+  assert.ok(expiresAt > Date.now() && expiresAt <= Date.now() + 1_800_000);
 });
 
 test("the public install explains a deployment without a Slack app", async (t) => {
   t.mock.property(process, "env", { ...process.env, SLACK_SIGNING_SECRET: " " });
+  const events = captureProductEvents(t);
   const signedOut = await start();
   assert.equal(signedOut.location.pathname + signedOut.location.search, "/login?slack=not_configured");
   assert.equal(signedOut.setCookie, null);
+  const failed = await events.next();
+  assert.deepEqual([failed.event, failed.properties.phase, failed.properties.reason], ["waka_connection_failed", "start", "configuration"]);
+  assert.equal(failed.options?.process_person_profile, false);
   const visitor = await start(await signedIn(await addUser(newEmail("unconfigured"))));
   assert.equal(visitor.location.pathname + visitor.location.search, "/channels?slack=not_configured");
 });
@@ -173,8 +180,18 @@ test("a first install creates a verified account and a team named after the work
   const email = newEmail("cold");
   const name = `  Acme   ${"é".repeat(80)} `;
   const calls = slackApi(t, { email: email.toUpperCase(), team: { ...workspace, name } });
+  const emailed: unknown[] = [];
+  const slack = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    if (new URL(input).hostname !== "api.resend.com") return slack(input, init);
+    emailed.push(init?.body);
+    return Response.json({});
+  });
+  t.mock.property(process, "env", { ...process.env, RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "example.test",
+    NEXT_PUBLIC_META_PIXEL_ID: "123456789012345", WAKA_GOOGLE_ADS_ATTRIBUTION: "1", WAKA_META_ADS_ATTRIBUTION: "1" });
   const events = captureProductEvents(t);
-  const result = await finish(await start());
+  const clicks = [consentedClick({ key: "gclid", id: "google-click" }, Date.now() - 2_000), consentedClick({ key: "fbclid", id: "meta-click" }, Date.now() - 1_000)];
+  const result = await finish(await start(), { cookie: `${CLICK_COOKIES.google}=${clicks[0]}; ${CLICK_COOKIES.meta}=${clicks[1]}` });
   assert.equal(result.path, "/channels?slack=connected");
   assert.match(result.session!, /; Max-Age=\d+; Path=\/; HttpOnly; Secure; SameSite=Lax$/);
 
@@ -195,12 +212,21 @@ test("a first install creates a verified account and a team named after the work
   assert.equal(session?.session.activeOrganizationId, team.organizationId);
   assert.deepEqual(calls, ["oauth.v2.access", "users.info xoxb-new"]);
 
+  const started = await events.next();
+  assert.equal(started.event, "waka_connection_started");
+  assert.equal(started.options?.process_person_profile, false);
   const sent: SentEvent[] = [];
-  for (let count = 0; count < 4; count++) sent.push(await events.next());
+  for (let count = 0; count < 5; count++) sent.push(await events.next());
   await events.none();
-  assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_channel_connected", "waka_signed_in", "waka_signed_up", "waka_team_created"]);
+  assert.deepEqual(sent.map(({ event }) => event).sort(), ["waka_channel_connected", "waka_channel_welcome_sent", "waka_signed_in", "waka_signed_up", "waka_team_created"]);
   assert.ok(sent.every(({ distinct_id }) => distinct_id === user.id));
-  assert.equal(sent.find(({ event }) => event === "waka_signed_up")!.properties.method, "slack");
+  assert.equal(sent.find(e => e.event === "waka_channel_connected")?.properties.entry_point, "direct_install");
+  const signup = sent.find(({ event }) => event === "waka_signed_up")!;
+  assert.deepEqual(ownProperties(signup), { source: "web", product: "waka", method: "slack", event_id: signup.uuid });
+  // The address came from Slack: no welcome email, ad conversion cookie, click or analytics profile.
+  assert.deepEqual(emailed, []);
+  assert.ok(!result.set.some(line => line.startsWith("waka_meta_reg=")));
+  assert.doesNotMatch(JSON.stringify(sent), new RegExp(`${email}|google-click|meta-click`, "i"));
 });
 
 test("a verified account without a team is reused and gets a team", async (t) => {
@@ -351,6 +377,43 @@ test("a missing, mismatched or expired state writes nothing and calls nothing", 
   assert.equal(await connection(), undefined);
 });
 
+test("signed-out attempts correlate only within the sealed install and never create a profile", async t => {
+  slackApi(t, { user: { is_email_confirmed: false } });
+  t.mock.property(process, "env", { ...process.env });
+  const events = captureProductEvents(t);
+  const ids = new Set<string>();
+  for (const reason of ["denied", "identity", "invalid_state", "expired", "configuration"]) {
+    const attempt = await start();
+    const started = await events.next();
+    assert.equal(started.event, "waka_connection_started");
+    assert.ok(!ids.has(started.distinct_id));
+    ids.add(started.distinct_id);
+    const before = Date.now();
+    if (reason === "expired") {
+      const data = JSON.parse(openChannelSecret(attempt.pending.split("=")[1]!));
+      attempt.pending = `waka_slack_oauth=${sealChannelSecret(JSON.stringify({ ...data, expiresAt: before - 1 }))}`;
+    }
+    if (reason === "invalid_state") attempt.state = "wrong";
+    if (reason === "configuration") process.env.SLACK_SIGNING_SECRET = "";
+    await finish(attempt, reason === "denied" ? { query: { error: "access_denied" } } : {});
+    const failed = await events.next();
+    assert.equal(failed.event, "waka_connection_failed");
+    assert.equal(failed.distinct_id, started.distinct_id);
+    assert.equal(failed.properties.reason, reason);
+    assert.equal(failed.properties.phase, "exchange");
+    assert.ok(Date.parse(failed.timestamp!) >= before);
+    assert.ok(Number(failed.properties.duration_ms) >= (reason === "expired" ? 1_800_000 : 0));
+    for (const event of [started, failed]) {
+      assert.equal(event.options?.process_person_profile, false);
+      assert.equal(event.properties.entry_point, "direct_install");
+      assert.equal(event.properties.$groups, undefined);
+      assert.ok(!JSON.stringify(event).includes(attempt.location.searchParams.get("state")!));
+      assert.doesNotMatch(JSON.stringify(event), /@|xoxb-|access_denied|wrong/);
+    }
+  }
+  await events.none();
+});
+
 test("cancelling in Slack and a rejected code return with the reason", async (t) => {
   const calls = slackApi(t, { installation: { ok: false } });
   const cookie = await signedIn(await addUser(newEmail("cancel")));
@@ -366,14 +429,20 @@ test("a deployment that already hosts its one team creates no account and no sec
   await addTeam(owner);
   t.mock.property(process, "env", { ...process.env, WAKA_MULTI_TEAM: "" });
   const email = newEmail("late");
-  const teams = await db.$count(tables.organization);
-  const calls = slackApi(t, { email });
+  // Other test files create teams concurrently in this database. Scope the assertion to this installation.
+  const team = { ...workspace, name: `Late-${randomUUID()}` };
+  const calls = slackApi(t, { email, team });
+  const events = captureProductEvents(t);
   const result = await finish(await start());
   assert.equal(result.path, "/login?slack=team_limit");
+  assert.equal((await events.next()).event, "waka_connection_started");
+  const failure = await events.next();
+  assert.equal(failure.properties.reason, "conflict");
+  assert.equal(failure.options?.process_person_profile, false);
   assert.equal(result.session, undefined);
   assert.equal(calls.at(-1), "apps.uninstall xoxb-new");
   assert.equal(await userByEmail(email), undefined);
-  assert.equal(await db.$count(tables.organization), teams);
+  assert.equal(await db.$count(tables.organization, eq(tables.organization.name, team.name)), 0);
   assert.equal(await connection(), undefined);
 });
 
@@ -393,11 +462,16 @@ test("a signed-in admin whose active team has no Slack gets the console install 
   await addTeam(userId);
   const cookie = await signedIn(userId, teamId);
   const calls = slackApi(t);
+  const events = captureProductEvents(t);
   const started = await start(cookie);
   const pending = JSON.parse(openChannelSecret(started.pending.slice(started.pending.indexOf("=") + 1)));
   assert.deepEqual([pending.mode, pending.organizationId, pending.userId], [undefined, teamId, userId]);
   assert.equal((await finish(started, { cookie })).path, "/channels?slack=connected");
   assert.equal((await connection())?.organizationId, teamId);
+  for (const name of ["waka_connection_started", "waka_channel_connected"]) {
+    const event = await events.next();
+    assert.deepEqual([event.event, event.properties.entry_point], [name, "direct_install"]);
+  }
   assert.deepEqual(calls, ["oauth.v2.access"], "the console install does not need the installer's Slack profile");
 });
 

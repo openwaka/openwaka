@@ -42,6 +42,7 @@ See [Self-host on Vercel](self-host-on-vercel.md) for the setup steps that use t
 | `AISA_OAUTH_CLIENT_ID`, `AISA_OAUTH_CLIENT_SECRET` | Optional | Both enable "Continue with AIsa account" sign-in. Redirect URI: `{BETTER_AUTH_URL}/api/auth/callback/aisa`. |
 | `AISA_OAUTH_ISSUER` | Optional | OIDC issuer for the AIsa sign-in. Default `https://clerk.aisa.one`. |
 | `WAKA_MULTI_TEAM` | Optional | Exactly `1` lets the deployment host more than one team, which [LICENSE](../../LICENSE) condition 1a allows only with a commercial license from AIPay, Inc. (dba AIsa). Anything else keeps one team: the first account creates it and later accounts join by invitation or join link. Read on each request ([team-limit.ts](../../apps/web/lib/auth/team-limit.ts)). |
+| `WAKA_SETUP_REQUIRED_FROM` | Optional | A date such as `2027-01-15` or `2027-01-15T08:00:00Z` (UTC without an offset). Admins of teams created at or after it must add Waka to Slack or Microsoft Teams and connect a tool before the rest of the console opens; see [required steps](../auth-and-teams.md#creating-a-team-and-the-setup-page). Unset or not a date: setup is a guide that blocks no one. Has no effect on a team that is offered neither. On Vercel a changed value applies from the next deployment ([setup-required.ts](../../apps/web/lib/api/setup-required.ts)). |
 | `WAKA_CREATOR_FORM_URL` | Optional | Verified public HTTPS Lark response URL for the [Creator Program](creator-reviews.md), read at build time. Submissions are closed when missing, blank or invalid. |
 | `WAKA_TERMS_URL`, `WAKA_PRIVACY_URL` | Optional | Your Terms of Service and Privacy Policy pages. The email sign-in form (code or password) on `/login`, `/invite/{id}` and `/join/{token}` ends with "By continuing, you agree to …", linking only the pages that are set (opened in a new tab). With neither set the sentence is not shown. Read on each request ([legal-links.ts](../../apps/web/lib/auth/legal-links.ts)). |
 
@@ -52,9 +53,9 @@ The first account creates the deployment's team. Later accounts join it through 
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `AI_GATEWAY_API_KEY` | Local | Vercel AI Gateway key for model calls. On Vercel the project's OIDC identity is used instead. Read by the AI SDK, not by repository code. |
-| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.5`; with `WAKA_MODEL_BASE_URL`, the model ID that endpoint serves. Also named in the readiness guidance shown in **Chat apps**. |
+| `WAKA_MODEL` | Optional | AI Gateway model ID, read at run time. Default `anthropic/claude-sonnet-5.6`; with `WAKA_MODEL_BASE_URL`, the model ID that endpoint serves. Also named in the readiness guidance shown in **Chat apps**. |
 | `WAKA_MODEL_FAST` | Optional | AI Gateway ID for `!fast` when no workspace override is set. Defaults to `anthropic/claude-haiku-5.5`. |
-| `WAKA_MODEL_DEEP` | Optional | AI Gateway ID for `!deep` when no workspace override is set. Defaults to `anthropic/claude-opus-5.5`. |
+| `WAKA_MODEL_DEEP` | Optional | AI Gateway ID for `!deep` when no workspace override is set. Defaults to `anthropic/claude-opus-5.6`. |
 | `WAKA_MODEL_FAST_CONTEXT_TOKENS` | Optional | Positive integer context window for the deployment's fast model. Defaults to the Eve catalog. |
 | `WAKA_MODEL_DEEP_CONTEXT_TOKENS` | Optional | Same for the deployment's deep model. If IDs coincide, the workspace window takes priority, then fast, then deep. |
 | `WAKA_MODEL_BASE_URL` | Optional | Base URL of an OpenAI-compatible endpoint (`/chat/completions`, usage in streams) that serves `WAKA_MODEL` instead of the AI Gateway, for example `https://llm.example.com/v1`. An `http(s)` URL without credentials, query or fragment. Setting it disables [model selection](../agent.md#model-selection) and reply commands. It makes `WAKA_MODEL` and `WAKA_MODEL_CONTEXT_TOKENS` required and refuses `WAKA_BILLING=1`, because credits are charged from the cost only the AI Gateway reports. An invalid setting is reported with the variable's name, never its value ([model-endpoint.ts](../../apps/web/lib/model-endpoint.ts)): the app answers every request with HTTP 500, and the Docker Compose stack stops with exit code 78. Chat turns then need no `AI_GATEWAY_API_KEY`. Limits of your own endpoint: Eve's `web_search` is not offered (it needs an AI Gateway, OpenAI, Anthropic or Google model), `WAKA_SESSION_USD_LIMIT` and `WAKA_TURN_USD_LIMIT` never pause a turn because only the AI Gateway reports a cost (`WAKA_TURN_MINUTES_LIMIT` still applies), WhatsApp voice notes are still transcribed through the AI Gateway (`WAKA_TRANSCRIBE_MODEL`), and the model must support tool calls. |
@@ -112,6 +113,23 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | Variable | Required | What it does |
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
+
+### Microsoft Teams
+
+[Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
+| `TEAMS_TENANT_ID` | For single-tenant Teams bots | Entra directory UUID used for administrator sign-in and Bot Connector tokens. Existing multitenant bots can leave it unset. An invalid value disables Teams configuration. |
+| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
+| `TEAMS_FILE_CERTIFICATE` | For Teams SharePoint reads and personal OneDrive delivery | PEM certificate registered on the Teams bot application for [file authentication](../channels.md#files-in-private-teams-chats). |
+| `TEAMS_FILE_PRIVATE_KEY` | For Teams SharePoint reads and personal OneDrive delivery | Matching PEM private key. Keep the existing `TEAMS_APP_PASSWORD` for sign-in and Bot Connector. |
+| `TEAMS_GRAPH_APP_ID` | For optional shared Teams file reads | Client ID of the dedicated Entra application with the Microsoft Graph application permission `Files.Read.All`. |
+| `TEAMS_GRAPH_CERTIFICATE` | For shared Teams file reads | PEM certificate registered on the dedicated Graph application. |
+| `TEAMS_GRAPH_PRIVATE_KEY` | For shared Teams file reads | Matching PEM private key. |
 
 ### Slack
 
@@ -185,7 +203,7 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Optional | Stripe billing-portal configuration used for Pix subscriptions in BRL. Without it, the Pix portal is unavailable. |
 | `WAKA_ONE_TIME_TOP_UPS` | Optional | Exactly `1` shows one-time top-up packs. |
 | `WAKA_STARTER_USD` | Optional | Starter credit in US dollars that an eligible team gets at once ([credits.ts](../../packages/db/src/credits.ts)). Default `2.5`. A non-negative decimal with at most six fractional digits; the app start fails otherwise. `0` grants nothing for this stage. The four starter amounts also set the free plan figures on the pricing page at build time. See [billing.md](../billing.md#balance-and-zero-balance). |
-| `WAKA_STARTER_SLACK_USD` | Optional | Starter credit unlocked when the team connects a Slack workspace. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_SLACK_USD` | Optional | Shared starter credit unlocked once when the team connects Slack or Microsoft Teams. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for `starter_credit_claim` identity digests. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |
@@ -276,4 +294,4 @@ None of these belong on a deployment.
 
 Conversation memory is available automatically to existing and newly created organizations using the configured workspace store. Each turn derives the organization ID from the authenticated session and verifies membership before accessing memory. On Vercel, memory uses the existing workspace S3 bucket and IAM role. The server must be able to read and conditionally write `_eve-memory/v1/*`. Keep this prefix outside sandbox session policies. For local development the existing `WAKA_LOCAL_BLOB_DIR` is also supported.
 
-For Slack, apply the [bot manifest](slack-app-manifest.yaml) and reinstall the app to grant `channels:read`, `groups:read`, `im:read` and `mpim:read`. These scopes identify the actual conversation audience. If Slack cannot establish it, organization and personal memories are unavailable.
+For Slack, apply the [bot manifest](slack-app-manifest.yaml) and reinstall the app to grant `channels:read`, `groups:read`, `im:read` and `mpim:read`. These scopes identify the actual conversation audience. If Slack cannot establish it, organization and personal memories are unavailable. The manifest also requests `channels:join` for [admin-selected public channels](../channels.md#slack). Reconnect Slack after granting this scope.

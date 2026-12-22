@@ -61,8 +61,9 @@ export async function fetchOrgBilling(orgId: string, invoiceAfter?: string) {
   return getJson(`/api/orgs/${orgId}/billing${invoiceAfter ? `?invoiceAfter=${encodeURIComponent(invoiceAfter)}` : ""}`);
 }
 
-export function fetchOrgBillingUsage(orgId: string, range: UsageRange) {
-  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}`);
+/** `self`: only the caller's own usage, also for an admin. */
+export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = false) {
+  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
@@ -113,10 +114,34 @@ export function startTelegramLink(orgId: string) { return sendJson(`/api/orgs/${
 export function readImessageLink(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/imessage`); }
 export function startImessageLink(orgId: string) { return sendJson(`/api/orgs/${orgId}/channels/imessage`, "POST"); }
 
+export function readTeamsConnection(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`);
+}
+
+export function updateTeamsAutoJoin(orgId: string, connectionId: string, allowAutoJoin: boolean) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "PATCH", { connectionId, allowAutoJoin });
+}
+
+export function disableTeamsFileReading(orgId: string, connectionId: string) {
+  return sendJson("/api/teams/files/consent", "DELETE", { orgId, connectionId });
+}
+
+export function disconnectTeamsConnection(orgId: string, connectionId: string) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/teams`, "DELETE", { connectionId });
+}
+
 export function readSlackConnection(orgId: string) { return getJson(`/api/orgs/${orgId}/channels/slack`); }
 
 export function updateSlackTeamAccounts(orgId: string, allowTeamAccountsInChannels: boolean) {
   return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack`, "PATCH", { allowTeamAccountsInChannels });
+}
+
+export function readPublicSlackChannels(orgId: string) {
+  return getJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`);
+}
+
+export function joinSlackChannels(orgId: string, channelIds: string[]) {
+  return sendJson(`/api/orgs/${encodeURIComponent(orgId)}/channels/slack/join`, "POST", { channelIds });
 }
 
 export function readSlackChannels(orgId: string) {
@@ -173,8 +198,18 @@ export function saveConnectorAccountTools(orgId: string, service: string, id: st
   return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
 }
 
-export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {
+export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+}
+
+/** Replaces the whole list. An empty one makes the account private again. */
+export async function shareConnectorAccount(orgId: string, service: string, id: string, sharedMemberIds: string[]) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { sharedMemberIds });
+}
+
+/** Give up an account a teammate shares with the current member. */
+export async function leaveConnectorAccount(orgId: string, service: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { leaveShared: true });
 }
 
 export async function saveConnectorAccountExternalAccess(orgId: string, service: string, id: string, allowExternalChannels: boolean) {

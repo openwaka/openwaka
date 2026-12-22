@@ -5,17 +5,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { WakaDocLineIcon } from "@/components/waka-doc-icon";
-import { ArrowLeft, Building2, CalendarDays, GraduationCap, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Building2, CalendarDays, GraduationCap, Lock, MessageCircle, Plug, Smartphone, User, Users, Wallet } from "lucide-react";
 import { OrgSwitcher } from "@/components/org-switcher";
-import { SetupCard } from "@/components/setup-card";
+import { SETUP_HREF, SetupCard, useSetupStatus } from "@/components/setup-card";
 import { SkillsSidebarContent } from "@/components/skills-sidebar";
 import { SkillsWorkspaceProvider, useSkillsWorkspace } from "@/components/skills-workspace";
+import { RewardToasts } from "@/components/starter-reward";
 import { UserMenu } from "@/components/user-menu";
-import { useWarmLink, WorkbenchOrgProvider } from "@/components/workbench-state";
+import { useWarmLink, useWorkbenchOrg, WorkbenchOrgProvider } from "@/components/workbench-state";
+import { buttonVariants } from "@/components/ui/button";
 import { useLocale, TranslationKey } from "@/lib/i18n";
 import { WakaMark } from "@/components/waka-mark";
 import { takeFirstVisit } from "@/lib/first-visit";
 import { CONSOLE_HOME } from "@/lib/auth/post-auth-destination";
+import { openDuringSetup } from "@/lib/setup-progress";
 import { isSkillsPath } from "@/lib/use-skills";
 import {
   Sidebar,
@@ -39,6 +42,7 @@ function isStandaloneAuthPath(pathname: string): boolean {
     pathname === "/" ||
     pathname === "/login" ||
     pathname === "/connector/callback" ||
+    pathname.startsWith("/teams/upload/") ||
     pathname.startsWith("/connect/") ||
     pathname === "/orgs" ||
     pathname.startsWith("/onboarding") ||
@@ -53,6 +57,7 @@ function standaloneTitle(pathname: string, t: (key: TranslationKey) => string): 
   if (pathname.startsWith("/onboarding")) return `${t("onboardingTitle")} · ${t("appName")}`;
   if (pathname === "/orgs") return `${t("orgsTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/invite") || pathname.startsWith("/join/")) return `${t("inviteTitle")} · ${t("appName")}`;
+  if (pathname.startsWith("/teams/upload/")) return `${t("teamsUploadTitle")} · ${t("appName")}`;
   if (pathname.startsWith("/connect/")) return `${t("connectPageTitle")} · ${t("appName")}`;
   return t("loginTitle");
 }
@@ -168,18 +173,35 @@ function BackToWakaLink() {
   );
 }
 
+/** On the pages that do a required setup step: the way on, also where the sidebar is a drawer. */
+function BackToSetupLink() {
+  const { t } = useLocale();
+  return (
+    <div className="mx-auto mb-6 max-w-[896px]">
+      <Link href={SETUP_HREF} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <ArrowLeft className="size-4" aria-hidden />
+        {t("setupBack")}
+      </Link>
+    </div>
+  );
+}
+
 function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boolean }) {
   const { setOpenMobile } = useSidebar();
   const { t } = useLocale();
   const { showSkillsNav } = useSkillsWorkspace();
-  const warm = useWarmLink(item.href);
+  const { setupRequired } = useWorkbenchOrg();
+  // Until setup's required steps are done, a page they open leads to setup.
+  const locked = setupRequired && !openDuringSetup(item.href);
+  const href = locked ? SETUP_HREF : item.href;
+  const warm = useWarmLink(href);
   const Icon = item.icon;
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         render={
           <Link
-            href={item.href}
+            href={href}
             onClick={(event) => {
               setOpenMobile(false);
               // On a Skills page the item only brings the skills sidebar back; the page stays as it is.
@@ -196,6 +218,7 @@ function SidebarNavItem({ item, isActive }: { item: NavItemConfig; isActive: boo
       >
         <Icon />
         <span>{t(item.titleKey)}</span>
+        {locked ? <Lock role="img" aria-label={t("setupLocked")} className="ml-auto size-3.5! text-subtle-foreground" /> : null}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -264,8 +287,12 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
   const settingsNav = billing ? SETTINGS_NAV : SETTINGS_NAV.filter((item) => item.key !== "billing");
   const { skillsNav } = useSkillsWorkspace();
   const skillsPage = isSkillsPath(pathname);
+  const { orgId, setupRequired } = useWorkbenchOrg();
+  const setup = useSetupStatus(pathname, billing !== null);
   return (
     <>
+      {/* While setup holds an admin they go back to it after each step, and it shows what the step brought. */}
+      {orgId && setup.rewards && !setupRequired ? <RewardToasts orgId={orgId} rewards={setup.rewards} /> : null}
       <Sidebar collapsible="offcanvas">
         <SidebarHeader className="gap-0 px-3 pt-3.5 pb-0">
           {settings ? (
@@ -297,7 +324,7 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
           </SidebarContent>
         )}
 
-        {skillsNav || settings ? null : <SetupCard pathname={pathname} />}
+        {skillsNav || settings || !setup.card ? null : <SetupCard card={setup.card} onDismiss={setup.dismiss} />}
 
         <SidebarFooter className="border-t border-sidebar-border px-2.5 pt-2.5 pb-3">
           <UserMenu settingsActive={settings} creditUsd={billing?.creditUsd} />
@@ -316,7 +343,10 @@ function ShellFrame({ pathname, settings, children, billing }: { pathname: strin
         {skillsPage ? (
           <div className="w-full min-w-0 flex-1 bg-card">{children}</div>
         ) : (
-          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">{children}</div>
+          <div className="mx-auto w-full min-w-0 max-w-[1040px] flex-1 px-4 pt-6 pb-12 sm:px-8 md:pt-12">
+            {setupRequired && pathname !== SETUP_HREF && !settings ? <BackToSetupLink /> : null}
+            {children}
+          </div>
         )}
       </SidebarInset>
     </>

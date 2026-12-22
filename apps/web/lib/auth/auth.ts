@@ -22,6 +22,7 @@ import { sendSignInCodeEmail, signInCodeLocale } from "./sign-in-code-email";
 import { SEND_SIGN_IN_CODE_PATH, signInCodeEmailLimit } from "./sign-in-code-limit";
 import { isFreshAuthSession } from "./session-freshness";
 import { stripePlugins } from "./stripe";
+import { verifiedMemberPlugin } from "./verified-member-plugin";
 import {
   activeAuthAdapter,
   cancelPendingInvitations,
@@ -32,7 +33,7 @@ import {
   recordInvalidInvitationForCancellation,
   transactionalOrganization,
 } from "./team-limit";
-import { isPlaceholderEmail, isSlackPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
+import { isPlaceholderEmail, isTeamPlaceholderEmail, isWhatsappPlaceholderEmail } from "./placeholder-email";
 import { isOrgAdminRole } from "../api/org-role";
 import { emailSenderFromEnv, hasResendKey } from "../email";
 import { emailLocale, isLocale, requestLocale } from "../locale";
@@ -328,10 +329,15 @@ function buildAuth(passwordSignIn: boolean) {
               // Adding Waka from Slack signs up without a provider callback (slack-installer-plugin.ts).
               : ctx?.body?.provider === "slack" ? "slack" : "other";
             const uuid = conversionId("waka_signed_up", user.id);
+            // An address that came from Slack is used for the account only: no welcome email, ad attribution or analytics profile.
+            if (method === "slack") {
+              captureConversion("waka_signed_up", user.id, undefined, { event_id: uuid, method }, { uuid, timestamp: user.createdAt });
+              return;
+            }
             // The provider's Referer cannot tell an invitation callback from a public sign-up.
             const google = ctx?.getCookie(CLICK_COOKIES.google);
             const meta = ctx?.getCookie(CLICK_COOKIES.meta);
-            const oauth = (google || meta) && (method === "google" || method === "aisa" || method === "slack") ? await getOAuthState() : null;
+            const oauth = (google || meta) && (method === "google" || method === "aisa") ? await getOAuthState() : null;
             const publicReturn = !oauth || isPublicDestination(oauth.newUserURL || oauth.callbackURL, authBaseURL());
             const click = publicReturn && !isPlaceholderEmail(user.email) && isPublicRegistration(headers)
               && headers?.get("sec-gpc") !== "1" && headers?.get("dnt") !== "1"
@@ -539,8 +545,8 @@ function buildAuth(passwordSignIn: boolean) {
           },
           beforeUpdateMemberRole: async ({ newRole, user }) => {
             assertOrgRole(newRole);
-            if (newRole === "admin" && isSlackPlaceholderEmail(user.email)) {
-              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Slack members cannot become admins" });
+            if (newRole === "admin" && isTeamPlaceholderEmail(user.email)) {
+              throw new APIError("BAD_REQUEST", { code: "ROLE_NOT_ALLOWED", message: "Channel-only members cannot become admins" });
             }
           },
           afterUpdateMemberRole: async ({ member, previousRole, user, organization }) => {
@@ -584,6 +590,7 @@ function buildAuth(passwordSignIn: boolean) {
       ...stripePlugins(dub),
       genericOAuth({ config: [...aisa] }),
       slackInstallerPlugin(),
+      verifiedMemberPlugin(),
       // Email code sign-in registers an unknown address with emailVerified set to true.
       // Store only code hashes. Without Resend, log the code server-side outside production. In production, signInCodesOnly returns 503.
       // Log delivery failures. Better Auth does not propagate these errors to the endpoint, so the user can request a resend.

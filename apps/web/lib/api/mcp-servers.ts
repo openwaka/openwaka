@@ -187,7 +187,7 @@ export async function testMcpServer(actor: OrgActor, body: unknown): Promise<{ o
   if (!url.ok) return url;
   if (record(fields.auth)?.type === "oauth") return fail(400, "invalid_auth");
   function tested(result: McpTestResult, authMethod: McpAuthType) {
-    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId }, {
+    if (fields?.manual === true) captureProductEvent("waka_connection_test_finished", { userId: actor.userId, orgId: actor.organizationId, source: actor.source }, {
       kind: "custom_mcp", auth_method: authMethod, outcome: result.ok ? "success" : "failed",
       ...(!result.ok && { reason: ["unauthorized", "not_authorized"].includes(result.error) ? "authentication" : "other" }),
     });

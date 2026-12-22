@@ -8,6 +8,8 @@ export type OrgActor = {
   userId: string;
   /** From member.role. Optional for data functions called with a directly constructed actor. */
   role?: string;
+  /** Set when the member acts through chat, so product events name the right source. Pages leave it unset. */
+  source?: "agent";
 };
 
 export type OrgContextResult =

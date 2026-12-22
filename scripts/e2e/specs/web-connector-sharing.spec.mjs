@@ -1,0 +1,235 @@
+// A member shares their own account with one teammate, then with the whole team, keeps managing it and takes it back.
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir } from "node:fs/promises";
+import { test } from "../harness.mjs";
+
+const directory = "/tmp/openwaka-connector-sharing-screenshots";
+const MOBILE = { width: 375, height: 812 };
+const SCOPES = ["Only me", "Specific teammates", "Whole team"];
+
+async function shot(t, page, name, caption) {
+  await mkdir(directory, { recursive: true });
+  // Toasts cover the controls on a phone.
+  await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const file = await t.screenshot(page, name, { caption });
+  await copyFile(file, directory + "/" + name + ".png");
+}
+
+const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+test("a member shares an account with chosen teammates, then with the whole team, and keeps managing it", async (t) => {
+  const admin = await t.user("Alex Chen");
+  const team = await t.team(admin, "Northwind");
+  const owner = await t.member(admin, team, "Olivia Park");
+  const mate = await t.member(admin, team, "Maya Silva");
+  const peer = await t.member(admin, team, "Lee Wong");
+  const memberId = async (person) => (await t.query(`SELECT id FROM member WHERE "organizationId" = $1 AND "userId" = $2`, [team.id, person.userId]))[0].id;
+  const ownerMemberId = await memberId(owner), mateMemberId = await memberId(mate);
+  const id = randomUUID();
+  await t.query(
+    `INSERT INTO connection (id, "organizationId", provider, "accountLabel", status, "connectedByUserId", "connectedAccountId",
+      "remoteProjectId", "providerConfigId", "remoteUserId", "ownerMemberId", "updatedAt")
+     VALUES ($1, $2, 'linear', 'Product board', 'active', $3, 'ca_board', 'proj-e2e', 'pc_linear', $4, $4, now())`,
+    [id, team.id, owner.userId, ownerMemberId],
+  );
+  const service = "/connector/linear", account = `${service}/${id}`;
+  const seenBy = async (person) => (await t.api(person, `/api/orgs/${team.id}/connectors/linear/accounts`)).accounts.map((row) => row.id);
+  const grants = async () => (await t.query(`SELECT "memberId" FROM connection_member_access WHERE "connectionId" = $1`, [id])).map((row) => row.memberId);
+  const region = (page, name) => page.getByRole("region", { name, exact: true });
+
+  // The owner starts with a private account.
+  const page = await t.page(owner, { viewport: { width: 1280, height: 860 } });
+  await page.goto(service);
+  await region(page, "Private").getByRole("link", { name: "Product board" }).click();
+  const option = (name, screen = page) => screen.getByRole("radio", { name, exact: true });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await option("Only me").waitFor();
+  t.assert.equal(await option("Only me").isChecked(), true);
+  t.assert.equal(await save.isDisabled(), true);
+  await shot(t, page, "01-owner-private", "A private account: only its owner can use it.");
+
+  // Choosing teammates changes nothing until it is saved.
+  await option("Specific teammates").check();
+  const people = page.getByRole("list", { name: "Specific teammates" });
+  await people.getByRole("checkbox", { name: /Maya Silva/ }).waitFor();
+  t.assert.equal(await people.getByRole("checkbox").count(), 3, "everyone on the team except the owner");
+  t.assert.equal(await save.isDisabled(), true);
+  const search = page.getByRole("searchbox", { name: "Search teammates" });
+  await search.fill("nobody");
+  await page.getByText("No teammates found").waitFor();
+  await search.fill(mate.email.toUpperCase());
+  await people.getByRole("checkbox", { name: /Lee Wong/ }).waitFor({ state: "detached" });
+  await people.getByRole("checkbox", { name: /Maya Silva/ }).check();
+  await search.fill("");
+  await people.getByRole("checkbox", { name: /Lee Wong/ }).waitFor();
+  await page.getByText("1/50 selected").waitFor();
+  t.assert.deepEqual(await seenBy(mate), []);
+  await shot(t, page, "02-owner-picker", "The owner picks teammates by name or email. Nothing is shared until Save.");
+  await save.click();
+  await t.waitFor(async () => (await grants()).length === 1);
+  t.assert.deepEqual(await grants(), [mateMemberId]);
+
+  await page.reload();
+  await people.getByRole("checkbox", { name: /Maya Silva/ }).waitFor();
+  t.assert.equal(await option("Specific teammates").isChecked(), true);
+  t.assert.equal(await people.getByRole("checkbox", { name: /Maya Silva/ }).isChecked(), true);
+  t.assert.equal(await people.getByRole("checkbox", { name: /Lee Wong/ }).isChecked(), false);
+  t.assert.equal(await save.isDisabled(), true);
+  await shot(t, page, "03-owner-shared", "After a reload the saved teammate is still selected and listed first.");
+  await page.goto(service);
+  await region(page, "Shared").getByText("Shared with 1 teammate", { exact: true }).waitFor();
+  t.assert.equal(await region(page, "Private").count(), 0);
+  await shot(t, page, "04-owner-list", "The owner's list shows the account under Shared with the number of teammates.");
+
+  // The teammate can look but not manage. The other member and the admin see nothing.
+  t.assert.deepEqual([await seenBy(mate), await seenBy(peer), await seenBy(admin)], [[id], [], []]);
+  const guest = await t.page(mate, { viewport: { width: 1280, height: 860 } });
+  await guest.goto(service);
+  await region(guest, "Shared").getByText("Shared by Olivia Park", { exact: true }).waitFor();
+  await shot(t, guest, "05-teammate-list", "The teammate sees who shares the account.");
+  await region(guest, "Shared").getByRole("link", { name: "Product board" }).click();
+  await guest.getByText("Shared with you by Olivia Park", { exact: true }).waitFor();
+  t.assert.deepEqual(await guest.getByRole("main").getByRole("tab").allTextContents(), ["Access", "Tools"]);
+  t.assert.equal(await guest.getByRole("radio").count(), 0);
+  for (const name of ["Save", "Reconnect", "Disconnect"]) t.assert.equal(await guest.getByRole("button", { name, exact: true }).count(), 0, name);
+  await shot(t, guest, "06-teammate-access", "The teammate has a read-only page and can remove the account from their list.");
+  await guest.goto(`${account}?tab=settings`);
+  await guest.getByText("Shared with you by Olivia Park", { exact: true }).waitFor();
+  await guest.getByRole("tab", { name: "Tools" }).click();
+  await guest.getByText("Only Olivia Park can change these permissions.").waitFor();
+  t.assert.ok(await guest.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Ask", pressed: true }).isDisabled());
+  t.assert.equal(await guest.getByRole("button", { name: "All auto" }).count(), 0);
+  await shot(t, guest, "07-teammate-tools", "The teammate can read the owner's tool permissions.");
+  for (const outsider of [peer, admin]) {
+    const other = await t.page(outsider);
+    await other.goto(account);
+    await other.getByText("Account not found.").waitFor();
+  }
+
+  // Leaving asks first, then removes only this teammate's access.
+  await guest.getByRole("tab", { name: "Access" }).click();
+  await guest.getByRole("button", { name: "Remove from my list" }).click();
+  await guest.getByText("To use it again, Olivia Park has to share it with you again.").waitFor();
+  await guest.getByRole("button", { name: "Cancel", exact: true }).click();
+  t.assert.deepEqual(await seenBy(mate), [id]);
+  await guest.getByRole("button", { name: "Remove from my list" }).click();
+  await guest.getByRole("button", { name: "Yes, remove" }).click();
+  await guest.getByText("No accounts connected yet", { exact: true }).waitFor();
+  t.assert.deepEqual(await grants(), []);
+  await t.api(owner, `/api/orgs/${team.id}/connectors/linear/accounts/${id}`, { method: "PATCH", body: { sharedMemberIds: [mateMemberId] } });
+
+  // The same pages in Chinese on a phone.
+  for (const person of [owner, mate]) await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["zh", person.userId]);
+  const phone = await t.page(owner, { locale: "zh", viewport: MOBILE });
+  await phone.goto(service);
+  await region(phone, "小团队共享").getByText("已共享给 1 位同事", { exact: true }).waitFor();
+  t.assert.ok(await fits(phone));
+  await shot(t, phone, "08-owner-list-mobile-zh", "The Shared section on a 375 px screen in Chinese.");
+  await phone.goto(account);
+  await phone.getByRole("checkbox", { name: /Maya Silva/ }).waitFor();
+  t.assert.ok(await fits(phone));
+  await shot(t, phone, "09-owner-picker-mobile-zh", "The three choices and the teammate list fit a 375 px screen.");
+  await option("全团队", phone).check();
+  await phone.getByText("团队所有成员都可以使用这个账号。你和团队管理员可以随时管理它，或调整谁能用。现有的工具权限（自动/询问/关闭）会沿用。").waitFor();
+  t.assert.ok(await fits(phone));
+  await shot(t, phone, "10-owner-confirm-mobile-zh", "Sharing with the whole team says who can use and manage the account.");
+  await phone.getByRole("button", { name: "取消", exact: true }).click();
+  t.assert.equal(await option("指定同事", phone).isChecked(), true);
+  const guestPhone = await t.page(mate, { locale: "zh", viewport: MOBILE });
+  await guestPhone.goto(account);
+  await guestPhone.getByText("由 Olivia Park 共享给你", { exact: true }).waitFor();
+  t.assert.ok(await fits(guestPhone));
+  await shot(t, guestPhone, "11-teammate-access-mobile-zh", "The teammate's read-only page on a phone.");
+
+  // A regular member gives their own account to the team.
+  await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", owner.userId]);
+  await page.goto(account);
+  await option("Whole team").check();
+  await page.getByText("Everyone on the team can use this account. You and team admins can manage it or change access anytime. Existing tool permissions (Auto, Ask or Off) carry over.").waitFor();
+  await shot(t, page, "12-owner-confirm", "The owner sees who can use and manage the account before it goes to the whole team.");
+  t.assert.deepEqual(await seenBy(peer), [], "choosing the option alone shares nothing");
+  await page.getByRole("button", { name: "Share with whole team" }).click();
+  await t.waitFor(async () => (await seenBy(peer)).length === 1);
+  t.assert.deepEqual([await seenBy(admin), await grants()], [[id], []]);
+
+  // The member who connected it still manages it: access, tools and settings.
+  const tabs = (screen) => screen.getByRole("main").getByRole("tab").allTextContents();
+  const mode = (screen, name) => screen.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name });
+  await page.goto(service);
+  await region(page, "Team").getByRole("link", { name: "Product board" }).click();
+  await option("Whole team").waitFor();
+  t.assert.equal(await option("Whole team").isChecked(), true);
+  for (const name of SCOPES) t.assert.equal(await option(name).isEnabled(), true, name);
+  t.assert.deepEqual(await tabs(page), ["Access", "Tools", "Settings"]);
+  await shot(t, page, "13-creator-team-access", "After sharing with the whole team, the member who connected the account can still change who uses it.");
+  await page.getByRole("tab", { name: "Tools" }).click();
+  await mode(page, "Off").click();
+  await page.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Off", pressed: true }).waitFor();
+  await t.waitFor(async () => (await t.query(`SELECT mode FROM connection_tool_policy WHERE "connectionId" = $1`, [id])).length === 1);
+  await shot(t, page, "14-creator-team-tools", "The member who connected the account turns off Delete issue for the whole team.");
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByLabel("Account name").fill("Team board");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await t.waitFor(async () => (await t.query(`SELECT "accountLabel" FROM connection WHERE id = $1`, [id]))[0].accountLabel === "Team board");
+  await page.getByRole("heading", { name: "Team board" }).waitFor();
+  t.assert.equal(await page.getByRole("button", { name: "Disconnect", exact: true }).isEnabled(), true);
+  await shot(t, page, "15-creator-team-settings", "The member who connected the account can rename or disconnect it.");
+
+  // Another member can use the team account but not manage it.
+  const other = await t.page(peer, { viewport: { width: 1280, height: 860 } });
+  await other.goto(`${account}?tab=settings`);
+  await option("Whole team", other).waitFor();
+  for (const name of SCOPES) t.assert.equal(await option(name, other).isDisabled(), true, name);
+  t.assert.deepEqual(await tabs(other), ["Access", "Tools"]);
+  for (const name of ["Save", "Reconnect", "Disconnect"]) t.assert.equal(await other.getByRole("button", { name, exact: true }).count(), 0, name);
+  await shot(t, other, "16-member-team-access", "Other members see who can use the team account and have no settings.");
+  await other.getByRole("tab", { name: "Tools" }).click();
+  await other.getByText("Only team admins and the person who added this account can change these permissions.").waitFor();
+  t.assert.equal(await mode(other, "Off").isDisabled(), true);
+  await shot(t, other, "17-member-team-tools", "Other members can read the tool permissions without changing them.");
+  const patch = async (person, body) => (await t.request(`/api/orgs/${team.id}/connectors/linear/accounts/${id}`, { method: "PATCH", cookie: person.cookie, body })).status;
+  for (const body of [{ scope: "personal", expectedScope: "team" }, { sharedMemberIds: [ownerMemberId] }, { label: "Mine" }]) t.assert.equal(await patch(peer, body), 403);
+  t.assert.equal(await patch(owner, { allowExternalChannels: true }), 403, "external channels stay with admins");
+
+  // So can an admin.
+  const manager = await t.page(admin, { viewport: { width: 1280, height: 860 } });
+  await manager.goto(account);
+  await option("Whole team", manager).waitFor();
+  for (const name of SCOPES) t.assert.equal(await option(name, manager).isEnabled(), true, name);
+  t.assert.deepEqual(await tabs(manager), ["Access", "Tools", "Settings"]);
+  await shot(t, manager, "18-admin-team-access", "A team admin manages the same account.");
+
+  // The member who connected it narrows it to one teammate. It is theirs again and keeps its tool permissions.
+  const ownedBy = async () => (await t.query(`SELECT "ownerMemberId", "allowExternalChannels" FROM connection WHERE id = $1`, [id]))[0];
+  await t.query(`UPDATE connection SET "allowExternalChannels" = true WHERE id = $1`, [id]);
+  await page.goto(account);
+  await option("Specific teammates").check();
+  await people.getByRole("checkbox", { name: /Maya Silva/ }).check();
+  await page.getByText("Existing tool permissions (Auto, Ask or Off) carry over.").waitFor();
+  await shot(t, page, "19-creator-narrows-access", "The member who connected the account narrows it from the whole team to one teammate.");
+  await save.click();
+  await t.waitFor(async () => (await grants()).length === 1);
+  t.assert.deepEqual(await ownedBy(), { ownerMemberId, allowExternalChannels: false });
+  t.assert.deepEqual([await grants(), await seenBy(mate), await seenBy(peer), await seenBy(admin)], [[mateMemberId], [id], [], []]);
+  await t.query('UPDATE "user" SET locale = $1 WHERE id = $2', ["en", mate.userId]);
+  await guest.goto(`${account}?tab=tools`);
+  await guest.getByRole("group", { name: "Delete issue", exact: true }).getByRole("button", { name: "Off", pressed: true }).waitFor();
+
+  // They can also take it back from the whole team for themselves.
+  await t.waitFor(() => save.isDisabled());
+  await option("Whole team").check();
+  await page.getByRole("button", { name: "Share with whole team" }).click();
+  await t.waitFor(async () => (await seenBy(peer)).length === 1);
+  await page.reload();
+  await option("Only me").check();
+  await save.click();
+  await t.waitFor(async () => (await seenBy(peer)).length === 0);
+  t.assert.deepEqual(await ownedBy(), { ownerMemberId, allowExternalChannels: false });
+  t.assert.deepEqual([await grants(), await seenBy(owner), await seenBy(mate), await seenBy(admin)], [[], [id], [], []]);
+  await page.goto(service);
+  await region(page, "Private").getByRole("link", { name: "Team board" }).waitFor();
+  t.assert.equal(await region(page, "Team").count(), 0);
+  await shot(t, page, "20-creator-took-back", "Back to Only me: the account is private again and off everyone else's list.");
+  for (const screen of [page, guest, phone, guestPhone, other, manager]) t.assert.deepEqual(screen.errors, []);
+}, { timeout: 240_000 });

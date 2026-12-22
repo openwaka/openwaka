@@ -63,6 +63,9 @@ export const orgResources = {
   billing: (orgId: string) => api(`${base(orgId)}/billing`, () => fetchOrgBilling(orgId)),
   billingUsage: (orgId: string, range: UsageRange, admin: boolean) =>
     api(`${base(orgId)}/billing/usage?range=${range}#${admin ? "team" : "self"}`, () => fetchOrgBillingUsage(orgId, range)),
+  /** The member's own usage, for their profile. */
+  ownUsage: (orgId: string, range: UsageRange) =>
+    api(`${base(orgId)}/billing/usage?range=${range}&scope=self`, () => fetchOrgBillingUsage(orgId, range, true)),
   /** The account menu's balance. */
   billingBalance: (orgId: string) => api(`${base(orgId)}/billing?view=balance`, () => fetchOrgBillingBalance(orgId)),
   /** The member's setup progress, for the sidebar's setup card. */

@@ -25,6 +25,16 @@ export function captureProductEvent(event: Exclude<ProductEvent, "waka_deletion_
   }, once);
 }
 
+/** Anonymous OAuth events share only a one-way, per-attempt ID. Never send the state or create a profile. */
+export function captureAnonymousConnection(
+  event: "waka_connection_started" | "waka_connection_failed", fields: ProductFields, state?: string, at?: Date,
+) {
+  const props = productProperties(event, fields);
+  const id = state ? conversionId("waka_connection_started", state) : randomUUID();
+  const once = at ? { uuid: conversionId(event, id), timestamp: at } : undefined;
+  if (props) sendAnalytics(event, id, { ...props, source: "web", $process_person_profile: false }, once);
+}
+
 /** Destructive account actions carry no stable user, team or session identifier. */
 export function captureAggregateEvent(event: "waka_deletion_flow_started", fields: ProductFields = {}) {
   const props = productProperties(event, fields);

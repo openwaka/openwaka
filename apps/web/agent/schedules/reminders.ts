@@ -3,6 +3,7 @@ import { defineSchedule, type ScheduleToFn } from "eve/schedules";
 
 import imessage, { imessageAdapterName } from "../channels/imessage";
 import slack from "../channels/slack";
+import teams from "../channels/teams";
 import telegram from "../channels/telegram";
 import web from "../channels/web";
 import whatsapp from "../channels/whatsapp";
@@ -10,6 +11,9 @@ import { observeReminderTick, reminderCron } from "../lib/reminder-cron";
 import { expireWhatsappScheduledResults } from "../lib/scheduled-delivery";
 import { dispatchDueReminders } from "../lib/scheduled-run";
 import { slackThreadTarget } from "../lib/slack-auth";
+import { expireAllSlackReviews } from "../lib/slack-external-review";
+import { teamsRun } from "../lib/teams-scheduled";
+import { purgeDueSlackData } from "../../lib/slack-purge";
 
 export default defineSchedule({
   cron: reminderCron(process.env),
@@ -18,17 +22,31 @@ export default defineSchedule({
     await observeReminderTick(async () => {
       await expireWhatsappScheduledResults();
       await expireEventRuns().catch(() => console.warn("Event timeout cleanup unavailable"));
-      await dispatchDueReminders(reminderSender(to));
+      try {
+        await dispatchDueReminders(reminderSender(to));
+      } finally {
+        // These call Slack and storage. They run last so a long cleanup cannot delay a due task.
+        await expireAllSlackReviews().catch(() => console.warn("Slack review expiry cleanup unavailable"));
+        await purgeDueSlackData().catch(() => console.warn("Slack data purge unavailable"));
+      }
     });
   },
 });
 
 export function reminderSender(to: ScheduleToFn): Parameters<typeof dispatchDueReminders>[0] {
-  return ({ occurrenceId, target, title, text, auth }) => {
+  return async ({ occurrenceId, target, title, text, auth }) => {
     const options = { title, auth, turnPolicy: "queue" as const, idempotencyKey: occurrenceId };
     switch (target.platform) {
       case "web":
         return to(web, { threadId: target.threadId }).send(text, options);
+      case "teams": {
+        const checked = await teamsRun(auth).catch(() => undefined);
+        if (!checked || target.threadId !== checked.threadId) throw new Error("teams_recipient_unavailable");
+        return to(teams, {
+          conversationId: checked.conversationId, conversationType: checked.scope, serviceUrl: checked.serviceUrl,
+          tenantId: checked.tenant, replyToActivityId: checked.replyToActivityId ?? undefined,
+        }).send(text, options);
+      }
       case "slack":
         return to(slack, slackThreadTarget(target.threadId)).send(text, options);
       case "imessage":

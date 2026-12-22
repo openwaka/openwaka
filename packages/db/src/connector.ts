@@ -3,15 +3,39 @@ import { and, eq } from "drizzle-orm";
 import { db, type Where } from "./client";
 
 
+/** Whose sign-in an account uses: the team's or one member's. A member's account stays "personal" while it is shared. */
 export type ConnectionScope = "team" | "personal";
+/** Who can use an account: every member, its owner and the teammates they picked, or its owner alone. */
+export type ConnectionAccessScope = "team" | "shared" | "personal";
 
-/** Shared account visibility rule: return team accounts and the current member's own accounts. Without a trusted user identity, return only team accounts. */
+/** Most teammates one account can be shared with. */
+export const CONNECTION_SHARE_LIMIT = 50;
+
+export function connectionAccessScope(row: { ownerMemberId: string | null; memberAccess: readonly unknown[] }): ConnectionAccessScope {
+  if (row.ownerMemberId === null) return "team";
+  return row.memberAccess.length > 0 ? "shared" : "personal";
+}
+
+/**
+ * Shared account visibility rule: team accounts, the current member's own accounts and accounts a teammate shares with
+ * them. Without a trusted user identity, return only team accounts. A scope selects by ownership, so "personal" leaves out
+ * accounts owned by a teammate.
+ */
 export function visibleConnectionWhere(organizationId: string, userId?: string | null, scope?: ConnectionScope): Where<"connection"> {
   const team = { ownerMemberId: { isNull: true as const } };
-  const personal: Where<"connection"> = userId
+  const own: Where<"connection"> = userId
     ? { owner: { organizationId, userId } }
     : { id: { in: [] } };
-  return { organizationId, ...(scope === "team" ? team : scope === "personal" ? personal : { OR: [team, personal] }) };
+  if (scope) return { organizationId, ...(scope === "team" ? team : own) };
+  const shared: Where<"connection">[] = userId
+    ? [{ ownerMemberId: { isNotNull: true }, memberAccess: { organizationId, member: { organizationId, userId } } }]
+    : [];
+  return { organizationId, OR: [team, own, ...shared] };
+}
+
+/** Accounts a member may change: their own, and team accounts when the caller has checked that they are an admin or connected it. */
+export function managedConnectionWhere(organizationId: string, userId: string): Where<"connection"> {
+  return { organizationId, OR: [{ ownerMemberId: { isNull: true } }, { owner: { organizationId, userId } }] };
 }
 
 /** Display-only external name for a team connection. Embed the team ID between the fixed prefix and provider without storing it. */
@@ -69,8 +93,15 @@ export type ConnectionAccount = {
   provider: string;
   label: string;
   scope: ConnectionScope;
+  accessScope: ConnectionAccessScope;
+  /** The current member owns this account. False for team accounts and for accounts a teammate shares with them. */
+  isOwner: boolean;
+  /** Display name of the teammate who shares this account with the current member, otherwise null. */
+  sharedBy: string | null;
   /** Whether an admin explicitly enabled this team account for authorized external Slack channels. */
   allowExternalChannels: boolean;
+  /** User who connected the account; on a team account they manage it like an admin. Keep it out of model input. */
+  connectedByUserId: string | null;
   /** External OOMOL principal selected by the trusted server. Keep it out of model input. */
   subjectId: string;
   /** From connectionAccountStatus. Only active can execute. */
@@ -92,18 +123,27 @@ export async function listConnectionAccounts(orgId: string, provider?: string, u
       ...(provider ? { provider } : {}),
     },
     orderBy: { provider: "asc", createdAt: "asc", id: "asc" },
+    with: {
+      owner: { columns: { userId: true }, with: { user: { columns: { name: true, email: true } } } },
+      memberAccess: { columns: { memberId: true }, limit: 1 },
+    },
   });
   const now = new Date();
   return rows.flatMap((row) => {
     const label = row.accountLabel ?? "";
     if (!label) return [];
+    const isOwner = Boolean(userId) && row.owner?.userId === userId;
     return [
       {
         id: row.id,
         provider: row.provider,
         label,
         scope: row.ownerMemberId ? "personal" : "team",
+        accessScope: connectionAccessScope(row),
+        isOwner,
+        sharedBy: row.owner && !isOwner ? row.owner.user.name.trim() || row.owner.user.email.split("@")[0]! : null,
         allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
+        connectedByUserId: row.connectedByUserId,
         subjectId: row.remoteUserId,
         status: connectionAccountStatus(row, now),
         connectedAccountId: row.connectedAccountId,

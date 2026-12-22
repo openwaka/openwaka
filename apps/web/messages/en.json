@@ -1562,6 +1562,10 @@
         "description": "See how Waka separates private and shared data, limits access to connected accounts and requests approval for sensitive actions."
       }
     },
+    "teams": {
+      "title": "Waka for Microsoft Teams · Pilot guide",
+      "description": "See how Waka replies in Microsoft Teams, who can join the pilot and which permissions administrators review before installation."
+    },
     "slack": {
       "title": "Waka for Slack · Your AI teammate",
       "description": "Add Waka to Slack to answer questions in channels and DMs, search team files, connect tools and send scheduled reports back to the thread."
@@ -1581,6 +1585,42 @@
     "text": "This page is also available in English.",
     "action": "View in English",
     "dismiss": "Close"
+  },
+  "Teams": {
+    "headline": "Work with Waka",
+    "accent": "in Microsoft Teams",
+    "intro": "On a pilot team, you can message Waka privately or mention @Waka in an internal channel or group chat. Ask for a handoff, a file or a scheduled update right where you need it.",
+    "guide": "Read the pilot guide",
+    "support": "Contact support",
+    "sample": {
+      "channel": "Launch planning",
+      "label": "Example thread",
+      "prompt": "Can you draft a handoff? The new pricing goes live Thursday. Mia updates the site. Leo checks the checkout before it goes live.",
+      "reply": "Thursday’s pricing launch",
+      "items": [
+        "Mia — publish the new prices on the website on Thursday.",
+        "Leo — test checkout with the new prices before publication."
+      ]
+    },
+    "how": "Set up a Teams pilot",
+    "steps": [
+      {
+        "title": "Enable the pilot",
+        "body": "Ask your Waka operator to enable Teams for your team and configure the bot to receive messages."
+      },
+      {
+        "title": "Link your organization",
+        "body": "In Chat apps, a Waka team admin signs in as a Microsoft Global Administrator, links the organization and downloads the app package."
+      },
+      {
+        "title": "Install and try it",
+        "body": "A Teams admin allows and installs the package for the pilot. Send Waka a private message or select @Waka from the mention menu in an internal channel."
+      }
+    ],
+    "permissions": {
+      "title": "What the room owner approves",
+      "body": "When the app is installed or upgraded, the team or group chat owner grants access to all new messages in that scope, including those without a mention. This gives Waka context for follow-ups. Direct access to shared files is optional and requires separate Microsoft permission to read files across the organization."
+    }
   },
   "Slack": {
     "headline": "Your AI teammate",

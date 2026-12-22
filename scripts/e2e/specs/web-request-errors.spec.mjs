@@ -153,8 +153,8 @@ test("integrations: an account's settings saved or disconnected offline show the
 
   // Access: who can use the account.
   const access = page.getByRole("tabpanel", { name: "Access" });
-  const teamScope = access.getByRole("radio", { name: /^Team/ });
-  const saveScope = access.getByRole("button", { name: "Save", exact: true });
+  const teamScope = access.getByRole("radio", { name: "Whole team" });
+  const saveScope = access.getByRole("button", { name: "Share with whole team" });
   await teamScope.check({ timeout: 60_000 });
   await page.route(account, writesOffline);
   let failed = writeFailed(page);

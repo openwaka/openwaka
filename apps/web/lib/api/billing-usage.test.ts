@@ -12,7 +12,7 @@ import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { GET } from "../../app/api/orgs/[orgId]/billing/usage/route";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
-import { type UsageBreakdown, readRunway } from "./billing-usage";
+import { type UsageBreakdown, readRunway, readUsageBreakdown } from "./billing-usage";
 
 after(() => db.$client.end());
 
@@ -44,6 +44,11 @@ test("usage matches real model and data deductions and scopes all groups before 
     const invalid = await get(admin, query);
     assert.equal(invalid.status, 400);
     assert.deepEqual(await invalid.json(), { error: "invalid_range" });
+  }
+  for (const query of ["?scope=", "?scope=team", "?scope=self&scope=self"]) {
+    const invalid = await get(admin, query);
+    assert.equal(invalid.status, 400);
+    assert.deepEqual(await invalid.json(), { error: "invalid_scope" });
   }
   process.env.WAKA_BILLING = "0";
   const disabled = await get(admin);
@@ -126,6 +131,13 @@ test("usage matches real model and data deductions and scopes all groups before 
     assert.doesNotMatch(JSON.stringify(self), /Admin agenda|Team updates/);
     assert.ok(!JSON.stringify(self).includes(admin));
   }
+  // An admin's own usage has nothing of the team's.
+  const own: UsageBreakdown = await (await get(admin, "?range=30d&scope=self")).json();
+  assert.equal(own.scope, "self");
+  assert.ok(!("byMember" in own));
+  assert.equal(own.totals.totalMicros, "130");
+  assert.deepEqual(own.byTask.map(task => task.title), ["Admin agenda"]);
+  assert.ok(!JSON.stringify(own).includes(userId));
   // A single turn can have several charges, even on different calendar days.
   const older = await db.query.message.findFirst({ where: { organizationId: orgId, role: "assistant", costMicrosUsd: 82 } });
   assert.ok(older);
@@ -146,4 +158,115 @@ test("usage matches real model and data deductions and scopes all groups before 
   assert.equal(cycle.from, start.toISOString());
   assert.equal(cycle.totals.totalMicros, "2002");
   await sink.none();
+});
+
+test("models, active days, recent activity and working hours, without other members' private chats and tasks", async t => {
+  Object.assign(process.env, { WAKA_CREDIT_MARKUP: "1", POSTHOG_KEY: "" });
+  const orgId = await makeTestOrg();
+  const [ana, ben] = [randomUUID(), randomUUID()];
+  t.after(async () => {
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([ana, ben]);
+  });
+  for (const id of [ana, ben]) {
+    await makeTestUser(id);
+    await makeTestMember(orgId, id);
+  }
+  // Seven hours behind UTC in July.
+  await db.update(tables.user).set({ timeZone: "America/Los_Angeles" }).where(eq(tables.user.id, ana));
+  const now = new Date("2026-07-15T18:00:00.000Z");
+  const actor = (userId: string, role: string) => ({ organizationId: orgId, userId, role });
+
+  const chat = async (platform: string, channelId: string, chatType: "p2p" | "group") => {
+    const [row] = await db.insert(tables.chat).values({ organizationId: orgId, platform, channelId, chatType }).returning();
+    return row!.id;
+  };
+  const web = (userId: string) => chat("web", webThreadId(`m-${orgId}-${userId}`), "p2p");
+  const task = async (userId: string, chatId: string, title: string, visibility: "org" | "personal") => {
+    const id = randomUUID();
+    await db.insert(tables.reminder).values({
+      id, organizationId: orgId, chatId, createdByUserId: userId, title, instruction: "SECRET instruction", visibility,
+      kind: "once", timeZone: "UTC", localStart: now, updatedAt: now,
+    });
+    return id;
+  };
+  /** One run of 100 micros with two charges, of which the second names no model. */
+  const run = async (chatId: string, userId: string, at: string, { model, reminderId }: { model?: string; reminderId?: string } = {}) => {
+    const turnId = randomUUID();
+    const createdAt = new Date(at);
+    const row = { organizationId: orgId, chatId, turnId, createdAt };
+    await db.insert(tables.message).values({ ...row, id: turnId, role: "user", parts: [{ type: "text", text: "SECRET message" }], createdByUserId: userId });
+    await db.insert(tables.message).values([
+      { ...row, id: randomUUID(), role: "assistant", status: "done", parts: [], costMicrosUsd: 90, ...model && { model, inputTokens: 1, cachedInputTokens: 0, outputTokens: 1 } },
+      { ...row, id: randomUUID(), role: "assistant", status: "done", parts: [], costMicrosUsd: 10, createdAt: new Date(createdAt.getTime() + 1_000) },
+    ]);
+    if (reminderId) await db.insert(tables.reminderOccurrence).values({ id: randomUUID(), reminderId, messageId: turnId, scheduledAt: createdAt, status: "executed" });
+  };
+
+  const [anaWeb, benWeb, benSlack, room] = [await web(ana), await web(ben), await chat("slack", "D" + randomUUID(), "p2p"), await chat("slack", "C" + randomUUID(), "group")];
+  const benPrivate = await task(ben, benWeb, "SECRET forecast", "personal");
+  const shared = await task(ben, benWeb, "Weekly report", "org");
+  const SONNET = "anthropic/claude-sonnet-5.5";
+  await run(anaWeb, ana, "2026-07-15T16:59:59.500Z", { model: SONNET }); // 09:59 for Ana, and the last charge is at 10:00.
+  await run(anaWeb, ana, "2026-07-15T16:10:00Z", { model: SONNET });
+  await run(room, ana, "2026-07-14T06:30:00Z", { model: SONNET }); // 23:30 the day before for Ana.
+  await run(anaWeb, ana, "2026-06-20T16:00:00Z"); // Outside 7 days, inside the 30 days of working hours.
+  await run(benSlack, ben, "2026-07-15T12:00:00Z");
+  await run(benWeb, ben, "2026-07-15T11:00:00Z", { model: SONNET, reminderId: benPrivate });
+  await run(benWeb, ben, "2026-07-15T10:00:00Z", { model: SONNET, reminderId: shared });
+
+  const team = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
+  assert.equal(team.scope, "team");
+  assert.deepEqual(team.totals, { totalMicros: "600", turnCount: 6 });
+  assert.equal(team.scheduledRuns, 2);
+  assert.equal(team.activeDays, 2);
+  assert.deepEqual(team.byModel.map(row => [row.model, row.totalMicros, row.turnCount]), [[SONNET, "450", 5], [null, "150", 6]]);
+  assert.ok(team.byModel[0]!.name && team.byModel[0]!.name !== SONNET);
+  assert.equal(team.byModel[1]!.name, null);
+  assert.ok(!("whenYouWork" in team));
+  const brief = (usage: UsageBreakdown) => usage.recentActivity.map(row => [row.kind, row.channel, row.private, row.title, row.href, row.turnCount]);
+  assert.deepEqual(brief(team), [
+    ["chat", "web", false, null, "/chat", 2],
+    ["chat", "slack", true, null, null, 1],
+    ["task", "web", true, null, null, 1],
+    ["task", "web", false, "Weekly report", `/reminders/${shared}`, 1],
+    ["chat", "slack", false, null, null, 1],
+  ]);
+  assert.equal(team.recentActivity[0]!.at, "2026-07-15T17:00:00.500Z");
+  const json = JSON.stringify(team);
+  assert.doesNotMatch(json, /SECRET/);
+  for (const id of [benPrivate, benWeb, benSlack, `m-${orgId}-${ben}`]) assert.ok(!json.includes(id));
+
+  // The same admin's own usage, and the hour each run started for them.
+  const own = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now, self: true });
+  assert.ok(own.scope === "self" && own.whenYouWork);
+  assert.deepEqual(own.totals, { totalMicros: "300", turnCount: 3 });
+  assert.equal(own.scheduledRuns, 0);
+  assert.equal(own.whenYouWork.timeZone, "America/Los_Angeles");
+  assert.equal(own.whenYouWork.hours.length, 24);
+  assert.deepEqual(Object.entries(own.whenYouWork.hours).filter(([, runs]) => runs), [["9", 3], ["23", 1]]);
+  assert.deepEqual(brief(own), [["chat", "web", false, null, "/chat", 2], ["chat", "slack", false, null, null, 1]]);
+
+  // The owner sees their own titles and links. Scheduled runs are not working hours.
+  const ben7 = await readUsageBreakdown(actor(ben, "member"), "7d", null, { now, self: true });
+  assert.ok(ben7.scope === "self" && ben7.whenYouWork);
+  assert.equal(ben7.whenYouWork.timeZone, "UTC");
+  assert.deepEqual(Object.entries(ben7.whenYouWork.hours).filter(([, runs]) => runs), [["12", 1]]);
+  assert.deepEqual(brief(ben7), [
+    ["chat", "slack", false, null, null, 1],
+    ["task", "web", false, "SECRET forecast", `/reminders/${benPrivate}`, 1],
+    ["task", "web", false, "Weekly report", `/reminders/${shared}`, 1],
+  ]);
+
+  // Where others can read the answer, the owner's private chats and personal tasks are hidden too.
+  const inRoom = await readUsageBreakdown(actor(ben, "member"), "7d", null, { now, sharedRoom: true });
+  assert.doesNotMatch(JSON.stringify(inRoom), /SECRET/);
+  assert.ok(!JSON.stringify(inRoom).includes(benPrivate));
+  assert.deepEqual(inRoom.recentActivity.map(row => row.private), [true, true, false]);
+
+  // The list stops at 30 rows, the latest first.
+  for (let i = 0; i < 31; i++) await run(await chat("slack", "C" + randomUUID(), "group"), ana, new Date(now.getTime() - i * 60_000).toISOString());
+  const { recentActivity } = await readUsageBreakdown(actor(ana, "admin"), "7d", null, { now });
+  assert.equal(recentActivity.length, 30);
+  assert.deepEqual(recentActivity.map(row => row.at), recentActivity.map(row => row.at).sort().reverse());
 });

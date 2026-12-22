@@ -100,9 +100,15 @@ export async function docManageResponse(actor: DocActor & { role?: string }, doc
 export async function docRestoreResponse(actor: DocActor, docId: string, body: unknown, blobs: BlobStore) {
   const b = body as { version?: number; expectedVersion?: number; confirmRestore?: boolean } | null;
   if (!b || b.confirmRestore !== true || !Number.isSafeInteger(b.version) || b.version! < 1 || !Number.isSafeInteger(b.expectedVersion) || b.expectedVersion! < 1) throw new DocError("invalid_doc");
-  const r = await restoreDoc(actor, docId, b.version!, b.expectedVersion!, blobs);
-  captureProductEvent("waka_doc_version_restored", { userId: actor.userId, orgId: actor.organizationId, key: r.version.id, at: r.version.createdAt }, { source_surface: "reader" });
+  const r = await restoreDocVersion(actor, docId, { version: b.version!, expectedVersion: b.expectedVersion! }, blobs, "reader");
   return docJson({ id: r.doc.id, version: r.version.number });
+}
+export async function restoreDocVersion(actor: DocActor, docId: string, { version, expectedVersion }: { version: number; expectedVersion: number }, blobs: BlobStore, surface: "reader" | "chat") {
+  const restored = await restoreDoc(actor, docId, version, expectedVersion, blobs);
+  captureProductEvent("waka_doc_version_restored", {
+    userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
+  }, { source_surface: surface });
+  return restored;
 }
 export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
 export function docInlineFailure(error: unknown, login?: { docId: string; version?: number }, locale: Locale = "en") {

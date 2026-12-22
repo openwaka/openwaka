@@ -5,38 +5,38 @@ summary: Schedule a reminder or recurring report. Results return to this chat by
 category: automations
 visibility: public
 status: shipped
-coversTools: [schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, no_reply, report_problem]
+coversTools: [schedule_task, list_scheduled_tasks, update_scheduled_task, cancel_scheduled_task, run_scheduled_task, no_reply, report_problem]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/scheduled-tasks.md
 ---
 
 ## What it does
 
-Results go to the same chat by default. In Slack, try “Post our weekly report in #sales Mondays at 9.” Check the target before approval.
+Results return to the original chat by default. In Slack, try “Post our weekly report in #sales every Monday at 9.” Check the channel before approving.
 
 Schedules are one-off, weekly (chosen days, or every day), monthly (day 1 to 31; shorter months use their last day) or every N minutes. Times use your time zone at creation (account, else team, else UTC).
 
-Personal tasks are private and can use your files and accounts. Team tasks are visible to all members and use only team resources. In verified internal chats they can look up colleagues and [update team Docs](online-docs.md).
+Personal tasks can use your accounts and, outside Teams, your files. Only you see them. Team tasks use team resources and are visible to all members. In verified internal chats outside Teams they can find colleagues and [update team Docs](online-docs.md).
 
-Direct chats default to personal tasks, shared Slack rooms to team tasks. Personal tasks can continue the chat or run separately. Team tasks always run separately. Separate runs start with the instruction, task memory and last three outcomes. Tasks created on the web page are personal and separate. Results go to web chat or your linked WhatsApp, Telegram or iMessage.
+DMs default to personal tasks; shared Slack and Teams rooms default to team tasks. Personal tasks can continue the chat. Separate runs (all team tasks) use the instruction, task memory and last three outcomes. Custom creates separate personal tasks for web, WhatsApp, Telegram or iMessage; try [templates](automation-templates.md) for guided setup.
 
-Internal Slack tasks can [summarize channel messages and files](channel-slack.md). To cover another private or shared channel, create the task in your DM. If a result is pending, Waka can schedule a follow-up and tell you when.
+Internal Slack tasks can [summarize channel messages and files](channel-slack.md). For another private or shared channel, start in a DM. Waka can schedule follow-ups for pending results and tell you when.
 
-For webhooks and Slack messages, see [Event handlers](event-triggers.md).
+See [webhooks and Slack events](event-triggers.md).
 
 ## Availability and prerequisites
 
-Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, Slack, and the Scheduled tasks page of the web app. Each run counts as a normal request. On WhatsApp, a result sent more than 24 hours after your last message may wait until you write again.
+Use web chat, linked WhatsApp, Telegram or iMessage, Slack, the [Teams pilot](channel-teams.md) or Scheduled tasks. Each run costs one request. On WhatsApp, results sent over 24 hours after your last message wait for a reply.
 
 ## How to use it
 
-- Create: "Every weekday at 9, summarize yesterday's open issues." Waka shows the details and saves after you approve.
+- Create: "Every weekday at 9, summarize yesterday's open issues." Waka saves after you approve.
 - List: "What tasks do I have?"
 - Change, pause or resume a task in chat. In Slack, try “Move my weekly report to #sales.” Approve the new channel to keep the task and run history. The new destination starts with separate task memory. Waka must belong to the channel. For private or shared channels, you must too.
 - Cancel: permanent, after approval. To stop for now, pause; missed slots are skipped.
 - Email: when email is set up, a task that delivers to web chat also emails you the start of each new result and a notice when a run fails. See [Emails from Waka](email-notifications.md).
-- Repeating Run now within a minute may reuse the same run. Runs refreshes unfinished runs for two minutes. Only active tasks you manage can run.
+- Choose Run now, or ask in chat and confirm. A repeat within a minute reuses the run. Runs refreshes for up to two minutes. Only active tasks you manage can run.
 - If a run hits its usage limit, Waka stops and sends a notice. Split the task into smaller steps or ask an admin to raise the limit.
 - If delivery to Telegram fails, open Chat apps from the run history. Relink your account or ask an admin to set up the bot.
 - Runs shows one status per run and explains missing checks.
@@ -50,10 +50,11 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - Repeating every N minutes: at least 10 minutes (30 minutes on some self-hosted installations), at most 31 days.
 - Titles up to 60 characters, instructions up to 2,000.
 - A follow-up saves without approval only if it is personal, one-off, for this chat, due within 7 days, has no custom AIsa data budget, and you have fewer than 5 active one-off personal tasks.
-- A task can carry a pre-approved per-run AIsa data budget, set with your approval in chat or on the Scheduled tasks page. Paid AIsa lookups within that budget run automatically on each scheduled run; raising or enabling the budget, or changing a task's instruction, schedule, visibility, or resuming it in chat, requires your approval. Switching a team task back to personal also requires supplying the full instruction so you can review what will run as you.
-- A run cannot create tasks or approve actions. Account tools on Auto can run. Ask and Off block them. It can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
+- Approve a per-run AIsa budget in chat or Scheduled tasks for automatic paid lookups up to that amount. Raising or enabling it, editing instructions, schedule or visibility, or resuming in chat needs approval. To switch a team task to personal, supply the full instruction for review.
+- Runs cannot create tasks or approve actions. Available account tools can run on Auto. Ask and Off block them. A run can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
-- Only the creator can change instructions for WhatsApp, Telegram, iMessage or Slack tasks. The web app cannot move them or run them on demand. In Slack, creators can move Slack team tasks to new posts in this or another joined channel. External participants can switch their tasks to new posts only in the same channel. For a DM or another app, create a new task there and cancel the old one separately.
+- Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. They cannot be run manually, and the web app cannot move them. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
+- Teams delivers files and results to the original chat. Private tasks run in DMs. Internal rooms allow only team tasks, without connected accounts. Only creators edit instructions. No manual web runs or sent content in history. Members can follow up for seven days. Mention Waka if required.
 
 ## Common misconceptions
 

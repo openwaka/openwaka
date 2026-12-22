@@ -4,7 +4,7 @@ import { createRequire, registerHooks } from "node:module";
 import { after, test, type TestContext } from "node:test";
 import {
   changeEventHandler, createEventTrigger, db, enqueueEvent, eventTriggers, expireEventRuns, finishEventRun,
-  issueWebhookSetup, openChannelSecret, tables, webhookSetup,
+  issueWebhookSetup, openChannelSecret, tables, transaction, webhookSetup,
 } from "@waka/db";
 import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 import { eq, sql } from "drizzle-orm";
@@ -14,13 +14,17 @@ import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import triggers from "../tools/event_triggers";
-import { receiveSlackMessage, receiveWebhook } from "./event-dispatch";
+import { dispatchEvents, receiveSlackMessage, receiveWebhook } from "./event-dispatch";
 import { SLACK_EVENT_ACCESS_CACHE_PREFIX } from "./slack-event-access";
-import { slackWorkspace } from "./slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
 const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const { parseJsonValue } = requireEve("#shared/json.js");
+const { SessionKey } = requireEve("#context/keys.js");
+const { ContextContainer, contextStorage } = requireEve("#context/container.js");
+const { emptySessionView } = requireEve("#protocol/session-projection/fold.js");
 const evaluate = dynamicEvaluate(triggers);
 after(() => db.$client.end());
 
@@ -72,8 +76,17 @@ test("setup is manager-only, read-only on GET, expires in 30 minutes, and concur
   const fresh = await issueWebhookSetup(actor, sourceId);
   assert.ok(fresh);
   assert.equal((await webhookSetup(token, actor.userId, false)).state, "missing");
+  // Non-UTC Postgres sessions ahead of UTC (e.g. Asia/Shanghai) must compare setupTokenExpiresAt against UTC, not local session time.
+  const tzReveal = await transaction(async tx => {
+    await tx.execute(sql`SET LOCAL TIME ZONE 'Asia/Shanghai'`);
+    return webhookSetup(fresh, actor.userId, true, tx);
+  });
+  assert.equal(tzReveal.state, "ready");
+  assert.equal(tzReveal.secret, openChannelSecret(row.webhookSecretSealed!));
+  const afterTz = await issueWebhookSetup(actor, sourceId);
+  assert.ok(afterTz);
   await db.update(tables.eventSource).set({ setupTokenExpiresAt: new Date(0) }).where(eq(tables.eventSource.id, sourceId));
-  assert.equal((await webhookSetup(fresh, actor.userId, true)).state, "expired");
+  assert.equal((await webhookSetup(afterTz, actor.userId, true)).state, "expired");
 });
 
 test("team webhook management, handler deletion, source preservation, and SDK event privacy", async t => {
@@ -89,6 +102,7 @@ test("team webhook management, handler deletion, source preservation, and SDK ev
   const event = await collector.next();
   assert.equal(event.event, "waka_event_handler_changed");
   assert.equal(event.distinct_id, actor.userId);
+  assert.equal(event.properties.delivery_channel, "web");
   assert.equal(event.properties.org_id, actor.organizationId);
   assert.doesNotMatch(JSON.stringify(event), /Secret label|Orders|webhook-setup|Summarize/);
   assert.equal((await eventTriggers(peer)).items[0].canManage, false);
@@ -215,16 +229,34 @@ test("interactive tools require approval, preview without tools or delivery, and
   const manage = tools.manage_event_trigger;
   for (const name of ["create_event_trigger", "manage_event_trigger", "test_event_trigger"]) assert.equal(tools[name].availableInSubagents, false);
   assert.equal(await create.approval.request({}), "user-approval");
-  const input = { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC" };
+  const input = { ...instruction, kind: "slack_channel", slackChannel: "CPUBLIC", deliveryChannel: "slack_dm" };
+  assert.match(create.approval.prompt({ input }), /Slack DM/);
   await assert.rejects(create.execute(input, ctx), /Approval/);
   const approved = { ...ctx, approval: { decision: "approve" } };
-  const { handlerId } = await create.execute(input, approved);
+  const created = await create.execute(input, approved);
+  parseJsonValue(created);
+  const { handlerId, sourceId } = created;
+  // Populate lastEventAt and lastRunAt timestamps so Eve JSON serialization catches any leaked Date values.
+  const { runs } = await enqueueEvent(orgId, sourceId, 16);
+  await finishEventRun(runs[0].id, "completed", null, "Done");
   const list = tools.list_event_triggers;
-  assert.equal((await list.execute({}, ctx)).items.length, 1);
+  const listed = await list.execute({}, ctx);
+  parseJsonValue(listed);
+  assert.equal(listed.items.length, 1);
+  assert.equal(listed.items[0].deliveryChannel, "slack_dm");
+  const change = { action: "update", handlerId, deliveryChannel: "web" };
+  assert.match(manage.approval.prompt({ input: change }), /private web chat/);
+  await assert.rejects(manage.execute(change, ctx), /Approval/);
+  parseJsonValue(await manage.execute(change, approved));
+  assert.equal((await list.execute({}, ctx)).items[0].deliveryChannel, "web");
+  assert.equal(typeof listed.items[0].lastRunAt, "string");
+  assert.equal(typeof listed.sources[0].lastEventAt, "string");
+  assert.equal(new Date(listed.items[0].lastRunAt).toISOString(), listed.items[0].lastRunAt);
+  assert.equal(new Date(listed.items[0].source.lastEventAt).toISOString(), listed.sources[0].lastEventAt);
   assert.equal((await list.execute({}, makeContext("CPUBLIC"))).items.length, 0);
   assert.equal(await manage.approval.request({ toolInput: { action: "delete", handlerId } }), "user-approval");
   await assert.rejects(manage.execute({ action: "delete", handlerId }, ctx), /Approval/);
-  await manage.execute({ action: "pause", handlerId }, ctx);
+  parseJsonValue(await manage.execute({ action: "pause", handlerId }, ctx));
   assert.equal((await eventTriggers(actor)).items[0].status, "paused");
   process.env.WAKA_MODEL_BASE_URL = "https://model.test/v1";
   process.env.WAKA_MODEL = "test";
@@ -237,10 +269,102 @@ test("interactive tools require approval, preview without tools or delivery, and
     return Response.json({ id: randomUUID(), created: 1, model: "test", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "Proposed message" } }] });
   });
   const preview = await tools.test_event_trigger.execute({ handlerId, samplePayload: "Order" }, ctx);
+  parseJsonValue(preview);
   assert.deepEqual(preview, { dryRun: true, messages: ["Proposed message"] });
-  assert.equal((await db.query.eventHandlerRun.findFirst({ where: { handlerId } }))?.status, "dry_run");
-  await manage.execute({ action: "delete", handlerId }, approved);
+  assert.equal((await db.query.eventHandlerRun.findFirst({ where: { handlerId, status: "dry_run" } }))?.status, "dry_run");
+  parseJsonValue(await manage.execute({ action: "delete", handlerId }, approved));
   const scheduled = { session: { auth: { current: memberAuth("waka-web", { orgId, memberId, userId }, { scheduledOccurrenceId: "run" }) } } };
   assert.equal(await evaluate(scheduled), null);
   await assert.rejects(list.execute({}, scheduled), /verified internal/);
+});
+
+type Principal = Omit<ReturnType<typeof memberAuth>, "attributes"> & { attributes: Record<string, string | undefined> };
+type Sent = { channel: unknown; target: { channelId?: string; threadId?: string }; auth: Principal };
+async function dmWorkspace(t: TestContext, canOpen = true) {
+  const w = await workspace(t);
+  const calls = captureSlackDms(t, canOpen);
+  const sent: Sent[] = [];
+  const to = ((channel: unknown, target: Sent["target"]) => ({
+    async send(_: string, { auth }: { auth: Principal }) {
+      sent.push({ channel, target, auth });
+    },
+  })) as unknown as RouteHandlerArgs["to"];
+  const { sourceId, handlerId } = await createEventTrigger(w.actor, webhook, { ...instruction, deliveryChannel: "slack_dm" });
+  const fire = async () => dispatchEvents(to, (await enqueueEvent(w.orgId, sourceId, 2)).runs, "{}");
+  return { ...w, calls, sent, handlerId, fire };
+}
+
+test("an agent replies in the verified creator's DM without gaining personal access", async t => {
+  const w = await dmWorkspace(t);
+  const { memberId, userId, orgId, sent, calls, handlerId, fire } = w;
+  const slack = (await import("../channels/slack")).default;
+  await fire();
+  const [{ channel, target, auth }] = sent;
+  assert.equal(channel, slack);
+  assert.deepEqual(target, { channelId: "DCREATOR" });
+  assert.deepEqual(calls, [["open", "USENDER"]]);
+  const { eventRunId, scheduledSegmentId, scheduledChatId, ...attributes } = auth.attributes;
+  assert.deepEqual([auth.authenticator, attributes.scheduledPlatform, attributes.scheduledVisibility, attributes.userId, attributes.threadId],
+    ["waka-slack", "slack", "org", undefined, "DCREATOR"]);
+  const chat = await db.query.chat.findFirst({ where: { id: String(scheduledChatId) } });
+  assert.deepEqual([chat?.organizationId, chat?.platform, chat?.chatType, chat?.channelId, chat?.threadRootId], [orgId, "slack", "p2p", "DCREATOR", memberId]);
+
+  // The channel posts the reply under the handler's title and settles the run.
+  const run = async () => (await db.query.eventHandlerRun.findFirst({ where: { id: String(eventRunId) } }))!;
+  assert.equal((await run()).status, "running");
+  const session = { id: randomUUID(), auth: { current: auth, initiator: auth }, turn: { id: String(attributes.scheduledTurnId) } };
+  const container = new ContextContainer();
+  container.set(SessionKey, session);
+  const posts: unknown[] = [];
+  const thread = { post: async (body: unknown) => { posts.push(body); return { id: "posted" }; }, startTyping: async () => {} };
+  const context = {
+    state: { channelId: "DCREATOR", threadTs: "1.1", installationTeamId: attributes.slackTeamId, postedInThread: true },
+    session, view: emptySessionView(), thread, slack: { channelId: "DCREATOR", threadTs: "1.1", teamId: attributes.slackTeamId },
+  };
+  const adapter = Reflect.get(slack, "adapter");
+  const complete = () => contextStorage.run(container, () => adapter["content.completed"]({
+    type: "content.completed", data: { partId: randomUUID(), kind: "text", phase: "reply", value: "One new order." }, scope: { turnId: session.turn.id },
+  }, context));
+  await complete();
+  assert.deepEqual(posts, ["**Event handler “Orders”**\n\nOne new order."]);
+  await contextStorage.run(container, () => adapter["turn.settled"]({ type: "turn.settled", data: { turnId: session.turn.id, outcome: "completed" } }, context));
+  assert.deepEqual([(await run()).status, (await run()).errorMessage], ["completed", null]);
+  // A run that was already settled posts nothing more.
+  await complete();
+  assert.equal(posts.length, 1);
+  assert.equal((await db.query.message.findFirst({ where: { id: String(scheduledSegmentId) } }))?.status, "done");
+
+  const state = async () => (await eventTriggers(w.actor)).items.find(item => item.id === handlerId)!;
+  assert.equal((await state()).consecutiveFailures, 0);
+  // Someone else's DM is never a fallback: the creator must still be a verified member of the workspace.
+  for (const [index, breakSlack] of [
+    () => db.update(tables.user).set({ email: "nobody@example.test" }).where(eq(tables.user.id, userId)),
+    () => db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId)),
+  ].entries()) {
+    await breakSlack();
+    await fire();
+    assert.equal(sent.length, 1);
+    assert.deepEqual([(await state()).lastError, (await state()).consecutiveFailures], ["Slack DM delivery unavailable.", index + 1]);
+  }
+  assert.equal(calls.length, 1);
+  const tools = await evaluate(w.ctx);
+  for (const tool of [tools.create_event_trigger, tools.manage_event_trigger]) {
+    const toolInput = { action: "update", handlerId, deliveryChannel: "slack_dm" };
+    const decision = await tool.approval.request({ ...w.ctx, toolInput });
+    assert.equal(decision.type, "denied");
+    assert.match(decision.reason, /Slack is not connected/);
+  }
+});
+
+test("without im:write the first agent run opens a DM by user ID and later runs verify its peer", async t => {
+  const { calls, sent, room, fire } = await dmWorkspace(t, false);
+  await fire();
+  const posts = () => calls.filter(([operation]) => operation === "post");
+  assert.deepEqual(posts(), [["post", "USENDER", "**Event handler “Orders”**"]]);
+  assert.deepEqual(sent[0].target, { channelId: "DCREATOR" });
+  await fire();
+  assert.deepEqual([posts().length, sent.length], [1, 2]);
+  room.peer = "USOMEONE";
+  await fire();
+  assert.equal(posts().length, 2);
 });

@@ -2,7 +2,7 @@
 id: top-ups
 title: Recargas e recarga automática
 summary: Como admins compram créditos extras com cartão ou Pix, configuram recarga automática ou lembrete de recarga por Pix com limite de gasto e encontram as faturas.
-source: 432c44dd786a
+source: 1b4822b0dbbb
 ---
 
 ## O que faz
@@ -33,7 +33,7 @@ Há três jeitos de adicionar créditos, todos na página "Cobrança":
 
 - O saldo mínimo deve ser menor que a quantidade de créditos do pacote. Se o saldo já estiver no mínimo ou abaixo dele ao salvar uma alteração, a Waka também compra um pacote ou envia uma fatura Pix. Gastos adicionais enquanto o saldo continua baixo não repetem a compra ou o lembrete.
 - O limite por período deve cobrir pelo menos um pacote. Os admins recebem um e-mail quando as recargas no cartão atingem 80% do limite. Se o próximo pacote ultrapassaria o limite, recebem apenas o aviso de pausa. As recargas podem voltar no próximo período ou se um admin aumentar o limite.
-- Os admins recebem um e-mail quando o uso de créditos do período atinge 70%, 90% ou 100%. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Com um pacote disponível configurado para recarga automática ou lembrete Pix, o aviso de uso só chega quando os créditos acabam.
+- Os admins recebem um e-mail quando o gasto atinge 70% e 90% dos créditos do plano no período, uma vez cada por ciclo, e quando os créditos acabam. Se um gasto cruzar vários níveis, o aviso indica o mais alto. Com um pacote disponível configurado para recarga automática ou lembrete Pix, o aviso de uso só chega quando os créditos acabam.
 - O maior pacote não está disponível para recarga automática; compre-o com "Recarregar".
 - Se uma cobrança no cartão precisar de confirmação extra, a recarga automática é desativada, e os admins recebem a fatura por e-mail para pagar.
 - As recargas não mudam o plano. Encerrar o plano Team mantém os créditos de recarga, mas novas recargas exigem um plano ativo.

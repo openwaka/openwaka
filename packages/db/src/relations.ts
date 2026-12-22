@@ -36,12 +36,16 @@ export const relations = defineRelations(tables, (r) => ({
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
+    usageReport: r.one.workspaceUsageReport({ from: r.organization.id, to: r.workspaceUsageReport.organizationId }),
   },
   creditGrant: {
     organization: r.one.organization({ from: r.creditGrant.organizationId, to: r.organization.id, optional: false }),
   },
   subscription: {
     organization: r.one.organization({ from: r.subscription.referenceId, to: r.organization.id, optional: false }),
+  },
+  workspaceUsageReport: {
+    organization: r.one.organization({ from: r.workspaceUsageReport.organizationId, to: r.organization.id, optional: false }),
   },
   member: {
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),
@@ -87,6 +91,10 @@ export const relations = defineRelations(tables, (r) => ({
     organization: r.one.organization({ from: r.connection.organizationId, to: r.organization.id, optional: false }),
     owner: r.one.member({ from: r.connection.ownerMemberId, to: r.member.id }),
     connectedBy: r.one.user({ from: r.connection.connectedByUserId, to: r.user.id }),
+    memberAccess: r.many.connectionMemberAccess({ from: r.connection.id, to: r.connectionMemberAccess.connectionId }),
+  },
+  connectionMemberAccess: {
+    member: r.one.member({ from: r.connectionMemberAccess.memberId, to: r.member.id, optional: false }),
   },
   mcpServer: {
     organization: r.one.organization({ from: r.mcpServer.organizationId, to: r.organization.id, optional: false }),

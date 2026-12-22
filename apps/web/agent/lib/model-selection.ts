@@ -6,7 +6,7 @@ import type { DynamicContext } from "eve/tools";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { isLocale, type Locale } from "../../lib/locale";
-import { deploymentModels, isAllowedModelId, modelDisplayName, MODEL_USE_DEFAULT } from "../../lib/model-catalog";
+import { deploymentModels, modelDisplayName, MODEL_USE_DEFAULT, resolveStoredModelId } from "../../lib/model-catalog";
 import { parseModelCommand, type ModelCommand } from "../../lib/model-command";
 import { modelEndpoint, statedContextWindow, usesModelEndpoint } from "../../lib/model-endpoint";
 import { chatAudience, teamAudience } from "./chat-audience";
@@ -32,16 +32,22 @@ export const turnModel = defineState<(TurnModel & { turnId: string }) | null>("w
 type ModelContext = Pick<DynamicContext, "messages" | "session" | "turn" | "memo">;
 
 async function latestCommand(ctx: ModelContext) {
-  const attrs = ctx.session.auth.current?.attributes;
+  const auth = ctx.session.auth.current;
+  const attrs = auth?.attributes;
+  if (auth?.authenticator === "waka-teams") {
+    // Eve keeps the opening delivery parts separate from injected channel context and conversation history.
+    const text = ctx.turn?.input.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
+    return parseModelCommand(text ?? "");
+  }
   // Slack wraps prior replies and channel history in the same user message. Only the signed trigger counts.
-  if (ctx.session.auth.current?.authenticator === "waka-slack" && attrs?.slackMessageTs) {
+  if (auth?.authenticator === "waka-slack" && attrs?.slackMessageTs) {
     const name = attrs.slackModelCommand;
     return name === "fast" || name === "deep" ? name : null;
   }
   const latest = (await ctx.messages()).findLast(message => message.role === "user");
   const content = latest?.content;
   const text = typeof content === "string" ? content : content?.map(part => part.type === "text" ? part.text : "").join("\n");
-  if (ctx.session.auth.current?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
+  if (auth?.authenticator === "waka-slack" && text?.includes("<slack_message")) return null;
   return parseModelCommand(text ?? "");
 }
 
@@ -60,7 +66,9 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     const target = scheduledOccurrenceId ? threadId : slackThreadId;
     const channelId = slack && typeof target === "string" ? /^([CG][A-Z0-9]+)(?::|$)/.exec(target)?.[1] : undefined;
     const command = scheduledOccurrenceId ? null : await latestCommand(ctx);
-    const internal = !slack || (!scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience));
+    const internal = slack
+      ? !scheduledOccurrenceId && auth.principalType === "user" && teamAudience((await chatAudience(ctx.session.auth, ctx.turn)).audience)
+      : auth.authenticator !== "waka-teams" || auth.attributes.teamsExternalFingerprint === undefined;
     const org = await db.query.organization.findFirst({
       where: { id: scope.orgId },
       columns: { defaultModel: true, fastModel: true, deepModel: true, replyLanguage: true },
@@ -78,7 +86,7 @@ export function resolveTurnModel(ctx: ModelContext, env: Env): Promise<TurnModel
     });
     const member = org?.members[0];
     const locale = isLocale(org?.replyLanguage) ? org.replyLanguage : isLocale(member?.user.locale) ? member.user.locale : "en";
-    const allowed = (id?: string | null) => isAllowedModelId(id, env) ? id : undefined;
+    const allowed = (id?: string | null) => resolveStoredModelId(id, env) ?? undefined;
     const fallback = allowed(org?.slackChannelPolicies[0]?.defaultModel) ?? allowed(member?.defaultModel)
       ?? allowed(org?.defaultModel) ?? deployment.workspace;
     const override = command === "fast" ? org?.fastModel : org?.deepModel;

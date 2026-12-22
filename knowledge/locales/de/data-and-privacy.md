@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 4e6575a73a9d
+source: 11836d3ff46b
 ---
 
 ## Überblick
@@ -14,7 +14,8 @@ In [Slack](channel-slack.md)-Kanälen und Gruppennachrichten kann Waka standardm
 Nur für Sie, auch für Admins gesperrt:
 
 - Ihr Verlauf in Einzelchats.
-- Private Dateien, verbundene Konten, geplante Aufgaben und persönliches Gedächtnis. Letzteres nutzt Waka nur in Einzelchats.
+- Private Dateien, geplante Aufgaben und persönliches Gedächtnis. Letzteres nutzt Waka nur in Einzelchats.
+- Ihre verbundenen Konten, außer für Personen, mit denen Sie [eines teilen](connected-accounts.md).
 
 Mit dem ganzen Team geteilt:
 
@@ -22,13 +23,14 @@ Mit dem ganzen Team geteilt:
 - Das Team teilt [Anweisungen für den Arbeitsbereich und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in einen privaten Chat.
 - Neue Docs sind auch bei Slack-Prüfung teamintern. Veröffentlicht ein Autor oder Admin sie, etwa per Slack-Button, kann jeder mit dem Link sie lesen.
 - Unter Mitglieder sehen Sie Name, E-Mail, Rolle, Beitrittsdatum und Verknüpfungen mit WhatsApp, Telegram oder iMessage (nur ja oder nein, nie Nummer oder Benutzername).
-- In verifizierten internen Chats und geplanten Aufgaben zeigt das [Verzeichnis](team-members-and-roles.md) Namen, E-Mail-Adressen und Slack-IDs an, auch von Vollmitgliedern des Slack-Workspaces, die Waka noch nicht beigetreten sind.
+- In verifizierten internen Chats und geplanten Aufgaben außerhalb von Microsoft Teams kann das [Verzeichnis](team-members-and-roles.md) Namen, E-Mail-Adressen und Slack-IDs von Kollegen anzeigen, auch von Vollmitgliedern des Slack-Workspaces, die Waka noch nicht beigetreten sind.
+- In einem verifizierten internen Teams-Gruppenchat oder -Kanal zeigt Waka nur Namen und verfügbare E-Mail-Adressen der Teilnehmenden dieser Unterhaltung.
 
 Nur Sie sehen Ihre Slack-Aktionen. Webhooks gelten für das Team.
 
 ## Verfügbarkeit und Voraussetzungen
 
-Gilt für Web-Chat, WhatsApp, Telegram, iMessage und Slack. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
+Gilt für Web-Chat, WhatsApp, Telegram, iMessage, Slack und das Teams-Pilotprojekt. Damit Dateien und Gedächtnis über Sitzungen hinweg erhalten bleiben, muss Speicher eingerichtet sein.
 
 Für den gehosteten Dienst gilt die Datenschutzerklärung auf openwaka.com. Bei Eigenbetrieb gilt die Ihres Betreibers. Er verantwortet Ihre Daten und muss externe Analyse- und Telemetrieexporte erst aktivieren.
 
@@ -39,9 +41,9 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 ## Verwendung
 
 - Lassen Sie Waka Privates in Ihren Dateien oder im persönlichen Gedächtnis speichern. Private Konten verbinden Sie unter Integrationen.
-- Zum Teilen nutzen Sie Teamdateien oder das Team-Gedächtnis, veröffentlichen ein Doc oder lassen einen Admin ein Teamkonto hinzufügen.
+- Zum Teilen nutzen Sie Teamdateien oder das Team-Gedächtnis, veröffentlichen ein Doc oder teilen ein Konto.
 - „Vergiss mein Berichtsformat.“ Das gilt überall, wo Waka diesen Eintrag nutzt.
-- Brechen Sie Aufgaben ab oder löschen Sie eigene Docs (Admins dürfen alle löschen). Trennen Sie private Konten unter Integrationen oder mit Bestätigung im Chat. Lösen Sie Verknüpfungen mit WhatsApp, Telegram oder iMessage unter Chat-Apps.
+- Brechen Sie Aufgaben ab oder löschen Sie eigene Docs (Admins dürfen alle löschen). Trennen Sie Ihre Konten unter Integrationen oder mit Bestätigung im Chat. Lösen Sie Verknüpfungen mit WhatsApp, Telegram oder iMessage unter Chat-Apps.
 - Ein Austritt im Profil oder die Entfernung durch einen Admin unter Mitglieder löst Ihre WhatsApp-, Telegram- und iMessage-Verknüpfungen für das Team.
 - Nur Admins können Teams löschen. Wählen Sie unter Team „Team löschen“, geben Sie den Teamnamen ein und bestätigen Sie den zweiten Prüfschritt. Waka deinstalliert die Slack-App und entfernt reine Slack-Mitglieder, die nur diesem Team angehören.
 - Wählen Sie im Profil „Konto löschen“, prüfen Sie die Folgen und bestätigen Sie den zweiten Schritt. Waka löscht Ihre privaten Chats, Dateien, Erinnerungen, Aufgaben, Verbindungen, offenen Slack-Prüfungen und unveränderten Doc-Entwürfe. Andere geteilte Docs, Skills und Gruppenchats bleiben mit anonymisierter Urheberschaft erhalten. Sind Sie das einzige Konsolenmitglied, wird das Team mitgelöscht, auch bei weiteren reinen Slack-Mitgliedern.
@@ -51,13 +53,14 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 
 - Nach Entfernung, Austritt oder Kontolöschung behalten Teams Ihre E-Mail-Adresse in Kleinbuchstaben, um den automatischen Slack-Beitritt zu blockieren, bis Sie wieder aufgenommen werden oder das Team gelöscht wird.
 - Wer Start-Guthaben erhielt, kann es nach Kontolöschung nicht erneut beziehen. Dafür bleibt nur ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID.
-- Admins haben keinen Zugriff auf Ihre privaten Dateien, Konten, Chats oder Ihr persönliches Gedächtnis.
+- Admins haben keinen Zugriff auf Ihre privaten Dateien, nicht mit ihnen geteilte Konten, Chats oder Ihr persönliches Gedächtnis.
 - Nachrichten aus öffentlichen Slack-Kanälen können in anderen internen Chats oder geplanten Berichten erscheinen. Der Verlauf privater und geteilter Kanäle bleibt im jeweiligen Kanal oder in Ihrer Direktnachricht. Der Verlauf gilt nie als Freigabe.
-- Die KI sieht die Namen der Absender in Slack. Die E-Mail-Adresse aus dem Profil sieht sie nur in Direktnachrichten zwischen zwei Personen und in Chats, die Waka als intern bestätigt hat.
+- Die KI sieht die Namen der Absender in Slack, aber nicht deren E-Mail-Adressen. E-Mail-Adressen von Mitgliedern sieht sie nur, wenn jemand Waka bittet, ein Teammitglied nachzuschlagen, und die von Admins bei Fragen zu Waka, Teamberechtigungen oder Admin-Kontakten.
 - Slack-Kanäle nutzen nie persönliches Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Teamressourcen nutzen und das Team-Gedächtnis lesen und ändern.
 - Geplante Team-Aufgaben laufen im Teamnamen ohne private Dateien oder Konten.
 - Legen Sie im intern lesbaren Team-Gedächtnis keine privaten Daten ab.
-- Das Trennen oder Verschieben eines WhatsApp-Kontos oder einer iMessage-Nummer löscht den Chatverlauf. Das Trennen von Slack löscht den gespeicherten Workspace-Zugriff.
+- Das Trennen oder Verschieben eines WhatsApp-Kontos oder einer iMessage-Nummer löscht den Chatverlauf. Das Trennen von Slack löscht den gespeicherten Workspace-Zugriff sofort und die [übrigen Slack-Daten](channel-slack.md) innerhalb von 14 Arbeitstagen.
+- Das [Teams-Pilotprojekt](channel-teams.md) speichert die Organisations-ID sowie Person und Zeitpunkt der Verknüpfung. Beim Trennen unter Chat-Apps oder Löschen des Teams entfallen die Verknüpfung, gespeicherte Kanalauszüge und die Einträge für Rückfragen. Entfernen Sie die App separat in Teams. Wenn Sie Waka im privaten Teams-Chat eine Datei senden, kann Waka sie dort lesen. Sie wird nicht automatisch in Ihrem Arbeitsbereich gespeichert. Dateien, die Sie über die Uploadkarte eines Kanals oder Gruppenchats hochladen, landen im Posteingang Ihres persönlichen Arbeitsbereichs. Wenn Sie eine Datei von Waka im privaten Chat annehmen, wird sie in Ihrem OneDrive gespeichert. Für Downloadkarten in Gruppenchats und Kanälen müssen Sie sich bei Waka anmelden. Der direkte Zugriff erfordert Leserechte für Dateien in der gesamten Microsoft-Organisation. Diese Berechtigung können Sie in Microsoft Entra widerrufen. Antworten in externen Unterhaltungen erfordern die Freigabe im privaten Chat der anfragenden Person. Waka prüft die Kanalmitglieder im Team, in dem die App installiert ist.
 - Als einziger Admin mit weiteren Konsolenmitgliedern müssen Sie vor der Kontolöschung unter Mitglieder einen Admin ernennen oder unter Team das Team löschen.
 - Offene oder aktive Stripe-Abos (auch zum Periodenende gekündigte) und offene Pix-Upgrade-Rechnungen blockieren die Teamlöschung, auch per Kontolöschung. Kündigen Sie zuerst unter Abrechnung. Bei Stripe-Ausfall versuchen Sie es später erneut. Nach Bestätigung beendet Waka offene Checkout-Sitzungen und storniert offene Aufladerechnungen vor der erneuten Abo-Prüfung.
 - Waka kann bereits an Slack, WhatsApp, Telegram oder iMessage gesendete Nachrichten und an externe Dienste des Betreibers übermittelte Telemetrie nicht löschen.

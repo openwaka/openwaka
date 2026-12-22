@@ -5,7 +5,7 @@ import { reportReturnSurface } from "@/lib/analytics/access-flow";
 import * as React from "react";
 import Link from "next/link";
 import { useChat } from "@chat-adapter/web/react";
-import { APICallError, generateId, type UIMessage } from "ai";
+import { APICallError, DefaultChatTransport, generateId, type UIMessage } from "ai";
 import { ArrowUp, ArrowUpRight, CalendarClock, Paperclip, Square, X } from "lucide-react";
 // Streamdown's word-by-word fade-in for the reply that is still streaming.
 import "streamdown/styles.css";
@@ -23,6 +23,12 @@ import { PageLoadError } from "@/components/page-header";
 import { WakaMark } from "@/components/waka-mark";
 import { ChatSkeleton } from "@/components/workbench-loading";
 import { ComposerAttachments, fileParts, UserAttachments, useChatAttachments } from "@/components/chat-attachments";
+import { ChatQueue } from "@/components/chat-queue";
+import { CHAT_UPLOAD_MAX_FILES } from "@/lib/chat-upload-limits";
+import {
+  SEND_MODE_KEY, alternateSend, longPasteFile, nextQueued, preferredMode, queuedUser, restorePaste, withSteers,
+  type QueuedMessage, type SendMode,
+} from "@/lib/web-chat-queue";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { trackProductEvent } from "@/lib/analytics/product-client";
 import type { ChatAppId } from "@/lib/chat-apps";
@@ -58,7 +64,7 @@ const HISTORY_REFRESH_MS = 30_000;
 const PENDING_REFRESH_MS = 5_000;
 const MAX_REPLY_WAIT_MS = 30 * 60_000;
 
-type InterruptedSend = { user: UIMessage; priorId?: string; since: number; confirmed: boolean };
+type InterruptedSend = { steer?: boolean; user: UIMessage; priorId?: string; since: number; confirmed: boolean };
 type ChatHistory = { messages: UIMessage[]; pending?: string[]; handled?: string[] };
 
 /** Chat with the team's Waka in the browser. The server picks the conversation from the signed-in member and team. */
@@ -96,6 +102,15 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const { state: skillsState } = useSkillsList();
   const [promptHistory, setPromptHistory] = React.useState<Record<string, PromptHistoryEntry>>({});
   const submittingOptionRef = React.useRef(false);
+  const [mode, setMode] = React.useState<SendMode>(preferredMode);
+  const [queue, setQueue] = React.useState<QueuedMessage[]>([]);
+  const [paused, setPaused] = React.useState(false);
+  const [steers, setSteers] = React.useState<UIMessage[]>([]);
+  const steerControllers = React.useRef(new Set<AbortController>());
+  React.useEffect(() => {
+    const controllers = steerControllers.current;
+    return () => { for (const controller of controllers) controller.abort(); };
+  }, []);
   const [interrupted, setInterrupted] = React.useState<InterruptedSend[]>([]);
   const pending = interrupted.find(send => send.confirmed);
   const [introReply, setIntroReply] = React.useState<string | null>(null);
@@ -121,6 +136,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       timedOut.current = false;
       const index = sent.findLastIndex(message => message.role === "user");
       const user = sent[index];
+      if (isAbort || isError || isDisconnect) setPaused(true);
       if (isAbort || !user) return;
       const priorId = sent[index - 1]?.id;
       const last = sent.at(-1);
@@ -142,6 +158,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   });
 
   function rejectSend(user: UIMessage, priorId?: string, emptyReplyId?: string) {
+    setPaused(true);
     if (user.parts.some(isIntro)) return;
     trackProductEvent("waka_message_send_failed", { org_id: orgId, channel: "web", reason: "admission_unconfirmed" });
     setSendFailed(true);
@@ -167,6 +184,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const canRestore = React.useRef(emptyDraft);
   React.useLayoutEffect(() => { canRestore.current = emptyDraft; });
   const filePicker = React.useRef<HTMLInputElement>(null);
+  const dragDepth = React.useRef(0);
   const [dragging, setDragging] = React.useState(false);
   const input = React.useRef<HTMLTextAreaElement>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
@@ -241,7 +259,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     input.current?.focus();
   }
   const streaming = status === "submitted" || status === "streaming";
-  const busy = streaming || stopping;
+  const busy = streaming || stopping || steers.length > 0;
+  const running = busy || !!pending;
   useHistoryRefresh(messages, streaming, interrupted, (history) => {
     if (history && !streaming) {
       const known = new Map(messages.map(message => [message.id, textOf(message)]));
@@ -249,10 +268,15 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     const next: InterruptedSend[] = [];
     for (const send of interrupted) {
+      // Keep the optimistic bubble until the main SDK stream can be replaced by history.
+      if (send.steer && streaming) {
+        next.push(send);
+        continue;
+      }
       const id = send.user.id;
       const recovered = history?.messages.some(message => message.role === "assistant" && message.id.startsWith(webReplyPrefix(id)) && textOf(message));
       if (recovered) {
-        if (!send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
+        if (!send.steer && !send.user.parts.some(isIntro)) trackProductEvent("waka_reply_stream_recovered", {
           org_id: orgId, recovery_method: "history", delay_ms: Date.now() - send.since,
         });
         continue;
@@ -276,11 +300,12 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     return () => window.clearTimeout(timer);
   }, [interrupted]);
   const last = messages.at(-1);
-  const working = Boolean(pending) || (streaming && (last?.role !== "assistant" || !textOf(last)));
+  const working = Boolean(pending) || ((streaming || steers.length > 0) && (last?.role !== "assistant" || !textOf(last)));
   const visible = React.useMemo(
-    () => messages.filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
+    () => withSteers(messages, [...interrupted.filter(item => item.steer).map(item => item.user), ...steers])
+      .filter((message) => (textOf(message) || (message.role === "user" && fileParts(message).length)) &&
       !(message.role === "user" && message.parts.some(isIntro))),
-    [messages],
+    [messages, steers, interrupted],
   );
   const visibleItems = React.useMemo(
     () => visible.map((message) => ({ id: message.id, role: message.role, text: textOf(message) })),
@@ -367,10 +392,67 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     return () => window.clearTimeout(timer);
   }, [empty, sendMessage]);
 
-  function send() {
+  // useChat owns the live assistant bubble. A second SDK transport consumes its own
+  // stream without replacing that bubble. Eve stores the shared reply once in history.
+  async function steer(user: UIMessage) {
+    const controller = new AbortController();
+    steerControllers.current.add(controller);
+    setSteers(current => [...current, user]);
+    try {
+      const stream = await new DefaultChatTransport({ api: CHAT_API }).sendMessages({
+        trigger: "submit-message", chatId: "chat", messageId: undefined, messages: [user], abortSignal: controller.signal,
+      });
+      const reader = stream.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value.type === "error") {
+          rejectSend(user);
+          return;
+        }
+      }
+    } catch (error) {
+      if (APICallError.isInstance(error) && error.statusCode !== 504) {
+        rejectSend(user);
+        return;
+      }
+      // A disconnect can follow admission. Reconcile the exact receipt without replaying.
+    } finally {
+      steerControllers.current.delete(controller);
+      setSteers(current => current.filter(item => item.id !== user.id));
+    }
+    if (!controller.signal.aborted) {
+      setInterrupted(current => [...current, { user, steer: true, since: Date.now(), confirmed: false }]);
+    }
+  }
+
+  function submit(user: UIMessage) {
+    setSendFailed(false);
+    setStopFailed(false);
+    if (streaming || steers.length) void steer(user);
+    else {
+      setRequest({ id: user.id, started: performance.now() });
+      void sendMessage(user);
+    }
+  }
+
+  const next = nextQueued(queue, { busy, pending: interrupted.length > 0, activePromptId, paused: paused || sendFailed || !!error });
+  const flush = React.useEffectEvent((item: QueuedMessage) => {
+    if (item !== next) return;
+    setQueue(current => current.slice(1));
+    trackProductEvent("waka_composer_action", { org_id: orgId, action: "flush" });
+    submit(queuedUser(item));
+  });
+  React.useEffect(() => {
+    if (!next) return;
+    const timer = window.setTimeout(() => flush(next));
+    return () => window.clearTimeout(timer);
+  }, [next]);
+
+  function send(alternate = false) {
     const text = draft.trim();
     const files = attachments.files;
-    if ((!text && !files.length) || busy || attachments.blocked) return;
+    if ((!text && !files.length) || stopping || attachments.blocked || (running && activePromptId)) return;
     const options = activePromptId && !files.length ? resolvedPrompts[lastIndex]?.prompt.options : undefined;
     const choice = (options?.[1]?.budget || options?.[1]?.always) && options.find(option => text === String(option.index) || text === option.label);
     if (activePromptId) {
@@ -380,13 +462,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     }
     setDraft("");
     attachments.clear();
-    setSendFailed(false);
-    setStopFailed(false);
-    const id = generateId();
-    setRequest({ id, started: performance.now() });
-    const parts: UIMessage["parts"] = [...files];
-    if (text) parts.push({ type: "text", text: choice?.label ?? text });
-    void sendMessage({ id, parts, metadata: choice?.budget ?? choice?.always });
+    const item = { id: generateId(), text: choice?.label ?? text, files, createdAt: Date.now() };
+    const queueThis = alternate ? mode === "steer" : mode === "queue";
+    if (running && queueThis) {
+      if (!queue.length) setPaused(false);
+      setQueue(current => [...current, item]);
+      trackProductEvent("waka_composer_action", { org_id: orgId, action: "queue" });
+      return;
+    }
+    if (running) trackProductEvent("waka_composer_action", { org_id: orgId, action: "steer" });
+    submit({ ...queuedUser(item), metadata: choice?.budget ?? choice?.always });
   }
 
   const selectPromptOption = React.useCallback((messageId: string, option: ChatPromptOption) => {
@@ -405,7 +490,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     });
   }, [busy, sendMessage, setRequest, setStopFailed]);
 
-  const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : undefined);
+  const stopTarget = pending?.user.id ?? (streaming ? messages.findLast(message => message.role === "user")?.id : steers[0]?.id);
   const currentTarget = React.useRef(stopTarget);
   React.useLayoutEffect(() => {
     currentTarget.current = stopTarget;
@@ -415,11 +500,13 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   async function stopTurn() {
     const messageId = stopTarget;
     if (!messageId || stopping) return;
+    setPaused(true);
     setStopping(true);
     setStopFailed(false);
     try {
       if (!await stopWebSend(messageId, () => currentTarget.current === messageId)) return;
       if (!pending) await stop();
+      for (const controller of steerControllers.current) controller.abort();
       setInterrupted(current => current.filter(send => send.user.id !== messageId));
     } catch {
       setStopFailed(true);
@@ -429,7 +516,34 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]">
+    <div className="relative mx-auto flex h-[calc(100svh-7.5rem)] w-full max-w-3xl flex-col md:h-[calc(100svh-6rem)]"
+      onDragEnter={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        dragDepth.current++;
+        setDragging(true);
+      }}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) setDragging(false);
+      }}
+      onDrop={event => {
+        dragDepth.current = 0;
+        setDragging(false);
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        attachments.add(event.dataTransfer.files, "drop");
+        input.current?.focus();
+      }}
+    >
+      {dragging && <div role="status" className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-primary/60 bg-background/90 font-medium backdrop-blur-sm">
+        <Paperclip aria-hidden className="size-7 text-primary" />{t("chatDropFiles")}
+      </div>}
       <h1 className="sr-only">{t("navChat")}</h1>
       {visible.length === 0 && !waiting ? (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 text-center">
@@ -512,6 +626,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
         restore={user => { restoreDraft(user); input.current?.focus(); }}
         discard={id => setRejected(current => current.filter(item => item.id !== id))} />
       <ChatAppsHint chatApps={chatApps} />
+      <ChatQueue items={queue} paused={paused} canSend={!stopping && !activePromptId} canEdit={emptyDraft}
+        onAction={(action, item) => {
+          setQueue(current => current.filter(entry => entry.id !== item.id));
+          trackProductEvent("waka_composer_action", { org_id: orgId, action });
+          if (action === "send_now") submit(queuedUser(item));
+          if (action === "edit") {
+            restoreDraft(queuedUser(item));
+            input.current?.focus();
+          }
+        }} />
       <form
         className={cn(
           "relative rounded-2xl border border-input bg-card transition-colors focus-within:border-input-hover dark:bg-input/30",
@@ -521,23 +645,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
           event.preventDefault();
           send();
         }}
-        onDragOver={(event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
-          event.preventDefault();
-          setDragging(false);
-          attachments.add(event.dataTransfer.files, "drop");
-          input.current?.focus();
-        }}
       >
         <ComposerAttachments items={attachments.items} skipped={attachments.skipped} onAcknowledgeSkipped={attachments.acknowledgeSkipped}
+          onInline={(id, paste) => {
+            attachments.remove(id);
+            const result = restorePaste(draft, paste, input.current?.selectionStart ?? draft.length);
+            setDraft(result.value);
+            input.current?.focus();
+            requestAnimationFrame(() => input.current?.setSelectionRange(result.caret, result.caret));
+            trackProductEvent("waka_composer_action", { org_id: orgId, action: "keep_inline" });
+          }}
           onRemove={attachments.remove} onRetry={attachments.retry} />
         {matches.length > 0 && (
           <ul id="skill-suggestions" role="listbox" aria-label={t(prefix ? "modelCommands" : "navSkills")}
@@ -557,6 +674,21 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
               </li>
             ))}
           </ul>
+        )}
+        {running && !activePromptId && (
+          <div className="flex justify-end px-2 pt-2">
+            <div role="group" title={t("chatModeHint")} aria-label={t("chatModeHint")} className="flex rounded-lg bg-muted p-0.5 text-xs">
+              {(["steer", "queue"] as const).map(value => (
+                <button key={value} type="button" aria-pressed={mode === value}
+                  className="rounded-md px-3 py-1.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  onClick={() => {
+                    setMode(value);
+                    try { localStorage.setItem(SEND_MODE_KEY, value); } catch { /* Private browsing can disable storage. */ }
+                    input.current?.focus();
+                  }}>{t(value === "queue" ? "chatQueue" : "chatSteer")}</button>
+              ))}
+            </div>
+          </div>
         )}
         <div className="flex items-end gap-1.5 py-2 pr-2 pl-2.5">
           <input
@@ -598,7 +730,16 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
               onBlur={() => setCaret(null)}
               onPaste={(event) => {
                 const files = [...event.clipboardData.files];
-                if (!files.length) return;
+                if (!files.length) {
+                  if (attachments.items.length >= CHAT_UPLOAD_MAX_FILES) return;
+                  const text = event.clipboardData.getData("text/plain");
+                  const file = longPasteFile(text, attachments.items.map(item => item.name));
+                  if (!file) return;
+                  event.preventDefault();
+                  const { selectionStart: start, selectionEnd: end } = event.currentTarget;
+                  attachments.add([file], "paste", { text, draft, start, end });
+                  return;
+                }
                 // Pasting a screenshot attaches it; pasted text, if any, still goes into the box.
                 if (!event.clipboardData.getData("text/plain")) event.preventDefault();
                 attachments.add(files, "paste");
@@ -629,9 +770,10 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                   complete(choice);
                   return;
                 }
-                if (event.key !== "Enter" || event.shiftKey) return;
+                const alternate = alternateSend(event);
+                if (event.key !== "Enter" || (event.shiftKey && !alternate)) return;
                 event.preventDefault();
-                send();
+                send(alternate);
               }}
               placeholder={t("chatPlaceholder")}
               aria-label={t("chatPlaceholder")}
@@ -653,11 +795,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
               <Square aria-hidden className="size-3 fill-current" />
             </button>
           )}
-          {!busy && (
+          {(!running || !emptyDraft) && (
             <button
               type="submit"
-              disabled={(!draft.trim() && !attachments.files.length) || attachments.blocked}
-              aria-label={t("chatSend")}
+              disabled={stopping || (!draft.trim() && !attachments.files.length) || attachments.blocked}
+              aria-label={running ? `${t("chatSend")} · ${t(mode === "queue" ? "chatQueue" : "chatSteer")}` : t("chatSend")}
               className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:bg-muted disabled:text-subtle-foreground"
             >
               <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import test from "node:test";
+import { inboundUrl } from "../../lib/event-links";
 import { scrubTraceText } from "../../lib/trace-links";
+import eventsChannel from "../channels/events";
 import { authenticatedPayload, eventPrompt } from "./event-payload";
 
 const secret = randomBytes(32).toString("hex");
@@ -43,7 +45,14 @@ test("payload cannot close its untrusted data block", () => {
 
 test("setup links and webhook credentials do not reach traces", () => {
   for (const target of ["agent", "web"] as const) {
-    const urls = ["/webhook-setup/" + secret, "/api/webhook-setup/" + secret + "/reveal", "/api/webhooks/test?token=" + secret];
+    const urls = ["/webhook-setup/" + secret, "/api/webhook-setup/" + secret + "/reveal", "/eve/v1/events/test?token=" + secret];
     assert.ok(!scrubTraceText(JSON.stringify(urls), target).includes(secret));
   }
+});
+
+test("inbound webhook URL targets Eve's /eve/v1/events route directly for Vercel Service compatibility", () => {
+  const registered = eventsChannel.routes.map(route => `${route.method} ${route.path}`);
+  assert.deepEqual(registered, ["POST /eve/v1/events/:sourceId"]);
+  const pathname = new URL(inboundUrl("src_123")).pathname;
+  assert.equal(pathname, "/eve/v1/events/src_123");
 });

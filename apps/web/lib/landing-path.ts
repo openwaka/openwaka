@@ -17,6 +17,7 @@ export const PLAYBOOKS_PATH = "/playbooks";
 export const PRICING_PATH = "/pricing";
 export const EXPERTS_PATH = "/experts";
 export const SLACK_PATH = "/slack";
+export const TEAMS_PATH = "/teams";
 
 /** Public legal and support pages (`/privacy`, `/terms`, `/support`), in display order. */
 export const PRIVACY_PATH = "/privacy";

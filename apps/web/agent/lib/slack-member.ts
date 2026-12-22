@@ -29,6 +29,9 @@ export type SlackUser = {
   is_restricted?: boolean;
   is_ultra_restricted?: boolean;
   is_email_confirmed?: boolean;
+  is_admin?: boolean;
+  is_owner?: boolean;
+  is_primary_owner?: boolean;
   tz?: string;
   real_name?: string;
   profile?: { email?: unknown; real_name?: string; display_name?: string };

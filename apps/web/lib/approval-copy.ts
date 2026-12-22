@@ -9,6 +9,69 @@ export const WORKSPACE_APPROVAL_COPY = {
   de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Anweisungen für den Arbeitsbereich", clear: "Anweisungen löschen" },
 };
 
+/** First lines of the cards for account, Doc, task and team settings changes. What follows can be in any language. */
+export const SETTINGS_APPROVAL_HEADINGS = {
+  en: {
+    share: "Share this account with teammates?", leave: "Remove this shared account from your list?",
+    renameDoc: "Rename this Doc?", restoreDoc: "Restore an earlier version of this Doc?", runTask: "Run this scheduled task now?",
+    skillOn: "Turn on this skill for the whole team?", skillOff: "Turn off this skill for the whole team?",
+    mcp: "Change this MCP server for the whole team?", invite: "Invite these people to the team?", credits: "Ask the team admins for more credits?",
+  },
+  zh: {
+    share: "把这个账号共享给同事？", leave: "把这个共享账号从你的列表移除？",
+    renameDoc: "重命名这份文档？", restoreDoc: "恢复这份文档的旧版本？", runTask: "现在运行这个定时任务？",
+    skillOn: "为整个团队开启这个技能？", skillOff: "为整个团队关闭这个技能？",
+    mcp: "为整个团队更改这个 MCP 服务器？", invite: "邀请这些人加入团队？", credits: "请团队管理员增加积分？",
+  },
+  "pt-BR": {
+    share: "Compartilhar esta conta com colegas?", leave: "Remover esta conta compartilhada da sua lista?",
+    renameDoc: "Renomear este documento?", restoreDoc: "Restaurar uma versão anterior deste documento?", runTask: "Executar esta tarefa agendada agora?",
+    skillOn: "Ativar esta habilidade para toda a equipe?", skillOff: "Desativar esta habilidade para toda a equipe?",
+    mcp: "Alterar este servidor MCP para toda a equipe?", invite: "Convidar estas pessoas para a equipe?", credits: "Pedir mais créditos aos administradores da equipe?",
+  },
+  de: {
+    share: "Dieses Konto mit Teammitgliedern teilen?", leave: "Dieses geteilte Konto aus Ihrer Liste entfernen?",
+    renameDoc: "Dieses Dokument umbenennen?", restoreDoc: "Eine frühere Version dieses Dokuments wiederherstellen?", runTask: "Diese geplante Aufgabe jetzt ausführen?",
+    skillOn: "Diesen Skill für das ganze Team aktivieren?", skillOff: "Diesen Skill für das ganze Team deaktivieren?",
+    mcp: "Diesen MCP-Server für das ganze Team ändern?", invite: "Diese Personen ins Team einladen?", credits: "Die Team-Admins um mehr Credits bitten?",
+  },
+} satisfies Record<Locale, Record<string, string>>;
+
+type SlackChannelCopy = {
+  createPublic: string; createPrivate: string; invite: string; join: string;
+  channel: string; people: string; you: string; publicNote: string; historyNote: string; joinFirst: string; joinNote: string;
+};
+export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
+  en: {
+    createPublic: "Create a public Slack channel?", createPrivate: "Create a private Slack channel?",
+    invite: "Invite people to this Slack channel?", join: "Let Waka join this Slack channel?",
+    channel: "Channel: ", people: "People: ", you: "you", publicNote: "Anyone in the workspace can find and join it.",
+    historyNote: "They can read earlier messages in this private channel.", joinFirst: "Waka will join the channel first.",
+    joinNote: "Waka can read messages there and replies when mentioned.",
+  },
+  zh: {
+    createPublic: "创建公开的 Slack 频道？", createPrivate: "创建私密的 Slack 频道？",
+    invite: "邀请成员加入这个 Slack 频道？", join: "让 Waka 加入这个 Slack 频道？",
+    channel: "频道：", people: "成员：", you: "你", publicNote: "工作区里的任何人都能找到并加入。",
+    historyNote: "他们能看到这个私密频道以前的消息。", joinFirst: "Waka 会先加入这个频道。",
+    joinNote: "加入后，Waka 能读取频道消息，有人 @ 它时会回复。",
+  },
+  "pt-BR": {
+    createPublic: "Criar um canal público no Slack?", createPrivate: "Criar um canal privado no Slack?",
+    invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Waka entre neste canal do Slack?",
+    channel: "Canal: ", people: "Pessoas: ", you: "você", publicNote: "Qualquer pessoa do workspace pode encontrar o canal e entrar nele.",
+    historyNote: "Elas poderão ler as mensagens anteriores deste canal privado.", joinFirst: "A Waka vai entrar no canal primeiro.",
+    joinNote: "A Waka poderá ler as mensagens do canal e responder quando for mencionada.",
+  },
+  de: {
+    createPublic: "Öffentlichen Slack-Kanal erstellen?", createPrivate: "Privaten Slack-Kanal erstellen?",
+    invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Waka diesem Slack-Kanal beitreten?",
+    channel: "Kanal: ", people: "Personen: ", you: "Sie", publicNote: "Alle im Workspace können ihn finden und beitreten.",
+    historyNote: "Sie können frühere Nachrichten in diesem privaten Kanal lesen.", joinFirst: "Waka tritt dem Kanal zuerst bei.",
+    joinNote: "Waka kann dort Nachrichten lesen und antwortet bei Erwähnung.",
+  },
+};
+
 export const APPROVAL_COPY: Record<Locale, {
   usageLimitPrompt: string;
   approve: string;
@@ -113,6 +176,12 @@ export const EVENT_APPROVAL_COPY = {
  */
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
+    for (const locale of LOCALES) {
+      if (Object.values(SETTINGS_APPROVAL_HEADINGS[locale]).some(heading => prompt.startsWith(heading))) return locale;
+    }
+    if (prompt.startsWith("Rename ")) return "en";
+    if (prompt.startsWith("Renomear ")) return "pt-BR";
+    if (/^[^\n]+-Kont(?:o|en) umbenennen\?/.test(prompt)) return "de";
     if (prompt.startsWith("Change tool permissions?") || prompt.startsWith("Run this lookup")) return "en";
     if (prompt.startsWith("Alterar permissões das ferramentas?")) return "pt-BR";
     if (prompt.startsWith("Tool-Berechtigungen ändern?") || prompt.startsWith("Diese Abfrage ")) return "de";
@@ -122,6 +191,9 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     // The instructions preview may be in a different language from the card.
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
+      // Channel and member names can be in any language.
+      const { createPublic, createPrivate, invite, join } = SLACK_CHANNEL_COPY[locale];
+      if ([createPublic, createPrivate, invite, join].some(heading => prompt.startsWith(heading))) return locale;
     }
     // An event handler's prompt ends with its instruction or script, in any language.
     for (const locale of LOCALES) {

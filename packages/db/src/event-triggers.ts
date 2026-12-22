@@ -11,7 +11,7 @@ type Handler = typeof handler.$inferSelect;
 type SourceInput = { kind: "webhook"; name: string; authMode: NonNullable<Source["webhookAuthMode"]> }
   | { kind: "slack_channel"; name: string; slackTeamId: string; slackChannelId: string | null }
   | { sourceId: string };
-type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource">>;
+type Instruction = Pick<Handler, "title" | "instruction"> & Partial<Pick<Handler, "filterDescription" | "handlerType" | "scriptSource" | "deliveryChannel">>;
 
 export const MAX_SCRIPT_SOURCE = 16_000;
 export class EventHandlerConfigError extends Error {}
@@ -74,12 +74,19 @@ export async function eventTriggers(actor: Actor, tx: Database = db) {
   return { sources, items };
 }
 
+async function checkDelivery(tx: Database, organizationId: string, channel?: Handler["deliveryChannel"]) {
+  if (channel === "slack_dm" && !await tx.query.slackConnection.findFirst({ where: { organizationId }, columns: { id: true } })) {
+    throw new EventHandlerConfigError("Slack is not connected. Connect Slack to the team first, or deliver to web chat.");
+  }
+}
+
 export async function createEventTrigger(actor: Actor, input: SourceInput, instruction: Instruction) {
   const handlerType = instruction.handlerType ?? "agent";
   const scriptSource = validScript(handlerType, instruction.scriptSource);
   return transaction(async tx => {
     const member = await membership(actor, tx);
     const common = { organizationId: actor.organizationId, createdByUserId: actor.userId };
+    await checkDelivery(tx, actor.organizationId, instruction.deliveryChannel);
     let parent;
     let token;
     if ("sourceId" in input) {
@@ -102,13 +109,13 @@ export async function createEventTrigger(actor: Actor, input: SourceInput, instr
     const [created] = await tx.insert(handler).values({
       ...common, sourceId: parent.id, visibility: parent.kind === "slack_channel" ? "personal" : "org",
       title: instruction.title, instruction: instruction.instruction, filterDescription: instruction.filterDescription,
-      handlerType, scriptSource,
+      handlerType, scriptSource, deliveryChannel: instruction.deliveryChannel,
     }).returning({ id: handler.id });
     return { sourceId: parent.id, kind: parent.kind, handlerId: created.id, token };
   });
 }
 
-type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null };
+type Change = "delete" | { status: Handler["status"] } | { instruction?: string; scriptSource?: string | null; deliveryChannel?: Handler["deliveryChannel"] };
 export async function changeEventHandler(actor: Actor, id: string, change: Change) {
   return transaction(async tx => {
     const current = (await eventTriggers(actor, tx)).items.find(item => item.id === id && item.canManage);
@@ -118,12 +125,13 @@ export async function changeEventHandler(actor: Actor, id: string, change: Chang
       const [deleted] = await tx.delete(handler).where(where).returning({ id: handler.id });
       return deleted ? current : null;
     }
+    if ("deliveryChannel" in change) await checkDelivery(tx, actor.organizationId, change.deliveryChannel);
     const [next] = await tx.update(handler).set({
       ...change,
       ...("scriptSource" in change && change.scriptSource !== undefined && { scriptSource: validScript(current.handlerType, change.scriptSource) }),
       ...("status" in change && change.status === "active" && current.status === "paused" && { consecutiveFailures: 0, lastError: null }),
     }).where(where).returning();
-    return next ? { ...current, status: next.status, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
+    return next ? { ...current, status: next.status, deliveryChannel: next.deliveryChannel, instruction: next.instruction, scriptSource: next.scriptSource, lastError: next.lastError, consecutiveFailures: next.consecutiveFailures, updatedAt: next.updatedAt } : null;
   });
 }
 
@@ -137,27 +145,29 @@ export async function issueWebhookSetup(actor: Actor, sourceId: string) {
   });
 }
 
-export async function webhookSetup(token: string, userId: string, consume: boolean) {
+export async function webhookSetup(token: string, userId: string, consume: boolean, tx?: Database) {
   const missing = { state: "missing" } as const;
   const expired = { state: "expired" } as const;
   if (!/^[a-f0-9]{64}$/.test(token)) return missing;
-  return transaction(async tx => {
+  const runInTx = async (dbTx: Database) => {
     const key = hash(token);
-    const item = await tx.query.eventSource.findFirst({
+    const item = await dbTx.query.eventSource.findFirst({
       where: { setupTokenHash: key, kind: "webhook" },
       columns: { id: true, organizationId: true, createdByUserId: true, ownerMemberId: true, setupTokenConsumedAt: true, setupTokenExpiresAt: true },
     });
     if (!item) return missing;
-    const member = await tx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
+    const member = await dbTx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
     if (!member || (item.ownerMemberId ? item.ownerMemberId !== member.id : member.role !== "admin" && item.createdByUserId !== userId)) return missing;
     if (item.setupTokenConsumedAt || !item.setupTokenExpiresAt || item.setupTokenExpiresAt <= new Date()) return expired;
     if (!consume) return { state: "ready" } as const;
-    const [row] = await tx.update(source).set({ setupTokenConsumedAt: sql`now()` }).where(and(
-      eq(source.id, item.id), eq(source.setupTokenHash, key), isNull(source.setupTokenConsumedAt), gt(source.setupTokenExpiresAt, sql`now()`),
+    const nowUtc = sql`clock_timestamp() AT TIME ZONE 'UTC'`;
+    const [row] = await dbTx.update(source).set({ setupTokenConsumedAt: nowUtc }).where(and(
+      eq(source.id, item.id), eq(source.setupTokenHash, key), isNull(source.setupTokenConsumedAt), gt(source.setupTokenExpiresAt, nowUtc),
     )).returning({ sealed: source.webhookSecretSealed, mode: source.webhookAuthMode });
     if (!row?.sealed) return expired;
     return { state: "ready", sourceId: item.id, mode: row.mode, secret: openChannelSecret(row.sealed) } as const;
-  });
+  };
+  return tx ? runInTx(tx) : transaction(runInTx);
 }
 
 const pending = inArray(run.status, ["queued", "running"]);
@@ -271,6 +281,9 @@ export async function startEventRun(id: string) {
       await settleRun(tx, id, "failed", "The creator is no longer a team member.");
       return;
     }
+    const started = { item, memberId: recipient.id, userId, turnId: randomUUID(), segmentId: randomUUID() };
+    // Finding the creator's Slack DM takes calls to Slack, so that chat is recorded later, outside this transaction.
+    if (item.deliveryChannel === "slack_dm") return { ...started, chat: null };
     const threadId = webThreadId(recipient.id);
     const chat = item.targetChatId
       ? await tx.query.chat.findFirst({ where: { id: item.targetChatId, organizationId } })
@@ -279,16 +292,29 @@ export async function startEventRun(id: string) {
       await settleRun(tx, id, "failed", "Delivery chat unavailable.");
       return;
     }
-    const turnId = randomUUID();
-    const segmentId = randomUUID();
-    // A script has no model turn to record or bill.
-    if (item.handlerType === "agent") {
-      await tx.insert(message).values([
-        { id: turnId, organizationId, chatId: chat.id, role: "user", parts: [], turnId, createdByUserId: userId },
-        { id: segmentId, organizationId, chatId: chat.id, role: "assistant", parts: [], turnId, status: "unknown" },
-      ]);
-      await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, id));
-    }
-    return { item, threadId, memberId: recipient.id, userId, turnId, segmentId, chatId: chat.id };
+    if (item.handlerType === "agent") await recordTurn(tx, id, started, chat.id);
+    return { ...started, chat: { id: chat.id, threadId } };
+  });
+}
+
+type StartedRun = { item: Handler; memberId: string; userId: string; turnId: string; segmentId: string };
+
+/** The billing anchor and reply of an agent run. A script has no model turn to record or bill. */
+async function recordTurn(tx: Database, runId: string, { item: { organizationId }, userId, turnId, segmentId }: StartedRun, chatId: string) {
+  await tx.insert(message).values([
+    { id: turnId, organizationId, chatId, role: "user", parts: [], turnId, createdByUserId: userId },
+    { id: segmentId, organizationId, chatId, role: "assistant", parts: [], turnId, status: "unknown" },
+  ]);
+  await tx.update(run).set({ turnMessageId: turnId }).where(eq(run.id, runId));
+}
+
+/** Record the creator's Slack DM as the chat of an agent run that delivers there. */
+export function startSlackEventTurn(runId: string, started: StartedRun, channelId: string) {
+  return transaction(async tx => {
+    const chat = await ensureChat({
+      organizationId: started.item.organizationId, platform: "slack", chatType: "p2p", channelId, threadRootId: started.memberId,
+    }, tx);
+    await recordTurn(tx, runId, started, chat.id);
+    return { id: chat.id, threadId: channelId };
   });
 }

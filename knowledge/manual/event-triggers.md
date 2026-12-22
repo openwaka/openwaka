@@ -13,7 +13,7 @@ ownerDoc: docs/scheduled-tasks.md
 
 ## What it does
 
-Waka can respond when another app sends an update or someone writes in Slack. The source tells Waka where to listen. Each handler tells it what to do. For example, a store can send order updates and Waka can flag orders that need a call. Results go to the creator’s private web chat.
+Waka can respond when another app sends an update or someone writes in Slack. The source tells Waka where to listen. Each handler tells it what to do. For example, a store can send order updates and Waka can flag orders that need a call. Results go to the creator’s private **Web chat** by default. Choose **Slack DM** to receive them privately in Slack, or ask Waka to switch delivery later.
 
 Choose one of two types for each handler:
 
@@ -24,13 +24,16 @@ Choose one of two types for each handler:
 
 Ask in a signed-in or linked internal chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
 
+Connect Slack before choosing **Slack DM**. Waka checks the creator’s Slack account each time. If it cannot verify the account or Slack disconnects, delivery fails. For a new direct conversation, Waka may send the handler title first.
+
 ## How to use it
 
 1. Ask “When an order arrives, tell me if delivery takes over a week” or “Watch #sales for requests for a quote.” For a script, ask “Write a script that tells me about orders over $500 and ignores the rest.” Check the source and instructions before approving. The approval shows the whole script. If it is too long for your chat app, Waka asks you to continue in web chat.
 2. For a webhook, open the setup link in your private web chat. Sign in and choose **Reveal credential**. Copy the details into the sending app. If it cannot sign updates, ask for a link with a shared token when creating the webhook. Keep that entire address private.
 3. Ask Waka to try a sample order. A preview shows the reply or the script’s result without sending it, reaching the internet, or changing other apps. A real test needs your approval.
 4. In **Scheduled tasks**, choose **Event handlers**. **New handler** creates a webhook handler there, with your own script if you have one. Expand a row to read its script, inspect its last run, pause, resume or delete it. **New setup link** replaces the previous link. Each link works once within 30 minutes.
-5. If a script fails, ask Waka “Why did my order alert stop? Fix it and try it on a sample order.” You approve the corrected script, then resume the handler.
+5. For **Script**, open **Test script** before saving. Edit the sample event in JSON and choose **Run preview**. Within 30 seconds the preview shows what the script printed, whether it would skip the event, or a Python error you can fix. It runs offline, sends nothing, saves no run and uses no credits.
+6. If a script fails, ask Waka “Why did my order alert stop? Fix it and try it on a sample order.” You approve the corrected script, then resume the handler.
 
 ## Limits and boundaries
 

@@ -19,6 +19,7 @@ import {
   readDocSource,
   sha256Hex,
   teamDocPublisher,
+  updateDoc,
   validateDocAttachmentBytes,
   type BlobStore,
   type DocAttachment,
@@ -30,18 +31,20 @@ import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
-import { docVersionParam } from "../../lib/api/docs-api";
+import { docVersionParam, restoreDocVersion } from "../../lib/api/docs-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { docsPublicOrigin, docUrl } from "../../lib/docs-origin";
 import { authBaseURL } from "../../lib/auth/origin";
 import { isPlaceholderEmail, PLACEHOLDER_EMAIL_DOMAINS } from "../../lib/auth/placeholder-email";
 import { detectDocLocale, renderDocMarkdown } from "../../lib/docs-renderer/render";
-import type { Locale } from "../../lib/locale";
+import { LOCALES, type Locale } from "../../lib/locale";
 import { sendTelegramDocument } from "../../lib/telegram-bot";
 import { chatAudience, requireTeamAudience, slackNeedsReview, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { memberLocale } from "../lib/connector-sign-in";
 import { docPdfDelivery } from "../lib/doc-export";
 import { reminderChatOf } from "../lib/identity";
+import { claimReview, reviewedApproval } from "../lib/reviewed-change";
+import { SETTINGS_LABELS, settingsPrompt } from "../lib/settings-approval-copy";
 import { hasSlackReview, stageSlackDoc } from "../lib/slack-external-review";
 import { currentTelegramLink } from "../lib/telegram-auth";
 import { sameInteractiveRequester, type MemberAuth, isExternalSlackSender, memberScope, needsUserApproval, parseToolInput, requireMember, WRITE_UNKNOWN } from "../lib/tool-support";
@@ -116,7 +119,7 @@ function validatePublishArgs(args: PublishArgs): string | null {
   const updating = args.docId !== undefined;
   if (updating) {
     if (args.title !== undefined) {
-      return "Omit title when updating an existing Doc; renaming lives on the Doc's web page.";
+      return "Omit title when updating an existing Doc. Rename it with manage_doc or on the Doc's web page.";
     }
     if (!Number.isSafeInteger(args.expectedVersion) || (args.expectedVersion ?? 0) < 1) {
       return "Provide expectedVersion (the version returned by read_doc) when updating an existing Doc.";
@@ -312,7 +315,7 @@ async function docActor(session: ToolContext["session"], action: "read" | "creat
 export function listDocsTool(origin = authBaseURL()) {
   return defineTool({
     description:
-      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Sharing, rename and version restore live on the Doc's web page.",
+      "Find published Docs in this team by title. Use the permanent document ID for Doc actions because titles are not unique. Rename or restore a version with manage_doc when available. Sharing lives on the Doc's web page.",
     inputSchema: z
       .object({
         query: z.string().max(200).optional(),
@@ -716,11 +719,11 @@ function formatDeleteDocPrompt(target: DeleteTarget) {
   }
 }
 
-async function deletionActor(session: ToolContext["session"]) {
+async function managingActor(session: ToolContext["session"], change = "Doc deletion") {
   const { auth } = session;
   if (session.schedule || auth.current?.attributes.scheduledOccurrenceId || isExternalSlackSender(auth) ||
       !teamAudience(await requireTeamAudience(auth)) || await hasSlackReview(session, session.turn?.id)) {
-    throw new Error("Doc deletion requires an interactive internal team chat.");
+    throw new Error(`${change} requires an interactive internal team chat.`);
   }
   const { orgId, userId } = await requireMember(auth);
   if (!userId) throw new Error("A current workspace member is required.");
@@ -746,7 +749,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       async request({ callId, session, toolInput }) {
         try {
           const { docId } = parseToolInput(deleteInputSchema, toolInput);
-          const actor = await deletionActor(session);
+          const actor = await managingActor(session);
           const { doc, canManage } = await readDoc({ ...actor, docId });
           if (!canManage) throw new DocError("forbidden");
           const locale = inferApprovalLocale(doc.title, await memberLocale(actor.userId));
@@ -770,7 +773,7 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
       },
     },
     async execute({ docId }, ctx) {
-      const actor = await deletionActor(ctx.session);
+      const actor = await managingActor(ctx.session);
       if (!sameInteractiveRequester(ctx.session.auth.current, ctx.approval?.responder)) {
         throw new Error("Deleting a Doc requires the requester's approval.");
       }
@@ -783,6 +786,72 @@ export function deleteDocTool(blobs: () => BlobStore = workspaceBlobStore) {
         return { docId, title: target.title, visibility: target.visibility, ...result };
       } catch (error) {
         throw deletionError(error) ?? new Error(`Could not confirm Doc deletion. ${WRITE_UNKNOWN}`);
+      }
+    },
+  });
+}
+
+const manageInputSchema = z.object({
+  action: z.enum(["rename", "restore"]),
+  docId: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(200).optional().describe("rename: the new title."),
+  version: z.number().int().min(1).max(999_999_999).optional().describe("restore: the earlier version number to bring back."),
+  language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
+}).strict();
+
+export function manageDocTool(blobs: () => BlobStore = workspaceBlobStore) {
+  async function plan(input: z.infer<typeof manageInputSchema>, session: ToolContext["session"]) {
+    const { action, docId, title, version } = input;
+    if (action === "rename" ? !title || version !== undefined : !version || title !== undefined) {
+      throw new Error("Pass a new title to rename a Doc, or a version number to restore one.");
+    }
+    const actor = await managingActor(session, "Changing a Doc");
+    const { doc, currentVersion, canManage } = await readDoc({ ...actor, docId });
+    if (!canManage) throw new DocError("forbidden");
+    if (title === doc.title) throw new Error("The Doc already has this title. Nothing changed.");
+    if (version !== undefined) {
+      if (version === currentVersion) throw new Error(`Version ${version} is already the current version. Nothing changed.`);
+      if (version > currentVersion) throw new Error(`The latest version is ${currentVersion}.`);
+      await readDoc({ ...actor, docId, version });
+    }
+    return { actor, doc, currentVersion, pin: JSON.stringify([action, doc.id, doc.title, doc.visibility, currentVersion, title ?? version]) };
+  }
+  function failure(error: unknown) {
+    if (!(error instanceof DocError)) return null;
+    if (error.code === "not_found") return new Error("The Doc or version could not be found in this team.");
+    if (error.code === "forbidden") return new Error("Only the Doc creator or a workspace admin can change this Doc.");
+    if (error.code === "version_conflict") return new Error("The Doc changed. Request fresh approval.");
+    return error;
+  }
+  return defineTool({
+    description: "Rename a published Doc, or restore one of its earlier versions as the new current version, only when explicitly asked. Uses the docId from /p/{id} or list_docs. The requester confirms. To change content, use publish_doc.",
+    inputSchema: manageInputSchema,
+    availableInSubagents: false,
+    approval: reviewedApproval("doc-change-target", async (toolInput, { session }) => {
+      const input = parseToolInput(manageInputSchema, toolInput);
+      const { actor, doc, currentVersion, pin } = await plan(input, session).catch(error => { throw failure(error) ?? error; });
+      const locale = input.language ?? await memberLocale(actor.userId);
+      const labels = SETTINGS_LABELS[locale];
+      const lines = input.action === "rename" ? [{ from: doc.title, to: input.title }] : [
+        { to: doc.title }, { label: labels.version, to: String(input.version) }, { label: labels.current, to: String(currentVersion) },
+      ];
+      return { actor, pin, prompt: settingsPrompt(input.action === "rename" ? "renameDoc" : "restoreDoc",
+        [...lines, ...(doc.visibility === "public" ? [labels.publicDoc] : [])], locale, session.auth.current!.authenticator) };
+    }),
+    async execute(raw, ctx) {
+      const input = parseToolInput(manageInputSchema, raw);
+      const requireSamePlan = await claimReview("doc-change-target", await managingActor(ctx.session, "Changing a Doc"), ctx);
+      const { actor, doc, currentVersion, pin } = await plan(input, ctx.session).catch(error => { throw failure(error) ?? error; });
+      requireSamePlan(pin);
+      try {
+        if (input.action === "rename") {
+          const renamed = await updateDoc(actor, doc.id, { title: input.title });
+          return { ok: true, docId: doc.id, previousTitle: doc.title, title: renamed.title };
+        }
+        const restored = await restoreDocVersion(actor, doc.id, { version: input.version!, expectedVersion: currentVersion }, blobs(), "chat");
+        return { ok: true, docId: doc.id, title: doc.title, restoredVersion: input.version, version: restored.version.number };
+      } catch (error) {
+        throw failure(error) ?? new Error(`Could not confirm the Doc change. ${WRITE_UNKNOWN}`);
       }
     },
   });
@@ -871,13 +940,13 @@ export function exportDocPdfTool(blobs: () => BlobStore = workspaceBlobStore, pd
   });
 }
 
-export function docTools(allowDelete = false) {
+export function docTools(allowManage = false) {
   return {
     publish_doc: publishDocTool(),
     list_docs: listDocsTool(),
     read_doc: readDocTool(),
     export_doc_pdf: exportDocPdfTool(),
-    ...(allowDelete && { delete_doc: deleteDocTool() }),
+    ...(allowManage && { delete_doc: deleteDocTool(), manage_doc: manageDocTool() }),
   };
 }
 
@@ -899,9 +968,9 @@ export default defineDynamic(async (ctx) => {
   if (external) return null;
   if (room.teamAllowed && !(await hasSlackReview(ctx.session, ctx.turn?.id))) {
     const interactive = !ctx.session.schedule && !auth?.attributes.scheduledOccurrenceId && teamAudience(room.audience);
-    const allowDelete = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
+    const allowManage = interactive && await ctx.memo(["doc-member", auth?.attributes.orgId, auth?.attributes.memberId, auth?.principalId, ctx.turn?.id], () =>
       requireMember(ctx.session.auth).then(member => !!member.userId, () => false));
-    return docTools(allowDelete);
+    return docTools(allowManage);
   }
   return auth?.authenticator === "waka-slack" && !auth.attributes.scheduledOccurrenceId
     ? { publish_doc: publishDocTool() }

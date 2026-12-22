@@ -20,10 +20,14 @@ import { memberScope, requireMember, type MemberAuth } from "../lib/tool-support
 import { sameMemberConnectorResponder } from "./connectors";
 
 const copy = {
-  en: { ...EVENT_APPROVAL_COPY.en, link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels" },
-  zh: { ...EVENT_APPROVAL_COPY.zh, link: "设置 Webhook（30 分钟内可用一次）", all: "所有可读的 Slack 频道" },
-  "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack" },
-  de: { ...EVENT_APPROVAL_COPY.de, link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle" },
+  en: { ...EVENT_APPROVAL_COPY.en, link: "Set up webhook (once within 30 minutes)", all: "All readable Slack channels",
+    slack_dm: "Results go to the creator’s Slack DM", web: "Results go to the creator’s private web chat" },
+  zh: { ...EVENT_APPROVAL_COPY.zh, link: "设置 Webhook（30 分钟内可用一次）", all: "所有可读的 Slack 频道",
+    slack_dm: "结果发到创建者的 Slack 私信", web: "结果发到创建者的网页私聊" },
+  "pt-BR": { ...EVENT_APPROVAL_COPY["pt-BR"], link: "Configurar webhook (uma vez em 30 minutos)", all: "Todos os canais acessíveis do Slack",
+    slack_dm: "Resultados por DM no Slack de quem criou a resposta", web: "Resultados no chat privado na web de quem criou a resposta" },
+  de: { ...EVENT_APPROVAL_COPY.de, link: "Webhook einrichten (einmal in 30 Minuten)", all: "Alle lesbaren Slack-Kanäle",
+    slack_dm: "Ergebnisse per Slack-DM an die erstellende Person", web: "Ergebnisse im privaten Webchat der erstellenden Person" },
 };
 
 async function actorFor(auth: MemberAuth, audience = () => chatAudience(auth)) {
@@ -74,6 +78,7 @@ async function sendSetup(actor: Actor, sourceId: string, token: string) {
 
 const scriptSource = z.string().trim().min(1).max(MAX_SCRIPT_SOURCE).optional()
   .describe("Complete Python 3 source for a script handler. Standard library only.");
+const deliveryChannel = z.enum(["web", "slack_dm"]).describe("Send results only to the creator's private web chat (default) or their own Slack DM.");
 const newHandler = z.object({
   kind: z.enum(["webhook", "slack_channel"]),
   sourceId: z.string().min(1).optional().describe("Reuse a manageable source from list_event_triggers."),
@@ -83,7 +88,7 @@ const newHandler = z.object({
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
   slackChannel: z.string().trim().min(1).max(120).optional().describe("Channel ID, #name, or * for all readable channels. Required for a new listener."),
   handlerType: z.enum(["agent", "script"]).default("agent").describe("agent: Waka reads each event and replies. script: scriptSource runs instead, without a model or credits."),
-  scriptSource,
+  scriptSource, deliveryChannel: deliveryChannel.default("web"),
 }).strict().refine(input => (input.handlerType === "script") === (input.scriptSource !== undefined), {
   path: ["scriptSource"], message: "Pass scriptSource for a script handler only.",
 });
@@ -92,9 +97,11 @@ const testInput = z.object({
 }).strict();
 const update = z.object({
   handlerId: z.string().min(1), action: z.enum(["pause", "resume", "update", "setup_link", "delete"]),
-  instruction: z.string().trim().min(1).max(2000).optional(), scriptSource,
-}).strict().refine(input => input.action === "update" ? input.instruction !== undefined || input.scriptSource !== undefined : input.scriptSource === undefined, {
-  message: "An update needs an instruction or a script. Other actions take no script.",
+  instruction: z.string().trim().min(1).max(2000).optional(), scriptSource, deliveryChannel: deliveryChannel.optional(),
+}).strict().refine(input => input.action === "update"
+  ? input.instruction !== undefined || input.scriptSource !== undefined || input.deliveryChannel !== undefined
+  : input.scriptSource === undefined && input.deliveryChannel === undefined, {
+  message: "Use update to change an instruction, script or delivery channel.",
 });
 
 // Slack shows a long script in several blocks. The other chat apps cut a long approval, so it moves to web chat.
@@ -110,17 +117,22 @@ export default defineDynamic(async ctx => {
   const current = await actorFor(ctx.session.auth, () => turnChatAudience(ctx));
   if (!current) return null;
   const labels = copy[await memberLocale(current.userId)];
+  const slackUnavailable = async () => !await db.query.slackConnection.findFirst({
+    where: { organizationId: current.organizationId }, columns: { id: true },
+  });
+  const disconnected = { type: "denied", reason: "Slack is not connected. Connect Slack in Channels or use web chat. Nothing changed." } as const;
   const createPrompt = (input: Partial<z.input<typeof newHandler>>) => {
     const text = [
       labels.create, input.title, input.sourceId ?? (input.kind === "webhook" ? (input.name ?? input.title) + " · " + input.authMode :
         input.slackChannel === "*" ? labels.all : input.slackChannel), input.filterDescription, input.instruction,
-      input.scriptSource && labels.script,
+      input.deliveryChannel === "slack_dm" && labels.slack_dm, input.scriptSource && labels.script,
     ].filter(Boolean).join("\n");
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
   };
   const changePrompt = (input: Partial<z.input<typeof update>>) => {
     const text = [
-      input.action === "delete" ? labels.delete : labels.update, input.handlerId, input.instruction, input.scriptSource && labels.script,
+      input.action === "delete" ? labels.delete : labels.update, input.handlerId, input.instruction,
+      input.deliveryChannel && labels[input.deliveryChannel], input.scriptSource && labels.script,
     ].filter(Boolean).join("\n");
     return input.scriptSource ? withScript(text, input.scriptSource) : text;
   };
@@ -130,20 +142,36 @@ export default defineDynamic(async ctx => {
       inputSchema: z.object({}).strict(),
       async execute(_, call) {
         const { items, sources } = await visible(await requireActor(call.session.auth));
+        // Project JSON-only fields (ISO strings for dates) so Eve's tool output serialization never sees Date objects.
         // Output quotes events and belongs in the creator's private chat, so the model gets only how the last run ended.
-        return { items: items.map(item => ({ ...item, lastRun: item.lastRun && { status: item.lastRun.status } })), sources };
+        const serializeSource = ({ id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt, canManage }: (typeof sources)[number]) => ({
+          id, name, kind, status, slackChannelId, webhookAuthMode, lastEventAt: lastEventAt?.toISOString() ?? null, canManage,
+        });
+        return {
+          items: items.map(({
+            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, status, visibility,
+            consecutiveFailures, lastError, lastRunAt, canManage, lastRun, source,
+          }) => ({
+            id, sourceId, title, instruction, filterDescription, handlerType, scriptSource, deliveryChannel, status, visibility,
+            consecutiveFailures, lastError, lastRunAt: lastRunAt?.toISOString() ?? null, canManage,
+            lastRun: lastRun ? { status: lastRun.status } : null,
+            source: serializeSource(source),
+          })),
+          sources: sources.map(serializeSource),
+        };
       },
     }),
     create_event_trigger: defineTool({
       availableInSubagents: false, inputSchema: newHandler,
-      description: "After checking for duplicates, create an approved team webhook or a personal Slack listener and a handler. Results go to the creator's private web chat. Use a private chat for Slack listeners. " +
+      description: "After checking for duplicates, create an approved team webhook or a personal Slack listener and a handler. Results go to the creator's private web chat or Slack DM. Use a private chat for Slack listeners. " +
         "Use handlerType script for frequent events that need only filtering, formatting or a fixed notification. " +
         "The script runs alone in a sandbox for up to 10 minutes per event, without team files, connected accounts or a model. " +
         "It reads the event body from the file at sys.argv[1] or WAKA_EVENT_PAYLOAD_FILE, or from sys.stdin. Webhook bodies are usually JSON. " +
         "A Slack event is a JSON message with its channel, user and text. " +
-        "Text it prints is sent as Markdown. Printing nothing skips the event quietly. Preview it with test_event_trigger after creating it.",
+        "Text it prints is sent as Markdown. Printing nothing skips the event quietly. Before requesting approval, check the script with python3 -m py_compile in the sandbox and fix any errors.",
       approval: {
-        request: ({ toolInput, session }) => {
+        request: async ({ toolInput, session }) => {
+          if (toolInput?.deliveryChannel === "slack_dm" && await slackUnavailable()) return disconnected;
           if (!toolInput?.scriptSource && toolInput?.handlerType !== "script") return "user-approval";
           const input = newHandler.safeParse(toolInput);
           return input.success ? reviewable(createPrompt(input.data), session.auth) : {
@@ -171,7 +199,7 @@ export default defineDynamic(async ctx => {
           target = { kind: input.kind, ...channel };
         }
         const { token, ...created } = await createEventTrigger(actor, target, input);
-        trackHandler(actor, "agent", { source: created, handlerType: input.handlerType }, "create", created.handlerId);
+        trackHandler(actor, "agent", { ...input, source: created }, "create", created.handlerId);
         return { ...created, ...token && await sendSetup(actor, created.sourceId, token) };
       },
       toModelOutput: output => {
@@ -234,11 +262,13 @@ export default defineDynamic(async ctx => {
     }),
     manage_event_trigger: defineTool({
       availableInSubagents: false, inputSchema: update,
-      description: "Pause, resume or edit a handler's instruction or script, issue a fresh one-time setup link in private web chat, or delete just this handler.",
+      description: "Pause, resume or edit a handler's instruction, script or delivery channel, issue a fresh one-time setup link in private web chat, or delete just this handler. " +
+        "Check changed scripts with python3 -m py_compile before requesting approval.",
       approval: {
         request: async ({ toolInput, session }) => {
           const input = update.parse(toolInput);
           if (!["delete", "update", "resume"].includes(input.action)) return "not-applicable";
+          if (input.deliveryChannel === "slack_dm" && await slackUnavailable()) return disconnected;
           if (!input.scriptSource) return "user-approval";
           const item = await manageable(await requireActor(session.auth), input.handlerId);
           if (item.handlerType === "script") return reviewable(changePrompt(input), session.auth);
@@ -249,7 +279,7 @@ export default defineDynamic(async ctx => {
       },
       async execute(raw, call) {
         const actor = await requireActor(call.session.auth);
-        const { handlerId, action, instruction, scriptSource } = update.parse(raw);
+        const { handlerId, action, instruction, scriptSource, deliveryChannel } = update.parse(raw);
         const item = await manageable(actor, handlerId);
         if (action === "setup_link") {
           const token = await issueWebhookSetup(actor, item.sourceId);
@@ -259,9 +289,9 @@ export default defineDynamic(async ctx => {
         }
         if (action !== "pause" && !call.approval) throw new Error("Approval required.");
         const result = await changeEventHandler(actor, handlerId, action === "delete" ? "delete" : action === "update" ?
-          { instruction, scriptSource } : { status: action === "pause" ? "paused" : "active" });
+          { instruction, scriptSource, deliveryChannel } : { status: action === "pause" ? "paused" : "active" });
         if (!result) throw new Error("Handler unavailable.");
-        trackHandler(actor, "agent", item, action);
+        trackHandler(actor, "agent", result, action);
         return { handlerId, action };
       },
       toModelOutput: output => {

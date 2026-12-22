@@ -1,4 +1,4 @@
-import { receiveSlackMessage } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleSlackEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -17,7 +17,7 @@ import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { recordAiReadiness } from "../../lib/ai-readiness";
 import { withWebhookEvent } from "../../lib/event-log";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
-import { readSlackRoom, verifiedSlackAudience } from "../lib/slack-channel-meta";
+import { readSlackRoom } from "../lib/slack-channel-meta";
 import { loadTopLevelSlackChannelContext } from "../lib/slack-channel-history";
 import { SLACK_EXTERNAL_NOTICE } from "../lib/slack-refusal";
 import { isSlackExternalPermissionsEnabled, isSlackExternalUxEnabled } from "../../lib/feature-flags";
@@ -87,6 +87,7 @@ import {
   greetJoinedChannel,
   isSlackChannelJoinMessage,
   isSlackHelp,
+  isSlackMentionCopy,
   isWakaChannelJoin,
   parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
@@ -99,6 +100,7 @@ import {
 } from "../lib/slack-follow";
 import { parseModelCommand, turnModel } from "../lib/model-selection";
 import { buildSlackReplyPayload, linkifySlackMarkdown } from "../lib/slack-markdown";
+import { welcomeSlackUser } from "../../lib/slack-welcome";
 import { resolveSlackMember, resolveSlackSender } from "../lib/slack-member";
 import { claimPublicSlackRefusal, muteSlackThread, recordSlackInboundEvent, recordWakaSlackEcho, slackThreadActivity, unmuteSlackThread } from "../lib/slack-thread-cache";
 import { slackInboundTiming } from "../lib/slack-timing";
@@ -175,6 +177,9 @@ async function authenticate(ctx: SlackInboundMessageContext, message: SlackMessa
       captureProductEvent("waka_help_opened", { userId: sender && "member" in sender ? sender.member.userId : null, orgId, source: "slack", key: JSON.stringify([orgId, channelId, message.ts]) }, { surface: "direct_message", channel: "slack" });
       return null;
     }
+    if (isDirectMessage && !ctx.edit && !message.threadTs && sender && "member" in sender) {
+      await welcomeSlackUser(connection, userId, sender.member.userId, "first_dm", { channelId, beforeTs: message.ts });
+    }
     if (ctx.edit || isDirectMessage || slackTeamId !== connection.slackTeamId ||
         (message.threadTs && message.threadTs !== message.ts)) return result;
     const channelContext = await loadTopLevelSlackChannelContext({
@@ -245,7 +250,7 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
   "Answer when it's meant for you: a question or request to you, or a follow-up to something you said. Call `no_reply` " +
   "when people are talking to each other, and once your part is done, don't join their conversation again.";
 
-// Eve 1.18 keeps the caller on a retained turn. Later delivery.admitted events
+// Eve keeps the caller on a retained turn. Later delivery.admitted events
 // (including a teammate steering) do not own it. Rebuild ownership from its
 // opening delivery on every webhook, including DM-routed cards and cold starts.
 async function slackSessionState(session: SessionReader, auth: { principalId: string; principalType: string; issuer?: string }) {
@@ -440,15 +445,6 @@ function senderProfile(key: string, lookup: () => Promise<SlackUserInfo>) {
   return entry.profile;
 }
 
-function internalSlackRoom(botToken: string, teamId: string, botUserId: string, channelId: string) {
-  // Preserve names if room verification stalls past Eve's two-second user lookup budget.
-  const signal = AbortSignal.timeout(1_500);
-  const verified = readSlackRoom(botToken, channelId, signal)
-    .then(room => verifiedSlackAudience(room.audience, botToken, teamId, channelId, [botUserId], signal))
-    .then(teamAudience).catch(() => false);
-  return Promise.race([verified, new Promise<boolean>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }))]);
-}
-
 // Eve's synchronous card renderer receives a session view but no channel state. Scope the
 // pending locales to each render, including answer previews and settlement after a replay.
 const renderingApprovals = new AsyncLocalStorage<ApprovalUxState["wakaPendingApprovals"]>();
@@ -457,22 +453,15 @@ const slack = slackChannel({
   botName: "Waka",
   uploadPolicy: { maxBytes: SLACK_FILE_LIMIT },
   turnPolicy: "steer",
+  // Names only: a member's email address stays on the server, where resolveSlackSender matches it to an account.
   messageContext: { users: {
     name: true,
-    email: true,
+    email: false,
     async resolve({ teamId, userId }, lookup) {
-      const scope = slackWebhookContext.getStore();
-      const connection = scope?.connection;
-      if (!connection || connection.slackTeamId !== teamId) {
-        const { displayName, realName } = await lookup();
-        return { displayName, realName };
-      }
-      const channel = scope.channelId;
-      const allowEmail = channel && (channel.startsWith("D") || scope.channelType === "im" ||
-        (scope.allowSenderEmail ??= internalSlackRoom(connection.botToken, teamId, connection.botUserId, channel)));
-      const profile = await senderProfile(JSON.stringify([connection.botTokenSealed, userId]), lookup);
-      if (!profile || await allowEmail) return profile;
-      return { displayName: profile.displayName, realName: profile.realName };
+      const connection = slackWebhookContext.getStore()?.connection;
+      const profile = connection && connection.slackTeamId === teamId
+        ? await senderProfile(JSON.stringify([connection.botTokenSealed, userId]), lookup) : await lookup();
+      return profile && { displayName: profile.displayName, realName: profile.realName };
     },
   } },
   threadContext: { since: "thread-root" },
@@ -855,13 +844,15 @@ const slack = slackChannel({
           );
           return;
         }
+        const { eventRunId, eventHeading } = auth.attributes;
+        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const { text, table } = await slackReplyMarkdown(ctx, data.value, internal);
+            const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
             await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text), undefined, agentActor(auth, ctx.session.id + ":" + data.partId));
           }
           await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
@@ -881,6 +872,7 @@ const slack = slackChannel({
           const { data } = event;
           const auth = ctx.session.auth.current;
           const segmentId = auth?.attributes.scheduledSegmentId;
+          await settleSlackEventRun(auth?.attributes, data.outcome === "completed");
           if (data.outcome === "completed") {
             await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
             // A turn with only files or Docs has no content.completed event. Drain even if the audience has since changed.
@@ -1282,6 +1274,9 @@ const routes = slack.routes.map((route) => {
           }
           return new Response("ok");
         }
+        // Eve answers whichever copy of a mention arrives first, but remembers the other only within one instance.
+        // A second instance would repeat refusals and channel history reads, so only app_mention goes through.
+        if (!form && isSlackMentionCopy(payload, connection.botUserId)) return new Response("ok");
         let actor: ReturnType<typeof resolveSlackMember> | undefined;
         const resolveActor = () => slackWebhookContext.getStore()?.sender ??
           (userId ? actor ??= resolveSlackMember(userId, teamId, false) : undefined);
@@ -1312,7 +1307,7 @@ const routes = slack.routes.map((route) => {
                   const session = await args.resolveSession(destination);
                   if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
                 }
-                // Plain "steer" queues other principals in Eve 1.18. "retain" joins
+                // Plain "steer" queues other principals in Eve. "retain" joins
                 // a running turn without replacing its caller or telemetry. If a card
                 // opens during dispatch, Eve holds other principals until it closes.
                 return args.from(destination).send(input, {

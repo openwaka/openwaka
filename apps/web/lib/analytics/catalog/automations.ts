@@ -1,4 +1,4 @@
-const channel = ["web", "whatsapp", "telegram", "slack", "imessage"] as const;
+const channel = ["web", "whatsapp", "telegram", "slack", "imessage", "teams"] as const;
 const schedule_kind = ["once", "weekly", "monthly", "interval"] as const;
 const frequency_band = ["once", "less_than_daily", "daily", "multiple_per_day"] as const;
 const mode = ["create", "edit", "duplicate"] as const;
@@ -7,13 +7,19 @@ const handlerType = ["agent", "script"] as const;
 export const events = {
   waka_event_handler_changed: {
     kind: ["webhook", "slack_channel"], action: ["create", "pause", "resume", "delete", "update", "setup"], handler_type: handlerType,
+    delivery_channel: ["web", "slack_dm"],
   },
   waka_event_run_finished: { status: ["completed", "failed", "skipped", "dry_run"], handler_type: handlerType },
+  waka_event_script_previewed: { outcome: ["output", "silent", "error", "timeout", "unavailable"] },
   waka_event_handlers_opened: { view: ["list", "calendar"] },
   waka_scheduled_task_created: {
     channel, schedule_kind, frequency_band, visibility: ["personal", "org"],
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
     entry_point: ["chat", "form", "duplicate", "setup", "api"],
+  },
+  waka_automation_template_started: {
+    category: ["team-ops", "sales-growth", "engineering", "personal"], scope: ["team", "personal"],
+    rerun: "boolean", destination: ["web", "slack"],
   },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },

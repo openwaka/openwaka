@@ -1562,6 +1562,10 @@
         "description": "Saiba como a Waka separa os dados pessoais dos dados da equipe, controla o acesso às contas conectadas e pede autorização para ações sensíveis."
       }
     },
+    "teams": {
+      "title": "Waka no Microsoft Teams · Guia do piloto",
+      "description": "Veja como a Waka responde no Microsoft Teams, quem pode participar do piloto e quais permissões os administradores precisam revisar antes da instalação."
+    },
     "slack": {
       "title": "Waka para Slack · Sua colega de IA",
       "description": "Adicione a Waka ao Slack para tirar dúvidas em canais e mensagens diretas, buscar arquivos da equipe, conectar ferramentas e agendar relatórios."
@@ -1581,6 +1585,42 @@
     "text": "Esta página também está disponível em português.",
     "action": "Ver em português",
     "dismiss": "Fechar"
+  },
+  "Teams": {
+    "headline": "Trabalhe com a Waka",
+    "accent": "no Microsoft Teams",
+    "intro": "No piloto, você pode conversar com a Waka em particular ou mencionar @Waka em um canal ou chat em grupo interno. Peça uma lista de tarefas, um arquivo ou uma atualização agendada na própria conversa.",
+    "guide": "Ler o guia do piloto",
+    "support": "Falar com o suporte",
+    "sample": {
+      "channel": "Planejamento do lançamento",
+      "label": "Exemplo de conversa",
+      "prompt": "Pode organizar as tarefas? Os novos preços entram em vigor na quinta. Mia atualiza o site, e Leo testa a finalização da compra antes da publicação.",
+      "reply": "Mudança de preços de quinta-feira",
+      "items": [
+        "Mia publica os novos preços no site na quinta-feira.",
+        "Leo testa a finalização da compra com os novos preços antes da publicação."
+      ]
+    },
+    "how": "Como configurar o piloto no Teams",
+    "steps": [
+      {
+        "title": "Habilite o piloto",
+        "body": "Peça à pessoa responsável pela implantação da Waka que habilite o Teams para sua equipe e configure o bot para receber mensagens."
+      },
+      {
+        "title": "Vincule a organização",
+        "body": "Em Apps de mensagens, um administrador da equipe da Waka que também tenha a função de Administrador Global da Microsoft entra na conta Microsoft, vincula a organização e baixa o pacote do app."
+      },
+      {
+        "title": "Instale e teste",
+        "body": "Um administrador do Teams permite e instala o pacote para o piloto. Envie uma mensagem privada à Waka ou selecione @Waka no menu de menções de um canal interno."
+      }
+    ],
+    "permissions": {
+      "title": "O que o proprietário autoriza",
+      "body": "Ao instalar ou atualizar o app, o proprietário da equipe ou do chat em grupo autoriza a leitura de todas as novas mensagens nos canais daquela equipe ou naquele chat, inclusive as que não mencionam a Waka. Assim, a Waka tem contexto para responder a perguntas de acompanhamento. O acesso direto a arquivos compartilhados é opcional e exige uma permissão separada da Microsoft para ler arquivos em toda a organização."
+    }
   },
   "Slack": {
     "headline": "Sua colega de IA",

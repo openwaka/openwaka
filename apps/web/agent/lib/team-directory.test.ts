@@ -7,6 +7,7 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg } from "@waka/
 import { eq } from "drizzle-orm";
 
 import teamMembers from "../tools/team_members";
+import { setTeamsFollow, teamsChannelHost } from "./teams-history";
 import { isPublicToolName } from "./agent-telemetry";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -200,4 +201,89 @@ test("ambiguous verified accounts do not claim Slack identities and another team
   assert.equal(result.members[0].slackUserId, undefined);
   assert.equal(result.members[1].source, "slack_workspace");
   assert.doesNotMatch(JSON.stringify(result), /Other team/);
+});
+
+test("Teams exposes only current room contacts and rechecks access after discovery", async t => {
+  const orgId = await makeTestOrg(), userId = randomUUID(), tenantId = randomUUID(), installation = randomUUID();
+  const email = userId + "@example.test";
+  t.after(async () => {
+    await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, "openwaka:teams-history:" + orgId));
+    await dropTestOrgs([orgId]);
+    await dropTestUsers([userId]);
+  });
+  t.mock.property(process, "env", { ...process.env, TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
+    BETTER_AUTH_URL: "https://example.test", WAKA_FLAG_TEAMS_CHANNEL: orgId });
+  await db.insert(tables.user).values({ id: userId, name: "Owner", email, emailVerified: true });
+  await makeTestMember(orgId, userId);
+  await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenantId, createdAt: new Date(),
+    botId: "bot", serviceUrl: "https://smba.trafficmanager.net/emea/" });
+  const from = { id: "sender", tenantId, aadObjectId: randomUUID(), email, userPrincipalName: email, userRole: "member" };
+  const host = randomUUID();
+  await teamsChannelHost({ orgId, connectionId: installation, room: "internal" }, { channelData: { team: { aadGroupId: host } } });
+  const peer = { id: "peer", tenantId, aadObjectId: randomUUID(), name: "Alex", userRole: "member" };
+  const firstPage = [from, ...Array.from({ length: 199 }, (_, i) => ({
+    id: "member-" + i, aadObjectId: randomUUID(), tenantId, userRole: "member",
+  }))];
+  const continuation = "page 2+/=&";
+  const graphPath = "/v1.0/teams/" + host + "/channels/internal/allMembers";
+  let secondPage: "ok" | "denied" | "loop" = "ok";
+  let graphGuest = false;
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input);
+    if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", token_type: "Bearer", expires_in: 3600 });
+    if (url.hostname === "graph.microsoft.com") {
+      assert.equal(url.pathname, graphPath);
+      const last = url.searchParams.has("$skiptoken");
+      const value = (last ? [peer] : firstPage).map(p => ({
+        "@odata.type": "#microsoft.graph.aadUserConversationMember", id: p.id,
+        userId: p.aadObjectId, tenantId: p.tenantId, roles: last && graphGuest ? ["guest"] : [],
+      }));
+      return Response.json({ value, "@odata.count": 201, ...(!last && { "@odata.nextLink": url.href + "?$skiptoken=next" }) });
+    }
+    assert.equal(url.hostname, "smba.trafficmanager.net");
+    if (url.pathname === "/emea/v3/conversations/internal/members/sender") return Response.json(from);
+    assert.equal(url.pathname, "/emea/v3/conversations/internal/pagedmembers");
+    assert.equal(url.searchParams.get("pageSize"), "200");
+    if (!url.searchParams.has("continuationToken")) return Response.json({ members: firstPage, continuationToken: continuation });
+    assert.equal(url.searchParams.get("continuationToken"), continuation);
+    if (secondPage === "denied") return new Response(null, { status: 403 });
+    return Response.json({ members: [peer], ...(secondPage === "loop" && { continuationToken: continuation }) });
+  });
+  const attrs = { orgId, userId, memberId: `m-${orgId}-${userId}`, teamsConversationType: "channel",
+    teamsConversationId: "internal;messageid=root", teamsConnectionId: installation, teamsTenantId: tenantId,
+    teamsUserId: from.id, teamsAadObjectId: from.aadObjectId };
+  const ctx = { session: { auth: { current: { principalType: "user", principalId: userId, authenticator: "waka-teams",
+    attributes: attrs } } }, abortSignal: new AbortController().signal };
+  const tools = await evaluate(ctx);
+  assert.deepEqual(await tools.list_team_members.execute({ query: "aLeX" }, ctx),
+    { members: [{ name: "Alex" }], totalMatched: 1, truncated: false });
+  assert.equal((await tools.list_team_members.execute({ limit: 1 }, ctx)).truncated, true);
+  const settings = () => tools.teams_channel_settings.execute({}, ctx);
+  assert.equal((await settings()).unmentionedFollowUps, true);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, userId));
+  assert.equal(await setTeamsFollow({ orgId, connectionId: installation, room: "internal" }, userId, false, new Date()), "changed");
+  assert.equal((await settings()).unmentionedFollowUps, false);
+  Object.assign(attrs, { teamsFollow: "true" });
+  await assert.rejects(settings(), /verified internal Teams/);
+  Reflect.deleteProperty(attrs, "teamsFollow");
+  Object.assign(attrs, { scheduledSegmentId: "scheduled" });
+  assert.equal(await evaluate(ctx), null);
+  Reflect.deleteProperty(attrs, "scheduledSegmentId");
+  for (const failure of ["denied", "loop"] as const) {
+    secondPage = failure;
+    assert.equal(await evaluate(ctx), null);
+    await assert.rejects(tools.list_team_members.execute({ query: "Alex" }, ctx), /verified internal Teams/);
+  }
+  secondPage = "ok";
+  graphGuest = true;
+  assert.equal(await evaluate(ctx), null); // A late Graph guest contradicts Connector.
+  peer.userRole = "guest";
+  assert.equal(await evaluate(ctx), null);
+  graphGuest = false;
+  peer.userRole = "member";
+  peer.tenantId = randomUUID(); // A federated participant need not have the guest role.
+  assert.equal(await evaluate(ctx), null);
+  for (const tool of [tools.list_team_members, tools.teams_channel_settings]) {
+    await assert.rejects(tool.execute({}, ctx), /verified internal Teams/);
+  }
 });

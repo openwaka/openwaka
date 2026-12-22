@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consentedClick, CLICK_SECONDS, landingClick, readClick } from "./ad-click";
 import { analyticsPath, sanitizeAnalyticsProperties } from "./privacy";
+import { productProperties } from "./product-events";
 
 test("analytics removes OAuth parameters, invite tokens, document names, and titles", () => {
   const cleaned = sanitizeAnalyticsProperties({
@@ -33,7 +34,7 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
   assert.equal(analyticsPath("/channels/private-token"), "/channels/[id]");
   assert.equal(analyticsPath("/zh"), "/zh");
   assert.equal(analyticsPath("/pt-br/"), "/pt-br");
-  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack"]) {
+  for (const path of ["/slack", "/zh/slack", "/pt-br/slack", "/de/slack", "/teams", "/zh/teams", "/pt-br/teams", "/de/teams"]) {
     assert.equal(analyticsPath(path + "?state=private"), path);
   }
   for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
@@ -42,6 +43,7 @@ test("unknown URLs are categorized without exporting arbitrary path segments", (
     assert.equal(analyticsPath(path + "/private"), "/other");
   }
   assert.equal(analyticsPath("/channels?install=slack"), "/channels");
+  assert.equal(analyticsPath("/teams/upload/private-ticket?state=private"), "/other");
   // Old chat-app addresses only redirect.
   assert.equal(analyticsPath("/integrations"), "/integrations");
   assert.equal(analyticsPath("/zh/integrations?search=private"), "/zh/integrations");
@@ -190,4 +192,34 @@ test("product events have unique schemas, production callers and documented name
     assert.ok(docs.includes("| `" + name + "` |"), name);
     assert.ok(used.has(name), "no event producer for " + name);
   }
+});
+
+test("Teams turns and schedules keep the channel but never export tenant identifiers", () => {
+  for (const event of ["waka_turn_finished", "waka_scheduled_task_created"] as const) {
+    assert.deepEqual(productProperties(event, { channel: "teams", tenantId: "private" }), { channel: "teams" });
+    assert.deepEqual(productProperties(event, { channel: "teams/private" }), {});
+  }
+});
+
+test("Slack OAuth and onboarding accept only closed categories and bounded durations", () => {
+  const untrusted = {
+    entry_point: "https://example.test/?state=private", duration_ms: -1, detail: "private",
+    result: "private", reason: "private", action: "private", surface: "private", email: "private", token: "private",
+  };
+  for (const name of [
+    "waka_connection_started", "waka_connection_failed", "waka_slack_notice_interacted",
+    "waka_slack_oauth_abandoned_return", "waka_slack_onboarding_channels", "waka_channel_opened",
+  ] as const) assert.deepEqual(productProperties(name, untrusted), {});
+  for (const entry_point of ["console", "channels", "setup", "direct_install", "chat"]) {
+    assert.deepEqual(productProperties("waka_connection_started", { entry_point }), { entry_point });
+  }
+  for (const reason of ["denied", "expired", "invalid_state", "forbidden", "configuration", "identity", "conflict", "provider"]) {
+    const fields = { reason, duration_ms: 0, phase: "exchange" };
+    assert.deepEqual(productProperties("waka_connection_failed", { ...untrusted, ...fields }), fields);
+  }
+  assert.deepEqual(productProperties("waka_slack_oauth_abandoned_return", { duration_ms: 604_800_001 }), {});
+  assert.deepEqual(productProperties("waka_slack_onboarding_channels", { surface: "setup", action: "missing_scope", query: "private" }),
+    { surface: "setup", action: "missing_scope" });
+  assert.deepEqual(productProperties("waka_channel_opened", { channel: "slack", surface: "channels", href: "private" }),
+    { channel: "slack", surface: "channels" });
 });

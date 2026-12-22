@@ -62,7 +62,8 @@ async function gmailAccountsFixture(user, team, page, teamStatus = "active") {
       accounts: teamStatus === "expired" ? accountCounts({ personal: 3, expired: 1 }) : gmail.accounts,
     },
     accounts: accounts.map((account) => ({
-      status: "active", canManage: true, ...account,
+      status: "active", canManage: true, ...account, accessScope: account.scope, isOwner: account.scope === "personal",
+      sharedWith: [], sharedBy: null, canShareToTeam: account.scope === "personal",
       addedBy: { id: user.userId, name: user.name, email: user.email, image: null }, addedAt: "2026-05-07T12:00:00Z",
     })),
   } }));
@@ -129,8 +130,8 @@ async function checkConnected(t, page, locale) {
   await search.fill("");
   await gmailCard.click();
   await page.waitForURL(/\/connector\/gmail$/);
-  const team = page.getByRole("region", { name: zh ? "团队" : "Team", exact: true });
-  const privateAccounts = page.getByRole("region", { name: zh ? "私有" : "Private", exact: true });
+  const team = page.getByRole("region", { name: zh ? "全团队" : "Team", exact: true });
+  const privateAccounts = page.getByRole("region", { name: zh ? "仅自己" : "Private", exact: true });
   await team.getByText("1", { exact: true }).waitFor();
   await privateAccounts.getByText("3", { exact: true }).waitFor();
   t.assert.deepEqual(await team.getByRole("link").allTextContents(), ["Customer support"]);

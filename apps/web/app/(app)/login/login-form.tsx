@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { AuthShell, authButtonClass } from "@/components/auth-shell";
 import { EmailSignIn } from "@/components/email-sign-in";
 import { SocialSignIn, anySocialProvider, useSocialCallbackError } from "@/components/social-sign-in";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useSignInSession } from "@/hooks/use-sign-in-session";
 import { continueAfterSignIn } from "@/lib/auth/after-sign-in";
-import { sanitizeNextPath } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, sanitizeNextPath } from "@/lib/auth/post-auth-destination";
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { slackLoginNotice } from "@/lib/slack-connection-view";
+import { useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
+import { slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
 
 function socialCallbackURL(nextParam: string | null): string {
   const safeNext = sanitizeNextPath(nextParam);
@@ -34,11 +36,15 @@ export function LoginForm({
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
   const accountDeleted = searchParams.get("deleted") === "1";
-  const slackNotice = slackLoginNotice(searchParams.get("slack"));
+  const slackResult = searchParams.get("slack");
+  const slackNotice = slackLoginNotice(slackResult);
   const { data: session, isPending, isInitialPending, refetch } = useSignInSession();
   const userId = session?.user.id;
+  useSlackReturn("login", null, slackResult !== null);
+  useSlackNotice("login", !isInitialPending && !userId && slackNotice ? slackResultNotice(slackResult)?.result : undefined);
   const [socialErrorKey, setSocialErrorKey] = useSocialCallbackError();
   const [postAuthErrorKey, setPostAuthErrorKey] = useState<TranslationKey | null>(null);
+  const [downloadPath, setDownloadPath] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Resolve the post-sign-in destination once at a time so StrictMode effects and session refreshes cannot create duplicate teams.
   // Retry only on request. Reload the teams first to pick up any team the previous attempt created.
@@ -53,6 +59,12 @@ export function LoginForm({
     };
     void continueAfterSignIn({ next: nextParam }).then((result) => {
       if (!result.ok) return fail(result.errorKey);
+      // An attachment keeps this page open. Start a browser download without an App Router fetch.
+      if (/^\/api\/teams\/files\/v1(?::|%3[Aa])[A-Za-z0-9_-]+$/.test(result.path)) {
+        setDownloadPath(result.path);
+        window.location.assign(result.path);
+        return;
+      }
       router.replace(result.path);
       router.refresh();
     });
@@ -62,6 +74,22 @@ export function LoginForm({
     return (
       <AuthShell>
         <p className="text-sm text-muted-foreground">{t("accountLoading")}</p>
+      </AuthShell>
+    );
+  }
+
+  if (userId && downloadPath) {
+    return (
+      <AuthShell>
+        <div className="flex flex-col items-start gap-4">
+          <p role="status" className="text-sm text-muted-foreground">{t("loginDownloadStatus")}</p>
+          <a href={downloadPath} className={buttonVariants({ className: authButtonClass })}>
+            {t("loginDownloadRetry")}
+          </a>
+          <Link href={CONSOLE_HOME} className="text-sm underline underline-offset-2">
+            {t("loginOpenWorkbench")}
+          </Link>
+        </div>
       </AuthShell>
     );
   }

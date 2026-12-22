@@ -13,7 +13,8 @@ import { Skeleton } from "./ui/skeleton";
 
 const modes = ["off", "auto", "ask"] as const;
 type Tools = { tools: ConnectorTool[]; canManage: boolean };
-type Props = { orgId: string; service: string; accountId: string };
+/** ownerName: set when a teammate shares the account with the current member. */
+type Props = { orgId: string; service: string; accountId: string; ownerName?: string };
 
 function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolicyMode | null>) {
   return tools.map(tool => {
@@ -22,7 +23,7 @@ function applyOverrides(tools: ConnectorTool[], overrides: Map<string, ToolPolic
   }).filter(tool => tool.available || tool.overrideMode);
 }
 
-export function ConnectorAccountTools({ orgId, service, accountId }: Props) {
+export function ConnectorAccountTools({ orgId, service, accountId, ownerName }: Props) {
   const { t } = useLocale();
   const [data, setData] = useState<Tools | null>(null);
   const [query, setQuery] = useState("");
@@ -82,7 +83,7 @@ export function ConnectorAccountTools({ orgId, service, accountId }: Props) {
             onClick={() => void save(null)}>{t("connectorToolReset")}</Button>
         </div>}
       </div>
-      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{t("connectorToolReadOnly")}</p>}
+      {!canManage && <p className="rounded-lg bg-muted px-4 py-3 text-sm">{ownerName ? t("connectorToolReadOnlyShared", { name: ownerName }) : t("connectorToolReadOnly")}</p>}
       <div className="divide-y divide-border rounded-xl border border-border bg-card">
         {!rows.length && <p className="p-6 text-center text-sm text-muted-foreground">{t("connectorToolEmpty")}</p>}
         {rows.map(tool => (

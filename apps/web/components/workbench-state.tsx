@@ -9,12 +9,14 @@ import { decideWorkbenchGate } from "@/lib/api/workbench-gate";
 import { accountLocalePlan } from "@/lib/account-locale";
 import { authClient } from "@/lib/auth/client";
 import { reportReturnSurface } from "@/lib/analytics/access-flow";
-import { loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
+import { CONSOLE_HOME, loginHref, SLACK_CREATE_TEAM_PATH, SLACK_INSTALL_PATH } from "@/lib/auth/post-auth-destination";
 import { browserTimeZone } from "@/lib/time-zone";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
 import { LiveWorkbenchProvider } from "@/lib/live-workbench";
 import { OrgDataScope, useWarmRoute } from "@/lib/org-data";
+import { rememberSetupDestination } from "@/lib/setup-destination";
+import { openDuringSetup } from "@/lib/setup-progress";
 import { PageLoadError } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { WorkbenchLoading } from "@/components/workbench-loading";
@@ -25,6 +27,8 @@ type WorkbenchOrgValue = {
   organizations: { id: string; name: string; role: string; logo: string | null; timeZone: string | null }[];
   /** Whether this deployment accepts a new team now; see lib/auth/team-limit.ts. */
   canCreateTeam: boolean;
+  /** Whether this admin still has setup's required steps to do; see lib/api/setup-required.ts. */
+  setupRequired: boolean;
   refresh: () => void;
   phase: "loading" | "ready" | "unavailable";
   unavailableReason: string | null;
@@ -35,6 +39,7 @@ const WorkbenchOrgContext = createContext<WorkbenchOrgValue>({
   role: null,
   organizations: [],
   canCreateTeam: false,
+  setupRequired: false,
   refresh: () => {},
   phase: "loading",
   unavailableReason: null,
@@ -82,6 +87,7 @@ export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }
     role: ready ? me.role : null,
     organizations: ready ? me.organizations : [],
     canCreateTeam: ready && me.canCreateTeam,
+    setupRequired: ready && me.setupRequired,
     refresh,
     phase: me.state,
     unavailableReason: me.state === "unavailable" ? me.reason : null,
@@ -96,24 +102,26 @@ export function WorkbenchOrgProvider({ children }: { children: React.ReactNode }
 
 /**
  * The workbench always uses the organization API. Send signed-out users to /login and users without a team to
- * /onboarding/org.
+ * /onboarding/org. An admin with setup's required steps to do gets the setup page in place of the pages they open.
  * Wait for session confirmation before rendering product lists.
  */
 export function WorkbenchState({ children }: { children: React.ReactNode }) {
   const org = useWorkbenchOrg();
   const reason = org.unavailableReason ?? undefined;
   const gate = decideWorkbenchGate(org.phase, reason);
+  const path = usePathname();
+  const heldForSetup = gate === "ready" && org.setupRequired && path !== null && !openDuringSetup(path);
   let body = children;
   if (gate === "loading") body = <WorkbenchLoading />;
   if (gate === "signed-out") body = <SignedOutRedirect />;
   if (gate === "needs-org") body = <NeedsOrgRedirect />;
   if (gate === "error") body = <WorkbenchError reason={reason ?? "unreachable"} />;
+  if (heldForSetup) body = <SetupRedirect />;
 
   const orgId = gate === "ready" ? org.orgId : null;
-  const path = usePathname();
   useEffect(() => {
-    if (orgId && path && path !== "/chat") reportReturnSurface(path, orgId);
-  }, [orgId, path]);
+    if (orgId && path && path !== "/chat" && !heldForSetup) reportReturnSurface(path, orgId);
+  }, [orgId, path, heldForSetup]);
   const role = gate === "ready" ? org.role : null;
   return (
     <LiveWorkbenchProvider key={orgId ?? "none"} orgId={orgId} role={role} loading={gate === "loading"}>
@@ -176,6 +184,18 @@ function NeedsOrgRedirect() {
   }, [router]);
 
   return <p className="text-sm text-muted-foreground">{t("needsOrgRedirect")}</p>;
+}
+
+function SetupRedirect() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const target = window.location.pathname + window.location.search;
+    if (target !== CONSOLE_HOME) rememberSetupDestination(target);
+    router.replace("/setup");
+  }, [router]);
+
+  return <WorkbenchLoading />;
 }
 
 function WorkbenchError({ reason }: { reason: string }) {

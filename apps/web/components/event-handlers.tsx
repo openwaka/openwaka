@@ -26,6 +26,7 @@ type Handler = {
   filterDescription: string | null;
   handlerType: "agent" | "script";
   scriptSource: string | null;
+  deliveryChannel: "web" | "slack_dm";
   status: "active" | "paused";
   lastRunAt: string | null;
   lastRun: { status: keyof typeof RUN_LABELS; output: string | null } | null;
@@ -81,6 +82,7 @@ function EventRow({ item, root, setupUrl, onChange }: { item: Handler; root: str
             <span className="truncate">{webhook ? "Webhook" : "Slack " + (source.slackChannelId ? source.name : t("eventAllChannels"))}</span>
           </Badge>
           <Badge variant="secondary">{t(item.handlerType === "script" ? "eventTypeScript" : "eventTypeAgent")}</Badge>
+          <Badge variant="secondary">{t(item.deliveryChannel === "slack_dm" ? "eventDeliverySlack" : "eventDeliveryWeb")}</Badge>
           <Badge variant="secondary">{t("eventFrequency")}</Badge>
         </span>
         <Badge variant={active ? "success" : "secondary"}>{t(active ? "remindersFilterActive" : "remindersFilterPaused")}</Badge>
@@ -130,23 +132,27 @@ export function EventHandlers({ orgId, search, creating, onCreatingChange }: {
   const [items, setItems] = useState<Handler[] | "error" | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [created, setCreated] = useState<CreatedHandler | null>(null);
+  const [slackConnected, setSlackConnected] = useState(false);
   const root = "/api/orgs/" + encodeURIComponent(orgId) + "/event-triggers";
   useEffect(() => {
     const controller = new AbortController();
     fetch(root, { signal: controller.signal, cache: "no-store" }).then(async res => {
       if (!res.ok) throw new Error();
       const data = await res.json();
-      if (!controller.signal.aborted) setItems(data.items);
+      if (controller.signal.aborted) return;
+      setItems(data.items);
+      setSlackConnected(data.slackConnected);
     }).catch(() => { if (!controller.signal.aborted) setItems("error"); });
     return () => controller.abort();
   }, [root, attempt]);
-  const form = <EventFormDialog open={creating} root={root} onClose={() => onCreatingChange(false)} onCreated={next => {
+  const form = <EventFormDialog open={creating} root={root} slackConnected={slackConnected} onClose={() => onCreatingChange(false)} onCreated={next => {
     onCreatingChange(false);
     setCreated(next);
     setAttempt(attempt + 1);
   }} />;
-  if (items === "error") return <><PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} />{form}</>;
-  if (!items) return <><p role="status">{t("liveDataLoading")}</p>{form}</>;
+  // Keep the dialog in the same position so the initial list response cannot reset an open draft.
+  if (items === "error") return <>{form}<PageLoadError message={t("errorGeneric")} onRetry={() => setAttempt(attempt + 1)} /></>;
+  if (!items) return <>{form}<p role="status">{t("liveDataLoading")}</p></>;
   const rows = items.filter(item => [item.title, item.instruction, item.source.name].some(field => field.toLowerCase().includes(search.trim().toLowerCase())));
   return <>
     {form}

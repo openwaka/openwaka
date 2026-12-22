@@ -5,7 +5,7 @@ import { z } from "zod";
 import { connectorActionId } from "@/agent/lib/connector-batch";
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "@/lib/api/connector-tools";
-import { isOrgAdminRole } from "@/lib/api/org-role";
+import { canManageAccount } from "@/lib/api/org-role";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { logOomolFailure } from "@/lib/upstream-events";
 
@@ -19,12 +19,12 @@ async function access(request: Request, { params }: Params) {
   if (!ctx.ok) return json({ error: ctx.error }, ctx.status);
   const account = await db.query.connection.findFirst({
     where: { ...visibleConnectionWhere(orgId, ctx.actor.userId), provider: service, id, accountLabel: { isNotNull: true } },
-    columns: { ownerMemberId: true },
+    columns: { ownerMemberId: true, connectedByUserId: true },
+    with: { owner: { columns: { userId: true } } },
   });
   if (!account) return json({ error: "not_found" }, 404);
-  // The visibility query returns a personal account only for its owner.
-  return { actor: ctx.actor, service, id, owner: account.ownerMemberId,
-    canManage: account.ownerMemberId !== null || isOrgAdminRole(ctx.actor.role) };
+  // Everyone who can use the account can read its settings. Only its managers change them.
+  return { actor: ctx.actor, service, id, owner: account.ownerMemberId, canManage: canManageAccount(ctx.actor, account) };
 }
 
 export async function GET(request: Request, context: Params) {

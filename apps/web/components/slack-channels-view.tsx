@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { SlackChannelOnboardingDialog } from "@/components/slack-channel-onboarding-dialog";
 import Link from "next/link";
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
@@ -96,6 +97,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
   const { t } = useLocale();
 
   const [loadState, setLoadState] = React.useState<LoadState>({ status: "loading" });
+  const [showPicker, setShowPicker] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [reloadTick, setReloadTick] = React.useState(0);
 
@@ -265,24 +267,33 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
           description={headerSubtitle}
           actions={
             baseline ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={refreshing || saving}
-                onClick={() => {
-                  setRefreshing(true);
-                  setReloadTick((value) => value + 1);
-                }}
-              >
-                <RotateCw className={cn("size-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
-                {t("slackChannelsRefresh")}
-              </Button>
+              <>
+                <Button size="sm" disabled={refreshing || saving || changeCount > 0} onClick={() => setShowPicker(true)}>
+                  {t("slackJoinOpen")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={refreshing || saving}
+                  onClick={() => {
+                    setRefreshing(true);
+                    setReloadTick((value) => value + 1);
+                  }}
+                >
+                  <RotateCw className={cn("size-3.5", refreshing && "motion-safe:animate-spin")} aria-hidden />
+                  {t("slackChannelsRefresh")}
+                </Button>
+              </>
             ) : null
           }
         />
       </div>
 
+      {showPicker && baseline && canManageOrg && (
+        <SlackChannelOnboardingDialog surface="settings" orgId={orgId} workspace={baseline.workspaceName} onClose={() => setShowPicker(false)}
+          onJoined={() => { setTab("all"); setQuery(""); setReloadTick(value => value + 1); }} />
+      )}
       {!canManageOrg || loadState.status === "forbidden" ? (
         <AdminOnlyCard />
       ) : loadState.status === "loading" ? (

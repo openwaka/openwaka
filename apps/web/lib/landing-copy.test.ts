@@ -125,6 +125,16 @@ function assertWhatsappFacts(text: string, where: string) {
 }
 
 describe("public page messages", () => {
+  it("explains pilot setup and message access in every Teams translation", () => {
+    for (const locale of LOCALES) {
+      const copy = MESSAGES[locale].Teams;
+      assert.deepEqual(shape(copy), shape(MESSAGES.en.Teams));
+      for (const [path, value] of strings(copy)) assert.ok(value.trim(), `${locale}.Teams.${path}`);
+      assert.equal(copy.steps.length, 3);
+      assert.match(copy.permissions.body, /mention|提及|@|mencionam|Erwähnung/i);
+    }
+  });
+
   it("offers three Slack installation steps and both Marketplace disclosures in every language", () => {
     for (const locale of LOCALES) {
       const copy = MESSAGES[locale].Slack;

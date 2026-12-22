@@ -13,13 +13,13 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An MCP server is a service that offers tools to AI assistants. When a team admin adds one, Waka can find and use its tools in every member's chats in that team, alongside its other abilities.
+An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. Custom MCP tools are unavailable in Microsoft Teams.
 
 ## Availability and prerequisites
 
 Custom MCP servers are on the Custom MCP tab of the Integrations page in the web console. They do not depend on the integration catalog used for connected services.
 
-- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them.
+- Admins add, edit, turn on or off, authorize and delete servers. Only admins can test new settings before saving them. They can also test, rename or turn a saved server on or off [in chat](change-settings-in-chat.md).
 - Members can see the list of servers and each server's tools, and can test a saved server's connection. Members see only the server's address without its full path, and never its credentials.
 
 ## How to use it

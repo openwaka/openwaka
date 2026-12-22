@@ -299,7 +299,9 @@ test("a hostile page with live data cannot send anything out", async (t) => {
     t.assert.equal(pdf.status(), 200);
     nothing("PDF");
     await fill("location-burst");
-    t.assert.equal((await page.request.get(`${t.base}/api/docs/${docId}/pdf`)).status(), 200);
+    // The page can replace itself with the browser's error page before it is printed. The export then fails, which is fine here.
+    const moving = await page.request.get(`${t.base}/api/docs/${docId}/pdf`);
+    t.assert.ok([200, 503].includes(moving.status()), `the export ends with ${moving.status()}`);
     nothing("PDF of a page that keeps navigating");
 
     // Routes that replace the page need a page load each.

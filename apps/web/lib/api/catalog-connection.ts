@@ -1331,7 +1331,8 @@ async function serviceDisplayName(service: string, loadDetail: CatalogTeamClient
 /**
  * Without connectionId, create an unnamed row for the new authorization attempt and hide it from the page.
  * For an existing account, validate the snapshot, mark it pending, revoke the old authorization and reconnect with
- * the same remoteUserId. Preserve its name and creator.
+ * the same remoteUserId. Preserve its name. Whoever reconnects becomes connectedByUserId: the sign-in is theirs from here,
+ * so the member who connected the account before must not keep managing it (managesTeamAccount) or take it back.
  * Return null if the account does not belong to this team and service.
  */
 async function claimAttempt(
@@ -1356,6 +1357,7 @@ async function claimAttempt(
   }
   const data = {
     ownerMemberId,
+    connectedByUserId: actor.userId,
     status: "pending",
     startAttemptId: attemptId,
     connectedAccountId: null,

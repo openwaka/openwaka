@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 81d89e73fab3
+source: 150f365f474f
 ---
 
 ## Überblick
@@ -13,7 +13,7 @@ Jedes verbundene Konto gehört zu Ihrem Team. Nutzen können es:
 - **Ausgewählte Personen** (geteilt). Der Inhaber wählt bis zu 50 Personen, die es in Direktchats und in ihren persönlichen geplanten Aufgaben nutzen können. Andere Mitglieder und Admins sehen es nicht. Der Inhaber kann die Liste jederzeit ändern, und der Zugriff endet sofort.
 - **Ganzes Team** (Teamkonto). Alle Mitglieder und geplante Team-Aufgaben können es nutzen. Admins können eines hinzufügen, und jedes Mitglied kann sein eigenes Konto in eines umwandeln.
 
-Private und geteilte Konten verwaltet der Inhaber: Zugriff, Name, Anmeldung und Tool-Berechtigungen. Ein Teamkonto verwalten die Person, die es hinzugefügt hat, und Admins. Ändern Sie, wer ein Konto nutzen kann, bleiben die Tool-Berechtigungen erhalten.
+Private und geteilte Konten verwaltet der Inhaber: Zugriff, Name, Anmeldung und Tool-Berechtigungen. Teamkonten verwalten Admins und die Person, die das Konto hinzugefügt hat, bis ein Admin es erneut verbindet. Ändern Sie, wer ein Konto nutzen kann, bleiben die Tool-Berechtigungen erhalten.
 
 Ein Dienst kann mehrere Konten haben, zum Beispiel zwei Shops. Jedes hat einen Namen mit 1 bis 40 Zeichen, der für diesen Dienst im Team eindeutig ist. Waka wählt anhand des Namens das richtige aus.
 
@@ -52,5 +52,5 @@ Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fe
 - „Ist mein privates Konto abgelaufen, nutzt Waka stattdessen das Teamkonto.“ Waka wechselt nicht von selbst zu einer anderen Kontoart. Er fragt zuerst.
 - „Andere können ein von mir geteiltes Konto ändern.“ Sie können es nur nutzen oder aus ihrer Liste entfernen.
 - „Ein Admin kann mein Konto in ein Teamkonto umwandeln.“ Das können nur Sie.
-- „Teile ich mein Konto mit dem ganzen Team, gehört es den Admins.“ Sie verwalten es weiterhin. Admins können es ebenfalls verwalten oder zu ihrem eigenen machen.
+- „Teile ich mein Konto mit dem ganzen Team, gehört es den Admins.“ Sie verwalten es weiterhin, außer ein Admin verbindet es erneut oder macht es zu seinem eigenen.
 - „Jedes Mitglied kann ein abgelaufenes Teamkonto reparieren.“ Nur wer es verwaltet, kann es erneut verbinden.

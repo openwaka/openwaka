@@ -751,13 +751,17 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const target = { apiKey: "next", connectionId: created.connectionId };
       assert.deepEqual(await updateServiceAccountScope(creator, "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team" });
       assert.deepEqual(await saveCatalogApiKey({ ...creator, userId: other }, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
-      // An admin's reconnect does not take the account over from the member who connected it.
-      for (const who of [actor(), creator]) assert.ok((await saveCatalogApiKey(who, "notification_webhook", target)).ok);
+      assert.ok((await saveCatalogApiKey(creator, "notification_webhook", target)).ok);
       const row = await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow);
       assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, member]);
       assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "new", scope: "team" }), { ok: false, status: 403, error: "forbidden_role" });
       assert.deepEqual(await disconnectServiceAccount({ ...creator, userId: other }, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
-      assert.ok((await disconnectServiceAccount(creator, "notification_webhook", created.connectionId)).ok);
+      // An admin's own credential takes the account over from the member who connected it.
+      assert.ok((await saveCatalogApiKey(actor(), "notification_webhook", target)).ok);
+      assert.equal((await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow)).connectedByUserId, admin);
+      assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await disconnectServiceAccount(creator, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
+      assert.ok((await disconnectServiceAccount(actor(), "notification_webhook", created.connectionId)).ok);
     } finally { await fixture.close(); await resetOrg(orgA); await dropTestUsers([other]); }
   });
 
@@ -1515,7 +1519,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { await fixture.close(); await resetOrg(orgA); }
   });
 
-  it("reconnects an expired account in place, keeping its label and who added it", async () => {
+  it("reconnects an expired account in place, keeping its label and recording who reconnected it", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
     const actorA = { organizationId: orgA, userId: admin, role: "admin" as const };
@@ -1538,7 +1542,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       assert.equal(expired.accounts[0]?.status, "expired");
       assert.deepEqual(expired.service.accounts, { active: 0, reconnecting: 0, expired: 1 });
 
-      // Reconnect in place, preserving the name and creator and revoking the old remote account.
+      // Reconnect in place, preserving the name and revoking the old remote account.
       const again = await saveCatalogApiKey({ ...actorA, userId: other }, "notification_webhook", {
         apiKey: "key-renewed",
         connectionId: first.connectionId,
@@ -1550,7 +1554,7 @@ describe("catalog org connection", { concurrency: 1 }, () => {
       const after = await db.query.connection.findFirst({ where: { id: first.connectionId } }).then(requireRow);
       assert.equal(after.status, "active");
       assert.equal(after.accountLabel, "US store");
-      assert.equal(after.connectedByUserId, admin);
+      assert.equal(after.connectedByUserId, other);
       assert.notEqual(after.connectedAccountId, before.connectedAccountId);
       assert.deepEqual(fixture.deletedAppIds, [before.connectedAccountId]);
       assert.equal(await db.$count(tables.connection, eq(tables.connection.organizationId, orgA)), 1);

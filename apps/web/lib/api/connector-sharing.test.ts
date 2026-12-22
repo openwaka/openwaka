@@ -141,6 +141,7 @@ async function withCatalog(t: TestContext) {
     setOomolProjectClientForTests(undefined);
     await fixture.close();
   });
+  return fixture;
 }
 
 test("a shared account works for the picked teammate in private chats and stays hidden from everyone else", async (t) => {
@@ -395,6 +396,52 @@ test("an admin can take back a team account a member connected, for themself or 
   assert.equal((await row()).ownerMemberId, admin.memberId);
   assert.deepEqual((await grants()).map((grant) => grant.memberId), [mate.memberId]);
   assert.deepEqual([await visible(owner), await visible(mate), await visible(admin)], [[], [id], [id]]);
+});
+
+test("an admin who reconnects a member's team account takes over its management", async (t) => {
+  const { orgId, owner, mate, admin, id, patch, request, row } = await setup(t);
+  const fixture = await withCatalog(t);
+  const reconnect = (who: Person, role: string) => startCatalogOAuth({ organizationId: orgId, userId: who.userId, role }, service, { connectionId: id });
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  // Edits by an admin are not a reconnect.
+  assert.equal((await patch(admin, { label: "Renamed" })).status, 200);
+  assert.equal((await request(saveTools, admin, { actionId: read, mode: "auto" })).status, 200);
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.equal((await row()).connectedByUserId, owner.userId);
+
+  await db.update(tables.connection).set({ status: "expired", connectedAccountId: null, providerConfigId: null, remoteProjectId: null }).where(eq(tables.connection.id, id));
+  const refused = async () => {
+    for (const body of [...MANAGED([mate.memberId]), { sharedMemberIds: [owner.memberId] }]) assert.equal((await patch(owner, body)).status, 403, JSON.stringify(body));
+    assert.equal((await request(saveTools, owner, { actionId: send, mode: "auto" })).status, 403);
+    assert.equal((await request(disconnect, owner)).status, 403);
+    assert.deepEqual(await reconnect(owner, "member"), { ok: false, status: 403, error: "forbidden_role" });
+  };
+  const started = await reconnect(admin, "admin");
+  assert.ok(started.ok);
+  await refused();
+  fixture.markConnected(started.connectionRequestId, "app_admin");
+  // Any page load settles the sign-in, whoever opens it.
+  await listServiceAccounts({ organizationId: orgId, userId: mate.userId, role: "member" }, service);
+  await listServiceAccounts({ organizationId: orgId, userId: admin.userId, role: "admin" }, service);
+  const reconnected = await row();
+  assert.deepEqual([reconnected.status, reconnected.connectedAccountId, reconnected.ownerMemberId, reconnected.connectedByUserId], ["active", "app_admin", null, admin.userId]);
+  await refused();
+  assert.equal((await request(readTools, owner)).body.canManage, false);
+  assert.deepEqual(await row(), reconnected);
+
+  assert.equal((await request(readTools, admin)).body.canManage, true);
+  assert.equal((await request(saveTools, admin, { actionId: send, mode: "ask" })).status, 200);
+  assert.equal((await patch(admin, { label: "Admin's" })).status, 200);
+  // The same holds for an account the admin took back, reconnected as their own and gave to the team again.
+  assert.equal((await patch(admin, { scope: "personal", expectedScope: "team" })).status, 200);
+  await db.update(tables.connection).set({ connectedByUserId: owner.userId }).where(eq(tables.connection.id, id));
+  const again = await reconnect(admin, "admin");
+  assert.ok(again.ok);
+  fixture.markConnected(again.connectionRequestId, "app_admin_2");
+  await listServiceAccounts({ organizationId: orgId, userId: admin.userId, role: "admin" }, service);
+  assert.equal((await patch(admin, { scope: "team", expectedScope: "personal" })).status, 200);
+  await refused();
+  assert.equal((await request(disconnect, admin)).status, 200);
 });
 
 test("the member who connected a team account manages it from chat, and other members cannot", async (t) => {

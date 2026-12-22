@@ -235,6 +235,18 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal(doneOf(await callback(cookiesOf(response))).state, "connected");
     const done = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
     assert.deepEqual([done.status, done.ownerMemberId, done.connectedByUserId], ["active", null, memberUser]);
+
+    // An admin who reconnects it from chat takes it over, and the member's own link no longer works.
+    await db.update(tables.connection).set({ status: "expired" }).where(eq(tables.connection.id, id));
+    setSessionResolverForTests(async () => adminUser);
+    const byAdmin = await startChatConnect(post({ token: sealConnectLink(link({ scope: "team", userId: adminUser, memberId: adminMember, connectionId: id, callbackUrl: `${CALLBACK}/admin` })) }));
+    const pending = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    fixture.markConnected(pending.connectionRequestId!, "app_admin");
+    assert.equal(doneOf(await callback(cookiesOf(byAdmin))).state, "connected");
+    const taken = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    assert.deepEqual([taken.status, taken.ownerMemberId, taken.connectedByUserId], ["active", null, adminUser]);
+    setSessionResolverForTests(async () => memberUser);
+    assert.equal(doneOf(await startChatConnect(post({ token: sealConnectLink(link({ scope: "team", connectionId: id, callbackUrl: `${CALLBACK}/late` })) }))).state, "admin_required");
   });
 
   it("offers an account that already works instead of a new sign-in", async () => {

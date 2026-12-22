@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 81d89e73fab3
+source: 150f365f474f
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 - **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas, que podem usá-la em chats diretos e nas próprias tarefas agendadas pessoais. Outros membros e admins não a veem. O titular pode mudar a lista quando quiser, e o acesso termina na hora.
 - **Toda a equipe** (da equipe). Todos os membros e as tarefas agendadas da equipe podem usá-la. Admins podem adicionar uma, e qualquer membro pode transformar a própria conta em conta da equipe.
 
-O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Uma conta da equipe é gerenciada por quem a adicionou e pelos admins. Mudar quem pode usar a conta mantém as permissões das ferramentas.
+O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Os admins gerenciam as contas da equipe. Quem adicionou uma também a gerencia, até que um admin a reconecte. Mudar quem pode usar a conta mantém as permissões das ferramentas.
 
 Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nome de 1 a 40 caracteres, único para aquele serviço na equipe. A Waka usa o nome para escolher a conta certa.
 
@@ -52,5 +52,5 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 - "Se minha conta privada expirar, a Waka usa a conta da equipe no lugar." A Waka não troca sozinha para outro tipo de conta; ela pergunta antes.
 - "As pessoas podem alterar uma conta que eu compartilho." Elas só podem usá-la ou removê-la da própria lista.
 - "Um admin pode transformar minha conta em conta da equipe." Só você pode.
-- "Compartilhar com toda a equipe entrega minha conta aos admins." Você continua gerenciando a conta. Admins também podem gerenciá-la ou torná-la deles.
+- "Compartilhar com toda a equipe entrega minha conta aos admins." Você continua gerenciando a conta, a menos que um admin a reconecte ou a torne dele.
 - "Qualquer membro pode corrigir uma conta da equipe expirada." Só quem gerencia a conta pode reconectá-la.

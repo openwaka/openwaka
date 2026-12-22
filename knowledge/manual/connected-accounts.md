@@ -19,7 +19,7 @@ Every connected account belongs to your team. It can be used by:
 - **Specific teammates** (shared). The owner chooses up to 50 teammates, who can use it in their direct chats and personal scheduled tasks. Other members and admins cannot see it. The owner can change the list at any time, and access ends at once.
 - **Whole team** (team). Every member and scheduled team tasks can use it. Admins can add one, and any member can turn their own account into one.
 
-The owner manages a private or shared account: its access, name, sign-in and tool permissions. The member who added a team account and team admins manage it. Changing who can use an account keeps its tool permissions.
+The owner manages a private or shared account: its access, name, sign-in and tool permissions. Admins manage team accounts, as does the member who added one until an admin reconnects it. Changing who can use an account keeps its tool permissions.
 
 A service can have several accounts, for example two shops. Each has a name of 1 to 40 characters that is unique for that service in the team. Waka uses the name to pick the right one.
 
@@ -58,5 +58,5 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 - "If my private account expired, Waka will use the team account instead." Waka does not switch to a different account type on its own; it asks first.
 - "Teammates can change an account I share." They can only use it or remove it from their list.
 - "An admin can turn my account into a team account." Only you can.
-- "Sharing with the whole team hands my account to the admins." You keep managing it. Admins can manage it too, or make it their own.
+- "Sharing with the whole team hands my account to the admins." You keep managing it unless an admin reconnects it or makes it their own.
 - "Any member can fix an expired team account." Only someone who manages it can reconnect it.

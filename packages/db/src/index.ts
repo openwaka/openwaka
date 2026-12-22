@@ -7,7 +7,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -217,16 +217,21 @@ export {
   cancelOrgReminders,
   collectMemberMemoryKeys,
   collectOrgMemoryKeys,
+  collectScopedMemoryKeys,
   deleteObjectKeys,
   deleteOrganizationDatabaseRecords,
   deletePrefixObjects,
   deleteUserDatabaseRecords,
   eveMemoryObjectKey,
+  keepChargeRows,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  SLACK_PURGE_PREFIX,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,
+  type SlackPurgeJob,
 } from "./deletion";
 
 export * from "./event-triggers";

@@ -70,4 +70,19 @@ test("model settings are tenant-scoped, allowlisted, and writable only by the co
   const single = await (await request(member)).json();
   assert.deepEqual([single.multiModelEnabled, single.catalog, single.effectiveDeepModel], [false, [], "vendor/custom"]);
   assert.equal((await request(admin, { deepModel: "default" })).status, 409);
+
+  process.env.WAKA_MODEL_BASE_URL = "";
+  await db.insert(tables.slackConnection).values({
+    organizationId: orgId, slackTeamId: "T_LEGACY", slackTeamName: "Legacy", appId: "A1", botUserId: "U1", botTokenSealed: "unused",
+  });
+  await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5", fastModel: null, deepModel: null }).where(eq(tables.organization.id, orgId));
+  await db.update(tables.member).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.member.userId, admin));
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId, slackTeamId: "T_LEGACY", slackChannelId: "C_LEGACY", defaultModel: "anthropic/claude-opus-5.5",
+  });
+  const upgraded = await (await request(admin)).json();
+  assert.equal(upgraded.workspaceDefaultModel, DEFAULT_DEEP_MODEL_ID);
+  assert.equal(upgraded.personalDefaultModel, DEFAULT_DEEP_MODEL_ID);
+  assert.equal(upgraded.channelModels.C_LEGACY, DEFAULT_DEEP_MODEL_ID);
+  assert.equal((await request(admin, { personalDefaultModel: "anthropic/claude-opus-5.5" })).status, 400);
 });

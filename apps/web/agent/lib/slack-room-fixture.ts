@@ -75,3 +75,23 @@ export async function slackWorkspace(t: TestContext) {
   };
   return { ...identity, directory, makeContext, room };
 }
+
+/** Record DM targets without sending anything outside the Slack fixture. */
+export function captureSlackDms(t: TestContext, canOpen = true) {
+  const calls: string[][] = [];
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const operation = url.pathname.split("/").at(-1)!;
+    if (url.hostname !== "slack.com" || !["conversations.open", "chat.postMessage"].includes(operation)) return fetch(input, init);
+    const raw = String(init?.body);
+    const body = new URLSearchParams(raw.startsWith("{") ? JSON.parse(raw) : raw);
+    if (operation === "conversations.open") {
+      calls.push(["open", body.get("users")!]);
+      return Response.json(canOpen ? { ok: true, channel: { id: "DCREATOR" } } : { ok: false, error: "missing_scope" });
+    }
+    calls.push(["post", body.get("channel")!, body.get("markdown_text")!]);
+    return Response.json({ ok: true, channel: "DCREATOR", ts: "1.1", message: {} });
+  });
+  return calls;
+}

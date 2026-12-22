@@ -61,8 +61,9 @@ export async function fetchOrgBilling(orgId: string, invoiceAfter?: string) {
   return getJson(`/api/orgs/${orgId}/billing${invoiceAfter ? `?invoiceAfter=${encodeURIComponent(invoiceAfter)}` : ""}`);
 }
 
-export function fetchOrgBillingUsage(orgId: string, range: UsageRange) {
-  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}`);
+/** `self`: only the caller's own usage, also for an admin. */
+export function fetchOrgBillingUsage(orgId: string, range: UsageRange, self = false) {
+  return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}${self ? "&scope=self" : ""}`);
 }
 
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */

@@ -39,7 +39,7 @@ There are three ways to add credits, all on the Billing page:
 
 - The threshold must be lower than the credits in the pack. Saving changed settings also buys one pack or sends one Pix invoice if the balance is already at or below the threshold. Further spending while the balance stays low does not repeat the purchase or reminder.
 - The billing-period limit must cover at least one pack. Card admins get an email at 80% of the limit. When the next pack would exceed the limit, they get a pause notice instead. Automatic purchases can resume in the next period or if an admin raises the limit.
-- Waka emails admins when spending crosses 70%, 90% or 100% of period credits. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
+- Waka emails admins when spending reaches 70% and 90% of the period's plan credits, once each per billing period, and when credits run out. A charge that crosses several levels alerts at the highest. With an available auto top-up or reminder pack configured, admins get the usage alert only when credits run out.
 - The largest pack is not offered for auto top-up; buy it with Top up.
 - If a card charge needs extra confirmation, auto top-up turns off and the admins get the invoice by email to pay it.
 - Top-ups do not change the plan. Ending the Team plan keeps top-up credits, but new top-ups need an active plan.

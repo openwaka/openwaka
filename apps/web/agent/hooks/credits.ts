@@ -1,7 +1,7 @@
 import { billingEnabled, db, readCreditBalance, tables } from "@waka/db";
 import { and, eq } from "drizzle-orm";
 
-import { call } from "eve/events";
+import { call, runs } from "eve/events";
 import { defineHook, type HookContext } from "eve/hooks";
 
 import { ensureStarterGrants } from "../../lib/billing/starter-grants";
@@ -100,9 +100,14 @@ export default defineHook({
     async "usage.recorded"({ data, scope }, ctx) {
       const turnId = scope?.turnId;
       if (!billingEnabled() || data.kind !== "model" || !turnId || !data.owner || !("runId" in data.owner)) return;
+      const { runId } = data.owner;
+      const modelId = runs(ctx.view).find(run => run.runId === runId)?.modelId;
       const charge = await recordTurnCharge({
         auth: ctx.session.auth, sessionId: ctx.session.id, turnId,
-        chargeId: "model:" + data.owner.runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
+        chargeId: "model:" + runId, costMicrosUsd: costMicros(data.usage.costUsd, 1_000_000),
+        model: modelId ? {
+          id: modelId, inputTokens: data.usage.inputTokens, cachedInputTokens: data.usage.cacheReadTokens, outputTokens: data.usage.outputTokens,
+        } : undefined,
       });
       if (!charge) return;
       if (charge.after <= BigInt(0)) {

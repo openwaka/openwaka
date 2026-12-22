@@ -22,7 +22,7 @@ Only your first team gets starter credits. They never expire and unlock in four 
 - US$2.50 more once a member links a chat app (WhatsApp, Telegram or iMessage).
 - US$10 more once a second member joins the team, or the team upgrades to a paid plan.
 
-Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
+Unlock steps in any order. Earned credits stay if you disconnect an app or a member leaves. Setup shows what each step unlocks and Billing lists unfinished steps. Your installation can change or disable rewards. Later teams start at zero, even after team or account deletion.
 
 ## Availability and prerequisites
 
@@ -32,7 +32,8 @@ The account menu shows the team balance. In Settings, open Billing. Overview sho
 
 ## How to use it
 
-- Open **Usage** for daily costs over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Admins see team spend by member, scheduled task and channel. Other members’ private tasks appear together without titles. Members see only their own activity. Older charges may lack a task name.
+- Open **Usage** for credits, runs and active days over 7, 30 or 90 days or the current cycle (30 days without an active cycle). Overview splits spend by channel and model, Activity lists recent chats and tasks, and Routines lists scheduled tasks. Admins see the whole team, plus Team for spend by member. Other members’ private chats and tasks never show a name. Members see only their own activity. Older charges may lack a task or model name.
+- For your own usage in the current team, open **Usage** in Profile. It also shows the hours you work and the models used.
 - In a verified internal chat, ask Waka for the balance, plan or usage breakdown. The same access rules apply. Shared chats hide all private task names. These checks are unavailable in Slack Connect, guest chats and scheduled runs.
 - Teams start on Free. Admins can upgrade to Team for monthly credits. Billing lists sizes and prices in US dollars or Brazilian reais for teams in Brazil.
 - On Free, selecting credits on the homepage or Pricing page only preselects an available size in Billing. An admin reviews the local price and confirms the upgrade.

@@ -36,12 +36,16 @@ export const relations = defineRelations(tables, (r) => ({
     slackConnection: r.one.slackConnection({ from: r.organization.id, to: r.slackConnection.organizationId }),
     creditGrants: r.many.creditGrant({ from: r.organization.id, to: r.creditGrant.organizationId }),
     subscriptions: r.many.subscription({ from: r.organization.id, to: r.subscription.referenceId }),
+    usageReport: r.one.workspaceUsageReport({ from: r.organization.id, to: r.workspaceUsageReport.organizationId }),
   },
   creditGrant: {
     organization: r.one.organization({ from: r.creditGrant.organizationId, to: r.organization.id, optional: false }),
   },
   subscription: {
     organization: r.one.organization({ from: r.subscription.referenceId, to: r.organization.id, optional: false }),
+  },
+  workspaceUsageReport: {
+    organization: r.one.organization({ from: r.workspaceUsageReport.organizationId, to: r.organization.id, optional: false }),
   },
   member: {
     organization: r.one.organization({ from: r.member.organizationId, to: r.organization.id, optional: false }),

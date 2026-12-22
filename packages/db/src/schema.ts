@@ -810,6 +810,8 @@ export const eventHandler = pgTable("event_handler", {
   scriptSource: text(),
   filterDescription: text(),
   targetChatId: text().references(() => chat.id, { onDelete: "set null" }),
+  // Both go to the creator alone: their private web chat, or their own Slack direct message.
+  deliveryChannel: text({ enum: ["web", "slack_dm"] }).default("web").notNull(),
   visibility: text({ enum: ["org", "personal"] }).default("org").notNull(),
   status: text({ enum: ["active", "paused"] }).default("active").notNull(),
   createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
@@ -823,6 +825,7 @@ export const eventHandler = pgTable("event_handler", {
     foreignColumns: [eventSource.organizationId, eventSource.id] }).onDelete("cascade"),
   check("event_handler_visibility", sql`${t.visibility} IN ('org','personal')`),
   check("event_handler_status", sql`${t.status} IN ('active','paused')`),
+  check("event_handler_delivery_channel", sql`${t.deliveryChannel} IN ('web','slack_dm')`),
   check("event_handler_type", sql`${t.handlerType} IN ('agent','script')`),
   check("event_handler_script_cfg", sql`(${t.handlerType} = 'agent' AND ${t.scriptSource} IS NULL)
     OR (${t.handlerType} = 'script' AND ${t.scriptSource} IS NOT NULL AND length(trim(${t.scriptSource})) > 0)`),
@@ -850,4 +853,19 @@ export const eventHandlerRun = pgTable("event_handler_run", {
   check("event_run_status", sql`${t.status} IN ('queued','running','completed','failed','skipped','dry_run')`),
   index("event_run_backlog_idx").on(t.organizationId, t.createdAt).where(sql`${t.status} IN ('queued','running')`),
   index("event_run_handler_idx").on(t.handlerId, t.createdAt),
+]);
+
+// One snapshot per team, shared by its admins. Regenerating replaces it in place; deleting the team removes it.
+export const workspaceUsageReport = pgTable("workspace_usage_report", {
+  organizationId: text().primaryKey().references(() => organization.id, { onDelete: "cascade" }),
+  status: text({ enum: ["idle", "generating", "ready", "failed"] }).default("idle").notNull(),
+  // The last successful report stays readable while a new one is generated or after it fails.
+  reportMarkdown: text(),
+  periodFrom: timestamp({ precision: 3 }),
+  periodTo: timestamp({ precision: 3 }),
+  generatedAt: timestamp({ precision: 3 }),
+  // While generating, the start time that identifies the run.
+  updatedAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (t) => [
+  check("usage_report_status", sql`${t.status} IN ('idle', 'generating', 'ready', 'failed')`),
 ]);

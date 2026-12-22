@@ -814,9 +814,9 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
     return inbox.mock.calls.at(-1)!.arguments[0];
   }
   const dm = await createFromTeams("personal");
-  const { teamsContinuationToken } = await import("eve/channels/teams");
-  const token = teamsContinuationToken({ tenantId: teamsTenantId, conversationId: "personal", replyToActivityId: null });
-  assert.equal(dm.continuationToken, "teams:" + JSON.stringify([token, teamsConnectionId, memberId, teamsUserId]));
+  const { teamsSessionAddress } = await import("./teams-directory");
+  assert.equal(dm.continuationToken, "teams:" + teamsSessionAddress({ tenantId: teamsTenantId, conversationId: "personal",
+    replyToActivityId: null, connectionId: teamsConnectionId, memberId, senderId: teamsUserId }));
   assert.equal(dm.command.turnPolicy, "queue");
   assert.equal(dm.command.auth.principalType, "user");
   assert.equal(dm.command.idempotencyKey, dm.command.auth.attributes.scheduledOccurrenceId);

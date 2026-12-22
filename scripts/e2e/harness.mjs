@@ -278,11 +278,11 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /**
-     * Start at /login on a guest page from t.page(null), enter the email, continue and fill in the code.
-     * Leave the browser at its post-sign-in destination and return the email.
+     * Start at /login, or the login address given, on a guest page from t.page(null), enter the email, continue and fill
+     * in the code. Leave the browser at its post-sign-in destination and return the email.
      */
-    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`) {
-      await page.goto("/login");
+    async signInInBrowser(page, email = `${uid("e2e-")}@example.test`, login = "/login") {
+      await page.goto(login);
       const after = mailCursor();
       await page.getByLabel("Work email").fill(email);
       await page.getByRole("button", { name: "Continue with email", exact: true }).click();

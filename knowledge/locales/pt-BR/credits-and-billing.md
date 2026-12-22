@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: 63cc1c360eb6
+source: a74ddbd23a3d
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos g
 - Mais US$ 2,50 quando um membro vincula um app de mensagem (WhatsApp, Telegram ou iMessage).
 - Mais US$ 10 quando um segundo membro entra na equipe ou a equipe assina um plano pago.
 
-As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
+As etapas podem ser liberadas em qualquer ordem, e uma etapa liberada continua valendo mesmo que depois você desconecte o Slack ou o app de chat, ou o membro saia. A página de configuração mostra o que cada passo libera, e a página "Cobrança" lista as etapas que faltam. Quem administra a instalação pode alterar os valores ou desativar o bônus. As equipes seguintes começam com saldo zero, mesmo que você exclua a primeira equipe ou exclua e recrie sua conta.
 
 ## Disponibilidade e pré-requisitos
 
@@ -39,7 +39,8 @@ Todos da equipe podem abrir a página "Cobrança". Membros veem o saldo, o plano
 
 ## Como usar
 
-- Em Cobrança, abra Uso ao lado de Visão geral para ver o gasto diário em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Admins veem o uso da equipe por membro, tarefa agendada e canal. As tarefas privadas de outras pessoas aparecem juntas, sem título. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa.
+- Em Cobrança, abra Uso para ver créditos, execuções e dias ativos em 7, 30 ou 90 dias ou no ciclo atual. Sem ciclo ativo, aparecem os últimos 30 dias. Visão geral divide o gasto por canal e modelo, Atividade lista conversas e tarefas recentes e Rotinas lista as tarefas agendadas. Admins veem a equipe inteira e, em Equipe, o gasto por membro. As conversas e tarefas privadas de outras pessoas nunca mostram o nome. Membros veem apenas o próprio uso. Gastos antigos podem não ter o nome da tarefa ou do modelo.
+- Para ver seu próprio uso na equipe atual, abra Uso em Perfil. Lá aparecem também os horários em que você trabalha e os modelos usados.
 - Em uma conversa interna verificada, pergunte ao Waka pelo saldo, plano ou detalhamento do uso. Valem as mesmas permissões. Em conversas compartilhadas, os nomes das tarefas privadas ficam ocultos. A consulta não está disponível no Slack Connect, em conversas com convidados ou sem verificação, nem em tarefas agendadas. Se o saldo acabar, abra Cobrança.
 - Planos: a equipe começa no plano Grátis. Um admin pode fazer upgrade para o Team, que adiciona créditos todo mês. A página "Cobrança" lista os tamanhos de plano com preços e créditos mensais. Os preços são em dólares americanos, ou em reais para equipes no Brasil.
 - Para uma equipe no plano Grátis, a quantidade mensal de créditos escolhida na página inicial ou na página de preços já aparece selecionada em Cobrança, se estiver disponível. Um admin pode conferir o preço local, mudar a seleção e confirmar o upgrade. A escolha por si só não inicia uma assinatura.

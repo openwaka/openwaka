@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -11,6 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkbenchOrg } from "@/components/workbench-state";
+import { useTabParam } from "@/hooks/use-tab-param";
 import type { StarterStage } from "@waka/db/credits";
 import type { BillingReport } from "@/lib/api/billing";
 import { isOrgAdminRole } from "@/lib/api/org-role";
@@ -33,13 +33,9 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
 }) {
   const { orgId, role } = useWorkbenchOrg();
   const admin = isOrgAdminRole(role);
-  const usage = useSearchParams().get("tab") === "usage";
-  function changeTab(tab: unknown) {
-    const url = new URL(window.location.href);
-    if (tab === "usage") url.searchParams.set("tab", "usage");
-    else url.searchParams.delete("tab");
-    window.history.pushState(null, "", url);
-  }
+  const [requested, changeTab] = useTabParam("overview");
+  // Older links open a Reports tab that Usage replaced.
+  const tab = requested === "usage" || requested === "reports" ? "usage" : "overview";
   const { data, error, reload } = useOrgResource(orgId ? orgResources.billing(orgId) : null);
   const report = data as BillingReport | undefined;
   const stripe = report ? stripeBilling(report) : null;
@@ -99,7 +95,7 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
     <div className="mx-auto w-full max-w-[896px] space-y-9">
       <div className="space-y-5">
         <PageHeader title={copy.title} actions={
-          <Tabs value={usage ? "usage" : "overview"} onValueChange={changeTab}>
+          <Tabs value={tab} onValueChange={changeTab}>
             <TabsList aria-label={copy.title}>
               <TabsTrigger value="overview">{copy.overview}</TabsTrigger>
               <TabsTrigger value="usage">{copy.usage}</TabsTrigger>
@@ -107,16 +103,16 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
           </Tabs>
         } />
         {error ? <PageLoadError message={copy.loadError} onRetry={() => void reload()} /> : null}
-        {!usage && report && BigInt(report.balanceMicros) <= BigInt(0) ? (
+        {tab === "overview" && report && BigInt(report.balanceMicros) <= BigInt(0) ? (
           <PausedBanner
             format={format} admin={admin} stripe={stripe} pix={pix} limit={capped ? autoLimit?.limit : undefined}
             onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
             onUpgrade={free && selectedPlan ? () => openPlan(selectedPlan) : undefined}
           />
         ) : null}
-        {!usage && report?.unpaid ? <UnpaidBanner format={format} unpaid={report.unpaid} stripe={stripe} admin={admin} pix={pix} /> : null}
+        {tab === "overview" && report?.unpaid ? <UnpaidBanner format={format} unpaid={report.unpaid} stripe={stripe} admin={admin} pix={pix} /> : null}
       </div>
-      {usage && orgId ? (
+      {tab === "usage" && orgId ? (
         <BillingUsageView key={orgId} orgId={orgId} admin={admin} report={report} creditUsd={creditUsd} />
       ) : report && orgId ? (
         <>

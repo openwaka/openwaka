@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, it, type TestContext } from "node:test";
-import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD } from "@waka/db/credits";
+import { AUTO_TOP_UP_LIMITS, MICROS_PER_USD, type CreditUsageAlert } from "@waka/db/credits";
 import Stripe from "stripe";
 
 import { captureProductEvents } from "../analytics/capture-fixture";
@@ -185,7 +185,13 @@ function stubPayment(t: TestContext, org: Awaited<ReturnType<typeof team>>, sour
   return { stripe, invoiceAt, calls, paid, open };
 }
 
-async function notify(organizationId: string, extra: { alert?: { level: 70 | 90 | 100; remainingMicros: string }; alertOnly?: boolean } = {}) {
+/** An alert as recordTurnCharge builds it, for a period with an allowance of 10,000 micros. */
+function usageAlert(level: 70 | 90 | 100): CreditUsageAlert {
+  if (level === 100) return { level, remainingMicros: "0" };
+  return { level, remainingMicros: "1000", usedMicros: String(level * 100), allowanceMicros: "10000", periodKey: "period", periodEndsAt: null };
+}
+
+async function notify(organizationId: string, extra: { alert?: CreditUsageAlert; alertOnly?: boolean } = {}) {
   return { status: (await notifyCreditBalance({ organizationId, ...extra })) ? 200 : 503 };
 }
 
@@ -577,7 +583,7 @@ it("turns off automatic top-ups after a decline and emails each verified admin i
   });
   for (const level of [70, 90, 100] as const) {
     assert.equal((await notify(org.organizationId, {
-      alertOnly: true, alert: { level, remainingMicros: level === 100 ? "0" : "1000" },
+      alertOnly: true, alert: usageAlert(level),
     })).status, 200);
   }
   assert.equal(sends.length, 2);
@@ -779,7 +785,7 @@ it("reports settings for a missing pack as off and emails a low-credit alert", a
     assert.match(JSON.parse(String(init.body)).subject, /70%/);
     return new Response();
   });
-  assert.equal((await notify(organizationId, { alertOnly: true, alert: { level: 70, remainingMicros: "1000" } })).status, 200);
+  assert.equal((await notify(organizationId, { alertOnly: true, alert: usageAlert(70) })).status, 200);
   assert.equal(sends.mock.callCount(), 1);
 });
 

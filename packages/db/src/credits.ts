@@ -40,11 +40,15 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
   return roundRatio(BigInt(cost) * numerator, denominator);
 }
 
-export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string };
+/** `remainingMicros` is the whole balance. At 70% and 90%, the rest describes the current period's allowance. */
+export type CreditUsageAlert = { remainingMicros: string } & (
+  | { level: 100 }
+  | { level: 70 | 90; usedMicros: string; allowanceMicros: string; periodKey: string; periodEndsAt: string | null }
+);
 
 /**
- * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
- * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
+ * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn,
+ * Billing request or setup progress read, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
  * Telegram or iMessage, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
  * grant with its own source, issued once; its amount comes from its environment variable, and `0` turns it off.
  *

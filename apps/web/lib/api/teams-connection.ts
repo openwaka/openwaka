@@ -2,7 +2,7 @@ import { db, tables, transaction, type Database } from "@waka/db";
 import { and, eq, sql } from "drizzle-orm";
 
 import { captureConversion } from "../analytics/server";
-import { readTeamsGraphSettings, readTeamsSettings, teamsEnabled } from "../teams-config";
+import { readTeamsGraphSettings, teamsEnabled, teamsOffered } from "../teams-config";
 import type { OrgActor } from "./org-context";
 
 const connection = tables.teamsConnection;
@@ -88,7 +88,7 @@ export async function setTeamsFileAccess(
 }
 
 export async function teamsStatus(organizationId: string, canManage: boolean) {
-  const configured = !!readTeamsSettings() && await teamsEnabled(organizationId);
+  const configured = await teamsOffered(organizationId);
   const graph = readTeamsGraphSettings();
   const [row] = await db.select({
     allowAutoJoin: connection.allowAutoJoin, graphFilesAppId: connection.graphFilesAppId, id: connection.id, tenantId: connection.teamsTenantId, createdAt: connection.createdAt,

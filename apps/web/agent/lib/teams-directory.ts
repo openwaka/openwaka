@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@waka/db";
-import { teamsChannel, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
+import { teamsChannel, teamsContinuationToken, type TeamsChannelContext, type TeamsChannelState, type TeamsHandle } from "eve/channels/teams";
 import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
@@ -34,6 +35,18 @@ export function installedTeamsHandle(settings: NonNullable<ReturnType<typeof rea
     api: { fetch: (url, options) => fetcher(url, { ...options, signal, redirect: "error" }) },
   });
   return teamsHandle(channel, state);
+}
+
+/**
+ * One session per thread, installation, member and Teams sender. `isolate` separates external drafts.
+ * Hashed because Teams conversation and user IDs alone can exceed the length that Vercel Workflow accepts for a hook token.
+ */
+export function teamsSessionAddress({ tenantId, conversationId, replyToActivityId, connectionId, memberId, senderId, isolate = [] }: {
+  tenantId: string; conversationId: string; replyToActivityId: string | null | undefined;
+  connectionId: string; memberId: string; senderId: string; isolate?: string[];
+}) {
+  const token = teamsContinuationToken({ tenantId, conversationId, replyToActivityId });
+  return createHash("sha256").update(JSON.stringify([token, connectionId, memberId, senderId, ...isolate])).digest("hex");
 }
 
 const conversation = z.object({

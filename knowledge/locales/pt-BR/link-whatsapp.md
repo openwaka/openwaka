@@ -2,7 +2,7 @@
 id: link-whatsapp
 title: Vincular o WhatsApp
 summary: Vincule sua conta do WhatsApp em "Apps de mensagens" para conversar com a Waka no privado, mandar fotos, documentos e áudios e receber arquivos.
-source: a0f2209d0ae7
+source: 5a4ee788e0ca
 ---
 
 ## O que faz
@@ -13,6 +13,7 @@ Vincular o WhatsApp dá a você um chat privado e individual com a Waka da sua e
 
 - Se sua conta Waka usa um e-mail, verifique-o antes de vincular.
 - O WhatsApp fica disponível depois de configurado para a sua instalação. Se não estiver, "Apps de mensagens" mostra o WhatsApp como não configurado.
+- Em algumas instalações, os admins de uma equipe nova só podem vincular o app depois de adicionar a Waka ao Slack ou ao Microsoft Teams e conectar uma ferramenta. Veja [Primeiros passos](getting-started.md).
 - As respostas de IA no WhatsApp são limitadas por região. Por padrão, só números da UE, Islândia, Liechtenstein, Noruega, Brasil e Turquia recebem respostas. Outros números podem vincular, mas recebem o aviso "unavailable for this number". O admin da instalação pode desativar essa verificação ou liberar uma equipe para que seus membros vinculados conversem de qualquer região. Enquanto a verificação está ativa, "Apps de mensagens" lista as regiões.
 
 ## Como usar

@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: 63cc1c360eb6
+source: a74ddbd23a3d
 ---
 
 ## Überblick
@@ -24,7 +24,7 @@ Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterha
 - Weitere 2,50 US-Dollar, sobald ein Mitglied eine Chat-App verknüpft (WhatsApp, Telegram oder iMessage).
 - Weitere 10 US-Dollar, sobald ein zweites Mitglied dem Team beitritt oder das Team einen kostenpflichtigen Tarif bucht.
 
-Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Die Seite Abrechnung zeigt die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
+Die Schritte können in beliebiger Reihenfolge freigeschaltet werden. Ein freigeschalteter Schritt bleibt erhalten, auch wenn Sie Slack oder die Chat-App später trennen oder das Mitglied das Team verlässt. Die Einrichtungsseite zeigt, was jeder Schritt freischaltet, und die Seite Abrechnung die noch offenen Schritte. Ihre Installation kann die Beträge ändern oder die Gutschrift abschalten. Spätere Teams starten mit null, auch wenn Sie das erste Team löschen oder Ihr Konto löschen und neu erstellen.
 
 ## Verfügbarkeit und Voraussetzungen
 
@@ -39,7 +39,8 @@ Alle im Team können die Seite Abrechnung öffnen. Mitglieder sehen das Guthaben
 
 ## Verwendung
 
-- Öffnen Sie in der Abrechnung neben Übersicht den Reiter Nutzung. Er zeigt den täglichen Verbrauch für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Admins sehen die Teamnutzung nach Mitglied, geplanter Aufgabe und Kanal. Private Aufgaben anderer erscheinen zusammen ohne Titel. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Aufgabenname fehlen.
+- Öffnen Sie in der Abrechnung den Reiter Nutzung. Er zeigt Credits, Läufe und aktive Tage für 7, 30 oder 90 Tage oder den aktuellen Zyklus. Ohne laufenden Zyklus sehen Sie die letzten 30 Tage. Übersicht teilt den Verbrauch nach Kanal und Modell auf, Aktivität listet die letzten Chats und Aufgaben und Routinen die geplanten Aufgaben. Admins sehen das ganze Team und unter Team den Verbrauch nach Mitglied. Private Chats und Aufgaben anderer erscheinen nie mit Namen. Mitglieder sehen nur ihre eigene Nutzung. Bei älteren Kosten kann der Name der Aufgabe oder des Modells fehlen.
+- Ihre eigene Nutzung im aktuellen Team finden Sie im Profil unter Nutzung. Dort sehen Sie auch, zu welchen Stunden Sie arbeiten und welche Modelle verwendet wurden.
 - Fragen Sie Waka in einem verifizierten internen Chat nach Guthaben, Tarif oder Verbrauch. Es gelten dieselben Zugriffsrechte. In gemeinsamen Chats bleiben alle privaten Aufgabennamen verborgen. In Slack Connect, Chats mit Gästen, ungeprüften Chats und geplanten Aufgaben ist die Abfrage nicht verfügbar. Bei null Credits öffnen Sie die Abrechnung.
 - Tarife: Ein Team startet im Tarif Kostenlos. Ein Admin kann auf Team wechseln, das jeden Monat Guthaben hinzufügt. Die Seite Abrechnung listet die Tarifgrößen mit Preisen und monatlichem Guthaben auf. Die Preise gelten in US-Dollar, für Teams in Brasilien in brasilianischen Real.
 - In einem Team im Tarif Kostenlos wird das Monatsguthaben, das Sie auf der Startseite oder der Seite Preise wählen, in der Abrechnung vorausgewählt, sofern es verfügbar ist. Ein Admin kann den lokalen Preis prüfen, die Auswahl ändern und das Upgrade bestätigen. Die Auswahl eines Monatsguthabens allein startet nie ein Abo.

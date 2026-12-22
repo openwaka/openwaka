@@ -41,7 +41,11 @@ import { Switch } from "@/components/ui/switch";
 import { readTeamsConnection, readSlackConnection, unbindOrgChannel, updateSlackTeamAccounts } from "@/lib/api/real-client";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { parseSlackConnection, slackResultNotice, type SlackConnection, type SlackResultNotice } from "@/lib/slack-connection-view";
+import { trackProductEvent } from "@/lib/analytics/product-client";
+import { rememberSlackStart, useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
+import { rememberSetupDestination } from "@/lib/setup-destination";
 import { useDemo } from "@/lib/state";
+import { useWorkbenchOrg } from "@/components/workbench-state";
 
 function teamsLoginError(result: string | null): TranslationKey | undefined {
   if (!result || result === "connected" || result === "files_enabled") return;
@@ -86,17 +90,21 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   const slackResult = searchParams.get("slack");
   const [showPicker, setShowPicker] = React.useState(slackResult === "connected");
   const [slackNotice, setSlackNotice] = React.useState(() => slackResultNotice(slackResult));
+  // An admin who still has setup's required steps to do goes on to the next one instead, and sees only the team chat apps
+  // here: a personal one would be a way around the steps. A link that opens a personal app's dialog waits until then.
+  const { setupRequired } = useWorkbenchOrg();
   React.useEffect(() => {
-    if (slackResult !== null) router.replace("/channels", { scroll: false });
-  }, [slackResult, router]);
+    if (slackResult !== null) router.replace(slackResult === "connected" && setupRequired ? "/setup?slack=connected" : "/channels", { scroll: false });
+  }, [slackResult, setupRequired, router]);
   const slack = useTeamConnection(organizationId, readSlackConnection, parseSlackConnection);
+  useSlackReturn("channels", organizationId, slackResult !== null, slack.connection?.connected);
   const teams = useTeamConnection(organizationId, readTeamsConnection, parseTeamsConnection);
   // A deployment without a Slack app lists Slack under "Not set up", like an unconfigured WhatsApp or Telegram.
   const slackNotSetUp = slack.connection?.configured === false;
   const [dialogOpen, setDialogOpen] = React.useState(false);
   // "?connect=whatsapp" opens the dialog once, then the parameter is dropped from the address.
   const [connectHandled, setConnectHandled] = React.useState(false);
-  const connectRequested = connect === "whatsapp" && (!whatsappConfigured || channelsReady) && Boolean(organizationId);
+  const connectRequested = connect === "whatsapp" && !setupRequired && (!whatsappConfigured || channelsReady) && Boolean(organizationId);
   if (connectRequested && !connectHandled) {
     setConnectHandled(true);
     setDialogOpen(true);
@@ -107,8 +115,11 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
   // "?connect=telegram" and "?connect=imessage" open that app's link dialog once its card loads.
   const [connectApp] = React.useState(() => (connect === "telegram" || connect === "imessage" ? connect : null));
   React.useEffect(() => {
-    if (connect === "telegram" || connect === "imessage") router.replace("/channels", { scroll: false });
-  }, [connect, router]);
+    if (setupRequired && connect) {
+      rememberSetupDestination(`/channels?${new URLSearchParams({ connect })}`);
+      router.replace("/setup");
+    } else if (connect === "telegram" || connect === "imessage") router.replace("/channels", { scroll: false });
+  }, [setupRequired, connect, router]);
 
   const whatsapp = channelViews.find((view) => view.platform === "whatsapp") ?? null;
   const unconfiguredSlack = slackNotSetUp ? <UnconfiguredChannelCard id="slack" admin={canManageOrg} setupHint={t("slackSetupAdmin")} /> : null;
@@ -136,8 +147,8 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           <p className="text-muted-foreground">{t(aiReadiness.error === "payment_required" ? "aiAddPaymentMethod" : aiReadiness.endpoint ? "aiPickModelEndpoint" : "aiPickModel", { model: aiReadiness.model })}</p>
         </div>
       ) : null}
-      {showPicker && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
-        <SlackChannelOnboardingDialog key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
+      {showPicker && !setupRequired && canManageOrg && organizationId && slack.connection?.connected && slack.connection.canManage && (
+        <SlackChannelOnboardingDialog surface="channels" key={organizationId} orgId={organizationId} workspace={slack.connection.workspaceName ?? "Slack"}
           onClose={() => setShowPicker(false)} />
       )}
       {teamsNotice ? (
@@ -149,34 +160,41 @@ export function BotsView({ showWhatsappRegions, aiReadiness, whatsappConfigured,
           </Button>
         </div>
       ) : null}
-      {slackNotice ? <SlackNotice notice={slackNotice} onDismiss={() => setSlackNotice(null)} /> : null}
+      {slackNotice ? (
+        <SlackNotice notice={slackNotice} orgId={organizationId} setupRequired={setupRequired}
+          retryUrl={slack.connection?.canManage ? slack.connection.installUrl : null} onDismiss={() => setSlackNotice(null)} />
+      ) : null}
       {installSlack ? teamApps : null}
-      {whatsappConfigured && !channelsReady && syncError ? (
+      {!setupRequired && whatsappConfigured && !channelsReady && syncError ? (
         <PageLoadError message={t("syncError", { error: t(errorCopyKey(syncError)) })} onRetry={reloadWorkbench} />
       ) : null}
 
-      <ChatAppGroup title={t("chatAppsPersonal")} hint={t("chatAppsPersonalHint")}>
-        {whatsappConfigured ? (
-          !channelsReady || !whatsapp ? (
-            <ChannelCardSkeleton />
-          ) : (
-            <WhatsappCard view={whatsapp} locale={locale} showWhatsappRegions={showWhatsappRegions} onOpen={() => setDialogOpen(true)} />
-          )
-        ) : null}
-        {telegramConfigured ? (
-          organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelCardSkeleton />
-        ) : null}
-        {imessageConfigured ? (
-          organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelCardSkeleton />
-        ) : null}
-      </ChatAppGroup>
+      {setupRequired ? null : (
+        <ChatAppGroup title={t("chatAppsPersonal")} hint={t("chatAppsPersonalHint")}>
+          {whatsappConfigured ? (
+            !channelsReady || !whatsapp ? (
+              <ChannelCardSkeleton />
+            ) : (
+              <WhatsappCard view={whatsapp} locale={locale} showWhatsappRegions={showWhatsappRegions} onOpen={() => setDialogOpen(true)} />
+            )
+          ) : null}
+          {telegramConfigured ? (
+            organizationId ? <TelegramLinkRow key={`telegram:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "telegram"} /> : <ChannelCardSkeleton />
+          ) : null}
+          {imessageConfigured ? (
+            organizationId ? <ImessageLinkRow key={`imessage:${organizationId}`} orgId={organizationId} openOnLoad={connectApp === "imessage"} /> : <ChannelCardSkeleton />
+          ) : null}
+        </ChatAppGroup>
+      )}
       {installSlack ? null : teamApps}
-      <ChatAppGroup title={t("chatAppsNotSetUp")}>
-        {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
-        {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
-        {!imessageConfigured ? <UnconfiguredChannelCard id="imessage" admin={canManageOrg} setupHint={t("imessageSetupAdmin")} /> : null}
-        {installSlack ? null : unconfiguredSlack}
-      </ChatAppGroup>
+      {setupRequired ? null : (
+        <ChatAppGroup title={t("chatAppsNotSetUp")}>
+          {!whatsappConfigured ? <UnconfiguredChannelCard id="whatsapp" admin={canManageOrg} setupHint={t("whatsappSetupAdmin")} /> : null}
+          {!telegramConfigured ? <UnconfiguredChannelCard id="telegram" admin={canManageOrg} setupHint={t("telegramSetupAdmin")} /> : null}
+          {!imessageConfigured ? <UnconfiguredChannelCard id="imessage" admin={canManageOrg} setupHint={t("imessageSetupAdmin")} /> : null}
+          {installSlack ? null : unconfiguredSlack}
+        </ChatAppGroup>
+      )}
 
       {dialogOpen && organizationId ? (
         <WhatsappLinkDialog configured={whatsappConfigured} showRegions={showWhatsappRegions} key={organizationId} orgId={organizationId} onClose={() => setDialogOpen(false)} />
@@ -274,7 +292,10 @@ function useTeamConnection<T>(orgId: string | null, read: typeof readSlackConnec
 }
 
 /** Only a successful install gets the next steps. Keep OAuth failures actionable and dismissible. */
-export function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; onDismiss: () => void }) {
+export function SlackNotice({ notice, onDismiss, orgId, retryUrl, setupRequired }: {
+  notice: SlackResultNotice; onDismiss: () => void; orgId?: string | null; retryUrl?: string | null; setupRequired?: boolean;
+}) {
+  const track = useSlackNotice("channels", notice.result, orgId);
   const { t } = useLocale();
   return (
     <div
@@ -294,10 +315,24 @@ export function SlackNotice({ notice, onDismiss }: { notice: SlackResultNotice; 
             </ol>
           </>
         ) : (
-          <p className="text-destructive">{t(notice.key)}</p>
+          <>
+            <p className="text-destructive">{t(notice.key)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 empty:hidden">
+              {retryUrl && (
+                <a href={retryUrl} className="font-medium text-primary hover:underline" onClick={() => {
+                  track("retry");
+                  if (orgId) rememberSlackStart(orgId, "channels");
+                }}>{t("retry")}</a>
+              )}
+              {!setupRequired && (
+                <Link href="/chat" className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  onClick={() => track("use_web")}>{t("slackUseWeb")}</Link>
+              )}
+            </div>
+          </>
         )}
       </div>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={onDismiss}>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={() => { track("dismiss"); onDismiss(); }}>
         <X aria-hidden />
       </Button>
     </div>
@@ -400,7 +435,8 @@ function SlackCard({
           ) : slack.connected && !install ? (
             slack.openUrl || slack.canManage ? (
               <>
-                {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} /> : null}
+                {slack.openUrl ? <ChannelOpenLink href={slack.openUrl} onClick={() =>
+                  trackProductEvent("waka_channel_opened", { org_id: orgId, channel: "slack", surface: "channels" })} /> : null}
                 {slack.canManage ? (
                   <Link href="/channels/slack" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
                     {t("slackManageChannels")}
@@ -415,7 +451,7 @@ function SlackCard({
             ) : null
           ) : slack.canManage && slack.installUrl ? (
             // A full-page navigation: the install route redirects to Slack's approval page, which redirects back here.
-            <a href={slack.installUrl} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
+            <a href={slack.installUrl} onClick={() => rememberSlackStart(orgId, "channels")} className={cn(buttonVariants({ variant: install ? "default" : "outline", size: "sm" }))}>
               <ChannelLogo id="slack" className="size-4" />
               {t(slack.connected ? "slackReconnect" : "slackAddToSlack")}
             </a>

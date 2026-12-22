@@ -2,12 +2,12 @@
 id: event-triggers
 title: Responder a webhooks e mensagens do Slack
 summary: Peça à Waka ou a um pequeno script que aja quando uma loja enviar novidades ou alguém escrever no Slack. Veja uma prévia, corrija falhas e saiba quem gerencia cada resposta.
-source: 7b53cf31064b
+source: 480e3dde4684
 ---
 
 ## O que faz
 
-A Waka pode agir quando outro aplicativo enviar uma atualização ou alguém escrever no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Por exemplo, a Waka pode destacar os pedidos que exigem uma ligação. O resultado chega ao chat privado na web de quem criou a resposta.
+A Waka pode agir quando outro aplicativo enviar uma atualização ou alguém escrever no Slack. A origem indica onde acompanhar os eventos. Cada resposta define o que fazer. Por exemplo, a Waka pode destacar os pedidos que exigem uma ligação. Por padrão, quem criou a resposta recebe os resultados em uma conversa privada no **Chat na web**. Escolha **DM no Slack** para recebê-los em particular no Slack ou peça à Waka para alterar a entrega depois.
 
 Escolha um de dois tipos para cada resposta:
 
@@ -18,13 +18,16 @@ Escolha um de dois tipos para cada resposta:
 
 Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso, porque os resultados chegam no chat na web. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
 
+Conecte o Slack antes de escolher **DM no Slack**. A cada execução, a Waka verifica a conta do Slack de quem criou a resposta. Se a verificação falhar ou o Slack estiver desconectado, a entrega falhará. Ao abrir uma conversa, a Waka pode enviar primeiro o título da resposta.
+
 ## Como usar
 
 1. Peça “Quando chegar um pedido, avise se a entrega levar mais de uma semana” ou “Acompanhe pedidos de orçamento em #vendas”. Para um script, peça “Escreva um script que me avise sobre pedidos acima de US$ 500 e ignore os demais”. Confira a origem e as instruções antes de aprovar. A aprovação mostra o script inteiro. Se ele for longo demais para o aplicativo de chat, a Waka pede que você continue no chat na web.
 2. Para um webhook, abra o link de configuração no chat privado na web. Entre na conta e escolha **Mostrar credencial**. Copie os dados para o aplicativo de origem. Se ele não puder assinar as atualizações, peça um link com token compartilhado ao criar o webhook. Mantenha o endereço completo em sigilo.
 3. Peça um teste com um pedido de exemplo. A prévia mostra a resposta ou o resultado do script sem enviar mensagens, acessar a internet nem alterar outros aplicativos. Um teste real exige aprovação.
 4. Em **Tarefas agendadas**, escolha **Respostas a eventos**. **Nova resposta** cria ali uma resposta a webhook, inclusive com um script seu. Expanda uma linha para ler o script, conferir a última execução, pausar, retomar ou excluir. **Novo link de configuração** substitui o link anterior. Cada link funciona uma vez em até 30 minutos.
-5. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a resposta.
+5. Ao escolher **Script**, abra **Testar script** antes de salvar. Edite o evento de exemplo em JSON e selecione **Executar prévia**. Em até 30 segundos, você verá a saída, um aviso de que o evento seria ignorado ou um erro do Python. A prévia não acessa a internet, envia mensagens, salva execuções nem consome créditos.
+6. Se um script falhar, peça “Por que meu aviso de pedidos parou? Corrija e teste com um pedido de exemplo”. Aprove o script corrigido e depois retome a resposta.
 
 ## Limites
 

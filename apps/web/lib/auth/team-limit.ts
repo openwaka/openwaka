@@ -228,6 +228,35 @@ export function transactionalOrganization<const O extends OrganizationOptions>(o
   return plugin;
 }
 
+/** The identities a starter claim is made with. `unverified`: the account has none it may claim with. */
+async function starterIdentity(database: Database, user: { id: string; email: string; emailVerified: boolean }) {
+  const accounts = await database
+    .select({ providerId: tables.account.providerId, accountId: tables.account.accountId })
+    .from(tables.account)
+    .where(eq(tables.account.userId, user.id));
+  const hashes = starterClaimHashes({ email: user.email, emailVerified: user.emailVerified, accounts });
+  // Placeholder accounts never claim starter credits; when email verification is configured, require a verified identity.
+  return { ...hashes, unverified: hashes.primaryHashes.length === 0 && (isPlaceholderEmail(user.email) || hasResendKey()) };
+}
+
+async function starterClaimed(database: Database, lookupHashes: string[]): Promise<boolean> {
+  if (lookupHashes.length === 0) return false;
+  return (await database.$count(tables.starterCreditClaim, inArray(tables.starterCreditClaim.identityHash, lookupHashes))) > 0;
+}
+
+/**
+ * Whether a team this account creates now would get the starter offer. For display only:
+ * `claimStarterCreditsForNewTeam` decides, under its locks, when the team is created.
+ */
+export async function canClaimStarterCredits(userId: string): Promise<boolean> {
+  const user = await db.query.user.findFirst({
+    where: { id: userId }, columns: { id: true, email: true, emailVerified: true, starterCreditsGrantedAt: true },
+  });
+  if (!user || user.starterCreditsGrantedAt !== null) return false;
+  const { lookupHashes, unverified } = await starterIdentity(db, user);
+  return !unverified && !(await starterClaimed(db, lookupHashes));
+}
+
 export async function claimStarterCreditsForNewTeam(userId: string): Promise<boolean> {
   const tx = authTransaction.getStore()?.tx;
   if (!tx) throw new Error("Team creation requires a transaction");
@@ -254,34 +283,19 @@ export async function claimStarterCreditsForNewTeam(userId: string): Promise<boo
   }
   if (user.starterCreditsGrantedAt !== null) return false;
 
-  const accounts = await tx
-    .select({ providerId: tables.account.providerId, accountId: tables.account.accountId })
-    .from(tables.account)
-    .where(eq(tables.account.userId, userId));
-  const { primaryHashes, lookupHashes } = starterClaimHashes({
-    email: user.email,
-    emailVerified: user.emailVerified,
-    accounts,
-  });
-
-  if (primaryHashes.length === 0) {
-    // Placeholder accounts never claim starter credits; when email verification is configured, require a verified identity.
-    if (isPlaceholderEmail(user.email) || hasResendKey()) return false;
-  } else {
+  const { primaryHashes, lookupHashes, unverified } = await starterIdentity(tx, user);
+  if (unverified) return false;
+  if (primaryHashes.length > 0) {
     // Serialize concurrent claims across any shared verified email or OAuth subject in deterministic sorted lock order.
     for (const hash of [...lookupHashes].sort()) {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka:starter-claim:${hash}`}, 0))`);
     }
-    const existing = await tx
-      .select({ identityHash: tables.starterCreditClaim.identityHash })
-      .from(tables.starterCreditClaim)
-      .where(inArray(tables.starterCreditClaim.identityHash, lookupHashes))
-      .limit(1);
+    const claimed = await starterClaimed(tx, lookupHashes);
     await tx
       .insert(tables.starterCreditClaim)
       .values(primaryHashes.map((identityHash) => ({ identityHash })))
       .onConflictDoNothing();
-    if (existing.length > 0) return false;
+    if (claimed) return false;
   }
 
   const claim = await tx.update(tables.user).set({ starterCreditsGrantedAt: sql`now()` })

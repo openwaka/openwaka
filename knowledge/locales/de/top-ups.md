@@ -2,7 +2,7 @@
 id: top-ups
 title: Aufladen und automatisches Aufladen
 summary: So kaufen Team-Admins zusätzliches Guthaben per Karte oder Pix, richten automatisches Aufladen oder eine Pix-Erinnerung mit Ausgabenlimit ein und finden Rechnungen.
-source: 432c44dd786a
+source: 1b4822b0dbbb
 ---
 
 ## Überblick
@@ -33,7 +33,7 @@ Es gibt drei Wege, Guthaben aufzuladen, alle auf der Seite Abrechnung:
 
 - Die Schwelle muss niedriger sein als das Guthaben im Paket. Das Speichern geänderter Einstellungen kauft außerdem ein Paket oder sendet eine Pix-Rechnung, wenn das Guthaben bereits bei der Schwelle oder darunter liegt. Weitere Ausgaben bei weiterhin niedrigem Guthaben wiederholen den Kauf oder die Erinnerung nicht.
 - Das Limit für den Abrechnungszeitraum muss mindestens ein Paket abdecken. Admins mit Karte erhalten bei 80 % des Limits eine E-Mail. Würde das nächste Paket das Limit überschreiten, erhalten sie stattdessen einen Pausenhinweis. Automatische Käufe können im nächsten Zeitraum fortgesetzt werden oder wenn ein Admin das Limit erhöht.
-- Waka sendet Admins eine E-Mail, wenn die Ausgaben 70 %, 90 % oder 100 % des Guthabens des Zeitraums überschreiten. Überschreitet eine Abbuchung mehrere Stufen, wird bei der höchsten gewarnt. Ist ein verfügbares Paket für automatisches Aufladen oder Erinnerung eingerichtet, erhalten Admins die Nutzungswarnung nur, wenn das Guthaben aufgebraucht ist.
+- Waka sendet Admins eine E-Mail, wenn die Ausgaben 70 % und 90 % des Tarifguthabens im Zeitraum erreichen, jeweils einmal pro Abrechnungszeitraum, und wenn das Guthaben aufgebraucht ist. Überschreitet eine Abbuchung mehrere Stufen, wird bei der höchsten gewarnt. Ist ein verfügbares Paket für automatisches Aufladen oder Erinnerung eingerichtet, erhalten Admins die Nutzungswarnung nur, wenn das Guthaben aufgebraucht ist.
 - Das größte Paket wird für das automatische Aufladen nicht angeboten. Kaufen Sie es mit Aufladen.
 - Braucht eine Kartenabbuchung eine zusätzliche Bestätigung, wird das automatische Aufladen ausgeschaltet, und die Admins erhalten die Rechnung per E-Mail zur Zahlung.
 - Aufladen ändert den Tarif nicht. Wird der Team-Tarif beendet, bleibt aufgeladenes Guthaben erhalten, aber neues Aufladen braucht einen aktiven Tarif.

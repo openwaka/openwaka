@@ -291,7 +291,7 @@ function SlackChannelsContent({ orgId, canManageOrg }: { orgId: string; canManag
       </div>
 
       {showPicker && baseline && canManageOrg && (
-        <SlackChannelOnboardingDialog orgId={orgId} workspace={baseline.workspaceName} onClose={() => setShowPicker(false)}
+        <SlackChannelOnboardingDialog surface="settings" orgId={orgId} workspace={baseline.workspaceName} onClose={() => setShowPicker(false)}
           onJoined={() => { setTab("all"); setQuery(""); setReloadTick(value => value + 1); }} />
       )}
       {!canManageOrg || loadState.status === "forbidden" ? (

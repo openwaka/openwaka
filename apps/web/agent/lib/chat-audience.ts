@@ -48,7 +48,9 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
   const verified = [botUserId];
   let reviewRecipient: SlackReviewRecipient | undefined;
   if (scheduled) {
-    if (!threadTs && (!room.isMember || room.archived || room.isGroupDm)) return unknown;
+    // A new post in a 1:1 DM needs no channel membership. Its peer is matched to the recipient below.
+    const newPost = !threadTs && room.audience !== "direct";
+    if (newPost && (!room.isMember || room.archived || room.isGroupDm)) return unknown;
     await requireMember(auth);
     const recipient = identity.memberId ?? attrs.scheduledRecipientMemberId;
     if (recipient === undefined && attrs.scheduledVisibility === "org") {
@@ -72,7 +74,7 @@ async function slackRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
     const peer = room.audience === "direct" ? room.peer : undefined;
     const linked = await scheduledSlackMember(botToken, team, identity.orgId, member.user.email, peer, signal);
     if (linked?.id !== recipient) return unknown;
-    if (!threadTs && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
+    if (newPost && room.audience !== "public" && !await slackChannelHasMember(botToken, channelId, linked.slackUserId, signal)) return unknown;
     reviewRecipient = { userId: member.userId, memberId: recipient, slackUserId: linked.slackUserId };
   } else {
     const sender = attrs.slackUserId;

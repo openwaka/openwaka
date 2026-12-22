@@ -13,7 +13,8 @@ import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser 
 import { eq, like } from "drizzle-orm";
 import type { RouteHandlerArgs } from "eve/channels";
 
-import { captureProductEvents } from "../../lib/analytics/capture-fixture";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { POST as previewScriptRequest } from "../../app/api/orgs/[orgId]/event-triggers/preview-script/route";
 import { triggerRequest } from "../../lib/api/event-triggers";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { splitScript, withScript } from "../../lib/script-approval";
@@ -24,7 +25,7 @@ import { localizeSlackApprovalCard } from "./approval-ux";
 import { dispatchEvents } from "./event-dispatch";
 import { EVENT_SCRIPT_TIMEOUT_MS, MAX_SCRIPT_OUTPUT_CHARS, runEventScript } from "./event-script";
 import { dockerImage, openScriptSandbox, type SandboxLike } from "./script-sandbox";
-import { slackWorkspace } from "./slack-room-fixture";
+import { captureSlackDms, slackWorkspace } from "./slack-room-fixture";
 import { memberAuth } from "./whatsapp-auth";
 
 const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
@@ -340,10 +341,10 @@ test("chat tools ask with the whole script, preview without delivery and update 
   assert.ok(prompt.includes(ECHO));
   assert.match(prompt, /^Create an event handler\?\nLarge orders\n[\s\S]*\nScript · runs for every event without AI\n```python\n/);
   assert.doesNotMatch(create.approval.prompt({ input: { ...input, handlerType: "agent", scriptSource: undefined } }), /Script|```/);
-  assert.equal(create.approval.request({ ...ctx, toolInput: input }), "user-approval");
+  assert.equal(await create.approval.request({ ...ctx, toolInput: input }), "user-approval");
   for (const invalid of [{ ...input, scriptSource: undefined }, { ...input, handlerType: "agent" }, { ...input, handlerType: undefined }]) {
     assert.equal(create.inputSchema.safeParse(invalid).success, false);
-    assert.equal(create.approval.request({ ...ctx, toolInput: invalid }).type, "denied");
+    assert.equal((await create.approval.request({ ...ctx, toolInput: invalid })).type, "denied");
     await assert.rejects(create.execute(invalid, approved));
   }
   await assert.rejects(create.execute(input, ctx), /Approval/);
@@ -399,7 +400,7 @@ test("chat tools ask with the whole script, preview without delivery and update 
   for (const [authenticator, decision] of [
     ["waka-web", "user-approval"], ["waka-slack", "user-approval"], ["waka-telegram", "denied"], ["waka-whatsapp", "denied"], ["waka-imessage", "denied"],
   ]) {
-    const answer = create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
+    const answer = await create.approval.request({ toolInput: long, session: { auth: { current: { authenticator } } } });
     assert.equal(answer.type ?? answer, decision, authenticator);
   }
 });
@@ -448,11 +449,16 @@ test("the console API creates, lists and updates script handlers and refuses mis
     { handlerType: "script", scriptSource: "#".repeat(MAX_SCRIPT_SOURCE + 1) },
   ]) assert.deepEqual(await call("POST", { ...base, ...extra }), { status: 400, body: { error: "invalid_request" } });
   const script = (await call("POST", { ...base, handlerType: "script", scriptSource: ECHO })).body;
-  const agent = (await call("POST", { ...base, title: "Agent" })).body;
-  const { items } = (await call("GET")).body;
+  const agent = (await call("POST", { ...base, title: "Agent", deliveryChannel: "slack_dm" })).body;
+  const { items, slackConnected } = (await call("GET")).body;
+  assert.equal(slackConnected, true);
+  assert.deepEqual(items.map((item: { deliveryChannel: string }) => item.deliveryChannel), ["slack_dm", "web"]);
+  assert.equal((await call("PATCH", { deliveryChannel: "slack_dm" }, script.handlerId)).body.handler.deliveryChannel, "slack_dm");
+  assert.equal((await call("PATCH", { deliveryChannel: "public" }, script.handlerId)).status, 400);
   assert.deepEqual(items.map((item: { handlerType: string; scriptSource: string | null }) => [item.handlerType, item.scriptSource]), [["agent", null], ["script", ECHO]]);
 
   const updated = await call("PATCH", { scriptSource: "print(2)", instruction: "Print two." }, script.handlerId);
+  assert.equal(updated.body.handler.deliveryChannel, "slack_dm");
   assert.deepEqual([updated.status, updated.body.handler.scriptSource, updated.body.handler.instruction], [200, "print(2)", "Print two."]);
   for (const [id, change] of [
     [script.handlerId, { scriptSource: null }], [script.handlerId, { scriptSource: " " }], [script.handlerId, {}],
@@ -460,7 +466,102 @@ test("the console API creates, lists and updates script handlers and refuses mis
   ] as const) assert.equal((await call("PATCH", change, id)).status, 400, JSON.stringify(change));
   assert.equal((await call("PATCH", { status: "paused" }, script.handlerId)).body.handler.status, "paused");
   assert.equal((await call("PATCH", { scriptSource: "pass" }, "missing")).status, 404);
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, actor.organizationId));
+  assert.equal((await call("GET")).body.slackConnected, false);
+  assert.equal((await call("POST", { ...base, deliveryChannel: "slack_dm" })).status, 400);
+  assert.equal((await call("PATCH", { deliveryChannel: "web" }, agent.handlerId)).body.handler.deliveryChannel, "web");
+  assert.equal((await call("PATCH", { deliveryChannel: "slack_dm" }, agent.handlerId)).status, 400);
   assert.equal((await call("DELETE", undefined, script.handlerId)).status, 200);
+});
+
+test("a script sends only to the verified creator and never falls back to web on failure", async t => {
+  const { actor, orgId, chat, state, fire } = await workspace(t);
+  const created = await createEventTrigger(actor, webhook, { ...handler(ECHO), deliveryChannel: "slack_dm" });
+  const calls = captureSlackDms(t);
+  const order = { total: 500, id: "A-1" };
+  assert.equal((await fire(created, { total: 1 })).status, "skipped");
+  assert.equal((await fire(created, order)).status, "completed");
+  await db.update(tables.user).set({ emailVerified: false }).where(eq(tables.user.id, actor.userId));
+  assert.equal((await fire(created, order)).status, "failed");
+  await db.update(tables.user).set({ emailVerified: true }).where(eq(tables.user.id, actor.userId));
+  await db.delete(tables.slackConnection).where(eq(tables.slackConnection.organizationId, orgId));
+  assert.equal((await fire(created, order)).status, "failed");
+  assert.deepEqual([(await state()).lastError, (await state()).consecutiveFailures], ["Slack DM delivery unavailable.", 2]);
+  assert.deepEqual(calls, [["open", "USENDER"], ["post", "DCREATOR", "**Event handler “Large orders”**\n\nLarge order A-1"]]);
+  assert.equal((await chat()).length, 0);
+});
+
+test("a script uses the verified Slack user ID when there is no open DM or im:write scope", async t => {
+  const { actor, fire } = await workspace(t);
+  const created = await createEventTrigger(actor, webhook, { ...handler(ECHO), deliveryChannel: "slack_dm" });
+  const calls = captureSlackDms(t, false);
+  assert.equal((await fire(created, { total: 500, id: "A-1" })).status, "completed");
+  assert.deepEqual(calls, [["open", "USENDER"], ["post", "USENDER", "**Event handler “Large orders”**\n\nLarge order A-1"]]);
+});
+
+test("the console previews a script without network access, records, delivery or credits", async t => {
+  const { actor, chat } = await workspace(t);
+  let userId: string | null = actor.userId;
+  setSessionResolverForTests(async () => userId);
+  t.after(() => setSessionResolverForTests());
+  const events = captureProductEvents(t);
+  const preview = async (body: unknown) => {
+    const res = await previewScriptRequest(new Request("https://example.test/", { method: "POST", body: JSON.stringify(body) }),
+      { params: Promise.resolve({ orgId: actor.organizationId }) });
+    return { status: res.status, body: await res.json() };
+  };
+  const outcome = async () => {
+    const event = await events.next();
+    assert.equal(event.event, "waka_event_script_previewed");
+    assert.doesNotMatch(JSON.stringify(event), /A-1|Large order|bad order|SyntaxError|scriptSource|samplePayload/);
+    return ownProperties(event).outcome;
+  };
+  const before = (await chat()).length;
+  const log = async () => realDocker ? "" : await readFile(join(docker, "log"), "utf8").catch(() => "");
+  const logged = (await log()).length;
+  const ok = { ok: true, timedOut: false, exitCode: 0, error: null };
+  assert.deepEqual(await preview({ scriptSource: ECHO, samplePayload: '{"id":"A-1","total":500}' }),
+    { status: 200, body: { ...ok, output: "Large order A-1", wouldNotify: true } });
+  assert.equal(await outcome(), "output");
+  assert.deepEqual(await preview({ scriptSource: ECHO, samplePayload: '{"total":1}' }), { status: 200, body: { ...ok, output: null, wouldNotify: false } });
+  assert.equal(await outcome(), "silent");
+  const broken = (await preview({ scriptSource: "if True\n    print(1)", samplePayload: "{}" })).body;
+  assert.deepEqual([broken.ok, broken.exitCode, broken.output, broken.wouldNotify], [false, 1, null, false]);
+  assert.match(broken.error, /line 1[\s\S]*SyntaxError/);
+  assert.equal(await outcome(), "error");
+  const failed = (await preview({ scriptSource: "raise ValueError('bad order')", samplePayload: "{}" })).body;
+  assert.deepEqual([failed.ok, failed.exitCode, failed.output, failed.wouldNotify], [false, 1, null, false]);
+  assert.match(failed.error, /ValueError: bad order$/);
+  assert.equal(await outcome(), "error");
+  if (realDocker) {
+    // A UDP connect checks routing without sending a packet. Docker can expose inactive tunnel interfaces.
+    const scriptSource = [
+      "import errno, socket",
+      "with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:",
+      "    print(sock.connect_ex(('192.0.2.1', 12345)) == errno.ENETUNREACH)",
+    ].join("\n");
+    const network = await preview({ scriptSource, samplePayload: "{}" });
+    assert.equal(network.body.output, "True", "the sandbox has no outbound route");
+    assert.equal(await outcome(), "output");
+  } else {
+    assert.equal((await log()).slice(logged).match(/--network none /g)?.length, 4);
+  }
+
+  for (const invalid of [
+    { scriptSource: ECHO, samplePayload: "{" }, { scriptSource: "pass\0", samplePayload: "{}" },
+    null, { scriptSource: ECHO }, { scriptSource: " ", samplePayload: "{}" }, { scriptSource: ECHO, samplePayload: "{}", allowNetwork: true },
+    { scriptSource: "#".repeat(MAX_SCRIPT_SOURCE + 1), samplePayload: "{}" }, { scriptSource: ECHO, samplePayload: "x".repeat(16_001) },
+  ]) assert.deepEqual(await preview(invalid), { status: 400, body: { error: "invalid_request" } });
+  const outsider = await makeTestUser();
+  t.after(() => dropTestUsers([outsider]));
+  userId = outsider;
+  assert.equal((await preview({ scriptSource: ECHO, samplePayload: "{}" })).status, 404);
+  userId = null;
+  assert.equal((await preview({ scriptSource: ECHO, samplePayload: "{}" })).status, 401);
+  await events.none();
+  assert.equal(await db.$count(tables.eventHandlerRun, eq(tables.eventHandlerRun.organizationId, actor.organizationId)), 0);
+  assert.equal(await db.$count(tables.message, eq(tables.message.organizationId, actor.organizationId)), 0);
+  assert.equal((await chat()).length, before);
 });
 
 test("sandbox unavailability does not count toward auto-pause", async t => {

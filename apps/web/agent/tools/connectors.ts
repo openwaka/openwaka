@@ -131,7 +131,7 @@ async function verifiedPolicyMember(auth: MemberAuth) {
   return { organizationId: orgId, userId, memberId, room };
 }
 
-function sameMemberConnectorResponder({ request, response }: {
+export function sameMemberConnectorResponder({ request, response }: {
   request: { principal?: MemberAuth["current"] };
   response: { principal: MemberAuth["current"] };
 }) {

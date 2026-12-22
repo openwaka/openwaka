@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { after, afterEach, before, test, type TestContext } from "node:test";
-import { hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
+import { greetAppHomeMessages } from "../../agent/lib/slack-follow";
+import { claimSlackHomeWelcome, hydrateSlackThreadCache, muteSlackThread, slackThreadActivity, readSlackThreadCache, readWakaSlackPost, recordWakaSlackPost } from "../../agent/lib/slack-thread-cache";
 import { GET as onboarding, POST as joinChannels } from "../../app/api/orgs/[orgId]/channels/slack/join/route";
 import { welcomeSlackUser } from "../slack-welcome";
 import { GET as install } from "../../app/api/orgs/[orgId]/channels/slack/install/route";
@@ -80,6 +81,8 @@ function slackApi(t: TestContext) {
         ] });
       case "/api/auth.revoke":
         return Response.json({ ok: true, revoked: true });
+      case "/api/apps.uninstall":
+        return Response.json({ ok: true });
       default:
         assert.fail("Unexpected Slack endpoint");
     }
@@ -172,10 +175,22 @@ test("Slack deployment manifest configures Agent mode (agent_view) without legac
   assert.equal(titles.length, messages.length);
   const events: string[] = manifest.match(/\n    bot_events:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(events.includes("agent_session_stopped"));
+  // Slack requires a listed app with a Messages tab to welcome people who open it.
+  assert.match(manifest, /\n  app_home:\n(?:    [^\n]+\n)*    messages_tab_enabled: true\n/);
+  assert.ok(events.includes("app_home_opened"));
   const scopes: string[] = manifest.match(/\n    bot:\n((?:      - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
   assert.ok(scopes.includes("assistant:write"));
   assert.ok(scopes.includes("chat:write"));
   assert.ok(scopes.includes("reactions:write"));
+});
+
+test("Slack deployment manifest allows both the install and the sign-in redirect", () => {
+  const manifest = readFileSync(new URL("../../../../docs/deploy/slack-app-manifest.yaml", import.meta.url), "utf8");
+  const urls: string[] = manifest.match(/\n  redirect_urls:\n((?:    - [^\n]+\n)+)/)?.[1].match(/(?<=- )[^\n]+/g) ?? [];
+  assert.deepEqual(urls.map((url) => new URL(url.replace("<your-deployment>", "app.example.test")).pathname), [
+    "/api/slack/oauth/callback", // Add to Slack
+    "/api/auth/callback/slack", // Sign in with Slack
+  ]);
 });
 
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {
@@ -259,6 +274,57 @@ test("Slack revokes a conflicting new token without storing it and accepts anoth
 
   await finish(await start(otherOrg), "connected", { query: { code: "other-workspace" } });
   assert.equal(await db.$count(tables.slackConnection, eq(tables.slackConnection.appId, fixture.app_id)), 2);
+});
+
+test("connecting another workspace disconnects the previous one, and reconnecting the same one keeps its state", async t => {
+  const fetch = slackApi(t);
+  const uninstalls = () => fetch.mock.calls.filter(call => String(call.arguments[0]).endsWith("/apps.uninstall"))
+    .map(call => new Headers(call.arguments[1]?.headers).get("authorization"));
+  const policies = () => db.$count(tables.slackChannelPolicy, eq(tables.slackChannelPolicy.organizationId, orgId));
+  await finish(await start(), "connected");
+  const first = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(first);
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.id, first.id));
+  await db.insert(tables.slackChannelPolicy).values({ organizationId: orgId, slackTeamId: "TPRIMARY", slackChannelId: "CONE" });
+  const ts = (Date.now() / 1000).toFixed(6);
+  await hydrateSlackThreadCache(first.id, "CONE", ts, [{ ts, text: "hello" }], true);
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), true);
+
+  await finish(await start(), "connected", { query: { code: "reinstall" } });
+  assert.equal((await slackConnectionForTeam("TPRIMARY"))?.id, first.id);
+  assert.deepEqual(uninstalls(), []);
+  assert.equal(await policies(), 1);
+  assert.ok(await readSlackThreadCache(first.id, "CONE", ts));
+  assert.ok(await readWakaSlackPost(first.id, "CONE", ts));
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
+
+  // Slack being unreachable must not undo the new connection.
+  const respond = fetch.mock.calls.length;
+  const original = globalThis.fetch;
+  let savedAtUninstall: string | undefined;
+  t.mock.method(globalThis, "fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await original(input, init);
+    if (!String(input).endsWith("/apps.uninstall")) return response;
+    savedAtUninstall = (await db.query.slackConnection.findFirst({ where: { organizationId: orgId } }))?.slackTeamId;
+    throw new Error("network");
+  });
+  await finish(await start(), "connected", { query: { code: "other-workspace" } });
+  assert.equal(fetch.mock.callCount() - respond, 2);
+  assert.deepEqual(uninstalls(), ["Bearer xoxb-new"]);
+  assert.equal(savedAtUninstall, "TOTHER");
+  assert.equal(await policies(), 0);
+  assert.equal(await readSlackThreadCache(first.id, "CONE", ts), null);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await slackConnectionForTeam("TPRIMARY"), null);
+  const second = await slackConnectionForTeam("TOTHER");
+  assert.equal(second?.allowTeamAccountsInChannels, false);
+  assert.notEqual(second?.id, first.id);
+  // A delivery that was already running for the old workspace cannot write its thread back.
+  await recordWakaSlackPost(first.id, "CONE", ts, ts);
+  assert.equal(await readWakaSlackPost(first.id, "CONE", ts), null);
+  assert.equal(await claimSlackHomeWelcome(first.id, "UONE"), false);
+  assert.equal(await db.query.chatStateCache.findFirst({ where: { cacheKey: `${first.id}:UONE` } }), undefined);
 });
 
 test("only admins can change channel account scope without changing the installation timestamp", async t => {
@@ -532,4 +598,52 @@ test("Slack welcomes the installer once, shares deduplication with first DMs and
   await finish(await start(), "connected");
   await failed.promise;
   assert.deepEqual(posts, ["UINSTALL", "UTEAMMATE", "UBROKEN"]);
+});
+
+test("Slack sends one welcome between the install, a first DM and the Messages tab, and the tab makes up for a failed one", { timeout: 5000 }, async t => {
+  const posts: string[] = [];
+  const history = new Map<string, object[]>();
+  let failPosts = false;
+  t.mock.method(console, "warn", () => {});
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const op = url.pathname.slice("/api/".length);
+    if (op === "oauth.v2.access") return Response.json(fixture);
+    const fields = new URLSearchParams([...url.searchParams, ...new URLSearchParams(String(init?.body ?? ""))]);
+    const user = fields.get("user");
+    if (op === "users.info") return Response.json({ ok: true, user: { id: user, team_id: "TPRIMARY", is_restricted: false, profile: {} } });
+    if (op === "conversations.history") return Response.json({ ok: true, messages: history.get(fields.get("channel")!) ?? [] });
+    assert.equal(op, "chat.postMessage");
+    if (failPosts) return Response.json({ ok: false, error: "internal_error" });
+    posts.push(fields.get("channel")!);
+    return Response.json({ ok: true, channel: fields.get("channel"), ts: "1700000002.000100", message: { text: fields.get("text") } });
+  });
+  await finish(await start(), "connected");
+  const app = await slackConnectionForTeam("TPRIMARY");
+  assert.ok(app);
+  const firstDm = (user: string) => welcomeSlackUser(app, user, member, "first_dm", { channelId: "D" + user, beforeTs: "1700000001.000100" });
+  const openTab = (user: string) => greetAppHomeMessages(app, "D" + user, user);
+
+  // The installer's DM came first: opening the tab adds nothing, even before Slack's history shows it.
+  await welcomeSlackUser(app, "UDUPINSTALL", admin, "install");
+  await openTab("UDUPINSTALL");
+  assert.deepEqual(posts.splice(0), ["UDUPINSTALL"]);
+  // The tab came first: a first DM, or reconnecting Slack to grant a new scope, adds nothing.
+  await openTab("UDUPTAB");
+  await firstDm("UDUPTAB");
+  await openTab("UDUPADMIN");
+  await welcomeSlackUser(app, "UDUPADMIN", admin, "install");
+  assert.deepEqual(posts.splice(0), ["DUDUPTAB", "DUDUPADMIN"]);
+  // Opening the tab and writing at the same time.
+  await Promise.all([openTab("UDUPRACE"), firstDm("UDUPRACE")]);
+  assert.equal(posts.splice(0).length, 1);
+
+  // Slack refused the installer's DM. The tab welcomes them later, once.
+  failPosts = true;
+  await welcomeSlackUser(app, "UDUPFAILED", admin, "install");
+  failPosts = false;
+  await openTab("UDUPFAILED");
+  await openTab("UDUPFAILED");
+  await firstDm("UDUPFAILED");
+  assert.deepEqual(posts, ["DUDUPFAILED"]);
 });

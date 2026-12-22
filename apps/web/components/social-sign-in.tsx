@@ -7,6 +7,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 
 import { authButtonClass } from "@/components/auth-shell";
+import { ChannelLogo } from "@/components/brand-icons";
 import { GoogleMark } from "@/components/google-mark";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
@@ -31,11 +32,11 @@ function isRateLimited(error: unknown): boolean {
 
 /** Whether any external sign-in provider is enabled. Focus the email field automatically when none are enabled. */
 export function anySocialProvider(providers: SocialProviders): boolean {
-  return providers.aisa || providers.google;
+  return providers.aisa || providers.google || providers.slack;
 }
 
 /**
- * Map the provider's ?error= callback to a message (AIsa also sets via=aisa).
+ * Map the provider's ?error= callback to a message (AIsa and Slack also set via=).
  * Compare during render so changing ?error= on this page updates the message without an effect that sets state.
  */
 export function useSocialCallbackError(): [TranslationKey | null, (key: TranslationKey | null) => void] {
@@ -61,7 +62,7 @@ export function useSocialCallbackError(): [TranslationKey | null, (key: Translat
 }
 
 /**
- * Show AIsa and Google buttons, errors and an Or divider above the email code form.
+ * Show AIsa, Google and Slack buttons, errors and an Or divider above the email code form.
  * Both outcomes return to the local callbackURL. Call onRedirect before leaving for the provider so invite pages
  * can remember to join on return.
  * When no provider is enabled, show only errors.
@@ -112,6 +113,19 @@ export function SocialSignIn({
     }
   }
 
+  async function onSlack() {
+    onError(null);
+    onRedirect?.();
+    signInStarted("slack");
+    const result = await authClient.signIn.social({ provider: "slack", callbackURL, errorCallbackURL: appendVia(callbackURL, "slack") });
+    if (result.error) {
+      signInFailed("slack", "submit", result.error);
+      onError(
+        isRateLimited(result.error) ? "authErrorRateLimited" : (mapGoogleCallbackError(readCode(result.error), "slack") ?? "loginErrorSlack"),
+      );
+    }
+  }
+
   return (
     <>
       <div className="flex flex-col gap-2.5">
@@ -125,6 +139,12 @@ export function SocialSignIn({
           <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onGoogle()}>
             <GoogleMark className="size-5" />
             {t("loginGoogle")}
+          </Button>
+        ) : null}
+        {providers.slack ? (
+          <Button type="button" variant="outline" className={authButtonClass} onClick={() => void onSlack()}>
+            <ChannelLogo id="slack" className="size-5" />
+            {t("loginSlack")}
           </Button>
         ) : null}
       </div>

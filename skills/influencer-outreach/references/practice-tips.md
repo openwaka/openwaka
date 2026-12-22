@@ -17,8 +17,8 @@ Apply these practitioner benchmarks as **transparent reference defaults** when t
   - High-performing past partners used as seeds for `similar_creators`.
 
 ## 2. Contact Email Verification
-- Cross-check any returned email against the creator's channel bio, Linktree, or official site.
-- If a contact email cannot be verified from a returned source, leave it blank and mark `"Not public / needs manual check"`. Never guess `name@domain.com`.
+- Use the email evidence labels in [Core Rules](../SKILL.md#core-rules). Check a shortlisted creator's external site only when the brief explicitly requests independent verification.
+- Keep cross-platform addresses marked unverified and leave other unverified addresses blank. Never guess `name@domain.com`.
 
 ## 3. Personalized Outreach Drafts (Approval Required Before Sending)
 - Use the creator's real name / preferred handle.

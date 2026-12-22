@@ -512,6 +512,9 @@ test("an internal approval stays in the thread", async t => {
   assert.equal(f.posts.length, 1);
   assert.equal(f.ctx.state.interactionCards[0].destination, "thread");
   assert.equal(f.notices.length, 0);
+  // Everyone in the thread sees this card, but only the requester can answer it.
+  assert.match(JSON.stringify(f.posts[0]), /Waiting for <@USENDER> to approve or deny\./);
+  assert.doesNotMatch(JSON.stringify(f.posts[0]), /someone/);
 });
 
 test("Slack does not ask to continue a scheduled run at its usage limit", async t => {

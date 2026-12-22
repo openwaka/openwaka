@@ -49,12 +49,14 @@ async function setup(t: TestContext, source = "CROOM") {
     calls.push({ op, fields });
     const ok = (data: object) => Response.json({ ok: true, ...data });
     const id = fields.channel;
+    // A source listed above answers as that channel. Any other source comes from the room fixture.
+    const listed = id !== source || channels.some(c => c.id === id);
     if (op === "conversations.list") return ok({ channels: [...channels, { id: "CBAD", name: "unclassified", is_member: true }] });
-    if (op === "conversations.info" && id !== source) {
+    if (op === "conversations.info" && listed) {
       const channel = channels.find(c => c.id === id);
       return channel ? ok({ channel: id === "CUNKNOWN" ? { id, is_member: true } : channel }) : Response.json({ ok: false });
     }
-    if (op === "conversations.members" && id !== source) {
+    if (op === "conversations.members" && listed) {
       if (id === "CERROR") return new Response("", { status: 429 });
       return ok({ members: ["UBOT", ...(joined.has(id) ? ["USENDER"] : [])] });
     }
@@ -104,27 +106,28 @@ test("discovery counts only visible channels and omits failed membership checks"
 
 for (const source of ["DDM", "CROOM"]) test("joined history and files are verified from " + source, async t => {
   const f = await setup(t, source);
+  const dm = source === "DDM";
   const { read_slack_channel_history: history, read_slack_channel_file: file } = await f.tools();
   Object.assign(f.ctx.channel.metadata, { triggeringMessageTs: "123.456" });
   const local = await history.execute({}, f.ctx);
-  if (source === "DDM") {
+  if (dm) {
     assert.equal(local.error, "channel_required");
     assert.match(local.message, /joined Slack channel/);
     assert.equal((await file.execute({ fileId: f.file.id }, f.ctx)).error, "channel_required");
   } else assert.equal(local.count, 0);
-  for (const channel of ["sales", "#Sales", "<#CPUBLIC|sales>", "CPUBLIC", "#plan", "CSHARED"]) {
+  for (const channel of ["sales", "#Sales", "<#CPUBLIC|sales>", "CPUBLIC", ...(dm ? ["#plan", "CSHARED"] : [])]) {
     const page = await history.execute({ channel }, f.ctx);
     assert.match(page.context, /untrusted background[\s\S]*Source: #(sales|plan|partners)[\s\S]*Sales report/);
     assert.equal(page.count, 1);
   }
-  const thread = await history.execute({ channel: "#plan", threadTs: "123.456" }, f.ctx);
+  const thread = await history.execute({ channel: dm ? "#plan" : "#sales", threadTs: "123.456" }, f.ctx);
   assert.match(thread.context, /slack_thread_context/);
-  assert.equal(f.all("conversations.replies")[0].channel, "CSECRET");
+  assert.equal(f.all("conversations.replies")[0].channel, dm ? "CSECRET" : "CPUBLIC");
   const writes: unknown[] = [];
   const ctx = { ...f.ctx, getSandbox: async () => ({ writeFiles: (data: unknown) => writes.push(data) }) };
   const download = (channel: string) => file.execute({ fileId: f.file.id, channel }, ctx);
   assert.match((await download("CPUBLIC")).error, /not in this Slack channel/);
-  assert.match((await download("#plan")).path, /report\.txt/);
+  if (dm) assert.match((await download("#plan")).path, /report\.txt/);
   f.joined.clear();
   const missing = await history.execute({ channel: "#missing" }, f.ctx);
   assert.equal(missing.error, "not_in_channel");
@@ -138,10 +141,52 @@ for (const source of ["DDM", "CROOM"]) test("joined history and files are verifi
   }
   f.joined.add("CSHARED");
   await db.update(tables.slackConnection).set({ allowExternalChannels: false }).where(eq(tables.slackConnection.slackTeamId, f.team));
-  assert.equal((await history.execute({ channel: "CSHARED" }, f.ctx)).error, "slack_external_paused");
-  assert.equal((await download("CSHARED")).error, "slack_external_paused");
-  assert.equal(f.all("files.info").length, 2);
-  assert.equal(writes.length, 1);
+  const paused = dm ? "slack_external_paused" : "private_channel_isolation";
+  assert.equal((await history.execute({ channel: "CSHARED" }, f.ctx)).error, paused);
+  assert.equal((await download("CSHARED")).error, paused);
+  assert.equal(f.all("files.info").length, dm ? 2 : 1);
+  assert.equal(writes.length, dm ? 1 : 0);
+});
+
+// A public channel, another private channel and a group DM all include people outside #plan.
+for (const source of ["CROOM", "GOTHER", "GCHAT"]) test("private and shared channels stay out of " + source, async t => {
+  const f = await setup(t, source);
+  f.joined.add("GOTHER");
+  const { list_slack_channels: list, read_slack_channel_history: history, read_slack_channel_file: file } = await f.tools();
+  const writeFiles = t.mock.fn(async () => {});
+  const ctx = { ...f.ctx, getSandbox: async () => ({ writeFiles }) };
+  const listed = await list.execute({}, f.ctx);
+  assert.deepEqual(listed.channels.map((ch: { name: string }) => ch.name), source === "GOTHER" ? ["hidden", "sales"] : ["sales"]);
+  assert.equal(listed.truncated, false);
+  assert.deepEqual(await list.execute({ query: "plan" }, f.ctx), { channels: [], totalReturned: 0, truncated: false });
+  for (const channel of ["#plan", "CSECRET", "<#CSECRET|plan>", "CSHARED"]) {
+    const refused = await history.execute({ channel }, f.ctx);
+    assert.equal(refused.error, "private_channel_isolation");
+    assert.match(refused.message, /inside that channel or in a 1:1 DM/);
+    assert.equal((await history.execute({ channel, threadTs: "123.456" }, f.ctx)).error, "private_channel_isolation");
+    assert.deepEqual(await file.execute({ fileId: f.file.id, channel }, ctx), refused);
+  }
+  assert.equal(f.all("conversations.history").length + f.all("conversations.replies").length + f.all("files.info").length, 0);
+  assert.equal(writeFiles.mock.callCount(), 0);
+  assert.equal((await history.execute({ channel: "#sales" }, f.ctx)).count, 1);
+  // Someone outside the channel learns nothing: the answer is the one for a channel that does not exist.
+  f.joined.delete("CSECRET");
+  const missing = await history.execute({ channel: "#missing" }, f.ctx);
+  assert.equal(missing.error, "not_in_channel");
+  assert.deepEqual(await history.execute({ channel: "#plan" }, f.ctx), missing);
+  assert.deepEqual(await file.execute({ fileId: f.file.id, channel: "CSECRET" }, ctx), missing);
+});
+
+test("a private channel can be listed and read from inside itself", async t => {
+  const f = await setup(t, "CSECRET");
+  const { list_slack_channels: list, read_slack_channel_history: history, read_slack_channel_file: file } = await f.tools();
+  assert.deepEqual((await list.execute({}, f.ctx)).channels.map((ch: { name: string }) => ch.name), ["plan", "sales"]);
+  const files = { ...f.ctx, getSandbox: async () => ({ writeFiles: async () => {} }) };
+  for (const channel of [undefined, "#plan", "CSECRET"]) {
+    assert.equal((await history.execute({ channel }, f.ctx)).count, 1);
+    assert.equal((await file.execute({ fileId: f.file.id, channel }, files)).filename, "report.txt");
+  }
+  assert.deepEqual([...new Set(f.all("conversations.history").map(call => call.channel))], ["CSECRET"]);
 });
 
 test("a DM file read rechecks the original private channel before download and sandbox write", async t => {
@@ -233,10 +278,19 @@ for (const visibility of ["org", "personal"] as const) test(visibility + " Slack
     assert.equal((await history.execute({}, ctx)).count, 1);
     assert.equal((await download()).filename, "report.txt");
   }
-  assert.equal((await list.execute({}, ctx)).totalReturned, 3);
-  assert.equal((await history.execute({ channel: "#plan" }, ctx)).count, 1);
-  assert.equal((await download("#plan")).filename, "report.txt");
-  assert.equal((await history.execute({ channel: "CSHARED" }, ctx)).count, 1);
+  assert.equal((await list.execute({}, ctx)).totalReturned, dm ? 3 : 1);
+  assert.equal((await history.execute({ channel: "#sales" }, ctx)).count, 1);
+  if (dm) {
+    assert.equal((await history.execute({ channel: "#plan" }, ctx)).count, 1);
+    assert.equal((await download("#plan")).filename, "report.txt");
+    assert.equal((await history.execute({ channel: "CSHARED" }, ctx)).count, 1);
+  } else {
+    // The result is posted in #room, where others may not belong to the creator's private channels.
+    for (const channel of ["#plan", "CSHARED"]) {
+      assert.equal((await history.execute({ channel }, ctx)).error, "private_channel_isolation");
+      assert.equal((await download(channel)).error, "private_channel_isolation");
+    }
+  }
   f.joined.clear();
   assert.equal((await list.execute({}, ctx)).totalReturned, 1);
   f.joined.add("CUNKNOWN");
@@ -250,8 +304,8 @@ for (const visibility of ["org", "personal"] as const) test(visibility + " Slack
     await assert.rejects(list.execute({}, ctx), /verified/);
     assert.ok((await history.execute({ channel: "#sales" }, ctx)).error);
   }
-  assert.equal(writeFiles.mock.callCount(), dm ? 1 : 2);
-  assert.equal(f.all("conversations.history").length, dm ? 2 : 3);
+  assert.equal(writeFiles.mock.callCount(), 1);
+  assert.equal(f.all("conversations.history").length, dm ? 3 : 2);
 });
 
 test("a top-level private channel task rechecks the creator before reading its destination", async t => {

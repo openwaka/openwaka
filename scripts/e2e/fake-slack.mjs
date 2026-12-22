@@ -9,8 +9,9 @@ const localHosts = ["127.0.0.1", "localhost"];
 
 export async function startFakeSlack({
   teamId = "TE2E", workspaceName = "E2E Slack", botToken = "xoxb-e2e-slack", botUserId = "UBOT", appId = "AE2E",
-  handleRequest, installerId,
+  installer, members = {}, handleRequest, installerId,
 } = {}) {
+  const authedUserId = installer ? "UINSTALLER" : installerId;
   const codes = new Map();
   const operations = [];
   const clientAuth = `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`;
@@ -35,6 +36,16 @@ export async function startFakeSlack({
         `<!doctype html><title>Slack</title><h1>Add Waka to Slack</h1><a href="${allow}">Allow</a> <a href="${cancel}">Cancel</a>`,
       );
     }
+    // Sign in with Slack. Slack's own page is outside the stack, so a spec stands in for it with openSignIn().
+    if (url.pathname === "/api/openid.connect.userInfo") {
+      const userId = req.headers.authorization?.replace("Bearer xoxp-", "");
+      const member = members[userId];
+      if (!member) return json({ ok: false, error: "invalid_auth" });
+      return json({
+        ok: true, sub: userId, "https://slack.com/user_id": userId, "https://slack.com/team_id": teamId,
+        email: member.email, email_verified: true, name: member.name,
+      });
+    }
     if (handleRequest && !["/api/oauth.v2.access", "/api/auth.revoke", "/api/apps.uninstall"].includes(url.pathname)) {
       return handleRequest(req, res);
     }
@@ -50,12 +61,25 @@ export async function startFakeSlack({
       codes.delete(code);
       return json({
         ok: true, token_type: "bot", access_token: botToken,
-        ...(installerId && { authed_user: { id: installerId } }),
         team: { id: teamId, name: workspaceName }, bot_user_id: botUserId, app_id: appId,
+        ...(authedUserId ? { authed_user: { id: authedUserId } } : {}),
       });
+    }
+    if (url.pathname === "/api/openid.connect.token") {
+      const ok = fields.get("client_id") === clientId && fields.get("client_secret") === clientSecret && members[fields.get("code")];
+      return json(ok ? { ok: true, token_type: "Bearer", access_token: `xoxp-${fields.get("code")}` } : { ok: false, error: "invalid_code" });
     }
     if (req.headers.authorization !== `Bearer ${botToken}`) return json({ ok: false, error: "invalid_auth" });
     if (url.pathname === "/api/conversations.list") return json({ ok: true, channels: [] });
+    const userId = fields.get("user");
+    const person = userId === "UINSTALLER" ? installer : members[userId];
+    if (url.pathname === "/api/users.info" && person) {
+      const { email, name, confirmed = true, guest = false } = person;
+      return json({ ok: true, user: {
+        id: userId, team_id: teamId, deleted: false, is_bot: false, is_app_user: false, is_restricted: guest, is_ultra_restricted: false,
+        is_email_confirmed: confirmed, tz: "America/New_York", profile: { email, real_name: name },
+      } });
+    }
     if (url.pathname === "/api/auth.revoke") return json({ ok: true, revoked: true });
     if (url.pathname === "/api/apps.uninstall") {
       const ok = fields.get("client_id") === clientId && fields.get("client_secret") === clientSecret;
@@ -72,6 +96,14 @@ export async function startFakeSlack({
       SLACK_SIGNING_SECRET: signingSecret,
     },
     operations,
+    /** Stand in for Slack's sign-in page in this browser page: Allow returns to Waka as this member. */
+    openSignIn: (page, userId) => page.route("https://slack.com/openid/connect/authorize**", (route) => {
+      const request = new URL(route.request().url()).searchParams;
+      const callback = `${request.get("redirect_uri")}?${new URLSearchParams({ code: userId, state: request.get("state") })}`;
+      return route.fulfill({
+        contentType: "text/html", body: `<!doctype html><title>Slack</title><h1>Sign in to Waka with Slack</h1><a href="${callback.replaceAll("&", "&amp;")}">Allow</a>`,
+      });
+    }),
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }

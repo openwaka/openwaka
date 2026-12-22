@@ -9,6 +9,7 @@ import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { chatAudience, slackReadAccess } from "./chat-audience";
 import { resolveSlackChannelTarget } from "./slack-post";
 import { slackThreadTarget } from "./slack-auth";
+import { logSlackHistoryRead } from "./slack-timing";
 import { claimSlackHistoryRead, compactSlackMessage, type CachedSlackMessage } from "./slack-thread-cache";
 import { requestSlack } from "./slack-webhook";
 import { isExternalSlackSender, memberScope, record, requireMember, type MemberAuth } from "./tool-support";
@@ -142,8 +143,10 @@ async function loadHistory(source: Source, options: HistoryOptions) {
   const { triggerTs, beforeTs, oldest, threadTs, limit, budget } = options;
   const channel = source.channelId;
   let response: SlackApiResponse;
+  const started = performance.now();
   try {
     if (!threadTs && historyLimits.unlisted && !await claimSlackHistoryRead(source.slackTeamId)) {
+      logSlackHistoryRead({ kind: "channel", source: "cooldown", started, error: "ratelimited" });
       return { error: "ratelimited" };
     }
     response = threadTs

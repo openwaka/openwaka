@@ -114,12 +114,21 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 
 ### Slack
 
-Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack).
+Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack). The client ID and secret alone also enable **Continue with Slack** on the sign-in pages.
+
+Register both Redirect URLs in the Slack app. If one is missing, Slack refuses that flow.
+
+| Redirect URL | Used by |
+| --- | --- |
+| `{BETTER_AUTH_URL}/api/slack/oauth/callback` | Add to Slack |
+| `{BETTER_AUTH_URL}/api/auth/callback/slack` | Sign in with Slack |
+
+The public install address is `{BETTER_AUTH_URL}/api/slack/install`. Set the variables at build time too, so the prerendered `/slack` page links to it.
 
 | Variable | Required | What it does |
 | --- | --- | --- |
-| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation. |
-| `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange and uninstall. |
+| `SLACK_CLIENT_ID` | For Slack | Client ID from Basic Information. Identifies the app during installation and [Sign in with Slack](../auth-and-teams.md#google-slack-and-aisa). |
+| `SLACK_CLIENT_SECRET` | For Slack | Client secret from Basic Information. Authenticates the OAuth code exchange, sign-in and uninstall. |
 | `SLACK_SIGNING_SECRET` | For Slack | Signing secret from Basic Information. Verifies all Slack webhook requests. |
 | `SLACK_MARKETPLACE_APPROVED` | Optional | Set to `1` or `true` only after Slack Marketplace approval. Unlisted apps on `WAKA_MULTI_TEAM=1` deployments read channel history once per workspace per minute, up to 15 messages. Approved and single-team internal apps default to 20, maximum 50. |
 

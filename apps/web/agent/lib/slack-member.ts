@@ -28,6 +28,8 @@ export type SlackUser = {
   is_external?: boolean;
   is_restricted?: boolean;
   is_ultra_restricted?: boolean;
+  is_email_confirmed?: boolean;
+  tz?: string;
   real_name?: string;
   profile?: { email?: unknown; real_name?: string; display_name?: string };
 };
@@ -47,12 +49,19 @@ export function placeholderEmail(teamId: string, slackUserId: string) {
   return `${slackPlaceholderPrefix(teamId)}${hash}@${SLACK_EMAIL_DOMAIN}`;
 }
 
+/** Whether this Slack account was removed from the team or left it, so Waka refuses it until it is readmitted. */
+export async function slackAutoJoinBlocked(
+  organizationId: string, slackTeamId: string, userId: string, profileEmail: string | null, database: Pick<typeof db, "query"> = db,
+) {
+  const email = placeholderEmail(slackTeamId, userId);
+  return !!await database.query.slackAutoJoinBlock.findFirst({
+    where: { organizationId, email: { in: profileEmail ? [profileEmail, email] : [email] } }, columns: { email: true },
+  });
+}
+
 async function slackMember(organizationId: string, slackTeamId: string, userId: string, name: string, create: boolean, profileEmail: string | null) {
   const email = placeholderEmail(slackTeamId, userId);
-  const emails = profileEmail ? [profileEmail, email] : [email];
-  const blocked = (database: Pick<typeof db, "query">) => database.query.slackAutoJoinBlock.findFirst({
-    where: { organizationId, email: { in: emails } }, columns: { email: true },
-  });
+  const blocked = (database: Pick<typeof db, "query">) => slackAutoJoinBlocked(organizationId, slackTeamId, userId, profileEmail, database);
   const find = () => db.query.member.findFirst({ where: { organizationId, user: { email } }, columns: memberSelect }).then((row) => row ?? null);
   const found = await find();
   if (found) return await blocked(db) ? null : found;
@@ -80,14 +89,17 @@ async function slackMember(organizationId: string, slackTeamId: string, userId: 
   }
 }
 
+export function slackUserName(user: SlackUser): string | undefined {
+  return [user.profile?.real_name, user.real_name, user.profile?.display_name]
+    .find((value) => typeof value === "string" && value.trim())?.trim();
+}
+
 export function slackProfile(user: SlackUser | undefined, userId: string, teamId: string): SlackProfile | null {
   if (user?.id !== userId || user.team_id !== teamId || user.deleted || user.is_bot || user.is_app_user || user.is_stranger) return null;
   const address = user.profile?.email;
-  const name = [user.profile?.real_name, user.real_name, user.profile?.display_name]
-    .find((value) => typeof value === "string" && value.trim())?.trim();
   return {
     email: typeof address === "string" ? address.trim().toLowerCase() || null : null,
-    name: name || "Slack user",
+    name: slackUserName(user) || "Slack user",
     internalMember: user.is_restricted === false && !user.is_ultra_restricted && !user.is_external,
     guest: user.is_restricted === true || user.is_ultra_restricted === true,
   };

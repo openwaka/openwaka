@@ -5,12 +5,15 @@ import { callSlackApi } from "eve/channels/slack";
 import { isOrgAdminRole } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { isLocale, type Locale } from "../../lib/locale";
+import { slackHistoryLimits } from "../../lib/slack-config";
 import type { TurnModel } from "./model-selection";
 import { teamAudience } from "./chat-audience";
+import { connectedLine } from "./chat-link-copy";
 import { activeConnectedSummary, emptyConnectedSummary, formatConnectedListForLocale, hasConnectedItems, type ConnectedSummary } from "./connected-summary";
-import { readSlackRoom, verifiedSlackAudience } from "./slack-channel-meta";
-import { resolveSlackMember } from "./slack-member";
-import { fetchSlack } from "./slack-webhook";
+import { readSlackRoom, SLACK_VERIFICATION_MS, verificationApi, verifiedSlackAudience } from "./slack-channel-meta";
+import { resolveSlackMember, slackAutoJoinBlocked, slackProfile, type SlackUser } from "./slack-member";
+import { claimSlackHistoryRead, claimSlackHomeWelcome, releaseSlackHomeWelcome } from "./slack-thread-cache";
+import { fetchSlack, requestSlack } from "./slack-webhook";
 
 export { followsSlackThread, SLACK_FOLLOW_MS } from "./slack-thread-cache";
 export { SLACK_REFUSAL } from "./slack-refusal";
@@ -57,6 +60,13 @@ export function slackTextControl(payload: unknown, botUserId: string) {
   if (!inThread && !dm) return "ignore";
   if (name === "!mute" && (dm || event.channel_type === "im" || event.channel_type === "mpim")) return "ignore";
   return { name, channelId: channel, threadTs: inThread ? root : ts, userId: user, ts, dmRoot: dm && !inThread } as const;
+}
+
+/** The `message` event Slack sends next to `app_mention` when a post outside a DM mentions the bot. Edits don't count. */
+export function isSlackMentionCopy(payload: unknown, botUserId: string) {
+  const event = (payload as { event?: Record<string, unknown> } | null)?.event;
+  return event?.type === "message" && event.subtype !== "message_changed" && event.channel_type !== "im" &&
+    typeof event.text === "string" && (event.text.includes(`<@${botUserId}>`) || event.text.includes(`<@${botUserId}|`));
 }
 
 const SLACK_HELP: Record<Locale, string> = {
@@ -139,6 +149,46 @@ export const SLACK_GREETING: Record<Locale, string> = {
   ].join("\n"),
 };
 
+/** The one-time welcome in a person's DM with Waka. The connected tools, when there are any, go between the two parts. */
+export const SLACK_DM_WELCOME: Record<Locale, readonly [start: string, more: string]> = {
+  en: [
+    [
+      "Hi, I'm Waka, your team's AI coworker. Ask me a question or share a file right here, for example:",
+      "• What did our competitors announce this week?",
+      "• Summarize this contract (share the file here)",
+      "• Every Monday at 9, remind me to send my weekly report",
+    ].join("\n"),
+    "Send `help` anytime for a quick guide. To add me to a channel, type `/invite @Waka` there.",
+  ],
+  zh: [
+    [
+      "你好，我是 Waka，团队的 AI 同事。直接在这里提问或发文件给我就行，比如：",
+      "• 查一下竞品这周有什么新动态",
+      "• 把这份合同总结成要点（直接把文件发到这里）",
+      "• 每周一 9 点提醒我交周报",
+    ].join("\n"),
+    "随时发送 `help` 查看快速指引。想让我加入某个频道，在那个频道里输入 `/invite @Waka` 即可。",
+  ],
+  "pt-BR": [
+    [
+      "Olá, eu sou a Waka, a colega de IA da equipe. Faça uma pergunta ou envie um arquivo aqui mesmo, por exemplo:",
+      "• O que os concorrentes anunciaram esta semana?",
+      "• Resuma este contrato (envie o arquivo aqui)",
+      "• Toda segunda às 9h, me lembre de enviar o relatório semanal",
+    ].join("\n"),
+    "Envie `help` quando quiser um guia rápido. Para me adicionar a um canal, digite `/invite @Waka` nele.",
+  ],
+  de: [
+    [
+      "Hallo, ich bin Waka, der KI-Kollege Ihres Teams. Stellen Sie mir hier eine Frage oder teilen Sie eine Datei, zum Beispiel:",
+      "• Was haben unsere Wettbewerber diese Woche angekündigt?",
+      "• Fassen Sie diesen Vertrag zusammen (Datei einfach hier teilen)",
+      "• Erinnern Sie mich jeden Montag um 9 Uhr an meinen Wochenbericht",
+    ].join("\n"),
+    "Mit `help` erhalten Sie jederzeit eine Kurzanleitung. Um mich zu einem Kanal hinzuzufügen, geben Sie dort `/invite @Waka` ein.",
+  ],
+};
+
 /** The team's reply language, English when none is set. */
 export async function slackTeamLocale(organizationId: string): Promise<Locale> {
   const team = await db.query.organization.findFirst({ where: { id: organizationId }, columns: { replyLanguage: true } });
@@ -146,23 +196,23 @@ export async function slackTeamLocale(organizationId: string): Promise<Locale> {
 }
 
 /**
- * Resolve the locale for Waka's channel greeting:
+ * Resolve the locale for Waka's channel greeting and DM welcome:
  * 1. Explicit team reply language when set.
- * 2. When Auto (unset), the inviter's Waka account locale (without auto-creating a member).
+ * 2. When Auto (unset), the Waka account locale of the inviter or the DM's owner (without auto-creating a member).
  * 3. Otherwise the earliest team owner's, then admin's, Waka account locale.
  * 4. English when none is set.
  */
 async function slackGreetingLocale(
   app: Pick<SlackApp, "organizationId" | "slackTeamId" | "botUserId">,
-  inviterSlackUserId?: string,
+  slackUserId?: string,
 ): Promise<Locale> {
   const team = await db.query.organization.findFirst({ where: { id: app.organizationId }, columns: { replyLanguage: true } });
   if (isLocale(team?.replyLanguage)) return team.replyLanguage;
 
-  if (inviterSlackUserId && inviterSlackUserId !== app.botUserId && inviterSlackUserId !== "USLACKBOT") {
-    const inviter = await resolveSlackMember(inviterSlackUserId, app.slackTeamId, false).catch(() => null);
-    if (inviter?.orgId === app.organizationId) {
-      const user = await db.query.user.findFirst({ where: { id: inviter.userId }, columns: { locale: true } });
+  if (slackUserId && slackUserId !== app.botUserId && slackUserId !== "USLACKBOT") {
+    const member = await resolveSlackMember(slackUserId, app.slackTeamId, false).catch(() => null);
+    if (member?.orgId === app.organizationId) {
+      const user = await db.query.user.findFirst({ where: { id: member.userId }, columns: { locale: true } });
       if (isLocale(user?.locale)) return user.locale;
     }
   }
@@ -232,6 +282,20 @@ export function parseSlackChannelJoinMessage(
   return { channel: event.channel, ts: event.ts };
 }
 
+/** The DM and person when a signed event is someone opening Waka's Messages tab. Slack sends it on every open. */
+export function parseSlackAppHomeMessagesOpen(
+  app: Pick<SlackApp, "botUserId">,
+  payload: unknown,
+): { channel: string; user: string } | null {
+  const envelope = payload as { type?: unknown; event?: { type?: unknown; tab?: unknown; channel?: unknown; user?: unknown } } | null;
+  const event = envelope?.event;
+  if (envelope?.type !== "event_callback" || event?.type !== "app_home_opened" || event.tab !== "messages") return null;
+  const { channel, user } = event;
+  if (typeof channel !== "string" || !channel.startsWith("D")) return null;
+  if (typeof user !== "string" || !user || user === app.botUserId || user === "USLACKBOT") return null;
+  return { channel, user };
+}
+
 const SLACK_CONNECTED_NOTE: Record<Locale, (list: string) => string> = {
   en: (list) => `Already connected for your team: ${list} — mention @Waka here to use them right away.`,
   zh: (list) => `团队已连接的工具：${list}，在这个频道里 @Waka 即可直接使用。`,
@@ -285,6 +349,23 @@ async function internalChannelTeamConnections(app: SlackApp, channel: string): P
   }
 }
 
+/** Post a fixed greeting and record whether Slack accepted it. */
+async function postGreeting(app: SlackApp, channel: string, text: string, trigger: "bot_joined" | "dm_opened"): Promise<boolean> {
+  let posted = false;
+  try {
+    const response = await callSlackApi({
+      api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage", body: { channel, text },
+    });
+    if (!response.ok) console.warn("Could not post the Slack greeting", { trigger, error: response.error });
+    posted = response.ok === true;
+    return posted;
+  } finally {
+    captureProductEvent("waka_channel_welcome_sent", { orgId: app.organizationId, source: "slack" }, {
+      channel: "slack", trigger, outcome: posted ? "success" : "failed",
+    });
+  }
+}
+
 /**
  * Post the greeting when Waka itself joins a public or private channel (member_joined_channel). The greeting is a
  * fixed text resolved by slackGreetingLocale (team reply language, or Auto fallback to inviter -> owner/admin -> English),
@@ -299,19 +380,52 @@ export async function greetJoinedChannel(app: SlackApp, channel: string, inviter
     slackGreetingLocale(app, inviterSlackUserId),
     internalChannelTeamConnections(app, channel),
   ]);
-  let posted = false;
+  return postGreeting(app, channel, slackChannelGreeting(locale, connected), "bot_joined");
+}
+
+/** Whether Waka answers this person's DMs as a full member: active, in this workspace and not removed from the team. */
+async function servesSlackMember(app: SlackApp, slackUserId: string): Promise<boolean> {
+  const response = await callSlackApi({
+    botToken: app.botToken, api: verificationApi(AbortSignal.timeout(SLACK_VERIFICATION_MS)),
+    operation: "users.info", body: { user: slackUserId },
+  });
+  if (!response.ok) console.warn("Could not verify the Slack member before welcoming", { error: response.error });
+  const profile = response.ok ? slackProfile(response.user as SlackUser | undefined, slackUserId, app.slackTeamId) : null;
+  return !!profile?.internalMember && !await slackAutoJoinBlocked(app.organizationId, app.slackTeamId, slackUserId, profile.email);
+}
+
+/** Whether the DM already has a message, or null when Slack cannot say now. */
+async function slackDmStarted(app: SlackApp, channel: string): Promise<boolean | null> {
+  if (slackHistoryLimits().unlisted && !await claimSlackHistoryRead(app.slackTeamId)) return null;
+  const history = await requestSlack(app, "conversations.history", { channel, limit: 1 });
+  if (history.ok === true && Array.isArray(history.messages)) return history.messages.length > 0;
+  console.warn("Could not check the Slack DM before welcoming", { error: history.error });
+  return null;
+}
+
+/**
+ * Welcome a full member the first time they open Waka's Messages tab, in the language slackGreetingLocale picks. Fixed
+ * text: it calls no model and charges no credits. The marker is claimed before any Slack call, so repeated and
+ * concurrent opens stop here. It stays once the welcome is posted or the DM turns out to have messages already.
+ * Otherwise it is released, so a later open tries again; the history check keeps that from posting twice.
+ */
+export async function greetAppHomeMessages(app: SlackApp, channel: string, slackUserId: string): Promise<void> {
+  if (!await claimSlackHomeWelcome(app.id, slackUserId)) return;
+  let settled = false;
   try {
-    const response = await callSlackApi({
-      api: { fetch: fetchSlack }, botToken: app.botToken, operation: "chat.postMessage",
-      body: { channel, text: slackChannelGreeting(locale, connected) },
-    });
-    if (!response.ok) console.warn("Could not post the Slack channel greeting", { error: response.error });
-    posted = response.ok === true;
-    return posted;
+    if (!await servesSlackMember(app, slackUserId)) return;
+    const started = await slackDmStarted(app, channel);
+    settled = started === true;
+    if (started !== false) return;
+    const [locale, connected] = await Promise.all([
+      slackGreetingLocale(app, slackUserId),
+      activeConnectedSummary({ orgId: app.organizationId, userId: null }),
+    ]);
+    const [start, more] = SLACK_DM_WELCOME[locale];
+    const text = [start, connectedLine(locale, connected), more].filter(Boolean).join("\n\n");
+    settled = await postGreeting(app, channel, text, "dm_opened");
   } finally {
-    captureProductEvent("waka_channel_welcome_sent", { orgId: app.organizationId, source: "slack" }, {
-      channel: "slack", trigger: "bot_joined", outcome: posted ? "success" : "failed",
-    });
+    if (!settled) await releaseSlackHomeWelcome(app.id, slackUserId);
   }
 }
 

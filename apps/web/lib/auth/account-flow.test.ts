@@ -281,13 +281,15 @@ describe("email code sign-in", () => {
     assert.equal((await post("/sign-in/email", { email, password })).status, 200);
   });
 
-  it("registers new Google and AIsa accounts through the regular sign-in callback", async (t) => {
+  it("registers new Google, Slack and AIsa accounts through the regular sign-in callback", async (t) => {
     const issuer = "https://identity.example.test";
     const providerEnv = {
       DUB_API_KEY: "dub_test_oauth",
       WAKA_GOOGLE_ADS_ATTRIBUTION: "1",
       GOOGLE_CLIENT_ID: "test-google",
       GOOGLE_CLIENT_SECRET: "test-google-secret",
+      SLACK_CLIENT_ID: "test-slack",
+      SLACK_CLIENT_SECRET: "test-slack-secret",
       AISA_OAUTH_CLIENT_ID: "test-aisa",
       AISA_OAUTH_CLIENT_SECRET: "test-aisa-secret",
       AISA_OAUTH_ISSUER: issuer,
@@ -319,14 +321,16 @@ describe("email code sign-in", () => {
     const product = captureProductEvents(t);
     const auth = await getAuth();
     const { socialProviders } = await auth.$context;
-    for (const [provider, destination] of [["google", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"]]) {
+    for (const [provider, destination] of [
+      ["google", "/login?done=1"], ["slack", "/login?done=1"], ["aisa", "/login?done=1"], ["google", "/join/private"], ["slack", "/join/private"],
+    ]) {
       const email = newEmail(provider);
       const social = socialProviders.find(({ id }) => id === provider);
       assert.ok(social);
       t.mock.method(social, "validateAuthorizationCode", async () => ({ accessToken: "test-token" }));
       t.mock.method(social, "getUserInfo", async () => ({
         user: { email, name: "OAuth User", emailVerified: true },
-        data: { sub: email, id: email },
+        data: { sub: email, id: email, "https://slack.com/user_id": email },
       }));
       const started = await post("/sign-in/social", { provider, callbackURL: destination, errorCallbackURL: "/login" });
       assert.equal(started.status, 200, await started.clone().text());

@@ -3,10 +3,12 @@ import { callSlackApi } from "eve/channels/slack";
 import { createHash } from "node:crypto";
 
 import { verificationApi } from "../agent/lib/slack-channel-meta";
+import { claimSlackHistoryRead, claimSlackHomeWelcome, releaseSlackHomeWelcome } from "../agent/lib/slack-thread-cache";
 import { captureProductEvent } from "./analytics/product-server";
 import { isLocale } from "./locale";
+import { slackHistoryLimits } from "./slack-config";
 
-type Workspace = { organizationId: string; slackTeamId: string; slackTeamName: string; botToken: string };
+type Workspace = { id: string; organizationId: string; slackTeamId: string; slackTeamName: string; botToken: string };
 
 export async function welcomeSlackUser(
   app: Workspace,
@@ -17,13 +19,20 @@ export async function welcomeSlackUser(
 ) {
   const orgId = app.organizationId;
   const cacheKey = createHash("sha256").update(JSON.stringify([app.slackTeamId, slackUser])).digest("hex");
+  let claimedWelcome = false;
+  // Without a delivered DM, opening the Messages tab may still welcome them: it checks that the DM is empty first.
+  const release = () => claimedWelcome ? releaseSlackHomeWelcome(app.id, slackUser).catch(() => undefined) : undefined;
   try {
     // An installer already welcomed in this workspace needs no second greeting on their first DM.
     const claimed = await db.insert(tables.chatStateCache).values({
       keyPrefix: "slack-welcome-dm", cacheKey, value: "1",
     }).onConflictDoNothing().returning({ key: tables.chatStateCache.cacheKey });
     if (!claimed.length) return;
+    // Opening the Messages tab claims the same marker (greetAppHomeMessages), so only one of the welcomes is sent.
+    claimedWelcome = await claimSlackHomeWelcome(app.id, slackUser);
+    if (!claimedWelcome) return;
     if (trigger === "first_dm" && dm) {
+      if (slackHistoryLimits().unlisted && !await claimSlackHistoryRead(app.slackTeamId)) return;
       const history = await callSlackApi({
         botToken: app.botToken, operation: "conversations.history",
         api: verificationApi(AbortSignal.timeout(2000)),
@@ -52,9 +61,11 @@ export async function welcomeSlackUser(
       api: verificationApi(AbortSignal.timeout(2000)), body: { channel: slackUser, text, mrkdwn: false, unfurl_links: false } });
     captureProductEvent("waka_channel_welcome_sent", { orgId, userId, source: "slack" },
       { channel: "slack", trigger, outcome: result.ok ? "success" : "failed" });
+    if (!result.ok) await release();
   } catch {
     // A timeout may have delivered the DM. Never retry or interrupt OAuth or the member's request.
     captureProductEvent("waka_channel_welcome_sent", { orgId, userId, source: "slack" },
       { channel: "slack", trigger, outcome: "failed" });
+    await release();
   }
 }

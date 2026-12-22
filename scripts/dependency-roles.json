@@ -17,6 +17,7 @@
     },
     "Agent and chat": {
       "eve": "Runs agent turns, tools, approvals and scheduled work",
+      "@vercel/sandbox": "Runs event scripts in isolated sandboxes on Vercel",
       "ai": "Handles model calls, chat streams and voice transcription",
       "@ai-sdk/openai-compatible": "Calls an optional OpenAI-compatible model endpoint",
       "@ai-sdk/react": "Provides React hooks for AI SDK chat clients",
@@ -116,7 +117,6 @@
       "@tailwindcss/node": "Compiles CSS for the published Doc theme",
       "@tailwindcss/turbopack": "Integrates Tailwind CSS with Turbopack",
       "@tailwindcss/typography": "Styles long-form document content",
-      "@vercel/sandbox": "Exercises hosted file mounts in workspace tests",
       "@types/node": "Supplies TypeScript definitions for Node.js",
       "@types/pg": "Supplies TypeScript definitions for the PostgreSQL client",
       "@types/qrcode": "Supplies TypeScript definitions for QR code generation",

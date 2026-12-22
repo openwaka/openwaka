@@ -17,15 +17,15 @@ Declining cancels the action. Waka asks before these actions.
 
 - Every Slack DM, including replies and messages to yourself. Check the recipient and preview.
 - [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
-- An admin changing the team’s communication style or workspace instructions in chat.
+- In chat, admins changing the team’s style, instructions, [settings](change-settings-in-chat.md) or invitations.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
-- Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
+- Renaming, sharing, leaving or disconnecting accounts in chat. Check the names and people.
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.
-- Cancelling a scheduled task for good. The approval names the task and its next run.
+- Cancelling a scheduled task for good, or running one now.
 - Updating a public Doc. Waka shows the Doc and version. The link updates immediately.
-- Deleting any [online Doc](online-docs.md). Waka names it and warns if its public link will stop working immediately.
+- Renaming, restoring or deleting an [online Doc](online-docs.md). Waka warns if a public link is affected.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.

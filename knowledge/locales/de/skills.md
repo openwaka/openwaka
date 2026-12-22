@@ -2,7 +2,7 @@
 id: skills
 title: Skills
 summary: Skills sind schriftliche Abläufe, die Waka beibringen, wie eine bestimmte Art von Arbeit geht, von Office-Dateien und Recherche-Berichten bis zu den eigenen Workflows Ihres Teams.
-source: 7a587b164435
+source: 7ac59ac3210b
 ---
 
 ## Überblick
@@ -33,7 +33,7 @@ Waka bringt diese integrierten Skills mit, alle standardmäßig eingeschaltet:
 
 Die Recherche-Skills nutzen den kostenpflichtigen Webdaten-Dienst von Waka, der in Ihrer Installation verfügbar sein muss. Die Skills B2B- und Lokal-Lead-Finder sowie Influencer-Suche und Ansprache können außerdem Entwürfe für Ansprache-E-Mails erstellen, wenn ein E-Mail-Konto verbunden ist, und senden sie erst, nachdem Sie bestätigt haben.
 
-Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunterladen. Nur Admins können Team-Skills hinzufügen, bearbeiten, ausschalten, einschalten oder löschen und integrierte Skills für das Team ein- oder ausschalten. Ist das Dateilimit erreicht, bleibt der Skill beim Versuch, ihn auszuschalten, aktiv. Schaffen Sie Platz für eine Datei und versuchen Sie es erneut.
+Alle können Skills durchsuchen und auf der Seite Skills als ZIP-Dateien herunterladen. Nur Admins können Team-Skills hinzufügen, bearbeiten, ausschalten, einschalten oder löschen und integrierte Skills für das Team dort oder [im Chat](change-settings-in-chat.md) ein- oder ausschalten. Ist das Dateilimit erreicht, bleibt der Skill beim Versuch, ihn auszuschalten, aktiv. Schaffen Sie Platz für eine Datei und versuchen Sie es erneut.
 
 ## Verwendung
 

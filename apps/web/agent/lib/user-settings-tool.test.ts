@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { after, test } from "node:test";
+import { db, tables } from "@waka/db";
+import { eq } from "drizzle-orm";
+
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import userSettings from "../tools/user_settings";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const evaluate = dynamicEvaluate(userSettings);
+after(() => db.$client.end());
+
+function webChat(f: Awaited<ReturnType<typeof slackWorkspace>>) {
+  const ctx = f.makeContext("CROOM");
+  ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", f);
+  return ctx;
+}
+
+test("a member reads and changes only their own settings, without an approval", async t => {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "" });
+  const events = captureProductEvents(t);
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  assert.equal(tool.approval, undefined);
+  assert.equal(tool.availableInSubagents, false);
+  const before = await tool.execute({ action: "get" }, ctx);
+  assert.deepEqual([before.name, before.defaultModel], ["Member", null]);
+  assert.ok(before.availableModels.some((model: { id: string }) => model.id === "anthropic/claude-haiku-5.5"));
+  assert.doesNotMatch(JSON.stringify(before), /@example\.test/);
+
+  const saved = await tool.execute({ action: "update", name: "  Ada ", locale: "de", timeZone: "Europe/Berlin", defaultModel: "anthropic/claude-haiku-5.5" }, ctx);
+  assert.deepEqual([saved.ok, saved.settings.name, saved.settings.locale, saved.settings.timeZone, saved.settings.defaultModel],
+    [true, "Ada", "de", "Europe/Berlin", "anthropic/claude-haiku-5.5"]);
+  const sent = [await events.next(), await events.next(), await events.next()];
+  assert.deepEqual(sent.map(event => [event.event, event.distinct_id, ownProperties(event).source, ownProperties(event).scope, ownProperties(event).setting_class]).sort(), [
+    ["waka_preference_changed", f.userId, "agent", "account", "language"],
+    ["waka_preference_changed", f.userId, "agent", "account", "time_zone"],
+    ["waka_preference_changed", f.userId, "agent", "member", "personalDefaultModel"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(sent.map(ownProperties)), /Ada|Berlin|haiku/);
+  await events.none();
+
+  const reset = await tool.execute({ action: "update", defaultModel: null }, ctx);
+  assert.deepEqual([reset.settings.name, reset.settings.defaultModel], ["Ada", null]);
+  // The team's settings stay as they were.
+  assert.equal((await db.query.organization.findFirst({ where: { id: f.orgId } }))?.defaultModel, null);
+});
+
+test("invalid values change nothing, and a single-model deployment offers no model choice", async t => {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, { WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "" });
+  const ctx = webChat(f);
+  const { user_settings: tool } = await evaluate(ctx);
+  const read = () => db.query.user.findFirst({ where: { id: f.userId }, columns: { name: true, locale: true, timeZone: true } });
+  const before = await read();
+  for (const [input, reason] of [
+    [{ action: "update" }, /at least one/], [{ action: "get", name: "Ada" }, /Use update/],
+    [{ action: "update", name: "Ada", timeZone: "Mars/Base" }, /IANA/], [{ action: "update", name: " " }, /./],
+    [{ action: "update", name: "Ada", defaultModel: "vendor/unknown" }, /not available/], [{ action: "update", locale: "fr" }, /./],
+    [{ action: "update", email: "new@example.test" }, /./], [{ action: "update", role: "admin" }, /./],
+  ] as const) await assert.rejects(async () => tool.execute(input, ctx), reason, JSON.stringify(input));
+  assert.deepEqual(await read(), before);
+
+  Object.assign(process.env, { WAKA_MODEL: "local-model", WAKA_MODEL_BASE_URL: "http://localhost:9999/v1" });
+  const single = await tool.execute({ action: "get" }, ctx);
+  assert.equal(single.modelChoiceAvailable, false);
+  assert.equal("availableModels" in single, false);
+  await assert.rejects(tool.execute({ action: "update", name: "Ada", defaultModel: null }, ctx), /single_model_endpoint/);
+  assert.deepEqual(await read(), before);
+});
+
+test("chat-app members without a console account, and every unsafe context, have no personal settings", async t => {
+  const f = await slackWorkspace(t);
+  const ctx = f.makeContext("CROOM");
+  const { user_settings: tool } = await evaluate(ctx);
+  const input = { action: "update", name: "Changed" };
+  for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
+    f.room[flag] = true;
+    assert.equal(await evaluate(f.makeContext("CROOM")), null, flag);
+    await assert.rejects(tool.execute(input, ctx), /verified internal chat/, flag);
+    f.room[flag] = false;
+  }
+  const { ctx: run } = await scheduledToolsContext(f, "web", "personal");
+  assert.equal(await evaluate(run), null);
+  await assert.rejects(tool.execute(input, run), /verified internal chat/);
+
+  await db.update(tables.user).set({ email: "slack-t1-u1@slack.invalid" }).where(eq(tables.user.id, f.userId));
+  const chat = webChat(f);
+  assert.equal(await evaluate(chat), null);
+  await assert.rejects(tool.execute(input, chat), /no Waka console account/);
+  assert.equal((await db.query.user.findFirst({ where: { id: f.userId } }))?.name, "Member");
+});

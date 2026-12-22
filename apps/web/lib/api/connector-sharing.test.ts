@@ -9,11 +9,14 @@ import {
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
+import { approvalCard } from "../../agent/lib/approval-fixture";
 import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
 import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
 import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
 import { memberAuth } from "../../agent/lib/whatsapp-auth";
 import { connectorTools } from "../../agent/tools/connectors";
+import { inferApprovalLocale } from "../approval-copy";
+import { LOCALES } from "../locale";
 import { offeredAlwaysApprove } from "../connector-always-approve";
 import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
 import { setSessionResolverForTests } from "../auth/session-user";
@@ -300,6 +303,112 @@ test("a teammate cannot manage a shared account anywhere, but can leave it", asy
   assert.equal((await patch(mate, { leaveShared: true })).status, 404);
   assert.deepEqual((await grants()).map((grant) => grant.memberId), [peer.memberId]);
   assert.deepEqual(await visible(peer), [id]);
+});
+
+test("the owner adds teammates to an account from chat, and the card names everyone who can use it", async (t) => {
+  const { owner, mate, peer, id, share, chat, tools, visible, grants, row } = await setup(t);
+  await withCatalog(t);
+  const context = chat(owner);
+  const manage = (input: Record<string, unknown>, ctx = context) => approvalCard(tools.connector_manage_account!, { action: "share", service, account: label, language: "en", ...input }, ctx);
+  const email = async (who: Person) => (await db.query.user.findFirst({ where: { id: who.userId } }))!.email;
+  await share(mate);
+  const events = captureProductEvents(t);
+  const review = manage({ teammates: ["peer", "Member", (await email(peer)).toUpperCase()] });
+  await assert.rejects(review.unapproved, /requires approval/);
+  const text = await review.approve();
+  assert.match(text, /^Share this account with teammates\?\n/);
+  assert.ok(text.includes("Support inbox") && text.replaceAll("\\", "").includes(await email(peer)), text);
+  assert.equal(text.split("\n").filter(line => line.startsWith("•")).length, 1, "only the new person is listed as added");
+  assert.ok(/Member/.test(text), "the person who already has access is named too");
+  assert.deepEqual(await visible(peer), []);
+  const result = await review.execute();
+  assert.deepEqual((result.sharedWith as { name: string }[]).map((person) => person.name).sort(), ["Member", "Peer"]);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId).sort(), [mate.memberId, peer.memberId].sort());
+  assert.deepEqual([await visible(peer), await visible(mate)], [[id], [id]]);
+  const { ownerMemberId, allowExternalChannels } = await row();
+  assert.deepEqual([ownerMemberId, allowExternalChannels], [owner.memberId, false], "sharing never makes it a team or external account");
+  const sent = await events.next();
+  assert.deepEqual([sent.event, ownProperties(sent).source, ownProperties(sent).scope, ownProperties(sent).shared_count], ["waka_connection_scope_changed", "agent", "shared", 2]);
+  await events.none();
+  await assert.rejects(async () => review.execute(), /fresh approval/);
+});
+
+test("sharing from chat is refused for anyone but the owner, unclear teammates and changed plans", async (t) => {
+  const { f, owner, mate, admin, id, join, connect, share, chat, tools, grants } = await setup(t);
+  await withCatalog(t);
+  const manage = (input: Record<string, unknown>, ctx: unknown = chat(owner)) => approvalCard(tools.connector_manage_account!, { action: "share", service, account: label, ...input }, ctx);
+  await connect(null, "Team account");
+  for (let i = 0; i < 2; i++) await join("Sam");
+  await join("Slack only", "member", `slack-t1-${randomUUID()}@slack.invalid`);
+  await share(mate);
+  const before = await grants();
+  for (const [input, who, reason] of [
+    [{ teammates: ["Peer"] }, mate, /Only Olivia/], [{ teammates: ["Peer"] }, admin, /No accessible/], [{ teammates: ["Peer"], account: "Team account" }, owner, /team account/],
+    [{ teammates: ["Nobody"] }, owner, /No other team member/], [{ teammates: ["Olivia"] }, owner, /No other team member/], [{ teammates: ["Slack only"] }, owner, /No other team member/],
+    [{ teammates: ["Sam"] }, owner, /Several teammates/], [{ teammates: ["Member"] }, owner, /already shared/], [{}, owner, /Name the teammates/], [{ teammates: [] }, owner, /Invalid/],
+    [{ teammates: Array.from({ length: CONNECTION_SHARE_LIMIT + 1 }, (_, i) => `p${i}`) }, owner, /Invalid/], [{ teammates: ["Peer"], scope: "team" }, owner, /Invalid/],
+    [{ teammates: ["Peer"], allowExternalChannels: true }, owner, /Invalid/],
+  ] as const) assert.match(await manage(input, chat(who)).denial(), reason, JSON.stringify(input));
+
+  const listChanged = manage({ teammates: ["Peer"] });
+  await listChanged.approve();
+  await share(mate, admin);
+  await assert.rejects(async () => listChanged.execute(), /changed in the meantime/);
+  await share(mate);
+  const reconnected = manage({ teammates: ["Peer"] });
+  await reconnected.approve();
+  await db.update(tables.connection).set({ connectedAccountId: "another-sign-in" }).where(eq(tables.connection.id, id));
+  await assert.rejects(async () => reconnected.execute(), /changed in the meantime/);
+  const swapped = manage({ teammates: ["Peer"] });
+  await swapped.approve();
+  await assert.rejects(async () => swapped.execute({ action: "share", service, account: label, teammates: ["Admin"] }), /changed in the meantime/);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), before.map((grant) => grant.memberId));
+
+  // One full list: the limit counts the people who already have access.
+  const crowd = await Promise.all(Array.from({ length: CONNECTION_SHARE_LIMIT }, (_, index) => join(`Crowd ${index}`)));
+  await share(...crowd);
+  assert.match(await manage({ teammates: ["Peer"] }).denial(), new RegExp(`at most ${CONNECTION_SHARE_LIMIT}`));
+
+  for (const flag of ["external", "guest", "unavailable"] as const) {
+    f.room[flag] = true;
+    assert.ok(await manage({ teammates: ["Peer"] }, f.makeContext("CROOM")).denial(), flag);
+    f.room[flag] = false;
+  }
+  assert.match(await manage({ teammates: ["Peer"] }, f.makeContext("CROOM")).denial(), /direct chat/);
+  assert.match(await manage({ teammates: ["Peer"] }, (await scheduledToolsContext(f, "web", "personal")).ctx).denial(), /interactive internal chat/);
+});
+
+test("a teammate leaves a shared account from chat, and nobody else loses it", async (t) => {
+  const { owner, mate, peer, id, share, chat, tools, visible, connect } = await setup(t);
+  await withCatalog(t);
+  await share(mate, peer);
+  await connect(null, "Team account");
+  const manage = (who: Person, input: Record<string, unknown> = {}) => approvalCard(tools.connector_manage_account!, { action: "leave_shared", service, account: label, language: "en", ...input }, chat(who));
+  assert.match(await manage(owner).denial(), /connector_disconnect/);
+  assert.match(await manage(mate, { account: "Team account" }).denial(), /team account/);
+  const stale = manage(mate);
+  await stale.approve();
+  await db.update(tables.connection).set({ accountLabel: "Renamed" }).where(eq(tables.connection.id, id));
+  await assert.rejects(async () => stale.execute(), /No accessible/);
+  await db.update(tables.connection).set({ accountLabel: label }).where(eq(tables.connection.id, id));
+  const review = manage(mate);
+  const text = await review.approve();
+  assert.match(text, /^Remove this shared account from your list\?\n/);
+  assert.ok(text.includes(label) && text.includes("Olivia"), text);
+  assert.ok((await visible(mate)).includes(id));
+  assert.equal((await review.execute()).removedFromList, true);
+  assert.deepEqual(await Promise.all([mate, peer, owner].map(async (who) => (await visible(who)).includes(id))), [false, true, true]);
+
+  for (const [who, input] of [[peer, {}], [owner, { action: "share", teammates: ["Member"] }]] as const) {
+    const headings = new Set<string>();
+    for (const language of LOCALES) {
+      const card = manage(who, { ...input, language });
+      assert.equal(await card.request(), "user-approval");
+      assert.equal(inferApprovalLocale(card.prompt(), language === "en" ? "zh" : "en"), language);
+      headings.add(card.prompt().split("\n")[0]!);
+    }
+    assert.equal(headings.size, LOCALES.length);
+  }
 });
 
 /** The changes that only an account's managers can save. Rename last: it is the one that would stick. */

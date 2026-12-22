@@ -1,6 +1,6 @@
 import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
-import { copyManagedSkill, managedSkillNames, managedPackage, managedZip, setManagedEnabled } from "@/lib/api/managed-skills";
+import { copyManagedSkill, managedSkillNames, managedPackage, managedZip, toggleManagedSkill } from "@/lib/api/managed-skills";
 import { json, requireOrgAdmin, requireOrgMember } from "@/lib/api/org-context";
 
 import { isTextContent } from "@/lib/api/skills-api";
@@ -37,8 +37,7 @@ export async function POST(request: Request, { params }: Params) {
   const input = await request.json().catch(() => null);
   const blobs = workspaceBlobStore();
   if (typeof input?.enabled === "boolean") {
-    const ok = await setManagedEnabled(blobs.objects(), orgId, name, input.enabled);
-    if (ok === "changed") captureProductEvent("waka_skill_state_changed", { userId: ctx.actor.userId, orgId }, { action: input.enabled ? "enable" : "disable", source_kind: "managed" });
+    const ok = await toggleManagedSkill(ctx.actor, blobs.objects(), name, input.enabled);
     return ok ? json({ enabled: input.enabled }) : json({ error: "conflict" }, 409);
   }
   if (typeof input?.target !== "string") return json({ error: "invalid_input" }, 400);

@@ -1,0 +1,55 @@
+---
+id: change-settings-in-chat
+title: Mudar configurações pelo chat
+summary: Peça à Waka para mudar seu nome, idioma ou modelo. Admins também podem mudar configurações da equipe, habilidades e servidores MCP ou convidar membros. Veja o que continua no console.
+source: 789d8930ed2b
+---
+
+## O que faz
+
+Você pode pedir à Waka para consultar ou mudar muitas configurações sem abrir o console na web. As mesmas permissões valem nos dois lugares.
+
+| Quem | O que pode pedir |
+| --- | --- |
+| Todos, para si | Ver ou mudar nome, idioma, fuso horário e [modelo pessoal](model-selection.md) |
+| Todos, para a equipe | Ver as configurações da equipe, as habilidades nativas e os servidores MCP personalizados. Ver modelos de automação. Pedir mais créditos aos admins |
+| Admins | Mudar nome, idioma das respostas, fuso horário e modelo padrão da equipe. Ativar ou desativar uma habilidade nativa. Testar, renomear, ativar ou desativar um servidor MCP personalizado. Convidar pessoas como membros |
+
+Outros artigos explicam o que mais dá para fazer no chat: [contas conectadas](connected-accounts.md), [Docs](online-docs.md), [tarefas agendadas](scheduled-tasks.md) e o [estilo de comunicação e as instruções](personalization-and-brand-kit.md) da equipe.
+
+## Disponibilidade e pré-requisitos
+
+Use o chat web, seu WhatsApp, Telegram ou iMessage vinculado ou uma conversa interna verificada no Slack. Não funciona no Microsoft Teams, em canais do Slack Connect, em conversas com convidados ou não verificadas nem em tarefas agendadas.
+
+As configurações pessoais exigem uma conta da Waka com a qual você possa entrar. Se você usa a Waka só pelo Slack, seu nome vem do Slack.
+
+## Como usar
+
+- “Mude meu idioma para alemão e meu fuso para Berlim.” As mudanças nas suas próprias configurações valem na hora.
+- “Quais modelos posso usar? Defina o Claude Haiku como meu padrão.”
+- “Mude o nome da equipe para North Wind e responda em português.” A Waka mostra os valores atuais e os novos. Nada muda até você aprovar. Para um novo modelo padrão, o pedido também informa quantos membros são afetados.
+- “Desative a habilidade de biblioteca de anúncios para a equipe.”
+- “Nosso servidor MCP Orders ainda funciona?” A Waka testa a conexão e lista as ferramentas.
+- “Convide ana@example.com e leo@example.com.” Confira cada endereço antes de aprovar. Dá para convidar até 20 pessoas por vez.
+- “Peça mais créditos aos nossos admins.” O pedido mostra quais admins vão receber o e-mail. Você pode enviar um a cada 10 minutos.
+- “Quais modelos de automação combinam com a gente?”
+
+Se uma configuração mudar depois que a Waka mostrar o pedido, a aprovação deixa de valer. Peça de novo para ver os valores atuais.
+
+## Limites
+
+Isto continua no console na web:
+
+- Entrar em serviços com um novo servidor MCP personalizado e digitar ou ver chaves e senhas.
+- Planos, compras, recargas automáticas e faturas.
+- Convidar alguém como admin, mudar funções, remover membros e gerenciar o link de convite.
+- Abrir uma conta ou um servidor MCP para canais externos do Slack e compartilhar uma conta com toda a equipe. Um servidor já aberto para canais externos é ativado em Integrações.
+- Enviar habilidades como arquivos e excluir sua conta ou a equipe.
+
+A Waka nunca mostra no chat o endereço nem as chaves de um servidor. Sem e-mail configurado na instalação, um admin copia os links de convite em Membros, e não é possível pedir créditos.
+
+## Equívocos comuns
+
+- “Qualquer pessoa no canal pode aprovar minha mudança.” Só quem pediu pode.
+- “Mudar meu idioma muda o da equipe.” Seu idioma e o idioma das respostas da equipe são configurações separadas.
+- “A Waka pode tornar alguém admin se eu aprovar.” Ela só convida membros. Um admin muda as funções em Membros.

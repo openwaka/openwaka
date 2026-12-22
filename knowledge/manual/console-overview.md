@@ -54,12 +54,12 @@ What members can do, and what is reserved for admins:
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.
 - Members: everyone sees the list. Only admins invite people, manage invitations and the invite link, change roles and remove people.
 - Billing: everyone sees the balance and the current plan, and members can ask an admin for more credits. Only admins change the plan, buy credits, set up automatic top-ups and see invoices. Usage shows your own usage there, and the whole team’s for admins.
-- Profile: always your own; each person edits only their own profile. With billing on, Usage shows your own usage.
+- Profile: always your own; each person edits only their own profile. With billing on, Usage shows your own usage. Many settings also [change in chat](change-settings-in-chat.md).
 
 ## Limits and boundaries
 
 - Web chat takes text and attached files up to 25 MB each. Voice recordings are transcribed only in WhatsApp.
-- Everything you see is for the current team. Switching team switches the chat, tasks, Docs, skills, members and billing shown.
+- Everything you see is for the current team.
 - The console cannot set up WhatsApp, Telegram, iMessage or the Slack app itself; that is done by whoever runs your installation. When an app is not set up, members see "Not available yet — ask your admin".
 - Deleting a team from the Team page or deleting your account from Profile is immediate and permanent and requires secondary verification; see [Data and privacy](data-and-privacy.md) for verification methods, sole-admin rules and billing blocks.
 

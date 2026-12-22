@@ -200,7 +200,8 @@
     },
     "Cloud browser packages": {
       "agent-browser": "Controls the cloud browser from the command line",
-      "playwright-core": "Installs Chromium and its system libraries"
+      "playwright-core": "Installs Chromium and its system libraries",
+      "ws": "Serves the cloud browser's live view from its sandbox"
     }
   },
   "ubuntuSources": {

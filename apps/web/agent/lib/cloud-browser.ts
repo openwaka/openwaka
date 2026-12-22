@@ -5,14 +5,18 @@ import { defineTool, toolOutput, toolOutputPart, type ToolContext, type ToolMode
 import { z } from "zod";
 
 import { inferApprovalLocale } from "../../lib/approval-copy";
+import { readLiveBrowser, saveLiveBrowser, type LiveBrowser } from "../../lib/browser-live";
+import { logEvent } from "../../lib/event-log";
 import { isCloudBrowserEnabled } from "../../lib/feature-flags";
+import { liveBrowserAddress } from "./browser-address";
 import { BROWSER_BINARY } from "./browser-runtime";
 import { connectorRoom, teamAudience } from "./chat-audience";
 import { memberLocale } from "./connector-sign-in";
 import { filledIn, pageElements } from "./page-elements";
 import { claimReview, reviewedApproval } from "./reviewed-change";
-import { parseToolInput, requireMember, type MemberAuth } from "./tool-support";
+import { needsUserApproval, parseToolInput, requireMember, type MemberAuth } from "./tool-support";
 import { websitePrompt } from "./website-approval-copy";
+import { shellQuote } from "./workspace";
 
 const SESSION = "waka";
 const SCREENSHOT = "/dev/shm/waka-screenshot.jpg";
@@ -22,11 +26,11 @@ const SNAPSHOT_CHARS = 24_000;
 // it has only what `subagents/browser/tools` lists.
 browser({ autoInstall: false, binary: BROWSER_BINARY, session: SESSION, contentBoundaries: true });
 
-type BrowserContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
+export type BrowserContext = Pick<ToolContext, "session" | "abortSignal" | "getSandbox">;
 type Output = Record<string, unknown> & { _boundary?: { nonce: string; origin: string } };
 
 /** The person a browser step runs for. Checked again on every call, with the same room rule as connected accounts. */
-async function browserMember(auth: MemberAuth) {
+export async function browserMember(auth: MemberAuth) {
   const { orgId, userId } = await requireMember(auth);
   const { teamAllowed, audience } = await connectorRoom(auth);
   if (!teamAllowed || !teamAudience(audience) || !await isCloudBrowserEnabled(orgId)) {
@@ -37,10 +41,34 @@ async function browserMember(auth: MemberAuth) {
 
 const omit = <T extends object>(value: T, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key))) as Partial<T>;
 
+const UNREACHABLE = "The browser cannot reach this address. Private addresses are never reachable. After the person used the browser, "
+  + "it reaches only the sites they opened then. If the task needs another site, call browser_hand_over so they can open it.";
+
 /** Runs one official tool and keeps the fields the model needs. */
 async function run(name: keyof typeof official, input: Record<string, unknown>, ctx: BrowserContext): Promise<Output> {
-  const output = await official[name].execute!(input as never, ctx as ToolContext) as Output;
+  const output = await (official[name].execute!(input as never, ctx as ToolContext) as Promise<Output>).catch((error: Error) => {
+    throw /ERR_TUNNEL_CONNECTION_FAILED/.test(error.message) ? new Error(UNREACHABLE) : error;
+  });
   return omit(output, "lifecycle", "refs", "removedRefs", "targetId", "origin");
+}
+
+/** Asks the browser's guard (browser-guard.ts) for its state, to take control back from the person, or to let the agent act for them on one site. */
+export async function guard(command: "status" | "release" | "approve", ctx: BrowserContext, site = "") {
+  const { stdout, stderr, exitCode } = await (await ctx.getSandbox()).run({ command: `${BROWSER_BINARY} guard ${command} ${shellQuote(site)}`, signal: ctx.abortSignal });
+  if (exitCode !== 0) throw new Error("The browser did not answer: " + stderr);
+  return JSON.parse(stdout) as { key: string; person: boolean; signedIn: boolean };
+}
+
+/** Lets the requester watch and use this browser. False in a scheduled run, and when this deployment cannot show it. */
+export async function shareBrowser(ctx: BrowserContext, waiting?: LiveBrowser["waiting"]): Promise<boolean> {
+  const { organizationId: orgId, userId } = await browserMember(ctx.session.auth);
+  if (!userId || needsUserApproval(ctx.session.auth) !== "user-approval") return false;
+  const [{ key }, saved] = await Promise.all([guard("status", ctx), readLiveBrowser(ctx.session.id)]);
+  // A sandbox that stopped comes back with a new key, and maybe at another address.
+  const address = saved?.key === key ? saved.address : await liveBrowserAddress(ctx.session.id, await ctx.getSandbox());
+  if (!address) return false;
+  await saveLiveBrowser(ctx.session.id, { orgId, userId, address, key, ...(waiting && { waiting }) });
+  return true;
 }
 
 /** Keeps what a page says between agent-browser's markers for untrusted content. */
@@ -71,6 +99,11 @@ async function look(ctx: BrowserContext, part?: string) {
   return { url: String(origin ?? ""), elements: pageElements(String(text ?? ""), refs ?? {}) };
 }
 
+const hostOf = (url: string) => /^https?:/.test(url) && URL.canParse(url) ? new URL(url).host : "";
+
+/** The site the browser is on, or "" when it is empty. */
+export const pageHost = async (ctx: BrowserContext) => hostOf((await look(ctx)).url);
+
 const CHANGE = "browser-step-target";
 const declared = {
   effect: z.enum(["browse", "changes_something"]).describe("changes_something when this step sends, submits, posts, buys, books, saves, deletes, signs up or changes anything outside this browser."),
@@ -98,7 +131,7 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
     const filled = filledIn(page.elements);
     const seen = [page.url, target && [target.role, target.name], filled, input];
     return {
-      site: /^https?:/.test(page.url) && URL.canParse(page.url) ? new URL(page.url).host : "", target, filled,
+      site: hostOf(page.url), target, filled,
       // A digest, so what is typed on a website is not stored.
       pin: createHash("sha256").update(JSON.stringify(seen)).digest("hex"),
     };
@@ -130,8 +163,10 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
         // A sandbox that stopped comes back with an empty browser.
         if (!now.site) throw new Error(CLOSED);
         requireApproved(now.pin);
+        await guard("approve", ctx, now.site);
       }
       const output = await run(name, omit(input, "effect", "description"), ctx);
+      if (name === "open") await shareBrowser(ctx).catch(() => logEvent("sandbox.failed", { reason: "live_view_failed" }, "ERROR"));
       return output.dialogOpened ? { ...output, ...await answerDialog(changes, ctx) } : output;
     },
     toModelOutput: modelOutput,

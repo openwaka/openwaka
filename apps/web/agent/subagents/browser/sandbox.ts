@@ -5,6 +5,7 @@ import { VercelSandbox } from "eve/sandbox/vercel";
 
 import { logEvent } from "../../../lib/event-log";
 import { cloudBrowserInstalled } from "../../../lib/feature-flags";
+import { LIVE_PORT } from "../../lib/browser-address";
 import { BROWSER_SETUP, installBrowser } from "../../lib/browser-runtime";
 import { VERCEL_WORKSPACE_IMAGE } from "../../sandbox";
 
@@ -28,6 +29,7 @@ export const environment = process.env.VERCEL
   ? VercelSandbox.environment({
     image: VERCEL_WORKSPACE_IMAGE,
     env: { WAKA_BROWSER_SETUP: BROWSER_SETUP },
+    ports: [LIVE_PORT],
     // A second layer under the browser's proxy. Docker has none: there the proxy alone keeps pages out of private networks.
     networkPolicy: {
       allow: { "*": [] },

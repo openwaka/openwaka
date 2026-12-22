@@ -182,7 +182,7 @@ Manifests · [Root](../package.json) · [apps/web](../apps/web/package.json) · 
 
 ## Sandbox
 
-The [sandbox setup](../apps/web/agent/sandbox.ts) installs 53 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
+The [sandbox setup](../apps/web/agent/sandbox.ts) installs 54 packages separately. The lists exclude the base image contents and additional dependencies resolved at install time. Ubuntu CVE links use source package names from the [Ubuntu package index](https://archive.ubuntu.com/ubuntu/dists/resolute/). Check the installed release and version in your sandbox.
 
 ### Ubuntu packages
 
@@ -261,6 +261,7 @@ The [sandbox setup](../apps/web/agent/sandbox.ts) installs 53 packages separatel
 | --- | --- | --- | --- | --- |
 | [agent-browser](https://www.npmjs.com/package/agent-browser/v/0.45.0) | 0.45.0 | Controls the cloud browser from the command line | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:agent-browser+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=agent-browser@0.45.0) | — |
 | [playwright-core](https://www.npmjs.com/package/playwright-core/v/1.64.0) | 1.64.0 | Installs Chromium and its system libraries | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:playwright-core+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=playwright-core@1.64.0) | — |
+| [ws](https://www.npmjs.com/package/ws/v/8.23.4) | 8.23.4 | Serves the cloud browser's live view from its sandbox | ⚪ Not scanned<br>[History](https://github.com/advisories?query=type:reviewed+ecosystem:npm+affects:ws+sort:updated-desc) · [Version](https://api.github.com/advisories?ecosystem=npm&affects=ws@8.23.4) | — |
 
 ## GitHub Actions
 

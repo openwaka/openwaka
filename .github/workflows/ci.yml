@@ -149,7 +149,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:slack:baseline
 
   user-cases-baseline:
@@ -184,7 +184,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:user-cases:baseline
 
   everyday-baseline:
@@ -219,7 +219,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:everyday:baseline
 
   workflows-baseline:
@@ -254,7 +254,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm exec playwright-core install-deps firefox
       - run: pnpm exec playwright-core install firefox
       - run: pnpm evals:workflows:baseline
@@ -291,7 +291,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Fetch Eve's pinned base image before the offline evals start.
-      - run: docker pull ghcr.io/vercel/eve:dockerfile-ab54608e02d2
+      - run: docker pull ghcr.io/vercel/eve:dockerfile-8859ed401f25
       - run: pnpm evals:core:baseline
 
   gitleaks:

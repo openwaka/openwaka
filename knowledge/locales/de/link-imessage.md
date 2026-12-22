@@ -2,7 +2,7 @@
 id: link-imessage
 title: iMessage verknüpfen
 summary: Verknüpfen Sie Ihre Telefonnummer unter Chat-Apps, um in der Nachrichten-App privat mit Waka zu chatten, Freigaben per Textantwort zu beantworten und Dateien zurückzuerhalten.
-source: 6b0f2948bc76
+source: 022738a5d9aa
 ---
 
 ## Überblick
@@ -13,6 +13,7 @@ Mit der iMessage-Verknüpfung haben Sie in der Nachrichten-App einen privaten Ei
 
 - Verwendet Ihr Waka-Konto eine E-Mail-Adresse, bestätigen Sie sie vor dem Verknüpfen.
 - iMessage ist verfügbar, sobald es für Ihre Installation eingerichtet ist. Andernfalls führt Chat-Apps es als nicht eingerichtet auf.
+- In manchen Installationen können Admins eines neuen Teams die App erst verknüpfen, nachdem sie Waka zu Slack oder Microsoft Teams hinzugefügt und ein Tool verbunden haben. Siehe [Erste Schritte](getting-started.md).
 - Bei manchen Installationen zeigt Chat-Apps keine Waka-Nummer. Dann nennt Ihnen Ihr Admin die Nummer, an die Sie schreiben, und muss Sie vorher auf seiner Seite hinzufügen. Bis dahin kann Waka Ihnen nicht antworten.
 - Sie brauchen ein Handy, das Nachrichten an die Waka-Nummer senden kann. Waka verknüpft den Absender des Codes: Ihre Telefonnummer oder die E-Mail-Adresse Ihrer Apple-ID, wenn die Nachrichten-App von ihr aus sendet.
 

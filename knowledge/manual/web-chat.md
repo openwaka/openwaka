@@ -17,7 +17,7 @@ The Chat page of the Waka web console is a private one-to-one conversation betwe
 
 ## Availability and prerequisites
 
-- Web chat needs no setup. It works as soon as you sign in, and the Chat page is where the console opens after sign-in.
+- Web chat needs no setup. It works as soon as you sign in, unless your installation has a new team's admin [finish two setup steps](getting-started.md) first, and the Chat page is where the console opens after sign-in.
 - You get one conversation per team. Switching team in the console opens that team's conversation.
 
 ## How to use it

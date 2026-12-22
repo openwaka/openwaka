@@ -2,6 +2,7 @@ import { db } from "@waka/db";
 
 import { canCreateTeam } from "../auth/team-limit";
 import { isDevHeaderAuthEnabled, resolveActiveOrganizationId, resolveRequestUserId } from "../auth/session-user";
+import { setupRequired } from "./setup-required";
 import { MeContextResponseSchema, type MeContextBody, type MeError, type MeOrganization } from "../contracts/me";
 
 type MembershipRow = {
@@ -31,6 +32,7 @@ export async function resolveMeContext(
       role: chosen?.role ?? null,
       organizations: toOrganizations(memberships),
       canCreateTeam: await canCreateTeam(userId),
+      ...(chosen && await setupRequired({ organizationId: chosen.organizationId, userId, role: chosen.role }) ? { setupRequired: true } : {}),
     }),
   };
 }

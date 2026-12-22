@@ -4,25 +4,22 @@ import * as React from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 
+import { useCredits } from "@/components/starter-reward";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useWarmLink, useWorkbenchOrg } from "@/components/workbench-state";
 import { useLocale } from "@/lib/i18n";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { parseSetupProgress, setupCard } from "@/lib/setup-progress";
 
-const SETUP_HREF = "/setup";
+export const SETUP_HREF = "/setup";
 const dismissedKey = (orgId: string) => `waka:setup-card-dismissed:${orgId}`;
 
 /**
- * The sidebar's way back to the setup page for a member who has not linked a chat app yet (`setupCard` in
- * lib/setup-progress.ts), with the setup page's steps done so far. Dismissed per team in this browser. The progress is
- * read again on each page change while the card shows, so it goes away once a chat app is linked.
+ * The member's setup progress for the shell: the sidebar card and, with billing on, new starter credits. Read again on each
+ * page change while a step or a credit stage is still open. The setup page reads its own.
  */
-export function SetupCard({ pathname }: { pathname: string }) {
-  const { t } = useLocale();
-  const { setOpenMobile } = useSidebar();
+export function useSetupStatus(pathname: string, billing: boolean) {
   const { orgId } = useWorkbenchOrg();
-  const warm = useWarmLink(SETUP_HREF);
   const [dismissed, setDismissed] = React.useState(true);
 
   React.useEffect(() => {
@@ -34,19 +31,18 @@ export function SetupCard({ pathname }: { pathname: string }) {
     return () => window.clearTimeout(timer);
   }, [orgId]);
 
-  const { data, reload } = useOrgResource(orgId && !dismissed ? orgResources.setup(orgId) : null);
-  const progress = data ? parseSetupProgress(data) : null;
-  const card = progress ? setupCard(progress) : null;
+  const wanted = orgId && pathname !== SETUP_HREF && (billing || !dismissed);
+  const { data, reload } = useOrgResource(wanted ? orgResources.setup(orgId) : null);
+  const progress = React.useMemo(() => (data ? parseSetupProgress(data) : null), [data]);
+  const card = progress && !dismissed ? setupCard(progress) : null;
 
-  const shown = Boolean(card);
+  const open = Boolean(card) || Boolean(progress?.rewards?.some(({ unlockedAt }) => !unlockedAt));
   const seenPath = React.useRef(pathname);
   React.useEffect(() => {
     if (seenPath.current === pathname) return;
     seenPath.current = pathname;
-    if (shown) void reload();
-  }, [pathname, shown, reload]);
-
-  if (!card || !orgId || pathname === SETUP_HREF) return null;
+    if (open) void reload();
+  }, [pathname, open, reload]);
 
   function dismiss() {
     setDismissed(true);
@@ -54,6 +50,17 @@ export function SetupCard({ pathname }: { pathname: string }) {
       if (orgId) window.localStorage.setItem(dismissedKey(orgId), "1");
     } catch {}
   }
+
+  return { card, rewards: progress?.rewards ?? null, dismiss };
+}
+
+/** The sidebar's way back to the setup page while a step is left (`setupCard` in lib/setup-progress.ts). Hidden per team in this browser. */
+export function SetupCard({ card, onDismiss }: { card: NonNullable<ReturnType<typeof setupCard>>; onDismiss(): void }) {
+  const { t } = useLocale();
+  const { setOpenMobile } = useSidebar();
+  const { setupRequired } = useWorkbenchOrg();
+  const warm = useWarmLink(SETUP_HREF);
+  const format = useCredits();
 
   return (
     <div className="relative mx-3 mb-3 rounded-xl border border-sidebar-border bg-card">
@@ -70,15 +77,18 @@ export function SetupCard({ pathname }: { pathname: string }) {
         <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-muted">
           <span className="block h-full rounded-full bg-primary" style={{ width: `${(card.done / card.total) * 100}%` }} />
         </span>
+        {card.locked > 0 ? <span className="block text-xs font-medium text-primary tabular-nums">{t("setupCardLocked", { credits: format(card.locked) })}</span> : null}
       </Link>
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label={t("setupCardDismiss")}
-        className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <X aria-hidden className="size-3.5" />
-      </button>
+      {setupRequired ? null : (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label={t("setupCardDismiss")}
+          className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }

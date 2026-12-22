@@ -193,6 +193,17 @@ test("Slack deployment manifest allows both the install and the sign-in redirect
   ]);
 });
 
+test("An install started on the setup page returns there once connected, and explains a failure on Chat apps", async (t) => {
+  slackApi(t);
+  setSessionResolverForTests(async () => admin);
+  const started = await install(new Request(`${base}/api/orgs/${orgId}/channels/slack/install?from=setup`), { params: Promise.resolve({ orgId }) });
+  const cookie = started.headers.get("set-cookie")!.split(";")[0]!;
+  const state = new URL(started.headers.get("location")!).searchParams.get("state")!;
+  await finish({ state, cookie }, "denied", { query: { error: "access_denied" } });
+  const response = await callback(new Request(`${callbackUrl}?${new URLSearchParams({ state, code: "primary" })}`, { headers: { cookie } }));
+  assert.equal(response.headers.get("location"), `${base}/setup`);
+});
+
 test("Slack callback clears state on cancel, rejects tampering and rechecks the same admin", async (t) => {
   const fetch = slackApi(t);
   const auth = await start();

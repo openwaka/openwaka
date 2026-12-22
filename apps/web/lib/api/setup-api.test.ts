@@ -1,15 +1,19 @@
 import { createMcpServer, db, requireRow, tables, whereSql } from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
 
 import { eq, inArray } from "drizzle-orm";
 import { captureProductEvents } from "../analytics/capture-fixture";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { setSessionResolverForTests } from "../auth/session-user";
+import type { MeContextBody } from "../contracts/me";
+import { resolveMeContext } from "./me-context";
 import { createReminderForOrg } from "./reminders-api";
 import { soonOnceAt } from "./reminder-view-model";
+import { readSetupProgress } from "./setup-api";
+import { setupRequired, setupRequiredFrom } from "./setup-required";
 import { GET as readSetup } from "../../app/api/orgs/[orgId]/setup/route";
-import { POST as postReminder } from "../../app/api/orgs/[orgId]/reminders/route";
 
 const orgId = randomUUID();
 const alice = randomUUID();
@@ -30,14 +34,6 @@ function req(method: string, body?: unknown) {
 async function progress() {
   const res = await readSetup(req("GET"), { params: Promise.resolve({ orgId }) });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-}
-
-async function createTask(schedule: unknown) {
-  const res = await postReminder(
-    req("POST", { title: "Competitor news", instruction: "What did our competitors announce?", schedule, platform: "web" }),
-    { params: Promise.resolve({ orgId }) },
-  );
-  return res.status;
 }
 
 before(async () => {
@@ -106,7 +102,8 @@ describe("setup progress", () => {
         LINQ_API_KEY: "", PHOTON_API_KEY: "",
       };
       as(alice);
-      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: false, routine: false, teammates: false });
+      // Alice made the tasks of the test above, so she has tried Waka.
+      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: false, teammates: false, tried: true, rewards: null });
 
       const member = await db.query.member.findFirst({ where: { organizationId: orgId, userId: alice }, columns: { id: true } }).then(requireRow);
       // A code issued but not yet sent from Telegram does not count.
@@ -115,11 +112,6 @@ describe("setup progress", () => {
       await db.update(tables.telegramBinding).set({ telegramUserId: String(Date.now()), boundAt: new Date(), codeHash: null, codeExpiresAt: null }).where(eq(tables.telegramBinding.memberId, member.id));
       assert.deepEqual((await progress()).body.linked, ["telegram"]);
 
-      // The first task from the setup page runs once, soon: it is accepted, and is not yet a routine.
-      assert.equal(await createTask({ kind: "once", at: soonOnceAt() }), 201);
-      assert.equal((await progress()).body.routine, false);
-      assert.equal(await createTask({ kind: "weekly", time: "09:00", weekdays: [1] }), 201);
-      assert.equal((await progress()).body.routine, true);
 
       const accountId = randomUUID();
       await db.insert(tables.connection).values({
@@ -144,11 +136,219 @@ describe("setup progress", () => {
       await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId: bob, role: "member" });
       assert.equal((await progress()).body.teammates, true);
 
-      // Another member's progress is their own: Alice's Telegram and routine are not Bob's.
+      // Another member's progress is their own: Alice's Telegram and task are not Bob's.
       as(bob);
-      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: true, routine: false, teammates: true });
+      assert.deepEqual((await progress()).body, { apps: ["telegram"], linked: [], tools: true, teammates: true, tried: false, rewards: null });
     } finally {
       process.env = saved;
     }
+  });
+
+  it("offers Microsoft Teams to a team in the pilot, whose first step it does with the credits", async () => {
+    const saved = process.env;
+    const team = randomUUID();
+    await db.insert(tables.organization).values({ id: team, name: "Teams Org", slug: `teams-${team.slice(0, 8)}` });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: team, userId: alice, role: "admin" });
+    const read = async () => {
+      const response = await readSetup(req("GET"), { params: Promise.resolve({ orgId: team }) });
+      const { apps, linked, rewards } = await response.json() as { apps: string[]; linked: string[]; rewards: { stage: string; unlockedAt: string | null }[] };
+      return { apps, linked, rewards: rewards.map(({ stage, unlockedAt }) => [stage, unlockedAt !== null]) };
+    };
+    try {
+      process.env = {
+        ...saved, WAKA_BILLING: "1", BETTER_AUTH_URL: "https://waka.example.test",
+        TEAMS_APP_ID: "local-app", TEAMS_APP_PASSWORD: "local-password", TEAMS_TENANT_ID: "", WAKA_FLAG_TEAMS_CHANNEL: orgId,
+        TELEGRAM_BOT_TOKEN: "", SLACK_CLIENT_ID: "", SLACK_CLIENT_SECRET: "", SLACK_SIGNING_SECRET: "",
+        WHATSAPP_ACCESS_TOKEN: "", WHATSAPP_PHONE_NUMBER_ID: "", WHATSAPP_APP_SECRET: "", LINQ_API_KEY: "", PHOTON_API_KEY: "",
+      };
+      as(alice);
+      assert.deepEqual(await read(), { apps: [], linked: [], rewards: [["signup", true], ["team", false]] });
+      process.env.WAKA_FLAG_TEAMS_CHANNEL = team;
+      assert.deepEqual(await read(), { apps: ["teams"], linked: [], rewards: [["signup", true], ["slack", false], ["team", false]] });
+      await db.insert(tables.teamsConnection).values({ organizationId: team, teamsTenantId: randomUUID(), createdById: alice });
+      assert.deepEqual(await read(), { apps: ["teams"], linked: ["teams"], rewards: [["signup", true], ["slack", true], ["team", false]] });
+    } finally {
+      process.env = saved;
+      await db.delete(tables.organization).where(eq(tables.organization.id, team));
+    }
+  });
+
+  it("adds the starter credits a step has just unlocked, and leaves out a stage nobody can unlock here", async (context) => {
+    const saved = process.env;
+    const team = randomUUID();
+    await db.insert(tables.organization).values({ id: team, name: "Rewards Org", slug: `rewards-${team.slice(0, 8)}` });
+    await db.insert(tables.member).values({ id: randomUUID(), organizationId: team, userId: alice, role: "admin" });
+    const rewards = async () => {
+      const response = await readSetup(req("GET"), { params: Promise.resolve({ orgId: team }) });
+      return ((await response.json()) as { rewards: { stage: string; credits: number; unlockedAt: string | null }[] }).rewards
+        .map(({ stage, credits, unlockedAt }) => [stage, credits, unlockedAt !== null]);
+    };
+    const events = captureProductEvents(context);
+    try {
+      process.env = {
+        ...saved, WAKA_BILLING: "1", TELEGRAM_BOT_TOKEN: "",
+        SLACK_CLIENT_ID: "local-client", SLACK_CLIENT_SECRET: "local-secret", SLACK_SIGNING_SECRET: "local-signing",
+        WHATSAPP_ACCESS_TOKEN: "", WHATSAPP_PHONE_NUMBER_ID: "", WHATSAPP_APP_SECRET: "", LINQ_API_KEY: "", PHOTON_API_KEY: "",
+      };
+      as(alice);
+      assert.deepEqual(await rewards(), [["signup", 1_000, true], ["slack", 4_000, false], ["team", 4_000, false]]);
+      assert.deepEqual((await events.next()).properties.stage, "signup");
+      await db.insert(tables.slackConnection).values({
+        organizationId: team, slackTeamId: `T${team}`, slackTeamName: "Acme", botUserId: "U1", appId: "A1", botTokenSealed: "sealed",
+      });
+      assert.deepEqual(await rewards(), [["signup", 1_000, true], ["slack", 4_000, true], ["team", 4_000, false]]);
+      assert.deepEqual((await events.next()).properties.stage, "slack");
+      assert.deepEqual(await rewards(), [["signup", 1_000, true], ["slack", 4_000, true], ["team", 4_000, false]]);
+    } finally {
+      process.env = saved;
+      await db.delete(tables.organization).where(eq(tables.organization.id, team));
+    }
+  });
+});
+
+describe("setup's required steps", () => {
+  const saved = process.env;
+  const organizations: string[] = [];
+  const users: string[] = [];
+
+  beforeEach(() => {
+    process.env = {
+      ...saved, SLACK_CLIENT_ID: "local-client", SLACK_CLIENT_SECRET: "local-secret", SLACK_SIGNING_SECRET: "local-signing",
+      WAKA_SETUP_REQUIRED_FROM: "2026-12-01",
+    };
+  });
+
+  after(async () => {
+    process.env = saved;
+    await dropTestOrgs(organizations);
+    await dropTestUsers(users);
+  });
+
+  async function team(createdAt = new Date("2026-12-22T00:00:00Z")) {
+    const organizationId = await makeTestOrg();
+    const userId = await makeTestUser();
+    organizations.push(organizationId);
+    users.push(userId);
+    await makeTestMember(organizationId, userId);
+    await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.organizationId, organizationId));
+    await db.update(tables.organization).set({ createdAt }).where(eq(tables.organization.id, organizationId));
+    return { organizationId, userId, role: "admin" };
+  }
+
+  function connectSlack({ organizationId, userId }: { organizationId: string; userId: string }) {
+    return db.insert(tables.slackConnection).values({
+      organizationId, slackTeamId: `T${randomUUID()}`, slackTeamName: "Acme", botUserId: "U1", appId: "A1", botTokenSealed: "sealed", createdById: userId,
+    });
+  }
+
+  const teamsApp = { BETTER_AUTH_URL: "https://waka.example.test", TEAMS_APP_ID: "local-app", TEAMS_APP_PASSWORD: "local-password", TEAMS_TENANT_ID: "" };
+
+  function connectTeams({ organizationId, userId }: { organizationId: string; userId: string }) {
+    return db.insert(tables.teamsConnection).values({ organizationId, teamsTenantId: randomUUID(), createdById: userId });
+  }
+
+  function connectTool({ organizationId, userId }: { organizationId: string; userId: string }) {
+    return createMcpServer({ organizationId, createdByUserId: userId, name: "Shop", url: "https://mcp.example.test", headersCiphertext: null });
+  }
+
+  it("hold a new team's admin until Slack and a tool are both connected, in either order", async () => {
+    const slackFirst = await team();
+    assert.equal(await setupRequired(slackFirst), true);
+    await connectSlack(slackFirst);
+    assert.equal(await setupRequired(slackFirst), true);
+    await connectTool(slackFirst);
+    assert.equal(await setupRequired(slackFirst), false);
+
+    const toolFirst = await team();
+    await connectTool(toolFirst);
+    assert.equal(await setupRequired(toolFirst), true);
+    await connectSlack(toolFirst);
+    assert.equal(await setupRequired(toolFirst), false);
+  });
+
+  it("take Microsoft Teams in place of Slack, and hold a team that is offered only Teams", async () => {
+    const actor = await team();
+    Object.assign(process.env, teamsApp, { SLACK_CLIENT_ID: "" });
+    process.env.WAKA_FLAG_TEAMS_CHANNEL = "another-team";
+    assert.equal(await setupRequired(actor), false, "no team chat app is offered");
+    process.env.WAKA_FLAG_TEAMS_CHANNEL = actor.organizationId;
+    assert.equal(await setupRequired(actor), true);
+    await connectTool(actor);
+    assert.equal(await setupRequired(actor), true);
+    await connectTeams(actor);
+    assert.equal(await setupRequired(actor), false);
+    // Turning the pilot off again on a deployment with Slack does not hold the team.
+    Object.assign(process.env, { SLACK_CLIENT_ID: "local-client", WAKA_FLAG_TEAMS_CHANNEL: "0" });
+    assert.equal(await setupRequired(actor), false);
+  });
+
+  it("stay done when the tool expires or belongs to another member, but not for an unfinished sign-in", async () => {
+    const connected = { status: "active", connectedAccountId: "account", providerConfigId: "config", remoteProjectId: "project" };
+    async function withAccount(values: { accountLabel?: string; status?: string }, ownedByColleague = false) {
+      const actor = await team();
+      await connectSlack(actor);
+      const colleague = await makeTestUser();
+      users.push(colleague);
+      await makeTestMember(actor.organizationId, colleague);
+      const userId = ownedByColleague ? colleague : actor.userId;
+      const owner = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId }, columns: { id: true } });
+      assert.ok(owner);
+      await db.insert(tables.connection).values({
+        organizationId: actor.organizationId, provider: "gmail", connectedByUserId: userId, ownerMemberId: owner.id, remoteUserId: randomUUID(), ...values,
+      });
+      return { required: await setupRequired(actor), done: (await readSetupProgress(actor)).tools };
+    }
+    assert.deepEqual(await withAccount({ status: "pending" }), { required: true, done: false });
+    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }), { required: false, done: true });
+    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work", status: "expired" }), { required: false, done: false });
+    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }, true), { required: false, done: false });
+  });
+
+  it("do not hold members, earlier teams, a deployment without Slack or one that has not turned this on", async () => {
+    const actor = await team();
+    assert.equal(await setupRequired({ ...actor, role: "member" }), false);
+    assert.equal(await setupRequired(await team(new Date("2026-11-30T23:59:59Z"))), false);
+    process.env.SLACK_CLIENT_ID = "";
+    assert.equal(await setupRequired(actor), false);
+    process.env.SLACK_CLIENT_ID = "local-client";
+    delete process.env.WAKA_SETUP_REQUIRED_FROM;
+    assert.equal(await setupRequired(actor), false);
+  });
+
+  it("let an admin who has used web chat keep the console after disconnecting", async () => {
+    const actor = await team();
+    const addMessage = async (platform: string) => {
+      const chatId = randomUUID();
+      await db.insert(tables.chat).values({ id: chatId, organizationId: actor.organizationId, platform, channelId: randomUUID(), chatType: "p2p" });
+      const id = randomUUID();
+      await db.insert(tables.message).values({
+        id, turnId: id, chatId, organizationId: actor.organizationId, createdByUserId: actor.userId, role: "user", parts: [{ type: "text", text: "Hi" }],
+      });
+    };
+    // Chatting in an app linked during setup does not end setup.
+    await addMessage("telegram");
+    assert.equal(await setupRequired(actor), true);
+    await addMessage("web");
+    assert.equal(await setupRequired(actor), false);
+  });
+
+  it("reach the console with the member's teams", async () => {
+    const actor = await team();
+    setSessionResolverForTests(async () => actor.userId);
+    const required = async () => (await resolveMeContext(new Request("http://localhost/api/me/context"))).body;
+    assert.equal((await required() as MeContextBody).setupRequired, true);
+    await connectSlack(actor);
+    await connectTool(actor);
+    assert.equal("setupRequired" in await required(), false);
+  });
+
+  it("read the date from the environment and ignore one that is not a date", (context) => {
+    const warn = context.mock.method(console, "warn", () => {});
+    assert.equal(setupRequiredFrom({ NODE_ENV: "test" }), null);
+    assert.equal(setupRequiredFrom({ NODE_ENV: "test", WAKA_SETUP_REQUIRED_FROM: " " }), null);
+    assert.equal(setupRequiredFrom({ NODE_ENV: "test", WAKA_SETUP_REQUIRED_FROM: "2026-12-24T08:00:00Z" })?.toISOString(), "2026-12-24T08:00:00.000Z");
+    assert.equal(warn.mock.callCount(), 0);
+    assert.equal(setupRequiredFrom({ NODE_ENV: "test", WAKA_SETUP_REQUIRED_FROM: "yes" }), null);
+    assert.equal(warn.mock.callCount(), 1);
   });
 });

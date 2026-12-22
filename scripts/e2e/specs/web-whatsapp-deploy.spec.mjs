@@ -99,7 +99,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await page.waitForURL((url) => url.pathname === "/onboarding/org", { timeout: 60_000 });
     t.assert.equal(await page.getByRole("radio").count(), 0);
     await t.createTeamInBrowser(page, "Owner Team");
-    await page.getByRole("link", { name: "Finish setup" }).click();
+    await page.getByRole("button", { name: "Finish setup" }).click();
     await page.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     // Web chat is the home page; with no chat app set up it shows no chat-app hint.
     await page.getByRole("textbox", { name: "Message Waka" }).waitFor({ timeout: 30_000 });
@@ -119,7 +119,7 @@ test("a fresh install accepts public sign-ups, uploads a skill and reports AI Ga
     await t.screenshot(newcomer, "public-sign-up", { caption: "The existing installation shows account creation on its login page." });
     await newcomer.getByRole("button", { name: "Create account", exact: true }).click();
     await t.createTeamInBrowser(newcomer, "Newcomer Team");
-    await newcomer.getByRole("link", { name: "Finish setup" }).click();
+    await newcomer.getByRole("button", { name: "Finish setup" }).click();
     await newcomer.waitForURL((url) => url.pathname === "/chat", { timeout: 60_000 });
     await newcomer.locator(".is-assistant").filter({ hasText: introduction }).waitFor({ timeout: 60_000 });
     t.assert.equal(await newcomer.getByRole("note").count(), 0);

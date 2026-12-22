@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 096e8eda6855
+source: 51028521fea3
 ---
 
 ## O que faz
@@ -25,7 +25,7 @@ Páginas de "Configurações":
 - "Cobrança": os créditos e o plano da equipe. Só aparece quando a cobrança está ativada na sua instalação.
 - "Perfil": seu nome, e-mail, idioma (inglês, chinês simplificado, português do Brasil ou alemão) e fuso horário, as equipes de que você faz parte, "Sair da equipe", "Excluir conta" e "Sair".
 
-Uma equipe nova começa na página de configuração, uma lista com os primeiros passos: vincular um app de mensagens, conectar uma ferramenta e pedir uma tarefa para a Waka, transformar em rotina e convidar seus colegas. "Concluir configuração" abre o Chat. Até você vincular um app de mensagens, um cartão "Configure a Waka" no fim da barra lateral mostra quantos passos já foram feitos e abre a configuração de novo; o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md). A etapa de ferramentas exige uma conta ativa que você possa usar ou um servidor MCP personalizado habilitado. Contas expiradas ou em reconexão não contam. Para concluir a etapa de ferramentas com um servidor OAuth, autorize-o em Integrações.
+Uma equipe nova começa na página de configuração, com três passos e o que cada um traz: adicionar a Waka ao Slack ou, no [piloto](channel-teams.md), ao Microsoft Teams (sem nenhum dos dois, vincular um app de mensagens), conectar uma ferramenta e convidar seus colegas. Algumas instalações exigem os dois primeiros passos: até que ambos estejam prontos, os admins de uma equipe nova veem um cadeado em Chat, Tarefas agendadas, Documentos e Habilidades, que levam de volta à configuração, e nenhum app pessoal em "Apps de mensagens". Enquanto faltar um passo, um cartão "Configure a Waka" no fim da barra lateral mostra quantos já foram feitos e os créditos que faltam desbloquear, e abre a configuração de novo; onde os passos não são exigidos, o × esconde o cartão para essa equipe no seu navegador. Veja [Primeiros passos](getting-started.md).
 
 Em Tarefas agendadas, selecione [Respostas a eventos](event-triggers.md) para criar respostas a webhooks e gerenciá-las na lista, junto com seus canais monitorados do Slack.
 

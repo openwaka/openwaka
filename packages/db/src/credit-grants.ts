@@ -83,7 +83,7 @@ function starterOffer(state: StarterState, amounts: Record<StarterStage, bigint>
 
 /**
  * Issue every starter stage the team has unlocked and not yet received: the signup stage at once, the others when
- * their condition holds. Runs on each member turn and Billing request; a stage is one grant, made once (the unique
+ * their condition holds. Runs on each member turn, Billing request and setup progress read; a stage is one grant, made once (the unique
  * indexes absorb concurrent calls).
  */
 export async function ensureStarterCredits(
@@ -110,6 +110,31 @@ export async function readStarterOffer(organizationId: string, amounts = readSta
     grantedMicros: state.grantedMicros,
     stages: starterOffer(state, amounts).map(({ stage, amountMicros, unlocked }) => ({ stage, amountMicros, unlocked })),
   };
+}
+
+export type StarterReward = {
+  stage: StarterStage;
+  /** What the stage's grant added, or what it will add once unlocked. */
+  amountMicros: bigint;
+  /** When the stage was granted, or null while it is locked. */
+  unlockedAt: Date | null;
+};
+
+/** Each stage of the team's starter offer that has given or can still give credits, or null when the team is not eligible for one. */
+export async function readStarterRewards(organizationId: string, amounts = readStarterStages(), db: Database = database): Promise<StarterReward[] | null> {
+  const [offer, grants] = await Promise.all([
+    readStarterOffer(organizationId, amounts, db),
+    db.query.creditGrant.findMany({
+      where: { organizationId, source: { in: Object.values(STARTER_SOURCES) } },
+      columns: { source: true, amountMicros: true, createdAt: true },
+    }),
+  ]);
+  if (!offer) return null;
+  return offer.stages.flatMap(({ stage, amountMicros }): StarterReward[] => {
+    const grant = grants.find(({ source }) => source === STARTER_SOURCES[stage]);
+    if (grant) return [{ stage, amountMicros: grant.amountMicros, unlockedAt: grant.createdAt }];
+    return amountMicros > BigInt(0) ? [{ stage, amountMicros, unlockedAt: null }] : [];
+  });
 }
 
 export async function grantManualCredits(organizationId: string, amountMicros: bigint, expiresAt: Date | null = null, id?: string, db: Database = database) {

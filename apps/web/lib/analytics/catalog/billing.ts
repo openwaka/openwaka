@@ -1,10 +1,13 @@
 const amountBands = ["under_5", "5_to_24", "25_to_99", "100_plus"] as const;
+const starterStages = ["signup", "slack", "chat_app", "team"] as const;
 const kinds = ["subscription", "upgrade", "downgrade", "top_up"] as const;
 
 export const events = {
   waka_usage_read: { scope: ["team", "self"], range: ["7d", "30d", "90d", "cycle"], outcome: ["loaded", "empty", "failed"] },
   waka_usage_report_generated: { outcome: ["ready", "failed", "busy"] },
-  waka_starter_stage_unlocked: { stage: ["signup", "slack", "chat_app", "team"], amount_band: amountBands },
+  waka_starter_stage_unlocked: { stage: starterStages, amount_band: amountBands },
+  waka_starter_reward_shown: { stage: starterStages, surface: ["setup", "toast"] },
+  waka_starter_reward_next_clicked: { stage: starterStages },
   waka_credit_request_sent: { outcome: ["sent", "rate_limited", "email_unavailable", "no_admin_email", "email_failed"] },
   waka_plan_selected: { kind: kinds, currency: ["usd", "brl"], amount_band: amountBands },
   waka_checkout_started: { kind: kinds, currency: ["usd", "brl"] },

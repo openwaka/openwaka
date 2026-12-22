@@ -43,8 +43,8 @@ export function markedUpMicros(cost: number, markup = readCreditMarkup()): bigin
 export type CreditUsageAlert = { level: 70 | 90 | 100; remainingMicros: string };
 
 /**
- * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn
- * or Billing request, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
+ * The one-time free credits of a team's first creator, unlocked in stages: `signup` on the team's first member turn,
+ * Billing request or setup progress read, `slack` once the team connects a Slack workspace, `chat_app` once a member links WhatsApp,
  * Telegram or iMessage, and `team` once a second member joins or the team starts a paid plan. Each stage is its own credit
  * grant with its own source, issued once; its amount comes from its environment variable, and `0` turns it off.
  *

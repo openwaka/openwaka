@@ -31,7 +31,7 @@ Settings pages:
 - Billing: the team's credits and plan. It appears only when billing is turned on for your installation.
 - Profile: your name, email, language (English, Simplified Chinese, Brazilian Portuguese or German) and time zone, the teams you belong to, Leave team, Delete account and Sign out.
 
-A new team starts on Setup, a checklist of first steps: link a chat app, connect a tool and have Waka do one thing, make it a routine, and invite your teammates. Finish setup opens Chat. Until you link a chat app, a sidebar Set up Waka card tracks progress and reopens Setup; × hides it in your browser. See [Getting started](getting-started.md). The tool step needs an active account you can use, or an enabled custom MCP server. Expired accounts and sign-ins in progress do not count. For a custom OAuth server, authorize it in Integrations to finish this step.
+A new team starts on Setup, with three steps and what each brings: add Waka to Slack or, in the [pilot](channel-teams.md), Microsoft Teams (without either, link a chat app), connect a tool, and invite teammates. Some installations require the first two. Until then, a new team's admins see a lock on Chat, Scheduled tasks, Docs and Skills, which lead back to Setup, and no personal apps on Chat apps. While a step is left, a sidebar Set up Waka card shows progress and credits to unlock and reopens Setup. Unless the steps are required, × hides it in your browser. See [Getting started](getting-started.md).
 
 In Scheduled tasks, choose [Event handlers](event-triggers.md) to create webhook handlers and manage them and your private Slack listeners in list view.
 

@@ -2,7 +2,7 @@
 id: web-chat
 title: Chat na web
 summary: Converse com a Waka na página Chat: uma conversa privada por equipe, respostas em tempo real, aprovações com clique, downloads privados e cards para conectar WhatsApp/Telegram/Slack.
-source: 98574de15dd7
+source: 148b94e09305
 ---
 
 ## O que faz
@@ -11,7 +11,7 @@ A página "Chat" do console na web da Waka é uma conversa privada, só entre vo
 
 ## Disponibilidade e pré-requisitos
 
-- O chat na web não precisa de configuração. Ele funciona assim que você entra, e a página "Chat" é onde o console abre depois do login.
+- O chat na web não precisa de configuração. Ele funciona assim que você entra, a menos que a sua instalação peça que o admin de uma equipe nova [conclua dois passos de configuração](getting-started.md) primeiro, e a página "Chat" é onde o console abre depois do login.
 - Você tem uma conversa por equipe. Trocar de equipe no console abre a conversa daquela equipe.
 
 ## Como usar

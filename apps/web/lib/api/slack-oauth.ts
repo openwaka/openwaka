@@ -45,6 +45,7 @@ const orgPendingSchema = z.object({
   state: z.string(),
   expiresAt: z.number(),
   connectCallbackUrl: z.string().url().optional(),
+  fromSetup: z.literal(true).optional(),
 });
 
 /** An install that starts outside a team, from Slack or the public Slack page. `userId` is null for a signed-out visitor. */
@@ -124,7 +125,7 @@ function redirectToSlack(config: SlackSettings, base: string, pending: Record<st
 export async function startSlackOAuth(
   request: Request,
   orgId: string,
-  options?: { connectCallbackUrl?: string },
+  options?: { connectCallbackUrl?: string; fromSetup?: boolean },
 ) {
   const base = authBaseURL();
   const done = (result: Result) => {
@@ -149,6 +150,7 @@ export async function startSlackOAuth(
       organizationId: ctx.actor.organizationId,
       userId: ctx.actor.userId,
       ...(options?.connectCallbackUrl ? { connectCallbackUrl: options.connectCallbackUrl } : {}),
+      ...(options?.fromSetup ? { fromSetup: true } : {}),
     });
     captureProductEvent("waka_connection_started", { userId: ctx.actor.userId, orgId: ctx.actor.organizationId }, {
       kind: "channel", provider_class: "slack", method: "oauth", scope: "team", entry_point: options?.connectCallbackUrl ? "chat" : "console",
@@ -469,5 +471,7 @@ export async function completeSlackOAuth(request: Request) {
   if (!pending && result === "invalid_state") {
     return redirect(directResultUrl(base, result, Boolean(await resolveRequestUserId(request))), clearCookie);
   }
-  return redirect(new URL(`/channels?slack=${result}`, base).href, clearCookie);
+  // Setup shows the step done and what it brought. Chat apps explains anything that went wrong.
+  const path = result === "connected" && pending?.fromSetup ? "/setup" : `/channels?slack=${result}`;
+  return redirect(new URL(path, base).href, clearCookie);
 }

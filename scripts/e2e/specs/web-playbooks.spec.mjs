@@ -28,9 +28,13 @@ test("web: the Solutions menu lists the audiences beside one column of playbooks
   await page.getByRole("heading", { level: 1 }).waitFor({ timeout: 60_000 });
   const header = page.getByRole("banner");
   const solutions = header.getByRole("button", { name: "解决方案" });
-  await solutions.hover();
   const menu = page.locator(`#${await solutions.getAttribute("aria-controls")}`);
-  await menu.waitFor();
+  // A hover before the page is interactive opens nothing.
+  await t.waitFor(async () => {
+    await page.mouse.move(0, 0);
+    await solutions.hover();
+    return menu.isVisible();
+  }, { timeout: 30_000, message: "the Solutions menu to open" });
 
   // Each group is a list named by its label: the audiences, then the four categories in order.
   t.assert.deepEqual(await menu.getByRole("list").evaluateAll((lists) => lists.map((list) => document.getElementById(list.getAttribute("aria-labelledby"))?.textContent)), ["适用团队", ...CATEGORIES_ZH]);

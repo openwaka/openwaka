@@ -311,8 +311,10 @@ export function createContext({ stack, runOptions, artifacts }) {
      */
     async screenshot(page, name, { caption, locator, fullPage = true } = {}) {
       const file = artifacts.shot(name, { caption, page: page.label });
-      if (locator) await locator.screenshot({ path: file, animations: "disabled" });
-      else await page.screenshot({ path: file, fullPage, animations: "disabled" });
+      // Playwright hides the caret by styling inputs, which React reports as a hydration mismatch on a page still loading.
+      const options = { path: file, animations: "disabled", caret: "initial" };
+      if (locator) await locator.screenshot(options);
+      else await page.screenshot({ ...options, fullPage });
       return file;
     },
   };

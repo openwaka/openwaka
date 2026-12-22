@@ -2,12 +2,12 @@
 id: custom-mcp-servers
 title: Eigene MCP-Server
 summary: Team-Admins können auf der Seite Integrationen Remote-MCP-Server hinzufügen, und ihre Tools stehen allen im Team zur Verfügung.
-source: 6d1c9ecfc62c
+source: bd0bbbc78eec
 ---
 
 ## Überblick
 
-Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Server hinzu, können die Mitglieder dessen Tools in unterstützten Chats nutzen. In Microsoft Teams sind Tools von eigenen MCP-Servern nicht verfügbar.
+Ein MCP-Server bietet Tools für KI-Assistenten an. Fügt ein Admin einen Server hinzu, können die Mitglieder dessen Tools in unterstützten Chats nutzen. In Microsoft Teams funktionieren sie in privaten Chats und verifizierten internen Räumen.
 
 ## Verfügbarkeit und Voraussetzungen
 

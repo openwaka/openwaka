@@ -2,7 +2,7 @@
 id: event-triggers
 title: Auf Webhooks und Slack-Nachrichten reagieren
 summary: Waka oder ein kleines Skript reagiert auf neue Bestellungen oder Slack-Nachrichten. Prüfen Sie die Vorschau, beheben Sie Fehler und sehen Sie, wer die Aktionen verwalten darf.
-source: 0fc34bd7681f
+source: 7b53cf31064b
 ---
 
 ## Überblick
@@ -16,7 +16,7 @@ Für jede Aktion gibt es zwei Arten:
 
 ## Verfügbarkeit und Voraussetzungen
 
-Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
+Nutzen Sie einen internen Chat, in dem Sie angemeldet oder mit Ihrem Konto verknüpft sind. Reine Teams-Mitglieder können diese Funktion nicht nutzen, weil Ergebnisse im Webchat ankommen. Verbinden Sie Slack und laden Sie Waka in den Kanal ein. Richten Sie Slack-Aktionen im privaten Chat ein. Nur Sie können diese Aktionen sehen und verwalten. Das gilt auch gegenüber Admins. Gemeinsame Webhook-Aktionen sieht das ganze Team, einschließlich der Skripte und der letzten Fehler. Ersteller und Admins können sie verwalten. Was ein Skript zuletzt gesendet hat, sieht nur der Ersteller.
 
 ## Verwendung
 

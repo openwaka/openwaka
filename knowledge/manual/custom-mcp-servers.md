@@ -13,7 +13,7 @@ ownerDoc: docs/integrations.md
 
 ## What it does
 
-An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. Custom MCP tools are unavailable in Microsoft Teams.
+An MCP server offers tools to AI assistants. When an admin adds one, members can use its tools in supported chats. In Microsoft Teams, they work in private chats and verified internal rooms.
 
 ## Availability and prerequisites
 

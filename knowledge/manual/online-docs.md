@@ -21,7 +21,7 @@ Waka can also find existing team Docs by title, load a published version into a 
 
 ## Availability and prerequisites
 
-Signed-in or linked members can publish Docs and export PDFs in web chat, Slack, WhatsApp, Telegram and iMessage. Teams chats and tasks cannot use online Docs. In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
+Members can publish Docs and export PDFs in web chat, Slack, linked WhatsApp, Telegram and iMessage, and private or internal [Teams chats](channel-teams.md). In verified internal chats, team tasks can find and read Docs, export PDFs and publish team-only Docs. They can update a team-only Doc with no individual owner. For a member’s Doc, the task creator must still belong to the team and either own the Doc or be an admin. No scheduled task can update a publicly shared Doc.
 
 A new Doc requires team sign-in. Full members of your connected Slack workspace can join with Continue with Slack. Its creator or a team admin can turn on public sharing, so anyone with the link can read and download it without signing in, including later versions. Turning public sharing off blocks new visits, but copies already downloaded cannot be recalled.
 
@@ -44,7 +44,7 @@ On hosted OpenWaka, team links and Slack previews open on openwaka.com. Public l
 - For Docs created by members, only the creator or a team admin can publish a new version. Updating a Doc that is currently shared publicly waits for the requesting member's approval because anyone with the link sees the new version immediately.
 - Markdown source can be up to 2 MB. Images can be HTTPS links or up to 32 local static PNG, JPEG, or WebP files (10 MB combined, up to 20 million pixels each, no animation). A version can bundle up to 16 downloadable file attachments (10 MB combined; unchanged updates reuse the previous version's attachments unless replaced or cleared).
 - Publishing unchanged source, images, and attachments does not create a duplicate version.
-- A PDF export arrives as a file in WhatsApp, Telegram, iMessage and Slack, and as a download link in web chat. In Slack, listing, reading, updating, or exporting an existing Doc requires a verified DM, an internal room or an enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. If a title matches more than one Doc, Waka asks which one.
+- PDF exports arrive as files, as cards in Teams and as download links in web chat. In Slack, listing, reading, updating, or exporting an existing Doc requires a verified DM, an internal room or an enabled Slack Connect channel. PDF export in Slack Connect requires automatic replies. If a title matches more than one Doc, Waka asks which one.
 - Chat exports use the current team. To download a public Doc from another team, open its reader link.
 
 ## Common misconceptions

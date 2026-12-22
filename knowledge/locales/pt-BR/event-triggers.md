@@ -2,7 +2,7 @@
 id: event-triggers
 title: Responder a webhooks e mensagens do Slack
 summary: Peça à Waka ou a um pequeno script que aja quando uma loja enviar novidades ou alguém escrever no Slack. Veja uma prévia, corrija falhas e saiba quem gerencia cada resposta.
-source: 0fc34bd7681f
+source: 7b53cf31064b
 ---
 
 ## O que faz
@@ -16,7 +16,7 @@ Escolha um de dois tipos para cada resposta:
 
 ## Disponibilidade e pré-requisitos
 
-Use um chat interno em que você entrou ou vinculou sua conta. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
+Use um chat interno em que você entrou ou vinculou sua conta. Quem usa a Waka só pelo Microsoft Teams não tem acesso a este recurso, porque os resultados chegam no chat na web. Para acompanhar o Slack, use um chat privado. Conecte o Slack e convide a Waka para o canal. Só você pode ver e gerenciar os canais que acompanha, mesmo que outra pessoa administre a equipe. Todos da equipe veem as respostas compartilhadas a webhooks, incluindo os scripts e os erros mais recentes. Quem as criou e os administradores podem gerenciá-las. Só quem criou a resposta vê o que o script enviou por último.
 
 ## Como usar
 

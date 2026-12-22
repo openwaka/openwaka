@@ -45,11 +45,11 @@ If a report needs a project ID, Waka can tell you which detail is missing before
 ## Limits and boundaries
 
 - Shared accounts never work in Slack channels, group chats or scheduled team tasks, even for their owner. Your personal scheduled tasks can use your own accounts and those shared with you. Waka checks this at every run.
-- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Use private chat to sign in. No external or scheduled room access.
+- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Sign in by private chat. No external or scheduled room access.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.
 - Open **Integrations**, choose an account and open **Tools**. Search for a tool, change one or set all listed tools together. **Reset to defaults** removes custom settings. By default, sending, inviting and destructive actions ask first. Calendar invitations can ask even when a private event runs automatically.
 - **Off** blocks a tool everywhere. **Ask** requires approval even for reading. **Auto** lets a single action run without asking, including in scheduled tasks. Batches still need review.
-- In a verified internal chat outside Teams, ask “Which tools can run on our shop account?” or “Turn off refunds on our team shop account.” Only people who manage the account can change settings. Review and approve each change in chat.
+- In a private Teams chat or another verified internal chat, ask “Which tools can run on our shop account?” or “Turn off refunds on our team shop account.” Only people who manage the account can change settings. Approve each change.
 - Removing a member removes their private and shared accounts, and their access to other people's. Deleting the team removes all of its accounts.
 
 ## Common misconceptions

@@ -402,6 +402,24 @@ In interactive turns in a verified internal group chat or channel, `list_team_me
 
 A Waka team admin controls automatic membership in Chat apps. It defaults to on per installation. Turning it off preserves all existing memberships, including Teams-only ones, and prevents creation of new ones through Teams. Directory email and sign-in name (UPN) must both match the verified email of exactly one Waka member in the linked team. Multiple Teams identities with that verified match use the same membership. Display names never link accounts. Other eligible internal callers can receive an unverified Teams-only membership scoped to their tenant and directory object ID when automatic membership is on. Removal checks use the existing team auto-join block for the placeholder and current directory addresses. After matching a console member, the directory identity is blocked from automatic placeholder creation. This prevents a renamed profile from regaining access after removal and still allows explicit readmission. Guests, mismatched tenants and unverifiable audiences cannot create a member. A refusal is limited to one per room per ten minutes, or one per private activity in that window. The installation row is locked and rechecked before storing the verified bot identity and service URL. Before each interactive reply part or failure notice, the adapter verifies current membership, installation, directory, destination and anchor again. A change during a rate-limit wait can also prevent the retry.
 
+### Team resources in Teams
+
+[`chatAudience`](../apps/web/agent/lib/chat-audience.ts) gives Teams the same audience rules as Slack:
+
+| Teams conversation | Treated as | Files | Connector accounts |
+| --- | --- | --- | --- |
+| Verified private chat | Direct chat | Member and team | Personal, shared and team |
+| Verified internal group chat or channel | Internal room | Team only | Team only |
+| Personal scheduled run in a private chat | Direct chat | Member and team | As for any personal run |
+| Team scheduled run in a group chat or channel | Internal room | Team only | None |
+| External room, guest, removed member, disabled pilot, failed or timed-out check | Unverified | Scratch directory | None |
+
+Verified conversations can use [Docs](agent.md#tools), team skills, custom MCP servers, [workspace instructions and the brand kit](agent.md#workspace-personalization), the [credit balance](billing.md#billing-page) and [event handlers](scheduled-tasks.md#event-handlers). The credit balance and event handler tools are for interactive turns only.
+
+- Verification reads the live membership, installation and roster. It has five seconds in a private or group chat and 20 seconds in a channel. Any failure closes access.
+- Tool, skill and connection discovery shares one check per turn. Each file, Doc or team tool call checks again. The cache key includes the member, room, reply anchor, service URL and scheduled run, so a result never carries over to another principal.
+- A Teams-only member has no web login and cannot open team-only Doc links. Tool results mark this so Waka offers a PDF or sends the content in chat. Room download cards also need a web login. These members cannot use event handlers because setup links and results go to web chat.
+
 ### External Teams text preview
 
 With both the Teams pilot and the [external permissions flag](deploy/env.md#microsoft-teams) enabled for the linked organization, an existing Waka member verified as an internal employee can explicitly mention the bot in a group chat or channel with an external audience, including a known shared channel. The audience must be verifiable. These mentions never create membership. Requests from guests or federated participants are ineligible. The preview accepts text only and excludes attachments, unmentioned follow-ups, scheduled tasks, memory and integrations.

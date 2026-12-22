@@ -22,7 +22,7 @@ Choose one of two types for each handler:
 
 ## Availability and prerequisites
 
-Ask in a signed-in or linked internal chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
+Ask in a signed-in or linked internal chat. Members who use Waka only through Microsoft Teams cannot use event handlers because results go to web chat. For a Slack listener, use a private chat. Connect Slack first and invite Waka to the channel. Only you can see and manage your listeners, even if someone else is a team admin. Team members can see shared webhook handlers, including their scripts and latest errors. Their creator and team admins can manage them. Only the creator sees what a script last sent.
 
 ## How to use it
 

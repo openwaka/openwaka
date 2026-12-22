@@ -2,12 +2,12 @@
 id: custom-mcp-servers
 title: Servidores MCP personalizados
 summary: Admins da equipe podem adicionar servidores MCP remotos na página "Integrações", e as ferramentas deles ficam disponíveis para toda a equipe.
-source: 6d1c9ecfc62c
+source: bd0bbbc78eec
 ---
 
 ## O que faz
 
-Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor, os membros podem usar suas ferramentas nas conversas compatíveis. As ferramentas de servidores MCP personalizados não estão disponíveis no Microsoft Teams.
+Um servidor MCP oferece ferramentas para assistentes de IA. Quando um admin adiciona um servidor, os membros podem usar suas ferramentas nas conversas compatíveis. No Microsoft Teams, elas funcionam em chats privados e conversas internas verificadas.
 
 ## Disponibilidade e pré-requisitos
 

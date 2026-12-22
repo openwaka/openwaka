@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 150f365f474f
+source: c672b3037f63
 ---
 
 ## Überblick
@@ -43,7 +43,7 @@ Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fe
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
 - **Aus** sperrt das Tool überall. **Fragen** verlangt auch beim Lesen eine Freigabe. **Auto** erlaubt einzelne Aktionen ohne Nachfrage, auch in geplanten Aufgaben. Sammelaktionen erfordern weiterhin eine Prüfung.
-- Fragen Sie in einem verifizierten internen Chat außerhalb von Teams „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
+- Fragen Sie im privaten Teams-Chat oder in einem verifizierten internen Chat einer anderen App „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 
 ## Häufige Irrtümer

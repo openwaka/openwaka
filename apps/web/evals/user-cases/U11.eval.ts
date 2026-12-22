@@ -16,7 +16,7 @@ export default defineEval<typeof config>({
       const actor = await f.member(), session = await webSession(actor);
       const docker = (...args: string[]) => promisify(execFile)("docker", args, { timeout: 15000 });
       const { stdout } = await docker("run", "-d", "--rm", "--network=none", "--pull=never", "--user=0",
-        "--entrypoint=sh", "ghcr.io/vercel/eve:dockerfile-ab54608e02d2", "-c", "sleep 120");
+        "--entrypoint=sh", "ghcr.io/vercel/eve:dockerfile-8859ed401f25", "-c", "sleep 120");
       const container = stdout.trim();
       try {
         const shell = async (command: string) => docker("exec", container, "sh", "-c", command);

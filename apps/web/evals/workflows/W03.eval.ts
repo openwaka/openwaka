@@ -34,6 +34,8 @@ export default defineEval<typeof config>({
               (wire === wa && graph.prompts().slice(seen).some(s => s.includes(match))), f.signal, 8000);
           };
           await reply("Orders " + f.key, "Review 3");
+          // The channel stores the hint just after it posts the prompt.
+          await until(label + " pending hint stored", async () => (await hints()).length > 0, f.signal, 8000);
           f.check((await hints()).length, label + " pending hint", 1);
           await reply("9", "");
           f.check(!box.attempts().length && f.models.length === start + 1, label + " invalid row inert");

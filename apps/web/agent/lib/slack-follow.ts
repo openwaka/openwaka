@@ -62,6 +62,13 @@ export function slackTextControl(payload: unknown, botUserId: string) {
   return { name, channelId: channel, threadTs: inThread ? root : ts, userId: user, ts, dmRoot: dm && !inThread } as const;
 }
 
+/** The `message` event Slack sends next to `app_mention` when a post outside a DM mentions the bot. Edits don't count. */
+export function isSlackMentionCopy(payload: unknown, botUserId: string) {
+  const event = (payload as { event?: Record<string, unknown> } | null)?.event;
+  return event?.type === "message" && event.subtype !== "message_changed" && event.channel_type !== "im" &&
+    typeof event.text === "string" && (event.text.includes(`<@${botUserId}>`) || event.text.includes(`<@${botUserId}|`));
+}
+
 const SLACK_HELP: Record<Locale, string> = {
   en: "I can answer questions, research a topic, draft documents and schedule tasks. DM me or mention @Waka in a channel. Connect accounts at /connector.\nAdd `!fast` or `!deep` to choose a model for one reply.\nTo stop a running reply, press Stop or send `!stop`. Send `!mute` in a channel thread to pause automatic replies until a member mentions @Waka again.\nSlack help /docs/channel-slack · Privacy /privacy · Support /support",
   zh: "我可以回答问题、查资料、起草文档和安排定时任务。私信我，或在频道里 @Waka。在 /connector 连接账号。\n在消息中加上 `!fast` 或 `!deep`，只为这次回复选择模型。\n要中止正在生成的回复，点击「停止」或发送 `!stop`。在频道对话串发送 `!mute` 暂停自动回复，成员再次 @Waka 即可恢复。\nSlack 帮助 /docs/channel-slack · 隐私政策 /privacy · 支持 /support",

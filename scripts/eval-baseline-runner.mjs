@@ -187,10 +187,10 @@ export function baselineRunner({ suite, baseline, flag, example, isolated = [] }
         env.VERCEL_OIDC_TOKEN = oidc;
       else throw new Error("Live requires development Gateway credentials");
       env.WAKA_MODEL = modelName;
-      if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:ab54608e02d2"], { env, stdio: "ignore" }).status !== 0)
+      if (spawnSync("docker", ["image", "inspect", "waka-everyday-office:8859ed401f25"], { env, stdio: "ignore" }).status !== 0)
         throw new Error("Prepare the live Office image with pnpm --filter @waka/web exec tsx evals/everyday/prepare-office.ts");
     }
-    const image = "ghcr.io/vercel/eve:dockerfile-ab54608e02d2";
+    const image = "ghcr.io/vercel/eve:dockerfile-8859ed401f25";
     if (spawnSync("docker", ["image", "inspect", image], { env, stdio: "ignore" }).status !== 0)
       throw new Error("Offline evals need a local Docker daemon and cached " + image);
     await ensurePostgres(env.DATABASE_URL);

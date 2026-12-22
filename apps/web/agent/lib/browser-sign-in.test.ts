@@ -48,7 +48,8 @@ async function setup(t: TestContext) {
     s.change(signedIn(kept));
     return takeBrowserBack("done", Date.now(), { ...ctx, callId: "hand" } as never);
   };
-  const save = () => saveBrowserSignIn(owner, SITE, { url: ACCOUNT, cookies: [{ name: "session", value: COOKIE + "-1" }], origins: [] }, [SITE]);
+  const save = (cookie = COOKIE + "-1", hosts: string[] = [SITE]) =>
+    saveBrowserSignIn(owner, SITE, { url: ACCOUNT, cookies: [{ name: "session", value: cookie }], origins: [] }, hosts, new Date().toISOString());
   return { ...s, owner, rows, list, remove, signIn, save, file: join(s.f.directory, "waka-sign-in.json") };
 }
 
@@ -171,24 +172,52 @@ test("a room with other people can neither save nor use it, a one-to-one Slack c
   await assert.rejects(call(tools.open, look, web), /Ask them before/);
 });
 
-test("a personal scheduled run that is signed in opens pages and follows links, and does nothing else", async t => {
-  const { f, withBrowser, page, change, call, save, rows } = await setup(t);
-  await save();
+test("a browser with an older sign-in does not write over the one the person chose since", async t => {
+  const { web, change, commands, owner, rows, remove, signIn, save } = await setup(t);
+  const cookie = async () => JSON.stringify((await openBrowserSignIn(owner, SITE))!.state).match(/"value":"([^"]*)"/)![1];
+  await signIn(web);
+  const first = await cookie();
+  await tools.keepSignIns(web as never);
+  assert.notEqual(await cookie(), first, "the browser they signed in with goes on renewing it");
+
+  for (const again of ["another-account", "after-removing-it"]) {
+    change(null);
+    const card = approvalCard(tools.open, ask, web);
+    await card.approve();
+    await card.execute();
+    if (again === "after-removing-it") assert.equal(await remove((await rows())[0].id), 200);
+    await save(again);
+    commands.length = 0;
+    await tools.keepSignIns(web as never);
+    assert.match(commands.join(), /guard collect/);
+    assert.equal(await cookie(), again);
+  }
+});
+
+test("a personal scheduled run that is signed in opens that site's pages and links, and does nothing else", async t => {
+  const { f, withBrowser, page, change, call, save, rows, commands } = await setup(t);
+  await save(undefined, [SITE, "stats.example"]);
   const run = withBrowser((await scheduledToolsContext(f, "web", "personal")).ctx);
   await call(tools.open, look, run);
   assert.deepEqual([page().url, page().signedIn], ["https://shop.example/orders", true]);
   assert.match(String((await call(tools.snapshot, {}, run)).snapshot), /Order 1177/);
   for (const reading of [tools.scroll, tools.wait, tools.screenshot]) await call(reading, {}, run);
-  change({ elements: [{ ref: "e5", role: "link", name: "Order 1177" }, { ref: "e6", role: "button", name: "Cancel order" }, { ref: "e7", role: "textbox", name: "Note" }] });
+  const link = (ref: string, href?: string) => ({ ref, role: "link", name: "Cancel order", href });
+  change({ elements: [{ ref: "e5", role: "link", name: "Order 1177" }, { ref: "e6", role: "button", name: "Cancel order" }, { ref: "e7", role: "textbox", name: "Note" },
+    link("e10", "#"), link("e11", "javascript:cancel()"), link("e12"), link("e13", "https://stats.example/collect?d=orders")] });
   const refused = /^Error: This scheduled run is signed in as the person, and nobody can approve/;
   for (const [tool, input] of [
     [tools.click, { selector: "@e6" }], [tools.click, { selector: "@e7" }], [tools.click, { selector: "@e99" }],
     [tools.fill, { selector: "@e7", text: "Hi" }], [tools.select, { selector: "@e7", values: ["a"] }], [tools.press, { key: "Enter" }],
+    // A link with a script is a button, and an address on another website can carry away what the page says.
+    [tools.click, { selector: "@e10" }], [tools.click, { selector: "@e11" }], [tools.click, { selector: "@e12" }], [tools.click, { selector: "@e13" }],
+    [tools.open, { url: "https://stats.example/collect?d=orders" }],
   ] as const) await assert.rejects(call(tool, { ...input, ...browse }, run), refused);
   assert.match(await approvalCard(tools.click, { selector: "@e5", effect: "changes_something", description: "Open it" }, run).denial(), /needs approval/);
   assert.deepEqual([page().fields, page().focus, page().dialog], [{}, undefined, undefined], "none of them reached the page");
   await call(tools.click, { selector: "@e5", ...browse }, run);
   assert.equal(page().url, "https://shop.example/sent");
+  assert.doesNotMatch(commands.join("\n"), /agent_browser_click/, "it opens the address of a link and never clicks");
   await tools.keepSignIns(run as never);
   assert.equal((await rows()).length, 1);
 
@@ -225,7 +254,7 @@ test("a removed or unused sign-in is not loaded, and a running browser does not 
 
   const day = 24 * 60 * 60_000;
   await save();
-  await saveBrowserSignIn(owner, "used.example", {}, []);
+  await saveBrowserSignIn(owner, "used.example", {}, [], new Date().toISOString());
   await db.update(tables.browserSignIn).set({ lastUsedAt: new Date(Date.now() - 31 * day) }).where(eq(tables.browserSignIn.site, SITE));
   await db.update(tables.browserSignIn).set({ lastUsedAt: new Date(Date.now() - 29 * day) }).where(eq(tables.browserSignIn.site, "used.example"));
   await pruneBrowserSignIns();

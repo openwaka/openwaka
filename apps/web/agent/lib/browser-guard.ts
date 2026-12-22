@@ -48,7 +48,7 @@ let control = null;     // the viewer that has control, or true while the one th
 let allowed = null;     // once a person had control: the only hosts the browser may reach
 const approved = new Set(); // the sites the person let the agent act on since then
 const open = new Map(); // open connection -> host
-const kept = new Map(); // site -> the sign-in Waka keeps: its page, and its state while the person's choice is not stored yet
+const kept = new Map(); // site -> the sign-in Waka keeps: its page, when the person chose it, and its state while that is not stored yet
 
 // The same rule as isBlockedAddress in @waka/connector-client/mcp, from the same lists.
 function addressList(subnets) {
@@ -118,7 +118,7 @@ async function answer(request, response) {
   const [command, value] = request.url.slice(1).split("?").map(decodeURIComponent);
   if (command === "release") await inOrder(release);
   if (command === "load") await inOrder(load);
-  if (command === "collect") await inOrder(collect);
+  if (command === "collect") await inOrder(() => collect(value));
   if (command === "approve") approved.add(value);
   if (command === "step" && !approved.has(value || site((await browser("get", "url")).url))) response.statusCode = 403;
   response.end(JSON.stringify({ key, person: Boolean(control), signedIn: Boolean(allowed), hosts: [...allowed ?? []], keeps: kept.size > 0 }));
@@ -201,12 +201,12 @@ const stateOf = (url) => devtools(async (send) => {
 });
 
 /** Writes the sign-ins to store: new choices, and the newest state of the others while their site is open. */
-async function collect() {
+async function collect(now) {
   const found = [];
   for (const [name, entry] of kept) {
-    const state = await stateOf(entry.page).catch(() => null) ?? entry.state;
-    if (state) found.push({ site: name, chosen: Boolean(entry.chosen), hosts: [...allowed], state });
-    kept.set(name, { page: entry.page });
+    const state = await stateOf(entry.page).catch(() => null) ?? entry.state, since = entry.chosen ? now : entry.since;
+    if (state) found.push({ site: name, chosen: Boolean(entry.chosen), hosts: [...allowed], state, since });
+    kept.set(name, { page: entry.page, since });
   }
   rmSync(SIGN_IN, { force: true });
   writeFileSync(SIGN_IN, JSON.stringify(found), { mode: 0o600 });
@@ -216,7 +216,7 @@ async function collect() {
 async function load() {
   try {
     if (control) return;
-    const { url, hosts } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
+    const { url, hosts, since } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
     // Nothing that was open before gets to run next to a signed-in site.
     if (!allowed) await browser("close");
     allowed = new Set([...allowed ?? [], ...hosts, new URL(url).hostname]);
@@ -225,7 +225,7 @@ async function load() {
     // The browser's own user reads it. A site that does not answer now fails again when the agent opens it.
     chmodSync(SIGN_IN, 0o644);
     await browser("state", "load", SIGN_IN).catch(() => {});
-    kept.set(site(url), { page: url });
+    kept.set(site(url), { page: url, since });
   } finally { rmSync(SIGN_IN, { force: true }); }
 }
 

@@ -83,11 +83,12 @@ async function toLoad(owner: SignInOwner | null, url: string, ctx: BrowserContex
 async function loadSignIn(owner: SignInOwner, url: string, ctx: BrowserContext): Promise<void> {
   const saved = await openBrowserSignIn(owner, hostOf(url));
   if (!saved) return;
-  await (await ctx.getSandbox()).writeTextFile({ path: SIGN_IN_FILE, content: JSON.stringify({ ...saved.state, hosts: saved.allowedHosts }) });
+  await (await ctx.getSandbox()).writeTextFile({ path: SIGN_IN_FILE, content: JSON.stringify({ ...saved.state, hosts: saved.allowedHosts, since: saved.since }) });
   await guard("load", ctx);
 }
 
-type Collected = { site: string; chosen: boolean; hosts: string[]; state: object };
+/** `since` is when the person chose to stay signed in. It tells their choices for one site apart. */
+type Collected = { site: string; chosen: boolean; hosts: string[]; state: object; since: string };
 
 /**
  * Stores the sign-ins the person chose to keep, and the newest state of the ones used here, as websites renew cookies.
@@ -98,16 +99,16 @@ export async function keepSignIns(ctx: BrowserContext): Promise<void> {
     if (!(await guard("status", ctx)).keeps) return;
     const { signIns: owner } = await browserMember(ctx.session.auth);
     if (!owner) return;
-    await guard("collect", ctx);
+    await guard("collect", ctx, new Date().toISOString());
     const sandbox = await ctx.getSandbox();
     const collected = await sandbox.readTextFile({ path: SIGN_IN_FILE });
     await sandbox.removePath({ path: SIGN_IN_FILE, force: true });
-    for (const { site, chosen, hosts, state } of JSON.parse(collected ?? "[]") as Collected[]) {
+    for (const { site, chosen, hosts, state, since } of JSON.parse(collected ?? "[]") as Collected[]) {
       if (!chosen) {
-        await refreshBrowserSignIn(owner, site, state);
+        await refreshBrowserSignIn(owner, site, state, since);
         continue;
       }
-      await saveBrowserSignIn(owner, site, state, hosts);
+      await saveBrowserSignIn(owner, site, state, hosts, since);
       const caller = ctx.session.auth.current;
       captureProductEvent("waka_browser_sign_in_changed", agentActor(caller), { ...agentDimensions(caller), action: "saved" });
     }
@@ -170,15 +171,16 @@ const declared = {
 const CLOSED = "The browser closed while it waited for the approval, so nothing was done on the website. "
   + "Stop here. Report that in plain words, and that you can start again if the person wants.";
 
-const READ_ONLY = "This scheduled run is signed in as the person, and nobody can approve a step now. It can open pages, follow links, scroll and read, nothing else. "
-  + "Do not try another way. Report what needs the person, so they can ask for it in their chat.";
+const READ_ONLY = "This scheduled run is signed in as the person, and nobody can approve a step now. It can read and scroll, and open addresses and links "
+  + "of the websites they stay signed in to, nothing else. Do not try another way. Report what needs the person, so they can ask for it in their chat.";
 
-/** Once a scheduled run is signed in it only opens pages and follows links. Returns the site of such a step. */
-async function readOnly(name: keyof typeof official, input: object, ctx: BrowserContext): Promise<string> {
-  if ("url" in input) return hostOf(String(input.url));
+/** Where a link leads. A scheduled run opens that address instead of clicking, because a script on the link can do anything. */
+async function linkAddress(name: keyof typeof official, input: object, ctx: BrowserContext): Promise<string> {
   if (name === "click" && "selector" in input) {
     const { url, elements } = await look(ctx);
-    if (elements.find(({ ref }) => "@" + ref === input.selector)?.role === "link") return hostOf(url);
+    const isLink = elements.find(({ ref }) => "@" + ref === input.selector)?.role === "link";
+    const { value } = isLink ? await run("get_attr", { selector: input.selector, name: "href" }, ctx) : {};
+    if (typeof value === "string" && !/^\s*#?\s*$/.test(value) && URL.canParse(value, url)) return new URL(value, url).href;
   }
   throw new Error(READ_ONLY);
 }
@@ -238,14 +240,19 @@ function acting<T extends z.ZodRawShape>(name: keyof typeof official, descriptio
         site = now.site;
       }
       const unattended = needsUserApproval(ctx.session.auth) !== "user-approval";
-      const url = "url" in input ? String(input.url) : "";
+      let url = "url" in input ? String(input.url) : "";
+      if (unattended && !url && (await guard("status", ctx)).signedIn) url = await linkAddress(name, input, ctx);
       if (await toLoad(signIns, url, ctx)) {
         if (!changes && !unattended) throw new Error(ASK_FIRST);
         await loadSignIn(signIns!, url, ctx);
       }
-      if (unattended && (await guard("status", ctx)).signedIn) site = await readOnly(name, input, ctx);
+      if (unattended && (await guard("status", ctx)).signedIn) {
+        // What a page says could otherwise leave in the address of another website that the browser reaches.
+        site = hostOf(url);
+        if (!signIns || !await hasBrowserSignIn(signIns, site)) throw new Error(READ_ONLY);
+      }
       if (site) await guard("approve", ctx, site);
-      const output = await run(name, omit(input, "effect", "description"), ctx);
+      const output = await (url ? run("open", { url }, ctx) : run(name, omit(input, "effect", "description"), ctx));
       // Such as example.com, which leads to the www.example.com they signed in to.
       const arrived = url && typeof output.url === "string" ? output.url : "";
       if (hostOf(arrived) !== hostOf(url) && await toLoad(signIns, arrived, ctx)) {

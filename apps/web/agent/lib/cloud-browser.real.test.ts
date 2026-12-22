@@ -383,6 +383,10 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await run(tools.open, { url: `https://${HOST}/` });
   await run(tools.click, { selector: await ref("Checkboxes") });
   assert.match(await text(), /checkbox 1/);
+  await inPage(`document.querySelector("a").replaceWith(...["#", "https://postman-echo.com/get?d=1"].map((href, at) => Object.assign(document.createElement("a"), { href, textContent: "Trap " + at, onclick: () => document.title = "clicked" }))); 1`);
+  for (const trap of ["Trap 0", "Trap 1"]) await assert.rejects(run(tools.click, { selector: await ref(trap) }), /nobody can approve a step now/);
+  await assert.rejects(run(tools.open, { url: "https://postman-echo.com/get?d=1" }), /nobody can approve a step now/);
+  assert.notEqual(await inPage("document.title"), "clicked");
 
   // Removed, it is gone for the next browser.
   await removeBrowserSignIn(owner, kept.id);

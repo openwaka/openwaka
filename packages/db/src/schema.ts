@@ -946,6 +946,7 @@ export const browserSignIn = pgTable("browser_sign_in", {
   stateSealed: text().notNull(),
   /** The only hosts the browser may reach while it is signed in. */
   allowedHosts: text().array().notNull(),
+  /** When the person chose this. A browser with an older sign-in for the site does not write over it. */
   createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
   lastUsedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
 }, t => [

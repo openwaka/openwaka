@@ -23,6 +23,7 @@ const pages = {
   "/account": [{ text: '- heading "Sign in to see your orders"' }, el("e4", "textbox", "Password")],
   "/orders": [{ text: '- heading "Your orders"' }, el("e5", "link", "Order 1177")],
 };
+const LINKS = { "@e1": "/contact", "@e5": "/sent" };
 // A spec may put pictures of the pages here, as { path: { wide, phone } }.
 const FRAMES = {};
 const PASSWORD = "hunter2";
@@ -60,16 +61,16 @@ else if (args[0] === "guard") {
   if (args[1] === "release" && state.person) Object.assign(state, { person: undefined, phone: undefined, approved: [] });
   if (args[1] === "approve") state.approved?.push(args[2]);
   if (args[1] === "load") {
-    const { url, hosts, cookies } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
+    const { url, hosts, cookies, since } = JSON.parse(readFileSync(SIGN_IN, "utf8"));
     rmSync(SIGN_IN);
-    if (!state.person) Object.assign(state, { hosts, approved: [], signedIn: true, cookie: cookies[0].value, kept: { site: new URL(url).host } });
+    if (!state.person) Object.assign(state, { hosts, approved: [], signedIn: true, cookie: cookies[0].value, kept: { site: new URL(url).host, since } });
   }
   if (args[1] === "collect") {
     // The shop gives out a new cookie all the time, as many sites do.
     state.cookie = state.cookie.replace(/\d+$/, (count) => Number(count) + 1);
-    const { site, chosen = false } = state.kept;
-    writeFileSync(SIGN_IN, JSON.stringify([{ site, chosen, hosts: state.hosts, state: { url: `https://${site}/orders`, cookies: [{ name: "session", value: state.cookie }], origins: [] } }]));
-    state.kept = { site };
+    const { site, chosen = false } = state.kept, since = chosen ? args[2] : state.kept.since;
+    writeFileSync(SIGN_IN, JSON.stringify([{ site, chosen, hosts: state.hosts, state: { url: `https://${site}/orders`, cookies: [{ name: "session", value: state.cookie }], origins: [] }, since }]));
+    state.kept = { site, since };
   }
   finish({ key: state.key, person: Boolean(state.person), signedIn: Boolean(state.approved), hosts: state.hosts ?? [], keeps: Boolean(state.kept) });
 } else if (args[0] === "mcp" && state.person) {
@@ -82,6 +83,7 @@ else if (args[0] === "guard") {
   switch (args[2].slice("agent_browser_".length)) {
     case "open": Object.assign(state, { url: arrive(input.url), fields: {}, elements: undefined }); reply({ url: state.url, title: "Corner shop", lifecycle: { launched: true } }); break;
     case "get_url": reply({ url: state.url }); break;
+    case "get_attr": reply({ value: elements(path).find((item) => "@" + item.ref === input.selector)?.href ?? LINKS[input.selector] ?? null }); break;
     case "snapshot": {
       const list = elements(path).filter((item) => !input.interactive || item.ref);
       if (input.selector === ":focus" && !state.focus) fail("No element matches :focus");

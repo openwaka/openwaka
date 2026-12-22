@@ -10,23 +10,23 @@ export type SignInOwner = { organizationId: string; userId: string };
 const mine = ({ organizationId, userId }: SignInOwner) => and(eq(table.organizationId, organizationId), eq(table.userId, userId));
 
 /** Keeps the browser signed in to one site. `state` is a secret: the site's cookies and localStorage. */
-export async function saveBrowserSignIn(owner: SignInOwner, site: string, state: object, allowedHosts: string[]): Promise<void> {
-  const now = new Date();
-  const values = { stateSealed: sealChannelSecret(JSON.stringify(state)), allowedHosts, createdAt: now, lastUsedAt: now };
+export async function saveBrowserSignIn(owner: SignInOwner, site: string, state: object, allowedHosts: string[], since: string): Promise<void> {
+  const values = { stateSealed: sealChannelSecret(JSON.stringify(state)), allowedHosts, createdAt: new Date(since), lastUsedAt: new Date() };
   await db.insert(table).values({ ...owner, site, ...values })
     .onConflictDoUpdate({ target: [table.organizationId, table.userId, table.site], set: values });
 }
 
-/** Stores the newest state of a saved sign-in. One that was removed in the meantime stays removed. */
-export async function refreshBrowserSignIn(owner: SignInOwner, site: string, state: object): Promise<void> {
-  await db.update(table).set({ stateSealed: sealChannelSecret(JSON.stringify(state)) }).where(and(mine(owner), eq(table.site, site)));
+/** Stores the newest state of a saved sign-in. One that the person removed or replaced in the meantime stays as it is. */
+export async function refreshBrowserSignIn(owner: SignInOwner, site: string, state: object, since: string): Promise<void> {
+  await db.update(table).set({ stateSealed: sealChannelSecret(JSON.stringify(state)) })
+    .where(and(mine(owner), eq(table.site, site), eq(table.createdAt, new Date(since))));
 }
 
 /** Reads a saved sign-in to use it now, or null. */
-export async function openBrowserSignIn(owner: SignInOwner, site: string): Promise<{ state: object; allowedHosts: string[] } | null> {
+export async function openBrowserSignIn(owner: SignInOwner, site: string): Promise<{ state: object; allowedHosts: string[]; since: string } | null> {
   const [row] = await db.update(table).set({ lastUsedAt: new Date() }).where(and(mine(owner), eq(table.site, site)))
-    .returning({ stateSealed: table.stateSealed, allowedHosts: table.allowedHosts });
-  return row ? { state: JSON.parse(openChannelSecret(row.stateSealed)) as object, allowedHosts: row.allowedHosts } : null;
+    .returning({ stateSealed: table.stateSealed, allowedHosts: table.allowedHosts, createdAt: table.createdAt });
+  return row ? { state: JSON.parse(openChannelSecret(row.stateSealed)) as object, allowedHosts: row.allowedHosts, since: row.createdAt.toISOString() } : null;
 }
 
 export async function hasBrowserSignIn({ organizationId, userId }: SignInOwner, site: string): Promise<boolean> {

@@ -2,7 +2,7 @@
 id: use-websites
 title: Waka eine Website bedienen lassen
 summary: In einem Pilotversuch öffnet Waka Websites ohne Integration, sucht darin und füllt Formulare aus. Wenn nötig, melden Sie sich dort selbst an. Bevor Waka etwas absendet oder ändert, fragt es Sie.
-source: a20361ad8685
+source: 6e139ffef1b5
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Wenn eine Website ein Passwort, einen Code oder einen Nachweis verlangt, dass Si
 
 Wenn Sie für spätere Aufgaben angemeldet bleiben möchten, setzen Sie auf dieser Seite das Häkchen **Bei … angemeldet bleiben** mit dem Namen der Website und wählen Sie dann **Fertig**. Es erscheint nur, wenn Sie die Aufgabe in Ihrem Einzelchat mit Waka gestellt haben. Waka nutzt diese Anmeldung dann nur in Ihren privaten Chats und in geplanten Aufgaben, die Sie erstellt haben und die nur Ihnen berichten. Im Chat fragt jede neue Aufgabe weiterhin vor dem ersten Schritt auf der Website. Zum Zurücknehmen öffnen Sie **Profil**, suchen die Website unter **Angemeldete Websites** und wählen **Entfernen**.
 
-Solange die Aufgabe läuft, können Sie auf dieser Seite zusehen oder mit **Übernehmen** die Website selbst bedienen. Waka wartet, bis Sie **Fertig** wählen.
+Im Web-Chat können Sie mit **Browser ansehen** zusehen, wie Waka arbeitet. Der Link erscheint unter der Nachricht, während Waka eine Website benutzt. Auf dieser Seite können Sie auch mit **Übernehmen** die Website selbst bedienen. Waka wartet, bis Sie **Fertig** wählen.
 
 ## Grenzen
 

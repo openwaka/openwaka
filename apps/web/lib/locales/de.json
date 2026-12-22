@@ -961,6 +961,7 @@
   "connectorStatusReconnecting": "Verbindet neu…",
   "connectPageTitle": "Integration verbinden",
   "browserTitle": "Browser",
+  "browserWatch": "Browser ansehen",
   "browserConnecting": "Verbindung wird hergestellt…",
   "browserWatching": "Waka benutzt den Browser",
   "browserYours": "Sie benutzen den Browser. Waka sieht nicht, was Sie eingeben.",

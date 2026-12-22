@@ -16,7 +16,7 @@ type Message =
   | { type: "url"; url: string }
   | { type: "control"; person: boolean; you: boolean };
 
-const RETRY_MS = 2_000;
+const RETRY_MS = 2_000, STARTING_MS = 60_000;
 /** Always in the text field, so a phone's keyboard can delete something and we notice. */
 const SENTINEL = "\u200b\u200b";
 const BUTTONS = ["left", "middle", "right"];
@@ -55,18 +55,20 @@ export function LiveBrowserView({ sessionId }: { sessionId: string }) {
 
   React.useEffect(() => {
     let stopped = false, timer: number | undefined;
+    // The chat links here as soon as Waka starts a browser, a little before there is something to show.
+    let startingUntil = window.location.search === "?starting" ? Date.now() + STARTING_MS : 0;
     async function connect() {
       let response: Response | null = null;
       try { response = await post("watch"); } catch { /* offline: try again */ }
       if (stopped) return;
-      if (response?.status === 404) return setState("closed");
+      if (response?.status === 404 && Date.now() > startingUntil) return setState("closed");
       if (!response?.ok) return void (timer = window.setTimeout(connect, RETRY_MS));
       const { address, ticket, reason: why, keep } = await response.json() as { address: string; ticket: string; reason: string | null; keep: boolean };
       if (stopped) return;
       setReason(why);
       setMayStay(keep);
       const next = socket.current = new WebSocket(address, ["waka", ticket]);
-      next.onopen = () => { if (why !== null) { setTaking(true); send({ type: "take", ...room() }); } };
+      next.onopen = () => { startingUntil = 0; if (why !== null) { setTaking(true); send({ type: "take", ...room() }); } };
       next.onmessage = ({ data }) => {
         const message = JSON.parse(data as string) as Message;
         if (message.type === "frame") {

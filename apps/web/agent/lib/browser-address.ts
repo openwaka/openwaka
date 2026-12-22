@@ -8,6 +8,9 @@ import { appBaseURL } from "../../lib/auth/origin";
 /** The port the browser's live view listens on in its sandbox (browser-guard.ts). */
 export const LIVE_PORT = 8931;
 
+/** Whether this deployment can show the browser. The Docker forwarder listens on this machine only, so it serves a person who runs Waka on it. */
+export const showsBrowser = () => Boolean(process.env.VERCEL) || ["localhost", "127.0.0.1"].includes(new URL(appBaseURL() ?? "http://localhost").hostname);
+
 /** Where the person's own browser reaches the live view, or null when this deployment has no way to. */
 export async function liveBrowserAddress(sessionId: string, sandbox: Pick<SandboxSession, "run">): Promise<string | null> {
   if (process.env.VERCEL) {
@@ -16,9 +19,7 @@ export async function liveBrowserAddress(sessionId: string, sandbox: Pick<Sandbo
     const { sandboxes: [found] } = await Sandbox.list({ tags: { sessionId }, limit: 1 });
     return found ? (await Sandbox.get({ name: found.name })).domain(LIVE_PORT).replace(/^http/, "ws") : null;
   }
-  // The Docker forwarder listens on this machine only, so it serves a person who runs Waka on it.
-  const { hostname } = new URL(appBaseURL() ?? "http://localhost");
-  if (hostname !== "localhost" && hostname !== "127.0.0.1") return null;
+  if (!showsBrowser()) return null;
   const { stdout } = await sandbox.run({ command: "hostname" });
   return `ws://127.0.0.1:${await dockerPort(stdout.trim())}`;
 }

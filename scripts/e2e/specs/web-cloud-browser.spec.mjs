@@ -100,7 +100,7 @@ function fakeModel() {
   return { requests, answer, held: held.promise, aborted: aborted.promise, of };
 }
 
-/** The fake browser with pictures of its two pages, as its live view shows them. */
+/** The fake browser with pictures of its pages, as its live view shows them. */
 async function browserWithPictures(t) {
   const page = await t.page(null);
   const picture = async body => {
@@ -113,6 +113,7 @@ async function browserWithPictures(t) {
   };
   const field = `<p style="max-width:360px;height:48px;border:1px solid #999;border-radius:6px;background:#fff"></p>`;
   const frames = {
+    "/": await picture(`<h1>Corner shop</h1><p style="text-decoration:underline">Contact</p>`),
     "/account": await picture(`<h1>Sign in to see your orders</h1><p>Password</p>${field}`),
     "/orders": await picture(`<h1>Your orders</h1><p style="text-decoration:underline">Order 1177</p>`),
   };
@@ -152,7 +153,7 @@ test("web chat: only the listed team has the browser, a change waits for approva
   try {
     const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
     web = await t.stack.startWeb("web-cloud-browser", { ...env, POSTHOG_KEY: "phc_e2e", POSTHOG_HOST: posthog.origin, WAKA_MODEL: model, WAKA_E2E_GATEWAY_ORIGIN: gateway.origin, AI_GATEWAY_API_KEY: "local-fixture",
-      WAKA_E2E_BASE_SANDBOX: "1", WAKA_E2E_BROWSER_CLI: FAKE_BROWSER, WAKA_FLAG_CLOUD_BROWSER: team.id, RESEND_API_KEY: "",
+      WAKA_E2E_BASE_SANDBOX: "1", WAKA_E2E_BROWSER_CLI: await browserWithPictures(t), WAKA_FLAG_CLOUD_BROWSER: team.id, RESEND_API_KEY: "",
       WAKA_BILLING: "1", WAKA_CREDIT_MARKUP: "1.25", WAKA_TURN_USD_LIMIT: "1", WAKA_TURN_MINUTES_LIMIT: "0" }, { cleanEnv: true });
 
     const theirs = await t.page(other);
@@ -205,9 +206,18 @@ test("web chat: only the listed team has the browser, a change waits for approva
     t.assert.match(fake.of("decline", false).at(-1).results.at(-1), /The message was not sent/);
 
     await say("#e2e stop");
+    const watch = page.getByRole("link", { name: "Watch the browser" });
+    await watch.waitFor({ timeout: 60_000 });
+    // Opened at once, so the page waits for the browser to start.
+    const [live] = await Promise.all([page.context().waitForEvent("page"), watch.click()]);
+    await live.getByText("Waka is using the browser").waitFor({ timeout: 60_000 });
     await fake.held;
+    await t.screenshot(page, "watch", { caption: "While the browser works, the chat links to it." });
+    await t.screenshot(live, "watching", { caption: "The link opens the browser's page. The person watches, and can take control.", fullPage: false });
     const before = fake.requests.length;
     await page.getByRole("button", { name: "Stop" }).click();
+    await watch.waitFor({ state: "detached" });
+    await live.close();
     await Promise.race([fake.aborted, new Promise((_, reject) => setTimeout(reject, 20_000, new Error("The browser agent's model call was not stopped")))]);
     await page.getByRole("button", { name: "Send" }).waitFor({ timeout: 40_000 });
     t.assert.equal(fake.requests.length, before);

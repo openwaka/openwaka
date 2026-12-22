@@ -2,7 +2,7 @@
 id: use-websites
 title: Deixe a Waka usar um site
 summary: Em um piloto, a Waka abre um site sem integração, pesquisa nele e preenche formulários. Quando o site exige, você mesmo entra na sua conta, e a Waka pergunta antes de enviar ou alterar qualquer coisa.
-source: a20361ad8685
+source: 6e139ffef1b5
 ---
 
 ## O que faz
@@ -40,7 +40,7 @@ Quando o site pede uma senha, um código ou uma prova de que você é humano:
 
 Para continuar conectado nas próximas tarefas, marque **Continuar conectado a**, com o nome do site, antes de escolher **Concluído** nessa página. A opção só aparece quando você fez o pedido na sua conversa individual com a Waka. Depois disso, a Waka usa esse login somente nas suas conversas privadas e nas tarefas agendadas que você criou e que enviam o resultado só para você. No chat, cada nova tarefa ainda pergunta antes do primeiro passo no site. Para desfazer, abra **Perfil**, encontre o site em **Sites conectados** e escolha **Remover**.
 
-Enquanto a tarefa estiver em andamento, você pode ficar nessa página para acompanhar a Waka ou escolher **Assumir o controle** para usar o site. A Waka espera até você escolher **Concluído**.
+No chat na web, escolha **Ver o navegador** para acompanhar a Waka. O link aparece abaixo da mensagem enquanto ela usa um site. Nessa página você também pode escolher **Assumir o controle** para usar o site. A Waka espera até você escolher **Concluído**.
 
 ## Limites
 

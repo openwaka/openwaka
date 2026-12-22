@@ -46,7 +46,7 @@ When a site asks for a password, a code or a check that you are human:
 
 To stay signed in for later tasks, tick **Stay signed in to** with the site's name before you choose **Done** on that page. You see the box only when you asked in your one-to-one chat with Waka. Waka then uses this sign-in only in your private chats and in scheduled tasks that you created and that report to you alone. In a chat, each new task still asks you before its first step there. To take it back, open **Profile**, find the website under **Signed-in websites** and choose **Remove**.
 
-While the task runs, you can stay on that page to watch Waka work, or choose **Take control** to use the website yourself. Waka waits until you choose **Done**.
+In web chat, choose **Watch the browser** to see Waka work. It appears under the message while Waka uses a website. On that page you can also choose **Take control** to use the website yourself. Waka waits until you choose **Done**.
 
 ## Limits and boundaries
 

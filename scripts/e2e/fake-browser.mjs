@@ -23,7 +23,7 @@ const pages = {
   "/account": [{ text: '- heading "Sign in to see your orders"' }, el("e4", "textbox", "Password")],
   "/orders": [{ text: '- heading "Your orders"' }, el("e5", "link", "Order 1177")],
 };
-// A spec may put pictures of the sign-in page and the orders here, as { path: { wide, phone } }.
+// A spec may put pictures of the pages here, as { path: { wide, phone } }.
 const FRAMES = {};
 const PASSWORD = "hunter2";
 const COOKIE = "shop-session-cookie-1";

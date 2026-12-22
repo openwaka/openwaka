@@ -123,7 +123,8 @@ const browser = async (...args) => {
 
 let last = Promise.resolve();
 const inOrder = (work) => last = last.then(work, work);
-let lock, leaving, watching, tab, size, asked;
+let lock, leaving, watching, tab, size, asked, scan = 0, pressed = false;
+const hasty = new Set(); // the scans for fields that may have come after the person's first key in a new field
 
 async function take(viewer, wanted) {
   clearTimeout(leaving);
@@ -156,7 +157,8 @@ async function release() {
   tell();
   // A page cannot run the script while its own dialog is open. One it opens again makes the clearing below fail.
   if ((await browser("dialog", "status"))?.hasDialog) await browser("dialog", "dismiss");
-  await inEveryField(CLEAR, true);
+  await inEveryField(CLEAR, [[...hasty]], true);
+  hasty.clear();
   await resize({ width: 1280, height: 720 });
   control = null;
   approved.clear();
@@ -190,7 +192,11 @@ async function follow() {
     const dialog = await browser("dialog", "status");
     if (!dialog?.hasDialog) {
       asked = false;
-      await inEveryField(REMEMBER);
+      const before = pressed;
+      pressed = false;
+      hasty.add(++scan);
+      await inEveryField(REMEMBER, [scan]);
+      if (!before && !pressed) hasty.delete(scan);
     } else if (!asked && control !== true) {
       asked = true;
       control.send(JSON.stringify({ type: "dialog", kind: dialog.type, message: dialog.message, value: dialog.defaultPrompt }));
@@ -204,43 +210,39 @@ const HOSTS = '[location.href, ...performance.getEntriesByType("resource").map(e
 /** Both run on a text field, and use the browser's own value property because a page can put another one on its fields. */
 const VALUE = 'const before = globalThis[Symbol.for("waka")] ??= new WeakMap();'
   + ' const { get, set } = Object.getOwnPropertyDescriptor((this.localName === "textarea" ? HTMLTextAreaElement : HTMLInputElement).prototype, "value");';
-/** Notes what a field holds when the person first sees it. */
-const REMEMBER = 'function () { ' + VALUE + ' if (!before.has(this)) before.set(this, get.call(this)); }';
+/** Notes what a field holds when it first appears, and in which scan. */
+const REMEMBER = 'function (scan) { ' + VALUE + ' if (!before.has(this)) before.set(this, { scan, value: get.call(this) }); }';
 /**
- * Puts back what a field held, so the agent never reads what the person typed and did not send. Rich text editors are left
- * alone: many save on their own, so clearing one could delete what the person wrote from the website.
+ * Puts back what a field held, so the agent never reads what the person typed and did not send. A field first seen in a
+ * hasty scan is emptied, because the person may have typed in it before. Rich text editors are left alone: many save on
+ * their own, so clearing one could delete what the person wrote from the website.
  */
-const CLEAR = 'function () { ' + VALUE + ' const value = before.get(this) ?? ""; before.delete(this);'
+const CLEAR = 'function (hasty) { ' + VALUE + ' const first = before.get(this), value = first && !hasty.includes(first.scan) ? first.value : ""; before.delete(this);'
   + ' if (get.call(this) === value) return; set.call(this, value); this.dispatchEvent(new Event("input", { bubbles: true })); }';
 
-/** Every text field in a page, also in its frames and in shadow roots that the page's own scripts cannot open. */
-function textFields(node) {
-  const { nodeName = "", attributes = [], backendNodeId, children = [], shadowRoots = [], contentDocument } = node ?? {};
-  const type = attributes[attributes.findIndex((name, index) => index % 2 === 0 && name === "type") + 1 || -1] ?? "";
-  const text = nodeName === "TEXTAREA" || nodeName === "INPUT" && !/^(checkbox|radio|hidden|submit|button|image|reset|file|range|color)$/i.test(type);
-  return [...(text ? [backendNodeId] : []), ...[...children, ...shadowRoots, ...(contentDocument ? [contentDocument] : [])].flatMap(textFields)];
-}
+const isTextField = ({ nodeName, attributes = [] }) => /^textarea$/i.test(nodeName) || /^input$/i.test(nodeName)
+  && !attributes.some((name, at) => at % 2 === 0 && name === "type" && /^(checkbox|radio|hidden|submit|button|image|reset|file|range|color)$/i.test(attributes[at + 1]));
 
 /**
- * Runs one of the two functions above on every text field of every tab, also in frames of other websites, and allows the
- * hosts the pages use. With "all" it fails when a page does not answer or a field refuses, because nobody knows what that
+ * Runs one of the two functions above on every text field of every tab, also in frames of other websites and in shadow
+ * roots that the page's own scripts cannot open, and allows the hosts the pages use. With "all" it fails when a page does not answer or a field refuses, because nobody knows what that
  * page still holds.
  */
-async function inEveryField(work, all = false) {
+async function inEveryField(work, values, all = false) {
   const socket = new WebSocket((await browser("get", "cdp-url")).cdpUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const waiting = new Map(), contexts = [], gone = new Set();
   let count = 0;
   socket.onmessage = ({ data }) => {
-    const { id, method, params, result, sessionId } = JSON.parse(data);
+    const { id, method, params, result, error, sessionId } = JSON.parse(data);
     if (method === "Runtime.executionContextCreated" && params.context.auxData?.isDefault) contexts.push([sessionId, params.context.id]);
     if (method === "Target.detachedFromTarget") gone.add(params.sessionId);
-    waiting.get(id)?.(result ?? {});
+    waiting.get(id)?.(result ?? {}, error);
   };
   // A page that a dialog blocks does not answer. One that closed has nothing left to clear.
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const failed = (why) => all && !gone.has(sessionId) ? reject(new Error(why)) : resolve({});
-    waiting.set(++count, (result) => result.exceptionDetails ? failed("A field was not cleared.") : resolve(result));
+    waiting.set(++count, (result, error) => result.exceptionDetails || error && method === "DOM.getFlattenedDocument" ? failed("A field was not cleared.") : resolve(result));
     setTimeout(failed, 3_000, "A page did not answer.");
     socket.send(JSON.stringify({ id: count, method, params, sessionId }));
   });
@@ -250,10 +252,12 @@ async function inEveryField(work, all = false) {
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
       if (!sessionId) return;
       await send("Runtime.enable", {}, sessionId);
-      const { root } = await send("DOM.getDocument", { depth: -1, pierce: true }, sessionId);
-      await Promise.all(textFields(root).map(async (backendNodeId) => {
+      await send("DOM.enable", {}, sessionId);
+      // As a flat list, because a page can nest its elements deeper than a tree may be here.
+      const { nodes = [] } = await send("DOM.getFlattenedDocument", { depth: -1, pierce: true }, sessionId);
+      await Promise.all(nodes.filter(isTextField).map(async ({ backendNodeId }) => {
         const { object } = await send("DOM.resolveNode", { backendNodeId }, sessionId);
-        if (object) await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: work }, sessionId);
+        if (object) await send("Runtime.callFunctionOn", { objectId: object.objectId, functionDeclaration: work, arguments: values.map((value) => ({ value })) }, sessionId);
       }));
     }));
     const results = await Promise.all(contexts.map(([sessionId, contextId]) => send("Runtime.evaluate", { expression: HOSTS, contextId, returnByValue: true }, sessionId)));
@@ -299,6 +303,7 @@ view.on("connection", async (viewer) => {
       await browser("dialog", ...(message.ok ? ["accept", ...(message.value ? ["--", String(message.value)] : [])] : ["dismiss"])).catch(() => {});
       asked = false;
     });
+    if (message.type === "input_keyboard") pressed = true;
     if (/^(ack|input_(mouse|keyboard))$/.test(message.type) && stream?.readyState === 1) stream.send(JSON.stringify(message));
   });
   try {

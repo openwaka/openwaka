@@ -3,7 +3,7 @@ export function creatorFormUrl(value: string | undefined) {
   if (!value || !URL.canParse(value)) return;
   const url = new URL(value);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return;
-  if (!url.hostname.includes(".") || !/^\/share\/base\/shr[A-Za-z0-9]+\/?$/.test(url.pathname)) return;
+  if (!url.hostname.includes(".") || !/^\/share\/base\/(?:form\/)?shr[A-Za-z0-9]+\/?$/.test(url.pathname)) return;
   return url.href;
 }
 

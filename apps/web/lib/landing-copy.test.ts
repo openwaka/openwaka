@@ -74,10 +74,12 @@ describe("creator program", () => {
   });
   it("only opens a configured public form, without credentials, prefilled fields or fragments", () => {
     const url = "https://forms.example.test/share/base/shrExample";
-    assert.equal(creatorFormUrl(url), url);
+    const form = "https://forms.example.test/share/base/form/shrExample";
+    for (const valid of [url, url + "/", form, form + "/"]) assert.equal(creatorFormUrl(valid), valid);
     for (const invalid of [
       undefined, "", "not a URL", "https://forms.example.test/base/abc123", "http://forms.example.test/share/base/shrExample",
       "https://user@forms.example.test/share/base/shrExample", "https://forms.example.test/share/base/", "javascript:alert(1)",
+      form + "/admin", form.replace("/form/", "/form/form/"), form.replace("/form/", "/grid/"),
       url + "?email=private", url + "#review", url + "/admin", "https://forms.example.test:8080/share/base/shrExample",
     ]) {
       assert.equal(creatorFormUrl(invalid), undefined);

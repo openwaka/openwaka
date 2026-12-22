@@ -99,7 +99,10 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   const request = typeof teamsFollowId === "string" && typeof orgId === "string" && typeof connectionId === "string" ? {
     room: { orgId, connectionId, room: channel.teams.conversationId.split(";messageid=")[0]! }, id: teamsFollowId,
   } : undefined;
-  if (request && await claimTeamsRequest(request.room, request.id, "follow") === "taken") return;
+  const claimed = request && await claimTeamsRequest(request.room, request.id, "follow");
+  if (claimed === "taken") return;
+  // An earlier part of this turn's answer keeps the claim, even if this part cannot be posted.
+  const release = async () => { if (request && claimed === "new") await releaseTeamsFollow(request.room, request.id); };
   if (follow) {
     const intro = await privateTeamsIntro(channel, auth.attributes.teamsConnectionId);
     if (intro) text += "\n\n" + intro;
@@ -108,12 +111,12 @@ async function interactiveReply(auth: MemberAuth["current"], channel: TeamsChann
   for (const part of replyParts(text)) {
     if (!await allowed()) {
       logEvent("channel.send_failed", { platform: "teams", reason: "destination_unverified" }, "WARN");
-      if (request && !id) await releaseTeamsFollow(request.room, request.id);
+      if (!id) await release();
       return;
     }
     const posted = await teamsRetryCheck.run(allowed, () => channel.thread.post(part)).catch(async error => {
       // Teams refused the post. After a timeout or a server error it may still appear, so keep that claim.
-      if (request && !id && error instanceof Error && /failed with HTTP 4\d\d\./.test(error.message)) await releaseTeamsFollow(request.room, request.id);
+      if (!id && error instanceof Error && /failed with HTTP 4\d\d\./.test(error.message)) await release();
       throw error;
     });
     if (follow && !id) await noteTeamsReply(auth.attributes, channel.teams, { id: posted.id, text: reply });

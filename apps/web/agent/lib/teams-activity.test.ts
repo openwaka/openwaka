@@ -249,6 +249,15 @@ test("an edit that adds the mention and the message it edits produce one answer"
   const turnsBefore = w.sent.length;
   await w.deliver(w.alice, { ...blocked, ...edited, ...ask("Which quote is oldest?") });
   assert.equal(w.sent.length, turnsBefore + 1);
+  // Once part of the answer was posted, a refused later part does not reopen the message.
+  const partial = { id: String(Date.now() - 30), conversation: group, text: "Which quote is best?" };
+  await w.deliver(w.alice, partial);
+  await w.answer(w.sent.at(-1)!, "The fifth one.");
+  w.refusals.push(403);
+  await assert.rejects(w.answer(w.sent.at(-1)!, "It is also the cheapest."));
+  const turnsAfter = w.sent.length;
+  await w.deliver(w.alice, { ...partial, ...edited, ...ask("Which quote is best?") });
+  assert.equal(w.sent.length, turnsAfter);
   // Only an answer that Teams certainly refused leaves the message open for the edit.
   for (const [status, turns] of [[403, 2], [502, 1]] as const) {
     const message = { id: String(Date.now() - status), conversation: group };

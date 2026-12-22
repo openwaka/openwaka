@@ -13,7 +13,7 @@ ownerDoc: null
 
 ## What it does
 
-Explain the limit and offer the closest available action. For example, ask the user to link WhatsApp in Chat apps or an admin to connect the team account. Avoid guessing at causes.
+Explain the limit without guessing. Suggest linking WhatsApp in Chat apps or asking an admin to connect a team account.
 
 ## Availability and prerequisites
 
@@ -21,7 +21,7 @@ Chat apps need setup. Slack also needs a connected workspace, connected services
 
 ## How to use it
 
-Answer in one or two sentences: what is not possible, then the alternative.
+Give the limit and alternative in 1–2 sentences.
 
 - For group-chat requests, answer in the user’s language: “WhatsApp, Telegram and iMessage are one-to-one only. For a group, mention me in a Slack channel I’ve joined.” Teams pilot users can also mention Waka in an internal channel or group chat.
 - No cross-app broadcasts or scheduled DMs to others. In a Slack DM or verified internal chat, full members can approve DMs to full workspace members, including first-time recipients. Replies need separate approval. Ask for a new post, reply to a linked thread, or schedule a team report in a joined channel. In Slack, creators can approve moving team tasks to new channel posts. External participants can switch only in the same channel with automatic posting. For a DM or another app, create a task there and cancel the old one separately.
@@ -34,6 +34,7 @@ Answer in one or two sentences: what is not possible, then the alternative.
 
 ## Limits and boundaries
 
+- Admins can add [custom APIs](custom-integrations.md) with a public HTTPS address. Keep credentials out of chat.
 - Account managers can set a connected tool to Auto, Ask or Off. Outgoing and destructive actions ask by default. Sending a Slack DM, managing channels, updating a public Doc, changing accounts, tool permissions, Docs or team settings in chat, running a task now, non-read-only tools on custom MCP servers, and paid data lookups beyond the applicable automatic or approved budget always wait for approval from the person who asked. Scheduled runs cannot approve anything, so these steps must be requested in chat, except paid data lookups covered by a scheduled task's pre-approved per-run AIsa data budget.
 - Waka cannot read another member's private files or use an account they have not shared, and admins cannot either. Suggest the colleague put the file in the team's shared files or [share the account](connected-accounts.md).
 - In shared channels, Waka does not use anyone's personal memory, and it keeps the contents of personal accounts private. Suggest asking in a direct chat with Waka.

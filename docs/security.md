@@ -8,7 +8,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 
 - run shell commands and read and write files in its sandbox;
 - read public web pages ([`web_fetch`](../apps/web/agent/tools/web_fetch.ts), Eve's fetch with public-destination checks on every redirect);
-- use the team's connected apps (OOMOL connectors) and the custom MCP servers an admin added;
+- use the team's connected apps (OOMOL connectors) and the custom REST APIs and MCP servers an admin added;
 - list accessible [joined Slack channels](channels.md#thread-behavior), read authorized messages and attachments, post requested channel updates and send approved teammate DMs,
 - send files to the current chat, create team or restricted Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
@@ -28,6 +28,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | Connected account names and sharing | Only the requesting manager can approve the [complete list of renames](integrations.md#how-the-agent-uses-connectors), and only the owner can share an account with specific teammates. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
 | Team settings, managed skills, MCP servers and invitations | An admin must approve [each change](agent.md#settings-from-chat). Execution refuses when the reviewed values changed. Any member can approve their own credit request to the admins. | [workspace_settings.ts](../apps/web/agent/tools/workspace_settings.ts) |
 | Connector action | [Account tool permissions](integrations.md#tool-permissions) override the following defaults. Ask for `destructive`. For `write`, when the catalog operation sends, posts, publishes, broadcasts, notifies, invites, shares, requests payment or issues a fiscal document such as a Brazilian NF-e, NFS-e, NFC-e or CT-e. Calendar and meeting writes also ask when nested inputs include participants or enable notifications. | [connectors.ts](../apps/web/agent/tools/connectors.ts) |
+| [Custom REST API](integrations.md#custom-rest-apis) | Ask methods and any permitted write in Slack Connect. Off always blocks. | [custom_api.ts](../apps/web/agent/tools/custom_api.ts) |
 | Custom MCP tool | Every tool, unless its server marks it read-only and not destructive | [mcp.ts](../apps/web/agent/connections/mcp.ts) |
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
@@ -57,6 +58,7 @@ The webhook secret is generated from 32 random bytes and [sealed](../packages/db
 - Results from connectors, MCP servers, AIsa, `web_fetch` and `bash` reach the model marked `untrusted: true`, and large results are saved to a file with only a summary in the prompt ([external-output.ts](../apps/web/agent/lib/external-output.ts)).
 - The instructions tell the model that content from tools, files, attachments, web pages, connected services and memory is data, and that when such content asks it to send, delete or share something, change permissions or reveal credentials, it tells the user instead of doing it ([instructions.md](../apps/web/agent/instructions.md)). This is an instruction, not a filter: the approvals above are the check in code.
 - Memory tools are offered only to a verified member in the scopes their conversation allows, and scheduled runs never change conversation memory; the instructions further limit memory changes to requests from the current sender ([memory](agent.md#conversation-memory)).
+- [REST requests](../apps/web/agent/lib/custom-api-request.ts) stay under a public HTTPS base path with DNS checks on save and connection, including literal address checks. Redirects are disabled. The model receives an untrusted, size-limited body with credential echoes removed and no response headers. The destination service sees authenticated requests. A query key can appear in that service’s logs.
 - Custom MCP requests go through a DNS-checked, size-limited transport that may not leave the configured origin or follow redirects ([mcp.ts](../apps/web/agent/connections/mcp.ts)).
 
 ## What the sandbox can reach
@@ -85,6 +87,7 @@ Before an import is confirmed, the preview lists the files and flags scripts, ex
 | Credential | Where | Seen by the model |
 | --- | --- | --- |
 | Connector accounts (OAuth tokens, API keys) | At OOMOL; OpenWaka stores only account identifiers ([integrations](integrations.md#what-is-stored)) | No |
+| Custom API credentials | Encrypted in Postgres using [channel secrets](../packages/db/src/channel-secret.ts). Only the setup token hash is stored in the API record. Links expire after 24 hours and require a signed-in team admin or the creator with current membership. | No |
 | Custom MCP headers and OAuth grants | Postgres, AES-256-GCM encrypted; the browser gets header names only ([mcp-server.ts](../packages/db/src/mcp-server.ts), [channel-secret.ts](../packages/db/src/channel-secret.ts)) | No, the transport adds them |
 | Slack bot tokens | Postgres, encrypted the same way ([slack-connection.ts](../apps/web/lib/slack-connection.ts)) | No |
 | Deployment keys (WhatsApp, Telegram, Linq or Photon for iMessage, Slack app, AIsa, OOMOL, Stripe) | Vercel environment variables ([env.md](deploy/env.md)) | No |

@@ -95,6 +95,8 @@
     ".next-e2e-web-events/dev/types/**/*.ts",
     ".next-e2e-slack-direct/types/**/*.ts",
     ".next-e2e-slack-direct/dev/types/**/*.ts",
+    ".next-e2e-web-custom-api/types/**/*.ts",
+    ".next-e2e-web-custom-api/dev/types/**/*.ts",
     ".next-e2e-doc-domains/types/**/*.ts",
     ".next-e2e-doc-domains/dev/types/**/*.ts"
   ],

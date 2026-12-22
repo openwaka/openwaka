@@ -164,14 +164,14 @@ Workbench pages are under [`app/(app)/(workbench)/`](<../apps/web/app/(app)/(wor
 | --- | --- |
 | `/chat` | Web chat with Waka. |
 | `/channels` | Chat apps: which channels are configured, link your WhatsApp, Telegram or iMessage account, AI readiness notice. |
-| `/skills`, `/skills/{name}` | Team skills: list, view, upload, import, export. |
+| `/skills`, `/skills/{name}` | [Skills](skills.md) gallery, team package management and admin usage counts. |
 | `/connector`, `/connector/{service}`, `/connector/{service}/{accountId}`, `/connector/mcp/{id}`, `/connector/api/{id}`, `/connect-api/{token}` | Integrations, custom REST APIs and MCP servers, and private credential entry. |
 | `/reminders`, `/reminders/{id}` | Scheduled tasks, [automation templates](scheduled-tasks.md#automation-templates) and run history. |
 | `/pages` | Published Docs list. |
 | `/members` | Team members, roles, invitations. |
 | `/team` | Team settings (name, logo, agent name, reply language, time zone, [personalization](agent.md#workspace-personalization), brand kit setup, invite link and models). `/settings` redirects here. [Model settings GET/PATCH](../apps/web/app/api/orgs/%5BorgId%5D/model-settings/route.ts) allows members to set their own default and admins to set workspace and command defaults. [Channel models](channels.md#slack-connect-permissions) are managed in Chat apps. |
 | `/billing` | Credits, [personal or team usage](billing.md#billing-page), plan, top-ups, invoices. Returns 404 unless billing is on. |
-| `/account` | Your profile, language and time zone. With billing on, a Usage tab with your own usage in the active team. |
+| `/account` | Your profile, language, time zone and [personal context](skills.md#personal-context) for requests in direct and internal team chats. With billing on, a Usage tab with your own usage in the active team. |
 
 Other app routes: `/login`, `/onboarding/org` (create a team), `/setup` (a new team's first steps; see [Creating a team and the setup page](auth-and-teams.md#creating-a-team-and-the-setup-page)), `/orgs` (pick a team), `/invite/{id}` (accept an invitation), `/join/{token}` (shared invite link), `/connector/callback` (connector OAuth return). `/overview` redirects to `/chat`. The Doc reader lives at `/p/{docId}`, outside the workbench layout; links from before the move (`/docs/{docId}`) redirect there permanently, because `/docs` is reserved for the product documentation.
 

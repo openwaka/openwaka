@@ -188,7 +188,7 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
   const [dragging, setDragging] = React.useState(false);
   const input = React.useRef<HTMLTextAreaElement>(null);
   const mirror = React.useRef<HTMLDivElement>(null);
-  const [names, setNames] = React.useState<string[]>([]);
+  const [menu, setMenu] = React.useState<{ orgId: string; names: string[]; usage: boolean }>();
   const [dismissed, setDismissed] = React.useState(false);
   const [selected, setSelected] = React.useState(-1);
   const [caret, setCaret] = React.useState<number | null>(null);
@@ -198,26 +198,25 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
     : settings.deepModel === MODEL_USE_DEFAULT ? ["fast"] : ["fast", "deep"];
   const modelMatches = prefix?.commands.filter(command => commands.includes(command)) ?? [];
   const completing = !dismissed && /^\/[a-z0-9-]*$/.test(draft);
-  const loadedOrgRef = React.useRef<string | null>(null);
+  const currentMenu = menu?.orgId === orgId ? menu : undefined;
+  const loaded = Boolean(currentMenu);
   React.useEffect(() => {
     if (!orgId) return;
     // Load once per team so history bubbles, ?prompt= prefills, and starter clicks highlight immediately,
     // and refresh whenever slash autocomplete opens.
-    if (loadedOrgRef.current === orgId && !completing) return;
+    if (loaded && !completing) return;
     const controller = new AbortController();
     fetch(`/api/orgs/${encodeURIComponent(orgId)}/skill-commands`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (response.ok) {
-          const { names: fetched } = (await response.json()) as { names: string[] };
-          if (!controller.signal.aborted) {
-            loadedOrgRef.current = orgId;
-            setNames(fetched);
-          }
+          const { names, usage } = await response.json();
+          if (!controller.signal.aborted) setMenu({ orgId, names, usage });
         }
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [completing, orgId]);
+  }, [completing, orgId, loaded]);
+  const names = React.useMemo(() => currentMenu?.names ?? [], [currentMenu]);
   const knownSkills = React.useMemo(() => new Set(names), [names]);
   const skillCommand = React.useMemo(() => splitLeadingSkillCommand(draft, knownSkills), [draft, knownSkills]);
   const modelCommand = parseModelCommand(draft);
@@ -253,7 +252,8 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
       trackProductEvent("waka_model_command", { org_id: orgId, command: name, stage: "selected" });
       return;
     }
-    trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
+    if (name === "usage" && currentMenu?.usage) trackProductEvent("waka_usage_command_selected", { org_id: orgId });
+    else trackProductEvent("waka_skill_selected", { origin: "composer", org_id: orgId });
     setDraft(`/${name} `);
     setSelected(-1);
     input.current?.focus();
@@ -669,6 +669,11 @@ function ChatConversation({ initialMessages, chatApps }: { initialMessages: UIMe
                     <span className="truncate text-[13px] text-muted-foreground">
                       {modelDisplayName(name === "fast" ? settings.effectiveFastModel : settings.effectiveDeepModel)}
                     </span>
+                  </span>
+                ) : name === "usage" && currentMenu?.usage ? (
+                  <span className="flex items-center justify-between gap-3">
+                    <span className="font-medium">/usage</span>
+                    <span className="text-right text-[13px] text-muted-foreground">{t("chatUsageCommand")}</span>
                   </span>
                 ) : `/${name}`}
               </li>

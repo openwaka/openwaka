@@ -8,7 +8,21 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Waka-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
-There are no per-member skills: a team skill is visible to every member of the team.
+## Personal context
+
+Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Cancel discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the SHA-256 revision returned by GET (null for a new file). A concurrent edit returns 409. The file limit is 16 KiB of UTF-8, and the editor counts bytes the same way.
+
+[Storage](../apps/web/lib/api/personal-context.ts) writes plain Markdown to `/profile/context.md` in the user-scoped filesystem for this team (`/member/profile/context.md` in the member’s own shell). The Skills API, command menu, exports and usage counts exclude these notes. Writes compare the digest and use a conditional object write to guard against races.
+
+[Personal instructions](../apps/web/agent/instructions/personal-context.ts) load only the current verified speaker’s notes on Web, linked WhatsApp, Telegram, iMessage and internal Slack. In shared channels and group DMs Waka may adapt its style but must never disclose private facts or copy notes to shared memory, files, tools or messages. External, guest and unverified rooms, introductions and scheduled runs get no context. Concurrent dynamic definitions [share one membership lookup](../apps/web/agent/lib/chat-audience.ts) per turn. [User settings](../apps/web/agent/tools/user_settings.ts) checks membership, audience and account again before `remember_context` appends one new preference of up to 1,000 characters without approval. Duplicate lines do not trigger writes or analytics. No action returns existing notes.
+
+## Overnight refinement
+
+Eve discovers the [hourly handler](../apps/web/agent/schedules/skill-refining.ts) under `agent/schedules/`. [Refinement](../apps/web/agent/lib/skill-refining.ts) atomically claims each workspace’s local date from 01:00 inclusive to 05:00 exclusive, using UTC if no team time zone is set. One `chat_state_cache` row under `skill-refine:` holds the workspace ID and last claimed date. Organization deletion clears it. Interrupted runs wait until another night.
+
+A per-file SHA-256 digest in `chat_state_cache` under `skill-refine-file:` skips unchanged content on later nights. Only a successful rewrite marks the digest as written. Profile shows its timestamp while the content still matches. Team and account deletion clear the corresponding cache entries.
+
+Each changed personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter nonempty document can replace the same file version. Profile notes stay plain Markdown. Team manifests must remain valid with their original YAML header. Managed packages are excluded.
 
 ## Format
 
@@ -60,7 +74,9 @@ The same files are the ones the console shows: a skill has no table, version or 
 
 Start a Web, WhatsApp, Telegram or iMessage message with `/skill-name`, followed by an optional request. For example, `/weekly-sales-report summarize last week` asks Waka to load the skill with `eve__skill` before answering. In Slack, start with a mention of the OpenWaka bot, as in `@OpenWaka /weekly-sales-report summarize last week`. The Web composer suggests available names as you type. Click one or use the arrow keys and Enter to insert it, then write the request and send.
 
-Only a registered built-in, enabled team skill, or enabled managed skill available to this team is recognized. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
+In Web chat, the [command menu](../apps/web/app/api/orgs/%5BorgId%5D/skill-commands/route.ts) puts `/usage` first for admins. [Dispatch](../apps/web/agent/lib/skill-command.ts) uses the authenticated role to request `usage_balance` with an optional follow-up and a credits-only summary. This takes precedence over a shared `usage` skill. Other members and channels retain the shared command.
+
+Other commands must match a registered built-in, enabled team skill or enabled managed skill available to this team. Unrecognized commands pass through as ordinary messages. Telegram handles its existing `/start` account-linking command first.
 
 ## Creating and changing skills
 
@@ -81,11 +97,11 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### In the console
 
-The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Its home explains skills; admins also get "Teach Waka a new skill" there (a message to copy into chat, and upload). The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
+The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Everyone can browse the playbook gallery. Admins can upload skills, open a teaching draft in chat and see Skill usage. Only admins receive counts on skill details and the five most recently read team skills in `recent`, ordered by last use. The [successful load hook](../apps/web/agent/hooks/skill-usage.ts) counts a skill once per turn. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |
 | --- | --- |
-| Browse skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
+| Browse team and provided skills, read `SKILL.md` and other files, download a skill as `<name>.zip` | Any member |
 | Import a skill from a ZIP, folder, or public GitHub repository | Admins |
 | Edit a text file of a skill | Admins |
 | Turn a skill off or on | Admins |

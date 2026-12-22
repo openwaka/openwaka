@@ -327,13 +327,13 @@ test("external participants can post only to this enabled automatic channel", as
 });
 
 test("thread destinations stay pinned and a channel run survives Eve assigning a new thread timestamp", () => {
-  for (const channelId of ["C0123ABC", "G0123ABC"]) {
+  for (const channelId of ["C0123ABC", "G0123ABC", "D0123ABC"]) {
     assert.deepEqual(slackThreadTarget(channelId), { channelId });
     const attrs = { threadId: channelId, scheduledOccurrenceId: "occ" };
     for (const threadTs of [null, "", "123.45"]) assert.equal(slackDeliveryTarget(attrs, { channelId, threadTs })?.id, channelId);
     assert.equal(slackDeliveryTarget(attrs, { channelId: "COTHER" }), undefined);
   }
-  for (const id of ["D0123ABC", "CABC:", "CABC:1", "GABC:1.2:3", ""]) assert.throws(() => slackThreadTarget(id));
+  for (const id of ["U0123ABC", "CABC:", "CABC:1", "GABC:1.2:3", ""]) assert.throws(() => slackThreadTarget(id));
   assert.deepEqual(slackThreadTarget("DDM:12.34"), { channelId: "DDM", threadTs: "12.34" });
   assert.equal(slackDeliveryTarget({ slackThreadId: "CABC:1.2" }, { channelId: "CABC", threadTs: "1.3" }), undefined);
 });

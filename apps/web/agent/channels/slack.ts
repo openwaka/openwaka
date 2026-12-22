@@ -1,4 +1,4 @@
-import { receiveSlackMessage } from "../lib/event-dispatch";
+import { eventRunLive, receiveSlackMessage, settleSlackEventRun } from "../lib/event-dispatch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, approvalPresentation } from "../lib/product-events";
@@ -844,13 +844,15 @@ const slack = slackChannel({
           );
           return;
         }
+        const { eventRunId, eventHeading } = auth.attributes;
+        if (typeof eventRunId === "string" && !await eventRunLive(eventRunId)) return;
         try {
           const { recipient, internal } = await scheduledDelivery(ctx, segmentId);
           if (recipient) {
             const turnId = scope?.turnId ?? ctx.session.turn.id;
             if (!turnId || !await reviewSlackReply(ctx, turnId, data.value, recipient)) throw new Error("slack_preview_failed");
           } else {
-            const { text, table } = await slackReplyMarkdown(ctx, data.value, internal);
+            const { text, table } = await slackReplyMarkdown(ctx, eventHeading ? eventHeading + "\n\n" + data.value : data.value, internal);
             await deliverFinalReply("slack", () => postCompletedSlackReply(ctx.channel, table ?? text), undefined, agentActor(auth, ctx.session.id + ":" + data.partId));
           }
           await finishScheduledRun(segmentId, null, recipient ? [] : scheduledDeliveryParts(segmentId, data.value, []));
@@ -870,6 +872,7 @@ const slack = slackChannel({
           const { data } = event;
           const auth = ctx.session.auth.current;
           const segmentId = auth?.attributes.scheduledSegmentId;
+          await settleSlackEventRun(auth?.attributes, data.outcome === "completed");
           if (data.outcome === "completed") {
             await recordAiReadiness(null).catch(() => console.warn("Could not clear AI Gateway readiness"));
             // A turn with only files or Docs has no content.completed event. Drain even if the audience has since changed.

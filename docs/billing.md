@@ -77,6 +77,13 @@ New turns can run as soon as a grant raises the balance above zero.
 - The [scheduler](../apps/web/agent/lib/scheduled-run.ts) supplies the occurrence’s trigger id for the separate content-free charge anchor. This preserves charges when a private chat is deleted. Charges without a task link, including older Eve records, still count toward totals and their recorded channel. The report never guesses a task from timing.
 - In verified internal interactive chats, members can also read the shared balance and current plan. Admins get the seven-day pace, projected runout and credit use from the current plan allowance or starter grants. Without billing the tool reports unmetered usage. The normal zero-balance stop still applies to chat.
 
+**Reports** (admins only) opens at `/billing?tab=reports` ([billing-report-view.tsx](../apps/web/components/billing-report-view.tsx)) and shows the team's latest usage report. [GET and POST `/api/orgs/{orgId}/billing/report`](../apps/web/app/api/orgs/%5BorgId%5D/billing/report/route.ts) return `status` (`idle`, `generating`, `ready` or `failed`), `reportMarkdown`, `periodFrom`, `periodTo` and `generatedAt`, with `Cache-Control: private, no-store`. Members get 403.
+
+- `GET` reads the stored report. The page polls it every 2.5 seconds while the status is `generating`.
+- `POST` claims the team's single [`workspace_usage_report`](../packages/db/src/usage-reports.ts) row, reads the last 30 days through `readUsageBreakdown` and replaces the report, in the caller's language. While another request is generating, it returns 409 `busy` and changes nothing. A failure returns 500, sets `failed` and keeps the last report. A run still `generating` after 15 minutes counts as interrupted: it reads as `failed` and the next `POST` replaces it.
+- [The report](../apps/web/lib/usage-report.ts) lists total runs and credits, the top three channels and scheduled tasks, and an estimate of time saved at an assumed five minutes per scheduled run. It shows credits only, never money. All admins share it, so personal tasks appear as one row without titles, including the caller's own.
+- [One optional sentence](../apps/web/lib/api/usage-insight.ts) comes from the deployment's fast model, which receives only run counts by channel type. The team is not charged for it. Without a usable answer within 15 seconds the report names the most active channel instead.
+
 A link from the homepage or Pricing may include `?tier=80k`. On a free team, Billing preselects the matching monthly allowance from the local catalog if it exists. The catalog supplies the price and currency. A missing tier leaves the normal default in place. A selection never opens Checkout, requests a plan change or overrides a return from payment.
 
 | | Member | Admin |
@@ -86,6 +93,7 @@ A link from the homepage or Pricing may include `?tier=80k`. On a free team, Bil
 | Current plan, status, renewal or end date | read-only | yes |
 | Unpaid-renewal banner and its deadline | yes | yes, with the invoice link |
 | Credit grants list | no | yes |
+| Usage report: read and generate | no | yes |
 | Plans, change plan, cancel, payment method, top-up, auto top-up, invoices | no | yes (Stripe) |
 | Ask an admin for credits (one request per member per 10 minutes, per server process) | yes | n/a |
 

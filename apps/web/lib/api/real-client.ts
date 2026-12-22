@@ -65,6 +65,10 @@ export function fetchOrgBillingUsage(orgId: string, range: UsageRange) {
   return getJson(`/api/orgs/${orgId}/billing/usage?range=${range}`);
 }
 
+export function fetchOrgBillingReport(orgId: string) {
+  return getJson(`/api/orgs/${orgId}/billing/report`);
+}
+
 /** The team's balance alone (the account menu): `{ balanceMicros }`, read from the database without Stripe. */
 export async function fetchOrgBillingBalance(orgId: string) {
   return getJson(`/api/orgs/${orgId}/billing?view=balance`);

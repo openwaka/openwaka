@@ -157,21 +157,21 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
         <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>
       </div>
-      <ul aria-label={t("connectorAccessTeammates")} className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+      <ul aria-label={t("connectorAccessTeammates")} className="max-h-[286px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
         {people.length === 0 ? <li className="p-6 text-center text-sm text-muted-foreground">{t("connectorShareEmpty")}</li> : null}
         {people.map(({ id, userId, user }) => {
           const checked = selected.includes(id);
           const name = teammateName(user), email = visibleEmail(user.email);
           return (
             <li key={id}>
-              <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 has-disabled:cursor-default has-enabled:hover:bg-accent/50">
+              <label className="flex h-14 cursor-pointer items-center gap-3 px-4 has-disabled:cursor-default has-enabled:hover:bg-accent/50">
                 <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
                   disabled={disabled || (!checked && selected.length >= MAX_TEAMMATES)}
                   onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])} />
                 <PersonAvatar id={userId} label={name} className="size-7 text-xs" />
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-foreground">{name}</span>
-                  {email && email !== name ? <span className="block truncate text-[13px] text-muted-foreground">{email}</span> : null}
+                  <span className="block truncate text-sm leading-5 font-medium text-foreground">{name}</span>
+                  {email && email !== name ? <span className="block truncate text-[13px] leading-4 text-muted-foreground">{email}</span> : null}
                 </span>
               </label>
             </li>

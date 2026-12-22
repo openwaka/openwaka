@@ -18,6 +18,7 @@ import { requestOrgCredits } from "@/lib/api/real-client";
 import { moneyFormatter, declinedOn, defaultUpgradePlan, returnSettled, runwayOf, savedAutoTopUpLimit, SEGMENTS, stripeBilling, type Runway, type RunwaySetup, type StripeBilling } from "@/lib/billing-model";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { capitalize, runwayText, useBillingFormat, type BillingFormat } from "./billing-format";
+import { BillingReportView } from "./billing-report-view";
 import { BillingUsageView } from "./billing-usage-view";
 import { BillingInvoices } from "./billing-invoices";
 import { MemberPlanCard, PlanCard, PlanDialog, TeamTrialSummary } from "./billing-plan";
@@ -33,11 +34,12 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
 }) {
   const { orgId, role } = useWorkbenchOrg();
   const admin = isOrgAdminRole(role);
-  const usage = useSearchParams().get("tab") === "usage";
-  function changeTab(tab: unknown) {
+  const requested = useSearchParams().get("tab");
+  const tab = requested === "usage" || (admin && requested === "reports") ? requested : "overview";
+  function changeTab(next: string) {
     const url = new URL(window.location.href);
-    if (tab === "usage") url.searchParams.set("tab", "usage");
-    else url.searchParams.delete("tab");
+    if (next === "overview") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", next);
     window.history.pushState(null, "", url);
   }
   const { data, error, reload } = useOrgResource(orgId ? orgResources.billing(orgId) : null);
@@ -99,24 +101,27 @@ export function BillingView({ checkoutReturned, expectedPlan, preferredValueMicr
     <div className="mx-auto w-full max-w-[896px] space-y-9">
       <div className="space-y-5">
         <PageHeader title={copy.title} actions={
-          <Tabs value={usage ? "usage" : "overview"} onValueChange={changeTab}>
+          <Tabs value={tab} onValueChange={changeTab}>
             <TabsList aria-label={copy.title}>
               <TabsTrigger value="overview">{copy.overview}</TabsTrigger>
               <TabsTrigger value="usage">{copy.usage}</TabsTrigger>
+              {admin ? <TabsTrigger value="reports">{copy.reports}</TabsTrigger> : null}
             </TabsList>
           </Tabs>
         } />
         {error ? <PageLoadError message={copy.loadError} onRetry={() => void reload()} /> : null}
-        {!usage && report && BigInt(report.balanceMicros) <= BigInt(0) ? (
+        {tab === "overview" && report && BigInt(report.balanceMicros) <= BigInt(0) ? (
           <PausedBanner
             format={format} admin={admin} stripe={stripe} pix={pix} limit={capped ? autoLimit?.limit : undefined}
             onTopUp={canTopUp ? () => setDialog("topUp") : undefined}
             onUpgrade={free && selectedPlan ? () => openPlan(selectedPlan) : undefined}
           />
         ) : null}
-        {!usage && report?.unpaid ? <UnpaidBanner format={format} unpaid={report.unpaid} stripe={stripe} admin={admin} pix={pix} /> : null}
+        {tab === "overview" && report?.unpaid ? <UnpaidBanner format={format} unpaid={report.unpaid} stripe={stripe} admin={admin} pix={pix} /> : null}
       </div>
-      {usage && orgId ? (
+      {tab === "reports" && orgId ? (
+        <BillingReportView key={orgId} orgId={orgId} format={format} />
+      ) : tab === "usage" && orgId ? (
         <BillingUsageView key={orgId} orgId={orgId} admin={admin} report={report} creditUsd={creditUsd} />
       ) : report && orgId ? (
         <>

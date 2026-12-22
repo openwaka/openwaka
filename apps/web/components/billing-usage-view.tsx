@@ -12,36 +12,43 @@ import { formatCredits } from "@/lib/credits";
 import { orgResources, useOrgResource } from "@/lib/org-data";
 import { useBillingFormat, type BillingFormat } from "./billing-format";
 
-function spend(micros: string, format: BillingFormat) {
+export function spend(micros: string, format: BillingFormat) {
   return formatCredits(micros, format.locale, format.creditUsd, { rounding: "nearest" });
 }
 
-function DailySpend({ usage, format }: { usage: UsageBreakdown; format: BillingFormat }) {
-  const { copy, fill } = format;
-  const { daily, totals } = usage;
-  const peak = Math.max(...daily.map(row => Number(row.totalMicros)));
-  // These are calendar labels, not instants in the browser's local time zone.
-  const day = (index: number) => daily[index].date + "T12:00:00";
+/** The first and last day of a daily series, as text. */
+export function dailyRange(daily: UsageBreakdown["daily"], { copy, fill, day }: BillingFormat) {
+  return fill(copy.rangeSub, { from: day(noon(daily[0].date)), to: day(noon(daily[daily.length - 1].date)) });
+}
+
+// These are calendar labels, not instants in the browser's local time zone.
+const noon = (date: string) => date + "T12:00:00";
+
+/** One column per UTC day. The arrow keys move between days, and each shows its `tip` on hover or focus. */
+export function DailyChart({ title, label, daily, value, tip, format }: {
+  title: string; label: string; daily: UsageBreakdown["daily"]; format: BillingFormat;
+  value: (row: UsageBreakdown["daily"][number]) => number;
+  tip: (row: UsageBreakdown["daily"][number], date: string) => string;
+}) {
+  const peak = Math.max(...daily.map(value));
   const last = daily.length - 1;
   const ticks = Array.from(new Set([0, Math.round(last / 2), last]));
-  const range = fill(copy.rangeSub, { from: format.day(day(0)), to: format.day(day(last)) });
-  const total = fill(copy.creditsTotal, { credits: spend(totals.totalMicros, format) });
   return (
     <figure className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <figcaption className="flex flex-wrap items-center justify-between gap-1">
-        <h3 className="font-medium">{copy.dailySpend}</h3>
-        <span className="text-xs text-muted-foreground">{range} · UTC</span>
+        <h3 className="font-medium">{title}</h3>
+        <span className="text-xs text-muted-foreground">{dailyRange(daily, format)} · UTC</span>
       </figcaption>
       {peak ? (
-        <div role="group" aria-label={fill(copy.chartLabel, { range, total })} className="text-xs text-muted-foreground tabular-nums">
+        <div role="group" aria-label={label} className="text-xs text-muted-foreground tabular-nums">
           <div className="relative flex h-36 items-end border-y">
             <div aria-hidden className="absolute inset-x-0 top-1/2 border-t border-dashed" />
-            {daily.map(({ date, totalMicros }, index) => {
-              const tip = fill(copy.dayTip, { date: format.day(day(index)), credits: spend(totalMicros, format) });
+            {daily.map((row, index) => {
+              const text = tip(row, format.day(noon(row.date)));
               return (
-                <Tooltip key={date}>
+                <Tooltip key={row.date}>
                   <TooltipTrigger
-                    aria-label={tip}
+                    aria-label={text}
                     tabIndex={index === 0 ? 0 : -1}
                     onKeyDown={event => {
                       const next = event.key === "ArrowRight" ? event.currentTarget.nextElementSibling
@@ -51,19 +58,29 @@ function DailySpend({ usage, format }: { usage: UsageBreakdown; format: BillingF
                     className="group relative flex h-full min-w-0 flex-1 items-end justify-center focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="w-3/4 max-w-12 rounded-t-sm bg-chart-1/75 group-hover:bg-chart-1 group-focus-visible:bg-chart-1"
-                      style={{ height: `${100 * Number(totalMicros) / peak}%`, minHeight: totalMicros === "0" ? 0 : 2 }} />
+                      style={{ height: `${100 * value(row) / peak}%`, minHeight: value(row) ? 2 : 0 }} />
                   </TooltipTrigger>
-                  <TooltipContent role="tooltip">{tip}</TooltipContent>
+                  <TooltipContent role="tooltip">{text}</TooltipContent>
                 </Tooltip>
               );
             })}
           </div>
           <div aria-hidden className="mt-2 flex justify-between">
-            {ticks.map(i => <span key={i}>{format.shortDay(day(i))}</span>)}
+            {ticks.map(i => <span key={i}>{format.shortDay(noon(daily[i].date))}</span>)}
           </div>
         </div>
-      ) : <p className="py-10 text-center text-sm text-muted-foreground">{copy.emptyUsage}</p>}
+      ) : <p className="py-10 text-center text-sm text-muted-foreground">{format.copy.emptyUsage}</p>}
     </figure>
+  );
+}
+
+function DailySpend({ usage, format }: { usage: UsageBreakdown; format: BillingFormat }) {
+  const { copy, fill } = format;
+  const total = fill(copy.creditsTotal, { credits: spend(usage.totals.totalMicros, format) });
+  return (
+    <DailyChart title={copy.dailySpend} label={fill(copy.chartLabel, { range: dailyRange(usage.daily, format), total })}
+      daily={usage.daily} value={row => Number(row.totalMicros)} format={format}
+      tip={(row, date) => fill(copy.dayTip, { date, credits: spend(row.totalMicros, format) })} />
   );
 }
 

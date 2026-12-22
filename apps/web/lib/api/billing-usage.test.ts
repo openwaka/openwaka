@@ -102,6 +102,8 @@ test("usage matches real model and data deductions and scopes all groups before 
     assert.equal(report.daily.at(-1)?.date, report.to.slice(0, 10));
     assert.equal(report.daily[0].totalMicros, "0");
     assert.equal(report.daily.reduce((sum, day) => sum + Number(day.totalMicros), 0), 2002);
+    assert.equal(report.daily[0].turnCount, 0);
+    assert.equal(report.daily.reduce((sum, day) => sum + day.turnCount, 0), 5);
     assert.deepEqual(report.totals, { totalMicros: "2002", turnCount: 5 });
     assert.deepEqual(report.byMember.map(m => [m.userId, m.totalMicros, m.turnCount]), [
       [null, "1005", 1], [userId, "867", 3], [admin, "130", 1],

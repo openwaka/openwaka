@@ -15,7 +15,7 @@ import type { UsageBreakdown } from "./api/billing-usage";
 import { acceptUsageInsight, usageInsight } from "./api/usage-insight";
 import { setSessionResolverForTests } from "./auth/session-user";
 import { LOCALES } from "./locale";
-import { buildUsageReportMarkdown } from "./usage-report";
+import { buildUsageReportMarkdown, parseUsageReportMarkdown } from "./usage-report";
 
 after(() => db.$client.end());
 
@@ -50,6 +50,69 @@ test("the report counts credits only and hides members and personal titles in ev
     const quiet = buildUsageReportMarkdown({ ...usage, totals: { totalMicros: "0", turnCount: 0 }, byChannel: [], byTask: [] }, locale);
     assert.doesNotMatch(quiet, CURRENCY);
     assert.doesNotMatch(quiet, /NaN|undefined|%/);
+  }
+});
+
+test("a stored report reads back into its fields in every language", () => {
+  const busy: UsageBreakdown = {
+    ...usage, totals: { totalMicros: "1090857500", turnCount: 1123 },
+    byChannel: [
+      { channel: "slack", totalMicros: "1000000000", turnCount: 1000 }, { channel: "scheduled", totalMicros: "90000000", turnCount: 100 },
+      { channel: "web", totalMicros: "500000", turnCount: 15 }, { channel: "telegram", totalMicros: "357500", turnCount: 8 },
+    ],
+    byTask: [
+      { reminderId: "a", title: "Q&A · [draft] (v1.2) \\ *new*", visibility: "team", runCount: 26, totalMicros: "2500000" },
+      { reminderId: null, title: "Secret", visibility: "personal", runCount: 1, totalMicros: "100" },
+      { reminderId: "b", title: "$", visibility: "team", runCount: 1, totalMicros: "2500" },
+    ],
+  };
+  const expected = {
+    en: { unit: "min", private: "Private tasks", untitled: "Scheduled tasks", other: "Other", one: "1 run", note: "assuming 5 minutes per scheduled run. Actual savings may vary." },
+    zh: { unit: "分钟", private: "私人任务", untitled: "定时任务", other: "其他", one: "1 次运行", note: "按每次定时运行节省 5 分钟估算。实际节省时间可能不同。" },
+    "pt-BR": { unit: "min", private: "Tarefas privadas", untitled: "Tarefas agendadas", other: "Outros", one: "1 execução", note: "considerando 5 minutos por execução agendada. A economia real pode variar." },
+    de: { unit: "Min.", private: "Private Aufgaben", untitled: "Geplante Aufgaben", other: "Sonstige", one: "1 Lauf", note: "bei angenommenen 5 Minuten pro geplantem Lauf. Die tatsächliche Ersparnis kann abweichen." },
+  };
+  for (const locale of LOCALES) {
+    const want = expected[locale];
+    const markdown = buildUsageReportMarkdown(busy, locale);
+    const report = parseUsageReportMarkdown(markdown);
+    assert.ok(report, locale);
+    const headings = Array.from(markdown.matchAll(/^#+ (.+)$/gm), match => match[1]);
+    assert.deepEqual([report.title, report.channelsHeading, report.tasksHeading, report.highlightsHeading, report.timeHeading], headings);
+    assert.equal(report.locale, locale);
+    assert.equal(report.period, "2026-11-23 – 2026-12-22 UTC");
+    assert.deepEqual([report.totals.runsCount, report.totals.creditsValue], [1123, 436343]);
+    assert.ok(report.totals.runsText.startsWith((1123).toLocaleString(locale) + " "));
+    assert.ok(report.totals.creditsText.startsWith((436343).toLocaleString(locale) + " "));
+    assert.deepEqual(report.channels.map(row => [row.name, row.runsCount, row.creditsValue]),
+      [["Slack", 1000, 400000], [want.untitled, 100, 36000], ["Web", 15, 200]]);
+    assert.deepEqual([report.otherChannels?.name, report.otherChannels?.runsCount, report.otherChannels?.creditsValue], [want.other, 8, 143]);
+    assert.deepEqual(report.tasks.map(row => [row.name, row.isPrivate, row.runsCount, row.creditsValue]),
+      [["Q&A · [draft] (v1.2) \\ *new*", false, 26, 1000], [want.private, true, 1, 0], [want.untitled, false, 1, 1]]);
+    assert.equal(report.tasks[1].runsText, want.one);
+    assert.match(report.tasks[1].creditsText, /^<1 /);
+    assert.match(report.highlights ?? "", /Q&A · \[draft\] \(v1\.2\) \\ \*new\*/);
+    assert.deepEqual([report.channelsEmpty, report.tasksEmpty], [null, null]);
+    assert.deepEqual([report.timeValue, report.timeNote], [`140 ${want.unit}`, want.note]);
+    assert.doesNotMatch(JSON.stringify(report), CURRENCY);
+    assert.match(parseUsageReportMarkdown(buildUsageReportMarkdown(busy, locale, "Slack leads."))?.highlights ?? "", /Slack leads\.$/);
+
+    const manual = parseUsageReportMarkdown(buildUsageReportMarkdown({ ...busy, byTask: [] }, locale));
+    assert.ok(manual?.tasksEmpty && manual.highlights);
+    assert.deepEqual([manual.tasks, manual.timeValue], [[], `0 ${want.unit}`]);
+
+    const quiet = parseUsageReportMarkdown(buildUsageReportMarkdown(
+      { ...usage, totals: { totalMicros: "0", turnCount: 0 }, byChannel: [], byTask: [] }, locale));
+    assert.ok(quiet?.channelsEmpty && quiet.tasksEmpty);
+    assert.deepEqual([quiet.channels, quiet.otherChannels, quiet.highlights, quiet.totals.runsCount, quiet.totals.creditsValue], [[], null, null, 0, 0]);
+  }
+});
+
+test("a report in another format is not read into fields", () => {
+  const markdown = buildUsageReportMarkdown(usage, "en");
+  for (const other of ["", "current", "# Report\n\nText", markdown.replace("### Highlights", "### Notes"), markdown.replace("10 runs", "ten runs"),
+    markdown.replace("- Slack", "Slack"), markdown + "\n\nMore"]) {
+    assert.equal(parseUsageReportMarkdown(other), null);
   }
 });
 

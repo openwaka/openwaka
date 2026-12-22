@@ -5,19 +5,37 @@ test("billing: admins generate and regenerate the usage report, members have no 
   const admin = await t.user("Alex Chen");
   const team = await t.team(admin, "Northwind");
   const member = await t.member(admin, team, "Maya Silva");
-  const chat = randomUUID();
-  await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType") VALUES ($1,$2,'slack',$1,'group')`, [chat, team.id]);
-  const task = randomUUID();
-  await t.query(`INSERT INTO reminder
-    (id, "organizationId", "chatId", "createdByUserId", title, instruction, visibility, kind, "timeZone", "localStart", "updatedAt")
-    VALUES ($1,$2,$3,$4,'Weekly sales report','Summarize sales','org','once','UTC',now(),now())`, [task, team.id, chat, admin.userId]);
-  for (let i = 0; i < 8; i++) {
+  const chats = {};
+  for (const platform of ["slack", "web", "whatsapp", "telegram"]) {
+    chats[platform] = randomUUID();
+    await t.query(`INSERT INTO chat (id, "organizationId", platform, "channelId", "chatType") VALUES ($1,$2,$3,$1,'group')`,
+      [chats[platform], team.id, platform]);
+  }
+  const tasks = { "Weekly sales report": "org", "Personal forecast": "personal" };
+  for (const [title, visibility] of Object.entries(tasks)) {
+    tasks[title] = randomUUID();
+    await t.query(`INSERT INTO reminder
+      (id, "organizationId", "chatId", "createdByUserId", title, instruction, visibility, kind, "timeZone", "localStart", "updatedAt")
+      VALUES ($1,$2,$3,$4,$5,'Summarize sales',$6,'once','UTC',now(),now())`, [tasks[title], team.id, chats.slack, member.userId, title, visibility]);
+  }
+  // Every run costs 50 credits.
+  async function run(daysAgo, platform, task) {
     const turn = randomUUID();
-    await t.query(`INSERT INTO message (id, "organizationId", "chatId", role, parts, "turnId", "createdByUserId", "costMicrosUsd", status)
-      VALUES ($1,$2,$3,'user','[]',$1,$4,NULL,NULL), ($5,$2,$3,'assistant','[]',$1,NULL,125000,'done')`,
-      [turn, team.id, chat, member.userId, randomUUID()]);
-    if (i < 3) await t.query(`INSERT INTO reminder_occurrence (id, "reminderId", "messageId", "scheduledAt", status)
-      VALUES ($1,$2,$3,$4,'executed')`, [randomUUID(), task, turn, new Date(Date.now() - i * 86_400_000)]);
+    const at = new Date(Date.now() - daysAgo * 86_400_000 - 2_000).toISOString();
+    await t.query(`INSERT INTO message (id, "organizationId", "chatId", role, parts, "turnId", "createdByUserId", "costMicrosUsd", status, "createdAt")
+      VALUES ($1,$2,$3,'user','[]',$1,$4,NULL,NULL,$6), ($5,$2,$3,'assistant','[]',$1,NULL,125000,'done',$6)`,
+      [turn, team.id, chats[platform], member.userId, randomUUID(), at]);
+    if (task) await t.query(`INSERT INTO reminder_occurrence (id, "reminderId", "messageId", "scheduledAt", status)
+      VALUES ($1,$2,$3,$4,'executed')`, [randomUUID(), tasks[task], turn, at]);
+  }
+  // 30 days: 60 Slack, 20 web, 6 WhatsApp, 4 Telegram and 10 scheduled runs.
+  for (let day = 0; day < 30; day++) {
+    for (let i = 0; i < [2, 3, 1, 4, 2, 0][day % 6]; i++) await run(day, "slack");
+    if (day % 3) await run(day, "web");
+    if (day % 5 === 1) await run(day, "whatsapp");
+    if (day % 8 === 2) await run(day, "telegram");
+    if (day % 4 === 0 && day < 28) await run(day, "slack", "Weekly sales report");
+    if (day % 10 === 3) await run(day, "slack", "Personal forecast");
   }
 
   const page = await t.page(admin, { viewport: { width: 1280, height: 900 } });
@@ -38,13 +56,31 @@ test("billing: admins generate and regenerate the usage report, members have no 
 
   await page.getByRole("button", { name: "Generate report" }).click();
   await page.getByRole("button", { name: "Regenerate" }).waitFor();
-  const text = await page.getByRole("region", { name: "Reports" }).innerText();
+  const report = page.getByRole("region", { name: "Reports" });
+  const days = report.getByRole("group", { name: /Runs per day/ }).getByRole("button");
+  await t.waitFor(async () => await days.count() === 30);
+  const text = await report.innerText();
   t.assert.match(text, /Generated /);
-  t.assert.match(text, /8 runs · \d+ credits/);
-  t.assert.match(text, /Waka ran “Weekly sales report” 3 times for the team\./);
-  t.assert.match(text, /15 min/);
+  t.assert.match(await report.locator("dl").innerText(), /Runs\s+100\s+Credits used\s+5,000\s+Estimated time saved\s+50 min/);
+  t.assert.match(text, /Waka ran “Weekly sales report” 7 times for the team\./);
   t.assert.doesNotMatch(text, /\p{Sc}|USD/u);
-  await t.screenshot(page, "report", { caption: "The report covers 30 days of team runs in credits." });
+  await report.getByRole("img", { name: "Top channels: Slack 60%, Web 20%, Scheduled tasks 10%, Other 10%" }).waitFor();
+  const recurring = await report.getByRole("region", { name: "Recurring work" }).innerText();
+  t.assert.match(recurring, /Weekly sales report\s+7 runs · 350 credits\s+Private tasks\s+3 runs · 150 credits/);
+  t.assert.doesNotMatch(text, /Personal forecast/);
+  await t.screenshot(page, "report", { caption: "The report shows 30 days of team runs in credits, with a daily chart and the channel shares." });
+
+  await days.last().hover();
+  const today = await days.last().getAttribute("aria-label");
+  t.assert.match(today, /Runs: 3 · Credits: 150$/);
+  await page.getByRole("tooltip", { name: today, exact: true }).waitFor();
+  await t.screenshot(page, "daily", { caption: "Each day shows its runs and credits on hover or focus." });
+
+  // Firefox has no clipboard permission to grant, so the page's own write is recorded.
+  await page.evaluate(() => { navigator.clipboard.writeText = async value => { window.copiedReport = value; }; });
+  await report.getByRole("button", { name: "Copy" }).click();
+  await report.getByRole("button", { name: "Copied" }).waitFor();
+  t.assert.match(await page.evaluate(() => window.copiedReport), /^## Workspace impact\n[^]*100 runs · 5,000 credits/);
 
   const self = await t.page(member);
   await self.goto("/billing?tab=reports");

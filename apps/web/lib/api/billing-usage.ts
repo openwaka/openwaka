@@ -42,7 +42,7 @@ export type UsageBreakdown = {
   from: string;
   to: string;
   totals: Spend;
-  daily: { date: string; totalMicros: string }[];
+  daily: (Spend & { date: string })[];
   byTask: TaskSpend[];
   byChannel: (Spend & { channel: string })[];
 } & ({ scope: "team"; byMember: MemberSpend[] } | { scope: "self" });
@@ -88,9 +88,9 @@ async function aggregateUsage(
   // Fixed windows include today and the preceding N-1 UTC calendar days.
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   const from = effectiveRange === "cycle" ? start! : new Date(today - (parseInt(effectiveRange, 10) - 1) * DAY_MS);
-  const dates = new Map<string, string>();
+  const dates = new Map<string, Spend>();
   for (let day = Math.floor(from.getTime() / DAY_MS) * DAY_MS; day <= today; day += DAY_MS) {
-    dates.set(new Date(day).toISOString().slice(0, 10), "0");
+    dates.set(new Date(day).toISOString().slice(0, 10), { totalMicros: "0", turnCount: 0 });
   }
 
   // Both model and paid data IDs are opaque hashes. Sum every cost once, counting the
@@ -142,7 +142,7 @@ async function aggregateUsage(
     const { totalMicros, turnCount } = row;
     switch (row.kind) {
       case "total": totals = { totalMicros, turnCount }; break;
-      case "day": dates.set(row.day, totalMicros); break;
+      case "day": dates.set(row.day, { totalMicros, turnCount }); break;
       case "member":
         byMember.push({ userId: row.userId, name: row.name ?? "Unattributed usage", email: row.email, totalMicros, turnCount });
         break;
@@ -157,7 +157,7 @@ async function aggregateUsage(
   }
   return {
     range, effectiveRange, from: from.toISOString(), to: now.toISOString(), totals, byTask, byChannel,
-    daily: Array.from(dates, ([date, totalMicros]) => ({ date, totalMicros })),
+    daily: Array.from(dates, ([date, spend]) => ({ date, ...spend })),
     ...(admin ? { scope: "team" as const, byMember } : { scope: "self" as const }),
   };
 }

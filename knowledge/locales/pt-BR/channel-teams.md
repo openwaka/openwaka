@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: 2da220714f55
+source: 5451eace3cc2
 ---
 
 ## O que faz
@@ -24,7 +24,7 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 ## Como usar
 
 - Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. Você pode pedir que a Waka use uma conta já conectada pela equipe. Todos na conversa podem ver a resposta.
-- Depois de perguntar em uma conversa externa, confira o rascunho no seu chat privado do Teams. Se ele não chegar, envie uma mensagem privada à Waka. Você tem 24 horas para aprovar o envio do texto à discussão original. Se a lista de participantes mudar ou não puder ser verificada, a Waka não publica o texto.
+- Depois de perguntar em uma conversa externa, confira o rascunho no seu chat privado do Teams. Selecione **Ver conversa** para conferir o destino. Se ele não chegar, envie uma mensagem privada à Waka. Você tem 24 horas para aprovar o envio do texto à discussão original. Se a lista de participantes mudar ou não puder ser verificada, a Waka não publica o texto.
 - No chat privado, anexe um arquivo ou cole uma imagem PNG, JPEG, GIF ou WebP. Você pode enviar o anexo sozinho ou com uma pergunta. Cada mensagem aceita até 10 arquivos que somem no máximo 25 MiB. Se a Waka não conseguir ler um arquivo, envie-o de novo ou carregue-o no chat na web.
 - Para perguntar sobre um arquivo em um canal ou grupo interno, mencione **@Waka** e anexe o arquivo ou cole o link de compartilhamento completo do SharePoint em uma linha separada. Se o Teams enviar apenas o caminho do arquivo, use o cartão de envio ou cole o link de compartilhamento. Com a leitura direta habilitada, a Waka pode responder na discussão se o link de compartilhamento permitir que pessoas da sua organização Microsoft baixem o arquivo e ela confirmar que todos na conversa são da organização. Caso contrário, oferece um cartão de envio. Para receber uma resposta privada, reenvie o arquivo no chat particular. Para receber a resposta na discussão original, abra o cartão de envio e entre na Waka. Só quem fez a menção pode usar o link, uma única vez, em até 15 minutos. Envie de 1 a 10 arquivos que somem no máximo 25 MiB. A Waka guarda uma cópia na caixa de entrada do seu espaço pessoal e confere quem ainda participa da conversa antes de responder nela. Se você usa apenas o Teams e não tem acesso à Waka pela web, use o chat privado.
 - Peça à Waka um arquivo pronto, como uma planilha. No chat privado, aceite o cartão em até 15 minutos para salvar o arquivo no seu OneDrive (até 25 MiB). Aguarde o arquivo. Se a entrega não for confirmada, confira o OneDrive antes de pedir de novo. Em um grupo ou canal interno, abra o cartão de download e entre na Waka para baixar o arquivo (até 100 MiB). O cartão de download expira em sete dias. O download começa automaticamente após o login. Se necessário, selecione **Tentar baixar novamente** ou **Abrir área de trabalho**.

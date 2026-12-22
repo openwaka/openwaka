@@ -58,6 +58,19 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
       statuses.push(body.text);
     } else if (pathname.endsWith("/" + dm + "/activities")) {
       const content = body.attachments[0].content;
+      const link = content.actions.at(-1);
+      assert.equal(link.type, "Action.OpenUrl");
+      const url = new URL(link.url);
+      assert.equal(url.origin, "https://teams.microsoft.com");
+      assert.equal(url.pathname, "/l/message/" + room + "/root");
+      assert.ok(!content.body[0].inlines[0].text.includes(room));
+      if (scope === "channel") {
+        assert.equal(url.searchParams.get("tenantId"), tenantId);
+        assert.equal(url.searchParams.get("parentMessageId"), "root");
+        assert.ok(url.searchParams.get("groupId"));
+      } else {
+        assert.equal(url.searchParams.get("context"), '{"contextType":"chat"}');
+      }
       const id = randomUUID();
       cards.push({ id, value: content.actions[0]?.data, preview: content.body[1].inlines[0].text });
       return Response.json({ id });

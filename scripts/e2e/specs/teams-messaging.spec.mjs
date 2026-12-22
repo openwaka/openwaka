@@ -573,6 +573,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.deepEqual(posts.slice(beforeDraft).filter(p => JSON.stringify(p).includes(draftAnswer)), [preview]);
     t.assert.equal(prompts.length, beforeReview + 1, "only the member's mention reached the model");
     t.assert.ok(prompts[beforeReview].input.includes(reviewQuestion));
+    const original = new URL(draftCard.actions.find(a => a.type === "Action.OpenUrl").url);
+    t.assert.equal(original.pathname, "/l/message/partner-channel/partner-root");
+    t.assert.equal(original.searchParams.get("groupId"), hostTeam);
+    t.assert.ok(!JSON.stringify(draftCard.body).includes("partner-channel"));
     const postAction = draftCard.actions.find(a => a.type === "Action.Submit" && a.data?.decision === "post");
     t.assert.ok(postAction);
     const submit = { value: postAction.data, replyToId: preview.id };

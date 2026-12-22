@@ -391,7 +391,7 @@ A Waka team admin controls automatic membership in Chat apps. It defaults to on 
 
 With both the Teams pilot and the [external permissions flag](deploy/env.md#microsoft-teams) enabled for the linked organization, an existing Waka member verified as an internal employee can explicitly mention the bot in a group chat or channel with an external audience, including a known shared channel. The audience must be verifiable. These mentions never create membership. Requests from guests or federated participants are ineligible. The preview accepts text only and excludes attachments, unmentioned follow-ups, scheduled tasks, memory and integrations.
 
-The requester reviews the draft in their personal Teams chat and has 24 hours to approve sharing it in the original thread. A personal message can retry delivery of a pending review. The draft stays private unless the requester approves and Waka rechecks access and the exact original roster. A changed or unverifiable audience prevents delivery.
+The requester can open the original conversation from the private card without approving it. The [review card](../apps/web/agent/lib/teams-draft.ts) builds the Teams link from the verified room and reply anchor, using the pinned host for channels. The requester reviews the draft in their personal Teams chat and has 24 hours to approve sharing it in the original thread. A personal message can retry delivery of a pending review. The draft stays private unless the requester approves and Waka rechecks access and the exact original roster. A changed or unverifiable audience prevents delivery.
 
 ### Files in private Teams chats
 

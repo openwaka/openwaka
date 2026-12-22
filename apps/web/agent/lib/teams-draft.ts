@@ -7,6 +7,7 @@ import { z } from "zod";
 import { readTeamsSettings } from "../../lib/teams-config";
 import { memberLocale } from "./connector-sign-in";
 import { installedTeamsHandle, teamsRetryCheck } from "./teams-directory";
+import { teamsChannelHost } from "./teams-history";
 import { externalRoom } from "./teams-external";
 import { currentTeamsSender } from "./teams-member";
 import { connectorFetch } from "./teams-messaging";
@@ -74,6 +75,23 @@ async function privateOwner(item: Draft, activity: Input, target: TeamsHandle) {
     await currentTeamsSender(activity, target, a);
 }
 
+const openThread = { en: "View conversation", zh: "查看原会话", de: "Unterhaltung öffnen", "pt-BR": "Ver conversa" };
+
+async function conversationLink({ attrs, room }: Draft) {
+  const message = attrs.teamsReplyToId;
+  const url = new URL("https://teams.microsoft.com/l/message/" + encodeURIComponent(room) + "/" + encodeURIComponent(message));
+  if (attrs.teamsConversationType === "channel") {
+    const group = await teamsChannelHost({ orgId: attrs.orgId, connectionId: attrs.teamsConnectionId, room });
+    if (!group) return;
+    url.searchParams.set("tenantId", attrs.teamsTenantId);
+    url.searchParams.set("groupId", group);
+    url.searchParams.set("parentMessageId", message);
+  } else {
+    url.searchParams.set("context", JSON.stringify({ contextType: "chat" }));
+  }
+  return url.href;
+}
+
 const receipt = z.object({ id });
 
 async function preview(item: Draft, target: TeamsHandle, lease: string, until: number, activity?: Input) {
@@ -92,6 +110,8 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
 
   const copy = labels[item.locale];
   const literal = (text: string) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text }] });
+  const url = await conversationLink(item);
+  if (!url) return false;
   const parts = item.text.match(/[\s\S]{1,3000}/gu)!;
   for (const [i, part] of parts.entries()) {
     if (!await allowed()) return false;
@@ -99,8 +119,9 @@ async function preview(item: Draft, target: TeamsHandle, lease: string, until: n
     const actions = final ? (["post", "reject"] as const).map((decision, index) => ({
       type: "Action.Submit", title: index === 0 ? copy[1] : copy[2], data: { wakaDraft: item.token, decision },
     })) : [];
-    const content = { type: "AdaptiveCard", version: "1.5", actions, body: [
-      literal(copy[0] + " " + item.room + " / " + item.attrs.teamsReplyToId + (parts.length > 1 ? " (" + (i + 1) + "/" + parts.length + ")" : "")), literal(part),
+    const content = { type: "AdaptiveCard", version: "1.5",
+      actions: [...actions, { type: "Action.OpenUrl", title: openThread[item.locale], url }], body: [
+      literal(copy[0] + (parts.length > 1 ? " (" + (i + 1) + "/" + parts.length + ")" : "")), literal(part),
     ] };
     const path = "/v3/conversations/" + encodeURIComponent(dm) + "/activities";
     const result = await teamsRetryCheck.run(allowed, () => target.request(path, { type: "message",

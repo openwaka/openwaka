@@ -1,6 +1,6 @@
 ---
 name: ai-visibility-check
-description: Check how ChatGPT, Gemini, Perplexity and Google AI Mode answer buyer questions about a brand's category — who gets recommended, in what order, which sources are cited and how the brand is described — using built-in AIsa AI-answer tools, then deliver a short verdict, 3 concrete fixes and an Excel question × engine matrix. Use when asked "how do ChatGPT / Gemini / Perplexity answer questions about my brand or category", "are we recommended when people ask AI for the best X", AI search visibility, GEO / AEO audit, or share of voice in AI answers.
+description: Check how ChatGPT, Gemini, Perplexity and Google AI Mode answer buyer questions about a brand's category — who gets recommended, in what order, which sources are cited and how the brand is described — using built-in AIsa AI-answer tools, then deliver a Waka Doc with a verdict and 3 fixes, plus an Excel question × engine matrix. Use when asked "how do ChatGPT / Gemini / Perplexity answer questions about my brand or category", "are we recommended when people ask AI for the best X", AI search visibility, GEO / AEO audit, or share of voice in AI answers.
 allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
@@ -12,7 +12,8 @@ Read `references/aisa-tools.md` for the pinned tool, exact argument shapes and p
 
 ## Budget & Scope
 
-- **Hard user caps**: Treat any user-stated question count, engine list, country or USD limit as a hard ceiling. Skip anything the user excludes.
+- **Hard user caps**: Treat any user-stated question count, engine list, country or USD limit as a hard ceiling.
+- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of question count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
 - **Defaults when unspecified**: 3 buyer questions × 4 engines (ChatGPT, Gemini, Perplexity, Google AI Mode), country `US`, max `$0.50` total AIsa spend. These calls are priced per answer (ChatGPT and Gemini ≈ $0.063 each), so 3 questions on all 4 engines cost $0.4314.
 - **Fit the cap before running**: Compute the batch total from the per-engine prices. If it exceeds the cap, drop questions first, then the costliest engines (ChatGPT, Gemini) — tell the user which were dropped. Up to 5 questions fit on Perplexity + Google AI Mode alone for under $0.09.
 - **Quote first, one batch**: Put every question × engine call into **one** `aisa_quote()` → `aisa_run()` batch (max 20 calls) and show the quoted total before running. Never re-ask an answer you already have.
@@ -58,12 +59,12 @@ It prints the rank grid (question × engine), brand counts (answers naming / nam
 From that output, write the verdict and **3 concrete fixes**, each naming the question/engine it targets and the page or source to win (for example: a page answering the question where the brand is missing; getting listed on a third-party page the engines cite for competitors; correcting a description the answers repeat).
 
 ### Step 5: Deliver
-Attach the workbook with `send_file()`. Publish a Waka Doc with `publish_doc()` only when the user asks for a written brief or the run has 5+ questions; when publishing a Doc, pass the workbook path in `attachments` so Doc readers can download it directly.
+Attach the workbook with `send_file()`. Publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Use only the script's rank grid and counts for a question × engine table. Flag missing answers and the snapshot date, then give the 3 fixes from Step 4. Pass `outputs/<brand>-ai-visibility-<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
 
 ## Chat Reply Format
 
-Short and phone-readable, in the user's language; the file holds the detail:
-- **Line 1**: verdict in one sentence — e.g. "Asana is named in 12 of 12 answers but named first in only 3" — plus the workbook name and actual AIsa spend.
+Short and phone-readable, in the user's language. Leave details in the Doc and workbook. Mention only delivered items.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, one-sentence verdict (answers naming the brand vs. naming it first) and actual AIsa spend.
 - **2–3 bullets**: where the brand is strongest and weakest (question × engine), who is named ahead of it, and whether its own site is cited.
 - **3 numbered fixes**, one line each.
 - **Final line**: one next step (e.g. re-run the same questions monthly with `schedule_task()` to track movement — when scheduling, state this run's AIsa cost, suggest a per-run cap with a small buffer, and pass `aisaBudgetUsd`).

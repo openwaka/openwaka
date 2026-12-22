@@ -1,6 +1,6 @@
 ---
 name: competitor-site-intel
-description: Size up 1–3 websites with built-in AIsa traffic and SEO data — monthly visits, search traffic and its trend, authority and backlinks, top organic keywords — then deliver a plain-language comparison, 3 concrete moves, and an Excel workbook. Use when asked to "analyze xxx.com", check a site's traffic, where its visitors come from, backlinks or top keywords, or "compare my site with competitor A and B".
+description: Size up 1–3 websites with built-in AIsa traffic and SEO data — monthly visits, search traffic and its trend, authority and backlinks, top organic keywords — then deliver a Waka Doc with a comparison and 3 concrete moves, plus an Excel workbook. Use when asked to "analyze xxx.com", check a site's traffic, where its visitors come from, backlinks or top keywords, or "compare my site with competitor A and B".
 allowed-tools: aisa_quote aisa_run aisa_get_schema aisa_search bash write_file read_file publish_doc send_file
 ---
 
@@ -12,7 +12,8 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, exact argument shape
 
 ## Budget & Scope
 
-- **Hard user caps**: Treat any user-stated domain count, market, metric list or USD spend limit as a hard ceiling. Skip anything the user excludes.
+- **Hard user caps**: Treat any user-stated domain count, market, metric list or USD spend limit as a hard ceiling.
+- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of domain count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
 - **Defaults when unspecified**: `1–3` domains (hard max `5`), US search market, max `$0.50` total AIsa spend. The default 4-call bundle costs about `$0.065` per domain (about `$0.20` for 3 domains).
 - **One batch, one approval**: Build every domain's default calls into **one** `aisa_quote()` → `aisa_run()` batch. Tell the user the quoted total before running. If the quote exceeds the cap, drop the keyword lists first, then the least important domain, and say what was cut — never split into repeated small approvals.
 - **Unchecked channels**: Total all-channel visits, non-search channel mix, and top-country breakdowns are not included in the default bundle. Mark them **Unverified (not available)** rather than inventing estimates.
@@ -57,12 +58,12 @@ From the digest only, decide in plain words:
 - **3 concrete moves** for the user's site (or for a newcomer if no own site): each names the page, keyword or link gap it comes from.
 
 ### Step 5: Deliver
-Attach the workbook with `send_file()`. Name it `<domains>_<YYYY-MM-DD>.xlsx`. When also publishing a written report with `publish_doc()`, pass the workbook path in `attachments` so readers of the Doc page or shared link can download it directly, and link to the Doc URL using standard Markdown (`[Title](url)`).
+Send `<domains>_<YYYY-MM-DD>.xlsx` with `send_file()`. Publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Use only the digest for a site comparison table with sources. Flag estimates, disagreements and unchecked metrics, then give the 3 moves from Step 4. Pass `outputs/<domains>_<YYYY-MM-DD>.xlsx` in `attachments` for direct download from the Doc or a shared link.
 
 ## Chat Reply Format
 
-Short and phone-readable, in the **user's language**; the file holds the detail:
-- **Line 1**: The verdict in one sentence (who leads, on what) + actual AIsa spend.
+Short and phone-readable, in the **user's language**. Leave details in the Doc and workbook. Mention only delivered items.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, the verdict in one sentence (who leads, on what) + actual AIsa spend.
 - **3 one-line bullets**: the 3 moves, each tied to a number from the digest.
 - **1 caveat line**: what is an estimate or **Unverified** (e.g. channel mix not bought, estimates disagree).
 - **Final line**: One next step, by skill slug when it fits: `keyword-niche-research` to size the keyword gaps, `ai-visibility-check` to see how AI assistants describe these brands, or a monthly re-check via `schedule_task()` (when scheduling, tell the user this run's AIsa cost and suggest a per-run cap such as `$0.50` for 1–3 domains, then pass `aisaBudgetUsd` so batch lookups run automatically).

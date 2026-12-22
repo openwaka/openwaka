@@ -11,6 +11,7 @@ import { GET } from "../../app/api/orgs/[orgId]/browser-sign-ins/route";
 import { setSessionResolverForTests } from "../../lib/auth/session-user";
 import { readLiveBrowser } from "../../lib/browser-live";
 import { hasBrowserSignIn, openBrowserSignIn, pruneBrowserSignIns, saveBrowserSignIn } from "../../lib/browser-sign-in";
+import { userSettings } from "../tools/user_settings";
 import { approvalCard } from "./approval-fixture";
 import { browse, browserSetup, FORM } from "./browser-fixture";
 import { takeBrowserBack } from "./browser-hand-over";
@@ -241,6 +242,26 @@ for (const [name, target, visibility, attributes] of [
     assert.deepEqual([page().url, page().signedIn], [ACCOUNT, undefined]);
   });
 }
+
+test("in their one-to-one chat the person lists and removes a website, and in a room they do neither", async t => {
+  const { f, web, call, owner, rows, save } = await setup(t);
+  const websites = async (ctx: object = web) => (await call(userSettings, { action: "get" }, ctx)).signedInWebsites;
+  const remove = (website: string, more = {}, ctx: object = web) => call(userSettings, { action: "remove_signed_in_website", website, ...more }, ctx);
+  assert.deepEqual(await websites(), []);
+  await saveBrowserSignIn(owner, "mail.example", {}, [], new Date().toISOString());
+  await save();
+  const room = f.makeContext("CROOM");
+  assert.equal(await websites(room), undefined, "the others in the room do not see it");
+  await assert.rejects(remove(SITE, {}, room), /In their one-to-one chat/);
+  await assert.rejects(remove(SITE, { name: "Ada" }), /only one website/);
+  await assert.rejects(remove("example"), /not signed in to that website/);
+  await assert.rejects(call(userSettings, { action: "update", name: "Ada", website: SITE }), /Use remove_signed_in_website/);
+  assert.deepEqual(await websites(), [SITE, "mail.example"]);
+  assert.equal((await remove("Shop.example")).removed, SITE);
+  assert.deepEqual((await rows()).map(({ site }) => site), ["mail.example"]);
+  process.env.WAKA_FLAG_CLOUD_BROWSER = "";
+  assert.equal(await websites(), undefined);
+});
 
 test("a removed or unused sign-in is not loaded, and a running browser does not bring it back", async t => {
   const { web, page, change, call, owner, rows, remove, signIn, save } = await setup(t);

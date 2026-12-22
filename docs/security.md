@@ -80,7 +80,7 @@ The [cloud browser](agent.md#cloud-browser) runs in a second sandbox that has no
 
 When a website needs a sign-in, the requester does it themselves in that browser, on a [page only they can open](agent.md#live-view-and-take-over). Waka does not ask for the password, does not see or store what they type, and takes unsent text out of form fields before the agent continues. Text left in a rich text editor, such as a mail draft, stays and the agent can read it. The page connects to the sandbox on one public port, which accepts only tickets that our server signs for the requester, valid once and for 30 seconds. After the sign-in the browser reaches only the hosts that pages contacted while the person had control. That includes third parties those pages load from, not only the sites the person opened. The agent's first step on each of them still needs an approval. What the signed-in website shows is visible to the agent.
 
-If the person ticks **Stay signed in** on that page, Waka stores that one site's cookies and `localStorage`, encrypted, for [their own private chats and personal scheduled tasks](agent.md#stay-signed-in). Whoever can read the database and the encryption key could use such a session until the website ends it. The person removes it in Profile, and it is deleted after 30 days without use.
+If the person ticks **Stay signed in** on that page, Waka stores that one site's cookies and `localStorage`, encrypted, for [their own private chats and personal scheduled tasks](agent.md#stay-signed-in). Whoever can read the database and the encryption key could use such a session until the website ends it. The person removes it in Profile or in chat, and it is deleted after 30 days without use.
 
 ## Who can install skills
 

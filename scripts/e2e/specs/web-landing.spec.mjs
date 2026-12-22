@@ -345,6 +345,28 @@ test("web: a creator can estimate a post from the localized footer and reach the
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
+test("web: the German creator page uses formal address and capitalizes reach metrics", async (t) => {
+  const page = await t.page(null, { locale: "de", viewport: { width: 1280, height: 860 } });
+  await page.goto("/de/creator-program#rewards-Instagram");
+  await page.getByRole("heading", { level: 1, name: /Sie Ihre Arbeit/ }).waitFor();
+  await page.locator('#rewards-Instagram[aria-pressed="true"]').waitFor();
+  t.assert.match(await page.title(), /Ihre Beiträge/);
+  const intro = page.locator("#rewards > .cp-lede");
+  t.assert.match(await intro.innerText(), /organische Aufrufe/);
+  t.assert.match(await page.locator("#requirements").innerText(), /Markieren Sie OpenWaka/);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await t.screenshot(page, "creator-de", { caption: "German visitors see the formal address used across the website.", fullPage: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#rewards-LinkedIn").click();
+  t.assert.match(await intro.innerText(), /organische Impressionen/);
+  await page.locator("#ideas .idea-menu button").nth(1).click();
+  t.assert.match(await page.locator("#idea-detail").innerText(), /Lassen Sie Waka/);
+  await t.screenshot(page, "creator-de-ideas", { caption: "The German sharing ideas keep the same tone on mobile.", locator: page.locator("#ideas") });
+  t.assert.doesNotMatch(await page.locator("main").textContent(), /\b(?:du|dich|dir|dein(?:e|em|en|er|es)?)\b/i);
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
 test("web: signed in, the landing entry buttons open the console", async (t) => {
   const user = await t.user("Ada");
   await t.team(user, "Ada Team");

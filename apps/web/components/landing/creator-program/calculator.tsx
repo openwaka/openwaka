@@ -38,7 +38,7 @@ export function RewardCalculator({ copy: c, locale, children }: Props) {
   return (
     <section id="rewards" className="page-width cp-rewards" aria-labelledby="cp-reward-title">
       <h2 id="cp-reward-title">{c.title}</h2>
-      <p className="cp-lede">{c.intro.replace("{metric}", metric.toLocaleLowerCase(locale))}</p>
+      <p className="cp-lede">{c.intro.replace("{metric}", locale === "de" ? metric : metric.toLocaleLowerCase(locale))}</p>
       <div className="cp-tabs" role="group" aria-label={c.nav}>
         {platforms.map(name => (
           <button key={name} id={"rewards-" + name} type="button" aria-pressed={platform === name}

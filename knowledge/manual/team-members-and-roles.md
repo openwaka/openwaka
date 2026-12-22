@@ -16,7 +16,7 @@ ownerDoc: docs/auth-and-teams.md
 A team is the group of people who share one Waka: its skills, team files, team connections and team memory. Everyone on a team has one of two roles:
 
 - Admin: manages the team. Admins invite and remove people, change roles, edit team settings, connect Slack, manage team skills, team connected accounts and custom MCP servers, and, when billing is on, change the plan and buy credits.
-- Members can view team tool permissions. Only admins set them. Only you can change them on your own account.
+- Members can view team tool permissions. Admins and whoever added the account set them. Only you can set your own account’s.
 - Member: uses Waka in web chat and in the chat apps they link, sees the member list and the team settings, adds and [shares](connected-accounts.md) their own accounts, and manages their own scheduled tasks.
 - Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.

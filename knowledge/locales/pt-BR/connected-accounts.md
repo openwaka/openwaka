@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas, compartilhadas e da equipe
 summary: Use uma conta conectada só você, compartilhe com pessoas específicas ou abra para toda a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 2ea87e3a0b1a
+source: 597f4ca0daf0
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Toda conta conectada pertence à sua equipe. Ela pode ser usada por:
 - **Pessoas específicas** (compartilhada). O titular escolhe até 50 pessoas, que podem usá-la em chats diretos e nas próprias tarefas agendadas pessoais. Outros membros e admins não a veem. O titular pode mudar a lista quando quiser, e o acesso termina na hora.
 - **Toda a equipe** (da equipe). Todos os membros e as tarefas agendadas da equipe podem usá-la. Admins podem adicionar uma, e qualquer membro pode transformar a própria conta em conta da equipe.
 
-O titular reconecta, renomeia ou desconecta contas privadas e compartilhadas. Nas contas da equipe, isso cabe aos admins.
+O titular gerencia uma conta privada ou compartilhada: acesso, nome, login e permissões das ferramentas. Uma conta da equipe é gerenciada por quem a adicionou e pelos admins. Mudar quem pode usar a conta mantém as permissões das ferramentas.
 
 Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nome de 1 a 40 caracteres, único para aquele serviço na equipe. A Waka usa o nome para escolher a conta certa.
 
@@ -21,20 +21,20 @@ Um serviço pode ter várias contas, por exemplo duas lojas. Cada uma tem um nom
 
 Em **Integrações**, as abas **Todas** e **Conectadas** mostram um cartão por serviço. O cartão mostra separadamente quantas contas da equipe, compartilhadas e privadas estão ativas. Abra o serviço para ver o status de cada conta e quem a adicionou ou compartilhou. Os totais dos grupos **Equipe**, **Compartilhado** e **Privado** também incluem contas com status **Reconectando** ou **Sessão expirada**.
 
-Um admin pode transformar uma conta da equipe na própria conta privada, o que também encerra o uso dela em canais externos. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
+Você pode mudar uma conta da equipe que gerencia de volta para **Somente eu** ou **Pessoas específicas**. Ela passa a ser sua, e o uso em canais externos termina. Onde as permissões externas do Slack Connect estiverem ativadas para a equipe, só admins podem abrir a aba **Acesso** de uma conta da equipe em Integrações e ativar **Permitir em canais externos** (desativado por padrão); contas liberadas exibem o selo **External**.
 
 ## Como usar
 
 - Diga o nome da conta quando fizer diferença: "publique isto na conta da loja da UE".
-- Para mudar quem pode usar sua conta, abra-a em Integrações e escolha uma opção em **Acesso**. Em **Pessoas específicas**, busque por nome ou e-mail, selecione as pessoas e salve. Em **Toda a equipe**, confirme com **Compartilhar com toda a equipe**; a partir daí, só um admin pode mudar isso.
+- Para mudar quem pode usar sua conta, abra-a em Integrações e escolha uma opção em **Acesso**. Em **Pessoas específicas**, busque por nome ou e-mail, selecione as pessoas e salve. Em **Toda a equipe**, confirme com **Compartilhar com toda a equipe**. Você e os admins podem mudar isso quando quiserem.
 - Uma conta compartilhada com você mostra de quem ela é. Você pode ver as permissões das ferramentas. **Remover da minha lista** encerra seu acesso.
 - Se mais de uma conta servir e a escolha fizer diferença, a Waka pergunta qual usar.
 - Chats diretos podem usar os três tipos. Salas internas verificadas do Slack usam só contas da equipe; se um admin desativar **Contas da equipe nos canais do Slack** em Apps de mensagens, elas usam apenas as contas privadas de quem perguntou. [Canais do Slack Connect](channel-slack.md) habilitados usam só contas da equipe com o selo **External**, e nenhuma quando essa opção está desativada. Salas não verificadas não têm acesso.
 - Para renomear, reconectar ou desconectar, abra a conta na página "Integrações". Ao renomear, a conta continua funcionando com o novo nome. Você também pode pedir para a Waka desconectar pelo chat uma conta que você gerencia (a Waka pede sua confirmação antes). Ao desconectar, o acesso é revogado e a conta é removida; para usá-la de novo, adicione-a outra vez.
 
-Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte suas próprias contas ali ou no chat. Para uma conta compartilhada ou da equipe, a Waka orienta você a procurar o titular ou um admin e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
+Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte ali ou no chat as contas que você gerencia. Para as outras, a Waka diz quem pode fazer isso e não envia link de login. Se a única conta do tipo escolhido expirou, a Waka a reconecta com o mesmo nome e acesso, a menos que você peça outra. Se várias expiraram, indique qual deseja reconectar. Conclua o login em andamento em até uma hora.
 
-Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes de consultar o serviço. Se faltar permissão, escolha uma conta com acesso ou reconecte a sua em Integrações. Nos outros casos, peça ao titular ou, para uma conta da equipe, a um administrador. Se a equipe usa um aplicativo próprio para entrar nesse serviço, antes de reconectar a conta, peça a um administrador que habilite a permissão necessária nas configurações de conexão do serviço em Integrações.
+Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes de consultar o serviço. Se faltar permissão, escolha uma conta com acesso ou reconecte em Integrações uma que você gerencia. Nos outros casos, peça ao titular ou, para uma conta da equipe, a um administrador ou a quem a adicionou. Se a equipe usa um aplicativo próprio para entrar nesse serviço, antes de reconectar a conta, peça a um administrador que habilite a permissão necessária nas configurações de conexão do serviço em Integrações.
 
 ## Limites
 
@@ -42,7 +42,7 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.
 - Em **Integrações**, abra a conta e escolha **Ferramentas**. Pesquise e ajuste uma ou todas de uma vez. **Restaurar padrões** remove as personalizações. Por padrão, envios, convites e ações destrutivas pedem aprovação. Um evento privado pode ser automático e ainda exigir aprovação ao incluir convidados.
 - **Desativar** bloqueia a ferramenta em todos os lugares. **Perguntar** exige aprovação até para ler. **Auto** permite ações individuais sem perguntar, inclusive em tarefas agendadas. Lotes ainda exigem revisão.
-- Em um chat interno verificado, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só o titular altera contas privadas e compartilhadas, e só admins alteram contas da equipe. Confira e aprove as mudanças no chat.
+- Em um chat interno verificado, pergunte “Quais ferramentas podem rodar na conta da loja?” ou peça “Desative os reembolsos na conta da loja da equipe”. Só quem gerencia a conta pode mudar as configurações. Confira e aprove as mudanças no chat.
 - Remover um membro da equipe remove as contas privadas e compartilhadas dele e o acesso dele às contas de outras pessoas. Excluir a equipe remove todas as contas dela.
 
 ## Equívocos comuns
@@ -51,4 +51,5 @@ Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes d
 - "Se minha conta privada expirar, a Waka usa a conta da equipe no lugar." A Waka não troca sozinha para outro tipo de conta; ela pergunta antes.
 - "As pessoas podem alterar uma conta que eu compartilho." Elas só podem usá-la ou removê-la da própria lista.
 - "Um admin pode transformar minha conta em conta da equipe." Só você pode.
-- "Um membro pode corrigir uma conta da equipe expirada." Só admins podem reconectar contas da equipe. Os membros veem "Somente um administrador pode gerenciar as conexões da equipe."
+- "Compartilhar com toda a equipe entrega minha conta aos admins." Você continua gerenciando a conta. Admins também podem gerenciá-la ou torná-la deles.
+- "Qualquer membro pode corrigir uma conta da equipe expirada." Só um admin ou quem a adicionou pode reconectá-la.

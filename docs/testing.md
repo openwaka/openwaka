@@ -232,7 +232,7 @@ pnpm e2e web-smoke --list        # list tests without starting the stack
 | `--bail` | Stop at the first failure |
 | `--list` | List the tests and exit |
 
-Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow one account from private to shared to team as its owner, a chosen teammate, another member and an admin, on desktop and in Chinese at 375 px. The [spec](../scripts/e2e/specs/web-connector-sharing.spec.mjs) copies its screenshots to `/tmp/openwaka-connector-sharing-screenshots/`. [Sharing tests](../apps/web/lib/api/connector-sharing.test.ts) cover the same roles across the API, direct chats, shared rooms and scheduled tasks.
+Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-sharing --report` to follow one account from private to shared to team and back as the member who connected it, a chosen teammate, another member and an admin, on desktop and in Chinese at 375 px. The [spec](../scripts/e2e/specs/web-connector-sharing.spec.mjs) copies its screenshots to `/tmp/openwaka-connector-sharing-screenshots/`. [Sharing tests](../apps/web/lib/api/connector-sharing.test.ts) cover the same roles across the API, direct chats, shared rooms and scheduled tasks.
 
 Run `WAKA_E2E_BROWSER=firefox pnpm e2e web-connector-tools --report` to check account permissions, search, persistence, bulk changes, member access and the Chinese phone layout. [Policy tests](../apps/web/agent/lib/connector-tool-policy.test.ts) exercise verified scheduler identities, live role changes and one-time approvals against disposable databases. [API tests](../apps/web/lib/api/connector-tools-api.test.ts) cover private ownership, team visibility, reset and the analytics payload.
 

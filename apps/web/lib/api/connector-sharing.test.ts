@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, test, type TestContext } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 import {
   CONNECTION_SHARE_LIMIT, db, listConnectionAccounts, markConnectionExpired, requireRow, setConnectionToolPolicy, tables,
@@ -60,10 +60,10 @@ async function setup(t: TestContext) {
   const owner = await join("Olivia"), peer = await join("Peer"), admin = await join("Admin", "admin");
   t.after(() => dropTestUsers(people));
 
-  const connect = async (ownerMemberId: string | null, accountLabel: string) => {
+  const connect = async (ownerMemberId: string | null, accountLabel: string, connectedByUserId = owner.userId) => {
     const id = randomUUID();
     await db.insert(tables.connection).values({
-      id, organizationId: orgId, provider: service, accountLabel, status: "active", connectedByUserId: owner.userId,
+      id, organizationId: orgId, provider: service, accountLabel, status: "active", connectedByUserId,
       connectedAccountId: `account-${accountLabel}`, remoteProjectId: "fixture", providerConfigId: "config",
       remoteUserId: ownerMemberId ?? orgId, ownerMemberId,
     });
@@ -301,8 +301,13 @@ test("a teammate cannot manage a shared account anywhere, but can leave it", asy
   assert.deepEqual(await visible(peer), [id]);
 });
 
-test("any member can give the team their own account, and only admins manage it afterwards", async (t) => {
-  const { orgId, owner, mate, peer, admin, id, share, connect, patch, grants, visible, row } = await setup(t);
+/** The changes that only an account's managers can save. Rename last: it is the one that would stick. */
+const MANAGED = (memberIds: string[]) => [
+  { scope: "personal", expectedScope: "team" }, { sharedMemberIds: memberIds }, { sharedMemberIds: [] }, { label: "Taken" },
+];
+
+test("a member who gives the team their own account keeps managing it in the console", async (t) => {
+  const { orgId, owner, mate, peer, admin, id, share, connect, patch, request, grants, visible, row } = await setup(t);
   await share(mate);
   const before = await row();
   assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 409, "the page showed older access");
@@ -312,27 +317,146 @@ test("any member can give the team their own account, and only admins manage it 
   assert.equal((await patch(owner, { sharedMemberIds: [] })).status, 200, "access can be revoked during a reconnect");
   await share(mate);
   await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, id));
+  await setConnectionToolPolicy({ connectionId: id, actionId: send, mode: "off", updatedByUserId: owner.userId });
 
-  assert.deepEqual(await patch(owner, { scope: "team", expectedScope: "shared" }), { status: 200, body: { scope: "team", accessScope: "team" } });
+  const toTeam = async (expectedScope: string) => assert.deepEqual(await patch(owner, { scope: "team", expectedScope }), { status: 200, body: { scope: "team", accessScope: "team" } });
+  await toTeam("shared");
   assert.deepEqual(await grants(), []);
   const promoted = await row();
   assert.equal(promoted.ownerMemberId, null);
   assert.equal(promoted.remoteUserId, before.remoteUserId, "the sign-in stays the same");
+  assert.equal(promoted.connectedByUserId, owner.userId);
   for (const person of [owner, mate, peer, admin]) assert.deepEqual(await visible(person), [id]);
   assert.equal((await listConnectionAccounts(orgId)).length, 1);
+  const mode = async (who: Person) => (await request(readTools, who)).body.tools.find((tool: { actionId: string }) => tool.actionId === send).effectiveMode;
+  assert.equal(await mode(mate), "off", "tool permissions carry over to the team");
 
-  for (const body of [{ scope: "personal", expectedScope: "team" }, { label: "Mine" }, { sharedMemberIds: [mate.memberId] }]) {
-    assert.equal((await patch(owner, body)).status, 403, JSON.stringify(body));
+  // Another member can use it but not manage it. The member who connected it manages it like an admin.
+  for (const body of MANAGED([peer.memberId])) assert.equal((await patch(mate, body)).status, 403, JSON.stringify(body));
+  assert.equal((await request(disconnect, mate)).status, 403);
+  assert.equal((await request(saveTools, mate, { actionId: send, mode: "auto" })).status, 403);
+  assert.equal((await request(readTools, mate)).body.canManage, false);
+  assert.deepEqual(await row(), promoted);
+  for (const person of [owner, admin]) {
+    assert.equal((await request(readTools, person)).body.canManage, true);
+    assert.equal((await request(saveTools, person, { actionId: read, mode: person === owner ? "ask" : null })).status, 200);
+    assert.deepEqual(await patch(person, { label: `Renamed ${person.memberId.slice(0, 8)}` }), { status: 200, body: { label: `Renamed ${person.memberId.slice(0, 8)}` } });
   }
-  assert.equal((await patch(admin, { sharedMemberIds: [mate.memberId] })).status, 403, "a team account has no owner to share it");
-  assert.equal((await patch(admin, { scope: "personal", expectedScope: "team" })).status, 200);
-  assert.equal((await row()).ownerMemberId, admin.memberId);
-  for (const person of [owner, mate]) assert.deepEqual(await visible(person), []);
 
-  // A private account can go to the team directly too.
+  // External Slack channels stay an admin setting. Taking the account back ends that use.
+  const allowed = async () => (await row()).allowExternalChannels;
+  for (const person of [owner, mate]) assert.equal((await patch(person, { allowExternalChannels: true })).status, 403);
+  assert.equal(await allowed(), false);
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.equal((await patch(owner, { allowExternalChannels: false })).status, 403);
+  assert.equal(await allowed(), true);
+  await db.update(tables.connection).set({ status: "pending" }).where(eq(tables.connection.id, id));
+  assert.equal((await patch(owner, { sharedMemberIds: [mate.memberId] })).status, 409, "a reconnect keeps its owner");
+  assert.deepEqual([(await row()).ownerMemberId, await allowed(), await grants()], [null, true, []]);
+  await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, id));
+  assert.equal((await patch(owner, { sharedMemberIds: [randomUUID()] })).status, 400);
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [null, true], "a rejected list changes nothing");
+  assert.deepEqual(await patch(owner, { accessScope: "shared", sharedMemberIds: [owner.memberId, mate.memberId] }),
+    { status: 200, body: { scope: "personal", accessScope: "shared", sharedMemberIds: [mate.memberId] } });
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [owner.memberId, false]);
+  assert.deepEqual((await grants()).map((grant) => [grant.memberId, grant.grantedByUserId]), [[mate.memberId, owner.userId]]);
+  for (const person of [peer, admin]) assert.deepEqual(await visible(person), []);
+  assert.equal(await mode(mate), "off");
+
+  await toTeam("shared");
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.deepEqual(await patch(owner, { scope: "personal", expectedScope: "team" }), { status: 200, body: { scope: "personal", accessScope: "personal" } });
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [owner.memberId, false]);
+  assert.deepEqual(await visible(admin), []);
+  assert.equal((await patch(admin, { label: "Mine" })).status, 404);
+
+  // A private account can go to the team directly too, and be disconnected from there.
   const second = await connect(owner.memberId, "Second");
   assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" }, second)).status, 200);
   assert.deepEqual(await visible(mate), [second]);
+  await withCatalog(t);
+  const remove = (who: Person) => request(disconnect, who, undefined, second);
+  assert.equal((await remove(mate)).status, 403);
+  assert.deepEqual(await remove(owner), { status: 200, body: { status: "disconnected" } });
+  assert.deepEqual(await visible(owner), [id]);
+});
+
+test("an admin can take back a team account a member connected, for themself or chosen teammates", async (t) => {
+  const { owner, mate, admin, id, patch, grants, visible, row } = await setup(t);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  assert.equal((await patch(admin, { scope: "personal", expectedScope: "team" })).status, 200);
+  assert.equal((await row()).ownerMemberId, admin.memberId);
+  for (const person of [owner, mate]) assert.deepEqual(await visible(person), []);
+  // It is the admin's own account now: having connected it once gives no access to a private account.
+  for (const body of [...MANAGED([mate.memberId]), { scope: "team", expectedScope: "personal" }]) assert.equal((await patch(owner, body)).status, 404, JSON.stringify(body));
+
+  assert.equal((await patch(admin, { scope: "team", expectedScope: "personal" })).status, 200);
+  assert.equal((await patch(admin, { sharedMemberIds: [mate.memberId] })).status, 200);
+  assert.equal((await row()).ownerMemberId, admin.memberId);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), [mate.memberId]);
+  assert.deepEqual([await visible(owner), await visible(mate), await visible(admin)], [[], [id], [id]]);
+});
+
+test("the member who connected a team account manages it from chat, and other members cannot", async (t) => {
+  const { f, orgId, owner, mate, admin, id, patch, connect, chat, ask, tools, run, row } = await setup(t);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  const target = { service, account: label, scope: "team" as const };
+  const managersOnly = /Only a team admin or the member who connected it can/;
+
+  // Tool permissions, and the offer to skip later approvals.
+  const change = (mode: string) => ({ ...target, changes: [{ actionId: read, mode }] });
+  const update = tools.connector_update_tool_permissions!;
+  assert.match(JSON.stringify(await ask(update, change("ask"), chat(mate)).request()), managersOnly);
+  const saved = ask(update, change("ask"), chat(owner));
+  assert.equal(await saved.request(), "user-approval");
+  await saved.respond();
+  await update.execute(change("ask") as never, saved.approved);
+  await assert.rejects(run(chat(mate)), /requires approval/);
+  for (const [who, manages] of [[owner, true], [admin, true], [mate, false]] as const) {
+    const listed = await tools.connector_list_tool_permissions!.execute(target, chat(who)) as { canManage: boolean };
+    assert.equal(listed.canManage, manages);
+    const card = ask(tools.connector_execute_action, message, chat(who));
+    assert.equal(await card.request(), "user-approval");
+    assert.equal(offeredAlwaysApprove(card.prompt()) !== null, manages);
+    if (!manages) assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+  }
+  const always = ask(tools.connector_execute_action, message, chat(owner));
+  await always.request();
+  assert.equal((await always.respond({ alwaysApprove: always.interactionId })).status, "allowed");
+  assert.equal((await run(chat(mate), message))?.userId, owner.memberId, "now automatic for the whole team");
+
+  // Reconnect: only a manager gets a sign-in link.
+  const { connectedAccountId } = await row();
+  await markConnectionExpired({ id, connectedAccountId: connectedAccountId! });
+  for (const call of [() => tools.connector_connect.execute(target, chat(mate)), () => run(chat(mate), { actionId: send, input: message.input })]) {
+    await assert.rejects(async () => call(), managersOnly);
+  }
+  for (const who of [owner, admin]) await assert.rejects(async () => tools.connector_connect.execute(target, chat(who)), SIGN_IN);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(owner)), /Only a team admin can authorize a team account/);
+  const actor = (who: Person) => ({ organizationId: orgId, userId: who.userId, role: "member" });
+  assert.equal((await chatConnectSummary({ orgId, ...owner, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, true);
+  assert.equal((await chatConnectSummary({ orgId, ...mate, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, false);
+  await withCatalog(t);
+  await db.update(tables.connection).set({ providerConfigId: null, remoteProjectId: null }).where(eq(tables.connection.id, id));
+  assert.deepEqual(await startCatalogOAuth(actor(mate), service, { connectionId: id }), { ok: false, status: 403, error: "forbidden_role" });
+  assert.equal((await startCatalogOAuth(actor(owner), service, { connectionId: id, scope: "team" })).ok, true);
+  const reconnecting = await row();
+  assert.deepEqual([reconnecting.status, reconnecting.ownerMemberId, reconnecting.connectedByUserId], ["pending", null, owner.userId]);
+  assert.deepEqual(await startCatalogOAuth(actor(owner), service, { scope: "team" }), { ok: false, status: 403, error: "forbidden_role" }, "adding a team account stays with admins");
+
+  // Disconnect, from a direct chat and from a room, where only team accounts are listed.
+  await db.update(tables.connection).set({ status: "active", connectedAccountId, providerConfigId: "config", remoteProjectId: "fixture" }).where(eq(tables.connection.id, id));
+  const disconnectTool = tools.connector_disconnect!;
+  assert.match(JSON.stringify(await ask(disconnectTool, target, chat(mate)).request()), managersOnly);
+  await assert.rejects(async () => disconnectTool.execute(target, { ...chat(mate), approval: {} } as ToolContext), managersOnly);
+  const room = await connect(null, "Room", mate.userId);
+  for (const [context, input] of [[chat(owner), target], [f.makeContext("CROOM") as unknown as ToolContext, { ...target, account: "Room" }]] as const) {
+    const pending = ask(disconnectTool, input, context);
+    assert.equal(await pending.request(), "user-approval");
+    await pending.respond();
+    assert.equal((await disconnectTool.execute(input, pending.approved) as { status: string }).status, "disconnected");
+  }
+  assert.equal(await db.$count(tables.connection, inArray(tables.connection.id, [id, room])), 0);
 });
 
 test("the share list accepts only current console members of the same team and is replaced as a whole", async (t) => {
@@ -418,9 +542,12 @@ test("each person's account list says who shares what, without naming other team
   assert.equal(seen.sharedBy?.memberId, owner.memberId);
   assert.equal(seen.sharedBy?.name, "Olivia");
   assert.doesNotMatch(JSON.stringify(seen), new RegExp(`${peer.memberId}|${peer.userId}`));
-  const team = (await list(admin, "admin"));
-  assert.deepEqual([...team.keys()], ["Company"]);
-  assert.deepEqual([team.get("Company")!.accessScope, team.get("Company")!.canManage, team.get("Company")!.canShareToTeam], ["team", true, false]);
+  assert.deepEqual([...(await list(admin, "admin")).keys()], ["Company"]);
+  // Olivia connected the team account too: she and the admin manage it, the others only use it.
+  for (const [who, role, manages] of [[admin, "admin", true], [owner, "member", true], [mate, "member", false], [peer, "member", false]] as const) {
+    const company = (await list(who, role)).get("Company")!;
+    assert.deepEqual([company.accessScope, company.isOwner, company.canManage, company.canShareToTeam, company.sharedWith], ["team", false, manages, false, []]);
+  }
 
   const counts = async (who: Person) => {
     const body = await listConnectorCatalog({ organizationId: orgId, userId: who.userId, role: "member" });
@@ -459,5 +586,12 @@ test("access changes send one event each with only categories and counts", async
   await patch(owner, { scope: "team", expectedScope: "shared" });
   assert.deepEqual(await next(), ["catalog", "team", "shared", 0, undefined]);
   await patch(owner, { scope: "team", expectedScope: "team" });
+  await patch(mate, { sharedMemberIds: [peer.memberId] });
   await events.none();
+  await patch(owner, { sharedMemberIds: [mate.memberId] });
+  assert.deepEqual(await next(), ["catalog", "shared", "team", 1, undefined]);
+  await patch(owner, { scope: "team", expectedScope: "shared" });
+  assert.deepEqual(await next(), ["catalog", "team", "shared", 0, undefined]);
+  await patch(owner, { scope: "personal", expectedScope: "team" });
+  assert.deepEqual(await next(), ["catalog", "personal", "team", 0, undefined]);
 });

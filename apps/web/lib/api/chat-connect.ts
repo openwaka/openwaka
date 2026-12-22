@@ -156,10 +156,11 @@ export async function readChatConnect(token: string, sessionUserId: string | nul
     ? await channelConnectSummary(link, token)
     : await chatConnectSummary(link);
   if (!summary) return { ok: false };
-  // A team account is connected by an admin signed in to the web app as the person who asked.
-  const adminRequired = link.scope === "team" && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
+  // Team accounts need the person who asked signed in to the web app: an admin, or the member who connected this account.
+  const reconnectsOwn = link.scope === "team" && Boolean(summary.account?.connectedByRequester);
+  const adminRequired = link.scope === "team" && !reconnectsOwn && (sessionUserId !== link.userId || !isOrgAdminRole(summary.actor.role));
   // WhatsApp redirects into the signed-in console dialog (/channels?connect=whatsapp), so the link's own user must be signed in.
-  const signInRequired = link.kind === "channel" && link.service === "whatsapp" && sessionUserId !== link.userId;
+  const signInRequired = (reconnectsOwn || (link.kind === "channel" && link.service === "whatsapp")) && sessionUserId !== link.userId;
   const signedInAsOther = signInRequired && Boolean(sessionUserId);
   return { ok: true, link, summary, adminRequired, signInRequired, signedInAsOther };
 }

@@ -35,7 +35,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Any member can add a personal account. Only that member can see and use it, unless they share it with specific teammates or the whole team.",
-          "Everyone on the team can use a team account, and admins manage it. Only its owner manages an account shared with specific teammates.",
+          "Everyone on the team can use a team account. Admins and the member who added it manage it. Only its owner manages an account shared with specific teammates.",
           "Scheduled team tasks use only team accounts, never a personal account, even a shared one.",
           "If the kind of account you requested is unavailable, Waka asks before switching between a personal and a team account.",
           "Do not send passwords in chat. Accounts are connected on the Integrations page, and Waka does not save passwords to memory.",
@@ -109,7 +109,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         paragraphs: ["Waka 通过你在「集成」中连接的账号访问店铺、邮箱等服务。Waka 只能在这些账号的权限范围内操作。"],
         bullets: [
           "每位成员都可以连接个人账号。除非本人共享给指定同事或整个团队，否则只有本人能查看和使用。",
-          "团队账号供所有成员使用，由管理员管理。共享给指定同事的账号仍由本人管理。",
+          "团队账号供所有成员使用，由管理员和添加它的成员管理。共享给指定同事的账号仍由本人管理。",
           "团队定时任务只能使用团队账号，不会使用个人账号，包括已共享给同事的账号。",
           "如果指定类型的账号不可用，Waka 会先征求你的同意，再切换到其他类型的账号。",
           "请在「集成」里连接账号，不要在聊天中发送密码。Waka 不会把密码存入记忆。",
@@ -182,7 +182,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Qualquer membro pode conectar uma conta pessoal. Só essa pessoa pode ver e usar a conta, a menos que a compartilhe com colegas específicos ou com toda a equipe.",
-          "Todos os membros podem usar as contas da equipe, e os administradores as gerenciam. Uma conta compartilhada com colegas específicos continua sendo gerenciada só pela pessoa que a conectou.",
+          "Todos os membros podem usar as contas da equipe. Os administradores e quem adicionou cada conta a gerenciam. Uma conta compartilhada com colegas específicos continua sendo gerenciada só pela pessoa que a conectou.",
           "As tarefas agendadas da equipe usam apenas contas da equipe, nunca uma conta pessoal, mesmo que compartilhada.",
           "Se o tipo de conta solicitado não estiver disponível, a Waka pede sua autorização antes de trocar uma conta pessoal por uma da equipe ou vice-versa.",
           "Não envie senhas no chat. As contas são conectadas na página Integrações, e a Waka não guarda senhas na memória.",
@@ -259,7 +259,7 @@ export const SECURITY: Record<Locale, InfoDocument> = {
         ],
         bullets: [
           "Private Konten: Jedes Mitglied kann sie hinzufügen. Nur diese Person sieht und nutzt sie, auch Admins nicht, es sei denn, sie teilt das Konto mit bestimmten Teammitgliedern oder dem ganzen Team.",
-          "Team-Konten: Alle Mitglieder können sie nutzen, Admins verwalten sie. Ein mit bestimmten Teammitgliedern geteiltes Konto verwaltet weiterhin nur die Person, die es verbunden hat.",
+          "Team-Konten: Alle Mitglieder können sie nutzen. Admins und die Person, die das Konto hinzugefügt hat, verwalten es. Ein mit bestimmten Teammitgliedern geteiltes Konto verwaltet weiterhin nur die Person, die es verbunden hat.",
           "Geplante Aufgaben des Teams nutzen nur Team-Konten, nie das private Konto einer Person, auch kein geteiltes.",
           "Waka wechselt nie von selbst auf eine andere Kontoart. Gibt es keines der gewünschten Art, fragt Waka vorher nach.",
           "Senden Sie keine Passwörter im Chat. Konten werden auf der Seite Integrationen verbunden, und Waka speichert keine Passwörter im Gedächtnis.",

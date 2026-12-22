@@ -33,7 +33,7 @@ export function visibleConnectionWhere(organizationId: string, userId?: string |
   return { organizationId, OR: [team, own, ...shared] };
 }
 
-/** Accounts a member may change: their own, and team accounts when the caller has checked that they are an admin. */
+/** Accounts a member may change: their own, and team accounts when the caller has checked that they are an admin or connected it. */
 export function managedConnectionWhere(organizationId: string, userId: string): Where<"connection"> {
   return { organizationId, OR: [{ ownerMemberId: { isNull: true } }, { owner: { organizationId, userId } }] };
 }
@@ -100,6 +100,8 @@ export type ConnectionAccount = {
   sharedBy: string | null;
   /** Whether an admin explicitly enabled this team account for authorized external Slack channels. */
   allowExternalChannels: boolean;
+  /** User who connected the account; on a team account they manage it like an admin. Keep it out of model input. */
+  connectedByUserId: string | null;
   /** External OOMOL principal selected by the trusted server. Keep it out of model input. */
   subjectId: string;
   /** From connectionAccountStatus. Only active can execute. */
@@ -141,6 +143,7 @@ export async function listConnectionAccounts(orgId: string, provider?: string, u
         isOwner,
         sharedBy: row.owner && !isOwner ? row.owner.user.name.trim() || row.owner.user.email.split("@")[0]! : null,
         allowExternalChannels: row.ownerMemberId ? false : row.allowExternalChannels,
+        connectedByUserId: row.connectedByUserId,
         subjectId: row.remoteUserId,
         status: connectionAccountStatus(row, now),
         connectedAccountId: row.connectedAccountId,

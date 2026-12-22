@@ -22,6 +22,7 @@ type Member = { id: string; userId: string; user: { name: string; email: string 
 /** The API accepts at most this many teammates for one account. */
 const MAX_TEAMMATES = 50;
 
+const OPTIONS: AccessScope[] = ["personal", "shared", "team"];
 const OPTION_LABEL: Record<AccessScope, TranslationKey> = {
   personal: "connectorAccessMe",
   shared: "connectorAccessTeammates",
@@ -37,8 +38,9 @@ function failureKey({ status, body }: { status: number; body: Record<string, unk
 }
 
 /**
- * Who can use an account. Its owner picks one of three options. A team account has no owner, so admins see the two
- * options that apply to it and members see them disabled. Nothing changes until the choice is saved.
+ * Who can use an account. Its managers pick one of three options: the owner, or for a team account its creator and the
+ * admins. Taking a team account back makes it the picker's own. Other members see the options disabled. Nothing changes
+ * until the choice is saved.
  */
 export function ConnectorAccessForm({ organizationId, service, account, onSaved }: {
   organizationId: string | null;
@@ -51,7 +53,6 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   const [choice, setChoice] = React.useState<AccessScope>(account.accessScope);
   const [selected, setSelected] = React.useState<string[]>(savedIds);
   const [saving, setSaving] = React.useState(false);
-  const options: AccessScope[] = account.isOwner ? ["personal", "shared", "team"] : ["personal", "team"];
   const listChanged = selected.length !== savedIds.length || selected.some((id) => !savedIds.includes(id));
   const changed = choice === "shared" ? listChanged : choice !== account.accessScope;
   const sharesWithTeam = choice === "team" && account.isOwner;
@@ -77,7 +78,7 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
       <fieldset disabled={!account.canManage || saving}>
         <legend className="mb-3 text-sm font-medium">{t("connectorAccessWho")}</legend>
         <div className="flex rounded-lg bg-accent p-[3px] sm:w-fit dark:bg-muted">
-          {options.map((option) => (
+          {OPTIONS.map((option) => (
             <label key={option} className="relative flex min-h-[30px] flex-auto items-center justify-center rounded-sm border border-transparent px-2 py-0.5 text-center text-[13px] font-medium text-foreground/70 has-checked:border-border has-checked:bg-card has-checked:text-foreground has-enabled:hover:text-foreground has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring sm:px-4 sm:text-sm">
               <input
                 type="radio"

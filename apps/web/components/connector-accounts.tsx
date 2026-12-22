@@ -333,7 +333,7 @@ function AccountPerson({ account }: { account: AccountRow }) {
 
 /**
  * Show account access at /connector/[service]/[accountId]. Account managers can rename, reconnect or disconnect it.
- * A teammate it is shared with sees whose it is and its tools, without settings.
+ * Everyone else who can use it sees its access and tools, without settings.
  */
 export function ConnectorAccountView({ service, accountId }: { service: string; accountId: string }) {
   const { t, locale } = useLocale();
@@ -376,9 +376,9 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
   const canManage = account.canManage;
   const connectable = authMarks(card).length > 0;
   const sharedBy = account.sharedBy;
-  const tab = selectedTab === "tools" || (selectedTab === "settings" && !sharedBy) ? selectedTab : "access";
+  const tab = selectedTab === "tools" || (selectedTab === "settings" && canManage) ? selectedTab : "access";
   const toggleExternalAccess = async (allowExternalChannels: boolean) => {
-    if (!organizationId || !canManage || account.scope !== "team" || savingExternal) return;
+    if (!organizationId || !body.canManage || account.scope !== "team" || savingExternal) return;
     setSavingExternal(true);
     const res = await saveConnectorAccountExternalAccess(organizationId, service, account.id, allowExternalChannels);
     setSavingExternal(false);
@@ -456,7 +456,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         <TabsList>
           <TabsTrigger value="access">{t("connectorTabAccess")}</TabsTrigger>
           <TabsTrigger value="tools">{t("connectorTabTools")}</TabsTrigger>
-          {sharedBy ? null : <TabsTrigger value="settings">{t("connectorTabSettings")}</TabsTrigger>}
+          {canManage ? <TabsTrigger value="settings">{t("connectorTabSettings")}</TabsTrigger> : null}
         </TabsList>
 
         <TabsContent value="access" className="space-y-6">
@@ -480,7 +480,8 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                 <Switch
                   id="connector-allow-external"
                   checked={Boolean(account.allowExternalChannels)}
-                  disabled={!canManage || savingExternal}
+                  // An admin setting, also when the member who connected the account manages the rest.
+                  disabled={!body.canManage || savingExternal}
                   onCheckedChange={(checked) => void toggleExternalAccess(checked)}
                 />
               </div>
@@ -510,8 +511,7 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
         <TabsContent value="tools">
           {organizationId && <ConnectorAccountTools key={organizationId + account.id} orgId={organizationId} service={service} accountId={account.id} ownerName={sharedBy ? teammateName(sharedBy) : undefined} />}
         </TabsContent>
-        {sharedBy ? null : <TabsContent value="settings" className="space-y-3">
-          {!canManage ? <p className="text-[13px] text-muted-foreground">{t("connectorMemberHint")}</p> : null}
+        {canManage ? <TabsContent value="settings">
           <div className={PANEL}>
             <SettingRow label={t("connectorAccountName")} labelFor="connector-account-name" hint={t("connectorAccountNameHint")}>
               <form
@@ -526,17 +526,17 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                   value={labelValue}
                   maxLength={40}
                   autoComplete="off"
-                  disabled={!canManage || saving}
+                  disabled={saving}
                   onChange={(event) => setLabelDraft(event.target.value)}
                 />
-                <Button type="submit" variant="outline" disabled={!canManage || saving || !labelChanged}>
+                <Button type="submit" variant="outline" disabled={saving || !labelChanged}>
                   {t("connectorSaveCredential")}
                 </Button>
               </form>
             </SettingRow>
             {connectable ? (
               <SettingRow label={t("connectorReconnectAction")} hint={t("connectorReconnectHint")}>
-                <Button type="button" variant="outline" disabled={!canManage} onClick={() => setReconnecting(true)}>
+                <Button type="button" variant="outline" onClick={() => setReconnecting(true)}>
                   {t("connectorReconnectAction")}
                 </Button>
               </SettingRow>
@@ -547,18 +547,18 @@ export function ConnectorAccountView({ service, accountId }: { service: string; 
                   <Button type="button" variant="outline" disabled={disconnecting} onClick={() => setConfirming(false)}>
                     {t("cancel")}
                   </Button>
-                  <Button type="button" variant="destructive" disabled={!canManage || disconnecting} autoFocus onClick={() => void disconnect()}>
+                  <Button type="button" variant="destructive" disabled={disconnecting} autoFocus onClick={() => void disconnect()}>
                     {t("connectorDisconnectConfirmBtn")}
                   </Button>
                 </div>
               ) : (
-                <Button type="button" variant="destructive" disabled={!canManage} onClick={() => setConfirming(true)}>
+                <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
                   {t("connectorDisconnectBtn")}
                 </Button>
               )}
             </SettingRow>
           </div>
-        </TabsContent>}
+        </TabsContent> : null}
       </Tabs>
 
       <ConnectDialog

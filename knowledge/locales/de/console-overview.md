@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: 34a790074da3
+source: d0ca604d84f1
 ---
 
 ## Überblick
@@ -41,7 +41,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 
 - Chat-Apps: Alle verknüpfen und trennen nur ihre eigenen Konten. Nur Admins verbinden oder trennen den Slack-Workspace des Teams.
 - Geplante Aufgaben: Alle verwalten ihre eigenen persönlichen Aufgaben und können eine Team-Aufgabe pausieren. Andere Änderungen an einer Team-Aufgabe brauchen die Person, die sie erstellt hat, oder einen Admin.
-- Integrationen: Alle können Konten hinzufügen und eigene mit ausgewählten Personen oder dem ganzen Team teilen. Nur Admins verwalten Teamkonten und eigene MCP-Server.
+- Integrationen: Alle können Konten hinzufügen, sie mit ausgewählten Personen oder dem ganzen Team teilen und von ihnen hinzugefügte Konten verwalten. Nur Admins verwalten eigene MCP-Server und andere Teamkonten.
 - Docs: Die Person, die ein Doc erstellt hat, oder ein Admin kann es umbenennen, löschen oder ändern, wer es sehen kann.
 - Skills: Nur Admins können Team-Skills hinzufügen, importieren, bearbeiten, ein- oder ausschalten oder löschen sowie integrierte Skills ein- oder ausschalten.
 - Unter Team kann jedes Mitglied sein [persönliches Modell](model-selection.md) wählen. Nur Admins ändern gemeinsame Einstellungen, übertragen die Admin-Rolle oder löschen das Team.

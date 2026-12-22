@@ -113,10 +113,9 @@ test("integrations: a member sees team accounts but cannot rename or disconnect 
   await page.getByRole("link", { name: "Ann's E2E Shop", exact: true }).click();
   t.assert.equal(await page.getByRole("radio", { name: "Only me" }).isDisabled(), true);
   t.assert.equal(await page.getByRole("radio", { name: "Whole team" }).isDisabled(), true);
-  await page.getByRole("tab", { name: "Settings" }).click();
-  t.assert.equal(await page.getByLabel("Account name").isDisabled(), true);
-  t.assert.equal(await page.getByRole("button", { name: "Disconnect" }).isDisabled(), true);
-  await t.screenshot(page, "member-settings");
+  t.assert.deepEqual(await page.getByRole("main").getByRole("tab").allTextContents(), ["Access", "Tools"], "members have no Settings tab");
+  t.assert.equal(await page.getByRole("button", { name: "Disconnect" }).count(), 0);
+  await t.screenshot(page, "member-access");
   const denied = await t.request(`/api/orgs/${team.id}/connectors/e2e_shop/api-key`, { method: "POST", body: { scope: "team", apiKey: "k" }, cookie: member.cookie });
   t.assert.equal(denied.status, 403);
   t.assert.deepEqual(page.errors, []);

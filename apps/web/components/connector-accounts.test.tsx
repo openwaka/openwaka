@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LocaleProvider } from "@/lib/i18n";
+import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
+import { LOCALES } from "@/lib/locale";
 import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
 import { AccountSections } from "./connector-accounts";
 import type { AccountRow } from "./connector-shared";
@@ -97,11 +98,25 @@ describe("account access", () => {
     assert.deepEqual(options(form({ ...mine, canShareToTeam: false })), ["Only me*", "Specific teammates", "Whole team-"]);
   });
 
-  it("offers a team account to admins without a teammate list and keeps it read-only for members", () => {
-    assert.deepEqual(options(form(shared)), ["Only me", "Whole team*"]);
+  it("gives everyone who manages a team account the same three choices and keeps it read-only for other members", () => {
+    const manager = form(shared);
+    assert.deepEqual(options(manager), ["Only me", "Specific teammates", "Whole team*"]);
+    assert.doesNotMatch(manager, /<fieldset disabled/);
+    assert.match(manager, /<button[^>]* disabled=""[^>]*>Save</);
     const member = form({ ...shared, canManage: false });
+    assert.deepEqual(options(member), ["Only me", "Specific teammates", "Whole team*"]);
     assert.match(member, /<fieldset disabled/);
     assert.doesNotMatch(member, />Save</);
+  });
+
+  it("says who manages a team account and that tool permissions carry over, in every language", () => {
+    for (const locale of LOCALES) {
+      const text = DICTIONARY[locale];
+      for (const hint of [text.connectorAccessShareHint, text.connectorAccessTeamConfirm]) {
+        for (const mode of [text.connectorToolAuto, text.connectorToolAsk, text.connectorToolOff]) assert.ok(hint.includes(mode), `${locale}: ${mode}`);
+      }
+    }
+    assert.match(DICTIONARY.en.connectorAccessTeamConfirm, /^Everyone on the team can use this account\. You and team admins can manage it or change access anytime\./);
   });
 
   it("tells a teammate whose account it is and offers only to remove it", () => {

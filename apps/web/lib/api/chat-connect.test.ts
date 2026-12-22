@@ -208,6 +208,35 @@ describe("connecting an account from a chat link", { concurrency: 1 }, () => {
     assert.equal((await db.query.connection.findFirst({ where: { id: row.id } }).then(requireRow)).status, "active");
   });
 
+  it("lets the member who connected a team account reconnect it once signed in as themself", async () => {
+    const { cookie, row: { id, connectionRequestId } } = await startPersonal();
+    fixture.markConnected(connectionRequestId!, "app_mine");
+    await callback(cookie);
+    await db.update(tables.connection).set({ ownerMemberId: null, status: "expired" }).where(eq(tables.connection.id, id));
+    const reconnect = sealConnectLink(link({ scope: "team", connectionId: id, callbackUrl: `${CALLBACK}/reconnect` }));
+    const location = async () => new URL((await startChatConnect(post({ token: reconnect }))).headers.get("location") ?? "", "http://localhost:3000");
+    // They are asked to sign in as themself, not as an admin.
+    assert.equal((await location()).pathname, "/login");
+    setSessionResolverForTests(async () => adminUser);
+    assert.match((await location()).pathname, /^\/connect\//);
+    const read = await readChatConnect(reconnect, memberUser);
+    assert.ok(read.ok && !read.adminRequired && connectsDirectly(read, memberUser));
+
+    // Anyone else on the team still needs to be an admin.
+    await db.update(tables.connection).set({ connectedByUserId: adminUser }).where(eq(tables.connection.id, id));
+    setSessionResolverForTests(async () => memberUser);
+    assert.equal(doneOf(await startChatConnect(post({ token: reconnect }))).state, "admin_required");
+    await db.update(tables.connection).set({ connectedByUserId: memberUser }).where(eq(tables.connection.id, id));
+
+    const response = await startChatConnect(post({ token: reconnect }));
+    const row = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    assert.equal(row.status, "pending");
+    fixture.markConnected(row.connectionRequestId!, "app_again");
+    assert.equal(doneOf(await callback(cookiesOf(response))).state, "connected");
+    const done = await db.query.connection.findFirst({ where: { id } }).then(requireRow);
+    assert.deepEqual([done.status, done.ownerMemberId, done.connectedByUserId], ["active", null, memberUser]);
+  });
+
   it("offers an account that already works instead of a new sign-in", async () => {
     const first = await startPersonal();
     fixture.markConnected(first.row.connectionRequestId!, "app_1");

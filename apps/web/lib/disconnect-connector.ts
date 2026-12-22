@@ -8,7 +8,7 @@ import {
 import type { OomolProjectClient } from "@waka/connector-client";
 
 import type { OrgActor } from "./api/org-context";
-import { isOrgAdminRole } from "./api/org-role";
+import { canManageAccount } from "./api/org-role";
 
 const SERVICE_ID_RE = /^[a-z0-9][a-z0-9_-]{0,79}$/;
 export type DisconnectProjectClient = Pick<OomolProjectClient, "disconnect">;
@@ -24,7 +24,7 @@ export type DisconnectConnectorResult =
  *
  * Enforces the exact same authorization rules as the Integrations page:
  * - Personal connections can only be disconnected by their owner, including while they are shared with teammates.
- * - Team connections can only be disconnected by an organization admin.
+ * - Team connections can only be disconnected by an organization admin or the member who connected them.
  * - Atomically deletes the local connection row via CAS and revokes remote third-party auth
  *   (falling back to the DB delete trigger's retry queue on transient network errors).
  */
@@ -52,9 +52,7 @@ export async function disconnectConnectorAccount(
   if (!row) return { ok: false, status: 404, error: "not_found" };
 
   // Seeing an account a teammate shares does not allow disconnecting it.
-  if (row.ownerMemberId === null ? !isOrgAdminRole(actor.role) : row.owner?.userId !== actor.userId) {
-    return { ok: false, status: 403, error: "forbidden_role" };
-  }
+  if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
   if (!project) return { ok: false, status: 503, error: "connector_runtime_unconfigured" };
 
   const snapshot = {

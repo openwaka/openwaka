@@ -2,7 +2,7 @@
 id: console-overview
 title: O console da Waka
 summary: Um tour pelo console web da Waka: cada página da barra lateral e de "Configurações", em que idioma a Waka responde e quais configurações só os admins da equipe podem mudar.
-source: 34a790074da3
+source: d0ca604d84f1
 ---
 
 ## O que faz
@@ -41,7 +41,7 @@ O que os membros podem fazer e o que é reservado aos admins:
 
 - "Apps de mensagens": cada pessoa vincula e desvincula só as próprias contas. Só admins conectam ou desconectam o workspace do Slack da equipe.
 - "Tarefas agendadas": cada pessoa gerencia as próprias tarefas pessoais e pode pausar uma tarefa da equipe. Outras mudanças numa tarefa da equipe exigem quem a criou ou um admin.
-- "Integrações": qualquer pessoa pode adicionar contas e compartilhar as próprias com pessoas específicas ou com toda a equipe. Só admins gerenciam contas da equipe e servidores MCP personalizados.
+- "Integrações": qualquer pessoa pode adicionar contas, compartilhá-las com pessoas específicas ou com toda a equipe e gerenciar as que adicionou. Só admins gerenciam servidores MCP personalizados e outras contas da equipe.
 - "Documentos": quem criou o Doc ou um admin pode renomear, excluir ou mudar quem pode vê-lo.
 - "Habilidades": só admins adicionam, importam, editam, ativam ou desativam e excluem habilidades da equipe, e ativam ou desativam habilidades nativas.
 - Em Equipe, todos podem escolher o [modelo pessoal](model-selection.md). Só admins alteram configurações compartilhadas, transferem a função de admin ou excluem a equipe.

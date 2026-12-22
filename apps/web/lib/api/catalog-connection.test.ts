@@ -1,5 +1,6 @@
 import { captureEvents } from "../event-log-fixture";
 import { ATTEMPT_TTL_MS, db, orgConnectionExternalName, requireRow, tables, whereSql } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
@@ -738,6 +739,28 @@ describe("catalog org connection", { concurrency: 1 }, () => {
     } finally { held.release(); await pending; await fixture.close(); await resetOrg(orgA); }
   });
 
+  it("lets the member who connected a team account replace its credential, and nobody else but admins", async () => {
+    const fixture = new CatalogTeamFixture();
+    await bindFixture(fixture);
+    const creator = { organizationId: orgA, userId: member, role: "member" };
+    const other = await makeTestUser();
+    try {
+      await makeTestMember(orgA, other);
+      const created = await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "first", scope: "personal" });
+      assert.ok(created.ok);
+      const target = { apiKey: "next", connectionId: created.connectionId };
+      assert.deepEqual(await updateServiceAccountScope(creator, "notification_webhook", created.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      assert.deepEqual(await saveCatalogApiKey({ ...creator, userId: other }, "notification_webhook", target), { ok: false, status: 403, error: "forbidden_role" });
+      // An admin's reconnect does not take the account over from the member who connected it.
+      for (const who of [actor(), creator]) assert.ok((await saveCatalogApiKey(who, "notification_webhook", target)).ok);
+      const row = await db.query.connection.findFirst({ where: { id: created.connectionId } }).then(requireRow);
+      assert.deepEqual([row.status, row.ownerMemberId, row.connectedByUserId], ["active", null, member]);
+      assert.deepEqual(await saveCatalogApiKey(creator, "notification_webhook", { apiKey: "new", scope: "team" }), { ok: false, status: 403, error: "forbidden_role" });
+      assert.deepEqual(await disconnectServiceAccount({ ...creator, userId: other }, "notification_webhook", created.connectionId), { ok: false, status: 403, error: "forbidden_role" });
+      assert.ok((await disconnectServiceAccount(creator, "notification_webhook", created.connectionId)).ok);
+    } finally { await fixture.close(); await resetOrg(orgA); await dropTestUsers([other]); }
+  });
+
   it("keeps the original OOMOL subject for OAuth reconnect and disconnect after access changes", async () => {
     const fixture = new CatalogTeamFixture();
     await bindFixture(fixture);
@@ -783,6 +806,15 @@ describe("catalog org connection", { concurrency: 1 }, () => {
 
       const viewer = { organizationId: orgA, userId: member, role: "member" };
       assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", teamAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
+      // The member who connected a team account manages it, except for this setting.
+      const memberAcc = await saveCatalogApiKey(viewer, "notification_webhook", { apiKey: "member-secret", scope: "personal", label: "Member Hook" });
+      assert.ok(memberAcc.ok);
+      assert.deepEqual(await updateServiceAccountScope(viewer, "notification_webhook", memberAcc.connectionId, "team", "personal"), { ok: true, scope: "team" });
+      const managed = await listServiceAccounts(viewer, "notification_webhook");
+      assert.ok(!("ok" in managed));
+      assert.equal(managed.canManage, false, "the page keeps the external switch and the OAuth settings for admins");
+      assert.deepEqual(managed.accounts.map((row) => [row.id, row.canManage]), [[memberAcc.connectionId, true], [teamAcc.connectionId, false]]);
+      assert.deepEqual(await updateServiceAccountExternalAccess(viewer, "notification_webhook", memberAcc.connectionId, true), { ok: false, status: 403, error: "forbidden_role" });
       assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", personalAcc.connectionId, true), { ok: false, status: 400, error: "invalid_input" });
       assert.deepEqual(await updateServiceAccountExternalAccess(actor(), "notification_webhook", teamAcc.connectionId, "true"), { ok: false, status: 400, error: "invalid_input" });
 

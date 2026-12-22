@@ -43,7 +43,7 @@ test("web: account tool permissions persist for admins and remain read-only for 
   await t.screenshot(page, "customized", { caption: "Disabling deletion leaves issue lookups available after reload." });
   const self = await t.page(member);
   await self.goto(url + "?tab=tools");
-  await self.getByText("Only team admins can change these permissions.").waitFor();
+  await self.getByText("Only team admins and the person who added this account can change these permissions.").waitFor();
   t.assert.ok(await row("Delete issue", self).getByRole("button", { name: "Off", pressed: true }).isDisabled());
   t.assert.equal(await self.getByRole("button", { name: "All auto" }).count(), 0);
   await t.screenshot(self, "member", { caption: "A member can inspect team settings without changing them." });

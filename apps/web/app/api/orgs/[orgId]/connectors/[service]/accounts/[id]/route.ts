@@ -17,8 +17,9 @@ type Params = { params: Promise<{ orgId: string; service: string; id: string }> 
 const CHANGES = ["label", "scope", "sharedMemberIds", "leaveShared", "allowExternalChannels"];
 
 /**
- * Account managers can rename the account. Its owner chooses who can use it: only them, specific teammates or the team.
- * Admins can take back a team account. A teammate it is shared with can only leave.
+ * Account managers can rename the account and choose who can use it: only them, specific teammates or the team. The
+ * member who connected a team account manages it like an admin does. A teammate an account is shared with can only leave.
+ * Use in external Slack channels is an admin setting.
  */
 export async function PATCH(request: Request, { params }: Params) {
   const { orgId, service, id } = await params;
@@ -62,7 +63,7 @@ export async function PATCH(request: Request, { params }: Params) {
   return json({ label: result.label });
 }
 
-/** Only the account's manager can disconnect it. Revoke the remote account and delete its row. */
+/** Only an account manager can disconnect it. Revoke the remote account and delete its row. */
 export async function DELETE(request: Request, { params }: Params) {
   const { orgId, service, id } = await params;
   const ctx = await requireOrgMember(request, orgId);

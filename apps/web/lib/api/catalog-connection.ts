@@ -48,7 +48,7 @@ import {
 import { lockManagedAccount } from "./connector-tools";
 import { countServiceTurns } from "./connector-usage";
 import type { OrgActor } from "./org-context";
-import { isOrgAdminRole } from "./org-role";
+import { canManageAccount, isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
 import { isSlackPlaceholderEmail } from "../auth/placeholder-email";
 import {
@@ -207,11 +207,6 @@ type AccountOwner = { ownerMemberId: string | null; owner: { userId: string } | 
 
 function isAccountOwner(actor: OrgActor, row: AccountOwner): boolean {
   return row.ownerMemberId !== null && row.owner?.userId === actor.userId;
-}
-
-/** Admins manage team accounts. Only the owner manages a private or shared account, whoever else can use it. */
-function canManageAccount(actor: OrgActor, row: AccountOwner): boolean {
-  return row.ownerMemberId === null ? isOrgAdminRole(actor.role) : isAccountOwner(actor, row);
 }
 
 function accountWhere(actor: OrgActor, scope?: ConnectionScope) {
@@ -840,8 +835,8 @@ function captureAccessChange(actor: OrgActor, previous: ConnectionAccessScope, s
 
 /**
  * Move an account between its owner and the whole team, or stop sharing it with teammates. Any member can give the team
- * their own account; only admins can take a team account back, as their own. Saves local access only: the remote
- * authorization subject and credentials stay unchanged.
+ * their own account and take it back; admins can take back any team account. Whoever takes it back becomes its owner.
+ * Saves local access only: the remote authorization subject and credentials stay unchanged.
  */
 export async function updateServiceAccountScope(
   actor: OrgActor, service: string, id: string, scope: unknown, expectedScope: unknown,
@@ -872,7 +867,8 @@ export async function updateServiceAccountScope(
 
 /**
  * Replace the teammates who can use the owner's account. An empty list makes it private again. This works during a
- * reconnect too, so access can always be revoked. Slack-only members have no console account and cannot be picked.
+ * reconnect too, so access can always be revoked. A manager who shares a team account this way takes it back first.
+ * Slack-only members have no console account and cannot be picked.
  */
 export async function shareServiceAccount(
   actor: OrgActor, service: string, id: string, rawMemberIds: unknown,
@@ -880,12 +876,17 @@ export async function shareServiceAccount(
   if (!parseServiceId(service) || !Array.isArray(rawMemberIds) || !rawMemberIds.every((value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value))) return { ok: false, status: 400, error: "invalid_input" };
   const row = await findAccountRow(actor, service, id);
   if (!row) return { ok: false, status: 404, error: "not_found" };
-  if (!isAccountOwner(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
-  const memberIds = [...new Set(rawMemberIds as string[])].filter((memberId) => memberId !== row.ownerMemberId);
+  if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
+  const takesBack = row.ownerMemberId === null;
+  const ownerMemberId = row.ownerMemberId ?? (await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId: actor.userId }, columns: { id: true } }))?.id;
+  if (!ownerMemberId) return CHANGED;
+  const memberIds = [...new Set(rawMemberIds as string[])].filter((memberId) => memberId !== ownerMemberId);
   if (memberIds.length > CONNECTION_SHARE_LIMIT) return { ok: false, status: 400, error: "invalid_input" };
   const result = await db.transaction(async (tx) => {
     const locked = await lockAccess(tx, actor, id);
     if (!locked || locked.account.ownerMemberId !== row.ownerMemberId) return CHANGED;
+    // As in updateServiceAccountScope, the owner cannot change during a reconnect.
+    if (takesBack && locked.account.status === "pending") return CHANGED;
     const { connectionMemberAccess: grant, member, user } = tables;
     if (memberIds.length) {
       // Keep the picked members from leaving before their rows are saved.
@@ -894,10 +895,11 @@ export async function shareServiceAccount(
         .for("key share", { of: member });
       if (members.length !== memberIds.length || members.some(({ email }) => isSlackPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
+    if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));
     await tx.delete(grant).where(and(eq(grant.connectionId, id), notInArray(grant.memberId, memberIds)));
     if (added.length) await tx.insert(grant).values(added.map((memberId) => ({ connectionId: id, organizationId: actor.organizationId, memberId, grantedByUserId: actor.userId })));
-    return { ok: true as const, previous: locked.access, changed: added.length > 0 || locked.memberIds.length !== memberIds.length };
+    return { ok: true as const, previous: locked.access, changed: takesBack || added.length > 0 || locked.memberIds.length !== memberIds.length };
   });
   if (!result.ok) return result;
   const accessScope = memberIds.length ? "shared" : "personal";
@@ -1564,7 +1566,7 @@ export type ChatConnectSummary = {
   /** oauth: starts sign-in; web_only: connect on Integrations; unsupported: not available on Integrations yet. */
   mode: ChatConnectMode;
   /** The account a reconnect link is for. */
-  account: { id: string; label: string } | null;
+  account: { id: string; label: string; connectedByRequester: boolean } | null;
   /** Accounts in the link's scope that already work, offered instead of a new sign-in. */
   usable: { id: string; label: string }[];
 };
@@ -1631,7 +1633,7 @@ export async function chatConnectSummary(request: ChatConnectRequest): Promise<C
     serviceName,
     iconUrl,
     mode,
-    account: account ? { id: account.id, label: account.accountLabel ?? "" } : null,
+    account: account ? { id: account.id, label: account.accountLabel ?? "", connectedByRequester: account.connectedByUserId === request.userId } : null,
     usable,
   };
 }

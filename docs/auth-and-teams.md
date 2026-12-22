@@ -176,7 +176,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Billing: plan, top-ups, auto top-up, invoices | read balance, plan and runway; ask an admin | yes ([billing.md](billing.md)) |
 | Create, edit, turn off or delete team skills, in the console or through chat | no (read only) | yes ([skills.md](skills.md)) |
 | Add, edit, delete team MCP servers; team-wide connector accounts and OAuth app settings | no | yes ([integrations.md](integrations.md)) |
-| Connector accounts | own: share with chosen teammates or give to the whole team; use those shared with them | the same, and manage team accounts ([integrations.md](integrations.md#who-can-use-an-account)) |
+| Connector accounts | own: share with chosen teammates or the whole team, and keep managing them; use those shared with them | the same, and manage every team account ([integrations.md](integrations.md#who-can-use-an-account)) |
 | Scheduled tasks | own tasks; may pause a team task | manage visible tasks ([scheduled-tasks.md](scheduled-tasks.md)) |
 | Register the Telegram webhook (first admin visit to Chat apps) | no | yes |
 | Connect or disconnect the team's Slack workspace | no | yes |

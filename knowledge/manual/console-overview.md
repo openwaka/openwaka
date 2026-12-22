@@ -47,7 +47,7 @@ What members can do, and what is reserved for admins:
 
 - Chat apps: everyone links and unlinks only their own accounts. Only admins connect or disconnect the team's Slack workspace.
 - Scheduled tasks: everyone manages their own personal tasks and can pause a team task. Other changes to a team task need its creator or an admin.
-- Integrations: everyone can add accounts, and share their own with specific teammates or the whole team. Only admins manage team accounts and custom MCP servers.
+- Integrations: everyone can add accounts, share them with teammates or the whole team, and manage those they added. Only admins manage custom MCP servers and other team accounts.
 - Docs: the creator of a Doc or an admin can rename it, delete it or change who can see it.
 - Skills: only admins add, import, edit, turn on or off, or delete team skills, and turn built-in skills on or off.
 - Team lets everyone choose their [personal model](model-selection.md). Only admins change shared settings, transfer admin or delete the team.

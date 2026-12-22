@@ -78,6 +78,7 @@ const eventFields: Record<string, Words> = {
   "end time": { en: "End", zh: "结束", "pt-BR": "Fim", de: "Ende" },
   "time zone": { en: "Time zone", zh: "时区", "pt-BR": "Fuso horário", de: "Zeitzone" },
 };
+export const recipientLabels = new Set([cardFields.to, fieldNames.cc, fieldNames.bcc, eventFields.attendees!].flatMap(words => Object.values(words)));
 const MAX_CARD_LINES = 40;
 const localTime = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::00)?$/;
 const textField = /^(?:text|body|content|message|description|html|plain text|body plain|body html)$/;

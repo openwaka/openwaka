@@ -4,6 +4,7 @@ import { batchCopy, batchRows } from "../../lib/batch-selection";
 import { offeredAlwaysApprove } from "../../lib/connector-always-approve";
 import type { Locale } from "../../lib/locale";
 import { browserLink } from "./browser-link";
+import { recipientLabels } from "./connector-approval-copy";
 
 type Element = Record<string, unknown>;
 type Style = { weight?: "Bolder"; size?: "Medium" | "Small"; isSubtle?: boolean };
@@ -57,7 +58,8 @@ function preview(lines: string[]) {
 }
 
 function row(value: Row, id: string, locale: Locale): Element[] {
-  const short = preview(value.lines);
+  // People decide by who receives it, so a long recipient list is never folded away.
+  const short = value.label && recipientLabels.has(value.label) ? null : preview(value.lines);
   if (!short) return rowBlocks(value);
   const ids = [id, id + "-full", id + "-more", id + "-less"];
   const toggle = (key: string, title: string, isVisible: boolean) => ({

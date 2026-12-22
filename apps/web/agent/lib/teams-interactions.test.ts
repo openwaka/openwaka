@@ -336,6 +336,15 @@ test("Teams approval cards show each field literally and expand long text in pla
   assert.ok(!settled.includes(alwaysOffer.en));
 });
 
+test("Teams cards always show every recipient, however long the list", () => {
+  const cc = Array.from({ length: 30 }, (_, i) => "teammate" + i + "@example.test");
+  const prompt = singlePrompt({ actionId: "gmail.users.messages.send", account: "Sales", language: "zh",
+    input: { to: "ana@example.test", cc, subject: "Notes", body: "Hi" } }, "waka-teams");
+  const { body } = approvalCard({ prompt, options }, { wakaCard: "key" }, "zh")!;
+  assert.ok(texts(body).some(line => line.startsWith("抄送: ") && line.includes(cc[29]!)));
+  assert.ok(body.every(block => block.type === "RichTextBlock"), "nothing is folded away");
+});
+
 test("Teams accepts always approve only from a card that offered it", async t => {
   const f = await fixture(t);
   await f.open("once", { kind: "approval", prompt: "Send email?", options });

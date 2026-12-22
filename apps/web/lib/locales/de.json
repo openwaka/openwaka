@@ -966,6 +966,7 @@
   "browserYours": "Sie benutzen den Browser. Waka sieht nicht, was Sie eingeben.",
   "browserTake": "Übernehmen",
   "browserDone": "Fertig",
+  "browserSays": "Die Website meldet:",
   "browserSkip": "Überspringen",
   "browserKeyboard": "Tastatur",
   "browserPaste": "Einfügen",

@@ -966,6 +966,7 @@
   "browserYours": "Você está usando o navegador. A Waka não vê o que você digita.",
   "browserTake": "Assumir o controle",
   "browserDone": "Concluído",
+  "browserSays": "O site diz:",
   "browserSkip": "Pular",
   "browserKeyboard": "Teclado",
   "browserPaste": "Colar",

@@ -133,8 +133,9 @@ function relay() {
         if (message.type === "take") change({ person: id, phone: message.width < 600 ? [message.width, message.height] : undefined });
         else if (read().person !== id) continue;
         else if (message.type === "release") change({ person: undefined, phone: undefined, approved: [] });
+        else if (message.type === "dialog" && message.ok) change({ url: SITE + "/orders", signedIn: true });
         else if (message.type === "input_keyboard" && message.eventType === "keyDown") {
-          if (message.key === "Enter" && typed === PASSWORD) change({ url: SITE + "/orders", signedIn: true });
+          if (message.key === "Enter" && typed === PASSWORD) send("dialog", { kind: "confirm", message: "Sign in on this device?" });
           else if (message.key === "Backspace") typed = typed.slice(0, -1);
           else typed += message.text ?? "";
         }

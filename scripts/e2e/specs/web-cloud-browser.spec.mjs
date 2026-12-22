@@ -265,7 +265,11 @@ test("web chat: the person signs in on the browser's page, or skips it, or does 
     await phone.keyboard.type("hunter3");
     await phone.keyboard.press("Backspace");
     await phone.keyboard.type("2");
+    // The website's own question is not in the picture, so the phone's browser asks it.
+    const question = phone.waitForEvent("dialog");
     await phone.keyboard.press("Enter");
+    t.assert.equal((await question).message(), "The website says:\n\nSign in on this device?");
+    await (await question).accept();
     await phone.waitForTimeout(400);
     await t.screenshot(phone, "signed-in-phone", { caption: "Signed in. Nothing the person typed went to Waka.", fullPage: false });
     await phone.getByRole("button", { name: "Done" }).click();

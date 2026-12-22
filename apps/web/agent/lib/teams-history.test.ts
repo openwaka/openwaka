@@ -5,7 +5,7 @@ import { db, deleteOrganizationDatabaseRecords, tables } from "@waka/db";
 import { eq } from "drizzle-orm";
 
 import { disconnectTeams } from "../../lib/api/teams-connection";
-import { followsTeamsThread, isTeamsShared, markTeamsShared, recordTeamsPost, rememberTeamsMessage, teamsChannelContext, teamsChannelHost } from "./teams-history";
+import { followsTeamsThread, isTeamsShared, markTeamsShared, recordTeamsPost, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsChannelHost } from "./teams-history";
 
 after(async () => { await db.$client.end(); });
 
@@ -22,7 +22,7 @@ test("Teams history keeps at most 20 distinct recent activities and isolates the
   await db.insert(tables.organization).values({ id: orgId, name: orgId, slug: orgId });
   await db.insert(tables.user).values({ id: userId, name: "Installer", email: userId + "@example.test" });
   await db.insert(tables.member).values({ id: randomUUID(), organizationId: orgId, userId, role: "admin" });
-  await db.insert(tables.teamsConnection).values({ id: room.connectionId, teamsTenantId: tenant, organizationId: orgId });
+  await db.insert(tables.teamsConnection).values({ id: room.connectionId, teamsTenantId: tenant, organizationId: orgId, createdAt: new Date() });
 
   await recordTeamsPost(room, "");
   const [marker] = await db.select().from(tables.chatStateCache).where(prefix);
@@ -93,10 +93,15 @@ test("Teams history keeps at most 20 distinct recent activities and isolates the
   assert.equal(await isTeamsShared({ ...room, room: "other" }), false);
   await recordTeamsPost(room, "thread");
   assert.equal(await followsTeamsThread(room, "thread"), true);
+  assert.equal(await setTeamsFollow(room, userId, false, new Date()), "changed");
+  assert.equal(await teamsFollowEnabled(room), false);
   assert.equal(await disconnectTeams({ organizationId: orgId, userId }, room.connectionId), "removed");
   assert.equal(await db.$count(tables.chatStateCache, prefix), 0);
   const replacement = { ...room, connectionId: randomUUID() };
   await db.insert(tables.teamsConnection).values({ id: replacement.connectionId, teamsTenantId: tenant, organizationId: orgId });
+  assert.equal(await setTeamsFollow(room, userId, false, new Date()), undefined);
+  assert.equal(await teamsFollowEnabled(room), false);
+  assert.equal(await teamsFollowEnabled(replacement), true);
   await markTeamsShared(room);
   assert.equal(await isTeamsShared(replacement), false);
   await rememberTeamsMessage(room, message(2));

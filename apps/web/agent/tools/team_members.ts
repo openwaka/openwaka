@@ -2,6 +2,7 @@ import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
 import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { teamsFollowEnabled } from "../lib/teams-history";
 import { teamsRoomContacts } from "../lib/teams-directory";
 import { teamDirectory } from "../lib/team-directory";
 import { isExternalSlackSender, requireMember, type MemberAuth } from "../lib/tool-support";
@@ -28,9 +29,9 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal) {
       attrs.teamsExternalFingerprint !== undefined || attrs.scheduledOccurrenceId || attrs.scheduledSegmentId) return;
   const scope = await requireMember(auth).catch(() => null);
   if (!scope?.memberId || !scope.userId) return;
-  const contacts = await teamsRoomContacts(scope.orgId, scope.userId, attrs, signal).catch(() => undefined);
-  if (!contacts || signal.aborted || !await requireMember(auth).catch(() => null)) return;
-  return contacts;
+  const room = await teamsRoomContacts(scope.orgId, scope.userId, attrs, signal).catch(() => undefined);
+  if (!room || signal.aborted || !await requireMember(auth).catch(() => null)) return;
+  return { ...room, orgId: scope.orgId };
 }
 
 const unavailable = "This requires a verified internal Teams channel or group chat.";
@@ -38,8 +39,9 @@ const listRoom = defineTool({
   description: "Find people by name or email in this Teams conversation only. Returns up to 50 by default. This does not establish Waka membership.",
   inputSchema: search,
   async execute(input, ctx) {
-    const contacts = await teamsRoom(ctx.session.auth, ctx.abortSignal);
-    if (!contacts) throw new Error(unavailable);
+    const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
+    if (!room) throw new Error(unavailable);
+    const { contacts } = room;
     const query = input.query?.toLowerCase();
     const matches = query ? contacts.filter(({ name, email }) =>
       name.toLowerCase().includes(query) || email?.toLowerCase().includes(query)) : contacts;
@@ -49,11 +51,16 @@ const listRoom = defineTool({
 });
 
 const roomSettings = defineTool({
-  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Settings cannot be changed here.",
+  description: "Read how Waka posts and whether it can use team connections in this Teams conversation. Also reports whether unmentioned follow-ups are enabled.",
   inputSchema: z.object({}).strict(),
   async execute(_input, ctx) {
-    if (!await teamsRoom(ctx.session.auth, ctx.abortSignal)) throw new Error(unavailable);
-    return { threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: false, editable: false };
+    const room = await teamsRoom(ctx.session.auth, ctx.abortSignal);
+    if (!room) throw new Error(unavailable);
+    const { destination, orgId } = room;
+    const unmentionedFollowUps = destination.scope === "groupChat" || await teamsFollowEnabled({
+      orgId, connectionId: destination.installation, room: destination.room,
+    });
+    return { unmentionedFollowUps, threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: false, editable: false };
   },
 });
 

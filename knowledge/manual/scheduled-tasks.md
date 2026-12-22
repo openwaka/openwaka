@@ -52,7 +52,7 @@ Available in signed-in web chat, linked WhatsApp, Telegram and iMessage chats, S
 - A run cannot create tasks or approve actions. Account tools on Auto can run. Ask and Off block them. It can cancel its own personal task or defer a one-off up to 3 times within 7 days of creation without a positive AIsa budget.
 - Only the creator manages a personal task. Any member can pause a team task; other changes need its creator or an admin.
 - Only creators can edit instructions on WhatsApp, Telegram, iMessage or Slack tasks. The web app cannot move or run them manually. In Slack, creators can move team tasks to new posts in joined channels; outside participants can do so only in the original channel. For a DM or another app, create a task there and cancel the old one separately.
-- Teams tasks stay in the original chat. Only creators can edit instructions. No files, manual web runs or sent content in history. Private chats allow personal tasks; internal rooms allow only team tasks. Members can follow up without a mention for seven days after each result.
+- Teams tasks stay in the original chat. Only creators can edit instructions. No files, manual web runs or sent content in history. Private chats allow personal tasks; internal rooms allow only team tasks. Members can follow up without a mention for seven days after each result. Mention Waka where an admin turned off follow-ups.
 
 ## Common misconceptions
 

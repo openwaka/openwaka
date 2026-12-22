@@ -4,9 +4,10 @@ import { after, test } from "node:test";
 import { db, tables } from "@waka/db";
 import { eq, inArray } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
 import { bindTeams, setTeamsAutoJoin, teamsStatus } from "../../lib/api/teams-connection";
 import { admitTeamsMessage, teamsExternalFingerprint, teamsMembership, teamsRoster, teamsSender } from "./teams-member";
-import { recordTeamsPost } from "./teams-history";
+import { recordTeamsPost, teamsFollowEnabled } from "./teams-history";
 import { teamsMessaging } from "./teams-messaging";
 
 after(async () => { await db.$client.end(); });
@@ -55,13 +56,14 @@ test("Teams verifies the sender and audience before matching or creating a membe
   assert.ok(route.transport !== "websocket");
   let serviceUrl = "https://smba.trafficmanager.net/emea/";
   let waiting = false;
-  async function message(from: typeof alice, room = "room", type = "channel", follow = false) {
+  const events = captureProductEvents(t);
+  async function message(from: typeof alice, room = "room", type = "channel", follow = false, text = "hello", sent = Date.now()) {
     const pending: Promise<unknown>[] = [];
     await route.handler(new Request("https://example.test/eve/v1/teams", {
       method: "POST",
       body: JSON.stringify({
         id: randomUUID(), from, serviceUrl, channelId: "msteams", type: "message",
-        recipient: { id: "bot" }, text: follow ? "hello" : "<at>Bot</at> hello",
+        recipient: { id: "bot" }, timestamp: new Date(sent).toISOString(), text: follow ? text : "<at>Bot</at> " + text,
         conversation: { id: room, conversationType: type, tenantId: tenant },
         ...(type === "channel" && { channelData: { team } }),
         entities: follow ? [] : [{ type: "mention", mentioned: { id: "bot" }, text: "<at>Bot</at>" }],
@@ -98,6 +100,31 @@ test("Teams verifies the sender and audience before matching or creating a membe
   assert.equal(messages.length, 3);
   assert.equal(messages[1], messages[2]);
   users.push(messages[1]!);
+  const beforeCommands = messages.length;
+  const room = "room;messageid=root";
+  const sent = Date.now();
+  const command = (sender: typeof alice, enabled: boolean, at: number) =>
+    message(sender, room, "channel", false, enabled ? "follow-ups on" : "follow-ups off", at);
+  await command(admin, false, sent);
+  await follow(admin);
+  await command(alice, true, sent + 1);
+  await follow(admin);
+  assert.equal(messages.length, beforeCommands);
+  assert.deepEqual(notices.splice(0), ["此频道已关闭免提及追问。", "只有 Waka 团队管理员可以更改追问设置。"]);
+  const event = await events.next();
+  assert.equal(event.event, "waka_channel_policy_changed");
+  assert.deepEqual(ownProperties(event), { product: "waka", source: "agent", org_id: org,
+    channel: "teams", policy_kind: "follow_ups", enabled: false });
+  await message(admin, room);
+  await recordTeamsPost({ orgId: org, connectionId, room: "other" }, "root");
+  await message(admin, "other;messageid=root", "channel", true);
+  await command(admin, true, sent + 2);
+  await command(admin, false, sent); // Delayed redelivery of the original command.
+  await follow(admin);
+  assert.deepEqual(messages.splice(beforeCommands), [owner, owner, owner]);
+  assert.deepEqual(notices.splice(0), ["此频道已开启免提及追问。"]);
+  assert.equal((await events.next()).properties.enabled, true);
+  await events.none();
   const row = await db.query.user.findFirst({ where: { id: messages[1]! } });
   assert.match(row!.email, /@teams\.invalid$/);
   assert.equal(row!.emailVerified, false);
@@ -179,6 +206,8 @@ test("external mentions require a known audience and an existing internal member
   const first = admitted?.auth.attributes.teamsExternalFingerprint;
   assert.match(first!, /^[a-f0-9]{64}$/);
   assert.equal(admitted?.context, undefined);
+  assert.equal(await admit({ text: "follow-ups off", raw: { ...activity.raw, timestamp: new Date().toISOString() } }), null);
+  assert.equal(await teamsFollowEnabled({ orgId, connectionId, room }), true);
   assert.equal(await fingerprint(), first);
   assert.equal(await fingerprint(randomUUID()), null);
   const { aadObjectId: objectId, ...listedPerson } = person;

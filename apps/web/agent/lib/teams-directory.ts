@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { readTeamsSettings, teamsEnabled } from "../../lib/teams-config";
 import { teamsVerificationDeadline } from "./teams-channel-members";
+import { teamsFollowEnabled } from "./teams-history";
 import { currentTeamsRoster } from "./teams-member";
 
 // Access can change during a Connector Retry-After delay.
@@ -86,6 +87,9 @@ async function verifyRoom(orgId: string, userId: string, attrs: Record<string, u
   const roster = await currentTeamsRoster({ from, recipient, scope, conversation: { id: room } }, handle,
     { teamsTenantId: id.teamsTenantId, teamsConnectionId: id.teamsConnectionId, userId }, timeout);
   if (!roster || timeout.aborted) return;
+  // A queued ambient turn may finish after an admin has required mentions.
+  if (scope === "channel" && attrs.teamsFollow === "true" && !attrs.scheduledOccurrenceId && !attrs.scheduledSegmentId &&
+      !await teamsFollowEnabled({ orgId, connectionId: id.teamsConnectionId, room })) return;
   return { roster, destination: { room, tenant: id.teamsTenantId, installation: id.teamsConnectionId, scope, serviceUrl: link.serviceUrl, botId: link.botId } };
 }
 
@@ -97,9 +101,10 @@ export async function verifiedTeamsConversation(...args: Parameters<typeof verif
 export async function teamsRoomContacts(...args: Parameters<typeof verifyRoom>) {
   const result = await verifyRoom(...args);
   if (!result?.roster.length) return;
-  return result.roster.map(({ name, email }) => ({
+  const contacts = result.roster.map(({ name, email }) => ({
     name: name?.trim() || "Teams member", ...(email?.trim() && { email: email.trim() }),
   }));
+  return { contacts, destination: result.destination };
 }
 
 // Use the same destination checks for replies and private-chat hints.

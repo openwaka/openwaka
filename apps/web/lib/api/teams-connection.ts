@@ -8,7 +8,7 @@ import type { OrgActor } from "./org-context";
 const connection = tables.teamsConnection;
 
 // Hold the membership through the write so a concurrent role change cannot slip past the HTTP check.
-async function admin(tx: Pick<Database, "select">, actor: OrgActor) {
+export async function teamsAdmin(tx: Pick<Database, "select">, actor: OrgActor) {
   const member = tables.member;
   const [row] = await tx.select({ id: member.id }).from(member).where(and(
     eq(member.organizationId, actor.organizationId), eq(member.userId, actor.userId), eq(member.role, "admin"),
@@ -19,7 +19,7 @@ async function admin(tx: Pick<Database, "select">, actor: OrgActor) {
 export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise<"connected" | "conflict" | "forbidden"> {
   if (!await teamsEnabled(actor.organizationId)) return "forbidden";
   const result = await transaction(async tx => {
-    if (!await admin(tx, actor)) return "forbidden";
+    if (!await teamsAdmin(tx, actor)) return "forbidden";
     // A new login must never replace an existing team or tenant binding.
     const [created] = await tx.insert(connection).values({
       // The inbound freshness check reads this timestamp without time zone as UTC.
@@ -36,7 +36,7 @@ export async function bindTeams(actor: OrgActor & { tenantId: string }): Promise
 
 export async function disconnectTeams(actor: OrgActor, connectionId: string) {
   const result = await transaction(async tx => {
-    if (!await admin(tx, actor)) return "forbidden";
+    if (!await teamsAdmin(tx, actor)) return "forbidden";
     const [removed] = await tx.delete(connection).where(and(
       eq(connection.organizationId, actor.organizationId), eq(connection.id, connectionId),
     )).returning({ id: connection.id });
@@ -59,7 +59,7 @@ export async function disconnectTeams(actor: OrgActor, connectionId: string) {
 export async function setTeamsAutoJoin(actor: OrgActor, connectionId: string, allowAutoJoin: boolean) {
   if (!await teamsEnabled(actor.organizationId)) return "forbidden";
   return transaction(async tx => {
-    if (!await admin(tx, actor)) return "forbidden";
+    if (!await teamsAdmin(tx, actor)) return "forbidden";
     const [updated] = await tx.update(connection).set({ allowAutoJoin }).where(and(
       eq(connection.id, connectionId), eq(connection.organizationId, actor.organizationId),
     )).returning({ id: connection.id });
@@ -73,7 +73,7 @@ export async function setTeamsFileAccess(
 ) {
   if (grant && (!await teamsEnabled(actor.organizationId) || readTeamsGraphSettings()?.appId !== grant.appId)) return "forbidden";
   return transaction(async tx => {
-    if (!await admin(tx, actor)) return "forbidden";
+    if (!await teamsAdmin(tx, actor)) return "forbidden";
     // Advance even on a repeated disable so an outstanding consent cannot undo it.
     const [row] = await tx.update(connection).set({
       graphFilesAppId: grant?.appId ?? null,

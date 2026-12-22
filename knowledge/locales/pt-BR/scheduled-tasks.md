@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Tarefas agendadas e follow-ups
 summary: Agende lembretes ou relatórios recorrentes. Os resultados voltam ao chat por padrão. No Slack, você pode escolher um canal para novas publicações.
-source: 0c3e26ec75e6
+source: 991833c12244
 ---
 
 ## O que faz
@@ -47,7 +47,7 @@ Disponível no chat na web com login, nos chats vinculados do WhatsApp, do Teleg
 - Ferramentas da conta em **Auto** podem rodar. **Perguntar** e **Desativar** impedem a execução.
 - Só quem criou uma tarefa pessoal pode gerenciá-la. Qualquer membro pode pausar uma tarefa da equipe; as outras alterações precisam de quem a criou ou de um admin.
 - Só quem criou uma tarefa no WhatsApp, Telegram, iMessage ou Slack pode mudar a instrução. Na web, não é possível mover essas tarefas nem executá-las na hora. No Slack, quem criou uma tarefa de equipe do Slack pode mudar a entrega para novas mensagens neste ou em outro canal do qual a Waka participa. Participantes externos só podem fazer isso no canal original. Para receber em uma DM ou em outro app, crie uma tarefa lá e cancele a anterior separadamente.
-- Se o destino da tarefa for o Microsoft Teams, ela permanece na conversa original. Tarefas agendadas no Teams não enviam arquivos. Só quem criou a tarefa pode editar a instrução. Não é possível executá-la manualmente na web, e o histórico não mostra o conteúdo enviado. Crie tarefas pessoais no chat privado do Teams. Canais e grupos internos só aceitam tarefas da equipe, com entrega na discussão original. Quem já faz parte da equipe da Waka pode continuar a conversa ali sem mencioná-la por sete dias após a publicação do resultado.
+- Se o destino da tarefa for o Microsoft Teams, ela permanece na conversa original. Tarefas agendadas no Teams não enviam arquivos. Só quem criou a tarefa pode editar a instrução. Não é possível executá-la manualmente na web, e o histórico não mostra o conteúdo enviado. Crie tarefas pessoais no chat privado do Teams. Canais e grupos internos só aceitam tarefas da equipe, com entrega na discussão original. Quem já faz parte da equipe da Waka pode continuar a conversa ali sem mencioná-la por sete dias após a publicação do resultado. Se um administrador tiver desativado as respostas sem menção no canal, mencione a Waka.
 
 ## Equívocos comuns
 

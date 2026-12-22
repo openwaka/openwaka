@@ -2,7 +2,7 @@
 id: scheduled-tasks
 title: Geplante Aufgaben und Nachfassen
 summary: Erinnerungen oder regelmäßige Berichte planen. Ergebnisse erscheinen standardmäßig im selben Chat. In Slack können Sie einen Kanal für neue Beiträge wählen.
-source: 0c3e26ec75e6
+source: 991833c12244
 ---
 
 ## Überblick
@@ -47,7 +47,7 @@ Verfügbar im angemeldeten Web-Chat, in verknüpften WhatsApp-, Telegram- und iM
 - Konto-Tools mit **Auto** dürfen laufen. **Fragen** und **Aus** verhindern die Ausführung.
 - Nur die Person, die sie erstellt hat, verwaltet eine persönliche Aufgabe. Jedes Mitglied kann eine Team-Aufgabe pausieren. Andere Änderungen brauchen die Person, die sie erstellt hat, oder einen Admin.
 - Nur wer eine Aufgabe in WhatsApp, Telegram, iMessage oder Slack erstellt hat, kann ihre Anweisung ändern. In der Web-App können Sie diese Aufgaben weder verschieben noch sofort ausführen. In Slack können Sie eigene Slack-Teamaufgaben auf neue Beiträge in diesem oder einem anderen Kanal mit Waka umstellen. Externe dürfen das nur im bisherigen Kanal. Für Direktnachrichten oder eine andere App erstellen Sie dort eine neue Aufgabe und brechen die alte gesondert ab.
-- Wenn Microsoft Teams als Ziel angegeben ist, bleibt die Aufgabe im ursprünglichen Chat. Geplante Teams-Aufgaben können keine Dateien senden. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Sie können die Aufgabe im Web nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Erstellen Sie persönliche Aufgaben im privaten Teams-Chat. Interne Kanäle und Gruppenchats unterstützen nur Teamaufgaben. Die Ergebnisse erscheinen im ursprünglichen Thread. Bestehende Waka-Teammitglieder können dort nach der Veröffentlichung des Ergebnisses sieben Tage lang ohne Erwähnung nachfragen.
+- Wenn Microsoft Teams als Ziel angegeben ist, bleibt die Aufgabe im ursprünglichen Chat. Geplante Teams-Aufgaben können keine Dateien senden. Nur wer die Aufgabe erstellt hat, kann die Anweisung ändern. Sie können die Aufgabe im Web nicht manuell starten. Der Verlauf zeigt keine gesendeten Inhalte. Erstellen Sie persönliche Aufgaben im privaten Teams-Chat. Interne Kanäle und Gruppenchats unterstützen nur Teamaufgaben. Die Ergebnisse erscheinen im ursprünglichen Thread. Bestehende Waka-Teammitglieder können dort nach der Veröffentlichung des Ergebnisses sieben Tage lang ohne Erwähnung nachfragen. Wenn ein Waka-Teamadmin Nachfragen ohne Erwähnung im Kanal deaktiviert hat, erwähnen Sie Waka.
 
 ## Häufige Irrtümer
 

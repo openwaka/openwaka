@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka no Microsoft Teams
 summary: Veja como usar a Waka no Teams em conversas privadas ou internas e revisar uma resposta antes de compartilhá-la com participantes externos.
-source: a05a6a78a0e3
+source: 839d6a0b3034
 ---
 
 ## O que faz
@@ -23,14 +23,14 @@ Um administrador da equipe pode ativar a leitura direta em Apps de mensagens. Um
 
 ## Como usar
 
-- Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. As conexões da equipe ficam indisponíveis. Essas configurações são apenas para consulta.
+- Em um grupo ou canal interno verificado, pergunte “Quem aqui se chama Alex?” para [encontrar participantes](team-members-and-roles.md). Pergunte “O que a Waka pode fazer aqui?” para conferir as opções. Ela pode responder diretamente na conversa e enviar publicações agendadas. As conexões da equipe ficam indisponíveis.
 - Depois de perguntar em uma conversa externa, confira o rascunho no seu chat privado do Teams. Se ele não chegar, envie uma mensagem privada à Waka. Você tem 24 horas para aprovar o envio do texto à discussão original. Se a lista de participantes mudar ou não puder ser verificada, a Waka não publica o texto.
 - No chat privado, anexe um arquivo ou cole uma imagem PNG, JPEG, GIF ou WebP. Você pode enviar o anexo sozinho ou com uma pergunta. Cada mensagem aceita até 10 arquivos que somem no máximo 25 MiB. Se a Waka não conseguir ler um arquivo, envie-o de novo ou carregue-o no chat na web.
 - Para perguntar sobre um arquivo em um canal ou grupo interno, anexe o arquivo e mencione **@Waka**. Com a leitura direta habilitada, a Waka pode responder na discussão se o link de compartilhamento permitir que pessoas da sua organização Microsoft baixem o arquivo e ela confirmar que todos na conversa são da organização. Caso contrário, oferece um cartão de envio. Para receber uma resposta privada, reenvie o arquivo no chat particular. Para receber a resposta na discussão original, abra o cartão de envio e entre na Waka. Só quem fez a menção pode usar o link, uma única vez, em até 15 minutos. Envie de 1 a 10 arquivos que somem no máximo 25 MiB. A Waka guarda uma cópia na caixa de entrada do seu espaço pessoal e confere quem ainda participa da conversa antes de responder nela. Se você usa apenas o Teams e não tem acesso à Waka pela web, use o chat privado.
 - Peça à Waka um arquivo pronto, como uma planilha. No chat privado, aceite o cartão em até 15 minutos para salvar o arquivo no seu OneDrive (até 25 MiB). Aguarde o arquivo. Se a entrega não for confirmada, confira o OneDrive antes de pedir de novo. Em um grupo ou canal interno, abra o cartão de download e entre na Waka para baixar o arquivo (até 100 MiB). O cartão de download expira em sete dias. O download começa automaticamente após o login. Se necessário, selecione **Tentar baixar novamente** ou **Abrir área de trabalho**.
 - Imagens PNG, JPEG, GIF e WebP de até 1 MiB, com largura e altura de até 1.024 pixels, aparecem diretamente na conversa, sem cartão.
 - Faça sua pergunta em particular ou selecione **@Waka** no menu de menções para falar diretamente com ela em um grupo ou canal interno.
-- Depois que a Waka responde ou publica um resultado agendado em uma conversa interna, quem já faz parte da equipe da Waka pode continuar sem mencioná-la na mesma discussão do canal ou no mesmo chat em grupo. O prazo de sete dias começa na última publicação desse tipo feita pela Waka. Ela pode ficar em silêncio. Mencione-a para fazer uma pergunta diretamente.
+- Depois que a Waka responde ou publica um resultado agendado em uma conversa interna, quem já faz parte da equipe da Waka pode continuar sem mencioná-la na mesma discussão do canal ou no mesmo chat em grupo. O prazo de sete dias começa na última publicação desse tipo feita pela Waka. Ela pode ficar em silêncio. Mencione-a para fazer uma pergunta diretamente. Um administrador da equipe Waka pode enviar `@Waka follow-ups off` em um canal interno para exigir menção em todas as discussões desse canal. Envie `@Waka follow-ups on` para voltar a permitir respostas sem menção.
 - Para interromper seu pedido em andamento, envie apenas `!stop` na mesma conversa privada, no mesmo chat em grupo interno ou na mesma conversa do canal interno. Você pode mencionar @Waka. Envie a mensagem sem anexos. Se não houver um pedido seu em andamento ali, Waka fica em silêncio. As ações já concluídas e as próximas execuções agendadas não são afetadas.
 - Se você fizer um pedido diretamente à Waka e o trabalho continuar após 30 segundos, poderá receber um único aviso breve, sem detalhes sobre a tarefa.
 - Para ver dicas, envie apenas `help` em particular ou mencione @Waka e acrescente apenas `help` no grupo ou canal interno. As dicas seguem o idioma de resposta da equipe (inglês, chinês, português do Brasil ou alemão), com inglês como padrão.

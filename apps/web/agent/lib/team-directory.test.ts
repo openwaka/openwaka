@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 
 import teamMembers from "../tools/team_members";
 import { teamsMembership } from "./teams-member";
-import { teamsChannelHost } from "./teams-history";
+import { setTeamsFollow, teamsChannelHost } from "./teams-history";
 import { isPublicToolName } from "./agent-telemetry";
 import { placeholderEmail } from "./slack-member";
 import { slackWorkspace } from "./slack-room-fixture";
@@ -216,7 +216,7 @@ test("Teams exposes only current room contacts and rechecks access after discove
     BETTER_AUTH_URL: "https://example.test", WAKA_FLAG_TEAMS_CHANNEL: orgId });
   await db.insert(tables.user).values({ id: userId, name: "Owner", email, emailVerified: true });
   await makeTestMember(orgId, userId);
-  await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenantId,
+  await db.insert(tables.teamsConnection).values({ id: installation, organizationId: orgId, teamsTenantId: tenantId, createdAt: new Date(),
     botId: "bot", serviceUrl: "https://smba.trafficmanager.net/emea/" });
   const from = { id: "sender", tenantId, aadObjectId: randomUUID(), email, userPrincipalName: email, userRole: "member" };
   await teamsChannelHost({ orgId, connectionId: installation, room: "internal" }, { channelData: { team: { aadGroupId: randomUUID() } } });
@@ -238,6 +238,14 @@ test("Teams exposes only current room contacts and rechecks access after discove
   assert.deepEqual(await tools.list_team_members.execute({ query: "aLeX" }, ctx),
     { members: [{ name: "Alex" }], totalMatched: 1, truncated: false });
   assert.equal((await tools.list_team_members.execute({ limit: 1 }, ctx)).truncated, true);
+  const settings = () => tools.teams_channel_settings.execute({}, ctx);
+  assert.equal((await settings()).unmentionedFollowUps, true);
+  await db.update(tables.member).set({ role: "admin" }).where(eq(tables.member.userId, userId));
+  assert.equal(await setTeamsFollow({ orgId, connectionId: installation, room: "internal" }, userId, false, new Date()), "changed");
+  assert.equal((await settings()).unmentionedFollowUps, false);
+  Object.assign(attrs, { teamsFollow: "true" });
+  await assert.rejects(settings(), /verified internal Teams/);
+  Reflect.deleteProperty(attrs, "teamsFollow");
   Object.assign(attrs, { scheduledSegmentId: "scheduled" });
   assert.equal(await evaluate(ctx), null);
   Reflect.deleteProperty(attrs, "scheduledSegmentId");

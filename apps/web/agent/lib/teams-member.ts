@@ -8,7 +8,7 @@ import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
 import { channelMembers } from "./teams-channel-members";
-import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
+import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
 const profile = z.object({
@@ -274,8 +274,15 @@ async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity
   return !!claimed;
 }
 
+const followCopy = {
+  en: { on: "Follow-ups without a mention are on in this channel.", off: "Follow-ups without a mention are off in this channel.", forbidden: "Only Waka team admins can change follow-ups." },
+  zh: { on: "此频道已开启免提及追问。", off: "此频道已关闭免提及追问。", forbidden: "只有 Waka 团队管理员可以更改追问设置。" },
+  de: { on: "Nachfragen ohne Erwähnung sind in diesem Kanal aktiviert.", off: "Nachfragen ohne Erwähnung sind in diesem Kanal deaktiviert.", forbidden: "Nur Waka-Teamadmins können diese Einstellung ändern." },
+  "pt-BR": { on: "As respostas sem menção estão ativadas neste canal.", off: "As respostas sem menção estão desativadas neste canal.", forbidden: "Somente administradores da equipe Waka podem alterar esta opção." },
+};
+
 /** Called only after the Teams adapter has verified the webhook and the service URL. */
-export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, refuse: (text: string) => Promise<unknown>, stopping = false) {
+export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, respond: (text: string) => Promise<unknown>, stopping = false) {
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
   if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
@@ -293,10 +300,14 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
   // Unaddressed top-level posts supply background only. Other messages outside
   // an active thread need neither a directory lookup nor a membership write.
   if (follow && !topLevel && (root == null || !await followsTeamsThread(room, root))) return null;
+  if (follow && !topLevel && activity.scope === "channel" && !await teamsFollowEnabled(room)) return null;
+  const command = activity.scope === "channel" && activity.isBotMentioned &&
+    activity.attachments.every(file => file.contentType === "text/html" && !file.name && !file.contentUrl)
+    ? /^follow-ups (on|off)$/i.exec(activity.text.trim())?.[1]?.toLowerCase() : undefined;
   const verified = await verifySender(activity, target, link.teamsTenantId, room).catch(() => null);
   const fingerprint = verified?.fingerprint;
   const person = verified?.person;
-  if (fingerprint && (stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
+  if (fingerprint && (command || stopping || follow || !activity.text.trim() || activity.text.trim().toLowerCase() === "help" ||
       activity.attachments.some(file => file.contentType !== "text/html" || file.name || file.contentUrl))) return null;
   const remember = () => rememberTeamsMessage(room, { id: activity.id, text: activity.text, timestamp })
     .catch(() => console.warn("Could not cache Teams channel context"));
@@ -305,11 +316,20 @@ export async function admitTeamsMessage(activity: TeamsMessageActivity, target: 
     return null;
   }
   const member = person && (!fingerprint || await teamsExternalEnabled(link.organizationId)) &&
-    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !stopping && !follow && !fingerprint);
+    await resolveMember(link, person, activity.recipient.id, activity.serviceUrl, !command && !stopping && !follow && !fingerprint);
   if (!member) {
     if (!stopping && !follow && await shouldRefuse(link.id, activity)) {
       const team = await db.query.organization.findFirst({ where: { id: link.organizationId }, columns: { replyLanguage: true } });
-      if (team) await refuse(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
+      if (team) await respond(refusal[isLocale(team.replyLanguage) ? team.replyLanguage : "en"]);
+    }
+    return null;
+  }
+  if (command === "off" || command === "on") {
+    if (typeof activity.raw.timestamp !== "string") return null;
+    const result = await setTeamsFollow(room, member.userId, command === "on", new Date(timestamp));
+    if (result) {
+      const team = await db.query.organization.findFirst({ where: { id: room.orgId }, columns: { replyLanguage: true } });
+      await respond(followCopy[isLocale(team?.replyLanguage) ? team.replyLanguage : "en"][result === "forbidden" ? result : command]);
     }
     return null;
   }

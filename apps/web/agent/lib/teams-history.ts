@@ -3,6 +3,8 @@ import { db, openChannelSecret, sealChannelSecret, tables, transaction, type Dat
 import { and, desc, eq, gt, inArray, like, lt, lte, ne, sql } from "drizzle-orm";
 
 import { z } from "zod";
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { teamsAdmin } from "../../lib/api/teams-connection";
 
 export type TeamsRoom = { orgId: string; connectionId: string; room: string };
 type Message = { id: string; text: string; timestamp: number };
@@ -33,13 +35,13 @@ function messagePrefix(room: TeamsRoom) {
   return digest(room.connectionId, room.room) + ":";
 }
 
-async function write(room: TeamsRoom, change: (tx: Database) => Promise<void>) {
-  await transaction(async tx => {
+async function write<T>(room: TeamsRoom, change: (tx: Database, installed: Date) => Promise<T>) {
+  return transaction(async tx => {
     // Serialize retention and disconnect, including the first write to an empty room.
-    const [active] = await tx.select({ id: connection.id }).from(connection).where(installation(room)).for("update");
+    const [active] = await tx.select({ installed: connection.createdAt }).from(connection).where(installation(room)).for("update");
     if (!active) return;
     await tx.delete(cache).where(and(eq(cache.keyPrefix, prefix(room)), lte(cache.expiresAt, sql`now()`)));
-    await change(tx);
+    return change(tx, active.installed);
   });
 }
 
@@ -110,6 +112,38 @@ export async function isTeamsShared(room: TeamsRoom) {
   const [row] = await db.select({ key: cache.cacheKey }).from(cache)
     .where(and(eq(cache.keyPrefix, prefix(room)), eq(cache.cacheKey, sharedKey(room))));
   return !!row;
+}
+
+function followSettingKey(room: TeamsRoom) {
+  return "follow-setting:" + digest(room.connectionId, room.room);
+}
+
+export async function teamsFollowEnabled(room: TeamsRoom) {
+  const [setting] = await db.select({ value: cache.value }).from(connection).leftJoin(cache, and(
+    eq(cache.keyPrefix, prefix(room)), eq(cache.cacheKey, followSettingKey(room)),
+  )).where(installation(room));
+  return !!setting && setting.value !== "off";
+}
+
+// The verified activity time orders admin commands so a webhook retry cannot undo a later change.
+export async function setTeamsFollow(room: TeamsRoom, userId: string, enabled: boolean, sent: Date) {
+  if (!Number.isFinite(sent.getTime()) || sent.getTime() > Date.now() + CLOCK_SKEW_MS) return;
+  const value = enabled ? "on" : "off";
+  const result = await write(room, async (tx, installed) => {
+    if (sent < installed) return;
+    if (!await teamsAdmin(tx, { organizationId: room.orgId, userId })) return "forbidden";
+    const keyPrefix = prefix(room), cacheKey = followSettingKey(room);
+    const [prior] = await tx.select().from(cache).where(and(eq(cache.keyPrefix, keyPrefix), eq(cache.cacheKey, cacheKey)));
+    if (prior && prior.updatedAt >= sent) return;
+    await tx.insert(cache).values({ keyPrefix, cacheKey, value, updatedAt: sent }).onConflictDoUpdate({
+      target: [cache.keyPrefix, cache.cacheKey], set: { value, updatedAt: sent },
+    });
+    return (prior?.value ?? "on") === value ? "unchanged" : "changed";
+  });
+  if (result === "changed") captureProductEvent("waka_channel_policy_changed", { orgId: room.orgId, userId, source: "agent" }, {
+    channel: "teams", policy_kind: "follow_ups", enabled,
+  });
+  return result;
 }
 
 export async function recordTeamsPost(room: TeamsRoom, root: string): Promise<void> {

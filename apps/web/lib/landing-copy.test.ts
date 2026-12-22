@@ -72,13 +72,14 @@ describe("creator program", () => {
       for (const invalid of ["", "-100", "1.2", "1e9", "NaN", "1234567890123"]) assert.equal(estimate(platform, invalid), null);
     }
   });
-  it("uses only public Lark response URLs, without appending visitor data", () => {
-    const url = "https://example.jp.larksuite.com/share/base/shrExample";
-    assert.ok(creatorFormUrl(undefined)?.startsWith("https://aisateam.jp.larksuite.com/share/base/shr"));
+  it("only opens a configured public form, without credentials, prefilled fields or fragments", () => {
+    const url = "https://forms.example.test/share/base/shrExample";
     assert.equal(creatorFormUrl(url), url);
-    for (const invalid of ["", "https://example.larksuite.com/base/abc123", "http://example.larksuite.com/share/base/shrExample",
-      "https://example.larksuite.com.other.org/share/base/shrExample", "https://user@example.larksuite.com/share/base/shrExample",
-      "https://example.larksuite.com/share/base/", "javascript:alert(1)"]) {
+    for (const invalid of [
+      undefined, "", "not a URL", "https://forms.example.test/base/abc123", "http://forms.example.test/share/base/shrExample",
+      "https://user@forms.example.test/share/base/shrExample", "https://forms.example.test/share/base/", "javascript:alert(1)",
+      url + "?email=private", url + "#review", url + "/admin", "https://forms.example.test:8080/share/base/shrExample",
+    ]) {
       assert.equal(creatorFormUrl(invalid), undefined);
     }
   });

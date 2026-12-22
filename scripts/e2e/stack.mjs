@@ -147,6 +147,8 @@ export function buildStackEnv({
     NO_PROXY: "localhost,127.0.0.1",
     no_proxy: "localhost,127.0.0.1",
     WAKA_NEXT_DIST_DIR: distDir,
+    // Never point automated submissions at a real review form.
+    WAKA_CREATOR_FORM_URL: "https://127.0.0.1/share/base/shrCreatorTest",
     // The deployment has a WhatsApp number, so members can link it (nothing connects to WhatsApp).
     WHATSAPP_ACCESS_TOKEN: "e2e-local-access-token",
     WHATSAPP_APP_SECRET: "e2e-local-app-secret",

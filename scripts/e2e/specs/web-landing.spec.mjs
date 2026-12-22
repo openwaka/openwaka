@@ -327,7 +327,8 @@ test("web: a creator can estimate a post from the localized footer and reach the
   await page.getByRole("contentinfo").locator('a[href="/zh/creator-program"]').click();
   const submit = page.locator("#top a[target='_blank']");
   await submit.waitFor();
-  t.assert.match(await submit.getAttribute("href"), /^https:\/\/[a-z0-9.-]+\.larksuite\.com\/share\/base\/shr[a-zA-Z0-9]+\/?(?:\?.*)?$/);
+  t.assert.equal(await submit.getAttribute("href"), "https://127.0.0.1/share/base/shrCreatorTest");
+  await t.screenshot(page, "creator-submission", { caption: "The public page links to a single form for published posts. The deadline is 30 days.", fullPage: false });
   t.assert.match(await submit.getAttribute("rel"), /noreferrer/);
   await page.getByRole("button", { name: "YouTube", exact: true }).click();
   const count = page.locator("#cp-count");
@@ -335,6 +336,8 @@ test("web: a creator can estimate a post from the localized footer and reach the
   await page.locator("#rewards output").filter({ hasText: "32,000" }).waitFor();
   t.assert.match(await page.locator("#requirements").innerText(), /YouTube/);
   await t.screenshot(page, "creator-rewards", { caption: "A YouTube post with 10,000 views qualifies for 32,000 credits.", locator: page.locator(".cp-estimator") });
+  await page.locator("#ideas .idea-menu button").nth(1).click();
+  await t.screenshot(page, "creator-ideas", { caption: "Creators can switch among eight ideas for sharing real work.", locator: page.locator("#ideas") });
   await count.fill("10.5");
   t.assert.equal(await count.getAttribute("aria-invalid"), "true");
   t.assert.equal(await page.locator("#rewards output").innerText(), "—");

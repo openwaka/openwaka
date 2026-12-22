@@ -1,9 +1,9 @@
-/** Only the public response link belongs here. Never expose a Base or its review view. */
-export function creatorFormUrl(value = "https://aisateam.jp.larksuite.com/share/base/shrjprmI4FapfTVFahOYeExqThe") {
+/** The deployment supplies the entire public form URL. Never read a target from the request. */
+export function creatorFormUrl(value: string | undefined) {
   if (!value || !URL.canParse(value)) return;
   const url = new URL(value);
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return;
-  if (!url.hostname.endsWith(".larksuite.com") || !/^\/share\/base\/shr[A-Za-z0-9]+\/?$/.test(url.pathname)) return;
+  if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return;
+  if (!url.hostname.includes(".") || !/^\/share\/base\/shr[A-Za-z0-9]+\/?$/.test(url.pathname)) return;
   return url.href;
 }
 

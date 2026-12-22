@@ -318,6 +318,7 @@ describe("legal and support pages", () => {
       assert.ok(retention.some((text) => automatic.test(text) && /\b14\b/.test(text)), `${locale} Slack retention`);
       assert.ok(retention.some((text) => /^(AI memory|AI 记忆|Memória de IA)/.test(text) && /\b14\b/.test(text) && text.includes("/account")), `${locale} memory retention`);
       assert.doesNotMatch(JSON.stringify(sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, locale);
+      assert.doesNotMatch(JSON.stringify(getInfoDocument("terms", locale).sections), /train foundation AI|训练基础大模型|modelos de IA fundamentais/, `${locale} terms`);
 
       const deletion = getInfoDocument("support", locale).sections.find(({ id }) => id === "data-and-security")!.paragraphs!.join(" ");
       assert.match(deletion, /Slack[^.。]*\b14\b|\b14\b[^.。]*Slack/, `${locale} support deletion time for Slack`);

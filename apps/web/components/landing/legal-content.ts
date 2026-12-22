@@ -580,7 +580,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "You retain all rights to the messages, files, and business data you submit to Waka, as well as the reports, spreadsheets, and deliverables generated for your team.",
           "You grant us only the limited license necessary to host, process, and transmit your data to deliver the Waka service and fulfill your team's requests.",
-          "We do not use your workspace content or Slack messages to train foundation AI models.",
+          "We do not use your workspace content or Slack messages to train any AI models.",
         ],
       },
       {
@@ -668,7 +668,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "你保留对自己提交给 Waka 的消息、文件和业务数据，以及 Waka 为你生成的报告、表格和产物的全部权利。",
           "你仅授予我们为托管、处理和传输数据以交付服务所必需的有限许可。",
-          "我们不会使用你的工作区内容或 Slack 消息来训练基础大模型。",
+          "我们不会使用你的工作区内容或 Slack 消息来训练任何 AI 模型。",
         ],
       },
       {
@@ -757,7 +757,7 @@ const TERMS_TRANSLATED: Record<Exclude<Locale, "de">, InfoDocument> = {
         bullets: [
           "Você mantém a titularidade sobre mensagens, arquivos e dados enviados à Waka, bem como sobre relatórios, planilhas e entregas geradas para sua equipe.",
           "Você nos concede apenas a licença limitada necessária para hospedar, processar e entregar o serviço.",
-          "Não usamos o conteúdo do seu workspace nem mensagens do Slack para treinar modelos fundamentais de IA.",
+          "Não usamos o conteúdo do seu workspace nem mensagens do Slack para treinar nenhum modelo de IA.",
         ],
       },
       {

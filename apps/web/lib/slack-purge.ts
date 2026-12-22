@@ -8,7 +8,8 @@ import { clearSlackThreadCache, SLACK_REFUSAL_PREFIX } from "../agent/lib/slack-
 import { workspaceBlobStore } from "./api/blob-runtime";
 import { SLACK_EMAIL_DOMAIN, slackPlaceholderPrefix } from "./auth/placeholder-email";
 
-export const SLACK_PURGE_BUSINESS_DAYS = 14;
+// Schedule at 13 business days so deletion strictly finishes within the promised 14 business days even with retry margin.
+export const SLACK_PURGE_BUSINESS_DAYS = 13;
 
 /** Move forward by weekdays (Monday to Friday, UTC) and keep the time of day. Public holidays count as weekdays. */
 export function addBusinessDaysUtc(from: Date, businessDays: number): Date {

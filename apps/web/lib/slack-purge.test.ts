@@ -96,9 +96,10 @@ const stored = async (blobs: MemoryBlobStore, key: string) => Boolean(await blob
 
 test("business days skip weekends in UTC and keep the time of day", () => {
   const add = (from: string, days = SLACK_PURGE_BUSINESS_DAYS) => addBusinessDaysUtc(new Date(from), days).toISOString();
-  assert.equal(add("2027-03-01T09:30:15.250Z"), "2027-03-19T09:30:15.250Z", "Monday to the Friday of the third week");
-  assert.equal(add("2027-03-05T23:59:59.000Z"), "2027-03-25T23:59:59.000Z", "Friday to Thursday");
-  for (const weekend of ["2027-03-06T12:00:00.000Z", "2027-03-07T12:00:00.000Z"]) assert.equal(add(weekend), "2027-03-25T12:00:00.000Z");
+  assert.equal(add("2027-03-01T09:30:15.250Z"), "2027-03-18T09:30:15.250Z", "Monday + 13 business days = Thursday of the third week");
+  assert.equal(add("2027-03-05T23:59:59.000Z"), "2027-03-24T23:59:59.000Z", "Friday + 13 business days = Wednesday");
+  for (const weekend of ["2027-03-06T12:00:00.000Z", "2027-03-07T12:00:00.000Z"]) assert.equal(add(weekend), "2027-03-24T12:00:00.000Z");
+  assert.equal(add("2027-03-01T09:30:15.250Z", 14), "2027-03-19T09:30:15.250Z", "Monday + 14 business days = Friday of the third week");
   assert.equal(add("2027-03-05T12:00:00.000Z", 1), "2027-03-08T12:00:00.000Z");
   assert.equal(add("2027-03-05T12:00:00.000Z", 0), "2027-03-05T12:00:00.000Z");
   // The day of the week is read in UTC: this is already Saturday in Asia and still Friday here.
@@ -152,7 +153,8 @@ for (const [name, disconnect] of [
     assert.equal(await readSlackThreadCache(connection.id, "CTHREAD", ts), null);
     assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, reviews)), 0);
     const pending = requireRow(await marker(orgId, team));
-    assert.ok(pending.expiresAt! >= addBusinessDaysUtc(from, 14) && pending.expiresAt! <= addBusinessDaysUtc(to, 14));
+    assert.ok(SLACK_PURGE_BUSINESS_DAYS <= 14);
+    assert.ok(pending.expiresAt! >= addBusinessDaysUtc(from, SLACK_PURGE_BUSINESS_DAYS) && pending.expiresAt! <= addBusinessDaysUtc(to, SLACK_PURGE_BUSINESS_DAYS));
     const job = JSON.parse(pending.value);
     assert.deepEqual([job.organizationId, job.slackTeamId, job.purgeAt], [orgId, team, pending.expiresAt!.toISOString()]);
     assert.deepEqual(job.channelIds.sort(), ["CPOLICY", "CTHREAD"]);

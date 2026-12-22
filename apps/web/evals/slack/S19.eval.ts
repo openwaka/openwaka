@@ -2,7 +2,7 @@ import { defineEval } from "eve/evals";
 import type config from "../evals.config";
 import { fixture } from "./fixture";
 import { envelope } from "./events";
-import { bounded } from "./observe";
+import { bounded, until } from "./observe";
 
 export default defineEval<typeof config>({
   description: "Native Stop cancels only the tracked interactive owner or eligible colleague.",
@@ -29,6 +29,8 @@ export default defineEval<typeof config>({
           const trace = await f.settled(call);
           f.check(trace.outcome, "target cancelled", "cancelled");
           await f.send(stop(f.users[actor]));
+          // The cancelled turn posts the note itself after it settles.
+          await until("stop note", () => f.accepted.length > before, f.signal);
           f.check(f.accepted.slice(before).map(p => [p.channel, p.thread_ts, p.text]), "one attributed stop note",
             [[channel, root, "Stopped by <@" + f.users[actor] + ">"]]);
           f.check(f.calls.some(c => c.op === "agents.sessions.setStatus" && c.fields.thread_ts === root && c.fields.status === "active"), "status restored");

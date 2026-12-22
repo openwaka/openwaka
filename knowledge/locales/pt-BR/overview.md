@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: 363628d05733
+source: 447e7d7fb2d8
 ---
 
 ## O que faz
@@ -19,11 +19,12 @@ Você pode [personalizar a Waka](personalization-and-brand-kit.md) com o tom da 
 
 ## Disponibilidade e pré-requisitos
 
-Você pode falar com a Waka em cinco lugares:
+Você pode falar com a Waka nos seguintes apps:
 
 - Chat na web, no console. Funciona assim que você entra.
 - WhatsApp, Telegram e iMessage, depois que estiverem configurados na sua instalação. Você vincula a sua própria conta ou número na página "Apps de mensagens".
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
+- [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
 
 As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
 
@@ -49,5 +50,5 @@ Cada um destes temas tem o próprio artigo: tarefas agendadas, memória, arquivo
 ## Equívocos comuns
 
 - Seus colegas não podem abrir suas conversas privadas. Eles podem ler os Docs da equipe, inclusive relatórios publicados pela Waka a partir de uma conversa privada.
-- "Cada app de mensagem é uma assistente diferente." Não. Os cinco lugares levam à mesma agente da equipe, com as mesmas habilidades, arquivos e conexões.
+- "Cada app de mensagem é uma assistente diferente." Não. Todos os apps chegam à mesma Waka da equipe. As ferramentas disponíveis dependem da conversa.
 - "A Waka consegue ver qualquer conta minha." Não. Ela só pode usar as conexões que você ou a sua equipe adicionaram.

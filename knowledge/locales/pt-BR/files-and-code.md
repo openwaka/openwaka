@@ -2,12 +2,12 @@
 id: files-and-code
 title: Arquivos, código e mídia
 summary: A Waka trabalha com arquivos no espaço da equipe e no seu espaço privado, executa código, lida com documentos e mídia, lê páginas públicas e envia arquivos no chat.
-source: 6055dcb6f242
+source: 182fdd54703f
 ---
 
 ## O que faz
 
-A Waka guarda arquivos em dois lugares:
+Fora do Microsoft Teams, a Waka pode trabalhar com dois conjuntos de arquivos salvos:
 
 - Arquivos da equipe ficam disponíveis em chats individuais, conversas internas verificadas do Slack, [canais do Slack Connect](channel-slack.md) habilitados e tarefas da equipe nesses chats.
 - Seus arquivos privados são seus. Só os seus chats e as suas tarefas agendadas pessoais conseguem abri-los.
@@ -22,9 +22,9 @@ A Waka consegue ler páginas públicas da web e mandar arquivos prontos de volta
 
 ## Disponibilidade e pré-requisitos
 
-As ferramentas de arquivos e a leitura da web funcionam em todos os apps de mensagem. Guardar arquivos entre sessões exige armazenamento de workspace configurado na sua instalação. Sem isso, os arquivos só existem durante a sessão.
+No openwaka.com, as conversas no Teams usam arquivos temporários. Todas as tarefas agendadas no Teams também usam armazenamento temporário. Nessas conversas e tarefas, a Waka não consegue abrir arquivos salvos nas pastas pessoais ou da equipe. Você pode enviar anexos e receber resultados em chats privados e conversas internas verificadas. Conversas externas no Teams só aceitam texto. Nos outros apps, manter arquivos entre sessões exige armazenamento configurado no workspace.
 
-Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage e no Slack. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar um anexo que você manda nos seus arquivos privados e transcrever áudios; no iMessage, ainda não.
+Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage, no Slack e em [chats privados no piloto do Teams](channel-teams.md). Em um canal ou grupo interno do Teams, mencione @Waka junto com o arquivo e use o cartão de envio se a Waka pedir uma cópia. No chat na web, anexe imagens ou arquivos com o botão de clipe, arrastando-os ou colando; a Waka guarda uma cópia nos seus arquivos privados. No WhatsApp, a Waka também pode salvar um anexo que você manda nos seus arquivos privados e transcrever áudios; no iMessage, ainda não.
 
 ## Como usar
 
@@ -40,7 +40,7 @@ Você pode mandar anexos no chat na web, no WhatsApp, no Telegram, no iMessage e
 - Em openwaka.com, quando um membro é removido da equipe, as conversas abertas dele perdem na hora o acesso aos arquivos.
 - Em openwaka.com, a Waka encontra arquivos pelo nome e busca dentro de arquivos de texto comuns de até cerca de 250 KB cada. Numa pasta grande, restrinja a busca por subpasta, nome ou tipo de arquivo.
 - Se o Waka enviar o mesmo arquivo mais de uma vez ao responder a um pedido, você recebe uma única cópia. Uma versão revisada pode chegar com o mesmo nome.
-- A Waka pode enviar arquivos de até 100 MB cada no Slack e de até 25 MB cada no chat na web, no WhatsApp, no Telegram e no iMessage. Se o arquivo for maior, comprima as imagens, divida os dados ou compartilhe só os trechos que quer alterar. No chat na web, você recebe um link de download que só você consegue abrir, e imagens e vídeos também aparecem na resposta. Nos outros chats, você recebe um anexo. Arquivos nunca são enviados automaticamente. Um download privado não publica um Doc da equipe. Peça para compartilhar se quiser. Se uma cópia anterior foi editada, use outro nome para anexar o original.
+- A Waka pode enviar arquivos de até 100 MB cada no Slack e de até 25 MB cada no chat na web, no WhatsApp, no Telegram e no iMessage. Veja os [limites do Teams](channel-teams.md) para chats privados e compartilhados. Se o arquivo for maior, comprima as imagens, divida os dados ou compartilhe só os trechos que quer alterar. No chat na web, você recebe um link de download que só você consegue abrir, e imagens e vídeos também aparecem na resposta. No WhatsApp, no Telegram, no iMessage e no Slack, você recebe um anexo. Arquivos nunca são enviados automaticamente. Um download privado não publica um Doc da equipe. Peça para compartilhar se quiser. Se uma cópia anterior foi editada, use outro nome para anexar o original.
 - A leitura da web cobre só páginas públicas HTTP e HTTPS, não páginas que pedem login. Páginas longas são cortadas depois de uns 50 KB.
 - Só os admins da equipe podem alterar as habilidades da equipe, mesmo que elas fiquem guardadas junto com os arquivos da equipe.
 

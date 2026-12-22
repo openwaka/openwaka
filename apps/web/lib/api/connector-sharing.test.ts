@@ -466,11 +466,12 @@ test("the share list accepts only current console members of the same team and i
   await makeTestMember(otherOrg, outsider);
   const stranger = await db.query.member.findFirst({ where: { organizationId: otherOrg, userId: outsider } }).then(requireRow);
   const slackOnly = await join("Slack only", "member", `slack-t1-${randomUUID()}@slack.invalid`);
+  const teamsOnly = await join("Teams only", "member", `${randomUUID()}@teams.invalid`);
   await share(mate);
   const [first] = await grants();
   assert.equal(first?.grantedByUserId, owner.userId);
   const ids = (...people: { memberId: string }[]) => people.map((person) => person.memberId);
-  for (const sharedMemberIds of [[...ids(peer), stranger.id], ids(slackOnly), [randomUUID()], [outsider], "all", [1], [""],
+  for (const sharedMemberIds of [[...ids(peer), stranger.id], ids(slackOnly), ids(teamsOnly), [randomUUID()], [outsider], "all", [1], [""],
     Array.from({ length: CONNECTION_SHARE_LIMIT + 1 }, () => randomUUID())]) {
     assert.equal((await patch(owner, { sharedMemberIds })).status, 400, JSON.stringify(sharedMemberIds));
   }

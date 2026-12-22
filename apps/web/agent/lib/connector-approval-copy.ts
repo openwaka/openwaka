@@ -130,7 +130,7 @@ function withAccount(action: string, account: string, locale: Locale) {
   return action + account + "?";
 }
 
-const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
+const limits: Record<string, number> = { "waka-web": Infinity, "waka-telegram": 3900, "waka-teams": 3900, "waka-slack": 2800, "waka-whatsapp": 1024, "waka-imessage": 3000 };
 // Try the complete message first. Shorten only body fields, measuring the rendered envelope and controls each time.
 function fitPreview(limit: number, render: (excerpt: number) => { prompt: string; displayed: string }, failure: string) {
   const full = render(Infinity);

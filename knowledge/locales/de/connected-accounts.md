@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Private, geteilte und Teamkonten
 summary: Nutzen Sie ein verbundenes Konto allein, teilen Sie es mit ausgewählten Personen oder dem ganzen Team. Pro Dienst sind mehrere benannte Konten möglich, auch per Chat verbunden.
-source: 597f4ca0daf0
+source: 81d89e73fab3
 ---
 
 ## Überblick
@@ -34,15 +34,16 @@ Ein Teamkonto, das Sie verwalten, können Sie wieder auf **Nur ich** oder **Ausg
 
 Findet Waka den Dienst nicht, prüfen Sie den Namen unter Integrationen. Verbinden Sie Konten, die Sie verwalten, dort oder im Chat erneut. Bei anderen Konten sagt Waka Ihnen, wer das tun kann, und sendet keinen Anmeldelink. Ist das einzige Konto des gewählten Typs abgelaufen, verbindet Waka es mit demselben Namen und denselben Zugriffsrechten erneut, außer Sie bitten um ein weiteres Konto. Bei mehreren abgelaufenen Konten geben Sie das gewünschte Konto an. Schließen Sie eine laufende Anmeldung innerhalb einer Stunde ab.
 
-Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fehlende Angabe hinweisen. Fehlt eine Berechtigung, wählen Sie ein Konto mit Zugriff oder verbinden Sie eines, das Sie verwalten, unter Integrationen erneut. Sonst hilft der Inhaber oder bei einem Teamkonto ein Admin oder die Person, die es hinzugefügt hat. Verwendet Ihr Team für diesen Dienst eine eigene Anmelde-App, bitten Sie zuerst einen Teamadmin, die erforderliche Berechtigung unter Integrationen in den Verbindungseinstellungen des Dienstes zu aktivieren.
+Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fehlende Angabe hinweisen. Fehlt eine Berechtigung, wählen Sie ein Konto mit Zugriff oder verbinden Sie eines, das Sie verwalten, unter Integrationen erneut. Sonst hilft der Inhaber oder bei einem Teamkonto ein Admin. Verwendet Ihr Team für diesen Dienst eine eigene Anmelde-App, bitten Sie zuerst einen Teamadmin, die erforderliche Berechtigung unter Integrationen in den Verbindungseinstellungen des Dienstes zu aktivieren.
 
 ## Grenzen
 
 - Geteilte Konten funktionieren nie in Slack-Kanälen, Gruppenchats oder geplanten Team-Aufgaben, auch nicht für den Inhaber. Ihre persönlichen geplanten Aufgaben können Ihre eigenen und mit Ihnen geteilte Konten nutzen. Waka prüft das bei jeder Ausführung.
+- In internen [Teams](channel-teams.md)-Gruppenchats und Kanälen können Sie verbundene Teamkonten nutzen. Melden Sie sich im privaten Chat an. Externe Chats und geplante Gruppen- oder Kanalaufgaben haben keinen Zugriff.
 - Waka wechselt nie von selbst zu einer anderen Kontoart. Ist kein Konto der gewünschten Art verfügbar, fragt er, bevor er ein anderes nutzt.
 - Öffnen Sie unter **Integrationen** das Konto und dann **Tools**. Suchen Sie ein Tool und ändern Sie eine oder alle Einstellungen. **Standard wiederherstellen** entfernt Anpassungen. Versand, Einladungen und destruktive Aktionen fragen standardmäßig nach. Ein privater Termin kann automatisch laufen, während eine Einladung eine Freigabe erfordert.
 - **Aus** sperrt das Tool überall. **Fragen** verlangt auch beim Lesen eine Freigabe. **Auto** erlaubt einzelne Aktionen ohne Nachfrage, auch in geplanten Aufgaben. Sammelaktionen erfordern weiterhin eine Prüfung.
-- Fragen Sie in einem verifizierten internen Chat „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
+- Fragen Sie in einem verifizierten internen Chat außerhalb von Teams „Welche Tools darf unser Shopkonto nutzen?“ oder sagen Sie „Sperre Erstattungen für das Shopkonto des Teams“. Ändern kann das nur, wer das Konto verwaltet. Prüfen und bestätigen Sie Änderungen im Chat.
 - Wird ein Mitglied aus dem Team entfernt, werden seine privaten und geteilten Konten und sein Zugriff auf Konten anderer entfernt. Wird das Team gelöscht, werden alle seine Konten entfernt.
 
 ## Häufige Irrtümer
@@ -52,4 +53,4 @@ Wenn ein Bericht eine Projekt-ID benötigt, kann Waka vor der Anfrage auf die fe
 - „Andere können ein von mir geteiltes Konto ändern.“ Sie können es nur nutzen oder aus ihrer Liste entfernen.
 - „Ein Admin kann mein Konto in ein Teamkonto umwandeln.“ Das können nur Sie.
 - „Teile ich mein Konto mit dem ganzen Team, gehört es den Admins.“ Sie verwalten es weiterhin. Admins können es ebenfalls verwalten oder zu ihrem eigenen machen.
-- „Jedes Mitglied kann ein abgelaufenes Teamkonto reparieren.“ Nur ein Admin oder die Person, die es hinzugefügt hat, kann es erneut verbinden.
+- „Jedes Mitglied kann ein abgelaufenes Teamkonto reparieren.“ Nur wer es verwaltet, kann es erneut verbinden.

@@ -2,7 +2,7 @@
 id: team-members-and-roles
 title: Membros da equipe e funções
 summary: Como consultar o e-mail ou ID do Slack de colegas, entrar numa equipe, convidar ou remover pessoas, gerenciar funções e trocar de equipe.
-source: 0721a23b7c4f
+source: 536839f3992f
 ---
 
 ## O que faz
@@ -10,12 +10,15 @@ source: 0721a23b7c4f
 Uma equipe é o grupo de pessoas que compartilha uma Waka: as habilidades, os arquivos da equipe, as conexões da equipe e a memória da equipe. Cada pessoa da equipe tem uma de duas funções:
 
 - Admin: gerencia a equipe. Admins convidam e removem pessoas, mudam funções, editam as configurações da equipe, conectam o Slack, gerenciam as habilidades da equipe, as contas conectadas da equipe e os servidores MCP personalizados e, quando a cobrança está ativada, mudam o plano e compram créditos.
+- Quando a configuração do Microsoft Teams está disponível, um administrador da Waka que também seja Administrador Global da Microsoft pode vincular a organização. Qualquer administrador da equipe pode desconectá-la ou definir em Apps de mensagens quem pode [ingressar pelo Teams](channel-teams.md).
 - Membros veem as permissões das ferramentas da equipe. Admins e quem adicionou a conta podem alterá-las. Só você altera as das suas próprias contas.
 - Membro: usa a Waka no chat na web e nos apps de mensagem que vinculou, vê a lista de membros e as configurações da equipe, adiciona e [compartilha](connected-accounts.md) as próprias contas e gerencia as próprias tarefas agendadas.
 - Todos podem consultar o saldo da equipe e o próprio uso. Só admins veem o detalhamento da equipe. Consulte [Créditos e cobrança](credits-and-billing.md).
 - Todos podem consultar o [estilo e as instruções](personalization-and-brand-kit.md) e ajudar a montar o kit de marca. Só administradores podem mudar o estilo ou as instruções.
 
-Quem cria a equipe é admin. Toda equipe precisa de pelo menos um. Em conversas internas verificadas, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega. Tarefas agendadas nessas conversas também podem consultar colegas.
+No [Microsoft Teams](channel-teams.md), procure participantes pelo nome ou e-mail em um grupo ou canal interno verificado. A Waka mostra apenas os nomes das pessoas daquela conversa e seus e-mails, quando disponíveis. A busca fica indisponível em chats privados, conversas externas ou não verificadas e tarefas agendadas.
+
+Quem cria a equipe é admin. A equipe precisa de pelo menos um. Em conversas internas verificadas fora do Microsoft Teams, pergunte à Waka sua função, os nomes e e-mails dos admins ou o e-mail ou ID do Slack de um colega. Tarefas agendadas nessas conversas também podem consultar colegas.
 
 Busque por nome, e-mail ou nome de usuário do Slack. A busca inclui membros plenos do workspace conectado que nunca usaram a Waka. Em workspaces grandes, pode ser parcial. Ela não indica quem participa de um canal e fica indisponível no Slack Connect e em conversas com convidados ou participantes não verificados.
 
@@ -39,7 +42,7 @@ Com o e-mail configurado, a Waka envia cada convite. Caso contrário, o admin co
 
 ## Limites
 
-- Uma equipe pode ter até 100 membros. Membros só do Slack (veja abaixo) não contam para esse limite.
+- Uma equipe pode ter até 100 membros. Membros só do Slack ou do Teams não contam para esse limite. Quem usa apenas o Teams aparece com o rótulo Teams, não pode entrar no console nem se tornar administrador.
 - Uma instalação que a sua organização roda tem uma só equipe, a menos que quem opera a instalação ative várias equipes. Nela, "Criar equipe" não aparece, e as pessoas entram na equipe por convite, link de convite ou login com o Slack.
 - Um link de convite sempre adiciona as pessoas como membros. Só um convite por e-mail pode tornar alguém admin diretamente.
 - O último admin não pode sair, ser removido nem virar membro. Passe o papel de admin antes. Excluir sua conta da Waka em "Perfil" segue a mesma regra de admin único quando há outros membros no console; veja [Dados e privacidade](data-and-privacy.md).

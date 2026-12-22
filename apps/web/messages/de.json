@@ -1399,6 +1399,10 @@
         "description": "Sehen Sie, wie Waka private und geteilte Daten trennt, den Zugriff auf verbundene Konten begrenzt und vor sensiblen Aktionen um Freigabe bittet."
       }
     },
+    "teams": {
+      "title": "Waka für Microsoft Teams · Leitfaden zum Pilotprojekt",
+      "description": "So antwortet Waka in Microsoft Teams. Erfahren Sie, wer am Pilotprojekt teilnehmen kann und welche Berechtigungen bei der Einrichtung nötig sind."
+    },
     "slack": {
       "title": "Waka für Slack · Ihr KI-Kollege",
       "description": "Fügen Sie Waka zu Slack hinzu. Stellen Sie Fragen in Channels und Direktnachrichten, durchsuchen Sie Teamdateien und planen Sie regelmäßige Berichte."
@@ -1418,6 +1422,42 @@
     "text": "Diese Seite ist auch auf Deutsch verfügbar.",
     "action": "Auf Deutsch ansehen",
     "dismiss": "Schließen"
+  },
+  "Teams": {
+    "headline": "Mit Waka arbeiten",
+    "accent": "in Microsoft Teams",
+    "intro": "Im Pilotprojekt können Sie Waka privat schreiben oder @Waka in einem internen Kanal oder Gruppenchat erwähnen. Bitten Sie Waka um eine Übergabeliste, eine Datei oder regelmäßige Updates direkt im Gespräch.",
+    "guide": "Pilotleitfaden lesen",
+    "support": "Support kontaktieren",
+    "sample": {
+      "channel": "Einführung neuer Preise",
+      "label": "Beispielunterhaltung",
+      "prompt": "Kannst du die Übergabe vorbereiten? Die neuen Preise gelten ab Donnerstag. Mia aktualisiert die Website. Leo testet vorher den Bestellvorgang.",
+      "reply": "Preisumstellung am Donnerstag",
+      "items": [
+        "Mia veröffentlicht am Donnerstag die neuen Preise auf der Website.",
+        "Leo testet vor der Veröffentlichung den Bestellvorgang mit den neuen Preisen."
+      ]
+    },
+    "how": "Teams-Pilotprojekt einrichten",
+    "steps": [
+      {
+        "title": "Pilotprojekt freischalten",
+        "body": "Bitten Sie den Betreiber Ihrer Waka-Installation, Teams für Ihr Team freizuschalten und den Bot für den Nachrichtenempfang einzurichten."
+      },
+      {
+        "title": "Organisation verknüpfen",
+        "body": "Ein Waka-Teamadmin mit der Microsoft-Rolle „Globaler Administrator“ meldet sich unter „Chat-Apps“ bei Microsoft an, verknüpft die Organisation und lädt das App-Paket herunter."
+      },
+      {
+        "title": "App installieren und testen",
+        "body": "Ein Teams-Admin lässt das Paket für das Pilotprojekt zu und installiert es. Schreiben Sie Waka privat oder wählen Sie in einem internen Kanal @Waka im Erwähnungsmenü aus."
+      }
+    ],
+    "permissions": {
+      "title": "Welche Nachrichten Waka lesen darf",
+      "body": "Bei der Installation oder Aktualisierung gibt der Besitzer des Teams oder Gruppenchats alle neuen Nachrichten in den zugehörigen Kanälen bzw. im Gruppenchat frei, auch solche ohne Erwähnung. So kann Waka Rückfragen einordnen. Der direkte Zugriff auf geteilte Dateien ist optional und erfordert eine separate Microsoft-Leseberechtigung für Dateien in der gesamten Organisation."
+    }
   },
   "Slack": {
     "headline": "Ihr KI-Kollege",

@@ -1,6 +1,6 @@
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { agentActor, agentDimensions, rejectedApproval } from "../lib/product-events";
-import { chatAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, reminderAudience, teamAudience, turnChatAudience } from "../lib/chat-audience";
 import { logOomolFailure } from "../../lib/upstream-events";
 import {
   findOrganizationOAuthConfig,
@@ -124,6 +124,7 @@ async function needsActionApproval(account: ConnectionAccount | null, action: Re
 
 async function verifiedPolicyMember(auth: MemberAuth) {
   const attrs = auth.current?.attributes;
+  if (sharedTeamsChat(auth)) return null;
   if (attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) return null;
   const { orgId, userId, memberId } = await requireMember(auth);
   const room = await chatAudience(auth);
@@ -143,7 +144,7 @@ export function sameMemberConnectorResponder({ request, response }: {
 }
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
-const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-web", "waka-telegram", "waka-whatsapp"]);
+const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp"]);
 
 /** Provider rejections and action failures immediately following a successful sign-in. */
 type ActionFailedResult = { ok: false; status: "action_failed"; service: string; account?: string; error: string; httpStatus?: number; detail?: string; guidance?: string };
@@ -166,8 +167,27 @@ function teamManagersOnly(account: ConnectionAccount, change: string) {
   return `Only a team admin or the member who connected it can ${change} the team ${account.provider} account "${account.label}".`;
 }
 
+function sharedTeamsChat(auth: MemberAuth) {
+  return auth.current?.authenticator === "waka-teams" && auth.current.attributes.teamsConversationType !== "personal";
+}
+
+const teamsManagementUnavailable = "Account management is unavailable in shared Teams chats. Use a private chat or Integrations.";
+async function connectorRoom(auth: MemberAuth, turn?: Parameters<typeof turnChatAudience>[0]): ReturnType<typeof chatAudience> {
+  if (auth.current?.authenticator !== "waka-teams") return turn ? turnChatAudience(turn) : chatAudience(auth);
+  const attrs = auth.current.attributes;
+  if (attrs.teamsExternalFingerprint !== undefined ||
+      (sharedTeamsChat(auth) && (attrs.scheduledOccurrenceId !== undefined || attrs.scheduledSegmentId !== undefined))) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  if (sharedTeamsChat(auth)) return reminderAudience(auth);
+  if (!await requireMember(auth).catch(() => null)) {
+    return { audience: "unknown", teamAllowed: false };
+  }
+  return { audience: "direct", teamAllowed: true };
+}
+
 async function connectorAudience(auth: MemberAuth, scope?: "personal" | "team") {
-  const { audience, teamAllowed, personalAccountsOnly } = await chatAudience(auth);
+  const { audience, teamAllowed, personalAccountsOnly } = await connectorRoom(auth);
   if (!teamAllowed) throw new Error("Team resources are unavailable in this chat.");
   if (audience === "direct") return "direct";
   if (audience === "external") {
@@ -238,8 +258,8 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   }
 
   async function accounts(auth: MemberAuth, provider?: string, scope?: "personal" | "team") {
-    const { orgId, userId } = await requireMember(auth);
     const audience = await connectorAudience(auth, scope);
+    const { orgId, userId } = await requireMember(auth);
     if (audience === "external-team") return chatConnectionAccounts(orgId, null, false, provider, true);
     return chatConnectionAccounts(orgId, audience === "team" ? null : userId, audience === "personal", provider);
   }
@@ -273,6 +293,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   }
 
   async function resolveDisconnectTarget(auth: MemberAuth, input: z.infer<typeof disconnectInput>) {
+    if (sharedTeamsChat(auth)) return { ok: false as const, reason: teamsManagementUnavailable };
     if (auth.current?.attributes.scheduledOccurrenceId) {
       return { ok: false as const, reason: "Disconnecting accounts is not allowed in scheduled tasks." };
     }
@@ -368,6 +389,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
    */
   /** Why this chat cannot show a sign-in link, or null when it can. */
   function chatConnectBlocked(ctx: ToolContext): string | null {
+    if (sharedTeamsChat(ctx.session.auth)) return teamsManagementUnavailable;
     const current = ctx.session.auth.current;
     // Nobody is there to open a link in a scheduled run.
     if (current?.attributes.scheduledOccurrenceId) {
@@ -428,6 +450,14 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
   async function dispatchAction(input: z.infer<typeof execution>, ctx: ToolContext, account: ConnectionAccount,
     action: Record<string, unknown>, signedIn = false): Promise<ActionResult | ActionFailedResult> {
     if (!project) throw new Error("Connector execution credentials are missing. The action could not run.");
+    if (sharedTeamsChat(ctx.session.auth)) {
+      // Each batch item is an independent dispatch. Discard stale grants and audiences between items.
+      const visible = await accounts(ctx.session.auth, account.provider, "team");
+      if (account.scope !== "team" || !visible.some(row => row.status === "active" && connectorGrant(row) === connectorGrant(account))) {
+        throw new TerminalAccountError("The team connection is no longer available.");
+      }
+      if (await needsActionApproval(account, action, input) && !ctx.approval) throw new Error("The connector action requires approval.");
+    }
     const operationType = String(action.operationType);
     const { connectedAccountId, providerConfigId } = account;
     if (!connectedAccountId || !providerConfigId) throw new Error("Reconnect the account before running this action.");
@@ -576,7 +606,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 
   return {
     connector_search_actions: defineTool({
-      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. An action on a service with no account sends the user a sign-in link when it runs.",
+      description: "Find connector actions by keyword and see the personal and team accounts available to you. An account with sharedBy belongs to that teammate, who lets this person use it: its scope is personal, and only its owner can reconnect or change it. Shared Teams chats can use existing team accounts only. In chats that allow sign-in, running an action without an account opens sign-in.",
       inputSchema: z.object({ q: z.string().trim().min(1).max(200), service: service.optional(), limit: z.number().int().min(1).max(20).optional() }),
       toModelOutput: projectOutput,
       async execute(input, ctx) {
@@ -622,7 +652,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
       },
     }),
     connector_execute_action: defineTool({
-      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If no account is connected yet and the requester is a team admin who did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
+      description: "Execute a discovered action. For conditional work, a pending prerequisite ends the check. Defer downstream reads and writes and explain the next step. Pass the exact account name if multiple accounts are available. Use scope when the user specifies personal or team or when names overlap. Ask which account if unsure. If this is a shared Teams chat, use an existing team account. If sign-in is available and the requester is a team admin with no connected account who did not specify personal or team, ask first with ask_question (personal vs team) and then pass scope explicitly. Account tool permissions determine approval. Outgoing and destructive actions ask by default. Pass language (the language the person is writing in) so a sign-in link, if one is needed, reads like the chat.",
       inputSchema: execution,
       toModelOutput: externalOutput<ActionResult | FailedResult>({
         session, folder: "connectors",
@@ -865,6 +895,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
         "Set another to add an account even if an existing one has expired. Pass language (the language the person is writing in).",
       inputSchema: connectInput,
       async execute(input, ctx) {
+        if (sharedTeamsChat(ctx.session.auth)) throw new Error(teamsManagementUnavailable);
         requireConnectService(input.service);
         const audience = await connectorAudience(ctx.session.auth, input.scope);
         if (audience === "external-team") {
@@ -1112,7 +1143,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
 export default defineDynamic(async (ctx) => {
   const scope = memberScope(ctx.session.auth);
   if (!scope) return null;
-  const room = await turnChatAudience(ctx);
+  const room = await connectorRoom(ctx.session.auth, ctx);
   if (!room.teamAllowed) return null;
   const external = room.audience === "external";
   if (external) {
@@ -1126,7 +1157,7 @@ export default defineDynamic(async (ctx) => {
   const tools = connectorTools(process.env, ctx.session, {
     scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId),
   });
-  if (!tools || !external) return tools;
+  if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
   return {
     connector_search_actions: tools.connector_search_actions,
     connector_list_actions: tools.connector_list_actions,

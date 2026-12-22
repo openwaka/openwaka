@@ -47,6 +47,16 @@ test("only the warm tone reaches external, guest and unverified rooms, even with
   assert.ok(internal.includes(instructions));
   assert.match(internal, /warm/);
   const tone = internal.split("\n")[0];
+  // Teams room verification for reminders does not grant general workspace access.
+  for (const externalRoom of [false, true]) {
+    const teams = f.makeContext("CROOM");
+    teams.session.auth.current = memberAuth("waka-teams", f, {
+      teamsConnectionId: "install", teamsTenantId: "tenant", teamsConversationType: "channel",
+      ...(externalRoom && { teamsExternalFingerprint: "verified-external-audience" }),
+    });
+    assert.equal(await content(teams), tone);
+    assert.equal((await skills(teams))["brand-kit"], undefined);
+  }
   const external = f.makeContext("CEXTERNAL");
   const slackTeamId = external.channel.metadata.teamId;
   await db.insert(tables.slackChannelPolicy).values({

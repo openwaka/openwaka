@@ -68,7 +68,7 @@ Every account belongs to one team. Its owner chooses who can use it on the accou
 | Body | Effect |
 | --- | --- |
 | `{ scope, expectedScope }` | Moves the account to `personal` or `team`. `expectedScope` is the `accessScope` the page showed; 409 if it changed, or if ownership would change during a sign-in |
-| `{ sharedMemberIds }` | Replaces the whole list. An empty list makes the account personal. 400 for more than 50 members, or for one who is not on this team or has a Slack-only membership. On a team account, the caller also becomes its owner; 409 during a sign-in |
+| `{ sharedMemberIds }` | Replaces the whole list. An empty list makes the account personal. 400 for more than 50 members, or for one who is not on this team or has a Slack-only or Teams-only membership. On a team account, the caller also becomes its owner; 409 during a sign-in |
 | `{ leaveShared: true }` | The caller gives up an account shared with them |
 
 A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across all of them. The agent picks an account by name and scope, and asks when more than one matches.

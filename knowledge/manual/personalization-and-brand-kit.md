@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [workspace_instructions, update_workspace_instructions]
 coversSkills: [brand-kit]
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/agent.md
 ---
 
@@ -18,6 +18,8 @@ Choose how Waka sounds, give it standing directions and keep a shared brand kit.
 ## Availability and prerequisites
 
 Every member can read the team’s style and instructions in Settings under Team or ask in an internal chat. Only admins can change them. The brand kit uses shared team files, so choose materials everyone on the team may use.
+
+The Microsoft Teams pilot uses the team tone. To view or change settings, use the web console. Teams chats and scheduled runs skip workspace instructions and the brand kit.
 
 ## How to use it
 

@@ -112,6 +112,23 @@ For Photon, set `PHOTON_PROJECT_ID`, `PHOTON_API_KEY` and `PHOTON_WEBHOOK_SECRET
 | --- | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Optional | Bot token from BotFather. Enables Telegram. Opening **Chat apps** as an admin registers the `/eve/v1/telegram` webhook. The webhook secret is derived from the token and `BETTER_AUTH_SECRET` (or the database-derived secret); open **Chat apps** again after rotating either. |
 
+### Microsoft Teams
+
+[Installation setup](self-host-on-vercel.md#microsoft-teams) requires an HTTPS application origin.
+
+| Variable | Required | What it does |
+| --- | --- | --- |
+| `WAKA_FLAG_TEAMS_CHANNEL` | Optional | Overrides the default-off `teams-channel` flag. Use a comma-separated list of team IDs for a pilot. |
+| `WAKA_FLAG_TEAMS_EXTERNAL_PERMISSIONS` | Optional | Enables the default-off `teams-external-permissions` [text preview](../channels.md#external-teams-text-preview) for the specified Waka team IDs. The Teams pilot must also be enabled. |
+| `TEAMS_APP_ID` | For Teams | Microsoft application ID shared by the login and Teams bot package. |
+| `TEAMS_TENANT_ID` | For single-tenant Teams bots | Entra directory UUID used for administrator sign-in and Bot Connector tokens. Existing multitenant bots can leave it unset. An invalid value disables Teams configuration. |
+| `TEAMS_APP_PASSWORD` | For Teams | Server-side credential for the authorization code exchange and Bot Connector access tokens, including the [credential probe](../observability.md#channel-health). |
+| `TEAMS_FILE_CERTIFICATE` | For Teams SharePoint reads and personal OneDrive delivery | PEM certificate registered on the Teams bot application for [file authentication](../channels.md#files-in-private-teams-chats). |
+| `TEAMS_FILE_PRIVATE_KEY` | For Teams SharePoint reads and personal OneDrive delivery | Matching PEM private key. Keep the existing `TEAMS_APP_PASSWORD` for sign-in and Bot Connector. |
+| `TEAMS_GRAPH_APP_ID` | For optional shared Teams file reads | Client ID of the dedicated Entra application with the Microsoft Graph application permission `Files.Read.All`. |
+| `TEAMS_GRAPH_CERTIFICATE` | For shared Teams file reads | PEM certificate registered on the dedicated Graph application. |
+| `TEAMS_GRAPH_PRIVATE_KEY` | For shared Teams file reads | Matching PEM private key. |
+
 ### Slack
 
 Set all three variables to enable installation of the deployment's shared app. See [Slack setup](self-host-on-vercel.md#slack). The client ID and secret alone also enable **Continue with Slack** on the sign-in pages.
@@ -184,7 +201,7 @@ Billing is off unless `WAKA_BILLING=1`. See [Billing](../billing.md).
 | `STRIPE_PIX_PORTAL_CONFIGURATION_ID` | Optional | Stripe billing-portal configuration used for Pix subscriptions in BRL. Without it, the Pix portal is unavailable. |
 | `WAKA_ONE_TIME_TOP_UPS` | Optional | Exactly `1` shows one-time top-up packs. |
 | `WAKA_STARTER_USD` | Optional | Starter credit in US dollars that an eligible team gets at once ([credits.ts](../../packages/db/src/credits.ts)). Default `2.5`. A non-negative decimal with at most six fractional digits; the app start fails otherwise. `0` grants nothing for this stage. The four starter amounts also set the free plan figures on the pricing page at build time. See [billing.md](../billing.md#balance-and-zero-balance). |
-| `WAKA_STARTER_SLACK_USD` | Optional | Starter credit unlocked when the team connects a Slack workspace. Default `10`. Validated like `WAKA_STARTER_USD`. |
+| `WAKA_STARTER_SLACK_USD` | Optional | Shared starter credit unlocked once when the team connects Slack or Microsoft Teams. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CHAT_APP_USD` | Optional | Starter credit unlocked when a member links WhatsApp, Telegram or iMessage. Default `2.5`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_TEAM_USD` | Optional | Starter credit unlocked when a second member joins or the team has a paid plan. Default `10`. Validated like `WAKA_STARTER_USD`. |
 | `WAKA_STARTER_CLAIM_SECRET` | Optional | HMAC-SHA256 secret for `starter_credit_claim` identity digests. Resolution order: `WAKA_STARTER_CLAIM_SECRET`, then `BETTER_AUTH_SECRET`, then a key derived from the `DATABASE_URL` password (at least 12 characters). |

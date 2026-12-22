@@ -23,7 +23,7 @@ import { slackRoomFixture } from "./slack-room-fixture";
 import { sessionIdentity } from "./identity";
 import { CALL_FAILED, record } from "./tool-support";
 import dynamicAisa, { aisaTools } from "../tools/aisa";
-import { connectorTools } from "../tools/connectors";
+import dynamicConnectors, { connectorTools } from "../tools/connectors";
 import { redactResponse, teamMcpConnections } from "../connections/mcp";
 import { bashTool } from "../tools/bash";
 import { webFetchTool } from "../tools/web_fetch";
@@ -380,9 +380,12 @@ test("connector calls see team and own accounts and only send server-selected se
           assert.deepEqual(result.results.map(r => r.status ?? (r.ok ? "sent" : "failed")),
             ["sent", "declined", "failed", "not_started", "declined", "not_started"]);
           assert.equal(selectors.length, before + 2);
-          const sent = await events.next();
-          const failed = await events.next();
-          const expired = await events.next();
+          // The SDK can deliver separate analytics batches out of order.
+          const captured = [await events.next(), await events.next(), await events.next()];
+          const sent = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "success");
+          const failed = captured.find(e => e.event === "waka_connector_action_finished" && e.properties.outcome === "failed");
+          const expired = captured.find(e => e.event === "waka_connection_reauth_required");
+          assert.ok(sent && failed && expired);
           assert.deepEqual([sent.event, sent.properties.scope, sent.properties.outcome], ["waka_connector_action_finished", "personal", "success"]);
           assert.deepEqual([failed.event, failed.properties.operation_class, failed.properties.outcome], ["waka_connector_action_finished", "write", "failed"]);
           assert.deepEqual([expired.event, expired.properties.reason], ["waka_connection_reauth_required", code === "credential_expired" ? "expired" : "revoked"]);
@@ -501,6 +504,30 @@ test("connector calls see team and own accounts and only send server-selected se
     assert.deepEqual(resumed, { ok: true, status: "connected", service: "github", account: "Mine", scope: "personal" });
     const asked = await tools.connector_connect.execute({ service: "github" }, context(me));
     assert.equal(record(asked)?.status, "already_connected");
+  });
+  await t.test("Teams sign-in requires a private chat and a current installation", async t => {
+    const orgId = orgs[0].id;
+    const newcomer = await member(orgId);
+    const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
+    t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, OOMOL_PERSONAL_API_KEY: "fixture" });
+    const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+    const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+    await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId, teamsTenantId });
+    function teamsContext(teamsConversationType: string) {
+      const current = memberAuth("waka-teams", { ...newcomer, orgId }, { teamsConnectionId, teamsTenantId, teamsConversationType });
+      return { ...context(newcomer), session: { auth: { current } } } as unknown as ToolContext;
+    }
+    const connect = async (scope: string) => tools.connector_connect.execute({ service: "github" }, teamsContext(scope));
+    const discover = dynamicEvaluate(dynamicConnectors);
+    for (const scope of ["channel", "groupChat", ""]) {
+      assert.equal(await discover(teamsContext(scope)), null);
+      await assert.rejects(connect(scope), /unavailable/);
+    }
+    assert.ok((await discover(teamsContext("personal"))).connector_connect);
+    await assert.rejects(connect("personal"), error => isConnectionAuthorizationRequiredError(error));
+    await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.id, teamsConnectionId));
+    assert.equal(await discover(teamsContext("personal")), null);
+    await assert.rejects(connect("personal"), /no longer connected|unavailable/);
   });
   await t.test("a private WhatsApp chat sends a sign-in link for a missing account", async () => {
     // Telegram goes through the same channel check; its session needs a linked Telegram account to exist at all.

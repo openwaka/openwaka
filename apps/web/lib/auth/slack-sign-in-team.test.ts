@@ -264,24 +264,24 @@ test("someone an admin removed does not come back by signing in with Slack", asy
   await assertStaysOut(email);
 });
 
-test("a full team admits nobody else, and Slack-only members do not use its seats", async (t) => {
+test("a full team admits nobody else, and Slack-only and Teams-only members do not use its seats", async (t) => {
   const team = await addTeam();
-  const users = Array.from({ length: 99 }, (_, index) => {
+  const users = Array.from({ length: 100 }, (_, index) => {
     const id = randomUUID();
-    return { id, name: id, email: index < 98 ? `${id}@example.test` : placeholderEmail(slackTeamId, "USLACKONLY"), emailVerified: index < 98 };
+    return { id, name: id, email: index < 98 ? `${id}@example.test` : index === 98 ? placeholderEmail(slackTeamId, "USLACKONLY") : `${id}@teams.invalid`, emailVerified: index < 98 };
   });
   for (const { id } of users) userIds.add(id);
   await db.insert(tables.user).values(users);
   await db.insert(tables.member).values(users.map(({ id: userId }) => ({ id: randomUUID(), organizationId: team.id, userId, role: "member" })));
 
-  // 99 members with an account and one Slack-only member leave one seat.
+  // 99 members with an account and two channel-only members leave one seat.
   const last = newEmail("last-seat");
   slackApi(t, last);
   assert.deepEqual((await signInWithSlack(last)).teams, [{ organizationId: team.id, role: "member" }]);
   const email = newEmail("no-seat");
   slackApi(t, email, { openid: { "https://slack.com/user_id": "UNOSEAT" }, user: { id: "UNOSEAT" } });
   await assertStaysOut(email);
-  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, team.id)), 101);
+  assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, team.id)), 102);
 });
 
 test("a Slack failure never blocks the sign-in", async (t) => {

@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: 1485e9720235
+source: a53bad5f41f3
 ---
 
 ## Überblick
@@ -12,6 +12,7 @@ Bei bestimmten Aktionen wartet Waka auf Ihre Freigabe. Lehnen Sie ab, bleibt die
 Diese Aktionen warten auf Freigabe:
 
 - Jede Slack-Direktnachricht, die Waka für Sie sendet, auch Antworten an Kollegen und Nachrichten an Sie selbst. Prüfen Sie Empfänger und Vorschau.
+- [Einen Slack-Kanal erstellen, Personen einladen oder Waka einem Kanal beitreten lassen](slack-channel-management.md).
 - Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
 - Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
 - Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
@@ -31,7 +32,7 @@ Im Chat erfordern Erstellen, Ändern, Fortsetzen, echte Tests und Löschen von [
 
 ## Verfügbarkeit und Voraussetzungen
 
-In allen Chat-Apps kann nur die anfragende Person zustimmen oder ablehnen. Schaltflächen und Status folgen der Chat-Sprache. Bei einer offenen Anfrage genügt ein Wort wie ja, ok, abbrechen, 同意, 取消, sim oder não. Bei mehreren wählen Sie die passende Karte.
+In allen Chat-Apps kann nur die anfragende Person zustimmen oder ablehnen. Schaltflächen und Status folgen der Chat-Sprache. In Apps mit Textantworten genügt bei einer offenen Anfrage ein Wort wie ja, ok, abbrechen, 同意, 取消, sim oder não. Bei mehreren wählen Sie die passende Karte.
 
 - Im Web-Chat finden Sie **Freigeben** und **Ablehnen** am Ende der Antwort. Auch Nummer, Beschriftung oder ein kurzes Ja oder Nein gelten. Nach der Wahl oder einer neuen Nachricht sind die Tasten gesperrt. Nach Verbindungsabbruch erscheinen sie bei der nächsten Prüfung offener Anfragen wieder.
 - In WhatsApp tippen Sie auf eine Schaltfläche in Ihrer Sprache oder senden die Nummer der Option oder ein kurzes Ja oder Nein.
@@ -45,14 +46,16 @@ Lesen Sie die Anfrage und entscheiden Sie. Bei Ablehnung fährt Waka ohne die Ak
 
 Ihre neue Anfrage zieht Ihre offene Freigabe zurück. In einem gemeinsamen Slack-Thread bleibt sie bei Nachrichten anderer offen. Wer Waka erwähnt, erhält privat den Hinweis, es nach Ihrer Antwort erneut zu versuchen. In einem Slack-Thread, dem Waka folgt, reicht „Kürze die E-Mail“ ohne @Waka. Nutzen Sie zur Freigabe die Schaltfläche oder schreiben Sie „@Waka ja“. Ein einfaches „Ja“, eine Erwähnung einer anderen Person oder Gruppe und `!mute` lassen die Karte offen. Weder `!stop` noch `!mute` erteilen eine Freigabe.
 
-Ohne Antwort oder neue Nachricht bleibt die Anfrage offen. Es gibt kein Zeitlimit.
+In der Regel wartet die Anfrage auf Ihre Antwort oder die nächste Nachricht.
+
+Im [Teams-Pilotprojekt](channel-teams.md) erhalten Sie Freigabe- und Anmeldekarten im privaten Chat. Schreiben Sie Waka dort, wenn eine Karte fehlt. In der Vorschau für externe Unterhaltungen können Sie den Entwurf dort innerhalb von 24 Stunden zum Teilen freigeben.
 
 ## Grenzen
 
 - Geplante Aufgaben stoppen bei Rückfragen oder nötiger Freigabe. Fordern Sie die Aktion im Chat an. Bezahlte AIsa-Abfragen im vorab genehmigten Aufgabenbudget sind ausgenommen.
 - Ein geplanter Lauf kann seine eigene persönliche Aufgabe weiterhin ohne Freigabe abbrechen oder eine einmalige Aufgabe nach hinten verschieben (bis zu 3 Mal innerhalb von 7 Tagen, ohne ausdrückliches AIsa-Budget).
 - Waka lehnt rohe codierte Nachrichten, Header oder Zugangsdaten in Freigabevorschauen ab. Geben Sie Empfänger und Inhalt ausdrücklich an.
-- Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. In Web und Slack ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe. Bei Einzel- und Sammelversand sehen Sie den ganzen Text, sofern er passt. Ist ein Auszug gekennzeichnet, fragen Sie vor der Freigabe bei Bedarf nach dem vollständigen Text.
+- Bei 2 bis 20 Aktionen pro Konto sehen Sie je eine Zeile, bei E-Mails Empfänger, Betreff und Vorschau. Im Web, in Slack oder auf Karten im Teams-Pilotprojekt ankreuzen, in Telegram Nummern antippen, in WhatsApp und iMessage mit Nummern, ALL oder NONE antworten. Nur die Auswahl wird gesendet. Waka meldet Ausfälle und übersprungene Einträge. Läuft die Anmeldung ab, stoppt der Versand. Änderungen brauchen eine neue Freigabe. Bei Einzel- und Sammelversand sehen Sie den ganzen Text, sofern er passt. Ist ein Auszug gekennzeichnet, fragen Sie vor der Freigabe bei Bedarf nach dem vollständigen Text.
 - Ihre bestehenden Zugriffsrechte gelten auch nach der Freigabe.
 
 ## Häufige Irrtümer

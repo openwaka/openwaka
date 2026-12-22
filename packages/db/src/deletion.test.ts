@@ -67,6 +67,10 @@ describe("packages/db deletion primitives", () => {
         chatType: "p2p",
         threadRootId: memberAdmin,
       }).returning();
+      await db.insert(tables.chat).values({
+        organizationId: orgA, platform: "teams", channelId: JSON.stringify(["tenant", "room"]),
+        chatType: "group", threadRootId: "disconnected",
+      });
       const [slackChat] = await db.insert(tables.chat).values({
         organizationId: orgA,
         platform: "slack",
@@ -114,10 +118,11 @@ describe("packages/db deletion primitives", () => {
 
       const orgMemKey = eveMemoryObjectKey("organization", [orgA]);
       const personalMemKey = eveMemoryObjectKey("personal", [orgA, memberAdmin]);
+      const teamsMemKey = eveMemoryObjectKey("channel", [orgA, "teams", "tenant", "room"]);
       const channelMemKey = eveMemoryObjectKey("channel", [orgA, "slack", "T_DEL_1", "C_CHAN_1"]);
       const taskMemKey = eveMemoryObjectKey("task", [orgA, rem!.id, "org", "slack", "public", slackChat!.id]);
       const keepOrgMemKey = eveMemoryObjectKey("organization", [orgB]);
-      for (const k of [orgMemKey, personalMemKey, channelMemKey, taskMemKey, keepOrgMemKey]) {
+      for (const k of [orgMemKey, personalMemKey, channelMemKey, teamsMemKey, taskMemKey, keepOrgMemKey]) {
         await putText(k, "memory");
       }
 
@@ -178,6 +183,7 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await objects.head(orgMemKey), null);
       assert.equal(await objects.head(personalMemKey), null);
       assert.equal(await objects.head(channelMemKey), null);
+      assert.equal(await objects.head(teamsMemKey), null);
       assert.equal(await objects.head(taskMemKey), null);
       assert.ok(await objects.head(keepOrgMemKey));
     } finally {
@@ -452,12 +458,21 @@ describe("packages/db deletion primitives", () => {
         assert.notEqual(row.identityHash, oauthSub);
       }
 
+      const draftPrefix = "openwaka:teams-draft:" + orgA;
+      await db.insert(tables.chatStateCache).values({ keyPrefix: draftPrefix, cacheKey: "preview", value: "sealed" });
+      const uploadPrefix = "openwaka:teams-upload:" + orgA;
+      await db.insert(tables.chatStateCache).values({ keyPrefix: uploadPrefix, cacheKey: "card", value: "request" });
+      const noticePrefix = "openwaka:teams-notice:" + orgA;
+      await db.insert(tables.chatStateCache).values({ keyPrefix: noticePrefix, cacheKey: "room", value: "installation" });
       const orgRes = await deleteOrganizationDatabaseRecords(orgA, {
         memberIds: [],
         waUserIds: [],
         slackPlaceholderUserIds: [],
       });
       assert.equal(orgRes.deleted, true);
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, noticePrefix)), 0);
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, uploadPrefix)), 0);
+      assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, draftPrefix)), 0);
       const lockA = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgA } });
       const lockB = await db.query.chatStateLocks.findFirst({ where: { keyPrefix: "credit-turn-hold", threadId: orgB } });
       assert.equal(lockA, undefined);

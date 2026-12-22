@@ -2,7 +2,7 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: 1485e9720235
+source: a53bad5f41f3
 ---
 
 ## O que faz
@@ -12,6 +12,7 @@ A Waka espera sua aprovação antes de certas ações. Se você recusar, a açã
 Estas ações esperam aprovação:
 
 - Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
+- [Criar um canal no Slack, convidar pessoas ou pedir que a Waka entre em um canal](slack-channel-management.md).
 - Mudar o [estilo de comunicação ou as instruções](personalization-and-brand-kit.md) no chat exige aprovação de quem pediu a mudança, que deve ser administrador.
 - Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
 - Desconectar uma conta conectada de terceiros pelo chat. A aprovação mostra o serviço, o nome da conta e se ela é pessoal ou da equipe.
@@ -31,7 +32,7 @@ No chat, aprove a criação, edição, retomada, teste real ou exclusão de [res
 
 ## Disponibilidade e pré-requisitos
 
-Em todos os apps, só quem pediu pode aprovar ou recusar. Botões e status seguem o idioma do chat. Com um pedido aberto, basta uma palavra como sim, confirmo, cancelar, não, yes ou 同意. Com vários, toque no botão do cartão certo.
+Em todos os apps, só quem pediu pode aprovar ou recusar. Botões e status seguem o idioma do chat. Nos apps que aceitam respostas em texto, com um pedido aberto, basta uma palavra como sim, confirmo, cancelar, não, yes ou 同意. Com vários, toque no botão do cartão certo.
 
 - No chat na web, use **Aprovar** ou **Recusar** no fim da resposta, ou digite o número, o nome da opção ou uma confirmação ou recusa curta. Os botões travam após a escolha ou uma nova mensagem. Se a conexão cair, reaparecem na próxima verificação de pedidos pendentes.
 - No WhatsApp, toque no botão no seu idioma, envie o número da lista ou responda com uma palavra de confirmação ou recusa.
@@ -47,12 +48,14 @@ Um novo pedido seu retira sua aprovação pendente. Em uma thread compartilhada 
 
 Um pedido não expira por tempo. Ele fica aberto até você responder ou seguir com a conversa.
 
+No [piloto do Teams](channel-teams.md), os cartões de aprovação e de login chegam no chat privado. Se o cartão não chegar, envie uma mensagem privada à Waka. Na prévia para conversas externas, aprove o rascunho nesse chat em até 24 horas para compartilhá-lo.
+
 ## Limites
 
 - Tarefas agendadas param quando precisam de aprovação ou resposta. Peça a ação no chat. Consultas pagas da AIsa dentro do orçamento pré-aprovado da tarefa são a exceção.
 - Uma execução agendada ainda pode cancelar a própria tarefa pessoal, ou adiar uma tarefa única (até 3 vezes em 7 dias, sem orçamento AIsa explícito), sem aprovação.
 - A Waka recusa mensagens brutas codificadas, cabeçalhos e credenciais nas prévias. Informe destinatários e conteúdo separadamente.
-- Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web ou no Slack. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.
+- Para 2–20 ações na mesma conta, confira cada linha. Os e-mails mostram destinatários, assuntos e prévias. Marque os itens na web, no Slack ou no cartão do piloto do Teams. No Telegram, toque nos números. No WhatsApp e no iMessage, responda com os números, ALL ou NONE. A Waka só envia os itens selecionados e informa quais foram ignorados ou falharam. Se o acesso expirar, o envio para. Alterar a lista exige nova aprovação. Em envios individuais ou em lote, o texto aparece inteiro quando cabe. Se houver apenas um trecho, peça o texto completo antes de aprovar.
 - Aprovação é consentimento, não permissão. Uma ação aprovada continua rodando só com as contas e os acessos que você já tem.
 
 ## Equívocos comuns

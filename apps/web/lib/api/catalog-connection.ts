@@ -50,7 +50,7 @@ import { countServiceTurns } from "./connector-usage";
 import type { OrgActor } from "./org-context";
 import { canManageAccount, isOrgAdminRole } from "./org-role";
 import { appBaseURL } from "../auth/origin";
-import { isSlackPlaceholderEmail } from "../auth/placeholder-email";
+import { isTeamPlaceholderEmail } from "../auth/placeholder-email";
 import {
   appClientConfigFields,
   canConfigureOAuth,
@@ -868,7 +868,7 @@ export async function updateServiceAccountScope(
 /**
  * Replace the teammates who can use the owner's account. An empty list makes it private again. This works during a
  * reconnect too, so access can always be revoked. A manager who shares a team account this way takes it back first.
- * Slack-only members have no console account and cannot be picked.
+ * Slack-only and Teams-only members have no console account and cannot be picked.
  */
 export async function shareServiceAccount(
   actor: OrgActor, service: string, id: string, rawMemberIds: unknown,
@@ -893,7 +893,7 @@ export async function shareServiceAccount(
       const members = await tx.select({ email: user.email }).from(member).innerJoin(user, eq(user.id, member.userId))
         .where(and(eq(member.organizationId, actor.organizationId), inArray(member.id, memberIds)))
         .for("key share", { of: member });
-      if (members.length !== memberIds.length || members.some(({ email }) => isSlackPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
+      if (members.length !== memberIds.length || members.some(({ email }) => isTeamPlaceholderEmail(email))) return { ok: false as const, status: 400, error: "invalid_input" };
     }
     if (takesBack) await tx.update(tables.connection).set({ ownerMemberId, allowExternalChannels: false }).where(eq(tables.connection.id, id));
     const added = memberIds.filter((memberId) => !locked.memberIds.includes(memberId));

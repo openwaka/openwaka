@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchOrgMembers, leaveConnectorAccount, saveConnectorAccountScope, shareConnectorAccount } from "@/lib/api/real-client";
 import { authClient } from "@/lib/auth/client";
-import { isSlackPlaceholderEmail } from "@/lib/auth/placeholder-email";
+import { isTeamPlaceholderEmail } from "@/lib/auth/placeholder-email";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
@@ -146,7 +146,7 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
   const needle = query.trim().toLowerCase();
   // People who already have access come first, so removing one never needs a search.
   const people = members
-    .filter(({ userId, user }) => userId !== session.user.id && !isSlackPlaceholderEmail(user.email))
+    .filter(({ userId, user }) => userId !== session.user.id && !isTeamPlaceholderEmail(user.email))
     .filter(({ user }) => [user.name, visibleEmail(user.email)].some((text) => text.toLowerCase().includes(needle)))
     .sort((left, right) => Number(saved.includes(right.id)) - Number(saved.includes(left.id)) || teammateName(left.user).localeCompare(teammateName(right.user), locale));
   return (

@@ -1,0 +1,345 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { after, test, type TestContext } from "node:test";
+import { startFakeMcpServer } from "@waka/connector-client/testing";
+import { db, requireRow, tables } from "@waka/db";
+import { dropTestUsers, makeTestMember, makeTestUser } from "@waka/db/testing";
+import { eq } from "drizzle-orm";
+import { emptySessionView, foldEvents } from "eve/events";
+
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
+import { disabledManagedSkills } from "../../lib/api/managed-skills";
+import { addMcpServer, editMcpServer } from "../../lib/api/mcp-servers";
+import { inferApprovalLocale } from "../../lib/approval-copy";
+import { resetAuthForTests } from "../../lib/auth/auth";
+import { LOCALES } from "../../lib/locale";
+import connectorBatch from "../hooks/connector-batch";
+import workspaceSettings from "../tools/workspace_settings";
+import { approvalCard } from "./approval-fixture";
+import { localizeSlackApprovalCard } from "./approval-ux";
+import { scheduledToolsContext } from "./scheduled-tools-fixture";
+import { slackWorkspace } from "./slack-room-fixture";
+import { memberAuth } from "./whatsapp-auth";
+
+const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/tools"));
+const { dynamicEvaluate } = requireEve("#dynamic/definition.js");
+const evaluate = dynamicEvaluate(workspaceSettings);
+after(() => db.$client.end());
+
+/** The Slack fixture's member as an admin or a member in web chat, with a second member in the team. */
+async function setup(t: TestContext, role = "admin") {
+  const f = await slackWorkspace(t);
+  Object.assign(process.env, {
+    WAKA_MODEL: "", WAKA_MODEL_BASE_URL: "", RESEND_API_KEY: "", WAKA_BILLING: "0", WAKA_MCP_ALLOW_PRIVATE: "1",
+    BETTER_AUTH_SECRET: "local-test-secret-at-least-32-chars", BETTER_AUTH_URL: "http://localhost:3000",
+  });
+  resetAuthForTests();
+  t.after(() => resetAuthForTests());
+  await db.update(tables.member).set({ role }).where(eq(tables.member.id, f.memberId));
+  const peer = await makeTestUser();
+  t.after(() => dropTestUsers([peer]));
+  await makeTestMember(f.orgId, peer);
+  await db.update(tables.member).set({ role: "member" }).where(eq(tables.member.userId, peer));
+  const chat = (userId: string, memberId: string) => {
+    const ctx = f.makeContext("CROOM");
+    ctx.session.auth.current = ctx.session.auth.initiator = memberAuth("waka-web", { orgId: f.orgId, userId, memberId });
+    return ctx;
+  };
+  const ctx = chat(f.userId, f.memberId), peerCtx = chat(peer, `m-${f.orgId}-${peer}`);
+  const { workspace_settings: tool } = await evaluate(ctx);
+  const org = () => db.query.organization.findFirst({ where: { id: f.orgId } }).then(requireRow);
+  const card = (input: Record<string, unknown>, context: unknown = ctx) => approvalCard(tool, input, context);
+  const setRole = (next: string) => db.update(tables.member).set({ role: next }).where(eq(tables.member.id, f.memberId));
+  return { f, ctx, peerCtx, tool, org, card, setRole, actor: { organizationId: f.orgId, userId: f.userId, role: "admin" } };
+}
+
+/** Accept every email and record it. */
+function captureEmails(t: TestContext) {
+  Object.assign(process.env, { RESEND_API_KEY: "re_test", RESEND_EMAIL_DOMAIN: "mail.example.test" });
+  const sent: { to: string[]; subject: string }[] = [];
+  const passed = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input instanceof Request ? input.url : input).startsWith("https://api.resend.com/")) return passed(input, init);
+    sent.push(JSON.parse(String(init?.body)));
+    return Response.json({ id: "sent" });
+  });
+  return sent;
+}
+
+test("reads need no approval and never expose a server's address, keys or header names", async t => {
+  const { ctx, peerCtx, tool, card, actor } = await setup(t);
+  const fake = await startFakeMcpServer({ tools: [{ name: "list_orders", description: "secret-description" }], requireHeaders: { "x-private-key": "key-value-123" }, echoCredentials: true });
+  t.after(() => fake.close());
+  const auth = (value: string) => ({ type: "headers", headers: [{ name: "X-Private-Key", value }] });
+  assert.ok((await addMcpServer(actor, { name: "Orders", url: `${fake.url}?token=query-456`, auth: auth("key-value-123") })).ok);
+  assert.ok((await addMcpServer(actor, { name: "Broken", url: `${fake.url}?token=query-456`, auth: auth("wrong-key-789") })).ok);
+  const secret = /key-value|wrong-key|query-456|127\.0\.0\.1|localhost|private-key|secret-description|https?:/i;
+
+  for (const [context, isAdmin] of [[ctx, true], [peerCtx, false]] as const) {
+    assert.equal(await card({ action: "get_settings" }, context).request(), "not-applicable");
+    const settings = await tool.execute({ action: "get_settings" }, context);
+    assert.deepEqual([settings.isAdmin, settings.memberCount], [isAdmin, 2]);
+    assert.deepEqual(settings.mcpServers.map((server: { name: string }) => server.name).sort(), ["Broken", "Orders"]);
+    assert.deepEqual(Object.keys(settings.mcpServers[0]).sort(), ["auth", "enabled", "name"]);
+    assert.ok(settings.managedSkills.length > 0 && settings.managedSkills.every((skill: { enabled: boolean }) => skill.enabled));
+    assert.doesNotMatch(JSON.stringify(settings), secret);
+    const { templates } = await tool.execute({ action: "list_templates", language: "de" }, context);
+    assert.ok(templates.length > 0 && templates.every((item: { title: string }) => item.title));
+  }
+
+  const works = await tool.execute({ action: "test_mcp_server", server: "Orders" }, ctx);
+  assert.deepEqual(works, { ok: true, server: "Orders", toolCount: 1, tools: ["list_orders"] });
+  const broken = await tool.execute({ action: "test_mcp_server", server: "Broken" }, ctx);
+  assert.equal(broken.ok, false);
+  assert.doesNotMatch(JSON.stringify(broken), secret);
+  await assert.rejects(tool.execute({ action: "test_mcp_server", server: "Orders" }, peerCtx), /Only a team admin/);
+  await assert.rejects(tool.execute({ action: "test_mcp_server", server: "orders" }, ctx), /exact name/);
+});
+
+test("update_org shows old and new values, saves them once and reports the change without content", async t => {
+  const { ctx, f, org, card } = await setup(t);
+  await db.update(tables.organization).set({ name: "North" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "anthropic/claude-haiku-5.5" }).where(eq(tables.member.id, f.memberId));
+  const events = captureProductEvents(t);
+  const input = { action: "update_org", name: "North  wind", locale: "de", timeZone: "Europe/Berlin", defaultModel: "anthropic/claude-opus-5.6", language: "en" };
+  const review = card(input);
+  await assert.rejects(review.unapproved, /requires approval/);
+  assert.equal(await review.approve(), [
+    "Change settings for the whole team?", "Team name · North → North wind", "Reply language · Same as the message → Deutsch",
+    "Time zone · Not set → Europe/Berlin", "Default model · Claude Sonnet 5.6 → Claude Opus 5.6", "Members affected (no model of their own) · 1",
+  ].join("\n"));
+  assert.equal((await org()).name, "North");
+  const saved = await review.execute();
+  assert.deepEqual([saved.ok, saved.name, saved.locale, saved.timeZone, saved.defaultModel], [true, "North wind", "de", "Europe/Berlin", "anthropic/claude-opus-5.6"]);
+  const row = await org();
+  assert.deepEqual([row.name, row.replyLanguage, row.timeZone, row.defaultModel], ["North wind", "de", "Europe/Berlin", "anthropic/claude-opus-5.6"]);
+  const sent = [await events.next(), await events.next(), await events.next()].map(ownProperties);
+  assert.deepEqual(sent.map(({ source, scope, setting_class }) => [source, scope, setting_class]).sort(),
+    [["agent", "team", "language"], ["agent", "team", "time_zone"], ["agent", "team", "workspaceDefaultModel"]]);
+  await events.none();
+  await assert.rejects(async () => review.execute(), /fresh approval/);
+  // The approved call never signs the admin in.
+  assert.equal(await db.$count(tables.session, eq(tables.session.userId, f.userId)), 0);
+  assert.equal(await card({ action: "update_org", locale: null, timeZone: null, defaultModel: null }, ctx).request(), "user-approval");
+});
+
+test("a stored model that was retired counts as its successor", async t => {
+  const { ctx, f, tool, card } = await setup(t);
+  await db.update(tables.organization).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.organization.id, f.orgId));
+  await db.update(tables.member).set({ defaultModel: "anthropic/claude-opus-5.5" }).where(eq(tables.member.id, f.memberId));
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).defaultModel, "anthropic/claude-opus-5.6");
+  const prompt = await card({ action: "update_org", defaultModel: "anthropic/claude-sonnet-5.6", language: "en" }).approve();
+  assert.match(prompt, /Claude Opus 5\.6 → Claude Sonnet 5\.6/);
+  assert.match(prompt, /no model of their own\) · 1$/, "the member who chose the retired model keeps their own");
+  assert.match(await card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.5" }).denial(), /not available/);
+});
+
+test("a change is refused when the plan, the answer or the admin's rights are not what was approved", async t => {
+  const { f, peerCtx, org, card, setRole } = await setup(t);
+  const rename = { action: "update_org", name: "Renamed" };
+  const before = (await org()).name;
+  const missing = card(rename);
+  assert.equal(await missing.request(), "user-approval");
+  await assert.rejects(async () => missing.execute(), /fresh approval/);
+  const denied = card(rename);
+  await denied.request();
+  await denied.answer("deny");
+  await assert.rejects(async () => denied.execute(), /fresh approval/);
+  const other = card(rename);
+  await other.request();
+  assert.equal((await other.answer("approve", peerCtx.session.auth.current!)).status, "rejected");
+  await assert.rejects(async () => other.execute(), /fresh approval/);
+  const swapped = card(rename);
+  await swapped.approve();
+  await assert.rejects(async () => swapped.execute({ action: "update_org", name: "Something else" }), /changed in the meantime/);
+  const stale = card(rename);
+  await stale.approve();
+  await db.update(tables.organization).set({ name: "Moved on" }).where(eq(tables.organization.id, f.orgId));
+  await assert.rejects(async () => stale.execute(), /changed in the meantime/);
+  await db.update(tables.organization).set({ name: before }).where(eq(tables.organization.id, f.orgId));
+  const model = card({ action: "update_org", defaultModel: "anthropic/claude-opus-5.6" });
+  await model.approve();
+  await db.update(tables.member).set({ defaultModel: "anthropic/claude-haiku-5.5" }).where(eq(tables.member.id, f.memberId));
+  await assert.rejects(async () => model.execute(), /changed in the meantime/, "another number of people is affected");
+  const demoted = card(rename);
+  await demoted.approve();
+  await setRole("member");
+  await assert.rejects(async () => demoted.execute(), /Only a team admin/);
+  assert.deepEqual([(await org()).name, (await org()).defaultModel], [before, null]);
+});
+
+test("members are refused every team change, and invalid requests never reach a card", async t => {
+  const { peerCtx, card } = await setup(t);
+  const { managedSkillNames } = await import("../../lib/api/managed-skills");
+  for (const input of [
+    { action: "update_org", name: "Mine" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
+    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] },
+  ]) assert.match(await card(input, peerCtx).denial(), /Only a team admin/, input.action);
+  for (const [input, reason] of [
+    [{ action: "update_org" }, /at least one/], [{ action: "update_org", name: " " }, /1–64/], [{ action: "update_org", timeZone: "Mars/Base" }, /IANA/],
+    [{ action: "update_org", defaultModel: "vendor/unknown" }, /not available/], [{ action: "update_org", emails: ["a@example.test"] }, /does not take emails/],
+    [{ action: "toggle_managed_skill", skill: "team-made", enabled: false }, /not a built-in/],
+    [{ action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: true }, /already on/],
+    [{ action: "manage_mcp_server", server: "Nope", enabled: true }, /No MCP server/],
+    [{ action: "invite_members", emails: ["nope"] }, /valid email/], [{ action: "invite_members", emails: ["slack-t1-u1@slack.invalid"] }, /valid email/],
+    [{ action: "invite_members", emails: Array.from({ length: 21 }, (_, i) => `p${i}@example.test`) }, /./],
+    [{ action: "invite_members", emails: ["a@example.test"], role: "admin" }, /./], [{ action: "manage_mcp_server", server: "Nope", url: "https://x.test" }, /./],
+    [{ action: "manage_mcp_server", server: "Nope", allowExternalChannels: true }, /./], [{ action: "request_credits" }, /does not use credits/],
+    [{ action: "remove_member" }, /./],
+  ] as const) assert.match(await card(input).denial(), reason, JSON.stringify(input));
+});
+
+test("managed skills and MCP servers change only as the card says", async t => {
+  const { f, card, actor, tool, ctx } = await setup(t);
+  const { managedSkillNames } = await import("../../lib/api/managed-skills");
+  const skill = managedSkillNames[0]!;
+  const off = card({ action: "toggle_managed_skill", skill, enabled: false, language: "en" });
+  assert.equal(await off.approve(), `Turn off this skill for the whole team?\n${skill}`);
+  assert.deepEqual(await off.execute(), { ok: true, skill, enabled: false });
+  assert.deepEqual(await disabledManagedSkills(workspaceBlobStore().objects(), f.orgId), [skill]);
+  assert.equal((await tool.execute({ action: "get_settings" }, ctx)).managedSkills.find((item: { name: string }) => item.name === skill).enabled, false);
+  const on = card({ action: "toggle_managed_skill", skill, enabled: true });
+  await on.approve();
+  await on.execute();
+  assert.deepEqual(await disabledManagedSkills(workspaceBlobStore().objects(), f.orgId), []);
+
+  const added = await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/path-key/mcp", auth: { type: "bearer", token: "tok-123" } });
+  assert.ok(added.ok);
+  assert.ok((await addMcpServer(actor, { name: "Reports", url: "https://mcp.example.com/mcp" })).ok);
+  const server = () => db.query.mcpServer.findFirst({ where: { id: added.server.id } }).then(requireRow);
+  const before = await server();
+  assert.match(await card({ action: "manage_mcp_server", server: "Orders", newName: "Reports" }).denial(), /taken/);
+  assert.match(await card({ action: "manage_mcp_server", server: "Orders", enabled: true }).denial(), /different on\/off/);
+  const change = card({ action: "manage_mcp_server", server: "Orders", newName: " Order  desk ", enabled: false, language: "en" });
+  const text = await change.approve();
+  assert.match(text, /^Change this MCP server for the whole team\?\nName · Orders → Order desk\nStatus · On → Off$/);
+  assert.deepEqual(await change.execute(), { ok: true, server: "Order desk", enabled: false });
+  const saved = await server();
+  assert.deepEqual([saved.name, saved.enabled, saved.url, saved.headersCiphertext, saved.allowExternalChannels],
+    ["Order desk", false, before.url, before.headersCiphertext, false]);
+
+  const stale = card({ action: "manage_mcp_server", server: "Order desk", enabled: true });
+  await stale.approve();
+  await db.update(tables.mcpServer).set({ allowExternalChannels: true }).where(eq(tables.mcpServer.id, added.server.id));
+  // Turning it on now would also open it to external channels.
+  await assert.rejects(async () => stale.execute(), /external Slack channels/);
+  assert.match(await card({ action: "manage_mcp_server", server: "Order desk", enabled: true }).denial(), /external Slack channels/);
+  assert.equal((await server()).enabled, false);
+  assert.ok((await editMcpServer(actor, added.server.id, { allowExternalChannels: false })).ok);
+});
+
+test("invite_members lists every address, invites members only and sends no admin link to chat", async t => {
+  const { f, card, org } = await setup(t);
+  const emails = captureEmails(t);
+  const review = card({ action: "invite_members", emails: ["New@Example.test", "new@example.test", "second@example.test"], language: "en" });
+  const text = await review.approve();
+  assert.equal(text, `Invite these people to the team?\nTeam · ${(await org()).name}\nRole · Member\n• new@example.test\n• second@example.test`);
+  assert.equal(emails.length, 0);
+  assert.deepEqual(await review.execute(), { ok: true, invited: ["new@example.test", "second@example.test"], failed: [] });
+  const invitations = await db.query.invitation.findMany({ where: { organizationId: f.orgId } });
+  assert.deepEqual(invitations.map(item => [item.email, item.role, item.status, item.inviterId]).sort(), [
+    ["new@example.test", "member", "pending", f.userId], ["second@example.test", "member", "pending", f.userId],
+  ]);
+  assert.deepEqual(emails.flatMap(mail => mail.to).sort(), ["new@example.test", "second@example.test"]);
+
+  const member = (await db.query.user.findFirst({ where: { id: f.userId } }))!.email;
+  const mixed = card({ action: "invite_members", emails: [member, "third@example.test"] });
+  await mixed.approve();
+  const result = await mixed.execute() as { invited: string[]; failed: { email: string; reason: string }[] };
+  assert.deepEqual([result.invited, result.failed.map(item => item.email)], [["third@example.test"], [member]]);
+  assert.doesNotMatch(JSON.stringify(result), /http|invitationId/);
+  assert.equal(await db.$count(tables.session, eq(tables.session.userId, f.userId)), 0);
+
+  process.env.RESEND_API_KEY = "";
+  const silent = card({ action: "invite_members", emails: ["fourth@example.test"] });
+  await silent.approve();
+  assert.match(String((await silent.execute()).note), /Members page/);
+});
+
+test("a member asks the admins for credits once every 10 minutes", async t => {
+  const { f, peerCtx, card } = await setup(t);
+  process.env.WAKA_BILLING = "1";
+  const emails = captureEmails(t);
+  const ask = () => card({ action: "request_credits", language: "en" }, peerCtx);
+  const review = ask();
+  const second = ask();
+  assert.equal(await review.approve(), "Ask the team admins for more credits?\nWaka emails · Member");
+  await second.approve();
+  assert.deepEqual(await review.execute(), { ok: true, asked: ["Member"] });
+  assert.deepEqual(emails.map(mail => mail.to), [[f.userId + "@example.test"]]);
+  await assert.rejects(async () => second.execute(), /last 10 minutes/);
+  assert.match(await ask().denial(), /last 10 minutes/);
+  assert.equal(emails.length, 1);
+  await db.update(tables.user).set({ emailVerified: false }).where(eq(tables.user.id, f.userId));
+  assert.match(await card({ action: "request_credits" }).denial(), /verified email/);
+});
+
+test("scheduled, external, guest and unverified contexts get no team settings at all", async t => {
+  const { f, tool, card, org } = await setup(t);
+  assert.equal(tool.availableInSubagents, false);
+  const before = await org();
+  const room = f.makeContext("CROOM");
+  assert.ok(await evaluate(room));
+  const inputs = [{ action: "update_org", name: "Changed" }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" }];
+  async function refused(context: unknown, label: string) {
+    assert.equal(await evaluate(context), null, label);
+    for (const input of inputs) assert.match(await card(input, context).denial(), /verified internal chat/, label);
+    for (const action of ["get_settings", "list_templates"]) await assert.rejects(tool.execute({ action }, context), /verified internal chat/, label);
+  }
+  for (const flag of ["external", "guest", "senderGuest", "unavailable"] as const) {
+    f.room[flag] = true;
+    await refused(f.makeContext("CROOM"), flag);
+    f.room[flag] = false;
+  }
+  for (const visibility of ["personal", "org"] as const) await refused((await scheduledToolsContext(f, "web", visibility)).ctx, visibility);
+  // A room that opens up after the approval stops the change.
+  const review = card(inputs[0]!, room);
+  await review.approve();
+  f.room.external = true;
+  await assert.rejects(async () => review.execute(), /verified internal chat/);
+  assert.equal((await org()).name, before.name);
+});
+
+test("each card is written in the requester's language and Slack shows it as plain text", async t => {
+  const { card, actor } = await setup(t);
+  process.env.WAKA_BILLING = "1";
+  assert.ok((await addMcpServer(actor, { name: "Orders", url: "https://mcp.example.com/mcp" })).ok);
+  const { managedSkillNames } = await import("../../lib/api/managed-skills");
+  for (const input of [
+    { action: "update_org", name: "*North* \u202ewind" }, { action: "toggle_managed_skill", skill: managedSkillNames[0], enabled: false },
+    { action: "manage_mcp_server", server: "Orders", enabled: false }, { action: "invite_members", emails: ["new@example.test"] }, { action: "request_credits" },
+  ]) {
+    const texts = new Set<string>();
+    for (const language of LOCALES) {
+      const review = card({ ...input, language });
+      assert.equal(await review.request(), "user-approval");
+      const prompt = review.prompt();
+      texts.add(prompt.split("\n")[0]!);
+      assert.equal(inferApprovalLocale(prompt, language === "en" ? "zh" : "en"), language, prompt);
+      assert.doesNotMatch(prompt, /\u202e|undefined/);
+      if (input.action === "update_org") assert.ok(prompt.includes("\\*North\\* wind"));
+      const blocks = [{ type: "container", child_blocks: [{ type: "rich_text", elements: [] }] }];
+      const slack = localizeSlackApprovalCard({ interaction: { status: "open", call: { name: "workspace_settings" }, request: { kind: "approval", prompt } } },
+        { controls: { text: prompt, blocks } });
+      assert.deepEqual((slack.controls.blocks[0] as { title?: unknown }).title, { type: "plain_text", text: prompt.split("\n")[0] });
+    }
+    assert.equal(texts.size, LOCALES.length, input.action);
+  }
+});
+
+test("a withdrawn card leaves no plan behind", async t => {
+  const { ctx, tool } = await setup(t);
+  const pins = () => db.$count(tables.chatStateCache, eq(tables.chatStateCache.keyPrefix, "workspace-settings-target"));
+  const before = await pins();
+  const callId = "call_withdrawn";
+  assert.equal(await tool.approval.request({ ...ctx, callId, toolInput: { action: "update_org", name: "Renamed" } }), "user-approval");
+  assert.equal(await pins(), before + 1);
+  const view = foldEvents(emptySessionView(), [
+    { type: "turn.started", data: { turnId: "turn", follows: null, cause: { deliveryId: "d" } } },
+    { type: "call.requested", data: { callId, owner: { turnId: "turn" }, capability: { kind: "tool", name: "workspace_settings" } } },
+  ].map((event, line) => ({ ...event, meta: { position: { line, index: 0 }, at: new Date(line * 1000).toISOString(), endOfLine: true } })) as never);
+  const settle = connectorBatch.events!["call.settled"] as unknown as (event: unknown, ctx: unknown) => Promise<void>;
+  await settle({ type: "call.settled", data: { callId, outcome: "cancelled" } }, { ...ctx, view });
+  assert.equal(await pins(), before);
+});

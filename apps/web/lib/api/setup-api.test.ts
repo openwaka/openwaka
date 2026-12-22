@@ -284,24 +284,31 @@ describe("setup's required steps", () => {
 
   it("stay done when the tool expires or belongs to another member, but not for an unfinished sign-in", async () => {
     const connected = { status: "active", connectedAccountId: "account", providerConfigId: "config", remoteProjectId: "project" };
-    async function withAccount(values: { accountLabel?: string; status?: string }, ownedByColleague = false) {
+    async function withAccount(values: { accountLabel?: string; status?: string }, colleagues?: "private" | "shared") {
       const actor = await team();
       await connectSlack(actor);
       const colleague = await makeTestUser();
       users.push(colleague);
       await makeTestMember(actor.organizationId, colleague);
-      const userId = ownedByColleague ? colleague : actor.userId;
-      const owner = await db.query.member.findFirst({ where: { organizationId: actor.organizationId, userId }, columns: { id: true } });
-      assert.ok(owner);
+      const userId = colleagues ? colleague : actor.userId;
+      const memberId = async (user: string) => requireRow(await db.query.member.findFirst({
+        where: { organizationId: actor.organizationId, userId: user }, columns: { id: true },
+      })).id;
+      const connectionId = randomUUID();
       await db.insert(tables.connection).values({
-        organizationId: actor.organizationId, provider: "gmail", connectedByUserId: userId, ownerMemberId: owner.id, remoteUserId: randomUUID(), ...values,
+        id: connectionId, organizationId: actor.organizationId, provider: "gmail", connectedByUserId: userId, ownerMemberId: await memberId(userId),
+        remoteUserId: randomUUID(), ...values,
       });
+      if (colleagues === "shared") {
+        await db.insert(tables.connectionMemberAccess).values({ connectionId, organizationId: actor.organizationId, memberId: await memberId(actor.userId) });
+      }
       return { required: await setupRequired(actor), done: (await readSetupProgress(actor)).tools };
     }
     assert.deepEqual(await withAccount({ status: "pending" }), { required: true, done: false });
     assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }), { required: false, done: true });
     assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work", status: "expired" }), { required: false, done: false });
-    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }, true), { required: false, done: false });
+    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }, "private"), { required: false, done: false });
+    assert.deepEqual(await withAccount({ ...connected, accountLabel: "Work" }, "shared"), { required: false, done: true });
   });
 
   it("do not hold members, earlier teams, a deployment without Slack or one that has not turned this on", async () => {

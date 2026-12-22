@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: 积分和账单
 summary: 在账单或聊天中查看团队余额、套餐和积分用量，了解谁能查看明细、哪些操作会消耗积分，以及积分用完后会怎样。
-source: 59aff9e9b0fb
+source: a2d03369c435
 ---
 
 ## 功能说明

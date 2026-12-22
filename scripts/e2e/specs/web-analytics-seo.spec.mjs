@@ -138,6 +138,18 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   t.assert.deepEqual([...page.errors, ...follower.errors, ...english.errors], []);
 }, { timeout: 150_000 });
 
+test("web: creator visits report only the localized public path", async (t) => {
+  const page = await visitorPage(t);
+  const events = t.posthog.events;
+  const start = events.length;
+  await page.goto("/pt-br/creator-program?state=private-creator-value#rewards-YouTube");
+  const view = await t.waitFor(() => events.slice(start).find(e => e.event === "$pageview" &&
+    e.properties.$pathname === "/pt-br/creator-program"), { timeout: 20_000, message: "localized creator pageview" });
+  t.assert.ok(!JSON.stringify(view).includes("private-creator-value"));
+  t.assert.ok(!JSON.stringify(view).includes("rewards-YouTube"));
+  t.assert.deepEqual(page.errors, []);
+});
+
 test("web: PostHog records the acquisition funnel without credentials or business content", async (t) => {
   const page = await visitorPage(t);
   const events = t.posthog.events;
@@ -322,6 +334,9 @@ test("web: entry analytics follows the rendered link without sending prompt text
     const events = t.posthog.events;
     const start = events.length;
     await page.goto("/");
+    // The server-rendered link is visible before the browser has attached the click handler.
+    await t.waitFor(() => events.slice(start).some(e => e.event === "$pageview" && e.properties.$pathname === "/"),
+      { timeout: 20_000, message: "landing pageview before the entry click" });
     const link = page.locator(signedIn ? 'a[href="/chat"]:visible' : 'a[href^="/login?next=%2Fchat%3Fprompt"]:visible').first();
     await link.waitFor({ timeout: 30_000 });
     const href = new URL(await link.getAttribute("href"), t.base);

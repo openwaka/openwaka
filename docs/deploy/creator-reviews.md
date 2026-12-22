@@ -4,6 +4,8 @@ The [public page](../../apps/web/app/(landing)/%5Blocale%5D/creator-program/page
 
 The [sitemap](../../apps/web/app/sitemap.ts) includes all four public language versions. Each uses the shared canonical, language and social metadata, with a localized title, description and [share card](../../apps/web/i18n/share-cards.json). Keep the threshold and maximum in the descriptions in sync with the reward tiers.
 
+When site analytics is enabled, use the existing public pageviews for each localized Creator Program path to count visits. A visit does not confirm a submission. Count actual submissions in Lark and use review status to count approvals. The website does not receive the form responses.
+
 ## Configure the form
 
 1. In a restricted Lark Base, create a form view. Give outside visitors only the link for filling it out. Keep the grid, response summaries and review fields private. Use a separate test form for staging.

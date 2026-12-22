@@ -2,12 +2,12 @@
 id: overview
 title: Was Waka ist
 summary: Waka ist der KI-Kollege Ihres Teams. Chatten Sie privat oder arbeiten Sie in Slack-Threads mit den Skills, Dateien und verbundenen Apps des Teams zusammen.
-source: e9453b53f08c
+source: 3d5a662febed
 ---
 
 ## Überblick
 
-Waka ist ein KI-Kollege, den ein ganzes Team gemeinsam nutzt. Es gibt einen Waka pro Team: Skills, Dateien, Docs und verbundene Apps werden einmal für das Team eingerichtet, und die Unterhaltungen aller Mitglieder nutzen sie. Admins können dem Agenten des Teams einen anderen Anzeigenamen geben; „Waka“ ist der Standard.
+Waka ist ein KI-Kollege, den ein ganzes Team gemeinsam nutzt. Es gibt einen Waka pro Team: Mitglieder nutzen die Skills, Dateien, Docs und Apps, auf die sie Zugriff haben. Admins können dem Agenten des Teams einen anderen Anzeigenamen geben; „Waka“ ist der Standard.
 
 Ihr privater Chatverlauf bleibt bei Ihnen. In einem Thread in einem [Slack](channel-slack.md)-Kanal oder einer Gruppennachricht können Teammitglieder standardmäßig die Arbeit anderer fortsetzen. Die Unterhaltungen der Teams bleiben getrennt.
 
@@ -49,6 +49,6 @@ Jeder dieser Punkte hat einen eigenen Artikel: [Automatisierungsvorlagen](automa
 
 ## Häufige Irrtümer
 
-- Andere Teammitglieder können Ihre privaten Chats nicht öffnen. Sie können Team-Docs lesen, auch Berichte, die Waka aus einem privaten Chat heraus veröffentlicht.
+- Andere Teammitglieder können Ihre privaten Chats nicht öffnen. Auch im privaten Chat sind Docs standardmäßig teamintern. Bitten Sie um ein privates Doc, damit nur Sie und die Admins es lesen können.
 - „Jede Chat-App ist ein anderer Assistent.“ Nein. Über jede App erreichen Sie den Waka-Assistenten Ihres Teams. Die verfügbaren Werkzeuge hängen von der Unterhaltung ab.
 - „Waka kann jedes meiner Konten sehen.“ Nein. Er kann nur die Verbindungen nutzen, die Sie oder Ihr Team hinzugefügt haben.

@@ -2,12 +2,12 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: e9453b53f08c
+source: 3d5a662febed
 ---
 
 ## O que faz
 
-A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: habilidades, arquivos, Docs e apps conectados são configurados uma vez para a equipe, e as conversas de todos os membros usam esses recursos. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
+A Waka é uma colega de IA que a equipe inteira compartilha. Há uma Waka por equipe: cada membro usa as habilidades, os arquivos, os Docs e os apps a que tem acesso. Admins podem dar outro nome de exibição à agente da equipe; "Waka" é o padrão.
 
 Seu histórico de conversas individuais é privado. Por padrão, colegas podem continuar o trabalho uns dos outros na mesma thread de um canal ou de uma DM em grupo do [Slack](channel-slack.md). As conversas de cada equipe ficam separadas.
 
@@ -49,6 +49,6 @@ Cada um destes temas tem o próprio artigo: [modelos de automação](automation-
 
 ## Equívocos comuns
 
-- Seus colegas não podem abrir suas conversas privadas. Eles podem ler os Docs da equipe, inclusive relatórios publicados pela Waka a partir de uma conversa privada.
+- Seus colegas não podem abrir suas conversas privadas. Por padrão, a equipe pode ler Docs publicados até em conversas privadas. Peça um Doc privado para limitar a leitura a você e aos admins.
 - "Cada app de mensagem é uma assistente diferente." Não. Todos os apps chegam à mesma Waka da equipe. As ferramentas disponíveis dependem da conversa.
 - "A Waka consegue ver qualquer conta minha." Não. Ela só pode usar as conexões que você ou a sua equipe adicionaram.

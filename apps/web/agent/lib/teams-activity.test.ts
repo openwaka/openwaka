@@ -230,6 +230,7 @@ test("an edit that adds the mention and the message it edits produce one answer"
       await w.answer(w.sent[start + 1]!, "The second one.");
     }
     assert.equal(w.posts.length, before + 1);
+    if (!early) assert.match(w.sent[start + 1]!.context, /may never have been delivered/);
   }
   // The edit can also finish its checks before the original mention. A retry of the original still reaches Eve.
   const mentioned = { id: String(Date.now() - 5), conversation: group, ...ask("count them") };

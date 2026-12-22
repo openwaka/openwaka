@@ -66,9 +66,11 @@ import {
   SLACK_EXT_REVIEW_ACTION_IDS,
 } from "../lib/slack-external-review";
 import {
+  announceSlackStop,
+  clearSlackStop,
   currentSlackReply,
   finishSlackAgentSessionTurn,
-  postSlackStoppedNote,
+  recordSlackStop,
   trackSlackReply,
   isScheduledSlackTurn,
   parseAgentSessionStoppedEvent,
@@ -929,6 +931,15 @@ const slack = slackChannel({
             state.wakaModelReaction = undefined;
             await ctx.channel.slack.request("reactions.remove", { channel: ctx.channel.slack.channelId, ...reaction }).catch(() => {});
           }
+          await announceSlackStop({
+            state,
+            outcome: event.data.outcome,
+            turnKey: ctx.session.id + ":" + event.data.turnId,
+            orgId: memberScope({ current: ctx.session.auth.current ?? ctx.session.auth.initiator })?.orgId,
+            request: ctx.channel.slack.request,
+            channelId: ctx.channel.slack.channelId,
+            threadTs: ctx.channel.slack.threadTs,
+          }).catch(() => console.warn("Could not post the Slack stop note"));
           await finishSlackAgentSessionTurn({
             state,
             request: ctx.channel.slack.request,
@@ -1106,20 +1117,21 @@ async function handleThreadControl(
   const token = dm && event.dmRoot ? channelId : slackContinuationToken(event);
   const target = await currentSlackReply(connection.id, token);
   if (dm && target && target.userId !== userId) return;
-  let cancelled = false;
   if (target) {
-    const delivery = await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
-    const settled = await delivery.result({ signal: AbortSignal.timeout(15_000) });
-    cancelled = settled.outcome === "applied" || settled.outcome === "handled";
+    const recorded = await recordSlackStop(target.key, {
+      slackUserId: userId, userId: member.userId, action: event.name ? "stop_text" : "stop_button",
+    });
+    try {
+      // The turn announces the stop when it settles; its confirmation can arrive long after this request.
+      await args.attachSession(target.sessionId).cancel({ turnId: target.turnId });
+    } catch (error) {
+      if (recorded) await clearSlackStop(target.key);
+      throw error;
+    }
   }
-  const threadTs = target?.threadTs ?? event.threadTs;
-  if (cancelled || (dm && !event.name)) {
+  if (dm && !event.name) {
+    const threadTs = target?.threadTs ?? event.threadTs;
     await setSlackAgentSessionStatusWithToken({ botToken: connection.botToken, channelId, threadTs, status: "active" });
-  }
-  if (cancelled && target) {
-    captureProductEvent("waka_slack_thread_control", { ...actor, key: target.sessionId + ":" + target.turnId },
-      { action: event.name ? "stop_text" : "stop_button" });
-    await postSlackStoppedNote(connection.botToken, { channelId, threadTs, userId }, await slackTeamLocale(member.orgId));
   }
 }
 

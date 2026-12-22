@@ -15,6 +15,7 @@ import slack from "../channels/slack";
 import { turnModel, type TurnModel } from "./model-selection";
 import { slackModelFooter } from "./slack-follow";
 import {
+  announceSlackStop,
   currentSlackReply,
   trackSlackReply,
   finishSlackAgentSessionTurn,
@@ -1331,7 +1332,7 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   });
 
   const cancelledAddresses: string[] = [];
-  let cancelOutcome: "applied" | "ignored" = "applied";
+  let cancelFails = false;
   const pending: Promise<unknown>[] = [];
   const stopArgs = {
     ...args,
@@ -1339,7 +1340,9 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
       cancel: async ({ turnId }: { turnId: string }) => {
         assert.equal(turnId, "interactive");
         cancelledAddresses.push(address);
-        return { result: async () => ({ outcome: cancelOutcome }) };
+        if (cancelFails) throw new Error("cancel refused");
+        // Eve can confirm long after Slack's request ends. Waiting for it here would lose the note.
+        return { result: () => assert.fail("the Stop request must not wait for the cancellation receipt") };
       },
     }),
     waitUntil: (promise: Promise<unknown>) => { pending.push(promise); },
@@ -1354,6 +1357,18 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
     return response;
   };
 
+  // The turn itself announces the stop when it settles.
+  const settle = (turnKey: string | undefined, outcome: string, channelId = "CSTOP") => announceSlackStop({
+    state: { wakaActiveTurnKey: turnKey }, outcome, turnKey: "session:turn", orgId, channelId, threadTs: "1700.1",
+    request: async (operation, body) => {
+      assert.equal(operation, "chat.postMessage");
+      posts.push(body as Record<string, string>);
+      return { ok: true };
+    },
+  });
+  const track = (thread = token, session = "other-session", user = "UOTHER") => trackSlackReply(
+    { attributes: { ...attrs, slackThreadId: thread, slackUserId: user } }, thread, session, "interactive");
+
   // Forged signature is rejected.
   assert.equal((await sendStop({ channel: "DSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" }, { signedWith: "forged" })).status, 401);
 
@@ -1361,22 +1376,47 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   await sendStop({ channel: "CSTOP", thread_ts: "1700.2", user: "USTOPMEMBER" });
   assert.equal((await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" })).status, 200);
   assert.deepEqual(cancelledAddresses, ["other-session"]);
-  assert.equal(posts[0]?.text, "Stopped by <@USTOPMEMBER>");
-  assert.equal(posts[0]?.thread_ts, "1700.1");
-  assert.deepEqual(statusCalls, [{ channel_id: "CSTOP", thread_ts: "1700.1", status: "active" }]);
+  assert.equal(posts.length, 0, "a stop is not announced before the turn is cancelled");
 
-  // A stale Stop ignored by Eve must not announce a cancellation.
-  cancelOutcome = "ignored";
-  assert.equal((await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" })).status, 200);
-  assert.equal(statusCalls.length, 1);
+  // A second click by someone else cancels again but does not change who stopped the turn.
+  await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "UOTHER" });
+  assert.deepEqual(cancelledAddresses, ["other-session", "other-session"]);
+  await settle(key, "cancelled");
+  await settle(key, "cancelled");
+  assert.deepEqual(posts, [{ channel: "CSTOP", thread_ts: "1700.1", text: "Stopped by <@USTOPMEMBER>" }]);
+  assert.equal(await currentSlackReply(connection.id, token), null);
 
-  // In a DM, even if the turn already finished ("ignored"), reset status to active so the stop button clears.
+  // A turn that finished before the stop reached it is not announced as stopped.
+  const finished = await track();
+  await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" });
+  await settle(finished, "completed");
+  assert.equal(posts.length, 1);
+
+  // A stop that never reached Eve leaves no name behind for a later cancellation.
+  const unreached = await track();
+  cancelFails = true;
+  await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" });
+  cancelFails = false;
+  await settle(unreached, "cancelled");
+  assert.equal(posts.length, 1);
+
+  // The next turn in the thread starts clean, even while the stopped one is still settling.
+  const stoppedTurn = await track();
+  await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER" });
+  const nextTurn = await track(token, "next-session");
+  await settle(nextTurn, "cancelled");
+  assert.equal(posts.length, 1);
+  await settle(stoppedTurn, "cancelled");
+  assert.equal(posts.length, 2);
+  assert.equal(statusCalls.length, 0);
+  const textKey = await track();
+
+  // In a DM, even if the turn already finished, reset status to active so the stop button clears.
   assert.equal((await sendStop({ channel: "DSTOP", thread_ts: "1700.2", user: "USTOPMEMBER" })).status, 200);
-  assert.equal(statusCalls.length, 2);
-  assert.deepEqual(statusCalls[1], { channel_id: "DSTOP", thread_ts: "1700.2", status: "active" });
+  assert.equal(statusCalls.length, 1);
+  assert.deepEqual(statusCalls[0], { channel_id: "DSTOP", thread_ts: "1700.2", status: "active" });
 
   // Slack retries are skipped cleanly.
-  cancelOutcome = "applied";
   const countBeforeRetry = cancelledAddresses.length;
   assert.equal((await sendStop({ channel: "DSTOP", thread_ts: "1700.2", user: "USTOPMEMBER" }, { signedWith: secret, retry: 1 })).status, 200);
   assert.equal(cancelledAddresses.length, countBeforeRetry);
@@ -1386,9 +1426,9 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   assert.equal((await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "USTOPGUEST" })).status, 200);
   assert.equal((await sendStop({ channel: "CSTOP", thread_ts: "1700.1", user: "UNEWCOMER" })).status, 200);
   assert.equal(cancelledAddresses.length, countBeforeRetry);
-  assert.equal(statusCalls.length, 2);
+  assert.equal(statusCalls.length, 1);
   assert.equal(await db.$count(tables.member, eq(tables.member.organizationId, orgId)), memberCountBefore);
-  assert.equal(posts.length, 1);
+  assert.equal(posts.length, 2);
   const textStop = { type: "message", channel: "CSTOP", thread_ts: "1700.1", user: "USTOPMEMBER", ts: "1700.3", text: "  !StOp " };
   await sendStop(textStop, { signedWith: secret, retry: 1 });
   for (const extra of [{ user: "USTOPGUEST" }, { user: "UNEWCOMER" }, { bot_id: "B1" }, { edited: {} }]) {
@@ -1400,6 +1440,7 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   await sendStop(mentioned);
   await sendStop({ ...mentioned, type: "app_mention" });
   assert.deepEqual(cancelledAddresses.slice(countBeforeRetry), ["other-session", "other-session"]);
+  await settle(textKey, "cancelled");
   assert.equal(posts.length, 3);
   assert.equal(posts.at(-1)?.text, "Stopped by <@USTOPMEMBER>");
   const dm = { ...textStop, channel: "DSTOP", channel_type: "im" };
@@ -1411,15 +1452,14 @@ test("Slack Stop targets another member’s exact interactive turn, skips retrie
   await sendStop({ ...dm, type: "app_mention", text: "<@UBOT> !STOP" });
   await sendStop({ ...dm, thread_ts: undefined, ts: "1700.5" });
   assert.deepEqual(cancelledAddresses.slice(-2), ["dm-session", "dm-session"]);
-  assert.equal(posts.length, 5);
-  assert.equal(posts.at(-1)?.thread_ts, dm.thread_ts);
-  await finishSlackAgentSessionTurn({ state: { wakaActiveTurnKey: dmKey }, request: never, channelId: dm.channel, threadTs: dm.thread_ts });
+  await settle(dmKey, "cancelled", dm.channel);
+  assert.equal(posts.length, 4);
+  assert.equal(posts.at(-1)?.channel, dm.channel);
   await sendStop(dm);
-  assert.equal(posts.length, 5, "an idle DM stays quiet");
-  await finishSlackAgentSessionTurn({ state: { wakaActiveTurnKey: key }, request: never, channelId: "CSTOP", threadTs: "1700.1" });
+  assert.equal(posts.length, 4, "an idle DM stays quiet");
   assert.equal(await currentSlackReply(connection.id, token), null);
   await sendStop(textStop);
-  assert.equal(posts.length, 5);
+  assert.equal(posts.length, 4);
 });
 
 test("Slack agent session lifecycle transitions processing -> suspended -> processing -> active and skips follow/scheduled turns", async (t) => {

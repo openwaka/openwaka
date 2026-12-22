@@ -31,7 +31,7 @@ Personal settings need a Waka account you can sign in with. If you use Waka only
 
 ## How to use it
 
-Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, reset unsaved changes or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking without revealing private details. Scheduled tasks never use these notes.
+Tell Waka a lasting preference, such as “Start my weekly reports with decisions.” Waka can save it without another confirmation. In Profile → Personal context, edit the Markdown, cancel to discard changes, or clear the text and save. Teammates and admins can’t view your notes. Waka uses them for your requests in this team. In internal channels and group chats, it adapts its style to whoever is speaking without revealing private details. Scheduled tasks never use these notes.
 
 - “Set my language to German and my time zone to Berlin.” Changes to your own settings apply right away.
 - “Which models can I use? Make Claude Haiku my default.”

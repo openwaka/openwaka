@@ -1,9 +1,8 @@
 import { db, ObjectFileSystem, type BlobStore } from "@waka/db";
 import type { OrgActor } from "./org-context";
-import { CONTEXT_LIMIT, type PersonalContext } from "./personal-context-types";
+import { PERSONAL_CONTEXT_LIMIT, type PersonalContext } from "./personal-context-types";
 
 export const PERSONAL_CONTEXT_PATH = "/profile/context.md";
-export const PERSONAL_CONTEXT_LIMIT = 16 * 1024;
 
 export function personalFiles({ organizationId, userId }: OrgActor, blobs: BlobStore) {
   return new ObjectFileSystem({ scope: { kind: "user", organizationId, userId }, blobs });
@@ -33,7 +32,7 @@ export async function savePersonalContext(actor: OrgActor, blobs: BlobStore, inp
   const fs = personalFiles(actor, blobs);
   const { instructions, revision } = input;
   const bytes = Buffer.from(instructions);
-  if (instructions.length > CONTEXT_LIMIT || bytes.length > PERSONAL_CONTEXT_LIMIT) return "full";
+  if (bytes.length > PERSONAL_CONTEXT_LIMIT) return "full";
   // Compare the editor's digest, then pin the same object's ETag through the conditional write.
   const node = await fs.describeFile(PERSONAL_CONTEXT_PATH);
   if ((node?.sha256 ?? null) !== revision || node?.kind === "dir") return "stale";

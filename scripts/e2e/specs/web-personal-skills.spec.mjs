@@ -105,7 +105,10 @@ test("Profile edits private context and only admins see skill usage and the cred
     await edit.click();
     t.assert.equal(await editor.inputValue(), "- " + preference);
     await page.getByText(/your requests.*shared team channels.*without revealing private details.*admins can’t see your notes/).waitFor();
-    t.assert.equal(await editor.getAttribute("maxlength"), "16000");
+    // The limit is in bytes, so Chinese text reaches it at about a third of the characters.
+    await editor.fill("字".repeat(5462));
+    await page.getByText("16.1 / 16 KB").waitFor();
+    t.assert.equal(await page.getByRole("button", { name: "Save", exact: true }).isDisabled(), true);
     await editor.fill("Discard this change.");
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await edit.click();

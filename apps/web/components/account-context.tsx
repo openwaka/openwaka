@@ -12,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { personalContextRequest } from "@/lib/api/real-client";
-import { CONTEXT_LIMIT, type PersonalContext } from "@/lib/api/personal-context-types";
+import { PERSONAL_CONTEXT_LIMIT, type PersonalContext } from "@/lib/api/personal-context-types";
 import { errorCopyKey } from "@/lib/error-copy";
 import { useLocale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 export function AccountContext({ orgId, userId }: { orgId: string; userId: string }) {
   const { locale, t } = useLocale();
@@ -29,6 +30,7 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
   if (!data) return error
     ? <PageLoadError message={t(errorCopyKey(error))} onRetry={() => void mutate()} />
     : <Skeleton className="h-64 w-full" />;
+  const size = new TextEncoder().encode(draft?.instructions).length;
   async function save(draft: PersonalContext) {
     setSaving(true);
     const { status, body } = await personalContextRequest(orgId, {
@@ -63,15 +65,14 @@ export function AccountContext({ orgId, userId }: { orgId: string; userId: strin
             className="min-h-64 resize-none rounded-none border-0 px-5 py-4 leading-6 focus-visible:ring-0"
             placeholder={t("accountContextExample")}
             value={draft.instructions}
-            maxLength={CONTEXT_LIMIT}
             disabled={saving}
             onChange={event => setDraft({ ...draft, instructions: event.target.value })}
           />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3">
-            <span id="context-length" className="text-xs text-muted-foreground tabular-nums">Markdown · {draft.instructions.length} / {CONTEXT_LIMIT}</span>
+            <span id="context-length" className={cn("text-xs tabular-nums", size > PERSONAL_CONTEXT_LIMIT ? "text-destructive" : "text-muted-foreground")}>Markdown · {(Math.ceil(size / 102.4) / 10).toLocaleString(locale)} / 16 KB</span>
             <div className="ml-auto flex gap-2">
               <Button variant="outline" disabled={saving} onClick={() => setDraft(null)}>{t("cancel")}</Button>
-              <Button disabled={draft.instructions === data.instructions || saving} onClick={() => void save(draft)}>{t("save")}</Button>
+              <Button disabled={draft.instructions === data.instructions || size > PERSONAL_CONTEXT_LIMIT || saving} onClick={() => void save(draft)}>{t("save")}</Button>
             </div>
           </div>
         </div>

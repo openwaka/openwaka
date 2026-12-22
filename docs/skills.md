@@ -10,7 +10,7 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 
 ## Personal context
 
-Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Reset discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the SHA-256 revision returned by GET (null for a new file). A concurrent edit returns 409. The editor allows 16,000 characters, subject to the 16 KiB UTF-8 file limit.
+Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Cancel discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the SHA-256 revision returned by GET (null for a new file). A concurrent edit returns 409. The file limit is 16 KiB of UTF-8, and the editor counts bytes the same way.
 
 [Storage](../apps/web/lib/api/personal-context.ts) writes plain Markdown to `/profile/context.md` in the user-scoped filesystem for this team (`/member/profile/context.md` in the member’s own shell). The Skills API, command menu, exports and usage counts exclude these notes. Writes compare the digest and use a conditional object write to guard against races.
 

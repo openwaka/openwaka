@@ -7,7 +7,8 @@ import { dropTestUsers, makeTestMember } from "@waka/db/testing";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { PERSONAL_CONTEXT_LIMIT, PERSONAL_CONTEXT_PATH, personalFiles, readPersonalContext, savePersonalContext } from "../../lib/api/personal-context";
+import { PERSONAL_CONTEXT_PATH, personalFiles, readPersonalContext, savePersonalContext } from "../../lib/api/personal-context";
+import { PERSONAL_CONTEXT_LIMIT } from "../../lib/api/personal-context-types";
 import instructions from "../instructions/personal-context";
 import tools from "../tools/user_settings";
 import { scheduledToolsContext } from "./scheduled-tools-fixture";
@@ -62,7 +63,7 @@ test("a verified sender learns once, stores plain Markdown and cannot target any
     assert.ok(content.includes("<personal_context>\n" + source + "\n</personal_context>"));
     assert.doesNotMatch(content, /In this shared room/);
   }
-  await fs.writeFile(PERSONAL_CONTEXT_PATH, source + "a".repeat(15_980));
+  await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT - 5, "a"));
   await assert.rejects(tool.execute({ action, preference: "Brief." }, ctx), /full/);
   await fs.writeFile(PERSONAL_CONTEXT_PATH, source.padEnd(PERSONAL_CONTEXT_LIMIT, "a"));
   await assert.rejects(tool.execute({ action, preference: "Brief." }, ctx), /full/);

@@ -4,11 +4,11 @@ import { captureProductEvent } from "@/lib/analytics/product-server";
 import { workspaceBlobStore } from "@/lib/api/blob-runtime";
 import { json, requireOrgMember } from "@/lib/api/org-context";
 import { readPersonalContext, savePersonalContext } from "@/lib/api/personal-context";
-import { CONTEXT_LIMIT } from "@/lib/api/personal-context-types";
+import { PERSONAL_CONTEXT_LIMIT } from "@/lib/api/personal-context-types";
 
 type Params = { params: Promise<{ orgId: string }> };
 const input = z.object({
-  instructions: z.string().max(CONTEXT_LIMIT),
+  instructions: z.string().max(PERSONAL_CONTEXT_LIMIT),
   revision: z.string().min(1).nullable(),
 }).strict();
 

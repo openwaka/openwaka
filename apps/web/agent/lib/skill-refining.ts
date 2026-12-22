@@ -7,7 +7,8 @@ import { sql } from "drizzle-orm";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { PERSONAL_CONTEXT_LIMIT, PERSONAL_CONTEXT_PATH, personalFiles, personalRefineKey } from "../../lib/api/personal-context";
+import { PERSONAL_CONTEXT_PATH, personalFiles, personalRefineKey } from "../../lib/api/personal-context";
+import { PERSONAL_CONTEXT_LIMIT } from "../../lib/api/personal-context-types";
 import { modelSelection } from "./model-selection";
 import { acquireOrRenewLowBalanceLease, costMicros, recordTurnCharge, releaseLowBalanceLease } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";

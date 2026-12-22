@@ -167,7 +167,7 @@ describe("skills api", () => {
     const stored = await blobs.objects().get(`${orgId}/member/${alice}/profile/context.md`);
     assert.equal(dec(stored!.bytes), preference);
     assert.equal((await save("old")).status, 409);
-    assert.equal((await save("a".repeat(16001), revision)).status, 400);
+    assert.equal((await save("a".repeat(16385), revision)).status, 400);
     assert.equal((await save("字".repeat(6000), revision)).status, 413);
     for (const user of [bob, carol, alice]) {
       asUser(user);

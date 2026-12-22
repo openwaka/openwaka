@@ -3,6 +3,7 @@ import { db } from "@waka/db";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
 import { verifiedTeamsConversation } from "./teams-directory";
+import { hasSlackReview } from "./slack-external-review";
 import { slackThreadTarget } from "./slack-auth";
 import { readSlackRoom, slackChannelHasMember, SLACK_VERIFICATION_MS, verifiedSlackAudience, type SlackAudience } from "./slack-channel-meta";
 import { resolveSlackMember, scheduledSlackMember } from "./slack-member";
@@ -240,6 +241,65 @@ export async function reminderAudience(auth: MemberAuth, turn?: TurnAudienceCont
 
 export function teamAudience(audience: SlackAudience) {
   return audience === "direct" || audience === "public" || audience === "private" || audience === "group";
+}
+
+export function automatedTurn(auth: MemberAuth) {
+  const attrs = auth.current?.attributes;
+  return Boolean(attrs?.webIntroduction || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || attrs?.scheduledReminderId);
+}
+
+const memberChecks = new Map<string, Promise<boolean>>();
+
+async function checkInteractiveMember(
+  session: { id?: string; auth: MemberAuth },
+  turnId: string | undefined,
+  scope: { orgId: string; memberId: string; userId: string },
+) {
+  const verify = () => requireMember(session.auth).then(() => true, () => false);
+  if (!session.id || !turnId) return verify();
+  const key = `${session.id}:${turnId}:${scope.orgId}:${scope.memberId}:${scope.userId}`;
+  let pending = memberChecks.get(key);
+  if (!pending) {
+    pending = verify().finally(() => {
+      if (memberChecks.get(key) === pending) memberChecks.delete(key);
+    });
+    memberChecks.set(key, pending);
+  }
+  return pending;
+}
+
+export async function verifiedInteractiveChat(
+  session: { id?: string; auth: MemberAuth; schedule?: unknown }, turnId: string | undefined,
+  audience: () => ReturnType<typeof chatAudience>,
+) {
+  const { auth } = session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || session.schedule || automatedTurn(auth)) return null;
+  if (!await requireMember(auth).catch(() => null)) return null;
+  const room = await audience();
+  if (!room.teamAllowed || !teamAudience(room.audience) || (session.id && await hasSlackReview({ id: session.id, auth }, turnId))) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
+}
+
+type TurnInteractiveContext = TurnAudienceContext & {
+  session: { id?: string; auth: MemberAuth; schedule?: unknown };
+};
+
+/**
+ * Resolve verified interactive chat for `defineDynamic` assembly without nesting or sharing `ctx.memo` across definitions.
+ * Each caller resolves `turnChatAudience(ctx)` on its own context, while concurrent `requireMember` DB lookups share one in-flight query.
+ */
+export async function turnVerifiedInteractiveChat(ctx: TurnInteractiveContext) {
+  const { auth } = ctx.session;
+  const scope = memberScope(auth);
+  if (!scope?.memberId || !scope.userId || ctx.session.schedule || automatedTurn(auth)) return null;
+  const [isMember, room] = await Promise.all([
+    checkInteractiveMember(ctx.session, ctx.turn?.id, { orgId: scope.orgId, memberId: scope.memberId, userId: scope.userId }),
+    turnChatAudience(ctx),
+  ]);
+  if (!isMember || !room.teamAllowed || !teamAudience(room.audience)) return null;
+  if (ctx.session.id && await hasSlackReview({ id: ctx.session.id, auth }, ctx.turn?.id)) return null;
+  return { organizationId: scope.orgId, userId: scope.userId, id: scope.memberId, sharedRoom: room.audience !== "direct" };
 }
 
 /** Shared files can be enabled in Slack Connect. Standing instructions and automatic branding stay internal. */

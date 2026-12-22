@@ -62,7 +62,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`delete_doc`](../apps/web/agent/tools/docs.ts) | Permanently deletes a Doc by `docId` after the requester confirms. The prompt names the Doc and warns when the public link will stop working. Missing or unauthorized targets are refused before approval. | The creator or a team admin in a direct chat or verified internal Slack room. Never in Slack Connect, review turns, scheduled runs or subagents. |
 | `manage_doc` | Renames a Doc, or restores an earlier version as a new current version, after the requester confirms the exact change. Refuses when the Doc changed since the card. | Same as `delete_doc`. |
 | `export_doc_pdf` | Exports a published Doc from the current team by link, ID or matching title. Sends a PDF file in WhatsApp, Telegram, iMessage and Slack, or a download link in web chat. | Chats and internal scheduled runs with team access and direct delivery. |
-| [`user_settings`](../apps/web/agent/tools/user_settings.ts) | Reads or changes the requester's own name, language, time zone and default model. Applies without a card because it affects nobody else. | Verified internal interactive member chats except Teams, for members with a console account. |
+| [`user_settings`](../apps/web/agent/tools/user_settings.ts) | Reads or changes the requester's own name, language, time zone and default model. The `remember_context` action appends one preference to [personal context](skills.md#personal-context) and returns only a save confirmation. Applies without a card because it affects nobody else. | Verified internal interactive member chats except Teams, for members with a console account. |
 | [`workspace_settings`](../apps/web/agent/tools/workspace_settings.ts) | Reads team settings and automation templates, tests a custom MCP server, and [changes team settings](#settings-from-chat) after a localized card. | Verified internal interactive member chats except Teams. Changes need an admin, apart from asking the admins for credits. |
 | `teams_channel_settings` | Reports unmentioned follow-ups, direct thread replies, support for scheduled posts and support for team connections in the current room. Read-only. | Interactive turns in a verified internal Teams group chat or channel. |
 | [`workspace_instructions`](../apps/web/agent/tools/workspace_instructions.ts) | Reads the team's communication style, standing instructions, character limit and caller's admin status. | Verified internal interactive member chats. |
@@ -89,6 +89,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
+| [Custom REST APIs](../apps/web/agent/tools/custom_api.ts) | One tool per allowed method on a configured API. The setup tool issues a private link. | See [permissions](integrations.md#custom-rest-apis). |
 | Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
@@ -159,6 +160,8 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
 | `connector_manage_account` | Account managers with approval, sharing in direct chats | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
+| `create_custom_api` | Team admins | — | — | — |
+| Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 
@@ -179,9 +182,10 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 `skill-creator` and `aisa` are reserved names. Managing skills (console, upload, ZIP and GitHub import, format) is in [skills.md](skills.md).
 
-## Connectors and custom MCP servers
+## Connectors and custom integrations
 
 - **Connectors** are OOMOL-backed accounts, personal or team. The `connector_*` tools search, inspect and execute actions with the member's accounts and the team's. Missing accounts are added on the Integrations page.
+- **[Custom REST APIs](integrations.md#custom-rest-apis)** expose a method tool for each allowed method after credentials are saved. The internal capability inventory and connected summary use names only. Calls use the shared result projection under `drafts/connectors` after redaction.
 - **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. Read-only tools run without approval; every other tool call asks the chat user.
 
 Setup and permissions are in [integrations.md](integrations.md).
@@ -207,6 +211,8 @@ Both providers run the same template preparation before a session starts. The te
 | `/tmp/waka-scratch/…` | Not stored | The session | The session | Never mounted. Working directory for Slack rooms with external, guest or unverified listeners |
 | `/tmp`, `/opt/tools`, other system paths | Not stored | The session | The session | Always; they belong to the machine, not the team |
 | The [browser agent's](#cloud-browser) sandbox | Not stored | Nobody. It has no shell or file tools | Nobody | Never mounted. A separate machine without `/team` or `/member` |
+
+Sandbox credentials deny access to `profile/context.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal context](skills.md#personal-context) instructions and `user_settings` use the verified speaker’s own storage directly. Shared chats get style guidance without a private mount.
 
 The working directory is `/member/workspace` for a direct member chat and `/team/workspace` for an internal Slack room or team task. Skill packages live in `/team/skills/<name>/`; `save_attachment` writes to `/member/workspace/inbox/`; drafts and outputs go in `drafts/` and `outputs/` under the working directory, as the instructions say. The console lists skills from the same keys. Both tree views are the same objects: nothing exists in `bash` that is missing in the file tools.
 

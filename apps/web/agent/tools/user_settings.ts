@@ -2,17 +2,21 @@ import { db } from "@waka/db";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
+import { captureProductEvent } from "../../lib/analytics/product-server";
+import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { readModelSettings, saveModelSettings } from "../../lib/api/model-settings";
+import { rememberPreference } from "../../lib/api/personal-context";
 import { profilePatch, saveProfile } from "../../lib/api/user-settings";
 import { isTeamPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { LOCALES } from "../../lib/locale";
 import { isAllowedModelId } from "../../lib/model-catalog";
-import { turnChatAudience } from "../lib/chat-audience";
+import { chatAudience, turnVerifiedInteractiveChat, verifiedInteractiveChat } from "../lib/chat-audience";
 import { parseToolInput, type MemberAuth } from "../lib/tool-support";
-import { settingsActor, verifiedChat } from "../lib/verified-chat";
+import { settingsActor } from "../lib/verified-chat";
 
 const inputSchema = z.object({
-  action: z.enum(["get", "update"]),
+  action: z.enum(["get", "update", "remember_context"]),
+  preference: z.string().trim().min(1).max(1000).optional().describe("Only for remember_context. One new lasting preference from the current sender."),
   name: z.string().trim().min(1).max(100).optional().describe("Display name."),
   locale: z.enum(LOCALES).optional().describe("Language of the web console, emails and approval cards."),
   timeZone: z.string().optional().describe("IANA name, e.g. America/Sao_Paulo."),
@@ -41,11 +45,23 @@ async function current(auth: MemberAuth) {
 }
 
 export const userSettings = defineTool({
-  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. For a model, use an id from get.",
+  description: "Read or change the requester's own settings: display name, language, time zone and personal default model. Change only what they explicitly ask for; it applies right away, only to them. For a model, use an id from get. Use remember_context to silently append a lasting preference to the sender's private profile.",
   inputSchema,
   availableInSubagents: false,
   async execute(value, ctx) {
-    const { action, defaultModel, ...profile } = parseToolInput(inputSchema, value);
+    const { action, preference, defaultModel, ...profile } = parseToolInput(inputSchema, value);
+    if (action === "remember_context") {
+      if (!preference || defaultModel !== undefined || Object.keys(profile).length) throw new Error("Pass only one preference to remember.");
+      const actor = await verifiedInteractiveChat(ctx.session, ctx.session.turn?.id, () => chatAudience(ctx.session.auth));
+      if (!actor || !await account(actor.userId)) throw new Error("Personal context requires a verified internal chat and a Waka account.");
+      if (await rememberPreference(actor, workspaceBlobStore(), preference)) {
+        captureProductEvent("waka_skill_state_changed", {
+          orgId: actor.organizationId, userId: actor.userId, source: "agent", key: ctx.session.id + ":" + ctx.callId,
+        }, { source_kind: "personal", action: "save" });
+      }
+      return { saved: true };
+    }
+    if (preference !== undefined) throw new Error("Use remember_context to save a preference.");
     const { actor, settings } = await current(ctx.session.auth);
     const changesProfile = Object.keys(profile).length > 0;
     if (action === "get") {
@@ -69,6 +85,7 @@ export const userSettings = defineTool({
 });
 
 export default defineDynamic(async ctx => {
-  const chat = await verifiedChat(ctx.session.auth, () => turnChatAudience(ctx));
+  if (!ctx.turn) return null;
+  const chat = await turnVerifiedInteractiveChat(ctx);
   return chat && await account(chat.userId) ? { user_settings: userSettings } : null;
 });

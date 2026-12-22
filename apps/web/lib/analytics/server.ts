@@ -60,6 +60,8 @@ export function sendAnalytics(
         const client = new PostHog(key, {
           host, flushAt: 1, flushInterval: 0, fetchRetryCount: retry ? 1 : 0,
           requestTimeout: 3000, disableGeoip: true,
+          // One small event per request gains nothing from gzip, and compressing in the background can swap two events.
+          captureCompression: "none",
         });
         cached = { client, key, host };
         clients.set(retry, cached);

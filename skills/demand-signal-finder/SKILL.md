@@ -13,7 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 ## Budget & Scope
 
 - **Hard user caps**: A stated platform list, time window, subreddit list, thread count or USD cap is a ceiling.
-- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of thread count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded. On scheduled runs, check for new results before running `build_xlsx.py`.
 - **Defaults when unspecified**: Reddit over the last `12` months (demand threads are sparse; a week finds almost nothing), X over the last `30` days, max `$0.20` AIsa spend per turn (never above `$0.50` without asking). The platform’s default automatic limit is `$0.30` per turn.
 - **One batch per stage**: all searches in **one** `aisa_quote()` → `aisa_run()` batch (≤ 10 calls); then at most **one** comments batch for up to 8 threads. Never split a stage into repeated small approvals, never re-fetch data already on disk.
 - **Stop & deliver**: at the cap, stop and deliver what you have; name skipped platforms or threads as **Not checked**.
@@ -59,9 +59,9 @@ Write `outputs/demand/lens.json` from what the digest shows people actually say:
 python3 <skill-dir>/scripts/signals.py report outputs/demand/signals.json outputs/demand/lens.json --title "<subject>" -o outputs/demand/spec.json \
  && python3 <skill-dir>/references/build_xlsx.py outputs/demand/spec.json outputs/<subject-slug>-demand-signals_<date>.xlsx
 ```
-If a theme's example link plainly does not fit (a broad pattern pulled noise), tighten that pattern once and re-run; do not loop. The workbook has `Summary` (verdict, rule, windows, counts, spend), `Themes` (pains, features, alternatives with mentions, threads and 3 example links) and `Signals` (every kept row with type, themes, price mentioned and link). Send it with `send_file()`.
+If a theme's example link plainly does not fit (a broad pattern pulled noise), tighten that pattern once and re-run; do not loop. The workbook has `Summary` (verdict, rule, windows, counts, spend), `Themes` (pains, features, alternatives with mentions, threads and 3 example links) and `Signals` (every kept row with type, themes, price mentioned and link).
 
-Publish a Waka Doc in the user's language with `publish_doc()`. Lead with the script's verdict. Use only `signals.py report` for a table of pains, requests and alternatives with counts and example links. Note sample gaps and suggest what to validate next. Pass `outputs/<subject-slug>-demand-signals_<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
+By default, publish a Waka Doc in the user's language with `publish_doc()`. Lead with the script's verdict. Use only `signals.py report` for a table of pains, requests and alternatives with counts and example links. Note sample gaps and suggest what to validate next. Pass `outputs/<subject-slug>-demand-signals_<date>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat by default. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails, is unavailable, or returns `requesterCannotOpenTeamDoc: true`.
 
 The verdict rule (in the script and the Summary sheet): **Strong** = 10+ asking/switching threads or posts across 5+ communities (each subreddit counts once, X counts as one), with 2+ in the last 30 days; **Moderate** = 4+ across 2+ communities; otherwise **Weak**. Launch posts and comments are not counted.
 
@@ -71,7 +71,7 @@ After delivering, offer once to send new matching threads weekly. On a yes, call
 - **schedule**: `kind: "weekly"`, `time: "HH:MM"`, one weekday (offer Monday 09:00 if none given).
 - **contextMode**: `"task"`, so each run starts clean with its own task memory and recent run outcomes.
 - **aisaBudgetUsd**: state this run's actual AIsa spend and suggest a concrete per-run cap with a small buffer, then pass `aisaBudgetUsd` so scheduled runs are pre-approved within that cap.
-- **instruction** (self-contained, ≤ 2000 characters): the exact queries and topic regex, Reddit `sort: "new"`, `timeframe: "week"`, X `since:` = 7 days ago, the lens from this run, spend cap per run, deliverables (chat list of new Asking/Switching threads with links, Waka Doc with the workbook attached, and workbook in chat) with any explicit opt-outs, and "if no new asking or switching thread appeared, say so in one line".
+- **instruction** (self-contained, ≤ 2000 characters): the exact queries and topic regex, Reddit `sort: "new"`, `timeframe: "week"`, X `since:` = 7 days ago, the lens from this run, spend cap per run, deliverables (chat list of new Asking/Switching threads with links, Waka Doc with the workbook attached) with any explicit opt-outs, and "if no new asking or switching thread appeared, say so in one line and skip the Doc and workbook".
 Check `list_scheduled_tasks()` first to avoid duplicates. On WhatsApp, a scheduled result sent more than 24 hours after the member's last message may wait until they write again — say so when offering.
 
 Pairs with `keyword-niche-research`: that checks whether people search for a term on Google; this checks whether they ask for it in their own words. Suggest it when the user is validating an idea and has not checked search demand yet.
@@ -79,7 +79,7 @@ Pairs with `keyword-niche-research`: that checks whether people search for a ter
 ## Chat Reply Format
 
 Short and phone-readable, in the **user's language**. Leave details in the Doc and workbook. Mention only delivered items.
-- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, `VERDICT:` and its counts (asking/switching threads, communities, last 30 days), windows, actual AIsa spend and anything **Not checked**. For a named tool, run `report` with `--named` and include the `NAMED:` split and any unrelated uses here.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable `.xlsx` is attached in the Doc (filename if useful), `VERDICT:` and its counts (asking/switching threads, communities, last 30 days), windows, actual AIsa spend and anything **Not checked**. For a named tool, run `report` with `--named` and include the `NAMED:` split and any unrelated uses here.
 - **3–5 bullets**: the leading pains, the features people ask for, and the alternatives they name, each with its mention count and one example link (thread link, not a username).
 - **Prices**: what was mentioned, with link, or "no prices mentioned".
 - **What to do with it**: 1–2 concrete moves (the feature or price point to lead with, the threads worth answering).

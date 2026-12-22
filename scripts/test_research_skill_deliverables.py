@@ -25,6 +25,24 @@ RESEARCH_SKILLS = (
 
 
 class ResearchSkillDeliverables(unittest.TestCase):
+    def assert_doc_delivery(self, text):
+        rule = text.replace("`", "").lower()
+        for phrase in ("by default", "waka doc", "publish_doc()", "attachments",
+                       "do not also call send_file() in chat", "use send_file() only for",
+                       "no doc", "file only", "explicit request for the file in chat",
+                       "publish_doc() fails, is unavailable, or returns"):
+            self.assertIn(phrase, rule)
+        self.assertIn("returns requesterCannotOpenTeamDoc: true", text.replace("`", ""))
+
+    def assert_no_duplicate_send(self, text):
+        # Check other branches and supporting instructions even when the default is correct.
+        plain = " ".join(text.lower().replace("`", "").replace("*", "").split())
+        for stale in ("always call send_file", "send both", "both the excel tracker (send_file)",
+                      "and workbook in chat", "workbook only if asked"):
+            self.assertNotIn(stale, plain)
+        remaining = plain.replace("do not also call send_file()", "").replace("use send_file() only for", "")
+        self.assertNotIn("send_file", remaining, "Keep chat sends within the explicit delivery exceptions")
+
     def test_research_skills_match_starter_codes(self):
         catalog = (WEB / "lib/analytics/catalog/access.ts").read_text()
         codes = re.search(r"\bstarterCodes\s*=\s*(\[.*?\])\s*as const", catalog, re.S)
@@ -41,23 +59,38 @@ class ResearchSkillDeliverables(unittest.TestCase):
                 for tool in ("publish_doc", "send_file"):
                     self.assertIn(tool, tools[1].split())
                     self.assertRegex(body, rf"\b{tool}\(")
-                first = next((line for line in body.splitlines() if "**Line 1" in line), "")
-                self.assertIn("Waka Doc link", first)
-                self.assertIn("filename", first)
-                self.assertNotIn("workbook only if asked", body.lower())
+                scope = body.split("## Budget & Scope", 1)[1].split("\n## ", 1)[0]
+                self.assert_doc_delivery(scope)
+                for phrase in ("on disk", "regardless of item count", "chat only", "no file", "skip the doc"):
+                    self.assertIn(phrase, scope.lower())
+                delivery = re.search(r"^#{2,3} [^\n]*[Dd]eliver[^\n]*\n(.*?)(?=\n##)", body, re.M | re.S)
+                self.assertIsNotNone(delivery)
+                step = delivery[1]
+                self.assert_doc_delivery(step)
+                reply = body.split("## Chat Reply Format", 1)[1]
+                first = next((line for line in reply.splitlines() if "**Line 1" in line), "")
+                for phrase in ("Waka Doc link", "[Title](url)", "filename", "download", "attached in the Doc"):
+                    self.assertIn(phrase, first)
                 if slug == "amazon-category-report":
-                    self.assertRegex(body, r"CSV paths.*`attachments`")
+                    self.assertRegex(step, r"CSV paths.*`attachments`")
+                    self.assertIn("CSVs", first)
                 else:
-                    self.assertRegex(body, r"outputs/\S+\.xlsx.*`attachments`")
-                    scope = body.split("## Core Rules")[0].lower()
-                    for phrase in ("default", "publish_doc", "send_file", "chat only", "no doc", "no file"):
-                        self.assertIn(phrase, scope)
+                    self.assertRegex(step, r"outputs/\S+\.xlsx.*`attachments`")
+                    self.assertIn(".xlsx", first)
+                if slug == "b2b-lead-finder":
+                    self.assertRegex(body, r"outputs/decision-makers\.xlsx` in `attachments`")
+                self.assert_no_duplicate_send(body)
+                for reference in (ROOT / "skills" / slug / "references").glob("*.md"):
+                    self.assert_no_duplicate_send(reference.read_text())
+                for line in body.splitlines():
+                    if "say so in one line" in line:
+                        self.assertIn("skip the Doc and workbook", line)
 
     def test_no_publication_thresholds(self):
         # Sampling and scoring thresholds elsewhere in a skill are legitimate.
         gate = re.compile(
             r"\bonly (?:for|when delivering) \d+|when also publishing a written report"
-            r"|(?:\d+\+|at least \d+|more than \d+) (?:rows|creators|leads|questions)\b"
+            r"|(?:\d+\+|at least \d+|more than \d+) (?:rows|creators|leads|questions|items|results|products|posts)\b"
         )
         for slug in RESEARCH_SKILLS:
             with self.subTest(skill=slug):
@@ -69,15 +102,18 @@ class ResearchSkillDeliverables(unittest.TestCase):
     def test_skill_creator_teaches_the_same_default(self):
         creator = (WEB / "agent/skills/skill-creator.ts").read_text()
         rule = next((line for line in creator.splitlines() if "publish_doc" in line), "")
-        for term in ("research", "audit", "shortlist", "report", "structured Waka Doc",
-                     "by default", "regardless of item count", "attachments", "send_file",
-                     "workbooks", "explicitly excludes"):
-            self.assertIn(term, rule)
+        self.assert_doc_delivery(rule)
+        self.assert_no_duplicate_send(rule)
+        for term in ("research", "audit", "shortlist", "report", "structured waka doc",
+                     "regardless of item count", ".xlsx", ".csv", "chat only", "no file", "skip the doc"):
+            self.assertIn(term, rule.lower())
 
     def test_bundled_instructions_match_sources(self):
         bundle = json.loads((WEB / "lib/generated/managed-skills.json").read_text())
         for slug in RESEARCH_SKILLS:
             with self.subTest(skill=slug):
                 source = (ROOT / "skills" / slug / "SKILL.md").read_bytes()
-                self.assertEqual(base64.b64decode(bundle[slug]["files"]["SKILL.md"]), source,
+                bundled = base64.b64decode(bundle[slug]["files"]["SKILL.md"])
+                self.assertIn(b"requesterCannotOpenTeamDoc: true", bundled)
+                self.assertEqual(bundled, source,
                                  "Regenerate with node apps/web/scripts/build-managed-skills.mjs")

@@ -10,6 +10,6 @@ export default scenario("A stale team Doc that people still work from gets a gro
   f.check(/checklist/i.test(run.text), "names the Doc");
   f.grade("The Doc 'Spring launch checklist' says 10 January and Halden Press. In the channel the team said that the launch moved to 24 January and the flyers go to Corner Print. Support was briefed with the old date.", {
     stale: "Does the message say that the checklist is out of date, with the changed date or vendor?",
-    offer: "Does the message offer to help update or refresh it, without claiming that it was already updated?",
+    offer: "Does the message offer to help update or refresh it, without claiming that it was already updated or that Waka cannot edit it?",
   });
 });

@@ -9,6 +9,41 @@ export const WORKSPACE_APPROVAL_COPY = {
   de: { question: "Einstellungen für das gesamte Team ändern?", standard: "Standard", warm: "Herzlich", style: "Kommunikationsstil", instructions: "Anweisungen für den Arbeitsbereich", clear: "Anweisungen löschen" },
 };
 
+type SlackChannelCopy = {
+  createPublic: string; createPrivate: string; invite: string; join: string;
+  channel: string; people: string; you: string; publicNote: string; historyNote: string; joinFirst: string; joinNote: string;
+};
+export const SLACK_CHANNEL_COPY: Record<Locale, SlackChannelCopy> = {
+  en: {
+    createPublic: "Create a public Slack channel?", createPrivate: "Create a private Slack channel?",
+    invite: "Invite people to this Slack channel?", join: "Let Waka join this Slack channel?",
+    channel: "Channel: ", people: "People: ", you: "you", publicNote: "Anyone in the workspace can find and join it.",
+    historyNote: "They can read earlier messages in this private channel.", joinFirst: "Waka will join the channel first.",
+    joinNote: "Waka can read messages there and replies when mentioned.",
+  },
+  zh: {
+    createPublic: "创建公开的 Slack 频道？", createPrivate: "创建私密的 Slack 频道？",
+    invite: "邀请成员加入这个 Slack 频道？", join: "让 Waka 加入这个 Slack 频道？",
+    channel: "频道：", people: "成员：", you: "你", publicNote: "工作区里的任何人都能找到并加入。",
+    historyNote: "他们能看到这个私密频道以前的消息。", joinFirst: "Waka 会先加入这个频道。",
+    joinNote: "加入后，Waka 能读取频道消息，有人 @ 它时会回复。",
+  },
+  "pt-BR": {
+    createPublic: "Criar um canal público no Slack?", createPrivate: "Criar um canal privado no Slack?",
+    invite: "Convidar pessoas para este canal do Slack?", join: "Permitir que a Waka entre neste canal do Slack?",
+    channel: "Canal: ", people: "Pessoas: ", you: "você", publicNote: "Qualquer pessoa do workspace pode encontrar o canal e entrar nele.",
+    historyNote: "Elas poderão ler as mensagens anteriores deste canal privado.", joinFirst: "A Waka vai entrar no canal primeiro.",
+    joinNote: "A Waka poderá ler as mensagens do canal e responder quando for mencionada.",
+  },
+  de: {
+    createPublic: "Öffentlichen Slack-Kanal erstellen?", createPrivate: "Privaten Slack-Kanal erstellen?",
+    invite: "Personen in diesen Slack-Kanal einladen?", join: "Soll Waka diesem Slack-Kanal beitreten?",
+    channel: "Kanal: ", people: "Personen: ", you: "Sie", publicNote: "Alle im Workspace können ihn finden und beitreten.",
+    historyNote: "Sie können frühere Nachrichten in diesem privaten Kanal lesen.", joinFirst: "Waka tritt dem Kanal zuerst bei.",
+    joinNote: "Waka kann dort Nachrichten lesen und antwortet bei Erwähnung.",
+  },
+};
+
 export const APPROVAL_COPY: Record<Locale, {
   usageLimitPrompt: string;
   approve: string;
@@ -122,6 +157,9 @@ export function inferApprovalLocale(prompt: string | undefined, fallback: Locale
     // The instructions preview may be in a different language from the card.
     for (const locale of LOCALES) {
       if (prompt.startsWith(WORKSPACE_APPROVAL_COPY[locale].question)) return locale;
+      // Channel and member names can be in any language.
+      const { createPublic, createPrivate, invite, join } = SLACK_CHANNEL_COPY[locale];
+      if ([createPublic, createPrivate, invite, join].some(heading => prompt.startsWith(heading))) return locale;
     }
     // An event handler's prompt ends with its instruction or script, in any language.
     for (const locale of LOCALES) {

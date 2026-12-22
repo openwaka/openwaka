@@ -283,10 +283,12 @@ export async function slackReadAccess(auth: MemberAuth, room: ChatAudience) {
 }
 
 export async function liveInternalSlackChat(auth: MemberAuth) {
-  const member = internalSlackMember(auth, await chatAudience(auth));
-  if (!member) return null;
+  const room = await chatAudience(auth);
+  const member = internalSlackMember(auth, room);
+  if (!member || !room.room) return null;
   const connection = await slackConnectionForTeam(member.teamId, true);
-  return connection?.organizationId === member.orgId ? { ...member, connection } : null;
+  return connection?.organizationId === member.orgId
+    ? { ...member, connection, channelId: room.room[1], audience: room.audience } : null;
 }
 
 export async function requireTeamAudience(auth: MemberAuth) {

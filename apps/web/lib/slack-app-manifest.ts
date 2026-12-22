@@ -1,6 +1,7 @@
 // The deployment manifest's bot scopes are checked against this list in slack-connection.test.ts.
 export const SLACK_BOT_SCOPES = [
-  "app_mentions:read", "assistant:write", "channels:history", "channels:read", "chat:write", "files:read",
-  "files:write", "groups:history", "groups:read", "im:history", "im:read", "mpim:history", "mpim:read",
+  "app_mentions:read", "assistant:write", "channels:history", "channels:join", "channels:manage",
+  "channels:read", "chat:write", "files:read",
+  "files:write", "groups:history", "groups:read", "groups:write", "im:history", "im:read", "mpim:history", "mpim:read",
   "reactions:write", "users:read", "users:read.email",
 ] as const;

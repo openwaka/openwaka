@@ -68,6 +68,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | [`list_slack_channels`](../apps/web/agent/tools/slack_channels.ts) | Finds [joined channels](channels.md#thread-behavior) by name, checking membership before showing private or shared channels. Outside a one-to-one DM it shows no private or shared channel except the current one. | Verified internal Slack chats and runs with a verified member creator. |
 | [`read_slack_channel_history`](../apps/web/agent/tools/slack_channel_history.ts) | Reads earlier messages or a thread in the current or a [specified joined channel](channels.md#thread-behavior). | Interactive Slack channels and verified internal Slack runs. Naming a channel requires an internal chat and a verified member or task creator. Another private or shared channel requires a one-to-one DM. DMs require a channel. |
 | [`read_slack_channel_file`](../apps/web/agent/tools/slack_channel_history.ts) | Checks a file's share in the selected channel before downloading it to the sandbox for `read_file` or `bash`. | Same as channel history. |
+| [`create_slack_channel`](../apps/web/agent/tools/slack_channel_manage.ts), `invite_to_slack_channel`, `join_slack_channel` | Request approval to [create a channel, invite full members or join a public channel](channels.md#thread-behavior). | Interactive Slack members in verified internal chats, including DMs. Never in Slack Connect, scheduled runs or subagents. |
 | [`send_slack_dm`](../apps/web/agent/tools/slack_dm.ts) | Requests approval for a direct message to one full member of the same workspace, including the requester. | Interactive Slack members in verified internal chats, including DMs. |
 | `no_reply` | Ends a turn without posting. Used when a conditional scheduled run finds nothing to report, or when a Slack reply that reached Waka without a mention is not meant for it. | Scheduled runs and unmentioned [Slack follow-ups](channels.md#thread-behavior), including those that steer a running turn. |
 | `report_problem` | Records a missing tool, expired account, unreachable source or unclear instruction. Report the whole task as `partial` or `blocked`, then name the unchecked items in the reply. Report `completed` only after all gaps are resolved. This restores silent completion without emitting another problem event. | Scheduled runs only. |
@@ -125,6 +126,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `list_slack_channels` | Slack | — | Verified Slack member | Verified Slack creator |
 | `post_to_slack_channel` | Slack | Members, or current channel with automatic posts | — | — |
 | `send_slack_dm` | Slack with approval | — | — | — |
+| `create_slack_channel`, `invite_to_slack_channel`, `join_slack_channel` | Slack with approval | — | — | — |
 | `slack_channel_settings`, `update_slack_channel_settings` | Admin in Web or Slack DM, model selection or posting controls enabled | — | — | — |
 | `no_reply` | Unmentioned Slack follow-up | Unmentioned Slack follow-up | Yes | Yes |
 | `report_problem` | — | — | Yes | Yes |

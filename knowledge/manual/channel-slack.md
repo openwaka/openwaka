@@ -25,14 +25,14 @@ Waka greets new channels, listing team tools in verified internal ones with team
 - You need Slack install rights. In an existing team, only admins can connect or disconnect. Members see its status.
 - Each team links to one Slack workspace and vice versa.
 - Waka matches your verified Slack email to a team account. Otherwise a full member’s first DM or @mention creates a Slack-only membership.
-- Older apps may need an admin to reconnect for greetings, waves and Agent features.
+- Older apps may need an admin to reconnect for new features.
 
 ## How to use it
 
 Admins can set a [channel model](model-selection.md). Try `!fast` or `!deep` for one reply.
 
 1. Choose **Add to Slack** on Waka’s Slack page. [No account needed](who-can-use-waka.md): Waka signs you in, sets up your team and connects Slack for everyone. Admins can also ask in web chat or use Chat apps. Approve in the same browser within 10 minutes.
-2. Use /invite @Waka in each channel. DMs need no invitation.
+2. Use /invite @Waka in each channel or [have Waka join](slack-channel-management.md).
 3. Full workspace members on the team can press **Stop** or send `!stop` to stop a thread’s latest reply. Only you can stop replies in your DM. Waka names who stopped it. Scheduled runs continue.
 4. Waka follows threads for 7 days after each post, file or greeting. Reply without @Waka. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
 5. For reviews and sign-in, check your DMs. Replies and [scheduled results](scheduled-tasks.md) stay in the thread or DM by default.

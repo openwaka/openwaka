@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { connectorToolName, defaultConnectorToolPolicy } from "../../agent/lib/connector-approval";
 import { connectorActionId } from "../../agent/lib/connector-batch";
-import { isOrgAdminRole } from "./org-role";
+import { managesTeamAccount } from "./org-role";
 import type { OrgActor } from "./org-context";
 
 export type ConnectorTool = {
@@ -14,18 +14,19 @@ export type ConnectorTool = {
   defaultMode: "ask" | "auto"; overrideMode: ToolPolicyMode | null; effectiveMode: ToolPolicyMode;
 };
 
-function canManageTools(ownerMemberId: string | null, member: { id: string; role: string }) {
-  return ownerMemberId === null ? isOrgAdminRole(member.role) : ownerMemberId === member.id;
-}
-
-// Lock both sides of the authorization decision only during a save, after any network reads.
+// Lock both sides of the authorization decision only during a save, after any network reads. This lock still blocks role,
+// owner and membership changes, but not foreign keys to the member: two teammates can share accounts with each other at once.
 export async function lockManagedAccount(tx: Database, actor: OrgActor, id: string) {
   const { connection, member } = tables;
   const [row] = await tx.select({ account: connection, member: { id: member.id, role: member.role } })
     .from(connection).innerJoin(member, eq(connection.organizationId, member.organizationId))
     .where(and(eq(connection.id, id), eq(member.organizationId, actor.organizationId), eq(member.userId, actor.userId)))
-    .for("update");
-  return row && canManageTools(row.account.ownerMemberId, row.member) ? row.account : null;
+    .for("no key update");
+  if (!row) return null;
+  const { account, member: current } = row;
+  const manages = account.ownerMemberId === null
+    ? managesTeamAccount({ userId: actor.userId, role: current.role }, account) : account.ownerMemberId === current.id;
+  return manages ? account : null;
 }
 
 const catalogResult = z.object({ actions: z.array(z.object({

@@ -2,7 +2,7 @@
 id: connect-your-tools
 title: Conecte suas ferramentas
 summary: Conecte contas de serviços externos na página "Integrações" para a Waka ler e agir nelas quando você pedir no chat.
-source: 46cbbc6fd428
+source: 637838094958
 ---
 
 ## O que faz
@@ -13,7 +13,7 @@ Depois que uma conta é conectada, a Waka consegue trabalhar dentro de serviços
 
 Tudo é configurado na página "Integrações" do console web da Waka. Os serviços conectados só funcionam se a sua instalação tiver o catálogo de integrações configurado. Se não tiver, a página "Integrações" mostra "O catálogo de integrações não está configurado nesta implantação" e a Waka não consegue usar nenhum serviço. Servidores MCP personalizados continuam funcionando sem ele.
 
-Qualquer membro pode conectar uma conta privada. Só admins podem conectar uma conta da equipe. Veja a diferença em "Contas privadas e da equipe".
+Qualquer membro pode conectar uma conta privada e depois compartilhá-la com pessoas específicas ou com toda a equipe. Só admins podem conectar uma conta da equipe diretamente. Veja [Contas privadas, compartilhadas e da equipe](connected-accounts.md).
 
 ## Como usar
 
@@ -27,9 +27,9 @@ Você também pode começar no diretório de integrações do site. Ao escolher 
    - Credenciais: preencha os campos que o serviço pede.
 4. Peça no chat na web, por exemplo “Confira os pedidos de ontem na nossa loja”.
 
-Peça para conectar um serviço no chat web, Slack, Telegram ou WhatsApp. Salas internas verificadas do Slack usam contas da equipe por padrão. Canais habilitados do Slack Connect só usam contas da equipe marcadas como **External** (desativado por padrão e indisponível se **Contas da equipe nos canais do Slack** estiver desativado) e não permitem conectar nem desconectar contas. Outras salas externas, com convidados ou público não verificado ficam sem acesso. No chat direto, se o admin não especificar o tipo de conta, a Waka pergunta se é privada ou da equipe. Para conectar uma conta da equipe, quem não é admin recebe a orientação de procurar um admin e não recebe link. Se a única conta do tipo escolhido expirou, a Waka a reconecta, a menos que você peça outra. O link de login é só seu e vale por uma hora. Em canais do Slack com revisão de respostas, chega por DM. Abra o link e autorize o acesso. Se você já entrou no console com sua conta, vai direto ao serviço. Caso contrário, confira a conta e escolha Continuar. O cartão é atualizado ao concluir ou cancelar. A conta funciona na hora e a Waka retoma o pedido.
+Peça para conectar um serviço no chat web, Slack, Telegram ou WhatsApp. Salas internas verificadas do Slack usam contas da equipe por padrão. Canais habilitados do Slack Connect só usam contas da equipe marcadas como **External** (desativado por padrão e indisponível se **Contas da equipe nos canais do Slack** estiver desativado) e não permitem conectar nem desconectar contas. Outras salas externas, com convidados ou público não verificado ficam sem acesso. No chat direto, se o admin não especificar o tipo de conta, a Waka pergunta se é privada ou da equipe. Para adicionar uma conta da equipe, quem não é admin recebe a orientação de procurar um admin e não recebe link. Se a única conta do tipo escolhido expirou, a Waka a reconecta, a menos que você peça outra. O link de login é só seu e vale por uma hora. Em canais do Slack com revisão de respostas, chega por DM. Abra o link e autorize o acesso. Se você já entrou no console com sua conta, vai direto ao serviço. Caso contrário, confira a conta e escolha Continuar. O cartão é atualizado ao concluir ou cancelar. A conta funciona na hora e a Waka retoma o pedido.
 
-Você também pode desconectar uma integração de terceiros pelo chat (por exemplo, "desconecte minha conta do Linear"). A Waka sempre pede confirmação antes, mostrando o serviço, o nome da conta e se ela é pessoal ou da equipe, e só quem fez o pedido pode confirmar. Membros só podem desconectar as próprias contas pessoais; só admins podem desconectar contas da equipe. Desconectar revoga o acesso da Waka no serviço. Apps de mensagens (WhatsApp, Telegram, iMessage e Slack) continuam sendo desconectados na página "Apps de mensagens".
+Você também pode desconectar uma integração de terceiros pelo chat (por exemplo, "desconecte minha conta do Linear"). A Waka sempre pede confirmação antes, mostrando o serviço, o nome da conta e se ela é pessoal ou da equipe, e só quem fez o pedido pode confirmar. Você pode desconectar as contas que gerencia; admins podem desconectar qualquer conta da equipe. Desconectar revoga o acesso da Waka no serviço. Apps de mensagens (WhatsApp, Telegram, iMessage e Slack) continuam sendo desconectados na página "Apps de mensagens".
 
 Alguns serviços exigem um app registrado no serviço para a autorização com um clique. Se a implantação fornece um, as configurações do serviço mostram "Usando o aplicativo OAuth fornecido por esta implantação" e qualquer pessoa pode conectar. Caso contrário, ou para usar o app da própria equipe, um admin informa o client ID e o secret desse app nas configurações do serviço, usando o endereço de callback que a página mostra, e escolhe as permissões a solicitar; depois, os membros autorizam as próprias contas. Até isso ser feito, os membros veem "Entre em contato com um administrador da equipe". Copie o secret completo: um secret mascarado, como os asteriscos ou pontos que o console do serviço mostra, é recusado. Depois, um admin pode escolher "Substituir aplicativo" ou "Remover aplicativo"; sem o app da equipe, o serviço usa o app da implantação ou da plataforma, se houver, e caso contrário precisa dessa configuração de novo. Nos dois casos, todas as contas conectadas pelo app antigo da equipe, inclusive as contas privadas dos membros, aparecem como "Sessão expirada" até serem reconectadas.
 

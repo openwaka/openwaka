@@ -102,6 +102,10 @@ describe("packages/db deletion primitives", () => {
         providerConfigId: "pc_del_1",
         remoteUserId: orgA,
       });
+      const [sharedAccount] = await db.insert(tables.connection).values({
+        organizationId: orgA, provider: "linear", accountLabel: "Shared Linear", remoteUserId: memberAdmin, ownerMemberId: memberAdmin,
+      }).returning();
+      await db.insert(tables.connectionMemberAccess).values({ connectionId: sharedAccount!.id, organizationId: orgA, memberId: memberSlackExclusive });
       await db.execute(sql`
         INSERT INTO chat_state_cache (key_prefix, cache_key, value)
         VALUES ('web', ${`active:${webThreadId(memberAdmin)}`}, '{}')
@@ -158,6 +162,8 @@ describe("packages/db deletion primitives", () => {
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, adminUser)), 1);
       assert.equal(await db.$count(tables.member, eq(tables.member.id, memberSlackExclusive)), 0);
+
+      assert.equal(await db.$count(tables.connectionMemberAccess, eq(tables.connectionMemberAccess.organizationId, orgA)), 0);
 
       // Verify OOMOL revocation trigger enqueued the deleted org connection
       const rev = await db.query.connectorRevocation.findFirst({ where: { connectedAccountId: "ca_org_del_1" } });
@@ -280,8 +286,15 @@ describe("packages/db deletion primitives", () => {
           providerConfigId: "pc_1",
           remoteUserId: orgId,
         },
+        { organizationId: orgId, provider: "linear", accountLabel: "Admin Shared", remoteUserId: adminMemberId, ownerMemberId: adminMemberId },
       ]).returning();
-      await db.insert(tables.connectionToolPolicy).values(connections.map(({ id }) => ({
+      // Each person shares an account with the other.
+      const [memberAccount, , adminAccount] = connections;
+      await db.insert(tables.connectionMemberAccess).values([
+        { connectionId: memberAccount!.id, organizationId: orgId, memberId: adminMemberId, grantedByUserId: memberUser },
+        { connectionId: adminAccount!.id, organizationId: orgId, memberId: regularMemberId, grantedByUserId: adminUser },
+      ]);
+      await db.insert(tables.connectionToolPolicy).values(connections.slice(0, 2).map(({ id }) => ({
         connectionId: id, actionId: "linear.list_issues", mode: "ask" as const, updatedByUserId: memberUser,
       })));
       const pendingInviteId = randomUUID();
@@ -327,6 +340,11 @@ describe("packages/db deletion primitives", () => {
       assert.equal(res.deleted, true);
 
       assert.ok(await db.query.slackAutoJoinBlock.findFirst({ where: { organizationId: orgId, email: memberEmail.toLowerCase() } }));
+
+      // The member's own account and both grants are gone. The account shared with them stays with its owner.
+      assert.equal(await db.$count(tables.connection, eq(tables.connection.id, memberAccount!.id)), 0);
+      assert.equal(await db.$count(tables.connectionMemberAccess, eq(tables.connectionMemberAccess.organizationId, orgId)), 0);
+      assert.equal(await db.$count(tables.connection, eq(tables.connection.id, adminAccount!.id)), 1);
 
       // Member's private data is gone
       assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUser)), 0);

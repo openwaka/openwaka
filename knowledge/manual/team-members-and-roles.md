@@ -17,8 +17,8 @@ A team shares Waka’s skills, files, connections and memory. It has two roles:
 
 - Admins manage members, roles, settings, Slack, team skills, team connections and custom MCP servers. With billing on, they change plans and buy credits.
 - A Waka admin with Microsoft Global Administrator access can link an enabled organization. Any Waka admin can disconnect it or manage [Teams auto-join](channel-teams.md) in Chat apps.
-- Members chat on the web or in linked apps, view members and team settings, connect private accounts and manage their scheduled tasks.
-- Members can view team tool permissions. Only admins set them. Only you can view or change yours on a private account.
+- Members chat on the web or in linked apps, view members and team settings, add and [share](connected-accounts.md) their own accounts, and manage their scheduled tasks.
+- Members can view team tool permissions. Admins and whoever last connected the account set them. Only you can set your own account’s.
 - Everyone can check the team balance and their own usage. Only admins see the team breakdown. See [Credits and billing](credits-and-billing.md).
 - Everyone can read the [communication style and workspace instructions](personalization-and-brand-kit.md) and help set up the brand kit. Only admins can change the style or instructions.
 
@@ -59,7 +59,7 @@ Waka emails invitations when email is set up. Otherwise, admins share the links 
 
 ## Common misconceptions
 
-- "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your private files, private connected accounts or personal memory.
+- "Admins can read my private files or use my private accounts." No. Admin rights cover team settings and shared resources, not your files, accounts you have not shared with them or personal memory.
 - “Only admins can use the Team page.” All members can view settings and choose their [personal model](model-selection.md).
 - "Leaving a team deletes the team." No. The team and its shared files stay for everyone else; only an admin can delete a team, from the Team page.
 - "Disconnecting Slack removes Slack-only members." No. They stay on the team until an admin removes them.

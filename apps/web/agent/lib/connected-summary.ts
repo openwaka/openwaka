@@ -41,6 +41,7 @@ type ActiveConnectedAccount = {
   serviceName: string;
   label: string;
   scope: "team" | "personal";
+  sharedBy?: string;
 };
 
 export type ConnectedSummary = {
@@ -80,7 +81,7 @@ export function hasConnectedItems(summary: ConnectedSummary | undefined): boolea
 
 /**
  * Load active (`status === "active"`) connector accounts and enabled MCP servers visible in the given scope.
- * - Pass `userId` for 1:1 chats (team + member's personal accounts).
+ * - Pass `userId` for 1:1 chats (team accounts, the member's own and those a teammate shares with them).
  * - Pass `userId: null` for shared channels (team accounts only; never leaks personal accounts).
  * - Pass `personalOnly: true` to exclude team connector accounts (returns requester personal accounts when `userId` is set, or no connector accounts when `userId` is `null`; `includeMcp` defaults to `!personalOnly`).
  */
@@ -116,6 +117,7 @@ export async function activeConnectedSummary(input: {
       serviceName,
       label,
       scope: account.scope,
+      ...(account.sharedBy ? { sharedBy: sanitizeDisplayText(account.sharedBy) } : {}),
     });
   }
 
@@ -148,9 +150,10 @@ function groupConnectedAccounts(accounts: ActiveConnectedAccount[]): ConnectedSe
 function formatAccountEntry(account: ActiveConnectedAccount, includeScope: boolean): string {
   const sameAsService = !account.label || account.label.toLowerCase() === account.serviceName.toLowerCase();
   if (includeScope) {
+    const access = account.sharedBy ? `${account.scope}, shared by ${account.sharedBy}` : account.scope;
     return sameAsService
-      ? `${account.serviceName} (${account.scope})`
-      : `${account.serviceName} ("${account.label}", ${account.scope})`;
+      ? `${account.serviceName} (${access})`
+      : `${account.serviceName} ("${account.label}", ${access})`;
   }
   return sameAsService ? account.serviceName : `${account.serviceName} (${account.label})`;
 }

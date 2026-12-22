@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 68fce8c8e622
+source: a201329c06eb
 ---
 
 ## Überblick
@@ -14,7 +14,8 @@ In [Slack](channel-slack.md)-Kanälen und Gruppennachrichten kann Waka standardm
 Nur für Sie, auch für Admins gesperrt:
 
 - Ihr Verlauf in Einzelchats.
-- Private Dateien, verbundene Konten, geplante Aufgaben und persönliches Gedächtnis. Letzteres nutzt Waka nur in Einzelchats.
+- Private Dateien, geplante Aufgaben und persönliches Gedächtnis. Letzteres nutzt Waka nur in Einzelchats.
+- Ihre verbundenen Konten, außer für Personen, mit denen Sie [eines teilen](connected-accounts.md).
 
 Mit dem ganzen Team geteilt:
 
@@ -40,9 +41,9 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 ## Verwendung
 
 - Lassen Sie Waka Privates in Ihren Dateien oder im persönlichen Gedächtnis speichern. Private Konten verbinden Sie unter Integrationen.
-- Zum Teilen nutzen Sie Teamdateien oder das Team-Gedächtnis, veröffentlichen ein Doc oder lassen einen Admin ein Teamkonto hinzufügen.
+- Zum Teilen nutzen Sie Teamdateien oder das Team-Gedächtnis, veröffentlichen ein Doc oder teilen ein Konto.
 - „Vergiss mein Berichtsformat.“ Das gilt überall, wo Waka diesen Eintrag nutzt.
-- Brechen Sie Aufgaben ab oder löschen Sie eigene Docs (Admins dürfen alle löschen). Trennen Sie private Konten unter Integrationen oder mit Bestätigung im Chat. Lösen Sie Verknüpfungen mit WhatsApp, Telegram oder iMessage unter Chat-Apps.
+- Brechen Sie Aufgaben ab oder löschen Sie eigene Docs (Admins dürfen alle löschen). Trennen Sie Ihre Konten unter Integrationen oder mit Bestätigung im Chat. Lösen Sie Verknüpfungen mit WhatsApp, Telegram oder iMessage unter Chat-Apps.
 - Ein Austritt im Profil oder die Entfernung durch einen Admin unter Mitglieder löst Ihre WhatsApp-, Telegram- und iMessage-Verknüpfungen für das Team.
 - Nur Admins können Teams löschen. Wählen Sie unter Team „Team löschen“, geben Sie den Teamnamen ein und bestätigen Sie den zweiten Prüfschritt. Waka deinstalliert die Slack-App und entfernt reine Slack-Mitglieder, die nur diesem Team angehören.
 - Wählen Sie im Profil „Konto löschen“, prüfen Sie die Folgen und bestätigen Sie den zweiten Schritt. Waka löscht Ihre privaten Chats, Dateien, Erinnerungen, Aufgaben, Verbindungen, offenen Slack-Prüfungen und unveränderten Doc-Entwürfe. Andere geteilte Docs, Skills und Gruppenchats bleiben mit anonymisierter Urheberschaft erhalten. Sind Sie das einzige Konsolenmitglied, wird das Team mitgelöscht, auch bei weiteren reinen Slack-Mitgliedern.
@@ -52,7 +53,7 @@ Wenn Sie über eine Anzeige von Google oder Meta kommen, nennt der Hinweis die P
 
 - Nach Entfernung, Austritt oder Kontolöschung behalten Teams Ihre E-Mail-Adresse in Kleinbuchstaben, um den automatischen Slack-Beitritt zu blockieren, bis Sie wieder aufgenommen werden oder das Team gelöscht wird.
 - Wer Start-Guthaben erhielt, kann es nach Kontolöschung nicht erneut beziehen. Dafür bleibt nur ein unumkehrbares Merkmal der bestätigten E-Mail oder Anmeldung, keine Adresse oder Anmelde-ID.
-- Admins haben keinen Zugriff auf Ihre privaten Dateien, Konten, Chats oder Ihr persönliches Gedächtnis.
+- Admins haben keinen Zugriff auf Ihre privaten Dateien, nicht mit ihnen geteilte Konten, Chats oder Ihr persönliches Gedächtnis.
 - Nachrichten aus öffentlichen Slack-Kanälen können in anderen internen Chats oder geplanten Berichten erscheinen. Der Verlauf privater und geteilter Kanäle bleibt im jeweiligen Kanal oder in Ihrer Direktnachricht. Der Verlauf gilt nie als Freigabe.
 - Die KI sieht die Namen der Absender in Slack. Die E-Mail-Adresse aus dem Profil sieht sie nur in Direktnachrichten zwischen zwei Personen und in Chats, die Waka als intern bestätigt hat.
 - Slack-Kanäle nutzen nie persönliches Gedächtnis. Aktivierte [Slack-Connect-Kanäle](channel-slack.md) können Teamressourcen nutzen und das Team-Gedächtnis lesen und ändern.

@@ -35,7 +35,7 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;
-  - to the owner of a private connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
+  - to the owner of a personal or shared connected account, or the team's admins for a team account, when the account expires ([integrations.md](integrations.md)).
 - The per-IP password throttle in Better Auth turns off (there are no password routes to protect).
 - If a key is set but no domain is usable, admins see a notice on the Members page and email-code sign-in requires a working sender.
 
@@ -178,7 +178,7 @@ There are two roles, `admin` and `member` (the UI shows "Admin" and "Member"). B
 | Billing: plan, top-ups, auto top-up, invoices | read balance, plan and runway; ask an admin | yes ([billing.md](billing.md)) |
 | Create, edit, turn off or delete team skills, in the console or through chat | no (read only) | yes ([skills.md](skills.md)) |
 | Add, edit, delete team MCP servers; team-wide connector accounts and OAuth app settings | no | yes ([integrations.md](integrations.md)) |
-| Personal connector accounts | own | own, and manage team accounts |
+| Connector accounts | own: share with chosen teammates or the whole team, and keep managing them; use those shared with them | the same, and manage every team account ([integrations.md](integrations.md#who-can-use-an-account)) |
 | Scheduled tasks | own tasks; may pause a team task | manage visible tasks ([scheduled-tasks.md](scheduled-tasks.md)) |
 | Register the Telegram webhook (first admin visit to Chat apps) | no | yes |
 | Connect or disconnect the team's Slack workspace | no | yes |
@@ -240,7 +240,7 @@ Users can delete their own account from `/account`, and team admins can permanen
 
 - **Who can delete what**: Only an account holder can delete their own platform-wide account. Team admins cannot delete another user's platform-wide account; they can remove a member from their team in `/members` or delete the team in `/team`.
 - **Sole-admin matrix on account deletion**:
-  - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, personal OOMOL connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
+  - Regular member or team with another real admin: the team stays; only the user's private data in that team (`p2p` chats, personal scheduled tasks, the OOMOL connections they own, shared ones included, their access to teammates' connections, `{orgId}/member/{userId}/` files, and personal Eve memory) is deleted. Waka discards the user's pending [Slack reviews](channels.md#replies-files-and-approvals), including unchanged unapproved Docs and staged files, before removing their membership. Other team Docs, skills, and group chat messages remain (with `createdByUserId` anonymized to `NULL`).
   - Solo team (only this user) or sole real admin with only `@slack.invalid` or `@teams.invalid` placeholder members: clearly listed in the confirmation modal and permanently deleted together with the account (including Slack app uninstallation and cleanup of org-exclusive `@slack.invalid` placeholder users).
   - Sole real admin with at least one other real console member: blocked with `409 sole_admin_blocked` and a direct link to `/members` to promote another admin or `/team` to delete the team first.
 - **Billing block**: Deleting a team (or deleting an account that would delete a solo team) returns `409 active_subscription` while any Stripe subscription is still pending or active (including `incomplete` and cancellation at period end), or a Pix upgrade invoice is open. Confirmed deletion shares the first Checkout lock, expires open Checkout sessions, voids unpaid top-up invoices and rechecks Stripe before deleting the team. If Stripe cannot be checked for a linked customer, deletion returns 503.

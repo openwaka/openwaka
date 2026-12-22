@@ -1,16 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { LocaleProvider } from "@/lib/i18n";
+import { DICTIONARY, LocaleProvider } from "@/lib/i18n";
+import { LOCALES } from "@/lib/locale";
+import { ConnectorAccessForm, SharedWithYou } from "./connector-access";
 import { AccountSections } from "./connector-accounts";
 import type { AccountRow } from "./connector-shared";
 
 const shared: AccountRow = {
-  id: "support", label: "Support", scope: "team", status: "active", canManage: true,
+  id: "support", label: "Support", scope: "team", accessScope: "team", status: "active", canManage: true,
+  isOwner: false, sharedWith: [], sharedBy: null, canShareToTeam: false,
   allowExternalChannels: true, addedAt: "2026-06-15T12:00:00Z",
   addedBy: { id: "alex", name: "Alex", email: "alex@example.test", image: null },
 };
-const mine: AccountRow = { ...shared, id: "inbox", label: "Inbox", scope: "personal", status: "expired" };
+const mine: AccountRow = { ...shared, id: "inbox", label: "Inbox", scope: "personal", accessScope: "personal", status: "expired", isOwner: true, canShareToTeam: true };
+const maya = { memberId: "member-maya", userId: "maya", name: "Maya", email: "maya@example.test" };
+const lee = { ...maya, memberId: "member-lee", userId: "lee", name: "Lee" };
 
 function render(accounts: AccountRow[]) {
   return renderToStaticMarkup(
@@ -51,11 +56,77 @@ describe("service accounts", () => {
     assert.doesNotMatch(html, />Team<|No accounts/);
   });
 
+  it("puts shared accounts between Team and Private and says who shares them", () => {
+    const html = render([
+      mine, shared,
+      { ...mine, id: "sales", label: "Sales", accessScope: "shared", sharedWith: [maya, lee] },
+      { ...mine, id: "help", label: "Help", accessScope: "shared", sharedWith: [maya] },
+      { ...mine, id: "press", label: "Press", accessScope: "shared", isOwner: false, canManage: false, canShareToTeam: false, sharedBy: lee },
+    ]);
+    const [team, sharedPanel, privatePanel] = html.split("</section>");
+    assert.match(team, />Team<\/h2>/);
+    assert.match(sharedPanel, />Shared<\/h2><span[^>]*>3</);
+    assert.match(sharedPanel, />Sales<.*>Shared with 2 teammates<.*>Help<.*>Shared with 1 teammate<.*>Press<.*>Shared by Lee</);
+    assert.equal(sharedPanel.match(/>Reconnect</g)?.length, 2, "only the owner can reconnect");
+    assert.doesNotMatch(sharedPanel, /Added by|Maya/);
+    assert.match(privatePanel, />Private<\/h2><span[^>]*>1</);
+  });
+
   it("retains the zero count and dashed empty state without a scope panel", () => {
     const html = render([]);
     assert.match(html, />0 connections</);
     assert.match(html, /border-dashed/);
     assert.match(html, />No accounts connected yet</);
     assert.doesNotMatch(html, /<ul|>Team<|>Private</);
+  });
+});
+
+describe("account access", () => {
+  const form = (account: AccountRow) => renderToStaticMarkup(
+    <LocaleProvider initialLocale="en">
+      <ConnectorAccessForm organizationId="org" service="gmail" account={account} onSaved={() => {}} />
+    </LocaleProvider>,
+  );
+  const options = (html: string) => [...html.matchAll(/<input type="radio"[^>]*value="(\w+)"[^>]*>([^<]+)</g)].map(([tag, , label]) => `${label}${tag.includes(' checked=""') ? "*" : ""}${tag.includes(' disabled=""') ? "-" : ""}`);
+
+  it("gives the owner three choices and saves nothing until one changes", () => {
+    const html = form(mine);
+    assert.deepEqual(options(html), ["Only me*", "Specific teammates", "Whole team"]);
+    assert.match(html, /<button[^>]* disabled=""[^>]*>Save</);
+    assert.doesNotMatch(html, />Cancel</);
+    assert.deepEqual(options(form({ ...mine, accessScope: "shared", sharedWith: [maya] })), ["Only me", "Specific teammates*", "Whole team"]);
+    assert.deepEqual(options(form({ ...mine, canShareToTeam: false })), ["Only me*", "Specific teammates", "Whole team-"]);
+  });
+
+  it("gives everyone who manages a team account the same three choices and keeps it read-only for other members", () => {
+    const manager = form(shared);
+    assert.deepEqual(options(manager), ["Only me", "Specific teammates", "Whole team*"]);
+    assert.doesNotMatch(manager, /<fieldset disabled/);
+    assert.match(manager, /<button[^>]* disabled=""[^>]*>Save</);
+    const member = form({ ...shared, canManage: false });
+    assert.deepEqual(options(member), ["Only me", "Specific teammates", "Whole team*"]);
+    assert.match(member, /<fieldset disabled/);
+    assert.doesNotMatch(member, />Save</);
+  });
+
+  it("says who manages a team account and that tool permissions carry over, in every language", () => {
+    for (const locale of LOCALES) {
+      const text = DICTIONARY[locale];
+      for (const hint of [text.connectorAccessShareHint, text.connectorAccessTeamConfirm]) {
+        for (const mode of [text.connectorToolAuto, text.connectorToolAsk, text.connectorToolOff]) assert.ok(hint.includes(mode), `${locale}: ${mode}`);
+      }
+    }
+    assert.match(DICTIONARY.en.connectorAccessTeamConfirm, /^Everyone on the team can use this account\. You and team admins can manage it or change access anytime\./);
+  });
+
+  it("tells a teammate whose account it is and offers only to remove it", () => {
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale="en">
+        <SharedWithYou organizationId="org" service="gmail" owner={lee} onLeft={() => {}}
+          account={{ ...mine, accessScope: "shared", isOwner: false, canManage: false, sharedBy: lee }} />
+      </LocaleProvider>,
+    );
+    assert.match(html, />Shared with you by Lee</);
+    assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)</g)].map(([, label]) => label), ["Remove from my list"]);
   });
 });

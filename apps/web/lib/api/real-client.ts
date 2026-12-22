@@ -197,8 +197,18 @@ export function saveConnectorAccountTools(orgId: string, service: string, id: st
   return sendJson(toolsUrl(orgId, service, id), "PATCH", payload);
 }
 
-export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "team") {
+export async function saveConnectorAccountScope(orgId: string, service: string, id: string, scope: "personal" | "team", expectedScope: "personal" | "shared" | "team") {
   return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { scope, expectedScope });
+}
+
+/** Replaces the whole list. An empty one makes the account private again. */
+export async function shareConnectorAccount(orgId: string, service: string, id: string, sharedMemberIds: string[]) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { sharedMemberIds });
+}
+
+/** Give up an account a teammate shares with the current member. */
+export async function leaveConnectorAccount(orgId: string, service: string, id: string) {
+  return sendJson(`/api/orgs/${orgId}/connectors/${encodeURIComponent(service)}/accounts/${encodeURIComponent(id)}`, "PATCH", { leaveShared: true });
 }
 
 export async function saveConnectorAccountExternalAccess(orgId: string, service: string, id: string, allowExternalChannels: boolean) {

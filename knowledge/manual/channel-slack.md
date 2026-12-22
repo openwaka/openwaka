@@ -45,7 +45,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached D
 ## Limits and boundaries
 
 - A unique `@Name` can notify a teammate in internal channels. Names stay plain in DMs, previews and Slack Connect.
-- DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [personal accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
+- DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [private accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. Changed Docs need a new review. **Reject** discards the draft and unchanged new Docs.
 - Disconnect a previous team first. Retry if approval expires.
 - Only full members on the team can reply without a mention. Waka ignores bots and top-level posts without @Waka.

@@ -34,6 +34,20 @@ describe("integration cards", () => {
     }
   });
 
+  it("shows shared accounts between team and private ones", () => {
+    const card = (shared: number) => ({ ...gmail, accounts: { ...gmail.accounts, shared: { ...empty, active: shared } } });
+    for (const [locale, one, two] of [
+      ["en", "1 Team · 1 Shared · 3 Private", "1 Team · 2 Shared · 3 Private"], ["zh", "1 团队 · 1 共享 · 3 私有", "1 团队 · 2 共享 · 3 私有"],
+      ["pt-BR", "1 da equipe · 1 compartilhado · 3 privados", "1 da equipe · 2 compartilhados · 3 privados"],
+      ["de", "1 Team · 1 Geteilt · 3 Privat", "1 Team · 2 Geteilt · 3 Privat"],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        <LocaleProvider initialLocale={locale}><ServiceGrid services={[card(1), { ...card(2), service: "drive" }]} /></LocaleProvider>,
+      );
+      assert.ok(html.includes(`>${one}<`) && html.includes(`>${two}<`), locale);
+    }
+  });
+
   it("omits inactive scopes and keeps the total for a legacy catalog", () => {
     const accounts = { ...empty, active: 2 };
     const render = (team: typeof empty, personal: typeof empty) => renderToStaticMarkup(

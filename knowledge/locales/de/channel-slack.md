@@ -2,7 +2,7 @@
 id: channel-slack
 title: Waka in Slack
 summary: Waka zu Slack hinzufügen, Kanäle finden, Nachrichten und Dateien lesen, Beiträge posten, in einem bestimmten Thread antworten und Direktnachrichten an Kollegen freigeben.
-source: 3cecda0ff094
+source: beb5eedcc234
 ---
 
 ## Überblick
@@ -40,7 +40,7 @@ Admins können die Verbindung auf der Slack-Karte trennen oder die App in Slack 
 
 - In internen Kanälen kann ein eindeutiger `@Name` oder Benutzername eine Benachrichtigung auslösen. Mehrdeutige Namen bleiben einfacher Text, ebenso Namen in Direktnachrichten, Entwürfen zur Freigabe und Slack Connect.
 - Verifizierte Direktchats haben Zugriff auf persönliche und gemeinsame Ressourcen. Verifizierte interne Kanäle und Gruppenchats können Teamdateien, Aufgaben, Docs, MCP-Server und Skills verwenden.
-- Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [persönliche Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
+- Unter „Chat-Apps“ können Admins **Teamkonten in Slack-Kanälen** deaktivieren. Berechtigte interne Kanäle verwenden dann nur [private Konten](connected-accounts.md) der fragenden Person, und auch für externe Kanäle freigegebene Teamkonten werden deaktiviert. Andere können die Antwort sehen.
 - Slack Connect, Räume mit Gästen und ungeprüfte Räume arbeiten standardmäßig mit temporären Dateien. Prüfen Sie Entwürfe, Dateien und neue Docs innerhalb von 24 Stunden per Direktnachricht. Nach der Freigabe kann jeder mit dem Link neue Docs lesen. Geänderte Docs erfordern eine neue Prüfung. **Ablehnen** löscht den Entwurf und unveränderte neue Docs.
 - Trennen Sie einen Workspace zuerst vom bisherigen Team. Bei Abbruch oder Fristablauf starten Sie die Verbindung erneut.
 - Nur reguläre Workspace-Mitglieder im Team können ohne Erwähnung antworten. Bots und neue Kanalbeiträge ohne @Waka werden ignoriert.

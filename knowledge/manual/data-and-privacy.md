@@ -18,7 +18,8 @@ In [Slack](channel-slack.md) channels and group DMs, teammates share thread hist
 Private to you, even from admins:
 
 - Your one-to-one chat history.
-- Slack listeners, files, accounts, tasks and personal memory. Only one-to-one chats use personal memory.
+- Slack listeners, files, tasks and personal memory. Only one-to-one chats use personal memory.
+- Accounts you have not [shared](connected-accounts.md).
 
 Shared with your team:
 
@@ -40,9 +41,9 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## How to use it
 
 - Use private files, personal memory or a private account on Integrations.
-- Share team files, memory or Docs, or ask an admin to add a team account.
+- Share files, memory, Docs or an account.
 - “Forget my report format” removes that memory everywhere it applies.
-- Remove other things: cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect private accounts on Integrations or from chat (with your confirmation), and unlink WhatsApp, Telegram or iMessage on Chat apps.
+- You can also cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect your accounts on Integrations or from chat (after you confirm), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
 - To delete a team, an admin chooses Delete team on the Team page, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain with anonymous authorship. Teams where you are the only console member are deleted.

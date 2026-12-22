@@ -43,7 +43,7 @@ Write to Waka the way you would write to a colleague. It replies in the language
 Waka keeps two kinds of space apart:
 
 - Team space: shared files, team skills, team connections and team memory that every member's conversations can use.
-- Personal space: your private files, your personal connections and your personal memory, which only your own conversations can reach.
+- Personal space: your private files, your connected accounts and your personal memory. Only your own conversations can reach them, except for accounts you share.
 
 Each of these has its own article: [automation templates](automation-templates.md), scheduled tasks, memory, files and Docs, connected services and MCP servers, skills, live web data and paid AIsa calls, Slack, and web chat, WhatsApp, Telegram and iMessage.
 

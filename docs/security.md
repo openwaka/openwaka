@@ -13,7 +13,7 @@ Every turn runs as one member of one team, or as the team for a team-wide schedu
 - send files to the current chat, create team-only Docs and make new Docs public with [external Slack review](channels.md#replies-files-and-approvals) approval, and create and manage scheduled tasks;
 - call AIsa data tools, when the deployment sets `AISA_API_KEY`.
 
-Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)).
+Accounts and team membership are checked on every tool call: a connector call resolves accounts from the database for the current team and member, and the model passes only an account name and scope, never an identifier ([`memberScope`](../apps/web/agent/lib/tool-support.ts), [integrations](integrations.md#how-the-agent-uses-connectors)). An account shared with specific teammates is limited to its owner and those teammates in direct chats and personal scheduled tasks. Admins without a grant cannot see it, shared rooms and team tasks never use it, and revoking access applies from the next call or run. A team account is managed by the admins and the member who connected it, until an admin reconnects it with their own sign-in, but only admins can allow it in external Slack channels ([who can use an account](integrations.md#who-can-use-an-account)).
 
 ## Actions that need a member's approval
 

@@ -8,7 +8,7 @@ export type ActionPin = { grant: string; connectionId: string; actionId: string;
 type ConnectorPin = "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
-export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: ConnectionAccount) {
+export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {
   return JSON.stringify({ id, connectedAccountId, providerConfigId, subjectId, label, scope });
 }
 

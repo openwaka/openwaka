@@ -132,7 +132,28 @@ export const connection = pgTable("connection", {
     name: "connection_ownerMemberId_fkey"
   }).onUpdate("cascade").onDelete("cascade"),
   uniqueIndex("connection_organizationId_provider_accountLabel_key").on(table.organizationId, table.provider, table.accountLabel),
+  // Target of connection_member_access's composite foreign key.
+  uniqueIndex("connection_org_id_key").on(table.organizationId, table.id),
   check("connection_external_team_only_check", sql`(("ownerMemberId" IS NULL) OR (NOT "allowExternalChannels"))`),
+]);
+
+// Teammates the owner shares an account with. Access is derived: no owner is the whole team, an owner without rows here is
+// private, an owner with rows is shared. organizationId repeats the account's team so the foreign key keeps them equal.
+// Rows go with the account, the teammate or the team, and are deleted when the account becomes a team account.
+export const connectionMemberAccess = pgTable("connection_member_access", {
+  connectionId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  grantedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.connectionId, table.memberId] }),
+  foreignKey({
+    columns: [table.organizationId, table.connectionId],
+    foreignColumns: [connection.organizationId, connection.id],
+    name: "connection_member_access_connection_fkey",
+  }).onDelete("cascade"),
+  index("connection_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
 // Missing rows inherit the input-dependent default. The last editor can leave without removing team settings.

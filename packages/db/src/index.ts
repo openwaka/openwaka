@@ -65,14 +65,17 @@ export {
 export {
   ACCOUNT_LABEL_MAX,
   ATTEMPT_TTL_MS,
+  CONNECTION_SHARE_LIMIT,
+  connectionAccessScope,
   connectionAccountStatus,
   listConnectionAccounts,
+  managedConnectionWhere,
   markConnectionExpired,
   normalizeAccountLabel,
   orgConnectionExternalName,
   visibleConnectionWhere,
 } from "./connector";
-export type { ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
+export type { ConnectionAccessScope, ConnectionAccount, ConnectionAccountStatus, ConnectionScope } from "./connector";
 export {
   LocalDirBlobStore,
   sha256Hex,

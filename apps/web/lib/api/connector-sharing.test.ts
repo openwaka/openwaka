@@ -1,0 +1,645 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, test, type TestContext } from "node:test";
+import { eq, inArray } from "drizzle-orm";
+import type { ToolContext } from "eve/tools";
+import {
+  CONNECTION_SHARE_LIMIT, db, listConnectionAccounts, markConnectionExpired, requireRow, setConnectionToolPolicy, tables,
+} from "@waka/db";
+import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser } from "@waka/db/testing";
+
+import { activeConnectedSummary, formatConnectedSummaryForPrompt } from "../../agent/lib/connected-summary";
+import { chatConnectionAccounts } from "../../agent/lib/connector-accounts";
+import { scheduledToolsContext } from "../../agent/lib/scheduled-tools-fixture";
+import { slackWorkspace } from "../../agent/lib/slack-room-fixture";
+import { memberAuth } from "../../agent/lib/whatsapp-auth";
+import { connectorTools } from "../../agent/tools/connectors";
+import { offeredAlwaysApprove } from "../connector-always-approve";
+import { captureProductEvents, ownProperties } from "../analytics/capture-fixture";
+import { setSessionResolverForTests } from "../auth/session-user";
+import { DELETE as disconnect, PATCH as change } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route";
+import { GET as readTools, PATCH as saveTools } from "../../app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route";
+import { chatConnectSummary, listConnectorCatalog, listServiceAccounts, setOomolProjectClientForTests, setOomolTeamClientForTests, startCatalogOAuth } from "./catalog-connection";
+import { CatalogTeamFixture } from "./catalog-team-fixture";
+
+const service = "github", label = "Support inbox";
+const send = "github.send_email", read = "github.list_issues";
+const actions = [
+  { actionId: send, service, operationType: "write", displayName: "Send email" },
+  { actionId: read, service, operationType: "read", description: "Find recent issues" },
+];
+const message = { actionId: send, input: { to: "buyer@example.test", text: "Order received" } };
+const env: NodeJS.ProcessEnv = { NODE_ENV: "test", OOMOL_PERSONAL_API_KEY: "fixture", OOMOL_PROJECT_API_KEY: "fixture",
+  OOMOL_PROJECT_ID: "fixture", OOMOL_CONNECTOR_BASE_URL: "https://connector.example.test" };
+
+type Person = { userId: string; memberId: string };
+
+/** Eve asks the provider first: a new sign-in throws "authorization required", and a check for a finished one finds none. */
+const getToken = async (provider: { getToken(input: unknown): Promise<unknown> }) => provider.getToken({});
+const SIGN_IN = { name: "ConnectionAuthorizationRequiredError" };
+
+after(async () => {
+  setSessionResolverForTests(undefined);
+  await db.$client.end();
+});
+
+/** Olivia owns the account. The Slack fixture's member is the teammate, so the same person can be tried in every chat. */
+async function setup(t: TestContext) {
+  const f = await slackWorkspace(t);
+  const { orgId } = f;
+  const people: string[] = [];
+  const join = async (name: string, role = "member", email?: string): Promise<Person> => {
+    const userId = await makeTestUser();
+    people.push(userId);
+    await db.update(tables.user).set({ name, ...(email ? { email } : {}) }).where(eq(tables.user.id, userId));
+    const memberId = randomUUID();
+    await db.insert(tables.member).values({ id: memberId, organizationId: orgId, userId, role });
+    return { userId, memberId };
+  };
+  const mate: Person = { userId: f.userId, memberId: f.memberId };
+  const owner = await join("Olivia"), peer = await join("Peer"), admin = await join("Admin", "admin");
+  t.after(() => dropTestUsers(people));
+
+  const connect = async (ownerMemberId: string | null, accountLabel: string, connectedByUserId = owner.userId) => {
+    const id = randomUUID();
+    await db.insert(tables.connection).values({
+      id, organizationId: orgId, provider: service, accountLabel, status: "active", connectedByUserId,
+      connectedAccountId: `account-${accountLabel}`, remoteProjectId: "fixture", providerConfigId: "config",
+      remoteUserId: ownerMemberId ?? orgId, ownerMemberId,
+    });
+    return id;
+  };
+  const id = await connect(owner.memberId, label);
+
+  Object.assign(process.env, env);
+  const calls: { userId?: string }[] = [];
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis, "fetch", async (url: string | URL | Request, options?: RequestInit) => {
+    const target = String(url instanceof Request ? url.url : url);
+    if (!target.startsWith("https://connector.example.test")) return fetch(url, options);
+    if (target.endsWith("/mcp")) {
+      const rpc = JSON.parse(String(options?.body));
+      const actionId = rpc.params.arguments.actionId;
+      const result = actionId ? { action: actions.find((a) => a.actionId === actionId) } : { actions };
+      return Response.json({ jsonrpc: "2.0", id: rpc.id, result: { structuredContent: result } });
+    }
+    calls.push(JSON.parse(String(options?.body)));
+    return Response.json({ data: { output: { ok: true } } });
+  });
+
+  setSessionResolverForTests(async (request) => request.headers.get("x-test-user"));
+  const request = async (route: typeof change, who: Person, body?: unknown, target = id) => {
+    const headers = { "x-test-user": who.userId };
+    const response = await route(new Request("http://localhost", body === undefined ? { headers } : { method: "PATCH", headers, body: JSON.stringify(body) }),
+      { params: Promise.resolve({ orgId, service, id: target }) });
+    return { status: response.status, body: await response.json() };
+  };
+  const patch = (who: Person, body: unknown, target = id) => request(change, who, body, target);
+  const share = async (...members: Person[]) => {
+    const saved = await patch(owner, { accessScope: "shared", sharedMemberIds: members.map((member) => member.memberId) });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    return saved.body;
+  };
+  const chat = (who: Person) => {
+    const current = memberAuth("waka-web", { orgId, memberId: who.memberId, userId: who.userId });
+    return { session: { id: randomUUID(), auth: { current, initiator: current } }, callId: randomUUID(),
+      abortSignal: AbortSignal.timeout(30_000), getToken } as unknown as ToolContext;
+  };
+  const tools = connectorTools(process.env)!;
+  const run = async (context: unknown, input: Record<string, unknown> = { actionId: read }) => {
+    const result = await tools.connector_execute_action.execute(input as never, { callId: randomUUID(), getToken, ...context as object } as unknown as ToolContext) as { ok: boolean };
+    assert.equal(result.ok, true, JSON.stringify(result));
+    return calls.at(-1);
+  };
+  const ask = (tool: { approval?: unknown }, toolInput: unknown, context: ToolContext) => {
+    const policy = tool.approval as { request(ctx: unknown): Promise<unknown>; prompt(ctx: unknown): string; response(ctx: unknown): Promise<{ status: string }> };
+    const callId = randomUUID(), interactionId = randomUUID(), principal = context.session.auth.current!;
+    return {
+      request: () => policy.request({ ...context, callId, toolInput }),
+      prompt: () => policy.prompt({ callId, input: toolInput }),
+      respond: (attributes: Record<string, unknown> = {}) => policy.response({
+        session: context.session, request: { callId, toolInput, principal, interactionId },
+        response: { decision: "approve", principal: { ...principal, attributes: { ...principal.attributes, ...attributes } } },
+      }),
+      interactionId,
+      approved: { ...context, callId, approval: { responder: principal } } as ToolContext,
+    };
+  };
+  const visible = async (who: Person) => (await listConnectionAccounts(orgId, service, who.userId)).map((account) => account.id);
+  const grants = () => db.query.connectionMemberAccess.findMany({ where: { connectionId: id } });
+  const row = () => db.query.connection.findFirst({ where: { id } }).then(requireRow);
+  return { f, orgId, id, owner, mate, peer, admin, join, connect, calls, patch, request, share, chat, tools, run, ask, visible, grants, row };
+}
+
+/** The catalog reads need the service list, which the plain fetch mock above does not serve. */
+async function withCatalog(t: TestContext) {
+  const fixture = new CatalogTeamFixture();
+  setOomolTeamClientForTests(await fixture.start());
+  setOomolProjectClientForTests(fixture.projectClient());
+  t.after(async () => {
+    setOomolTeamClientForTests(undefined);
+    setOomolProjectClientForTests(undefined);
+    await fixture.close();
+  });
+  return fixture;
+}
+
+test("a shared account works for the picked teammate in private chats and stays hidden from everyone else", async (t) => {
+  const { owner, mate, peer, admin, id, share, visible, chat, run, tools, request, patch, calls } = await setup(t);
+  assert.deepEqual(await visible(mate), []);
+  assert.deepEqual(await share(mate), { scope: "personal", accessScope: "shared", sharedMemberIds: [mate.memberId] });
+
+  for (const person of [owner, mate]) {
+    assert.deepEqual(await visible(person), [id]);
+    assert.equal((await run(chat(person)))?.userId, owner.memberId, "actions run on the owner's sign-in");
+    assert.equal((await run(chat(person), { actionId: read, account: label, scope: "personal" }))?.userId, owner.memberId);
+  }
+  const before = calls.length;
+  for (const person of [peer, admin]) {
+    assert.deepEqual(await visible(person), []);
+    await assert.rejects(run(chat(person), { actionId: read, scope: "personal" }), SIGN_IN);
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, chat(person)) as { actions: { accounts: unknown[] }[] };
+    assert.ok(found.actions.every((action) => action.accounts.length === 0));
+    assert.equal((await request(readTools, person)).status, 404);
+    assert.equal((await request(disconnect, person)).status, 404);
+    for (const body of [{ label: "Mine" }, { scope: "team", expectedScope: "shared" }, { sharedMemberIds: [person.memberId] }, { leaveShared: true }]) {
+      assert.equal((await patch(person, body)).status, 404, JSON.stringify(body));
+    }
+  }
+  assert.equal(calls.length, before);
+  const found = await tools.connector_search_actions.execute({ q: "issues" }, chat(mate)) as { actions: { accounts: unknown[] }[] };
+  assert.deepEqual(found.actions[0]?.accounts, [{ name: label, scope: "personal", status: "active", sharedBy: "Olivia" }]);
+});
+
+test("shared rooms, external rooms and team tasks never see a shared account, for the owner or the teammate", async (t) => {
+  const { f, orgId, owner, mate, share, connect, run, tools, calls } = await setup(t);
+  await share(mate);
+  const rooms = { public: "CROOM", private: "CPRIVATE", group: "GROOM" };
+  const teamTask = (await scheduledToolsContext(f, "web", "org")).ctx;
+  const search = async (context: unknown) => {
+    const found = await tools.connector_search_actions.execute({ q: "issues" }, context as ToolContext) as { actions: { accounts: { name: string }[] }[] };
+    return [...new Set(found.actions.flatMap((action) => action.accounts.map((account) => account.name)))];
+  };
+  // The Slack fixture's direct message proves the same person does have the account.
+  f.room.members = ["UBOT", "USENDER"];
+  assert.deepEqual(await search(f.makeContext("DDIRECT")), [label]);
+  f.room.members = ["UBOT", "ULISTENER"];
+  for (const context of [...Object.values(rooms).map((channel) => f.makeContext(channel)), teamTask]) {
+    assert.deepEqual(await search(context), []);
+    const none = context === teamTask ? /No account is available for this scheduled task/ : /Only a team admin can authorize a team account/;
+    await assert.rejects(run(context), none);
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "team" }), none);
+    await assert.rejects(run(context, { actionId: read, account: label, scope: "personal" }), context === teamTask ? none : /Personal connections require a direct chat/);
+  }
+  assert.equal(calls.length, 0);
+  await connect(null, "Company");
+  for (const context of [...Object.values(rooms).map((channel) => f.makeContext(channel)), teamTask]) {
+    assert.deepEqual(await search(context), ["Company"]);
+    assert.equal((await run(context))?.userId, orgId);
+  }
+  assert.equal((await chatConnectionAccounts(orgId, null, false, service, true)).length, 0);
+  await assert.rejects(db.update(tables.connection).set({ allowExternalChannels: true }).where(eq(tables.connection.ownerMemberId, owner.memberId)));
+  // Rooms limited to personal accounts use the requester's private accounts, which a shared one no longer is.
+  await db.update(tables.slackConnection).set({ allowTeamAccountsInChannels: false }).where(eq(tables.slackConnection.organizationId, orgId));
+  assert.deepEqual(await search(f.makeContext("CROOM")), []);
+  assert.deepEqual(await chatConnectionAccounts(orgId, owner.userId, true), []);
+  await connect(mate.memberId, "My own");
+  assert.deepEqual(await search(f.makeContext("CROOM")), ["My own"]);
+});
+
+test("a teammate's personal task checks the share again at each run", async (t) => {
+  const { f, owner, mate, share, run, patch, chat, visible, ask, tools, calls } = await setup(t);
+  await share(mate);
+  const task = (await scheduledToolsContext(f, "web", "personal")).ctx;
+  assert.equal((await run(task))?.userId, owner.memberId);
+  const pending = ask(tools.connector_execute_action, message, chat(mate));
+  assert.equal(await pending.request(), "user-approval");
+  await pending.respond();
+  const before = calls.length;
+
+  assert.deepEqual((await patch(owner, { sharedMemberIds: [] })).body, { scope: "personal", accessScope: "personal", sharedMemberIds: [] });
+  assert.deepEqual(await visible(mate), []);
+  await assert.rejects(run(task), /No account is available for this scheduled task/);
+  await assert.rejects(run(chat(mate), { actionId: read, scope: "personal" }), SIGN_IN);
+  await assert.rejects(run(pending.approved, message), /approval is no longer available/);
+  assert.equal(calls.length, before);
+  await share(mate);
+  await run(task);
+  assert.equal((await patch(owner, { scope: "personal", expectedScope: "shared" })).status, 200);
+  await assert.rejects(run(task), /No account is available/);
+});
+
+test("the owner's tool permissions bind the teammate, who cannot change them", async (t) => {
+  const { owner, mate, share, run, chat, ask, tools, request, id, calls } = await setup(t);
+  await share(mate);
+  const mode = (actionId: string, value: "off" | "ask" | "auto") => setConnectionToolPolicy({ connectionId: id, actionId, mode: value, updatedByUserId: owner.userId });
+  const context = chat(mate);
+  await mode(read, "off");
+  await assert.rejects(run(context), /turned off/);
+  await mode(read, "ask");
+  await assert.rejects(run(context), /requires approval/);
+  await mode(read, "auto");
+  await run(context);
+  await mode(send, "auto");
+  await run(context, message);
+  await mode(send, "ask");
+
+  // Only the owner is offered to skip later approvals. The card says whose account it is.
+  const card = ask(tools.connector_execute_action, message, context);
+  assert.equal(await card.request(), "user-approval");
+  assert.match(card.prompt(), /Support inbox \(shared by Olivia\)/);
+  assert.equal(offeredAlwaysApprove(card.prompt()), null);
+  assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+  assert.ok(offeredAlwaysApprove(await (async () => {
+    const own = ask(tools.connector_execute_action, message, chat(owner));
+    await own.request();
+    return own.prompt();
+  })()));
+
+  const view = await request(readTools, mate);
+  assert.equal(view.status, 200);
+  assert.equal(view.body.canManage, false);
+  assert.equal(view.body.tools.find((tool: { actionId: string }) => tool.actionId === send).effectiveMode, "ask");
+  for (const body of [{ actionId: send, mode: "auto" }, { resetAll: true }]) assert.equal((await request(saveTools, mate, body)).status, 403);
+  assert.equal((await request(readTools, owner)).body.canManage, true);
+  assert.equal((await request(saveTools, owner, { actionId: send, mode: "off" })).status, 200);
+  const update = ask(tools.connector_update_tool_permissions!, { service, account: label, scope: "personal", changes: [{ actionId: send, mode: "auto" }] }, context);
+  assert.match(JSON.stringify(await update.request()), /denied.*Only Olivia/);
+  await assert.rejects(run(context, message), /turned off/);
+  assert.equal(calls.length, 2);
+});
+
+test("a teammate cannot manage a shared account anywhere, but can leave it", async (t) => {
+  const { orgId, owner, mate, peer, id, share, patch, request, chat, ask, tools, visible, row, grants, run } = await setup(t);
+  await share(mate, peer);
+  const before = await row();
+  for (const body of [{ label: "Mine" }, { scope: "team", expectedScope: "shared" }, { scope: "personal", expectedScope: "shared" },
+    { sharedMemberIds: [] }, { sharedMemberIds: [mate.memberId] }, { allowExternalChannels: true }]) {
+    assert.equal((await patch(mate, body)).status, 403, JSON.stringify(body));
+  }
+  assert.equal((await request(disconnect, mate)).status, 403);
+  assert.deepEqual(await startCatalogOAuth({ organizationId: orgId, userId: mate.userId, role: "member" }, service, { connectionId: id }), { ok: false, status: 403, error: "forbidden_role" });
+  assert.equal(await chatConnectSummary({ orgId, ...mate, service, scope: "personal", connectionId: id }), null);
+
+  const context = chat(mate);
+  const target = { service, account: label, scope: "personal" as const };
+  assert.match(JSON.stringify(await ask(tools.connector_disconnect!, target, context).request()), /denied.*Only Olivia/);
+  await assert.rejects(async () => tools.connector_disconnect!.execute(target, { ...context, approval: {} } as ToolContext), /Only Olivia/);
+  await assert.rejects(async () => tools.connector_connect.execute(target, context), /Only Olivia/);
+  // Asking to connect the service starts the teammate's own sign-in instead of reporting Olivia's account as theirs.
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "personal" }, context), SIGN_IN);
+  await markConnectionExpired({ id, connectedAccountId: before.connectedAccountId! });
+  await assert.rejects(run(context), /Only Olivia.*can reconnect/);
+  await db.update(tables.connection).set({ status: "active", updatedAt: before.updatedAt }).where(eq(tables.connection.id, id));
+  assert.deepEqual(await row(), before);
+
+  assert.equal((await patch(owner, { leaveShared: true })).status, 400);
+  assert.equal((await patch(mate, { leaveShared: false })).status, 400);
+  assert.deepEqual(await patch(mate, { leaveShared: true }), { status: 200, body: { status: "left" } });
+  assert.deepEqual(await visible(mate), []);
+  assert.equal((await patch(mate, { leaveShared: true })).status, 404);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), [peer.memberId]);
+  assert.deepEqual(await visible(peer), [id]);
+});
+
+/** The changes that only an account's managers can save. Rename last: it is the one that would stick. */
+const MANAGED = (memberIds: string[]) => [
+  { scope: "personal", expectedScope: "team" }, { sharedMemberIds: memberIds }, { sharedMemberIds: [] }, { label: "Taken" },
+];
+
+test("a member who gives the team their own account keeps managing it in the console", async (t) => {
+  const { orgId, owner, mate, peer, admin, id, share, connect, patch, request, grants, visible, row } = await setup(t);
+  await share(mate);
+  const before = await row();
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 409, "the page showed older access");
+  assert.equal((await patch(owner, { scope: "team" })).status, 400);
+  await db.update(tables.connection).set({ status: "pending" }).where(eq(tables.connection.id, id));
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "shared" })).status, 409, "a reconnect is in progress");
+  assert.equal((await patch(owner, { sharedMemberIds: [] })).status, 200, "access can be revoked during a reconnect");
+  await share(mate);
+  await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, id));
+  await setConnectionToolPolicy({ connectionId: id, actionId: send, mode: "off", updatedByUserId: owner.userId });
+
+  const toTeam = async (expectedScope: string) => assert.deepEqual(await patch(owner, { scope: "team", expectedScope }), { status: 200, body: { scope: "team", accessScope: "team" } });
+  await toTeam("shared");
+  assert.deepEqual(await grants(), []);
+  const promoted = await row();
+  assert.equal(promoted.ownerMemberId, null);
+  assert.equal(promoted.remoteUserId, before.remoteUserId, "the sign-in stays the same");
+  assert.equal(promoted.connectedByUserId, owner.userId);
+  for (const person of [owner, mate, peer, admin]) assert.deepEqual(await visible(person), [id]);
+  assert.equal((await listConnectionAccounts(orgId)).length, 1);
+  const mode = async (who: Person) => (await request(readTools, who)).body.tools.find((tool: { actionId: string }) => tool.actionId === send).effectiveMode;
+  assert.equal(await mode(mate), "off", "tool permissions carry over to the team");
+
+  // Another member can use it but not manage it. The member who connected it manages it like an admin.
+  for (const body of MANAGED([peer.memberId])) assert.equal((await patch(mate, body)).status, 403, JSON.stringify(body));
+  assert.equal((await request(disconnect, mate)).status, 403);
+  assert.equal((await request(saveTools, mate, { actionId: send, mode: "auto" })).status, 403);
+  assert.equal((await request(readTools, mate)).body.canManage, false);
+  assert.deepEqual(await row(), promoted);
+  for (const person of [owner, admin]) {
+    assert.equal((await request(readTools, person)).body.canManage, true);
+    assert.equal((await request(saveTools, person, { actionId: read, mode: person === owner ? "ask" : null })).status, 200);
+    assert.deepEqual(await patch(person, { label: `Renamed ${person.memberId.slice(0, 8)}` }), { status: 200, body: { label: `Renamed ${person.memberId.slice(0, 8)}` } });
+  }
+
+  // External Slack channels stay an admin setting. Taking the account back ends that use.
+  const allowed = async () => (await row()).allowExternalChannels;
+  for (const person of [owner, mate]) assert.equal((await patch(person, { allowExternalChannels: true })).status, 403);
+  assert.equal(await allowed(), false);
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.equal((await patch(owner, { allowExternalChannels: false })).status, 403);
+  assert.equal(await allowed(), true);
+  await db.update(tables.connection).set({ status: "pending" }).where(eq(tables.connection.id, id));
+  assert.equal((await patch(owner, { sharedMemberIds: [mate.memberId] })).status, 409, "a reconnect keeps its owner");
+  assert.deepEqual([(await row()).ownerMemberId, await allowed(), await grants()], [null, true, []]);
+  await db.update(tables.connection).set({ status: "active" }).where(eq(tables.connection.id, id));
+  assert.equal((await patch(owner, { sharedMemberIds: [randomUUID()] })).status, 400);
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [null, true], "a rejected list changes nothing");
+  assert.deepEqual(await patch(owner, { accessScope: "shared", sharedMemberIds: [owner.memberId, mate.memberId] }),
+    { status: 200, body: { scope: "personal", accessScope: "shared", sharedMemberIds: [mate.memberId] } });
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [owner.memberId, false]);
+  assert.deepEqual((await grants()).map((grant) => [grant.memberId, grant.grantedByUserId]), [[mate.memberId, owner.userId]]);
+  for (const person of [peer, admin]) assert.deepEqual(await visible(person), []);
+  assert.equal(await mode(mate), "off");
+
+  await toTeam("shared");
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.deepEqual(await patch(owner, { scope: "personal", expectedScope: "team" }), { status: 200, body: { scope: "personal", accessScope: "personal" } });
+  assert.deepEqual([(await row()).ownerMemberId, await allowed()], [owner.memberId, false]);
+  assert.deepEqual(await visible(admin), []);
+  assert.equal((await patch(admin, { label: "Mine" })).status, 404);
+
+  // A private account can go to the team directly too, and be disconnected from there.
+  const second = await connect(owner.memberId, "Second");
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" }, second)).status, 200);
+  assert.deepEqual(await visible(mate), [second]);
+  await withCatalog(t);
+  const remove = (who: Person) => request(disconnect, who, undefined, second);
+  assert.equal((await remove(mate)).status, 403);
+  assert.deepEqual(await remove(owner), { status: 200, body: { status: "disconnected" } });
+  assert.deepEqual(await visible(owner), [id]);
+});
+
+test("an admin can take back a team account a member connected, for themself or chosen teammates", async (t) => {
+  const { owner, mate, admin, id, patch, grants, visible, row } = await setup(t);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  assert.equal((await patch(admin, { scope: "personal", expectedScope: "team" })).status, 200);
+  assert.equal((await row()).ownerMemberId, admin.memberId);
+  for (const person of [owner, mate]) assert.deepEqual(await visible(person), []);
+  // It is the admin's own account now: having connected it once gives no access to a private account.
+  for (const body of [...MANAGED([mate.memberId]), { scope: "team", expectedScope: "personal" }]) assert.equal((await patch(owner, body)).status, 404, JSON.stringify(body));
+
+  assert.equal((await patch(admin, { scope: "team", expectedScope: "personal" })).status, 200);
+  assert.equal((await patch(admin, { sharedMemberIds: [mate.memberId] })).status, 200);
+  assert.equal((await row()).ownerMemberId, admin.memberId);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), [mate.memberId]);
+  assert.deepEqual([await visible(owner), await visible(mate), await visible(admin)], [[], [id], [id]]);
+});
+
+test("an admin who reconnects a member's team account takes over its management", async (t) => {
+  const { orgId, owner, mate, admin, id, patch, request, row } = await setup(t);
+  const fixture = await withCatalog(t);
+  const reconnect = (who: Person, role: string) => startCatalogOAuth({ organizationId: orgId, userId: who.userId, role }, service, { connectionId: id });
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  // Edits by an admin are not a reconnect.
+  assert.equal((await patch(admin, { label: "Renamed" })).status, 200);
+  assert.equal((await request(saveTools, admin, { actionId: read, mode: "auto" })).status, 200);
+  assert.equal((await patch(admin, { allowExternalChannels: true })).status, 200);
+  assert.equal((await row()).connectedByUserId, owner.userId);
+
+  await db.update(tables.connection).set({ status: "expired", connectedAccountId: null, providerConfigId: null, remoteProjectId: null }).where(eq(tables.connection.id, id));
+  const refused = async () => {
+    for (const body of [...MANAGED([mate.memberId]), { sharedMemberIds: [owner.memberId] }]) assert.equal((await patch(owner, body)).status, 403, JSON.stringify(body));
+    assert.equal((await request(saveTools, owner, { actionId: send, mode: "auto" })).status, 403);
+    assert.equal((await request(disconnect, owner)).status, 403);
+    assert.deepEqual(await reconnect(owner, "member"), { ok: false, status: 403, error: "forbidden_role" });
+  };
+  const started = await reconnect(admin, "admin");
+  assert.ok(started.ok);
+  await refused();
+  fixture.markConnected(started.connectionRequestId, "app_admin");
+  // Any page load settles the sign-in, whoever opens it.
+  await listServiceAccounts({ organizationId: orgId, userId: mate.userId, role: "member" }, service);
+  await listServiceAccounts({ organizationId: orgId, userId: admin.userId, role: "admin" }, service);
+  const reconnected = await row();
+  assert.deepEqual([reconnected.status, reconnected.connectedAccountId, reconnected.ownerMemberId, reconnected.connectedByUserId], ["active", "app_admin", null, admin.userId]);
+  await refused();
+  assert.equal((await request(readTools, owner)).body.canManage, false);
+  assert.deepEqual(await row(), reconnected);
+
+  assert.equal((await request(readTools, admin)).body.canManage, true);
+  assert.equal((await request(saveTools, admin, { actionId: send, mode: "ask" })).status, 200);
+  assert.equal((await patch(admin, { label: "Admin's" })).status, 200);
+  // The same holds for an account the admin took back, reconnected as their own and gave to the team again.
+  assert.equal((await patch(admin, { scope: "personal", expectedScope: "team" })).status, 200);
+  await db.update(tables.connection).set({ connectedByUserId: owner.userId }).where(eq(tables.connection.id, id));
+  const again = await reconnect(admin, "admin");
+  assert.ok(again.ok);
+  fixture.markConnected(again.connectionRequestId, "app_admin_2");
+  await listServiceAccounts({ organizationId: orgId, userId: admin.userId, role: "admin" }, service);
+  assert.equal((await patch(admin, { scope: "team", expectedScope: "personal" })).status, 200);
+  await refused();
+  assert.equal((await request(disconnect, admin)).status, 200);
+});
+
+test("the member who connected a team account manages it from chat, and other members cannot", async (t) => {
+  const { f, orgId, owner, mate, admin, id, patch, connect, chat, ask, tools, run, row } = await setup(t);
+  assert.equal((await patch(owner, { scope: "team", expectedScope: "personal" })).status, 200);
+  const target = { service, account: label, scope: "team" as const };
+  const managersOnly = /Only a team admin or the member who connected it can/;
+
+  // Tool permissions, and the offer to skip later approvals.
+  const change = (mode: string) => ({ ...target, changes: [{ actionId: read, mode }] });
+  const update = tools.connector_update_tool_permissions!;
+  assert.match(JSON.stringify(await ask(update, change("ask"), chat(mate)).request()), managersOnly);
+  const saved = ask(update, change("ask"), chat(owner));
+  assert.equal(await saved.request(), "user-approval");
+  await saved.respond();
+  await update.execute(change("ask") as never, saved.approved);
+  await assert.rejects(run(chat(mate)), /requires approval/);
+  for (const [who, manages] of [[owner, true], [admin, true], [mate, false]] as const) {
+    const listed = await tools.connector_list_tool_permissions!.execute(target, chat(who)) as { canManage: boolean };
+    assert.equal(listed.canManage, manages);
+    const card = ask(tools.connector_execute_action, message, chat(who));
+    assert.equal(await card.request(), "user-approval");
+    assert.equal(offeredAlwaysApprove(card.prompt()) !== null, manages);
+    if (!manages) assert.equal((await card.respond({ alwaysApprove: card.interactionId })).status, "rejected");
+  }
+  const always = ask(tools.connector_execute_action, message, chat(owner));
+  await always.request();
+  assert.equal((await always.respond({ alwaysApprove: always.interactionId })).status, "allowed");
+  assert.equal((await run(chat(mate), message))?.userId, owner.memberId, "now automatic for the whole team");
+
+  // Reconnect: only a manager gets a sign-in link.
+  const { connectedAccountId } = await row();
+  await markConnectionExpired({ id, connectedAccountId: connectedAccountId! });
+  for (const call of [() => tools.connector_connect.execute(target, chat(mate)), () => run(chat(mate), { actionId: send, input: message.input })]) {
+    await assert.rejects(async () => call(), managersOnly);
+  }
+  for (const who of [owner, admin]) await assert.rejects(async () => tools.connector_connect.execute(target, chat(who)), SIGN_IN);
+  await assert.rejects(async () => tools.connector_connect.execute({ service, scope: "team", another: true }, chat(owner)), /Only a team admin can authorize a team account/);
+  const actor = (who: Person) => ({ organizationId: orgId, userId: who.userId, role: "member" });
+  assert.equal((await chatConnectSummary({ orgId, ...owner, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, true);
+  assert.equal((await chatConnectSummary({ orgId, ...mate, service, scope: "team", connectionId: id }))?.account?.connectedByRequester, false);
+  await withCatalog(t);
+  await db.update(tables.connection).set({ providerConfigId: null, remoteProjectId: null }).where(eq(tables.connection.id, id));
+  assert.deepEqual(await startCatalogOAuth(actor(mate), service, { connectionId: id }), { ok: false, status: 403, error: "forbidden_role" });
+  assert.equal((await startCatalogOAuth(actor(owner), service, { connectionId: id, scope: "team" })).ok, true);
+  const reconnecting = await row();
+  assert.deepEqual([reconnecting.status, reconnecting.ownerMemberId, reconnecting.connectedByUserId], ["pending", null, owner.userId]);
+  assert.deepEqual(await startCatalogOAuth(actor(owner), service, { scope: "team" }), { ok: false, status: 403, error: "forbidden_role" }, "adding a team account stays with admins");
+
+  // Disconnect, from a direct chat and from a room, where only team accounts are listed.
+  await db.update(tables.connection).set({ status: "active", connectedAccountId, providerConfigId: "config", remoteProjectId: "fixture" }).where(eq(tables.connection.id, id));
+  const disconnectTool = tools.connector_disconnect!;
+  assert.match(JSON.stringify(await ask(disconnectTool, target, chat(mate)).request()), managersOnly);
+  await assert.rejects(async () => disconnectTool.execute(target, { ...chat(mate), approval: {} } as ToolContext), managersOnly);
+  const room = await connect(null, "Room", mate.userId);
+  for (const [context, input] of [[chat(owner), target], [f.makeContext("CROOM") as unknown as ToolContext, { ...target, account: "Room" }]] as const) {
+    const pending = ask(disconnectTool, input, context);
+    assert.equal(await pending.request(), "user-approval");
+    await pending.respond();
+    assert.equal((await disconnectTool.execute(input, pending.approved) as { status: string }).status, "disconnected");
+  }
+  assert.equal(await db.$count(tables.connection, inArray(tables.connection.id, [id, room])), 0);
+});
+
+test("the share list accepts only current console members of the same team and is replaced as a whole", async (t) => {
+  const { owner, mate, peer, orgId, join, share, patch, grants } = await setup(t);
+  const otherOrg = await makeTestOrg(), outsider = await makeTestUser();
+  t.after(async () => { await dropTestOrgs([otherOrg]); await dropTestUsers([outsider]); });
+  await makeTestMember(otherOrg, outsider);
+  const stranger = await db.query.member.findFirst({ where: { organizationId: otherOrg, userId: outsider } }).then(requireRow);
+  const slackOnly = await join("Slack only", "member", `slack-t1-${randomUUID()}@slack.invalid`);
+  const teamsOnly = await join("Teams only", "member", `${randomUUID()}@teams.invalid`);
+  await share(mate);
+  const [first] = await grants();
+  assert.equal(first?.grantedByUserId, owner.userId);
+  const ids = (...people: { memberId: string }[]) => people.map((person) => person.memberId);
+  for (const sharedMemberIds of [[...ids(peer), stranger.id], ids(slackOnly), ids(teamsOnly), [randomUUID()], [outsider], "all", [1], [""],
+    Array.from({ length: CONNECTION_SHARE_LIMIT + 1 }, () => randomUUID())]) {
+    assert.equal((await patch(owner, { sharedMemberIds })).status, 400, JSON.stringify(sharedMemberIds));
+  }
+  for (const body of [{ accessScope: "team", sharedMemberIds: ids(peer) }, { accessScope: "shared" },
+    { sharedMemberIds: ids(peer), label: "Two changes" }, { sharedMemberIds: ids(peer), scope: "personal", expectedScope: "shared" }]) {
+    assert.equal((await patch(owner, body)).status, 400, JSON.stringify(body));
+  }
+  assert.deepEqual(await grants(), [first], "a rejected list changes nothing");
+
+  assert.deepEqual((await share(owner, mate, mate, peer)).sharedMemberIds, ids(mate, peer), "the owner and repeats are left out");
+  assert.deepEqual((await grants()).find((grant) => grant.memberId === mate.memberId), first, "a teammate who stays keeps their row");
+  await share(peer);
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), ids(peer));
+  assert.equal((await share(owner)).accessScope, "personal");
+  assert.deepEqual(await grants(), []);
+  // The composite foreign key refuses a row that names another team.
+  await assert.rejects(db.insert(tables.connectionMemberAccess).values({ connectionId: (await db.query.connection.findFirst({ where: { organizationId: orgId } }))!.id, organizationId: otherOrg, memberId: stranger.id }));
+});
+
+test("two teammates can share accounts with each other at the same time", async (t) => {
+  const { id, owner, mate, share, connect, patch, grants, visible } = await setup(t);
+  const other = await connect(mate.memberId, "Mate's");
+  for (let round = 0; round < 5; round += 1) {
+    const saved = await Promise.all([share(mate), patch(mate, { sharedMemberIds: [owner.memberId] }, other)]);
+    assert.equal(saved[1].status, 200);
+    const cleared = await Promise.all([patch(owner, { sharedMemberIds: [] }), patch(mate, { sharedMemberIds: [] }, other)]);
+    assert.deepEqual(cleared.map(({ status }) => status), [200, 200]);
+  }
+  await Promise.all([share(mate), patch(mate, { sharedMemberIds: [owner.memberId] }, other)]);
+  assert.equal((await grants()).length, 1);
+  for (const person of [owner, mate]) assert.deepEqual((await visible(person)).sort(), [id, other].sort());
+});
+
+test("leaving the team removes a teammate's access, and the owner's account goes with the owner", async (t) => {
+  const { orgId, owner, mate, peer, id, share, grants, visible, row } = await setup(t);
+  await share(mate, peer);
+  await db.delete(tables.member).where(eq(tables.member.id, peer.memberId));
+  assert.deepEqual((await grants()).map((grant) => grant.memberId), [mate.memberId]);
+  await db.delete(tables.member).where(eq(tables.member.id, mate.memberId));
+  assert.deepEqual(await grants(), []);
+  assert.deepEqual((await listConnectionAccounts(orgId, service, owner.userId)).map((account) => account.accessScope), ["personal"]);
+  assert.equal((await row()).status, "active");
+  // Rejoining does not bring the access back.
+  await makeTestMember(orgId, mate.userId);
+  assert.deepEqual(await visible(mate), []);
+  const rejoined = await db.query.member.findFirst({ where: { organizationId: orgId, userId: mate.userId } }).then(requireRow);
+  await share({ userId: mate.userId, memberId: rejoined.id });
+  await db.delete(tables.member).where(eq(tables.member.id, owner.memberId));
+  assert.equal(await db.$count(tables.connection, eq(tables.connection.id, id)), 0);
+  assert.deepEqual(await grants(), []);
+});
+
+test("each person's account list says who shares what, without naming other teammates", async (t) => {
+  const { orgId, owner, mate, peer, admin, share, connect } = await setup(t);
+  await withCatalog(t);
+  await share(mate, peer);
+  await connect(null, "Company");
+  const list = async (who: Person, role = "member") => {
+    const body = await listServiceAccounts({ organizationId: orgId, userId: who.userId, role }, service);
+    assert.ok(!("ok" in body));
+    return new Map(body.accounts.map((account) => [account.label, account]));
+  };
+  const own = (await list(owner)).get(label)!;
+  assert.deepEqual([own.scope, own.accessScope, own.isOwner, own.canManage, own.canShareToTeam, own.sharedBy], ["personal", "shared", true, true, true, null]);
+  assert.deepEqual(own.sharedWith.map((person) => person.memberId).sort(), [mate.memberId, peer.memberId].sort());
+  assert.equal(own.sharedWith.find((person) => person.memberId === mate.memberId)?.userId, mate.userId);
+  const seen = (await list(mate)).get(label)!;
+  assert.deepEqual([seen.scope, seen.accessScope, seen.isOwner, seen.canManage, seen.canShareToTeam, seen.sharedWith], ["personal", "shared", false, false, false, []]);
+  assert.equal(seen.sharedBy?.memberId, owner.memberId);
+  assert.equal(seen.sharedBy?.name, "Olivia");
+  assert.doesNotMatch(JSON.stringify(seen), new RegExp(`${peer.memberId}|${peer.userId}`));
+  assert.deepEqual([...(await list(admin, "admin")).keys()], ["Company"]);
+  // Olivia connected the team account too: she and the admin manage it, the others only use it.
+  for (const [who, role, manages] of [[admin, "admin", true], [owner, "member", true], [mate, "member", false], [peer, "member", false]] as const) {
+    const company = (await list(who, role)).get("Company")!;
+    assert.deepEqual([company.accessScope, company.isOwner, company.canManage, company.canShareToTeam, company.sharedWith], ["team", false, manages, false, []]);
+  }
+
+  const counts = async (who: Person) => {
+    const body = await listConnectorCatalog({ organizationId: orgId, userId: who.userId, role: "member" });
+    assert.ok(!("ok" in body));
+    const { active, team, shared, personal } = body.services.find((item) => item.service === service)!.accounts;
+    return [active, team.active, shared.active, personal.active];
+  };
+  assert.deepEqual(await counts(owner), [2, 1, 1, 0]);
+  assert.deepEqual(await counts(mate), [2, 1, 1, 0]);
+  assert.deepEqual(await counts(admin), [1, 1, 0, 0]);
+
+  const summary = await activeConnectedSummary({ orgId, userId: mate.userId, includeMcp: false, env: process.env });
+  assert.match(formatConnectedSummaryForPrompt(summary) ?? "", /1 team, 1 personal/);
+  const room = await activeConnectedSummary({ orgId, userId: null, includeMcp: false, env: process.env });
+  assert.deepEqual(room.accounts.map((account) => account.label), ["Company"]);
+});
+
+test("access changes send one event each with only categories and counts", async (t) => {
+  const { owner, mate, peer, share, patch } = await setup(t);
+  const events = captureProductEvents(t);
+  const next = async () => {
+    const event = await events.next();
+    assert.equal(event.event, "waka_connection_scope_changed");
+    assert.doesNotMatch(JSON.stringify(event), new RegExp(`Support inbox|Olivia|${mate.memberId}`));
+    const { kind, scope, previous_scope, shared_count, left } = ownProperties(event);
+    return [kind, scope, previous_scope, shared_count, left];
+  };
+  await share(mate, peer);
+  assert.deepEqual(await next(), ["catalog", "shared", "personal", 2, undefined]);
+  await share(mate, peer);
+  await patch(owner, { sharedMemberIds: [randomUUID()] });
+  await patch(owner, { scope: "personal", expectedScope: "personal" });
+  await events.none();
+  await patch(mate, { leaveShared: true });
+  assert.deepEqual(await next(), ["catalog", "shared", "shared", 1, true]);
+  await patch(owner, { scope: "team", expectedScope: "shared" });
+  assert.deepEqual(await next(), ["catalog", "team", "shared", 0, undefined]);
+  await patch(owner, { scope: "team", expectedScope: "team" });
+  await patch(mate, { sharedMemberIds: [peer.memberId] });
+  await events.none();
+  await patch(owner, { sharedMemberIds: [mate.memberId] });
+  assert.deepEqual(await next(), ["catalog", "shared", "team", 1, undefined]);
+  await patch(owner, { scope: "team", expectedScope: "shared" });
+  assert.deepEqual(await next(), ["catalog", "team", "shared", 0, undefined]);
+  await patch(owner, { scope: "personal", expectedScope: "team" });
+  assert.deepEqual(await next(), ["catalog", "personal", "team", 0, undefined]);
+});

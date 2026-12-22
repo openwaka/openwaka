@@ -85,7 +85,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
     teams && audience !== "direct" && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined) ? { status: "unavailable" as const, reason: "interactive_chat_required" } :
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
-      return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };
+      return { accounts: accounts.map(({ provider, label, scope, status, sharedBy }) => ({ provider, name: label, scope, status, ...(sharedBy && { sharedBy }) })) };
     }),
     teams ? { status: "unavailable" as const, reason: "channel_unavailable" } :
       snapshot(async () => ({ names: (await listReadyMcpServers(orgId)).map(({ name }) => name) })),

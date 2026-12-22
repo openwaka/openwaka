@@ -4,7 +4,7 @@ OpenWaka reaches outside services in two ways, both managed on the console's **I
 
 | | What it is | Who configures it | Where the agent sees it |
 | --- | --- | --- | --- |
-| [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for a Private account, an admin for a Team account | `connector_*` tools |
+| [Connectors](#connectors) | Accounts at third-party services (a catalog run by OOMOL), each connected once and then used through four generic tools | Any member for the accounts they add, which they can share; an admin for any team account | `connector_*` tools |
 | [Custom MCP servers](#custom-mcp-servers) | Remote MCP servers a team admin adds by URL | Admins | Tools discovered from the server at turn time |
 
 The built-in AIsa data tools are neither. They need no connection and no account, only the deployment's `AISA_API_KEY`; see [agent.md](agent.md).
@@ -39,18 +39,40 @@ Each service includes totals for active, reconnecting and expired accounts, brok
 
 Instances share the OOMOL summaries and connectability results in the Next.js Data Cache with one-hour revalidation. The list reads account counts and usage for the current member on each request. See [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts).
 
-### Private and Team accounts
+### Who can use an account
 
-Every account belongs to one team, and its scope decides who can use it. The console says **Private** and **Team**; the API and the agent tools say `personal` and `team`.
+Every account belongs to one team. Its owner chooses who can use it on the account's **Access** tab:
 
-| | Private | Team |
-| --- | --- | --- |
-| Usable by | Only the member who added it, within this team | Every member of the team, and scheduled team tasks |
-| Who can add it | Any member | Admins |
-| Who can disconnect, reconnect or rename it | The owner | Admins |
-| Who can change its scope | Admins (for accounts they can see) | Admins |
+| | Only me | Specific teammates | Whole team |
+| --- | --- | --- | --- |
+| `accessScope` | `personal` | `shared` | `team` |
+| Stored as | `ownerMemberId` set, no grants | `ownerMemberId` set, 1 to 50 `connection_member_access` rows | `ownerMemberId` null, no grants |
+| Who sees and uses it | The owner | The owner and the chosen teammates | Every member |
+| Direct chats and personal scheduled tasks | Yes | Yes | Yes |
+| Shared rooms (channels, group DMs, Slack Connect) and team scheduled tasks | No, except internal rooms limited to the requester's accounts | Never, for the owner as well | Yes; Slack Connect also needs the external switch |
+| Who renames, reconnects, disconnects it or sets its tool permissions | The owner | The owner | Admins and the member who connected it (`connectedByUserId`) |
+| Who can change access | The owner, to any of the three | The owner, to any of the three | The same people, to any of the three; the account becomes their own |
+| Who can allow external Slack channels | — | — | Admins |
 
-A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across Private and Team accounts. The agent picks an account by name and scope, and asks when more than one matches. Another member's Private account is invisible, to admins as well.
+`scope` in the API and the agent tools is the ownership, `personal` or `team`: a shared account is still its owner's personal account, and changing access never changes the sign-in it uses. `accessScope` is derived by [`connectionAccessScope`](../packages/db/src/connector.ts) and never stored.
+
+- **Management.** [`canManageAccount`](../apps/web/lib/api/org-role.ts) is the one rule for the console and the chat tools, checked again under lock before a save. Other members get `canManage: false` on a team account, a read-only Tools tab and no Settings tab. Management calls return 403.
+- **Visibility.** [`visibleConnectionWhere`](../packages/db/src/connector.ts) is the one filter for the console, the agent and scheduled runs. Accounts outside it return 404, to admins as well.
+- **Shared with a teammate.** The teammate gets `canManage: false`, the owner's name in `sharedBy`, a read-only Tools tab and no Settings tab. Management calls return 403. They never learn who else has access. They can leave the list, and only the owner can add them again.
+- **Revoking.** Each tool call and each scheduled run reads the grants again. A removed teammate's next call, an approval that was still open and their next scheduled run all fail.
+- **Giving an account to the team.** Any member can do this with an account they own. The grants are deleted in the same transaction, and the sign-in and tool permissions are kept. The member who connected the account keeps managing it alongside the admins until an admin reconnects it.
+- **Reconnecting.** Whoever starts a reconnect becomes `connectedByUserId`, on the console and from a chat link alike, because that step already revokes the previous sign-in. If an admin reconnects a member's team account, the member can no longer manage it or take it back, even if the admin does not finish signing in. Renaming, tool permissions and access changes leave `connectedByUserId` as it is.
+- **Taking a team account back.** Whoever switches it to personal or shared becomes its owner, and `allowExternalChannels` is reset. If an admin does this, the member who connected it loses access unless the admin shares it with them.
+
+[The account endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/route.ts) accepts one of these changes per PATCH:
+
+| Body | Effect |
+| --- | --- |
+| `{ scope, expectedScope }` | Moves the account to `personal` or `team`. `expectedScope` is the `accessScope` the page showed; 409 if it changed, or if ownership would change during a sign-in |
+| `{ sharedMemberIds }` | Replaces the whole list. An empty list makes the account personal. 400 for more than 50 members, or for one who is not on this team or has a Slack-only or Teams-only membership. On a team account, the caller also becomes its owner; 409 during a sign-in |
+| `{ leaveShared: true }` | The caller gives up an account shared with them |
+
+A service can have several accounts (for example two shops). Each has an account name, 1 to 40 characters, unique per team and service across all of them. The agent picks an account by name and scope, and asks when more than one matches.
 
 An account is **active** when it can run actions, **reconnecting** while a sign-in is in progress (an attempt is abandoned after one hour), and **expired** when the service rejected the sign-in or the attempt did not finish. An expired account is reconnected from the console; the account name and scope are kept.
 
@@ -125,19 +147,20 @@ The setting is checked when the web server starts and during the Vercel build, l
 
 | Where | What |
 | --- | --- |
-| `Connection` table | One row per account: team, `ownerMemberId` (null for a Team account), `allowExternalChannels` (default `false`; team accounts only, enforced by a check constraint), account name, `provider` (the OOMOL service), `status`, who added it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for a Team account, the member id for a Private one. |
+| `Connection` table | One row per account: team, `ownerMemberId` (null for a team account), `allowExternalChannels` (default `false`; team accounts only, enforced by a check constraint), account name, `provider` (the OOMOL service), `status`, who added or last reconnected it, and the OOMOL identifiers needed to execute (`connectedAccountId`, `providerConfigId`, `remoteProjectId`, plus the pending sign-in's request id). `remoteUserId` is the identity used at OOMOL: the team id for an account added as a team account, the member id of whoever added it otherwise. Changing access keeps it. |
+| `connection_member_access` table | One row per teammate an account is shared with, and who granted it. A composite foreign key ties the row to an account of the same team. |
 | OOMOL | The credentials and tokens themselves. |
 | `ConnectorRevocation` table | When a `Connection` row is deleted or its authorization replaced, a database trigger records the remote identifiers (no credentials) so the OOMOL side can be revoked. Disconnecting from the console also asks OOMOL right away. |
 
-Rows are tied to the team and, for Private accounts, to the member: deleting the member or the team deletes the accounts. Queries live in [connector.ts](../packages/db/src/connector.ts) and [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts); the OOMOL HTTP clients are in [packages/connector-client](../packages/connector-client/src/index.ts).
+Rows are tied to the team and, for accounts with an owner, to the member: deleting the member or the team deletes the accounts with their grants. Deleting a teammate deletes only the grants they had. Queries live in [connector.ts](../packages/db/src/connector.ts) and [catalog-connection.ts](../apps/web/lib/api/catalog-connection.ts); the OOMOL HTTP clients are in [packages/connector-client](../packages/connector-client/src/index.ts).
 
 Nothing in the app reads `ConnectorRevocation` rows back to retry a failed remote revoke; the rows are the record of what still has to be revoked.
 
 ### Tool permissions
 
-Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Team members can view team settings. Only team admins can edit them. Only the owner can view or change a private account’s settings.
+Open a connected account’s [Tools tab](../apps/web/components/connector-account-tools.tsx) to search by name, description or action ID. Whoever can use an account can view its settings. Only [its managers](#who-can-use-an-account) can edit them. The settings apply to everyone using the account and stay the same when its access changes.
 
-The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A role or ownership check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
+The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[service]/accounts/[id]/tools/route.ts) joins the service catalog to the [saved choices](../packages/db/src/connector-tool-policy.ts). GET returns `canManage` and each tool’s empty-input default, nullable override and effective mode. Removed actions remain visible for reset. PATCH accepts one action and mode, up to 500 distinct updates, or `resetAll: true`. A null mode restores a single default. New settings must match the catalog. A management check under lock protects each save. Removing an account deletes its overrides. Renaming, reconnecting or changing scope retains them. Removing the last editor clears the editor reference.
 
 - With no override, [the default](../apps/web/agent/lib/connector-approval.ts) considers the actual inputs. Adding attendees or enabling notifications can turn a calendar update into a request for approval.
 - **Ask** requires an interactive approval even for a read. **Auto** permits a single action without a prompt, including in scheduled runs. **Off** blocks it everywhere. Both approval and execution check the current policy, using the canonical action ID first. Batch review remains mandatory and a disabled item blocks the whole batch.
@@ -161,13 +184,14 @@ The [account tools endpoint](../apps/web/app/api/orgs/[orgId]/connectors/[servic
 
 Rules enforced in code:
 
-- Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier.
-- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal [Slack rooms](channels.md#chats) default to `team` connections; admins can switch them to the requester’s personal accounts only via `allowTeamAccountsInChannels`. Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
+- Accounts are resolved from the database for the current team and member; the model passes only the account name and scope, never an identifier. An account shared by a teammate has scope `personal` and a `sharedBy` name, which approval cards show as well.
+- Asked to connect a service by name alone, the tool ignores accounts shared by teammates and starts the person’s own sign-in. When a shared account’s sign-in has expired, the tool names the owner who can reconnect it.
+- When a team admin asks to connect a new service from a direct chat (or runs an action with no account yet) without specifying `personal` or `team`, the tool returns `scope_required` so the agent confirms personal vs team first via `ask_question` before sending a sign-in link. Verified internal [Slack rooms](channels.md#chats) default to `team` connections; admins can switch them to the requester’s personal accounts that are not shared with anyone only via `allowTeamAccountsInChannels`. Enabled Slack Connect rooms can only use active `team` accounts with `allowExternalChannels = true` (off by default, and also disabled when `allowTeamAccountsInChannels` is false); they never fall back to personal accounts, omit `connector_connect` / `connector_disconnect`, and omit connector tools altogether when no external-enabled active team account exists. Unverified rooms have no connector access. In direct chats non-admins default to `personal`, and reconnecting an existing account reuses its existing scope.
 - By default, outgoing and destructive actions wait for the person's [approval](security.md#actions-that-need-a-members-approval). Scheduled runs can use single actions with an effective Auto setting.
 - When connecting by service alone, the selected scope's sole expired account is reconnected with its original ID and label. Multiple expired accounts require a choice. Active or reconnecting accounts take precedence. Setting `another` explicitly starts a new connection. On resume, the tool checks both new-account and reconnect authorization keys for the same call.
-- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a private account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
+- If OOMOL reports the sign-in as expired, the account is marked expired. The next attempt requests a reconnect from an eligible user. When email is configured, the call that marks it expired also emails the account's owner (a personal or shared account) or the team's admins (a team account) a link to reconnect it on `/integrations`.
 - Before sign-in, review or execution, catalog actions check required top-level input fields and unexpected keys in closed objects. A batch identifies the first invalid item by position. Open and pattern-defined keys remain available. Local rejections do not emit a provider execution outcome.
-- A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. The private account owner or a team admin then reconnects the affected private or team account, respectively.
+- A missing permission returns the declared action scopes when available and directs the requester to an authorized account or reconnection in Integrations. If the team uses its own OAuth app, an admin first enables the required permission in the service’s connection settings. One of [the account’s managers](#who-can-use-an-account) then reconnects it.
 - For a provider rejection such as HTTP 400 or 422, the action result includes the public error code and up to 500 characters of sanitized diagnostic text when available. The model can use a named field or validation error to correct its arguments.
 - A write whose outcome is unknown (timeout, network error) is reported as unknown so the model checks the effect before retrying.
 - Results are marked untrusted, and results over 20 KB are offloaded to the sandbox for reading.

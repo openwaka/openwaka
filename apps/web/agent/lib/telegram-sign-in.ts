@@ -36,7 +36,7 @@ const TEXT: Record<Locale, {
     title: { personal: (s) => `连接你的 ${s} 账号`, team: (s) => `为团队连接 ${s}` },
     body: {
       personal: "点下面的按钮完成授权，连上后我会接着把刚才的事做完。",
-      team: "点下面的按钮，用团队管理员身份登录网页完成授权。",
+      team: "点下面的按钮，用你自己的账号登录网页完成授权。",
     },
     note: { personal: "链接 1 小时内有效，只供你本人使用，请不要转发。", team: "链接 1 小时内有效。" },
     button: (s) => `🔐 连接 ${s}`,
@@ -58,7 +58,7 @@ const TEXT: Record<Locale, {
     title: { personal: (s) => `Connect your ${s} account`, team: (s) => `Connect ${s} for the team` },
     body: {
       personal: "Tap the button below to authorize. Once you're connected, I'll pick up where we left off.",
-      team: "Tap the button below and sign in to the web app as a team admin to authorize.",
+      team: "Tap the button below and sign in to the web app with your own account to authorize.",
     },
     note: { personal: "The link works for 1 hour and only for you, so don't forward it.", team: "The link works for 1 hour." },
     button: (s) => `🔐 Connect ${s}`,
@@ -80,7 +80,7 @@ const TEXT: Record<Locale, {
     title: { personal: (s) => `Conecte sua conta ${s}`, team: (s) => `Conecte ${s} para a equipe` },
     body: {
       personal: "Toque no botão abaixo para autorizar. Depois de conectar, eu continuo de onde paramos.",
-      team: "Toque no botão abaixo e entre no app web como administrador da equipe para autorizar.",
+      team: "Toque no botão abaixo e entre no app web com a sua própria conta para autorizar.",
     },
     note: { personal: "O link vale por 1 hora e só para você, então não o encaminhe.", team: "O link vale por 1 hora." },
     button: (s) => `🔐 Conectar ${s}`,
@@ -102,7 +102,7 @@ const TEXT: Record<Locale, {
     title: { personal: (s) => `${s}-Konto verbinden`, team: (s) => `${s} für das Team verbinden` },
     body: {
       personal: "Tippen Sie unten auf die Schaltfläche, um die Verbindung freizugeben. Sobald sie steht, mache ich dort weiter, wo wir aufgehört haben.",
-      team: "Tippen Sie unten auf die Schaltfläche und melden Sie sich als Team-Admin in der Web-App an, um die Verbindung freizugeben.",
+      team: "Tippen Sie unten auf die Schaltfläche und melden Sie sich mit Ihrem eigenen Konto in der Web-App an, um die Verbindung freizugeben.",
     },
     note: { personal: "Der Link gilt 1 Stunde lang und nur für Sie, leiten Sie ihn also nicht weiter.", team: "Der Link gilt 1 Stunde lang." },
     button: (s) => `🔐 ${s} verbinden`,

@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Dados e privacidade
 summary: O que colegas e admins podem ver na Waka, como equipes e espaços pessoais ficam separados, telemetria padrão em auto-hospedagem e como excluir sua conta ou equipe.
-source: 68fce8c8e622
+source: a201329c06eb
 ---
 
 ## O que faz
@@ -14,7 +14,8 @@ Por padrão, a Waka pode usar mensagens e resultados anteriores de ferramentas p
 Privado para você (colegas e admins não conseguem abrir):
 
 - Seu histórico de conversas individuais.
-- Arquivos privados, contas conectadas, tarefas agendadas e memória pessoal. A Waka só usa essa memória em chats individuais.
+- Arquivos privados, tarefas agendadas e memória pessoal. A Waka só usa essa memória em chats individuais.
+- Suas contas conectadas, exceto para as pessoas com quem você [compartilhar uma](connected-accounts.md).
 
 Compartilhado com a equipe toda:
 
@@ -42,7 +43,7 @@ Se você chegar por um anúncio do Google ou da Meta, o aviso indica a plataform
 - Peça à Waka que salve dados privados nos seus arquivos ou na memória pessoal. Conecte contas privadas em "Integrações".
 - Para compartilhar, use os arquivos ou a memória da equipe, publique um Doc ou peça a um admin para conectar uma conta da equipe.
 - Diga "Esqueça o formato do meu relatório". A remoção vale em todos os chats que usam essa memória.
-- Cancele tarefas ou exclua seus Docs (admins podem excluir qualquer Doc). Desconecte contas privadas em "Integrações" ou pelo chat com sua confirmação. Desvincule WhatsApp, Telegram ou iMessage em "Apps de mensagens".
+- Cancele tarefas ou exclua seus Docs (admins podem excluir qualquer Doc). Desconecte suas contas em "Integrações" ou pelo chat com sua confirmação. Desvincule WhatsApp, Telegram ou iMessage em "Apps de mensagens".
 - Sair em "Perfil" ou ser removido por um admin em "Membros" desfaz os vínculos de WhatsApp, Telegram e iMessage com a equipe.
 - Só admins podem excluir equipes. Em "Equipe", escolha "Excluir equipe", digite o nome e faça a verificação secundária. Isso desinstala o app do Slack e remove os membros só do Slack exclusivos da equipe.
 - Em "Perfil", escolha "Excluir conta", confira o impacto e faça a verificação secundária. Nas equipes mantidas, a Waka apaga suas conversas, arquivos, memória, tarefas e conexões privadas, revisões pendentes no Slack e rascunhos de Docs sem alterações. Outros Docs compartilhados, habilidades e chats em grupo ficam com autoria anônima. Equipes em que você é o único membro do console, mesmo com membros só do Slack, são excluídas com a conta.

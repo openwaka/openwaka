@@ -94,7 +94,9 @@
     ".next-e2e-web-events/types/**/*.ts",
     ".next-e2e-web-events/dev/types/**/*.ts",
     ".next-e2e-slack-direct/types/**/*.ts",
-    ".next-e2e-slack-direct/dev/types/**/*.ts"
+    ".next-e2e-slack-direct/dev/types/**/*.ts",
+    ".next-e2e-teams-sign-in/types/**/*.ts",
+    ".next-e2e-teams-sign-in/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

@@ -49,6 +49,15 @@ export async function waitFor(fn, { timeout = 30_000, interval = 250, message = 
 }
 
 /** Create a per-test context. The runner calls this before each test and calls dispose() afterward. */
+/** Put a file in the local workspace store. */
+export async function seedObject(t, key, bytes, contentType) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
+  await mkdir(dir, { recursive: true });
+  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType, metadata: {} };
+  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+}
+
 /** Seed a team-only Doc with one version and one stored file. */
 async function seedDoc(t, organizationId, userId, title, { file, contentType, bytes }) {
   const id = randomUUID();
@@ -58,11 +67,7 @@ async function seedDoc(t, organizationId, userId, title, { file, contentType, by
     [id, organizationId, userId, title]);
   await t.query(`INSERT INTO doc_version (id, "docId", "createdByUserId", number, size, sha256, "sourceSha256")
     VALUES ($1, $2, $3, 1, $4, $5, $5)`, [versionId, id, userId, Buffer.byteLength(bytes), digest]);
-  const key = `${organizationId}/docs/${id}/${versionId}/${file}`;
-  const dir = join(t.stack.env.WAKA_LOCAL_BLOB_DIR, "objects");
-  await mkdir(dir, { recursive: true });
-  const header = { key, etag: `"${digest}"`, mtime: new Date().toISOString(), contentType, metadata: {} };
-  await writeFile(join(dir, createHash("sha256").update(key).digest("hex")), JSON.stringify(header) + "\n" + bytes);
+  await seedObject(t, `${organizationId}/docs/${id}/${versionId}/${file}`, bytes, contentType);
   return { id, bytes };
 }
 
@@ -242,9 +247,9 @@ export function createContext({ stack, runOptions, artifacts }) {
     },
 
     /** Open a signed-in Playwright page in local Chrome, or a guest page if user is null. Capture a screenshot on failure and close the page after the test. */
-    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId } = {}) {
+    async page(user, { locale = "en", viewport, userAgent, headers, timezoneId, ignoreHTTPSErrors } = {}) {
       browser ??= await openBrowser({ headed: runOptions.headed, video: runOptions.video ? artifacts.videoDir : null });
-      const context = await browser.newContext({ viewport, userAgent, timezoneId, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
+      const context = await browser.newContext({ viewport, userAgent, timezoneId, ignoreHTTPSErrors, extraHTTPHeaders: headers, recordVideo: runOptions.video ? { dir: artifacts.videoDir } : undefined });
       const url = new URL(base);
       const cookies = [{ name: "waka_locale", value: locale, domain: url.hostname, path: "/" }];
       for (const pair of user?.cookies ?? []) {

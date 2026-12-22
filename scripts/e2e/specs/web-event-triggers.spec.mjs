@@ -1,47 +1,53 @@
-import { copyFile, mkdir } from "node:fs/promises";
+import { createHmac } from "node:crypto";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, waitFor } from "../harness.mjs";
 
-const directory = "/tmp/openwaka-event-triggers-screenshots";
-
-async function shot(t, page, name, caption) {
+async function shot(t, page, name, caption, directory = "/tmp/openwaka-event-triggers-screenshots") {
   await mkdir(directory, { recursive: true });
   await page.evaluate(() => document.fonts.ready.then(() => true));
   const file = await t.screenshot(page, name, { caption });
   await copyFile(file, directory + "/" + name + ".png");
 }
 
-async function openHandlers(page, chinese = false) {
+async function openHandlers(page, chinese = false, title = /Flag delayed orders/) {
   await page.goto("/reminders");
   if (!chinese) await page.getByRole("tab", { name: "Calendar" }).click();
   await page.getByRole("combobox", { name: chinese ? "范围" : "Scope", exact: true }).click();
   await page.getByRole("option", { name: chinese ? "事件处理器" : "Event handlers" }).click();
   await page.getByRole("tab", { name: chinese ? "列表" : "List", selected: true }).waitFor();
-  await page.getByRole("button", { name: /Flag delayed orders/ }).click();
+  if (title) await page.getByRole("button", { name: title }).click();
 }
 
-async function fireWebhook(t, url, handlerId) {
+/** Run a second web server that counts model calls, so a check can post webhooks to it. */
+async function withWebhooks(t, check) {
   const { PORT, BETTER_AUTH_URL, WAKA_NEXT_DIST_DIR, ...env } = t.stack.env;
   const model = fileURLToPath(new URL("../count-model-calls.mjs", import.meta.url));
+  const log = join(env.WAKA_LOCAL_BLOB_DIR, "..", "event-model.log");
   const web = await t.stack.startWeb("web-events", {
     ...env, NODE_OPTIONS: env.NODE_OPTIONS + " --import=" + model,
-    WAKA_E2E_FAKE_MODEL: "1", WAKA_E2E_MODEL_LOG: join(env.WAKA_LOCAL_BLOB_DIR, "..", "event-model.log"),
+    WAKA_E2E_FAKE_MODEL: "1", WAKA_E2E_MODEL_LOG: log,
     WAKA_MODEL: "local/events", WAKA_MODEL_CONTEXT_TOKENS: "200000", AI_GATEWAY_API_KEY: "local-only",
   }, { cleanEnv: true });
   try {
-    const post = search => fetch(web.url + url.pathname + search, { method: "POST", body: JSON.stringify({ order: "PONG-ORDER" }) });
-    t.assert.equal((await post("")).status, 401);
-    t.assert.equal((await post(url.search)).status, 202);
-    const run = await waitFor(async () => (await t.query(
-      'SELECT status, "turnMessageId" FROM event_handler_run WHERE "handlerId" = $1 AND status IN (\'completed\', \'failed\')',
-      [handlerId],
-    ))[0], { message: "event run settlement", timeout: 60_000 });
-    t.assert.equal(run.status, "completed");
-    t.assert.ok(run.turnMessageId);
+    await check({
+      post: (url, body, headers) => fetch(web.url + url.pathname + url.search, { method: "POST", body: JSON.stringify(body), headers }),
+      modelCalls: async () => (await readFile(log, "utf8").catch(() => "")).split("\n").filter(Boolean).length,
+    });
   } finally {
     await web.stop();
   }
+}
+
+/** Wait until a handler has settled this many runs and return the latest. */
+function settledRun(t, handlerId, count = 1) {
+  return waitFor(async () => {
+    const runs = await t.query(
+      `SELECT status, "turnMessageId", "errorMessage" FROM event_handler_run
+       WHERE "handlerId" = $1 AND status IN ('completed', 'failed', 'skipped') ORDER BY "createdAt"`, [handlerId]);
+    return runs.length === count && runs.at(-1);
+  }, { message: "event run settlement", timeout: 60_000 });
 }
 
 test("event handlers in list view, member controls and one-time setup", async t => {
@@ -97,7 +103,16 @@ test("event handlers in list view, member controls and one-time setup", async t 
   t.assert.ok(url.searchParams.has("token"));
   await setup.reload();
   await setup.getByText("Setup link expired").waitFor();
-  await fireWebhook(t, url, other.handlerId);
+  await withWebhooks(t, async ({ post, modelCalls }) => {
+    const before = await modelCalls();
+    t.assert.equal((await post(new URL(url.pathname, url), { order: "PONG-ORDER" })).status, 401);
+    t.assert.equal((await post(url, { order: "PONG-ORDER" })).status, 202);
+    const run = await settledRun(t, other.handlerId);
+    t.assert.equal(run.status, "completed");
+    t.assert.ok(run.turnMessageId);
+    // The script handler test relies on this counter seeing agent handlers.
+    t.assert.ok(await modelCalls() > before);
+  });
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await dialog.waitFor();
@@ -107,4 +122,116 @@ test("event handlers in list view, member controls and one-time setup", async t 
   const remaining = await t.api(owner, path);
   t.assert.equal(remaining.items.length, 1);
   t.assert.equal(remaining.sources.length, 2);
+}, { timeout: 240_000 });
+
+test("a script handler created in the console runs in a sandbox without a model", async t => {
+  const capture = (page, name, caption) => shot(t, page, name, caption, "/tmp/openwaka-event-script-screenshots");
+  const script = `import json, sys
+
+event = json.load(sys.stdin)
+if event["total"] >= 100:
+    print("**Large order** " + event["id"] + "\\n\\nTotal: $" + str(event["total"]))`;
+  const owner = await t.user("Robin");
+  const team = await t.team(owner, "Sales");
+  const path = "/api/orgs/" + team.id + "/event-triggers";
+  await t.api(owner, path, { method: "POST", body: {
+    name: "Online orders", title: "Flag delayed orders", instruction: "Flag orders that take more than a week to arrive.",
+  } });
+
+  const page = await t.page(owner);
+  await openHandlers(page, false, null);
+  await page.getByRole("button", { name: "New handler" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByLabel("Title").fill("Large order alert");
+  await form.getByLabel("What should Waka do?").fill("Tell me about orders of $100 or more.");
+  t.assert.equal(await form.getByLabel("Python script").count(), 0);
+  await form.getByRole("tab", { name: "Script" }).click();
+  const save = form.getByRole("button", { name: "Create handler" });
+  t.assert.ok(await save.isDisabled());
+  t.assert.match(await form.getByLabel("Python script").getAttribute("placeholder"), /sys\.stdin[\s\S]*print\(/);
+  await capture(page, "01-create-empty-script", "Choosing Script adds a Python field with a short example.");
+  await form.getByLabel("Python script").fill(script);
+  await capture(page, "02-create-script", "The script keeps its indentation in a monospace field.");
+  await save.click();
+  await page.getByText("Event handler created", { exact: true }).waitFor();
+  await form.waitFor({ state: "hidden" });
+  const link = await page.getByRole("link", { name: "Open setup link" }).getAttribute("href");
+  const code = page.getByLabel("Python script");
+  t.assert.equal(await code.innerText(), script);
+  t.assert.equal(await code.evaluate(element => element.tagName), "PRE");
+  const row = title => page.getByRole("button", { name: title });
+  await row(/Large order alert.*Script/).waitFor();
+  await row(/Flag delayed orders.*Agent/).waitFor();
+  await capture(page, "03-script-handler", "The new handler opens with its read-only script and setup link.");
+
+  const { items } = await t.api(owner, path);
+  const { id } = items.find(item => item.handlerType === "script");
+  const { url, secret } = await t.api(owner, "/api/webhook-setup/" + link.split("/").at(-1) + "/reveal", { method: "POST" });
+  await withWebhooks(t, async ({ post, modelCalls }) => {
+    const before = await modelCalls();
+    const send = body => post(new URL(url), body, {
+      "X-Waka-Signature": createHmac("sha256", secret).update(JSON.stringify(body)).digest("hex"),
+    });
+    t.assert.equal((await send({ id: "A-1042", total: 480 })).status, 202);
+    const run = await settledRun(t, id);
+    t.assert.equal(run.status, "completed", run.errorMessage);
+    t.assert.equal(run.turnMessageId, null);
+    await openHandlers(page, false, /Large order alert/);
+    await page.getByText(/Completed$/).waitFor();
+    await page.getByText("**Large order** A-1042").waitFor();
+    await capture(page, "04-last-run", "The creator sees the last result beside the script.");
+
+    const chat = await t.page(owner);
+    await chat.goto("/chat");
+    await chat.getByText("Event handler “Large order alert”").waitFor();
+    await chat.locator('[data-streamdown="strong"]', { hasText: "Large order" }).waitFor();
+    await capture(chat, "05-web-chat", "The printed text arrives in the creator's web chat under the handler's name.");
+
+    t.assert.equal((await send({ id: "A-1043", total: 20 })).status, 202);
+    t.assert.equal((await settledRun(t, id, 2)).status, "skipped");
+    await openHandlers(page, false, /Large order alert/);
+    await page.getByText(/Nothing to send$/).waitFor();
+
+    t.assert.equal((await send({ id: "A-1044" })).status, 202);
+    const failed = await settledRun(t, id, 3);
+    t.assert.equal(failed.status, "failed");
+    t.assert.match(failed.errorMessage, /KeyError: 'total'$/);
+    await openHandlers(page, false, /Large order alert/);
+    await page.getByText(/KeyError: 'total'/).waitFor();
+    await capture(page, "06-error", "A failed script shows the end of its Python error.");
+    await chat.reload();
+    await chat.getByText("Event handler “Large order alert”").waitFor();
+    t.assert.equal(await chat.getByText("Event handler “Large order alert”").count(), 1);
+    // Opening an empty web chat asks the model for a greeting. These events left a message in it first.
+    t.assert.equal(await modelCalls(), before);
+  });
+  t.assert.equal((await t.query("SELECT count(*)::int AS n FROM message WHERE \"organizationId\" = $1", [team.id]))[0].n, 0);
+
+  await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["zh", owner.userId]);
+  const mobile = await t.page(owner, { locale: "zh", viewport: { width: 375, height: 812 } });
+  await openHandlers(mobile, true, /Large order alert.*脚本/);
+  const fits = () => mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await mobile.getByLabel("Python 脚本").waitFor();
+  t.assert.ok(await fits());
+  await capture(mobile, "07-mobile-zh", "The script scrolls inside its own box on a 375 px screen in Chinese.");
+  await mobile.getByRole("button", { name: "新建处理器" }).click();
+  const mobileForm = mobile.getByRole("dialog");
+  await mobileForm.getByLabel("标题").fill("大额订单提醒");
+  await mobileForm.getByRole("tab", { name: "脚本" }).click();
+  await mobileForm.getByLabel("脚本的作用").fill("订单金额达到 100 元时提醒我");
+  await mobileForm.getByLabel("Python 脚本").fill(script);
+  await mobileForm.getByLabel("Python 脚本").evaluate(element => element.scrollTo(0, 0));
+  t.assert.ok(await fits());
+  await capture(mobile, "08-mobile-zh-create", "The create form on a 375 px screen in Chinese.");
+
+  await t.query('UPDATE "user" SET locale=$1 WHERE id=$2', ["en", owner.userId]);
+  for (const action of ["Pause", "Resume"]) {
+    await page.getByRole("button", { name: action, exact: true }).click();
+    await page.getByText("Event handler " + action.toLowerCase() + "d", { exact: true }).waitFor();
+    if (action === "Pause") await capture(page, "09-paused", "A paused script handler keeps its script and history.");
+  }
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByText("Event handler deleted", { exact: true }).waitFor();
+  t.assert.deepEqual((await t.api(owner, path)).items.map(item => item.handlerType), ["agent"]);
 }, { timeout: 240_000 });

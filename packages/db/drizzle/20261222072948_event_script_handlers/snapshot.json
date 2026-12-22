@@ -1,0 +1,140 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e1d124eb-cf4e-4d03-ad62-b2beac307c99",
+  "prevIds": [
+    "63db7723-e9c1-46f9-8fb6-e44aee39d048"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "handlerType"
+      ],
+      "writes": [
+        "s|col|public.event_handler.handlerType",
+        "n|col|public.event_handler.handlerType",
+        "e|col|public.event_handler.handlerType"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "event_handler",
+        "scriptSource"
+      ],
+      "writes": [
+        "s|col|public.event_handler.scriptSource",
+        "n|col|public.event_handler.scriptSource",
+        "e|col|public.event_handler.scriptSource"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_type",
+        "n|ck|public.event_handler.event_handler_type",
+        "e|ck|public.event_handler.event_handler_type",
+        "n|con|public.event_handler.event_handler_type"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.handlerType"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "event_handler"
+      ],
+      "writes": [
+        "s|ck|public.event_handler.event_handler_script_cfg",
+        "n|ck|public.event_handler.event_handler_script_cfg",
+        "e|ck|public.event_handler.event_handler_script_cfg",
+        "n|con|public.event_handler.event_handler_script_cfg"
+      ],
+      "reads": [
+        "n|tbl|public.event_handler",
+        "n|sch|public",
+        "n|col|public.event_handler.handlerType",
+        "n|col|public.event_handler.scriptSource"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "handlerType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'agent'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "scriptSource",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_type",
+        "value": "\"handlerType\" IN ('agent','script')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "event_handler",
+        "name": "event_handler_script_cfg",
+        "value": "(\"handlerType\" = 'agent' AND \"scriptSource\" IS NULL)\n    OR (\"handlerType\" = 'script' AND \"scriptSource\" IS NOT NULL AND length(trim(\"scriptSource\")) > 0)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

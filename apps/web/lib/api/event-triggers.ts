@@ -1,4 +1,6 @@
-import { changeEventHandler, createEventTrigger, eventTriggers, issueWebhookSetup, webhookSetup } from "@waka/db";
+import {
+  changeEventHandler, createEventTrigger, EventHandlerConfigError, eventTriggers, issueWebhookSetup, webhookSetup,
+} from "@waka/db";
 import { z } from "zod";
 
 import { inboundUrl, setupUrl, trackHandler } from "../event-links";
@@ -12,10 +14,26 @@ const webhookInput = z.object({
   name: z.string().trim().min(1).max(100), title: z.string().trim().min(1).max(100),
   instruction: z.string().trim().min(1).max(2000), filterDescription: z.string().trim().max(500).optional(),
   authMode: z.enum(["hmac_sha256", "shared_token"]).default("hmac_sha256"),
+  handlerType: z.enum(["agent", "script"]).default("agent"), scriptSource: z.string().nullish(),
 }).strict();
+const change = z.union([
+  z.object({ status: z.enum(["active", "paused"]) }).strict(),
+  z.object({ instruction: z.string().trim().min(1).max(2000).optional(), scriptSource: z.string().nullish() }).strict()
+    .refine(input => input.instruction !== undefined || input.scriptSource !== undefined),
+]);
 
 type Context = { params: Promise<{ orgId: string; handlerId?: string; sourceId?: string }> };
 export async function triggerRequest(request: Request, context: Context) {
+  try {
+    return await handleTrigger(request, context);
+  } catch (error) {
+    // The script does not fit the handler's type or size limit.
+    if (error instanceof EventHandlerConfigError) return invalid();
+    throw error;
+  }
+}
+
+async function handleTrigger(request: Request, context: Context) {
   const { orgId, sourceId, handlerId } = await context.params;
   const session = await requireOrgMember(request, orgId);
   if (!session.ok) return response({ error: session.error }, session.status);
@@ -23,16 +41,16 @@ export async function triggerRequest(request: Request, context: Context) {
   if (sourceId) {
     const token = await issueWebhookSetup(actor, sourceId);
     if (!token) return missing();
-    trackHandler(actor, "web", "webhook", "setup");
+    trackHandler(actor, "web", { source: { kind: "webhook" } }, "setup");
     return response({ setupUrl: setupUrl(token), inboundUrl: inboundUrl(sourceId) });
   }
   if (handlerId) {
     const action = request.method === "DELETE" ? "delete" :
-      z.object({ status: z.enum(["active", "paused"]) }).strict().safeParse(await request.json().catch(() => null)).data;
+      change.safeParse(await request.json().catch(() => null)).data;
     if (!action) return invalid();
     const handler = await changeEventHandler(actor, handlerId, action);
     if (!handler) return missing();
-    trackHandler(actor, "web", handler.source.kind, action === "delete" ? action : action.status === "active" ? "resume" : "pause");
+    trackHandler(actor, "web", handler, action === "delete" ? action : !("status" in action) ? "update" : action.status === "active" ? "resume" : "pause");
     return response(action === "delete" ? { ok: true } : { handler });
   }
   if (request.method === "GET") return response(await eventTriggers(actor));
@@ -40,7 +58,7 @@ export async function triggerRequest(request: Request, context: Context) {
   if (!parsed.success) return invalid();
   const { name, authMode, ...instruction } = parsed.data;
   const created = await createEventTrigger(actor, { kind: "webhook", name, authMode }, instruction);
-  trackHandler(actor, "web", created.kind, "create", created.handlerId);
+  trackHandler(actor, "web", { source: created, handlerType: instruction.handlerType }, "create", created.handlerId);
   return response({ handlerId: created.handlerId, sourceId: created.sourceId, inboundUrl: inboundUrl(created.sourceId), setupUrl: setupUrl(created.token!) }, 201);
 }
 

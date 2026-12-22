@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Créditos e cobrança
 summary: Consulte o saldo da equipe, o plano e o uso de créditos em Cobrança ou no chat. Veja quem pode consultar os detalhes, o que consome créditos e o que acontece ao chegar a zero.
-source: d16cc5df3b7f
+source: 787667ae97d9
 ---
 
 ## O que faz
@@ -14,6 +14,8 @@ Consomem créditos:
 - O trabalho do modelo de IA em cada pedido: cada resposta, incluindo os passos que a Waka dá com as ferramentas no caminho.
 - Chamadas pagas da AIsa (dados, imagens, vídeo), pelo custo real.
 - As execuções de tarefas agendadas, pessoais e da equipe, do mesmo jeito que um pedido no chat.
+
+[Respostas a eventos](event-triggers.md) que usam um script não consomem créditos.
 
 Um pedido custa mais quando dá mais trabalho, como conversas longas, arquivos grandes ou muitos passos. Só a primeira equipe que você cria pode receber créditos iniciais. Eles nunca expiram e são liberados em quatro etapas, por padrão até US$ 25 no total:
 

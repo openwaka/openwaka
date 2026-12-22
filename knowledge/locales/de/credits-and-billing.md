@@ -2,7 +2,7 @@
 id: credits-and-billing
 title: Guthaben und Abrechnung
 summary: Prüfen Sie Teamguthaben, Tarif und Verbrauch in der Abrechnung oder im Chat. Erfahren Sie, wer Details sieht, was Credits kostet und was bei null passiert.
-source: d16cc5df3b7f
+source: 787667ae97d9
 ---
 
 ## Überblick
@@ -14,6 +14,8 @@ Verbraucht wird das Guthaben durch:
 - Die Arbeit des KI-Modells bei jeder Anfrage: jede Antwort, einschließlich der Schritte, die Waka dabei mit seinen Tools ausführt.
 - Kostenpflichtige AIsa-Aufrufe (Daten, Bilder, Videos), zu den tatsächlichen Kosten.
 - Läufe geplanter Aufgaben, persönlich und im Team, genauso wie eine Anfrage im Chat.
+
+[Ereignisaktionen](event-triggers.md) mit einem Skript verbrauchen kein Guthaben.
 
 Eine Anfrage kostet mehr, wenn sie mehr Arbeit bedeutet, etwa bei langen Unterhaltungen, großen Dateien oder vielen Schritten. Nur das erste Team, das Sie erstellen, hat Anspruch auf ein Start-Guthaben. Es läuft nie ab und wird in vier Schritten freigeschaltet, standardmäßig insgesamt bis zu 25 US-Dollar:
 

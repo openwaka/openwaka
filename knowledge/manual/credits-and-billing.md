@@ -13,7 +13,7 @@ ownerDoc: docs/billing.md
 
 ## What it does
 
-The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images and video at actual cost) and scheduled runs use credits. Long conversations, large files and extra steps can cost more.
+The team shares prepaid credits across chat apps. Model work, tool steps, paid AIsa calls (data, images and video at actual cost) and scheduled runs use credits. Script [event handlers](event-triggers.md) do not. Long conversations, large files and extra steps can cost more.
 
 Only your first team gets starter credits. They never expire and unlock in four steps, by default up to US$25:
 

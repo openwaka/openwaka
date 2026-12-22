@@ -123,6 +123,7 @@ export function ReminderView() {
   const [cancelTarget, setCancelTarget] = React.useState<ReminderItem | null>(null);
 
   const [events, setEvents] = React.useState(false);
+  const [creatingHandler, setCreatingHandler] = React.useState(false);
   const stored = React.useSyncExternalStore(subscribeView, storedView, () => "list" as const);
   const view = events ? "list" : stored;
   const changeView = (mode: ViewMode) => {
@@ -281,9 +282,9 @@ export function ReminderView() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            <Button onClick={(event) => openForm({ kind: "create" }, event.currentTarget)}>
+            <Button onClick={(event) => events ? setCreatingHandler(true) : openForm({ kind: "create" }, event.currentTarget)}>
               <Plus />
-              {t("remindersNewBtn")}
+              {t(events ? "eventNew" : "remindersNewBtn")}
             </Button>
           </>
         }
@@ -400,7 +401,7 @@ export function ReminderView() {
               </ul>
             </div>
           ) : events && organizationId ? (
-            <EventHandlers key={organizationId} orgId={organizationId} search={searchQuery} />
+            <EventHandlers key={organizationId} orgId={organizationId} search={searchQuery} creating={creatingHandler} onCreatingChange={setCreatingHandler} />
           ) : view === "calendar" ? (
             <ReminderCalendar items={filtered} timeZone={userTimeZone} />
           ) : (

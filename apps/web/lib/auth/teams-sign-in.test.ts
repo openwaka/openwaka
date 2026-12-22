@@ -249,6 +249,16 @@ test("a Teams-only account merges into a separate web account with its tasks, co
       instruction: "Send it", kind: "weekly", weekdays: [1], minuteOfDay: 540, timeZone: "UTC", visibility: "personal" });
     const connectionId = randomUUID();
     await db.insert(tables.connection).values({ id: connectionId, organizationId: team.id, provider: "notion", ownerMemberId: from.memberId, connectedByUserId: from.userId, remoteUserId: "remote" });
+    const doc = async (title: string, createdByUserId: string | null, readers: string[]) => {
+      const id = randomUUID();
+      await db.insert(tables.doc).values({ id, organizationId: team.id, title, createdByUserId, visibility: "specific" });
+      if (readers.length) await db.insert(tables.docMemberAccess).values(readers.map(reader => ({ docId: id, organizationId: team.id, memberId: reader, grantedByUserId: from.userId })));
+      return id;
+    };
+    const own = ownMembership ? [ownMembership] : [];
+    const shared = await doc("Shared with both", null, [from.memberId, ...own]);
+    const theirs = await doc("Shared from Teams with the web account", from.userId, own);
+    const mine = await doc("Shared from the web with Teams", userId, ownMembership ? [from.memberId] : []);
     const objects = workspaceBlobStore().objects();
     const file = (owner: string, path: string) => `${team.id}/member/${owner}/${path}`;
     await objects.put(file(from.userId, "inbox/report.txt"), Buffer.from("from Teams"));
@@ -265,6 +275,8 @@ test("a Teams-only account merges into a separate web account with its tasks, co
     assert.deepEqual([reminder?.createdByUserId, reminder?.chat?.threadRootId], [userId, memberId]);
     const connection = await db.query.connection.findFirst({ where: { id: connectionId } });
     assert.deepEqual([connection?.ownerMemberId, connection?.connectedByUserId], [memberId, userId]);
+    const readers = async (docId: string) => (await db.query.docMemberAccess.findMany({ where: { docId } })).map(row => [row.memberId, row.grantedByUserId]);
+    assert.deepEqual([await readers(shared), await readers(theirs), await readers(mine)], [[[memberId, userId]], [], []], "Doc access follows once, and nobody reads their own Doc by grant");
     const text = async (path: string) => Buffer.from((await objects.get(file(userId, path)))!.bytes).toString();
     assert.deepEqual([await text("inbox/report.txt"), await text("notes.txt"), await text("from-teams/notes.txt")], ["from Teams", "web notes", "Teams notes"]);
     for await (const left of objects.list(file(from.userId, ""))) assert.fail(left.key);

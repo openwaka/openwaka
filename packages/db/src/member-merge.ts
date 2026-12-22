@@ -13,6 +13,7 @@ const AUTHORED = [
   [tables.connection, tables.connection.connectedByUserId, "connectedByUserId"],
   [tables.connectionMemberAccess, tables.connectionMemberAccess.grantedByUserId, "grantedByUserId"],
   [tables.doc, tables.doc.createdByUserId, "createdByUserId"],
+  [tables.docMemberAccess, tables.docMemberAccess.grantedByUserId, "grantedByUserId"],
   [tables.eventHandler, tables.eventHandler.createdByUserId, "createdByUserId"],
   [tables.eventSource, tables.eventSource.createdByUserId, "createdByUserId"],
   [tables.mcpServer, tables.mcpServer.createdByUserId, "createdByUserId"],
@@ -59,6 +60,15 @@ export async function mergeMember(
     DELETE FROM connection_member_access a USING connection c
     WHERE c.id = a."connectionId" AND a."memberId" = ${to.memberId} AND c."ownerMemberId" = a."memberId"
   `);
+
+  const readers = tables.docMemberAccess;
+  const readable = tx.select({ id: readers.docId }).from(readers).where(eq(readers.memberId, to.memberId));
+  await tx.update(readers).set({ memberId: to.memberId })
+    .where(and(eq(readers.memberId, from.memberId), notInArray(readers.docId, readable)));
+  // A Doc's creator always has access and is never listed as a reader.
+  const own = tx.select({ id: tables.doc.id }).from(tables.doc)
+    .where(and(eq(tables.doc.organizationId, organizationId), eq(tables.doc.createdByUserId, to.userId)));
+  await tx.delete(readers).where(and(eq(readers.memberId, to.memberId), inArray(readers.docId, own)));
 
   // Private chats name their member. Tasks and handlers follow when the target already has the same conversation.
   const chat = tables.chat;

@@ -2,7 +2,7 @@
 id: channel-slack
 title: A Waka no Slack
 summary: Adicione a Waka ao Slack, encontre canais, consulte mensagens e arquivos, publique novidades, responda em uma conversa específica e aprove DMs para colegas.
-source: beb5eedcc234
+source: 8a6c49714fb5
 ---
 
 ## O que faz
@@ -34,7 +34,7 @@ Admins podem definir o [modelo do canal](model-selection.md). Use `!fast` ou `!d
 7. Pergunte “De quais canais você participa?” ou peça “Resuma o canal #vendas todos os dias”. Em conversas internas verificadas do Slack, tarefas podem ler mensagens e arquivos do canal de destino. A Waka só lista e lê canais privados e compartilhados dentro do próprio canal ou na sua DM individual com ela, para que as mensagens e os arquivos deles não sejam compartilhados em outros canais. Você também precisa participar desses canais. As tarefas seguem a mesma regra. Para listar ou consultar outros canais dos quais a Waka participa, quem criou a tarefa precisa ser um membro verificado do workspace. Em uma DM, indique o canal. Tarefas nunca leem DMs individuais ou em grupo.
 8. Tente “Envie o resumo para a Ana por DM”. Confira o destinatário e a prévia antes de aprovar. Se houver nomes iguais, especifique o nome de usuário. A Waka inclui seu nome ao escrever a outro membro pleno do mesmo workspace. Você também pode enviar para si. Em salas externas, com convidados ou não verificadas, só é possível consultar o canal atual em uma conversa interativa, sem buscar canais ou enviar DMs a colegas. A Waka não pode consultar outras DMs. Se receber uma DM de um colega pela Waka, peça que ela envie sua resposta de volta. Você aprova antes do envio.
 
-Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o app no Slack. A Waka para de responder e limpa o cache. DMs e threads relevantes mantêm até 50 mensagens por 30 dias (7 dias para uma mensagem isolada). Conectar outro workspace faz o mesmo com o anterior. Reinstalar atualiza a conexão.
+Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o app no Slack. A Waka para de responder e limpa o cache. DMs e threads relevantes mantêm até 50 mensagens por 30 dias (7 dias para uma mensagem isolada). Se você não reconectar, a Waka exclui em até 14 dias úteis as conversas do Slack, os gatilhos, a memória dos canais e os membros só do Slack. Conectar outro workspace faz o mesmo com o anterior, exceto com as conversas de membros com acesso ao console. Reinstalar atualiza a conexão.
 
 ## Limites
 
@@ -57,5 +57,4 @@ Para desconectar, um admin escolhe Desconectar no cartão do Slack ou remove o a
 - Um admin conecta o Slack para todos, sem código.
 - A Waka responde a DMs, @menções e respostas em threads das quais participa.
 - Em DMs individuais e em canais ou DMs em grupo que permitem apenas contas pessoais, cada pessoa tem sua própria conversa. Participantes externos também ficam separados. Só quem fez o pedido pode responder à pergunta ou aprovar a ação.
-- Desconectar mantém os membros só do Slack na equipe.
 - Se o Slack não avisar que a Waka entrou ou que alguém abriu a DM, a apresentação ou as boas-vindas podem faltar. DMs e menções continuam funcionando.

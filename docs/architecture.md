@@ -110,7 +110,7 @@ The following tables belong to Chat SDK's Postgres state adapter (`@chat-adapter
 | --- | --- |
 | `chat_state_subscriptions` | Threads the bot is subscribed to. |
 | `chat_state_locks` | Per-thread locks. |
-| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page. |
+| `chat_state_cache` | Key-value cache. OpenWaka also stores the last AI provider setup error here under key prefix `openwaka:ai`, shown on the Chat apps page, and pending [Slack purges](channels.md#slack) under `openwaka:slack-purge`. |
 | `chat_state_lists` | Ordered lists such as thread message history. |
 | `chat_state_queues` | Queued inbound messages per thread. |
 

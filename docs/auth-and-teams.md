@@ -31,7 +31,7 @@ Mail is sent from `Waka <noreply@{domain}>`. Every email has a plain-text part a
 - Accepting an invitation requires the account's email to be verified (`requireEmailVerificationOnInvitation`). In password mode only the matching email is required.
 - Billing emails to admins (failed renewals, top-up invoices, "ask an admin for credits", payments received) go out, to admins whose email is verified. See [billing.md](billing.md#emails).
 - Account and team notices go out from [`notification-emails.ts`](../apps/web/lib/notification-emails.ts), each in the recipient's saved language (the requesting page's language for a new account), skipping placeholder addresses. Sending is best effort: a failure is logged and never blocks the action. The notices are:
-  - a welcome email when an account is created;
+  - a welcome email when an account is created, except through Slack sign-in or a [Slack install](#installing-from-slack-without-an-account), because the address came from Slack;
   - to the account's address after the account is deleted, and to every member (with a different line for the deleter) after a team is deleted;
   - to a member removed by someone else, and to a member whose role changes between admin and member;
   - to the inviter when an invitation is accepted, and to the team's admins (up to five earliest verified) when someone joins by invite link;

@@ -170,7 +170,7 @@ Use the same project for both so a visit and its conversions join up. Without a 
 | --- | --- | --- |
 | `$pageview`, `$pageleave` | Browser | Page load and client navigation. |
 | `waka_entry_clicked` | Browser | A public landing-page entry button. Properties: `signed_in`, `placement` (`navigation`, `hero`, `use_cases`, `getting_started`, `bottom`, `pricing`), `destination` (the link’s first page, such as `/chat` or `/login`). Signed-out clicks include `post_login_destination` for the intended page after sign-in. Both use page categories without prompts, query strings or fragments. |
-| `waka_signed_up` | Server | A web user is created. Sets the person property `email`. The event UUID is also `event_id`, `method` is `google`, `slack` (sign-in or a [direct install](auth-and-teams.md#installing-from-slack-without-an-account)), `aisa`, `email_otp`, `password` or `other`, and the timestamp is the account creation time. See [Google Ads](#google-ads-attribution) and [Meta Ads](#meta-ads-attribution). |
+| `waka_signed_up` | Server | A web user is created. Sets the person property `email`, except for `slack`, which also carries no ad click. The event UUID is also `event_id`, `method` is `google`, `slack` (sign-in or a [direct install](auth-and-teams.md#installing-from-slack-without-an-account)), `aisa`, `email_otp`, `password` or `other`, and the timestamp is the account creation time. See [Google Ads](#google-ads-attribution) and [Meta Ads](#meta-ads-attribution). |
 | `waka_signed_in` | Server | A session is created, including OAuth. |
 | `waka_team_created` | Server | A team is created, including the automatic first team. Properties: `org_id`. |
 | `waka_member_invited` | Server | A team member sends an email invitation. Properties: `org_id`, `method` (`email`). |
@@ -301,7 +301,7 @@ Use a link's change or reconnect property for relinking. Derive setup milestones
 
 ### Google Ads attribution
 
-Set `WAKA_GOOGLE_ADS_ATTRIBUTION=1` and server PostHog credentials at build time and runtime. No Google Ads script runs. The [public site](../apps/web/components/landing/ad-consent.tsx) asks signed-out visitors arriving with a valid click whether to allow attribution. Only **Allow** writes a host-only, SameSite=Lax cookie scoped to `/api/auth` (Secure on HTTPS), so a Google, Slack or AIsa sign-in redirect can return to the same host. The Slack install callback is outside that path, so accounts created by a direct install carry no ad click. Declining clears that platform's pending click only. Do Not Track and Global Privacy Control suppress the prompt and attribution at sign-up. The browser SDK masks personal campaign parameters on Google and Meta click URLs and removes click fields from browser events. The landing request time in the browser is the best available approximation of the ad click time.
+Set `WAKA_GOOGLE_ADS_ATTRIBUTION=1` and server PostHog credentials at build time and runtime. No Google Ads script runs. The [public site](../apps/web/components/landing/ad-consent.tsx) asks signed-out visitors arriving with a valid click whether to allow attribution. Only **Allow** writes a host-only, SameSite=Lax cookie scoped to `/api/auth` (Secure on HTTPS), so a Google or AIsa sign-in redirect can return to the same host. Accounts created through Slack sign-in or a direct install never carry an ad click. Declining clears that platform's pending click only. Do Not Track and Global Privacy Control suppress the prompt and attribution at sign-up. The browser SDK masks personal campaign parameters on Google and Meta click URLs and removes click fields from browser events. The landing request time in the browser is the best available approximation of the ad click time.
 
 The [sign-up hook](../apps/web/lib/auth/auth.ts) sends one of `gclid`, `gbraid` or `wbraid` (in that order) and `click_time` (UTC ISO 8601) directly on the event. It saves the [attribution](../apps/web/lib/analytics/attribution.ts) against the new user ID in `chat_state_cache` until 90 days after landing. Expired entries are ignored and pruned on subsequent attributed sign-ups and payments. Account deletion removes the association. Signing in clears the pending cookie without changing an existing account's attribution.
 
@@ -353,7 +353,7 @@ The route reads no cookies, IP address or user agent, and GeoIP is disabled. Lin
 
 ### Identity
 
-Before PostHog's first pageview the browser reads the current session ([browser-session.ts](../apps/web/lib/auth/browser-session.ts)). A signed-in visitor is identified by the internal user ID with their `email`; a signed-out session resets any identity left from a previous account. Anonymous visitors keep their anonymous ID, which links the visit to the server conversions. Names and session tokens are never sent. [analytics-identity.tsx](../apps/web/components/analytics-identity.tsx) keeps the identity current inside the signed-in app.
+Before PostHog's first pageview the browser reads the current session ([browser-session.ts](../apps/web/lib/auth/browser-session.ts)). A signed-in visitor is identified by the internal user ID only; a signed-out session resets any identity left from a previous account. Anonymous visitors keep their anonymous ID, which links the visit to the server conversions. Names, emails and session tokens are never sent from the browser. [analytics-identity.tsx](../apps/web/components/analytics-identity.tsx) keeps the identity current inside the signed-in app.
 
 ### Privacy rules
 
@@ -366,7 +366,7 @@ Before PostHog's first pageview the browser reads the current session ([browser-
 
 ## Meta Pixel
 
-`NEXT_PUBLIC_META_PIXEL_ID` is the numeric Pixel/Dataset ID, inlined at build time. Standalone, it mounts the base snippet in `<head>`, tracks App Router `PageView` transitions and fires `CompleteRegistration` once after public sign-up. With [Meta Ads attribution](#meta-ads-attribution) enabled, there is no automatic snippet or `<noscript>` beacon. Pixel starts only on **Allow** for Meta or on the return from a Meta-attributed sign-up. The client consumes the short-lived `waka_meta_reg` cookie once, passing the same `eventID` as the PostHog sign-up instead of a standalone flag.
+`NEXT_PUBLIC_META_PIXEL_ID` is the numeric Pixel/Dataset ID, inlined at build time. Standalone, it mounts the base snippet in `<head>`, tracks App Router `PageView` transitions and fires `CompleteRegistration` once after a public sign-up that did not come from Slack. With [Meta Ads attribution](#meta-ads-attribution) enabled, there is no automatic snippet or `<noscript>` beacon. Pixel starts only on **Allow** for Meta or on the return from a Meta-attributed sign-up. The client consumes the short-lived `waka_meta_reg` cookie once, passing the same `eventID` as the PostHog sign-up instead of a standalone flag.
 
 No valid Pixel ID means no Pixel script, registration cookie or beacon. Published and private Docs (`/p/*`), 404 pages, and token-bearing routes (`/invite/*`, `/join/*`, `/connect/*`, `/connector/callback`, plus `/login?next=` targets pointing to them) never load the pixel or emit registration events. Redeploy after changing the variable.
 

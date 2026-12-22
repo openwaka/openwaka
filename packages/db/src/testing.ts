@@ -1,4 +1,8 @@
+import type { TestContext } from "node:test";
+
 import type { BlobHead, BlobStore } from "./blob-store";
+import type { DocDataRecord, DocDataSource, DocDataStore } from "./doc-data";
+import { docDataStore } from "./doc-data-store";
 import {
   contentEtag,
   directoryOf,
@@ -17,6 +21,37 @@ import {
 export { clearObjectCache } from "./fs/object-cache";
 export { zipFixture } from "./zip-fixture";
 export { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestSession, makeTestUser } from "./test-helpers";
+
+/** Keep live data in memory for one test, with the same compare-and-set rules as the table. */
+export function memoryDocData(t: TestContext) {
+  const rows: DocDataRecord[] = [];
+  const find = ({ versionId, name }: Pick<DocDataRecord, "versionId" | "name">) => rows.find(row => row.versionId === versionId && row.name === name);
+  const empty = { data: null, fetchedAt: null, lastError: null };
+  const memory: DocDataStore = {
+    list: async versionId => rows.filter(row => row.versionId === versionId).map(row => ({ ...row })),
+    async save(_tx, versionId, sources, replacedVersionId) {
+      for (const row of rows) if (row.versionId === replacedVersionId) Object.assign(row, empty, { nextAttemptAt: new Date() });
+      rows.push(...sources.map(({ name, memberId, connectionId, customApiId, mcpServerId, operation, input, selection, refreshMinutes }: DocDataSource) => ({
+        versionId, name, memberId, connectionId, customApiId, mcpServerId, operation, input, selection, refreshMinutes, ...empty, nextAttemptAt: new Date(0),
+      })));
+    },
+    async claim(source, until) {
+      const row = find(source);
+      if (row?.nextAttemptAt.getTime() !== source.nextAttemptAt.getTime()) return false;
+      row.nextAttemptAt = until;
+      return true;
+    },
+    async settle(source, claim, result) {
+      const row = find(source);
+      if (row?.nextAttemptAt.getTime() !== claim.getTime()) return false;
+      Object.assign(row, result);
+      return true;
+    },
+    async erase(source, now) { Object.assign(find(source) ?? {}, empty, { nextAttemptAt: now, lastError: "not_allowed" }); },
+  };
+  for (const method of ["list", "save", "claim", "settle", "erase"] as const) t.mock.method(docDataStore, method, memory[method]);
+  return rows;
+}
 
 export class MemoryBlobStore implements BlobStore {
   readonly #objects = new Map<string, Uint8Array>();

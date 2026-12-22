@@ -1,7 +1,7 @@
 import { transaction, db as database, requireRow, type Database, type Where, whereSql } from "./client";
 import * as tables from "./schema";
 
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 import {
   docSourceFingerprint,
   DOC_SOURCE_MAX_BYTES,
@@ -19,6 +19,8 @@ import {
   type DocAttachment,
   type DocAttachmentMeta,
 } from "./doc-source";
+import { DOC_DATA_HEAD, docDataFingerprint, withDocData, type DocDataSource, type DocDataView } from "./doc-data";
+import { docDataStore } from "./doc-data-store";
 import { DOC_UI_KIT } from "./doc-ui-kit";
 import { parse, serialize, parseFragment, type DefaultTreeAdapterMap } from "parse5";
 import { randomUUID } from "node:crypto";
@@ -50,7 +52,7 @@ export function teamDocPublisher(organizationId: string, run?: ScheduledEdit) {
 type Publisher = DocActor | ReturnType<typeof teamDocPublisher>;
 
 export class DocError extends Error {
-  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources") { super(code); }
+  constructor(public readonly code: "not_found" | "forbidden" | "invalid_doc" | "missing_file" | "version_conflict" | "visibility_conflict" | "unsupported_resources" | "data_confirmation_required" | "data_owner_required") { super(code); }
 }
 export const DOC_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -160,7 +162,7 @@ function checkCss(value: string) {
   }
 }
 
-function interactiveSnapshot(bytes: Uint8Array) {
+function interactiveSnapshot(bytes: Uint8Array, live = false) {
   if (!bytes.length || bytes.length > DOC_SOURCE_MAX_BYTES) throw new DocError("invalid_doc");
   let html: string;
   try { html = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new DocError("invalid_doc"); }
@@ -206,7 +208,7 @@ function interactiveSnapshot(bytes: Uint8Array) {
   head.childNodes = head.childNodes.filter(n => !("tagName" in n && (n.attrs.some(a => a.name === "data-waka-ui-kit") || (n.tagName === "meta" &&
     n.attrs.some(a => a.name === "charset" || (a.name === "http-equiv" && a.value.toLowerCase() === "content-type"))))));
   // The charset stays first for the reader's frame script. The kit precedes author styles and scripts.
-  head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${DOC_UI_KIT}`).childNodes);
+  head.childNodes.unshift(...parseFragment(`<meta charset="utf-8">${DOC_UI_KIT}${live ? DOC_DATA_HEAD : ""}`).childNodes);
   try { return Buffer.from(serialize(root)); } catch { throw new DocError("invalid_doc"); }
 }
 
@@ -274,19 +276,55 @@ async function managed(tx: Database, actor: DocActor, id: string) {
   return (await lockedEdit(tx, actor, id)).doc;
 }
 
+const REACH = { specific: 0, team: 1, public: 2 } satisfies Record<DocVisibility, number>;
+
+async function sharedMembers(db: Database, docId: string) {
+  return (await db.query.docMemberAccess.findMany({ where: { docId }, columns: { memberId: true } })).map(row => row.memberId);
+}
+
+/** What a person confirms before live data reaches more people: these exact sources and exactly who will see them. */
+export function docDataConfirmation(versionId: string, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[]) {
+  return sha256Hex(Buffer.from(JSON.stringify([versionId, docDataFingerprint(sources), visibility, visibility === "specific" ? [...new Set(memberIds)].sort() : []])));
+}
+
+/** Only the member who approved a personal account may show it to more people. */
+async function requireDataConfirmed(tx: Database, actor: Publisher, versionId: string, sources: readonly DocDataSource[], visibility: DocVisibility, memberIds: readonly string[], confirmed?: string) {
+  if (!sources.length) return;
+  const { connection, member } = tables;
+  const accounts = sources.flatMap(source => source.connectionId ?? []);
+  const personal = accounts.length ? await tx.select({ id: connection.id }).from(connection)
+    .where(and(inArray(connection.id, accounts), isNotNull(connection.ownerMemberId))) : [];
+  if (personal.length) {
+    const [own] = actor.userId ? await tx.select({ id: member.id }).from(member)
+      .where(and(eq(member.organizationId, actor.organizationId), eq(member.userId, actor.userId))) : [];
+    const ids = new Set(personal.map(row => row.id));
+    if (sources.some(source => ids.has(source.connectionId!) && source.memberId !== own?.id)) throw new DocError("data_owner_required");
+  }
+  if (confirmed !== docDataConfirmation(versionId, sources, visibility, memberIds)) throw new DocError("data_confirmation_required");
+}
+
 /** Upload immutable bytes before committing metadata; unknown commits are never blindly replayed. */
 type PublicationInput = {
   actor: Publisher; blobs: BlobStore; bytes: Uint8Array; source: Uint8Array; assets: DocAsset[]; attachments?: DocAttachment[];
   title?: string; docId?: string; createId?: string; expectedVersion?: number; expectedVisibility?: DocVisibility;
   sourceFormat?: DocSourceFormat; visibility?: "team" | "specific"; sharedMemberIds?: string[];
   forceVersion?: boolean; allowedRuntimeOrigin?: string;
+  /** Live data of an HTML Doc, already approved. Omit to keep the current version's sources. */
+  data?: DocDataSource[];
+  restored?: { versionId: string; confirmData?: string };
 };
 export async function publishDoc(input: PublicationInput) {
   if (input.sourceFormat === "html") {
     if (input.assets.length || !Buffer.from(input.source).equals(input.bytes)) throw new DocError("invalid_doc");
-    const bytes = interactiveSnapshot(input.source);
+    let live = !!input.data?.length;
+    if (!input.data && input.docId) {
+      const base = await database.query.docVersion.findFirst({ where: { docId: input.docId, number: input.expectedVersion }, columns: { id: true } });
+      live = !!base && (await docDataStore.list(base.id)).length > 0;
+    }
+    const bytes = interactiveSnapshot(input.source, live);
     input = { ...input, bytes };
-  }
+  } else if (input.data?.length) throw new DocError("invalid_doc");
+  else input = { ...input, data: [] };
   let sourceSha256: string;
   try { sourceSha256 = docSourceFingerprint(input.source, input.assets, input.attachments ?? [], input.sourceFormat); } catch { throw new DocError("invalid_doc"); }
   const meta = input.sourceFormat === "html" ? { size: input.bytes.length, sha256: sha256Hex(input.bytes) }
@@ -345,7 +383,13 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
       const latest = await tx.query.docVersion.findFirst({ where: { docId: id }, orderBy: { number: "desc" } }).then((row) => row ?? null);
       if (updating && latest?.number !== input.expectedVersion) throw new DocError("version_conflict");
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
-      if (latest && latest.sourceSha256 === meta.sourceSha256 && !input.forceVersion) return { doc, version: latest, changed: false };
+      const current = latest ? await docDataStore.list(latest.id, tx) : [];
+      const data = input.data ?? current;
+      const dataChanged = docDataFingerprint(data) !== docDataFingerprint(current);
+      if (input.restored && dataChanged) {
+        await requireDataConfirmed(tx, input.actor, input.restored.versionId, data, doc.visibility, await sharedMembers(tx, id), input.restored.confirmData);
+      }
+      if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChanged && !input.forceVersion) return { doc, version: latest, changed: false, dataChanged };
       const version = await tx
         .insert(tables.docVersion)
         .values({
@@ -358,7 +402,8 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         })
         .returning()
         .then(([row]) => requireRow(row));
-      return { doc, version, changed: true };
+      await docDataStore.save(tx, versionId, data, latest?.id);
+      return { doc, version, changed: true, dataChanged };
     });
     if (!result.changed) await objects.deleteMany(uploadedKeys).catch(() => {});
     return result;
@@ -454,9 +499,13 @@ export async function readDocHtml(input: DocHtmlInput) {
   return { ...found, bytes: await verifiedDocHtml(input.blobs, found) };
 }
 
-export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array, format: DocSourceFormat) => Promise<Uint8Array>) {
+export async function readDocPdf(input: DocHtmlInput, render: (html: Uint8Array, format: DocSourceFormat) => Promise<Uint8Array>,
+  data: (found: Awaited<ReturnType<typeof readDoc>>) => Promise<Record<string, DocDataView> | null> = async () => null) {
   const found = await readDocHtmlVersion(input);
   const { blobs } = input;
+  // A stored PDF would keep rows after their source stops, so live Docs are rendered every time.
+  const views = await data(found);
+  if (views) return { ...found, bytes: await render(withDocData(await verifiedDocHtml(blobs, found), views), found.version.sourceFormat) };
   const objects = blobs.objects();
   // Published artifacts live outside the team and member filesystem prefixes.
   const pdfKey = `${prefix(found.doc.organizationId, found.doc.id)}${found.version.id}/index.pdf`;
@@ -609,7 +658,7 @@ export async function applyDocReview(
           throw error;
         });
       const latest = doc && await tx.query.docVersion.findFirst({
-        where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { number: true },
+        where: { docId: doc.id }, orderBy: { number: "desc" }, columns: { id: true, number: true },
       });
       if (!doc || !latest || doc.createdByUserId !== actor.userId || snapshot.visibility !== "team" ||
           doc.visibility !== (action === "rollback" ? "public" : "team") ||
@@ -617,6 +666,7 @@ export async function applyDocReview(
         if (action === "publish") throw new DocError("version_conflict");
         continue;
       }
+      if (action === "publish") await requireDataConfirmed(tx, actor, latest.id, await docDataStore.list(latest.id, tx), "public", []);
       if (action === "discard") await tx.delete(tables.doc).where(eq(tables.doc.id, doc.id));
       else await tx.update(tables.doc).set({ visibility: action === "publish" ? "public" : "team" }).where(eq(tables.doc.id, doc.id));
       changed.push(doc.id);
@@ -625,7 +675,7 @@ export async function applyDocReview(
   });
 }
 
-type DocPatch = { title?: string; visibility?: DocVisibility; sharedMemberIds?: string[] };
+type DocPatch = { title?: string; visibility?: DocVisibility; sharedMemberIds?: string[]; confirmData?: string };
 
 export async function updateDoc(actor: DocActor, docId: string, patch: DocPatch) {
   return (await updateDocWithPreviousVisibility(actor, docId, patch)).doc;
@@ -640,6 +690,12 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
     if (patch.sharedMemberIds !== undefined && (visibility !== "specific" || !Array.isArray(patch.sharedMemberIds))) {
       throw new DocError("invalid_doc");
     }
+    const granted = previous.visibility === "specific" && patch.sharedMemberIds ? await sharedMembers(tx, docId) : [];
+    if (REACH[visibility] > REACH[previous.visibility]
+      || (visibility === previous.visibility && patch.sharedMemberIds?.some(id => !granted.includes(id)))) {
+      const latest = await tx.query.docVersion.findFirst({ where: { docId }, orderBy: { number: "desc" }, columns: { id: true } });
+      if (latest) await requireDataConfirmed(tx, actor, latest.id, await docDataStore.list(latest.id, tx), visibility, patch.sharedMemberIds ?? [], patch.confirmData);
+    }
     if (patch.sharedMemberIds !== undefined || (previous.visibility === "specific" && visibility !== "specific")) {
       await syncDocAccess(tx, previous, patch.sharedMemberIds ?? [], actor.userId);
     }
@@ -647,12 +703,13 @@ export async function updateDocWithPreviousVisibility(actor: DocActor, docId: st
     return { doc: requireRow(row), previousVisibility: previous.visibility };
   });
 }
-export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore) {
+export async function restoreDoc(actor: DocActor, docId: string, version: number, expectedVersion: number, blobs: BlobStore, confirmData?: string) {
   const source = await readDocSource({ ...actor, docId, version, blobs });
   if (!source.canManage) throw new DocError("forbidden");
   const html = await readDocHtml({ ...actor, docId, version, blobs });
   // Restore the verified immutable snapshot even if publication preflight rules have since changed.
-  return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
+  return publishValidatedDoc({ actor, blobs, docId, expectedVersion, bytes: html.bytes, source: source.source, sourceFormat: source.format, assets: source.assets, attachments: source.attachments, forceVersion: true,
+    data: await docDataStore.list(source.version.id), restored: { versionId: source.version.id, confirmData } }, { size: source.version.size, sha256: source.version.sha256, sourceSha256: source.version.sourceSha256 });
 }
 export async function deleteDoc(actor: DocActor, docId: string, blobs: BlobStore, confirmed?: { title: string; visibility: string }) {
   await transaction(async tx => {

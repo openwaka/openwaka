@@ -323,6 +323,16 @@ it("checks shared codes against the team's completed Checkouts before issuing a 
     assert.equal(params?.allow_promotion_codes, undefined, "returning customers cannot bypass the check in hosted Checkout");
     assert.equal((await product.next()).event, "waka_checkout_started");
   }
+  // Only Stripe knows about earlier payments. The page explains the refusal from this code.
+  checkout.mock.mockImplementationOnce(async () => {
+    throw new Stripe.errors.StripeInvalidRequestError({
+      type: "invalid_request_error", code: "promotion_code_customer_not_first_time", message: "Prior transactions",
+    });
+  });
+  const refused = await start("NEXT");
+  assert.equal(refused.status, 400);
+  assert.equal((await refused.json()).code, "promotion_code_customer_not_first_time");
+  await product.none();
 });
 
 it("upgrades a USD subscription with a BRL-primary price from Brazil using USD amounts", async (t) => {

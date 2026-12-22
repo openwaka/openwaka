@@ -328,6 +328,8 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
       if (responseHadUrl && returnUrl !== "/billing") window.history.replaceState(null, "", returnUrl);
       if (result.error?.code === "PROMOTION_ALREADY_USED") reason = "promotion_used";
       else if (result.error?.code === "PROMOTION_INVALID") reason = "promotion_invalid";
+      // Only Stripe knows the customer's earlier payments, so this refusal comes after the quote, with Stripe's own code.
+      else if (result.error?.code === "promotion_code_customer_not_first_time") reason = "promotion_first_time";
       else if (result.error) reason = result.error.status >= 400 && result.error.status < 500 ? "rejected" : "unavailable";
       else reason = "no_redirect";
       return result;
@@ -339,6 +341,7 @@ export function PlanSelection({ onClose, orgId, format, data, pix, target, onTar
       setPending(false);
       if (reason === "promotion_used") promotion.reject("used");
       else if (reason === "promotion_invalid") promotion.reject("invalid");
+      else if (reason === "promotion_first_time") promotion.reject("first_time");
       else toast.error(copy.actionError);
     }
   }

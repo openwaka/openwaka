@@ -83,7 +83,7 @@ export function usePromotion(orgId: string, offer: string | null, currency: stri
   // A failed link leaves no typed code to correct, so it needs its own wording and a way on at the regular price.
   const deadLink = linked && typeof result === "string" && result !== "unavailable";
   const error = typeof result !== "string" ? "" : deadLink && result === "used" ? copy.offerUsed : deadLink && result === "invalid" ? copy.offerEnded
-    : result === "used" ? copy.promotionUsed
+    : result === "used" ? copy.promotionUsed : result === "first_time" ? copy.promotionFirstTime
     : result === "expired" ? copy.promotionExpired : result === "currency" ? copy.promotionCurrency
     : result === "subscribed" ? copy.promotionSubscribed : result === "ineligible" ? copy.promotionPlan
     : result === "invalid" ? copy.promotionInvalid : copy.promotionUnavailable;
@@ -115,7 +115,7 @@ export function usePromotion(orgId: string, offer: string | null, currency: stri
         <span id="promotion-status" role="status" className={error ? "text-[13px] text-destructive" : "sr-only"}>
           {checking ? copy.checkingCode : quote ? fill(copy.appliedCode, { code: quote.code }) : error}
           {error === copy.promotionUnavailable && request && <button disabled={pending} className="ml-2 underline" onClick={() => { setResult(null); setRequest({ ...request }); }}>{t("retry")}</button>}
-          {deadLink && <button type="button" disabled={pending} className="mt-1.5 block font-medium text-foreground underline underline-offset-[3px]" onClick={() => edit("")}>{copy.regularPrice}</button>}
+          {(deadLink || result === "first_time") && <button type="button" disabled={pending} className="mt-1.5 block font-medium text-foreground underline underline-offset-[3px]" onClick={() => edit("")}>{copy.regularPrice}</button>}
         </span>
       </div>
     );

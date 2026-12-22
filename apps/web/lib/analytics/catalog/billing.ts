@@ -14,7 +14,7 @@ export const events = {
   waka_discount_redeemed: { fully_discounted: "boolean" },
   waka_plan_selected: { kind: kinds, currency: ["usd", "brl"], amount_band: amountBands },
   waka_checkout_started: { kind: kinds, currency: ["usd", "brl"], promotion: "boolean" },
-  waka_checkout_failed: { kind: kinds, phase: ["request"], reason: ["rejected", "unavailable", "no_redirect", "promotion_used", "promotion_invalid"] },
+  waka_checkout_failed: { kind: kinds, phase: ["request"], reason: ["rejected", "unavailable", "no_redirect", "promotion_used", "promotion_invalid", "promotion_first_time"] },
   waka_trial_state_changed: { to_state: ["active", "revoked"] },
   waka_subscription_changed: { action: ["created", "ended", "upgraded", "downgraded", "cancel_scheduled", "restored", "plan_changed", "status_changed"], status: ["active", "trialing", "past_due", "canceled", "unpaid", "paused", "incomplete", "incomplete_expired"] },
   waka_payment_failed: { kind: ["subscription_started", "subscription_renewed", "subscription_upgraded", "top_up", "auto_top_up"], attempt_band: ["first", "repeat", "unknown"] },

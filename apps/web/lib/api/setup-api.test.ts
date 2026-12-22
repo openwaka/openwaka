@@ -266,6 +266,23 @@ describe("setup's required steps", () => {
     assert.equal(await setupRequired(toolFirst), false);
   });
 
+  it("counts a custom API after credential entry and keeps the console open if it is disabled", async () => {
+    const actor = await team();
+    await connectSlack(actor);
+    const { organizationId } = actor;
+    await db.insert(tables.customApi).values({
+      organizationId, name: "Orders", slug: "orders", baseUrl: "https://orders.example.test",
+      allowedMethods: ["GET"], authType: "bearer", authMeta: {},
+    });
+    const state = async () => ({ required: await setupRequired(actor), done: (await readSetupProgress(actor)).tools });
+    assert.deepEqual(await state(), { required: true, done: false });
+    const filter = eq(tables.customApi.organizationId, organizationId);
+    await db.update(tables.customApi).set({ credentialsSealed: "sealed" }).where(filter);
+    assert.deepEqual(await state(), { required: false, done: true });
+    await db.update(tables.customApi).set({ enabled: false }).where(filter);
+    assert.deepEqual(await state(), { required: false, done: false });
+  });
+
   it("take Microsoft Teams in place of Slack, and hold a team that is offered only Teams", async () => {
     const actor = await team();
     Object.assign(process.env, teamsApp, { SLACK_CLIENT_ID: "" });

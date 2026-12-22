@@ -2,7 +2,7 @@
 id: overview
 title: O que é a Waka
 summary: A Waka é a colega de IA da equipe. Converse em particular ou colabore nas threads do Slack usando as habilidades, arquivos e apps conectados da equipe.
-source: b825e28b2292
+source: 93e162a11532
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ Você pode falar com a Waka nos seguintes apps:
 - Slack, depois que um admin da equipe conectar o workspace do Slack de vocês. A Waka reconhece você pelo seu perfil do Slack.
 - [Microsoft Teams](channel-teams.md) para equipes habilitadas para o piloto. Funcionários com acesso podem enviar mensagens privadas ou mencionar @Waka em canais e grupos internos. Quem já é membro também pode continuar a conversa depois que a Waka responde ou publica um resultado agendado. Com a prévia habilitada separadamente, membros internos podem revisar respostas em texto em particular antes de compartilhá-las com uma conversa externa.
 
-As ferramentas disponíveis (dados da web, conectores, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
+As ferramentas disponíveis (dados da web, conectores, APIs personalizadas, servidores MCP da equipe) dependem do que a sua instalação e a sua equipe configuraram.
 
 ## Como usar
 
@@ -39,7 +39,7 @@ A Waka mantém dois tipos de espaço separados:
 - Espaço da equipe: arquivos compartilhados, habilidades da equipe, conexões da equipe e memória da equipe, que as conversas de todos os membros podem usar.
 - Espaço pessoal: seus arquivos privados, suas contas conectadas e sua memória pessoal. Só as suas conversas os alcançam, exceto as contas que você compartilha.
 
-Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
+Cada um destes temas tem o próprio artigo: [modelos de automação](automation-templates.md), tarefas agendadas, memória, arquivos e Docs, serviços conectados, APIs personalizadas e servidores MCP, habilidades, dados da web em tempo real e chamadas pagas da AIsa, Slack, e chat na web, WhatsApp, Telegram e iMessage.
 
 ## Limites
 

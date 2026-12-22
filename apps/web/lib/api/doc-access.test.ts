@@ -56,6 +56,11 @@ test("a valid app session grants no access to a private Doc or member data on th
   assert.ok(!policy.includes(share + "/doc-reader/frame.js"));
   await frame.arrayBuffer();
   assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
+  await updateDoc(actor, doc.id, { visibility: "specific" });
+  assert.equal(await shouldRedirectPublicDoc(visitor, doc.id), false);
+  for (const get of [detail, raw, file, pdf, attachment]) {
+    assert.equal((await get(new Request(primary, { headers: visitor }), { params })).status, 404);
+  }
   const before = lookups;
   for (const get of [detail, raw, file, pdf, attachment]) {
     assert.equal((await get(shared, { params })).status, 404);

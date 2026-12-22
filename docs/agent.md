@@ -55,9 +55,9 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `update_scheduled_task` | Changes, pauses or resumes a task, including its context mode. In interactive Slack chats, `slackChannel` can [move a team task](scheduled-tasks.md#destination) to top-level posts with approval. Permissions follow task ownership. In a scheduled run of the recipient's own personal one-off task, only moves that task later, up to 7 days after it was created, without approval. | Same, and scheduled runs of a personal one-off task. |
 | `run_scheduled_task` | Queues one run of an active task after the requester confirms. The result goes to the task's own chat and the schedule stays the same. A second request within a minute returns the same run. | Verified internal interactive member chats except Teams, for tasks the requester [can manage](scheduled-tasks.md). Never in runs or subagents. |
 | `cancel_scheduled_task` | Cancels a task for good. Checks the id first: an unknown or unmanageable task is refused without a prompt; otherwise the approval names the task and its next run. In a scheduled run of the recipient's own personal task, cancels only that task, without approval. | Same, and scheduled runs of a personal task. |
-| `publish_doc` | Publishes inline Markdown or a workspace `.md` file as a new team-only Doc or a new version of an existing Doc (`docId` + `expectedVersion`), with GFM, Shiki code cards, Mermaid diagrams/charts, optional local static PNG/JPEG/WebP images (`assets/*`) and downloadable file attachments (max 16 files, 10 MiB total). For team-only Docs, `requesterCannotOpenTeamDoc: true` signals that the requester has a placeholder email or a scheduled run outside web chat has a team member with one. In either case, send companion data in chat too. Updating a publicly shared Doc waits for the requester’s approval. By default in external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats, authorized external requests and internal scheduled runs. Public updates require interactive approval. |
-| `list_docs` | Lists and searches published Docs in the current team by title substring. | Chats and internal scheduled runs with team access. |
-| `read_doc` | Retrieves a published Doc's exact Markdown source, local images and attachments into a unique workspace draft directory for editing. | Chats and internal scheduled runs with team access. |
+| `publish_doc` | Accepts one of `markdown`, `markdownPath` (.md), `html` or `htmlPath` (.htm or .html), up to 2 MiB. Markdown supports GFM, code cards, Mermaid and local images. [Self-contained HTML](security.md#published-doc-isolation) supports interactive controls. Both support 16 attachments up to 10 MiB combined. Creation defaults to team. Use `private` for creator and admins, or `specific` with `sharedWith` for exact team names, emails or IDs. Unknown or ambiguous readers fail. Updates require `docId` and `expectedVersion` and preserve access. For team-only Docs, `requesterCannotOpenTeamDoc: true` signals that the requester has a placeholder email or a scheduled run outside web chat has a team member with one. In either case, send companion data in chat too. Updating a publicly shared Doc waits for the requester’s approval. By default in external or unverified Slack rooms, only creating a new Doc is allowed and [DM approval](channels.md#replies-files-and-approvals) makes it public. | Member chats, authorized external requests and internal scheduled runs. Public updates require interactive approval. |
+| `list_docs` | Lists visible Docs by title substring. Shared chat and team task results exclude restricted Docs. | Chats and internal scheduled runs with team access. |
+| `read_doc` | Copies the selected Markdown or HTML source, images and attachments to a unique workspace draft and returns its path, format, version, visibility and (for restricted Doc managers) selected readers. Use direct chat for restricted Docs. | Chats and internal scheduled runs with team access. |
 | [`delete_doc`](../apps/web/agent/tools/docs.ts) | Permanently deletes a Doc by `docId` after the requester confirms. The prompt names the Doc and warns when the public link will stop working. Missing or unauthorized targets are refused before approval. | The creator or a team admin in a direct chat or verified internal Slack room. Never in Slack Connect, review turns, scheduled runs or subagents. |
 | `manage_doc` | Renames a Doc, or restores an earlier version as a new current version, after the requester confirms the exact change. Refuses when the Doc changed since the card. | Same as `delete_doc`. |
 | `export_doc_pdf` | Exports a published Doc from the current team by link, ID or matching title. Sends a PDF file in WhatsApp, Telegram, iMessage and Slack, or a download link in web chat. | Chats and internal scheduled runs with team access and direct delivery. |
@@ -88,6 +88,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
+| [Custom REST APIs](../apps/web/agent/tools/custom_api.ts) | One tool per allowed method on a configured API. The setup tool issues a private link. | See [permissions](integrations.md#custom-rest-apis). |
 | Team MCP tools | Tools of the team's enabled MCP servers. The model finds them with `eve__search` and calls them with `eve__tool`. | When the team has an enabled server. |
 | `eve__skill` | Loads a skill's instructions and files. An Eve built-in. | When skills exist. |
 
@@ -157,6 +158,8 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
 | `connector_manage_account` | Account managers with approval, sharing in direct chats | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
+| `create_custom_api` | Team admins | — | — | — |
+| Custom REST API methods | Enabled team APIs | External-enabled APIs, writes require approval | Auto only | Auto only |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |
 
@@ -177,9 +180,10 @@ Skills are procedures the model loads with `eve__skill` when a request matches. 
 
 `skill-creator` and `aisa` are reserved names. Managing skills (console, upload, ZIP and GitHub import, format) is in [skills.md](skills.md).
 
-## Connectors and custom MCP servers
+## Connectors and custom integrations
 
 - **Connectors** are OOMOL-backed accounts, personal or team. The `connector_*` tools search, inspect and execute actions with the member's accounts and the team's. Missing accounts are added on the Integrations page.
+- **[Custom REST APIs](integrations.md#custom-rest-apis)** expose a method tool for each allowed method after credentials are saved. The internal capability inventory and connected summary use names only. Calls use the shared result projection under `drafts/connectors` after redaction.
 - **Custom MCP servers** are configured by admins. [`connections/mcp.ts`](../apps/web/agent/connections/mcp.ts) builds one MCP connection per enabled server for each turn, with its stored headers or OAuth token. Requests go through a DNS-checked, size-limited transport and may not leave the configured origin or follow redirects. Read-only tools run without approval; every other tool call asks the chat user.
 
 Setup and permissions are in [integrations.md](integrations.md).

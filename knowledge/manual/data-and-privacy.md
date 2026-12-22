@@ -24,7 +24,7 @@ Private to you, even from admins:
 Shared with your team:
 
 - Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
-- Docs start team-only, even during Slack review. Once the creator or an admin shares a Doc publicly, including by Slack approval, anyone with the link can read it.
+- Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
@@ -63,11 +63,11 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 - Sole admins with other console members must promote another admin or delete the team before deleting their account.
 - Deleting a team (or an account that deletes a solo team) is blocked while a pending or active Stripe subscription (including cancel-at-period-end) or unpaid Pix upgrade invoice exists; cancel on Billing first. If Stripe is unreachable, try again later. Confirmed deletion expires open Checkout sessions and voids unpaid top-up invoices before rechecking subscriptions.
 - Waka cannot erase messages sent to Slack, WhatsApp, Telegram or iMessage, or telemetry sent to external services.
-- Do not send passwords in chat. Connect accounts on Integrations or via private chat links; Waka never saves passwords to memory.
+- Use Integrations or private links. Never send passwords in chat. Waka keeps [API](custom-integrations.md) credentials encrypted, outside memory.
 
 ## Common misconceptions
 
 - "An admin can see everything." No. Admin rights cover team settings and shared resources only.
-- "My web chat is visible to my team." No. Each member's conversation is private; only what is saved to the team space, team memory or a Doc is shared.
+- "My web chat is visible to my team." No. Chats are private. Team files, team memory and team Docs are shared.
 - "Leaving a team deletes what I put in the team files." No. Shared files and Docs stay with the team.
 - "Data from one team can show up in another." No. Each team has its own files, memory, skills, connections and conversations, even if you belong to several teams.

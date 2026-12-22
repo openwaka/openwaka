@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Check } from "lucide-react";
+import { cn } from "cn";
 import { toast } from "sonner";
 
 import type { AccountRow, AccountTeammate } from "@/components/connector-shared";
@@ -17,7 +19,7 @@ import { useLocale, type TranslationKey } from "@/lib/i18n";
 import { visibleEmail } from "@/lib/utils";
 
 type AccessScope = AccountRow["accessScope"];
-type Member = { id: string; userId: string; user: { name: string; email: string } };
+type Member = { role: string; id: string; userId: string; user: { name: string; email: string } };
 
 /** The API accepts at most this many teammates for one account. */
 const MAX_TEAMMATES = 50;
@@ -115,7 +117,8 @@ export function ConnectorAccessForm({ organizationId, service, account, onSaved 
   );
 }
 
-function TeammatePicker({ organizationId, saved, selected, disabled, onChange }: {
+export function TeammatePicker({ organizationId, saved, selected, disabled, onChange, docCreatorId }: {
+  docCreatorId?: string | null;
   organizationId: string | null;
   saved: string[];
   selected: string[];
@@ -143,10 +146,13 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
   if (failed) return <PageLoadError message={t("membersLoadError")} onRetry={() => { setFailed(false); setRevision(revision + 1); }} />;
   if (!members || !session) return <Skeleton className="h-40 w-full" />;
 
+  const forDoc = docCreatorId !== undefined;
   const needle = query.trim().toLowerCase();
   // People who already have access come first, so removing one never needs a search.
   const people = members
-    .filter(({ userId, user }) => userId !== session.user.id && !isTeamPlaceholderEmail(user.email))
+    .filter(({ id, role, userId, user }) => forDoc
+      ? userId !== docCreatorId && (role !== "admin" || saved.includes(id))
+      : userId !== session.user.id && !isTeamPlaceholderEmail(user.email))
     .filter(({ user }) => [user.name, visibleEmail(user.email)].some((text) => text.toLowerCase().includes(needle)))
     .sort((left, right) => Number(saved.includes(right.id)) - Number(saved.includes(left.id)) || teammateName(left.user).localeCompare(teammateName(right.user), locale));
   return (
@@ -155,19 +161,36 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
         <Input type="search" className="min-w-0 flex-1" placeholder={t("connectorShareSearch")} aria-label={t("connectorShareSearch")}
           value={query} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }} />
-        <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>
+        {!forDoc && <span role="status" className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{t("connectorShareSelected", { count: selected.length, max: MAX_TEAMMATES })}</span>}
       </div>
-      <ul aria-label={t("connectorAccessTeammates")} className="max-h-[286px] divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card">
+      <ul aria-label={t("connectorAccessTeammates")} className={`divide-y divide-border overflow-y-auto rounded-xl border border-border bg-card ${forDoc ? "max-h-[172px]" : "max-h-[286px]"}`}>
         {people.length === 0 ? <li className="p-6 text-center text-sm text-muted-foreground">{t("connectorShareEmpty")}</li> : null}
         {people.map(({ id, userId, user }) => {
           const checked = selected.includes(id);
+          const rowDisabled = disabled || (!forDoc && !checked && selected.length >= MAX_TEAMMATES);
           const name = teammateName(user), email = visibleEmail(user.email);
           return (
             <li key={id}>
-              <label className="flex h-14 cursor-pointer items-center gap-3 px-4 has-disabled:cursor-default has-enabled:hover:bg-accent/50">
-                <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={checked}
-                  disabled={disabled || (!checked && selected.length >= MAX_TEAMMATES)}
-                  onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])} />
+              <label className="group/row relative flex h-14 cursor-pointer items-center gap-3 px-4 transition-colors has-disabled:cursor-default has-enabled:hover:bg-accent/50 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-ring">
+                <input
+                  type="checkbox"
+                  className="absolute inset-0 m-0 size-full cursor-pointer opacity-0 disabled:cursor-default"
+                  checked={checked}
+                  disabled={rowDisabled}
+                  onChange={() => onChange(checked ? selected.filter((memberId) => memberId !== id) : [...selected, id])}
+                />
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-4 shrink-0 items-center justify-center rounded-[5px] border transition-colors",
+                    checked
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-input bg-background group-hover/row:border-foreground/30",
+                    rowDisabled && "opacity-50",
+                  )}
+                >
+                  {checked ? <Check className="size-3 stroke-[2.75]" /> : null}
+                </span>
                 <PersonAvatar id={userId} label={name} className="size-7 text-xs" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm leading-5 font-medium text-foreground">{name}</span>
@@ -178,7 +201,7 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
           );
         })}
       </ul>
-      <p className="text-[13px] text-muted-foreground">{t("connectorAccessShareHint")}</p>
+      {!forDoc && <p className="text-[13px] text-muted-foreground">{t("connectorAccessShareHint")}</p>}
     </div>
   );
 }

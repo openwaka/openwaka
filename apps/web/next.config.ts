@@ -52,7 +52,12 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const docRobots = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }];
+    // Restrict embedded frames to this origin on every app page (including client-side transitions from /pages or /chat
+    // into /p/:docId) so a sandboxed HTML Doc cannot exfiltrate its content by navigating its own frame to an external site.
+    // Exclude raw Doc file endpoints so their own sandbox CSP header stays intact.
+    const frameSelf = [{ key: "Content-Security-Policy", value: "frame-src 'self'" }];
     return [
+      { source: "/((?!api/docs/|p/[^/]+/raw).*)", headers: frameSelf },
       { source: "/docs-runtime/v1/:file", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Email clients load the public site's fonts from another origin (see lib/email-layout.ts).
       { source: "/editorial/fonts/:file", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] },

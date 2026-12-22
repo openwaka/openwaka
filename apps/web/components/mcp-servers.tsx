@@ -5,9 +5,12 @@ import { openCatalogItem, useCatalogSearch } from "@/lib/analytics/catalog-inter
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Plus, Server, X } from "lucide-react";
+import { ChevronRight, Code, Plus, Server, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { CustomApiDialog } from "./custom-api-form";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import type { CustomApiView } from "@/lib/custom-api";
 import { PageLoadError } from "@/components/page-header";
 import { PersonAvatar } from "@/components/person-avatar";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { McpAuthType, McpServerView, McpTestResult } from "@/lib/api/mcp-servers";
-import { addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
+import { sendJson, addMcpServerRequest, deleteMcpServerRequest, fetchMcpServers, startMcpOAuthRequest, testMcpServerRequest, updateMcpServerRequest } from "@/lib/api/real-client";
 import { errorCopyKey } from "@/lib/error-copy";
 import { receiveOauthPopupMessage } from "@/lib/connector-oauth-popup";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
@@ -26,7 +29,7 @@ import { useDemo } from "@/lib/state";
 import { visibleEmail } from "@/lib/utils";
 
 /**
- * The Custom MCP tab under Integrations lists remote team MCP servers. Details are at /connector/mcp/[id].
+ * The Custom tab lists team REST APIs and MCP servers.
  * Admins can add, edit, disable and delete servers. Members can view and retest them.
  */
 
@@ -66,52 +69,83 @@ export function useMcpServers() {
   return { body, error, reload: () => setRevision((value) => value + 1) };
 }
 
-/** The Custom MCP tab filters cards locally by name and URL. Admins can add servers. */
-export function McpServerList({ query, state }: { query: string; state: ReturnType<typeof useMcpServers> }) {
+export function AddCustom({ reload }: { reload: () => void }) {
   const { t } = useLocale();
   const router = useRouter();
-  const [adding, setAdding] = React.useState(false);
+  const [adding, setAdding] = React.useState<"api" | "mcp" | null>(null);
+  function done(path: string) {
+    setAdding(null);
+    reload();
+    router.push(path);
+  }
+  return <>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button />}><Plus aria-hidden />{t("customAdd")}</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem onClick={() => setAdding("api")}><Code aria-hidden />API</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setAdding("mcp")}><Server aria-hidden />{t("customServer")}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {adding === "api" && <CustomApiDialog onClose={() => setAdding(null)} onSaved={api => done("/connector/api/" + api.id)} />}
+    {adding === "mcp" && <McpServerDialog onClose={() => setAdding(null)} onSaved={server => done("/connector/mcp/" + server.id)} />}
+  </>;
+}
+
+export function useCustomApis() {
+  const { organizationId } = useDemo();
+  const [result, setResult] = React.useState<{ org: string; apis: CustomApiView[] | null }>();
+  const [revision, setRevision] = React.useState(0);
+  React.useEffect(() => {
+    if (!organizationId) return;
+    let cancelled = false;
+    void sendJson(`/api/orgs/${organizationId}/custom-apis`, "GET").then(({ body }) => {
+      if (!cancelled) setResult({ org: organizationId, apis: Array.isArray(body.apis) ? body.apis : null });
+    });
+    return () => { cancelled = true; };
+  }, [organizationId, revision]);
+  return { apis: result?.org === organizationId ? result.apis : undefined, reload: () => setRevision(n => n + 1) };
+}
+
+export function CustomList({ query, state, rest }: {
+  query: string; state: ReturnType<typeof useMcpServers>; rest: ReturnType<typeof useCustomApis>;
+}) {
+  const { t } = useLocale();
   const { body, error, reload } = state;
   const { organizationId } = useDemo();
   const all = body?.servers ?? [];
   const needle = query.trim().toLowerCase();
   const servers = needle ? all.filter((server) => `${server.name} ${server.url}`.toLowerCase().includes(needle)) : all;
-  useCatalogSearch("custom_mcp", organizationId, needle, null, body && !error ? servers.length : null);
+  const apis = (rest.apis ?? []).filter(api => `${api.name} ${api.baseUrl}`.toLowerCase().includes(needle));
+  useCatalogSearch("custom", organizationId, needle, null, body && rest.apis && !error ? servers.length + apis.length : null);
   if (error) return <PageLoadError message={`${t("connectorLoadError")} ${t(errorCopyKey(error))}`} onRetry={reload} />;
-  if (!body) return <ListSkeleton />;
-  return (
-    <div className="space-y-4">
-      {body.canManage ? (
-        <div className="flex justify-end">
-          <Button type="button" onClick={() => setAdding(true)}>
-            <Plus aria-hidden />
-            {t("mcpAdd")}
-          </Button>
-        </div>
-      ) : null}
-      {servers.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
-          {t(needle ? "connectorNoResults" : "mcpEmpty")}
-        </div>
-      ) : (
-        <div className={GRID_CLASS}>
-          {servers.map((server, index) => (
-            <McpServerCard onOpen={() => openCatalogItem("custom_mcp", index, needle ? "search" : "browse", organizationId)} key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
-          ))}
-        </div>
-      )}
-      {adding ? (
-        <McpServerDialog
-          onClose={() => setAdding(false)}
-          onSaved={(server) => {
-            setAdding(false);
-            reload();
-            router.push(`/connector/mcp/${encodeURIComponent(server.id)}`);
-          }}
-        />
-      ) : null}
+  if (rest.apis === null) return <PageLoadError message={t("connectorLoadError")} onRetry={rest.reload} />;
+  if (!body || !rest.apis) return <ListSkeleton />;
+  if (!servers.length && !apis.length) return (
+    <div className="rounded-xl border border-dashed border-input bg-card px-6 py-11 text-center text-[15px] font-medium text-foreground">
+      {t(needle ? "connectorNoResults" : "customEmpty")}
     </div>
   );
+  return <div className={GRID_CLASS}>
+    {apis.map((api, index) => (
+      <Link key={api.id} href={"/connector/api/" + api.id}
+        onNavigate={() => openCatalogItem("custom_api", index, needle ? "search" : "browse", organizationId)}
+        className="flex min-h-[92px] min-w-0 items-start gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 hover:bg-row-hover focus-visible:outline-ring">
+        <Code aria-hidden className="size-10 shrink-0 rounded-lg bg-muted p-2 text-muted-foreground" />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="truncate text-[15px] font-medium">{api.name}</span>
+          <span className="truncate text-[13px] text-muted-foreground">{hostOf(api.baseUrl)}</span>
+          <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="outline">REST API</Badge>
+            {body.externalPermissionsEnabled && api.allowExternalChannels && <Badge variant="outline">{t("externalChannelBadge")}</Badge>}
+            {!api.enabled ? t("mcpDisabled") : !api.connected ? t("apiPending") : null}
+          </span>
+        </span>
+      </Link>
+    ))}
+    {servers.map((server, index) => (
+      <McpServerCard onOpen={() => openCatalogItem("custom_mcp", apis.length + index, needle ? "search" : "browse", organizationId)} key={server.id} server={server} showExternal={Boolean(body.externalPermissionsEnabled)} />
+    ))}
+  </div>;
 }
 
 function McpServerCard({ server, showExternal, onOpen }: { onOpen: () => void; server: McpServerView; showExternal: boolean }) {
@@ -165,7 +199,7 @@ export function McpServerDetailView({ id }: { id: string }) {
       </Link>
       <ChevronRight aria-hidden className="size-3.5 shrink-0" />
       <Link href="/connector?tab=mcp" className="truncate hover:text-foreground hover:underline">
-        {t("mcpTab")}
+        {t("customTab")}
       </Link>
     </nav>
   );

@@ -222,7 +222,7 @@ export const doc = pgTable("doc", {
   organizationId: text().notNull(),
   createdByUserId: text(),
   title: text().notNull(),
-  visibility: text().default("team").notNull(),
+  visibility: text({ enum: ["team", "specific", "public"] }).default("team").notNull(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   foreignKey({
@@ -237,7 +237,26 @@ export const doc = pgTable("doc", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_createdByUserId_idx").on(table.createdByUserId),
   index("doc_organizationId_createdAt_id_idx").on(table.organizationId, table.createdAt, table.id),
-  check("doc_visibility_check", sql`(visibility = ANY (ARRAY['team'::text, 'public'::text]))`),
+  uniqueIndex("doc_organizationId_id_idx").on(table.organizationId, table.id),
+  check("doc_visibility_check", sql`visibility IN ('team', 'specific', 'public')`),
+]);
+
+// organizationId binds each grant to its Doc's team. Check member tenancy at grant and read time.
+// Only specific Docs retain grants. Removing the Doc, team or member removes access.
+export const docMemberAccess = pgTable("doc_member_access", {
+  docId: text().notNull(),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  memberId: text().notNull().references(() => member.id, { onDelete: "cascade" }),
+  grantedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.docId, table.memberId] }),
+  foreignKey({
+    columns: [table.organizationId, table.docId],
+    foreignColumns: [doc.organizationId, doc.id],
+    name: "doc_member_access_doc_fkey",
+  }).onDelete("cascade"),
+  index("doc_member_access_organizationId_memberId_idx").on(table.organizationId, table.memberId),
 ]);
 
 export const docVersion = pgTable("doc_version", {
@@ -249,6 +268,7 @@ export const docVersion = pgTable("doc_version", {
   createdByUserId: text(),
   createdAt: timestamp({ precision: 3 }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   sourceSha256: text().notNull(),
+  sourceFormat: text("source_format", { enum: ["markdown", "html"] }).default("markdown").notNull(),
 }, (table) => [
   foreignKey({
     columns: [table.createdByUserId],
@@ -262,6 +282,7 @@ export const docVersion = pgTable("doc_version", {
   }).onUpdate("cascade").onDelete("cascade"),
   index("doc_version_createdByUserId_idx").on(table.createdByUserId),
   uniqueIndex("doc_version_docId_number_key").on(table.docId, table.number),
+  check("doc_version_source_format_check", sql`source_format IN ('markdown', 'html')`),
   check("doc_version_number_check", sql`(number > 0)`),
   check("doc_version_size_check", sql`((size > 0) AND (size <= 20971520))`),
 ]);
@@ -901,4 +922,44 @@ export const aisaAsyncJob = pgTable("aisa_async_job", {
   index("aisa_async_job_closed_idx").on(t.closedAt).where(sql`${t.status} <> 'pending'`),
   // Deleting a chat deletes its messages; each one looks this foreign key up.
   index("aisa_async_job_anchor_idx").on(t.anchorMessageId).where(sql`${t.anchorMessageId} IS NOT NULL`),
+]);
+
+export const customApi = pgTable("custom_api", {
+  id: text().primaryKey().$defaultFn(cuid),
+  organizationId: text().notNull().references(() => organization.id, { onDelete: "cascade" }),
+  createdByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  name: text().notNull(),
+  slug: text().notNull(),
+  baseUrl: text().notNull(),
+  allowedMethods: jsonb().$type<string[]>().notNull(),
+  authType: text({ enum: ["bearer", "api_key_header", "basic", "api_key_query", "hmac"] }).notNull(),
+  authMeta: jsonb().$type<Record<string, string>>().notNull(),
+  credentialsSealed: text(),
+  docsUrl: text(),
+  enabled: boolean().default(true).notNull(),
+  allowExternalChannels: boolean().default(false).notNull(),
+  setupTokenHash: text(),
+  setupTokenExpiresAt: timestamp({ precision: 3 }),
+  setupTokenConsumedAt: timestamp({ precision: 3 }),
+  createdAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull().$onUpdate(() => new Date()),
+}, t => [
+  uniqueIndex("custom_api_org_name_key").on(t.organizationId, sql`lower(${t.name})`),
+  uniqueIndex("custom_api_org_slug_key").on(t.organizationId, t.slug),
+  uniqueIndex("custom_api_setup_token_key").on(t.setupTokenHash),
+  check("custom_api_auth_check", sql`${t.authType} in ('bearer','api_key_header','basic','api_key_query','hmac')`),
+  check("custom_api_methods_check", sql`jsonb_typeof(${t.allowedMethods}) = 'array' and jsonb_array_length(${t.allowedMethods}) between 1 and 5
+    and ${t.allowedMethods} <@ '["GET","POST","PUT","PATCH","DELETE"]'::jsonb`),
+]);
+
+export const customApiToolPolicy = pgTable("custom_api_tool_policy", {
+  customApiId: text().notNull().references(() => customApi.id, { onDelete: "cascade" }),
+  method: text().notNull(),
+  mode: text({ enum: ["off", "auto", "ask"] }).notNull(),
+  updatedByUserId: text().references(() => user.id, { onDelete: "set null" }),
+  updatedAt: timestamp({ precision: 3 }).defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.customApiId, t.method] }),
+  check("custom_api_policy_method_check", sql`${t.method} in ('GET','POST','PUT','PATCH','DELETE')`),
+  check("custom_api_policy_mode_check", sql`${t.mode} in ('off','auto','ask')`),
 ]);

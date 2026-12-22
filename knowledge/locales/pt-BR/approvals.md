@@ -2,43 +2,36 @@
 id: approvals
 title: Aprovações
 summary: Algumas ações esperam sua aprovação antes de a Waka rodá-las; você aprova ou recusa no chat, e execuções agendadas nunca aprovam sozinhas.
-source: a25bfd25b36c
+source: da6e6d1357bb
 ---
 
 ## O que faz
 
-A Waka espera sua aprovação antes de certas ações. Se você recusar, a ação não acontece. Essas regras são fixas.
+Recusar cancela a ação. A Waka pede aprovação para:
 
-Estas ações esperam aprovação:
+- Toda DM no Slack, inclusive respostas ou mensagens para você. Confira destinatário e prévia.
+- [Criar ou entrar num canal do Slack ou convidar pessoas](slack-channel-management.md).
+- Admins mudarem [estilo, instruções](personalization-and-brand-kit.md), [configurações](change-settings-in-chat.md) ou convites pelo chat.
+- Por padrão, enviar, encaminhar, publicar, transmitir, convidar, compartilhar, cobrar, emitir documentos fiscais (NF-e, NFS-e), excluir ou alterar agendas com convidados ou avisos em apps conectados.
+- Alterar permissões pelo chat, renomear, compartilhar ou desconectar contas, ou sair de uma conta compartilhada. Confira nomes e pessoas.
+- Métodos de [APIs](custom-integrations.md) em Perguntar e toda gravação em canais externos do Slack. No MCP, ferramentas sem indicação de somente leitura.
+- Agendar tarefas, salvo um retorno pessoal único neste chat em até 7 dias sem orçamento AIsa próprio, com menos de 5 tarefas únicas ativas.
+- Mudar instrução, horário, visibilidade ou canal do Slack pelo chat, retomar, ativar ou aumentar orçamento AIsa. Pausar, renomear ou reduzir dispensa aprovação.
+- Cancelar em definitivo ou executar agora.
+- Atualizar Doc público (confira a versão, o link exibe a nova versão na hora), renomear, restaurar ou excluir [Docs](online-docs.md) com aviso se afetar link público.
+- Dados acima de US$ 0,30 por pedido por padrão ou do orçamento da conversa ou tarefa. Há aviso se puder passar da estimativa. Aprove uma vez, recuse ou defina orçamento de 7 dias no chat. Sempre confirme mudanças nesse orçamento.
+- Criar, editar, retomar, testar ao vivo ou excluir [automações por evento](event-triggers.md) no chat.
 
-- Toda DM que você pedir à Waka para enviar no Slack, inclusive respostas a colegas ou mensagens para você. Confira o destinatário e a prévia.
-- [Criar um canal no Slack, convidar pessoas ou pedir que a Waka entre em um canal](slack-channel-management.md).
-- Mudar no chat o [estilo, as instruções](personalization-and-brand-kit.md) ou [outras configurações](change-settings-in-chat.md) da equipe, ou convidar pessoas. Exige aprovação de quem pediu a mudança, que deve ser administrador.
-- Por padrão, apps conectados pedem aprovação para enviar, encaminhar, publicar, transmitir, convidar, compartilhar, solicitar pagamentos, emitir documentos fiscais como NF-e ou NFS-e, executar ações destrutivas ou alterar eventos com convidados ou notificações. Mudar permissões de ferramentas pelo chat também exige aprovação.
-- Renomear, compartilhar ou desconectar contas pelo chat, ou remover da sua lista uma conta compartilhada. Confira os nomes e as pessoas.
-- Num servidor MCP personalizado, qualquer ferramenta que o servidor não marca como somente leitura.
-- Criar uma tarefa agendada. A exceção é um lembrete curto para este chat: uma tarefa pessoal única, para os próximos 7 dias e sem orçamento personalizado de dados AIsa, enquanto você tiver menos de 5 tarefas únicas ativas.
-- No chat, alterar a instrução, o agendamento, a visibilidade ou o canal do Slack de uma tarefa, retomá-la ou ativar ou aumentar o orçamento AIsa. Pausar, renomear ou reduzir o orçamento dispensa aprovação.
-- Cancelar uma tarefa agendada de vez ou executá-la agora.
-- Atualizar um Doc público. A Waka mostra o Doc e a versão. O link exibe a atualização na hora.
-- Renomear, restaurar ou excluir um [Doc online](online-docs.md). A Waka avisa se um link público for afetado.
-- Consultas pagas acima de US$ 0,30 por pedido por padrão ou acima do orçamento da conversa ou tarefa. O cartão avisa se o custo puder superar a estimativa. Aprove o lote, defina um orçamento para sete dias de conversa ou recuse. Alterações no orçamento da conversa sempre exigem aprovação.
-
-Por padrão, após 15 minutos de trabalho, a Waka faz uma pausa. Escolha **Aprovar** para continuar ou **Parar**. O aviso usa o idioma de resposta da equipe ou, na falta dele, o da sua conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar.
-
-Confira a conta e o tipo. Trocar ou reconectar a conta invalida uma aprovação pendente.
-
-No chat, aprove a criação, edição, retomada, teste real ou exclusão de [respostas a eventos](event-triggers.md).
+Após 15 minutos, em geral escolha **Aprovar** para continuar ou **Parar**, no idioma da equipe ou, na falta dele, da conta. Limites de gastos são opcionais. Tarefas agendadas param sem perguntar. Confira conta e escopo. Trocar ou reconectar invalida pedidos abertos.
 
 ## Disponibilidade e pré-requisitos
 
-Em todos os apps, só quem pediu pode aprovar ou recusar. Botões e status seguem o idioma do chat. Nos apps que aceitam respostas em texto, com um pedido aberto, basta uma palavra como sim, confirmo, cancelar, não, yes ou 同意. Com vários, toque no botão do cartão certo.
+Só quem pediu decide. Escolha o cartão certo se houver vários. Os botões seguem o idioma do chat. Onde aceito, responda yes, cancel, 同意, 取消, sim ou não.
 
-- No chat na web, use **Aprovar** ou **Recusar** no fim da resposta, ou digite o número, o nome da opção ou uma confirmação ou recusa curta. Os botões travam após a escolha ou uma nova mensagem. Se a conexão cair, reaparecem na próxima verificação de pedidos pendentes.
-- No WhatsApp, toque no botão no seu idioma, envie o número da lista ou responda com uma palavra de confirmação ou recusa.
-- iMessage: como no WhatsApp, mas sempre como lista numerada, sem botões.
-- No Telegram, use sua conta vinculada no chat privado com a Waka. Toque no botão abaixo da mensagem ou confirme ou recuse com uma palavra. Botões antigos não valem para novos pedidos.
-- No Slack, só quem pediu a ação pode aprová-la, inclusive participantes externos autorizados. Ao digitar uma decisão, mencione apenas a Waka. Se mencionar um colega ao responder sim ou não, o pedido continuará aberto. No [Slack Connect](channel-slack.md), respostas e novas publicações passam por revisão na DM, salvo no modo automático. Só o membro que recebe a prévia pode decidir, em até 24 horas. Aprovar envia o rascunho e os arquivos à thread ou ao canal da prévia e libera os novos Docs para quem tem o link. Um Doc alterado exige outra revisão. **Rejeitar** exclui o rascunho e os novos Docs sem alterações.
+- Web: use o botão ao fim da resposta, número, opção por escrito ou confirmação ou recusa breve. Após decidir ou continuar o chat, os botões travam. Se a conexão cair, voltam na próxima verificação.
+- WhatsApp: botão, número ou resposta curta. iMessage: lista sem botões.
+- Telegram: botões ou respostas curtas só na conversa privada da conta vinculada. Botões antigos não valem para novos pedidos.
+- Slack: inclusive para externos autorizados. Fale só com a Waka. Sem envio automático, o [Slack Connect](channel-slack.md) manda respostas e posts por DM para revisão. Só o destinatário decide em 24 horas. Aprovar envia texto e arquivos ao destino indicado e publica novos Docs para quem tiver o link. Mudanças exigem nova revisão. Recusar descarta rascunho e novos Docs intactos.
 
 ## Como usar
 

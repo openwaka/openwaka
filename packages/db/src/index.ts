@@ -1,4 +1,5 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
+export * from "./custom-api";
 export * from "./connector-tool-policy";
 export * as tables from "./schema";
 export {
@@ -122,6 +123,8 @@ export type { McpServerRecord } from "./mcp-server";
 
 export {
   type DocActor,
+  type DocVisibility,
+  listDocAccessMembers,
   teamDocReader,
   teamDocPublisher,
   DOC_MAX_BYTES,
@@ -158,6 +161,7 @@ export {
   isHttpsDocImage,
   isValidDocAttachmentName,
   validateDocAttachmentBytes,
+  type DocSourceFormat,
   type DocAsset,
   type DocAttachment,
   type DocAttachmentDigest,

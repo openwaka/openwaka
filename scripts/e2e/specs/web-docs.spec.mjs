@@ -184,6 +184,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     }
     await checkLink(web.url, "Team link");
     await t.screenshot(page, "team-link", { caption: "Team links open on the app host and require a team account." });
+    await dialog.getByRole("radio", { name: "Public link" }).check();
     await dialog.getByRole("button", { name: "Enable public sharing" }).click();
     await checkLink(shareOrigin, "Public link");
     await t.screenshot(page, "public-link", { caption: "Enabling public sharing changes both the displayed and copied link." });
@@ -210,6 +211,7 @@ test("a member publishes and exports a Doc in chat, and anonymous readers reuse 
     await t.screenshot(visitor, "public-reader", { caption: "文档公开后，未登录读者打开同一版本；读者下载的 PDF 与聊天里导出的字节完全一致（同一版本只生成一次，第二次直接用缓存）。" });
     await page.bringToFront();
     await page.getByRole("button", { name: "Public", exact: true }).click();
+    await dialog.getByRole("radio", { name: "Team members" }).check();
     await dialog.getByRole("button", { name: "Disable public sharing" }).click();
     await dialog.getByRole("button", { name: "Confirm disable" }).click();
     await checkLink(web.url, "Team link");

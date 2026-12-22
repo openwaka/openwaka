@@ -112,6 +112,8 @@ async function teamsRoom(auth: MemberAuth, signal: AbortSignal): Promise<ChatAud
 
 const TURN_CACHE_TTL_MS = 10 * 60_000;
 const MAX_TURN_CACHE_ENTRIES = 512;
+// Definitions assembled together share a failed Teams check instead of each retrying it. A later step checks again.
+const TEAMS_FAILURE_TTL_MS = 10_000;
 
 export function principalCacheKey(principal: NonNullable<MemberAuth["current"]>): string {
   const attrs = principal.attributes ?? {};
@@ -220,6 +222,10 @@ export async function chatAudience(auth: MemberAuth, readScope?: AbortSignal | {
     if (cached) return cached;
     const result = readRoomOnce(auth, key);
     writeTurnCache(turnKey, result);
+    if (principal.authenticator === "waka-teams") void result.then((room) => {
+      const entry = turnReads.get(turnKey);
+      if (room === unknown && entry?.promise === result) entry.expiresAt = Date.now() + TEAMS_FAILURE_TTL_MS;
+    });
     return result;
   }
   return readRoomOnce(auth, key);
@@ -243,10 +249,18 @@ export async function turnChatAudience(ctx: TurnAudienceContext): Promise<ChatAu
     return chatAudience(ctx.session.auth, ctx.turn);
   }
   const turn = ctx.turn;
-  return ctx.memo(
-    ["chat-audience", principalCacheKey(principal), turn.id],
-    () => chatAudience(ctx.session.auth, turn),
-  );
+  const key = ["chat-audience", principalCacheKey(principal), turn.id];
+  if (principal.authenticator === "waka-slack") return ctx.memo(key, () => chatAudience(ctx.session.auth, turn));
+  // Teams throttles roster reads. Eve saves no result when a memo throws, so one failure does not limit the whole turn.
+  const failed = new Error("Teams room unverified");
+  return ctx.memo(key, async () => {
+    const room = await chatAudience(ctx.session.auth, turn);
+    if (room === unknown) throw failed;
+    return room;
+  }).catch((error) => {
+    if (error === failed) return unknown;
+    throw error;
+  });
 }
 
 export function teamAudience(audience: SlackAudience) {

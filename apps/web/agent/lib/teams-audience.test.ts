@@ -223,6 +223,37 @@ test("removed members, disabled Teams and disconnected installations stay closed
   await assertClosed(f.context("groupChat"));
 });
 
+test("a failed Teams check is shared within a step and tried again later in the turn", async t => {
+  const f = await teamsWorkspace(t);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const saved = new Map<string, unknown>();
+  let reads = 0;
+  const turn = { id: randomUUID() };
+  const read = (definition: string) => turnChatAudience({
+    session: f.context("channel").session, turn,
+    memo: async <T,>(key: unknown, load: () => Promise<T>) => {
+      const id = definition + JSON.stringify(key);
+      if (!saved.has(id)) { reads++; saved.set(id, await load()); }
+      return saved.get(id) as T;
+    },
+  });
+  f.state.mode = "denied";
+  assert.deepEqual(await Promise.all([read("docs"), read("skills")]), [unknown, unknown]);
+  assert.equal(saved.size, 0);
+  f.state.mode = "ok";
+  assert.deepEqual(await read("reminders"), unknown);
+  assert.equal(f.state.lookups, 0);
+  now += 10_001;
+  assert.equal((await read("docs")).audience, "group");
+  const { lookups } = f.state;
+  // A verified room stays fixed for the turn.
+  f.state.mode = "denied";
+  assert.equal((await read("docs")).audience, "group");
+  assert.equal((await read("skills")).audience, "group");
+  assert.deepEqual([f.state.lookups, saved.size, reads], [lookups, 2, 5]);
+});
+
 test("a cached Teams audience never carries over to another principal, room or external request", async t => {
   const f = await teamsWorkspace(t);
   const turn = { id: randomUUID() };

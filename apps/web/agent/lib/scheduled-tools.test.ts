@@ -236,7 +236,7 @@ test("tool availability matrix covers internal Web, DM and channel chats, Slack 
   const chat = ["manual", "ask_question", "aisa_set_budget", "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task"];
   const internal = ["connector_connect", "list_team_members"];
   const triggers = ["list_event_triggers", "create_event_trigger", "test_event_trigger", "manage_event_trigger"];
-  const interactive = [...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_disconnect", "delete_doc", "workspace_instructions", "update_workspace_instructions"];
+  const interactive = [...chat, ...internal, ...triggers, "usage_balance", "connector_list_tool_permissions", "connector_update_tool_permissions", "connector_rename_account", "connector_disconnect", "delete_doc", "workspace_instructions", "update_workspace_instructions"];
   const direct = ["connect_chat_app", "slack_channel_settings", "update_slack_channel_settings"];
   const history = ["read_slack_channel_history", "read_slack_channel_file"];
   const slack = [...history, "list_slack_channels"];

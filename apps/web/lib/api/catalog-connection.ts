@@ -24,7 +24,8 @@ import {
 import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
-import { unstable_cache } from "next/cache";
+// Eve loads this module with Node ESM, which requires the extension on Next's cache entry point.
+import { unstable_cache } from "next/cache.js";
 import {
   findOrganizationOAuthConfig,
   organizationOAuthConfigSlug,
@@ -770,15 +771,16 @@ export async function renameServiceAccount(
   service: string,
   id: string,
   rawLabel: unknown,
+  database: Database = db,
 ): Promise<{ ok: true; label: string } | Failure> {
   if (!parseServiceId(service)) return { ok: false, status: 400, error: "invalid_input" };
-  const row = await findAccountRow(actor, service, id);
+  const row = await findAccountRow(actor, service, id, database);
   if (!row) return { ok: false, status: 404, error: "not_found" };
   if (!canManageAccount(actor, row)) return { ok: false, status: 403, error: "forbidden_role" };
   const label = normalizeAccountLabel(rawLabel);
   if (!label) return { ok: false, status: 400, error: "invalid_input" };
   try {
-    const updated = await db
+    const updated = await database
       .update(tables.connection)
       .set({ accountLabel: label, ...(row.status === "active" ? { connectionRequestId: null } : {}) })
       .where(
@@ -802,8 +804,8 @@ export async function renameServiceAccount(
 }
 
 /** Look up an account the actor can see for this team's service. Check canManageAccount before changing it. */
-async function findAccountRow(actor: OrgActor, service: string, id: string) {
-  return db.query.connection
+async function findAccountRow(actor: OrgActor, service: string, id: string, database: Database = db) {
+  return database.query.connection
     .findFirst({
       where: { id, ...accountWhere(actor), provider: service, accountLabel: { isNotNull: true } },
       with: { owner: { columns: { userId: true } } },

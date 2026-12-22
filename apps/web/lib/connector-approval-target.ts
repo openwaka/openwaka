@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 
 export type ActionPin = { grant: string; connectionId: string; actionId: string; rawId: string; canAlwaysApprove: boolean };
 
-type ConnectorPin = "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
+type ConnectorPin = "connector-rename-target" | "connector-permissions-target" | "connector-disconnect-target" | "connector-batch-target" | "connector-action-target";
 
 /** A reconnect can replace the grant without changing the local row or its display name. */
 export function connectorGrant({ id, connectedAccountId, providerConfigId, subjectId, label, scope }: Pick<ConnectionAccount, "id" | "connectedAccountId" | "providerConfigId" | "subjectId" | "label" | "scope">) {

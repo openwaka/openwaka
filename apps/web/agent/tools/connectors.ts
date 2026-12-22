@@ -12,19 +12,23 @@ import {
   publicErrorCode,
 } from "@waka/connector-client";
 import {
+  ACCOUNT_LABEL_MAX, managedConnectionWhere, normalizeAccountLabel, type Database,
   db, markConnectionExpired, bulkSetConnectionToolPolicies, resetConnectionToolPolicies, listConnectionToolPolicies, readConnectionToolPolicy, setConnectionToolPolicy,
   type ConnectionAccount, type ToolPolicyMode,
 } from "@waka/db";
 import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
+import type { ApprovalResponsePolicy } from "eve/tools/approval";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import { selectedIndices } from "../../lib/batch-selection";
-import { isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
+import { parseServiceId, renameServiceAccount } from "../../lib/api/catalog-connection";
+import { canManageAccount, isOrgAdminRole, managesTeamAccount } from "../../lib/api/org-role";
 import { appBaseURL } from "../../lib/auth/origin";
 import { approveConnectorTarget, pendingActionPin, type ActionPin, connectorGrant, consumeConnectorTarget, rememberConnectorTarget } from "../../lib/connector-approval-target";
 import { connectModes, resolveChatConnectMode, SERVICE_ID_RE } from "../../lib/connector-connect-mode";
 import { deploymentOAuthApp } from "../../lib/connector-oauth-apps";
-import { batchPrompt, permissionPrompt, singlePrompt } from "../lib/connector-approval-copy";
+import { batchPrompt, permissionPrompt, renamePrompt, singlePrompt } from "../lib/connector-approval-copy";
 import { batchFingerprint, connectorActionId as actionId, connectorBatch, type ConnectorBatch } from "../lib/connector-batch";
 import { captureConversion } from "../../lib/analytics/server";
 import { notifyConnectorExpired } from "../../lib/notification-emails";
@@ -34,7 +38,7 @@ import { chatConnectionAccounts } from "../lib/connector-accounts";
 import { accountTools, connectorToolCatalog, lockManagedAccount, policyMetric } from "../../lib/api/connector-tools";
 import { defaultConnectorToolPolicy, resolveConnectorToolPolicy, outgoingConnectorAction } from "../lib/connector-approval";
 import { connectAuthKey, connectorSignIn, finishedSignIn, memberLocale, type ConnectTarget } from "../lib/connector-sign-in";
-import type { Locale } from "../../lib/locale";
+import { LOCALES, type Locale } from "../../lib/locale";
 import { externalOutput, summarizeResult, type OutputSession } from "../lib/external-output";
 import { isExternalSlackSender, sameInteractiveRequester, CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 
@@ -63,6 +67,16 @@ const permissionChange = z.object({
   service, account: execution.shape.account.unwrap(), scope: scopeInput, language,
   changes: z.array(z.object({ actionId, mode: z.enum(["off", "ask", "auto", "default"]) }).strict()).min(1).max(500).optional(),
   resetAll: z.boolean().optional(),
+}).strict();
+
+const renameAccountInput = z.object({
+  service: z.string().trim().min(1).describe("Connected service slug, e.g. gmail, linear, github."),
+  renames: z.array(z.object({
+    account: z.string().trim().min(1).describe("Exact current account label."),
+    scope: scopeInput.describe("Whether the account is personal or team."),
+    newName: z.string().trim().min(1).describe(`New display name (max ${ACCOUNT_LABEL_MAX} characters).`),
+  }).strict()).min(1).max(20).describe("One or more account renames for this service."),
+  language: z.enum(LOCALES).optional().describe("Language the person is writing in."),
 }).strict();
 
 const connectInput = z.object({
@@ -142,6 +156,25 @@ export function sameMemberConnectorResponder({ request, response }: {
   rejectedApproval(response.principal, "wrong_requester");
   return { status: "rejected" as const, reason: "Only the person who requested this action can confirm it." };
 }
+
+function accountChangeResponse(prefix: "connector-permissions-target" | "connector-rename-target"): ApprovalResponsePolicy {
+  return async ctx => {
+    const member = sameMemberConnectorResponder(ctx);
+    if (member.status !== "allowed") return member;
+    const principal = ctx.request.principal!;
+    const orgId = principal.attributes.orgId;
+    const key = JSON.stringify([ctx.session.id, ctx.request.callId]);
+    if (typeof orgId !== "string") return { status: "rejected", reason: "A linked member is required." };
+    if (ctx.response.decision === "deny") {
+      await consumeConnectorTarget(prefix, orgId, principal.principalId, key);
+    } else if (!await approveConnectorTarget(prefix, orgId, principal.principalId, key)) {
+      const reason = prefix === "connector-rename-target" ? "Request a fresh rename review." : "Request a fresh permission review.";
+      return { status: "rejected", reason };
+    }
+    return member;
+  };
+}
+
 type ActionResult = { ok: true; service: string; account: string; operationType: string; result: { output: unknown } };
 /** Chats that can show a private sign-in link. */
 const CHAT_CONNECT_CHANNELS = new Set(["waka-slack", "waka-teams", "waka-web", "waka-telegram", "waka-whatsapp"]);
@@ -163,7 +196,7 @@ function ownerOnly(account: ConnectionAccount, change: string) {
   return `Only ${account.sharedBy ?? "its owner"}, who shares the ${account.provider} account "${account.label}" with this person, can ${change} it.`;
 }
 
-function teamManagersOnly(account: ConnectionAccount, change: string) {
+function teamManagersOnly(account: Pick<ConnectionAccount, "provider" | "label">, change: string) {
   return `Only a team admin or the member who connected it can ${change} the team ${account.provider} account "${account.label}".`;
 }
 
@@ -567,6 +600,64 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
     });
     const pin = JSON.stringify([connectorGrant(account), !!input.resetAll, changes]);
     return { actor, account, changes, updates, pin, previous };
+  }
+
+  async function renameActor(auth: MemberAuth) {
+    const attrs = auth.current?.attributes;
+    if (sharedTeamsChat(auth) || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId || isExternalSlackSender(auth)) {
+      throw new Error("Renaming accounts requires an interactive internal chat.");
+    }
+    const audience = await connectorAudience(auth);
+    const member = await currentMember(auth);
+    const scope = memberScope(auth);
+    if (!member || !scope?.memberId || audience === "external-team") throw new Error("A verified internal member is required.");
+    return { ...member, organizationId: scope.orgId, memberId: scope.memberId, audience };
+  }
+
+  async function renamePlan(actor: Awaited<ReturnType<typeof renameActor>>, input: z.infer<typeof renameAccountInput>, tx?: Database) {
+    const service = parseServiceId(input.service);
+    if (!service) throw new Error("Invalid connector service. Select a service from the catalog.");
+    const sources = input.renames.map(entry => entry.account);
+    if (new Set(sources).size !== sources.length) throw new Error("List each current account only once.");
+    const database = tx ?? db;
+    const rows = await database.query.connection.findMany({
+      where: { ...managedConnectionWhere(actor.organizationId, actor.userId), provider: service, accountLabel: { in: sources } },
+      with: { owner: { columns: { userId: true } } },
+      orderBy: { id: "asc" },
+    });
+    // Lock in a stable order, then check the live owner, role and grant before writing anything.
+    if (tx) {
+      for (const row of rows) {
+        const locked = await lockManagedAccount(tx, actor, row.id);
+        if (!locked || locked.provider !== service || locked.ownerMemberId !== row.ownerMemberId) {
+          throw new Error("Account access changed. Request fresh approval.");
+        }
+        Object.assign(row, locked);
+      }
+    }
+    const targets = [];
+    for (const { account, scope, newName } of input.renames) {
+      if (actor.audience === "team" && scope === "personal") throw new Error("Personal connections require a direct chat.");
+      if (actor.audience === "personal" && scope === "team") throw new Error("Team accounts are disabled in Slack channels.");
+      const row = rows.find(r => r.accountLabel === account && r.ownerMemberId === (scope === "team" ? null : actor.memberId));
+      if (!row || (actor.audience === "personal" && await database.query.connectionMemberAccess.findFirst({
+        where: { connectionId: row.id }, columns: { memberId: true },
+      }))) throw new Error(`No accessible ${scope} ${service} account named "${account}" was found.`);
+      if (!canManageAccount(actor, row)) throw new Error(teamManagersOnly({ provider: service, label: account }, "rename"));
+      const to = normalizeAccountLabel(newName);
+      if (!to) throw new Error(`Use 1–${ACCOUNT_LABEL_MAX} characters without control characters for the new name of "${account}".`);
+      if (account === to) throw new Error(`"${account}" is unchanged. Omit it or choose a different name.`);
+      const grant = connectorGrant({ ...row, subjectId: row.remoteUserId, label: account, scope });
+      targets.push({ id: row.id, from: account, to, scope, grant, status: row.status });
+    }
+    const names = targets.map(target => target.to);
+    if (new Set(names).size !== names.length) throw new Error("Choose a distinct new name for each account.");
+    const taken = await database.query.connection.findFirst({
+      where: { organizationId: actor.organizationId, provider: service, accountLabel: { in: names }, id: { notIn: targets.map(t => t.id) } },
+      columns: { accountLabel: true },
+    });
+    if (taken) throw new Error(`The name "${taken.accountLabel}" is already taken for ${service}.`);
+    return { targets, pin: JSON.stringify([service, actor.memberId, targets]) };
   }
 
   async function resolveBatch(input: ConnectorBatch, ctx: Pick<ToolContext, "session" | "abortSignal">) {
@@ -1007,20 +1098,7 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
               return { type: "denied", reason: (error as Error).message };
             }
           },
-          async response(ctx) {
-            const member = sameMemberConnectorResponder(ctx);
-            if (member.status !== "allowed") return member;
-            const principal = ctx.request.principal!;
-            const orgId = principal.attributes.orgId;
-            const key = JSON.stringify([ctx.session.id, ctx.request.callId]);
-            if (typeof orgId !== "string") return { status: "rejected", reason: "A linked member is required." };
-            if (ctx.response.decision === "deny") {
-              await consumeConnectorTarget("connector-permissions-target", orgId, principal.principalId, key);
-            } else if (!await approveConnectorTarget("connector-permissions-target", orgId, principal.principalId, key)) {
-              return { status: "rejected", reason: "Request a fresh permission review." };
-            }
-            return member;
-          },
+          response: accountChangeResponse("connector-permissions-target"),
           prompt: ({ callId }) => approvalPrompts.get(callId) ?? "Permission review unavailable. Request a fresh review.",
         },
         async execute(raw, ctx) {
@@ -1044,6 +1122,63 @@ export function connectorTools(env: NodeJS.ProcessEnv = process.env, session?: O
             ...agentDimensions(ctx.session.auth.current), scope: account.scope, mode: policyMetric(updates), entry_point: "chat",
           });
           return { ok: true, service: input.service, scope: account.scope, account: account.label, updates };
+        },
+      }),
+      connector_rename_account: defineTool({
+        description: "Only when explicitly asked, rename 1–20 connected accounts of one service in Waka. Use exact current names and scopes. The requester confirms all changes together. This does not change sign-in or sharing.",
+        inputSchema: renameAccountInput,
+        availableInSubagents: false,
+        toModelOutput: projectOutput,
+        approval: {
+          async request(ctx) {
+            try {
+              const parsed = renameAccountInput.safeParse(ctx.toolInput);
+              if (!parsed.success) return {
+                type: "denied",
+                reason: `Invalid rename request. Provide a service and 1–20 accounts with exact names, scopes and new names of 1–${ACCOUNT_LABEL_MAX} characters.`,
+              };
+              const input = parsed.data;
+              const actor = await renameActor(ctx.session.auth);
+              const { targets, pin } = await renamePlan(actor, input);
+              const [name, locale] = await Promise.all([
+                serviceName(input.service, ctx.abortSignal), approvalLocale(input.language, ctx.session.auth),
+              ]);
+              const prompt = renamePrompt(name, targets, locale, ctx.session.auth.current!.authenticator);
+              await rememberConnectorTarget("connector-rename-target", actor.organizationId, actor.userId,
+                JSON.stringify([ctx.session.id, ctx.callId]), pin);
+              approvalPrompts.set(ctx.callId, prompt);
+              return "user-approval";
+            } catch (error) {
+              return { type: "denied", reason: (error as Error).message };
+            }
+          },
+          response: accountChangeResponse("connector-rename-target"),
+          prompt: ({ callId }) => approvalPrompts.get(callId) ?? "Rename review unavailable. Request a fresh review.",
+        },
+        async execute(raw, ctx) {
+          if (!ctx.approval) throw new Error("Renaming accounts requires approval.");
+          const input = parseToolInput(renameAccountInput, raw);
+          const actor = await renameActor(ctx.session.auth);
+          const key = JSON.stringify([ctx.session.id, ctx.callId]);
+          const approved = await consumeConnectorTarget("connector-rename-target", actor.organizationId, actor.userId, key);
+          if (!approved?.startsWith("approved:")) throw new Error("Request fresh approval to rename accounts.");
+          const renamed = await db.transaction(async tx => {
+            const { targets, pin } = await renamePlan(actor, input, tx);
+            if (approved !== "approved:" + pin) throw new Error("The accounts or names changed. Request fresh approval.");
+            async function rename(id: string, label: string) {
+              const result = await renameServiceAccount(actor, input.service, id, label, tx);
+              if (!result.ok) throw new Error(`No accounts were renamed (${result.error}). Check the names and request fresh approval.`);
+            }
+            // Free occupied destinations inside the transaction so chains and swaps respect the unique index.
+            const destinations = new Set(targets.map(t => t.to));
+            for (const target of targets) {
+              if (destinations.has(target.from)) await rename(target.id, randomUUID());
+            }
+            for (const target of targets) await rename(target.id, target.to);
+            return targets.map(({ from, to, scope }) => ({ from, to, scope }));
+          });
+          captureProductEvent("waka_connector_accounts_renamed", agentActor(ctx.session.auth.current, key), { batch_size: renamed.length });
+          return { ok: true, service: input.service, serviceName: await serviceName(input.service, ctx.abortSignal), renamed };
         },
       }),
       connector_disconnect: defineTool({
@@ -1155,7 +1290,7 @@ export default defineDynamic(async (ctx) => {
     if (!hasExternal) return null;
   }
   const tools = connectorTools(process.env, ctx.session, {
-    scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId),
+    scheduled: Boolean(ctx.session.auth.current?.attributes.scheduledOccurrenceId || ctx.session.auth.current?.attributes.scheduledSegmentId),
   });
   if (!tools || (!external && !sharedTeamsChat(ctx.session.auth))) return tools;
   return {

@@ -10,7 +10,7 @@ const publicNames = new Set([
   "schedule_task", "list_scheduled_tasks", "update_scheduled_task", "cancel_scheduled_task", "read_slack_channel_history", "read_slack_channel_file", "post_to_slack_channel", "list_slack_channels", "send_slack_dm",
   "create_slack_channel", "invite_to_slack_channel", "join_slack_channel",
   "publish_doc", "list_docs", "read_doc", "export_doc_pdf", "delete_doc", "aisa_search", "aisa_get_schema", "aisa_quote", "aisa_run", "aisa_set_budget",
-  "connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch",
+  "connector_search_actions", "connector_list_actions", "connector_get_action", "connector_execute_action", "connector_execute_batch", "connector_rename_account",
   "eve__tool", "eve__search", "eve__skill", "eve:load-skill", "eve__task_wait", "eve__task_cancel",
   "aisa", "skill-creator", "amazon-category-report", "docx", "pdf", "pptx", "xlsx",
 ]);

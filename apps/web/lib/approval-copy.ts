@@ -148,6 +148,9 @@ export const EVENT_APPROVAL_COPY = {
  */
 export function inferApprovalLocale(prompt: string | undefined, fallback: Locale = "en"): Locale {
   if (prompt) {
+    if (prompt.startsWith("Rename ")) return "en";
+    if (prompt.startsWith("Renomear ")) return "pt-BR";
+    if (/^[^\n]+-Kont(?:o|en) umbenennen\?/.test(prompt)) return "de";
     if (prompt.startsWith("Change tool permissions?") || prompt.startsWith("Run this lookup")) return "en";
     if (prompt.startsWith("Alterar permissões das ferramentas?")) return "pt-BR";
     if (prompt.startsWith("Tool-Berechtigungen ändern?") || prompt.startsWith("Diese Abfrage ")) return "de";

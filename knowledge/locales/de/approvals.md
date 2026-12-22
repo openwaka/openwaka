@@ -2,7 +2,7 @@
 id: approvals
 title: Freigaben
 summary: Einige Aktionen warten auf Ihre Freigabe, bevor Waka sie ausführt. Sie geben im Chat frei oder lehnen ab, und geplante Läufe geben nie von selbst frei.
-source: a53bad5f41f3
+source: 977e13d950fb
 ---
 
 ## Überblick
@@ -15,7 +15,7 @@ Diese Aktionen warten auf Freigabe:
 - [Einen Slack-Kanal erstellen, Personen einladen oder Waka einem Kanal beitreten lassen](slack-channel-management.md).
 - Bei Änderungen am [Kommunikationsstil oder den Anweisungen](personalization-and-brand-kit.md) im Chat muss der anfragende Admin zustimmen.
 - Verbundene Apps fragen standardmäßig vor Versand, Weiterleitung, Veröffentlichung, Rundsendung, Einladungen, Freigaben, Zahlungsanforderungen, Steuerbelegen wie NF-e oder NFS-e, destruktiven Aktionen und Kalenderänderungen mit Gästen oder Benachrichtigungen. Auch Änderungen der Tool-Berechtigungen im Chat erfordern Ihre Zustimmung.
-- Das Trennen eines verbundenen Drittanbieter-Kontos im Chat. Die Freigabe nennt den Dienst, den Kontonamen und ob es ein persönliches oder ein Teamkonto ist.
+- Konten im Chat umbenennen oder trennen. Prüfen Sie den Dienst, jeden Kontonamen und ob es sich um ein persönliches oder ein Teamkonto handelt.
 - Auf einem eigenen MCP-Server jedes Tool, das der Server nicht als schreibgeschützt kennzeichnet.
 - Das Erstellen geplanter Aufgaben. Ausgenommen ist ein einmaliger persönlicher Folgetermin in diesem Chat innerhalb von 7 Tagen ohne eigenes AIsa-Budget, wenn Sie weniger als 5 aktive Einzelaufgaben haben.
 - Änderungen an Anweisung, Zeitplan, Sichtbarkeit oder Slack-Kanal im Chat, das Fortsetzen einer Aufgabe oder das Erhöhen oder Aktivieren des AIsa-Budgets. Pausieren, Umbenennen und Budgetsenkungen gehen ohne Freigabe.

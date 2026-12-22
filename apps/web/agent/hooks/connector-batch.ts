@@ -11,6 +11,7 @@ export default defineHook({
       const name = call(ctx.view, data.callId)?.name;
       const prefix = name === "connector_disconnect" ? "connector-disconnect-target"
         : name === "connector_execute_batch" ? "connector-batch-target"
+        : name === "connector_rename_account" ? "connector-rename-target"
         : name === "connector_update_tool_permissions" ? "connector-permissions-target"
         : name === "connector_execute_action" ? "connector-action-target" : null;
       if (!prefix) return;

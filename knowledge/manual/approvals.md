@@ -19,7 +19,7 @@ Declining cancels the action. Waka asks before these actions.
 - [Creating or joining a Slack channel, or inviting people to one](slack-channel-management.md).
 - An admin changing the team’s communication style or workspace instructions in chat.
 - By default, connected apps ask before sending, forwarding, posting, broadcasting, inviting, sharing, requesting payment, issuing fiscal documents such as NF-e or NFS-e, deleting or changing calendars with guests or notifications. Changing tool permissions in chat also asks.
-- Disconnecting a connected third-party account from chat. The approval names the service, account name, and whether it is personal or team.
+- Renaming or disconnecting accounts in chat. Check the service, each name and whether the account is personal or team.
 - On a custom MCP server, any tool the server does not mark as read-only.
 - Creating a scheduled task. The exception is a short follow-up for this chat: a personal one-off task due within 7 days with no custom AIsa data budget, while you have fewer than 5 active one-off tasks.
 - In chat, changing a task’s instruction, schedule, visibility or Slack channel, resuming it or enabling or raising its AIsa budget. Pausing, renaming and lowering the budget skip approval.

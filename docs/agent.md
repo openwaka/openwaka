@@ -80,6 +80,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | `connector_search_actions` | Finds connector actions by keyword and lists the personal and team accounts the member can use, with the owner of those a teammate shares. | When the OOMOL connector is configured. |
 | `connector_list_actions` | Lists a service's actions. | Same. |
 | `connector_get_action` | Reads an action's schema and operation type (`read`, `write`, `destructive`). | Same. |
+| `connector_rename_account` | Rename [connected accounts](integrations.md#how-the-agent-uses-connectors) for one service with one requester confirmation. | Verified internal interactive chats where the requester manages the accounts. |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Review or change [account tool permissions](integrations.md#tool-permissions). Changes require the manager’s approval and a fresh check before saving. | Verified internal interactive chats. |
 | `connector_execute_batch` | Reviews and executes 2–20 outgoing calls on one connected account with a single approval. | Interactive chats with eligible accounts. |
 | `connector_execute_action` | Runs an action with a chosen account and scope. By default, outgoing and destructive actions need [approval](security.md#actions-that-need-a-members-approval). | Eligible chats and scheduled runs. |
@@ -135,6 +136,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connector_search_actions`, `connector_list_actions`, `connector_get_action`, `connector_execute_action` | Eligible accounts | External-enabled team accounts | Permitted actions | Team accounts only |
 | `connector_execute_batch` | With approval | With approval | — | — |
 | `connector_list_tool_permissions`, `connector_update_tool_permissions` | Visible accounts, changes require manager approval | — | — | — |
+| `connector_rename_account` | Account managers with approval | — | — | — |
 | `connector_connect`, `connector_disconnect` | Supported chats | — | — | — |
 | Custom MCP | Ready servers | External-enabled servers | Read-only | Read-only |
 | [Memory](#conversation-memory) | By audience | Team and channel | Read team and personal, write task in task mode | Read team, write task only |

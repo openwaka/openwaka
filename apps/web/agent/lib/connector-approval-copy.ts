@@ -235,9 +235,29 @@ export function permissionPrompt(
     copy.heading, `${render(input.service)} · ${render(input.account)} (${scopeNames[input.scope][locale]})`,
     ...changes.map(({ actionId, from, to }) => `${render(actionId)} · ${copy[from ?? "default"]} → ${copy[to ?? "default"]}`),
   ].join("\n");
+  return reviewPrompt(prompt, channel);
+}
+
+function reviewPrompt(prompt: string, channel: string) {
   // Slack splits into plain-text sections. Never ask for consent to a clipped list on other transports.
   if (prompt.length > (channel === "waka-slack" ? 24_000 : limits[channel] ?? 1024)) {
     throw new Error("Review fewer changes at once or use web chat for the complete list.");
   }
   return prompt;
+}
+
+export function renamePrompt(
+  serviceName: string, changes: { from: string; to: string; scope: "personal" | "team" }[], locale: Locale, channel: string,
+) {
+  const render = (value: string) => displayText(value, channel === "waka-web");
+  const name = render(serviceName), count = changes.length;
+  const heading = {
+    en: count === 1 ? `Rename ${name} account?` : `Rename ${count} ${name} accounts?`,
+    zh: count === 1 ? `重命名 ${name} 账号？` : `重命名 ${count} 个 ${name} 账号？`,
+    "pt-BR": count === 1 ? `Renomear a conta do ${name}?` : `Renomear ${count} contas do ${name}?`,
+    de: count === 1 ? `${name}-Konto umbenennen?` : `${count} ${name}-Konten umbenennen?`,
+  }[locale];
+  return reviewPrompt([
+    heading, ...changes.map(({ from, scope, to }) => `• ${render(from)} (${scopeNames[scope][locale]}) → ${render(to)}`),
+  ].join("\n"), channel);
 }

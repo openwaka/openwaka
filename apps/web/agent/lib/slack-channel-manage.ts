@@ -36,6 +36,7 @@ class MissingScope extends Error {}
 const RECONNECT = "Waka's Slack connection does not have this permission yet. A team admin must reconnect Slack in Chat apps on the web once. Other Slack features keep working.";
 const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Waka with /invite @Waka.";
 const PERSON = "Only active full members of this Slack workspace can be invited, not guests, bots or people from other companies.";
+const ADMIN_ONLY = "Only Slack workspace admins or owners can ask Waka to create channels, so workspace channel-creation rules are respected.";
 const CHANGED = "The approved Slack request changed. Request a new approval.";
 const NOT_STARTED = "Nothing was changed in Slack. Tell the person why before requesting approval again.";
 const REFUSED = "The requester approved this on the card, but Slack refused it.";
@@ -110,14 +111,16 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
   return [...new Set(ids)];
 }
 
+/** `isWorkspaceAdmin` stays out of the plan: it is checked again before every write and never shown. */
 async function fullMember(botToken: string, teamId: string, id: string, signal: AbortSignal) {
   // The caller's deadline applies. requestSlack would give up on a profile after 700 ms.
   const info = await callSlackApi({ botToken, operation: "users.info", body: { user: id }, api: verificationApi(signal) }).catch(() => null);
   if (!info?.ok) throw new Error("Slack could not verify everyone right now. Try again shortly.");
-  const contact = slackContact(info.user as SlackUser, id, teamId);
+  const user = info.user as SlackUser;
+  const contact = slackContact(user, id, teamId);
   const result = contact && person(contact);
   if (!result) throw new Error(PERSON);
-  return result;
+  return { person: result, isWorkspaceAdmin: Boolean(user.is_admin || user.is_owner || user.is_primary_owner) };
 }
 
 async function existingChannel(
@@ -163,8 +166,9 @@ export async function prepareChannelPlan(auth: MemberAuth, request: ChannelReque
   // Guests can be team members too, but must not create channels or add people.
   const [requester, ...people] = await Promise.all(
     [slackUserId, ...ids.filter(id => request.action !== "create" || id !== slackUserId)].map(id => fullMember(botToken, teamId, id, deadline)));
+  if (request.action === "create" && !requester.isWorkspaceAdmin) throw new Error(ADMIN_ONLY);
   const plan: ChannelPlan = pinned ? { ...pinned, joinFirst } : {
-    connectionId, requester, request, channelId: channel?.id, isPrivate, joinFirst, people,
+    connectionId, requester: requester.person, request, channelId: channel?.id, isPrivate, joinFirst, people: people.map(({ person }) => person),
     channelName: channel?.name ?? (request.action === "create" ? request.name : ""),
   };
   return { plan, botToken };

@@ -113,7 +113,7 @@ for (const source of ["DDM", "CROOM"]) test("joined history and files are verifi
   if (dm) {
     assert.equal(local.count, 0);
     assert.equal(f.all("conversations.history")[0].channel, "DDM");
-    assert.match((await file.execute({ fileId: f.file.id }, f.ctx)).error, /not in this Slack channel/);
+    assert.match((await file.execute({ fileId: f.file.id }, f.ctx)).error, /Specify the channel where it was shared/);
   } else assert.equal(local.count, 0);
   for (const channel of ["sales", "#Sales", "<#CPUBLIC|sales>", "CPUBLIC", ...(dm ? ["#plan", "CSHARED"] : [])]) {
     const page = await history.execute({ channel }, f.ctx);

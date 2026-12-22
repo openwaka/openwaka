@@ -2,7 +2,7 @@
 id: sites
 title: Websites mit Live-Daten
 summary: Bitten Sie um eine Website oder ein Dashboard mit Live-Daten aus einem verbundenen Konto, wählen Sie die Felder und erfahren Sie, wann Daten aktualisiert werden oder enden.
-source: c2e1b9868c14
+source: 28a7976326ae
 ---
 
 ## Überblick
@@ -26,7 +26,7 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 - „Mach das Diagramm größer“ ändert nur die Seite. „Ergänze die Stadt des Kunden“ ändert, was andere sehen. Deshalb fragt Waka erneut.
 - Sie finden Ihre Website auf der Seite Docs mit der Kennzeichnung **Website**. Die Zeile unter dem Titel zeigt, wann die Daten zuletzt aktualisiert wurden.
 - Mit **Teilen** geben Sie mehr Personen Zugriff. Sie sehen vorher die Felder und bis zu drei Zeilen der sichtbaren Daten und wählen dann **Live-Daten teilen**.
-- Laden Sie die Website als HTML oder PDF herunter, um die Daten dieses Zeitpunkts zu behalten.
+- Laden Sie die Website als PDF herunter, um die Daten dieses Zeitpunkts zu behalten.
 
 ## Grenzen
 
@@ -37,9 +37,9 @@ Sie können Websites überall veröffentlichen, wo Sie Docs veröffentlichen kö
 - Wenn Sie ein Konto selbst neu verbinden, werden seine Sites weiter aktualisiert. Melden Sie sich beim selben externen Konto an, sonst zeigen die Sites die Daten des anderen.
 - Nutzt eine Website ein persönliches Konto, kann nur dessen Eigentümer sie mit mehr Personen teilen.
 - Wer eine Website öffnen kann, kann alle freigegebenen Felder erhalten, auch solche, die die Seite nicht zeigt. Lassen Sie alles weg, was diese Personen nicht haben sollen.
-- Ein Link auf einer Website öffnet sich erst, nachdem Sie die vollständige Adresse bestätigt haben. In einer heruntergeladenen Kopie öffnen sich Links nicht. Kopien behalten ihre Daten, auch wenn Sie das Teilen beenden.
+- Ein Link auf einer Website öffnet sich erst, nachdem Sie die vollständige Adresse bestätigt haben. Eine heruntergeladene PDF-Datei behält ihre Daten, auch wenn Sie das Teilen beenden.
 - Frühere Versionen zeigen die Seite ohne Daten. Beim Wiederherstellen bestätigen Sie die Daten, dann liest Waka sie neu.
-- Eine Website kann bis zu 10 Datenlisten mit jeweils bis zu 40 Feldern verbinden. Sehr alte Browser zeigen die Seite ohne Daten.
+- Eine Website kann bis zu 10 Datenlisten mit jeweils bis zu 40 Feldern verbinden. Öffnen Sie Websites in einem aktuellen Browser. Chrome, Edge und andere Chromium-Browser benötigen Version 152 oder neuer.
 
 ## Häufige Irrtümer
 

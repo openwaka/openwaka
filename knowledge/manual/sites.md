@@ -32,7 +32,7 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 - “Make the chart bigger” changes only the page. “Add the customer's city” changes what people see, so Waka asks again.
 - Find your site on the Docs page, where it is marked **Site**. The line under its title says when the data was last updated.
 - To let more people open it, use **Share**. You see the fields and up to three rows of what they will see, then choose **Share live data**.
-- Download it as HTML or PDF to keep the data from that moment.
+- Download it as PDF to keep the data from that moment.
 
 ## Limits and boundaries
 
@@ -43,9 +43,9 @@ You can publish sites wherever you can publish Docs. The data must come from a c
 - If you reconnect an account yourself, its sites keep updating. Sign in to the same outside account, or the sites show the data of the other one.
 - Only the owner of a personal account can share a site that uses it with more people.
 - Everyone who can open a site can get all approved fields, even those the page does not show. Leave out anything they should not have.
-- A link on a site opens only after you confirm its full address. Links in a downloaded copy do not open. Copies keep their data after you stop sharing.
+- A link on a site opens only after you confirm its full address. A downloaded PDF keeps its data after you stop sharing.
 - Earlier versions show the page without data. Restoring one asks you to confirm its data and reads it again.
-- A site can combine up to 10 lists of data, each with up to 40 fields. Very old browsers show the page without data.
+- A site can combine up to 10 lists of data, each with up to 40 fields. To see a site, use a current browser. Chrome, Edge and other Chromium browsers need version 152 or later.
 
 ## Common misconceptions
 

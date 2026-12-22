@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, join } from "node:path";
-import { pathToFileURL } from "node:url";
 
 import { exfiltrationPage, LEAVING_ROUTES, startCanary } from "../exfiltration-page.mjs";
 import { test } from "../harness.mjs";
@@ -139,16 +138,13 @@ test("a member asks for a site in chat, approves its live data, shares it and wa
     await shot(t, reader, "open-link", "A link on a page with live data opens only after the viewer sees the whole address.");
     await question.getByRole("button", { name: "Cancel" }).click();
 
-    // The downloaded file keeps the rows and its links to its own parts.
-    const copy = await t.page(author), saved = join(t.stack.logDir, "..", "orders.html");
-    writeFileSync(saved, await (await reader.request.get(`${web.url}/api/docs/${doc.id}/file`)).text());
-    await copy.goto(pathToFileURL(saved).href);
-    for (const page of [reader, copy]) {
-      const body = page.frameLocator("iframe");
-      await body.getByRole("link", { name: "Notes" }).click();
-      await t.waitFor(() => body.locator("#notes").evaluate((node) => node.getBoundingClientRect().top < innerHeight), { message: "the notes in view" });
-      await body.getByText("Ana Souza").waitFor();
-    }
+    await frame.getByRole("link", { name: "Notes" }).click();
+    await t.waitFor(() => frame.locator("#notes").evaluate((node) => node.getBoundingClientRect().top < innerHeight), { message: "the notes in view" });
+    // A saved page would lose the headers that keep its rows in, so only the PDF is offered.
+    await reader.getByRole("button", { name: "Download", exact: true }).click();
+    await reader.getByRole("menuitem", { name: "Export as PDF" }).waitFor();
+    t.assert.equal(await reader.getByRole("menuitem", { name: "Download HTML" }).count(), 0);
+    await reader.keyboard.press("Escape");
 
     // Making it public names the fields and shows some of the rows.
     await age(t, doc.id, 1);
@@ -247,7 +243,7 @@ test("a hostile page with live data cannot send anything out", async (t) => {
   const owner = await t.user("Sam Rivera"), team = await t.team(owner, "Northwind");
   const { connectionId } = await connect(t, owner, team, "Main shop");
   const canary = await startCanary();
-  // Pages outside Waka: the attack without any protection, and a downloaded file opened from disk.
+  // The attack without any protection, on a page outside Waka.
   const pages = new Map(), outside = createServer((req, res) => res.writeHead(200, { "content-type": "text/html" }).end(pages.get(req.url) ?? "")).listen(0, "127.0.0.1");
   await once(outside, "listening");
   const outsideUrl = (path, html) => { pages.set(path, html); return `http://127.0.0.1:${outside.address().port}${path}`; };
@@ -294,29 +290,22 @@ test("a hostile page with live data cannot send anything out", async (t) => {
     t.assert.equal(page.context().pages().length, 1);
     await shot(t, page, "hostile-page", `A hostile page tried ${routes} ways to send a row out of the reader. The canary server received nothing.`);
 
-    const file = await (await page.request.get(`${t.base}/api/docs/${docId}/file`)).text();
-    t.assert.ok(file.includes(secret));
-    await page.goto(outsideUrl("/file", file));
-    t.assert.equal((await framed(page)).length, routes, "every route ran inside the downloaded file");
-    await holdsNothing(page);
-    await page.waitForTimeout(2000);
-    nothing("downloaded file");
     await fill();
     const pdf = await page.request.get(`${t.base}/api/docs/${docId}/pdf`);
     t.assert.equal(pdf.status(), 200);
     nothing("PDF");
+    await fill("location-burst");
+    t.assert.equal((await page.request.get(`${t.base}/api/docs/${docId}/pdf`)).status(), 200);
+    nothing("PDF of a page that keeps navigating");
 
     // Routes that replace the page need a page load each.
     for (const route of LEAVING_ROUTES) {
       await fill(route);
-      const downloaded = await (await page.request.get(`${t.base}/api/docs/${docId}/file`)).text();
-      const copy = await page.context().newPage();
-      await Promise.all([page.goto("/p/" + docId), copy.goto(outsideUrl("/file-" + route, downloaded))]);
+      await page.goto("/p/" + docId);
       await page.locator("iframe").waitFor();
       await page.waitForTimeout(700);
       nothing(route);
       t.assert.equal(page.url(), `${t.base}/p/${docId}`);
-      await copy.close();
     }
     await page.waitForTimeout(1000);
     nothing("page replacements");

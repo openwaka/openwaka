@@ -392,6 +392,8 @@ test("interactive content uses an opaque offline frame and only managers see gra
   await events.none();
 });
 
+const FIREFOX = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:157.0) Gecko/20100101 Firefox/157.0";
+
 async function liveDoc(t: TestContext, visibility?: "specific") {
   const blobs = new MemoryBlobStore(), org = await makeTestOrg(), owner = await makeTestUser();
   t.after(async () => { await dropTestOrgs([org]); await dropTestUsers([owner]); });
@@ -414,7 +416,7 @@ async function liveDoc(t: TestContext, visibility?: "specific") {
 
 test("a live page shows its rows only inside the reader's frame, and never keeps a way out", async t => {
   const { blobs, actor, docId, publish, fill, first } = await liveDoc(t);
-  const input = { blobs, docId, userId: actor.userId, origin: "https://waka.example" };
+  const input = { blobs, docId, userId: actor.userId, origin: "https://waka.example", userAgent: FIREFOX };
   const frame = (destination?: string, site?: string) => docFileResponse({ ...input, mode: "frame", destination, site });
   const framed = await frame("iframe", "same-origin"), text = await framed.text();
   assert.match(text, /"rows":\[\{"id":1,"owner":\{"name":"Ana"\}\}\]/);
@@ -424,6 +426,7 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   for (const rule of ["connect-src 'none'", "img-src data: blob:", "frame-src 'none'", "form-action 'none'", "base-uri 'none'", "worker-src 'none'", "require-trusted-types-for 'script'", "trusted-types default"]) assert.ok(csp.includes(rule), rule);
   assert.doesNotMatch(csp, /popups|downloads|navigation|https:;/);
   assert.equal(framed.headers.get("x-dns-prefetch-control"), "off");
+  assert.equal(framed.headers.get("connection-allowlist"), `("https://waka.example${DOC_FRAME_SCRIPT_PATH}")`);
   assert.equal(framed.headers.get("cache-control"), "private, no-store");
   // Another frame, or a framed page replacing itself, gets nothing.
   for (const site of ["cross-site", "same-site", undefined]) await assert.rejects(frame("iframe", site), /not_found/);
@@ -436,12 +439,20 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
   }
   // Plain-HTTP hosts send no such headers. The reader passes the rows instead.
   assert.doesNotMatch(await (await frame()).text(), /"Ana"/);
-  const file = await docFileResponse({ ...input, mode: "inline" });
-  assert.match(file.headers.get("content-disposition")!, /^attachment/);
-  const body = await file.text();
-  assert.equal(Number(file.headers.get("content-length")), Buffer.byteLength(body));
-  assert.match(body, /<iframe sandbox="allow-scripts" title="Board &lt;1>" srcdoc="/);
-  assert.match(body, /&quot;Ana&quot;/);
+  // Chromium connects to the host of a blocked navigation, and only versions that know the allowlist stop it.
+  const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ", as = (userAgent?: string) => docFileResponse({ ...input, mode: "frame", destination: "iframe", site: "same-origin", userAgent });
+  for (const agent of [chrome + "Chrome/152.0.0.0 Safari/537.36", chrome + "HeadlessChrome/156.0.0.0 Safari/537.36", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"]) assert.match(await (await as(agent)).text(), /"Ana"/, agent);
+  for (const agent of [chrome + "Chrome/151.0.0.0 Safari/537.36 Edg/151.0.0.0", chrome + "Chrome/99.0.0.0 Safari/537.36", "curl/8", undefined]) await assert.rejects(as(agent), /browser_outdated/, agent);
+  const notice = docInlineFailure(new DocError("browser_outdated"));
+  assert.equal(notice.status, 400);
+  assert.match(await notice.text(), /Update your browser to see this site/);
+  // A saved page would have no headers to stop its connections, so a download is always the PDF.
+  for (const mode of ["inline", "attachment"] as const) {
+    const file = await docFileResponse({ ...input, mode, version: 1 });
+    assert.equal(file.status, 303);
+    assert.equal(file.headers.get("location"), `/api/docs/${docId}/pdf?version=1`);
+    assert.equal(await file.text(), "");
+  }
 
   // An old version keeps its page without rows, and the name follows the current version.
   await publish("two", { docId, expectedVersion: 1 });
@@ -460,7 +471,7 @@ test("a live page shows its rows only inside the reader's frame, and never keeps
 
 test("a page whose account was deleted still answers, without rows", async t => {
   const { blobs, actor, docId, data } = await liveDoc(t);
-  const input = { blobs, docId, userId: actor.userId }, read = async () => (await docDataResponse(input)).json();
+  const input = { blobs, docId, userId: actor.userId, userAgent: FIREFOX }, read = async () => (await docDataResponse(input)).json();
   assert.deepEqual((await read()).sources.orders.rows, [{ id: 1, owner: { name: "Ana" } }]);
   await db.delete(tables.connection).where(eq(tables.connection.id, data[0]!.connectionId));
   // The reader sends this to a page that is already open: no name has a source, so every callback gets an empty, stale result.
@@ -479,14 +490,14 @@ test("closing a public Doc stops outsiders at every address at once", async t =>
     const asked = await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true });
     const { confirm } = await asked.json() as { confirm: string };
     assert.equal((await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: confirm })).status, 200);
-    const outsider = { blobs, docId, userId: null }, snapshot = first.version.sourceSha256;
+    const outsider = { blobs, docId, userId: null, userAgent: FIREFOX }, snapshot = first.version.sourceSha256;
     const latest = { read: () => docDetailResponse(docId, null, undefined, blobs), data: () => docDataResponse(outsider),
       raw: () => docFileResponse({ ...outsider, mode: "frame", destination: "iframe", site: "same-origin" }), file: () => docFileResponse({ ...outsider, mode: "attachment" }),
       attachment: () => docAttachmentResponse({ ...outsider, name: "a.csv" }), pdf: () => exportDocPdf(outsider) };
     const past = { oldRaw: () => docFileResponse({ ...outsider, version: 1, mode: "frame" }), oldSnapshot: () => docFileResponse({ ...outsider, snapshot }),
       oldData: () => docDataResponse({ ...outsider, version: 1 }), oldAttachment: () => docAttachmentResponse({ ...outsider, version: 1, name: "a.csv" }) };
     const { pdf, ...rendered } = latest;
-    for (const [name, open] of Object.entries(rendered)) assert.equal((await open()).status, 200, name);
+    for (const [name, open] of Object.entries(rendered)) assert.equal((await open()).status, name === "file" ? 303 : 200, name);
     for (const [name, open] of Object.entries(past)) await assert.rejects(open(), /not_found/, name);
     assert.equal((await docManageResponse(actor, docId, { visibility: target })).status, 200);
     for (const [name, open] of Object.entries({ ...rendered, pdf, ...past })) await assert.rejects(open(), /not_found/, `${target}: ${name}`);

@@ -4,7 +4,7 @@ import { htmlLanguage, type Locale } from "../locale";
 import { appBaseURL } from "../auth/origin";
 import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
-import { db, deleteDoc, docDataConfirmation, docDataFile, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
+import { db, deleteDoc, docDataConfirmation, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_DATA_CSP, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
 import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 
@@ -45,9 +45,11 @@ export function docHtmlContentCsp(origin?: string, frame = false, live = false) 
   const runtime = url && ["http:", "https:"].includes(url.protocol) ? ` ${url.origin}${DOC_FRAME_SCRIPT_PATH}` : "";
   return `sandbox ${live ? "allow-scripts" : "allow-downloads allow-scripts allow-popups allow-popups-to-escape-sandbox"}; default-src 'none'; script-src 'unsafe-inline'${runtime}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'${live ? `; worker-src 'none'; ${DOC_DATA_CSP}` : ""}`;
 }
+/** All a page with live data may connect to: the reader's own script. */
+export const docConnectionAllowlist = (origin?: string) => origin ? `("${new URL(origin).origin}${DOC_FRAME_SCRIPT_PATH}")` : "()";
 export function docJson(body: unknown, status = 200) { return Response.json(body, { status, headers: HEADERS }); }
 export function docFailure(error: unknown) {
-  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403 })[error.code]);
+  if (error instanceof DocError) return docJson({ error: error.code }, ({ not_found: 404, forbidden: 403, missing_file: 410, version_conflict: 409, visibility_conflict: 409, invalid_doc: 400, unsupported_resources: 400, data_confirmation_required: 409, data_owner_required: 403, browser_outdated: 400 })[error.code]);
   return docJson({ error: "doc_unavailable" }, 503);
 }
 export function docVersionParam(url: URL) {
@@ -155,6 +157,12 @@ export function docInlineFailure(error: unknown, login?: { docId: string; versio
     "pt-BR": { title: "Documento indisponível", retry: "Atualize ou entre com uma conta autorizada.", signIn: "Entrar" },
     de: { title: "Dokument nicht verfügbar", retry: "Aktualisieren Sie die Seite oder melden Sie sich mit einem berechtigten Konto an.", signIn: "Anmelden" },
   }[locale];
+  if (error instanceof DocError && error.code === "browser_outdated") Object.assign(copy, {
+    en: { title: "Update your browser to see this site", retry: "This site shows live data. Open it in a current version of Chrome, Edge, Safari or Firefox, or download it as a PDF." },
+    zh: { title: "请更新浏览器后查看此站点", retry: "此站点包含实时数据。请用最新版 Chrome、Edge、Safari 或 Firefox 打开，或下载 PDF。" },
+    "pt-BR": { title: "Atualize seu navegador para ver este site", retry: "Este site mostra dados ao vivo. Abra em uma versão atual do Chrome, Edge, Safari ou Firefox, ou baixe em PDF." },
+    de: { title: "Aktualisieren Sie Ihren Browser, um diese Website zu sehen", retry: "Diese Website zeigt Live-Daten. Öffnen Sie sie in einer aktuellen Version von Chrome, Edge, Safari oder Firefox oder laden Sie sie als PDF herunter." },
+  }[locale]);
   const signIn = next ? `<a href="/login?next=${encodeURIComponent(next)}">${copy.signIn}</a>` : "";
 
   return new Response(`<!doctype html><html lang="${htmlLanguage(locale)}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${copy.title}</title><body style="font:16px system-ui;padding:32px"><h1>${copy.title}</h1><p>${copy.retry}</p>${signIn}</body></html>`, { status: docFailure(error).status, headers: { ...HEADERS, "content-type": "text/html; charset=utf-8", "content-security-policy": DOC_ERROR_CSP } });
@@ -173,21 +181,37 @@ export async function docDataResponse(input: { docId: string; userId: string | n
 
 type DocFileInput = { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal;
   /** The browser's Sec-Fetch-Dest and Sec-Fetch-Site. Plain-HTTP hosts do not get them. */
-  destination?: string | null; site?: string | null };
+  destination?: string | null; site?: string | null; userAgent?: string | null };
+
+/**
+ * Chromium connects to the host of a navigation before the policy stops it, so a page that keeps setting its own `location` can
+ * send its rows out in host names. Only `Connection-Allowlist` prevents that, from Chromium 152. Firefox and WebKit do not connect.
+ */
+function stopsConnections(userAgent = "") {
+  const chromium = /Chrom(?:e|ium)\/(\d+)/.exec(userAgent);
+  return chromium ? Number(chromium[1]) >= 152 : /(?:Firefox|AppleWebKit)\//.test(userAgent);
+}
 
 async function docLiveFileResponse(input: DocFileInput, f: Awaited<ReturnType<typeof openDocHtml>>, sources: Parameters<typeof withDocData>[1]) {
-  const snapshot = Buffer.from(await new Response(f.body).arrayBuffer());
-  const headers = { ...HEADERS, "content-type": "text/html; charset=utf-8", "x-dns-prefetch-control": "off" };
+  const elsewhere = async (location: string) => { await f.body.cancel(); return new Response(null, { status: 303, headers: { ...HEADERS, location } }); };
   if (input.mode !== "frame") {
-    const file = docDataFile(withDocData(snapshot, sources), f.doc.title);
-    return new Response(file, { headers: { ...headers, ...docFileHeaders(f.doc.title, f.version.number, "html"), "content-length": String(file.byteLength), "content-security-policy": docHtmlContentCsp(undefined, false, true) } });
+    // A saved page has no response headers, so nothing would stop its connections. A PDF runs no script.
+    const query = new URLSearchParams({ ...(input.version ? { version: String(input.version) } : {}), ...(input.snapshot ? { snapshot: input.snapshot } : {}) });
+    return elsewhere(`/api/docs/${encodeURIComponent(input.docId)}/pdf${query.size ? `?${query}` : ""}`);
   }
   // A security boundary, not a convenience: in a tab of its own the page could navigate away with its rows, and Chromium would
   // follow its speculation rules, which can send whole rows. Without proof of the frame, the reader sends them instead.
-  if (input.destination === "document") return new Response(null, { status: 303, headers: { ...HEADERS, location: docReaderPath(input.docId, input.version) } });
-  const page = withDocData(snapshot, input.destination === "iframe" ? sources : {});
+  if (input.destination === "document") return elsewhere(docReaderPath(input.docId, input.version));
+  if (!stopsConnections(input.userAgent ?? undefined)) { await f.body.cancel(); throw new DocError("browser_outdated"); }
+  const page = withDocData(Buffer.from(await new Response(f.body).arrayBuffer()), input.destination === "iframe" ? sources : {});
   return new Response(withDocFrameScript(new Blob([page]).stream(), page.byteLength), {
-    headers: { ...headers, ...docFileHeaders(f.doc.title, f.version.number, "html", "inline"), "content-security-policy": docHtmlContentCsp(input.origin, true, true) },
+    headers: {
+      ...docFileHeaders(f.doc.title, f.version.number, "html", "inline"),
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": docHtmlContentCsp(input.origin, true, true),
+      "connection-allowlist": docConnectionAllowlist(input.origin),
+      "x-dns-prefetch-control": "off",
+    },
   });
 }
 

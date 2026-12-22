@@ -1,15 +1,15 @@
 // The hostile page of web-live-docs in any browser, without the product stack. The headless shell the specs use has no
 // prerendering or preconnect, so open the printed address in a full browser: it runs every route in an unprotected page, in
-// the reader's policy and in a downloaded file, and lists what reached the canary.
+// the reader, and in the reader without its Connection-Allowlist header, and lists what reached the canary.
 //
 //   pnpm --filter @waka/web exec tsx ../../scripts/e2e/exfiltration-check.mjs
 import { createServer } from "node:http";
 
-import { docHtmlContentCsp } from "../../apps/web/lib/api/docs-api.ts";
-import { DOC_DATA_HEAD, docDataFile, withDocData } from "../../packages/db/src/doc-data.ts";
+import { docConnectionAllowlist, docHtmlContentCsp } from "../../apps/web/lib/api/docs-api.ts";
+import { DOC_DATA_HEAD, withDocData } from "../../packages/db/src/doc-data.ts";
 import { exfiltrationPage, LEAVING_ROUTES, startCanary } from "./exfiltration-page.mjs";
 
-const places = ["unprotected", "reader", "file"];
+const places = ["unprotected", "no-allowlist", "reader"];
 const canaries = Object.fromEntries(await Promise.all(places.map(async (place) => [place, await startCanary()])));
 const live = (place, route) => withDocData(Buffer.from(exfiltrationPage(canaries[place], route).replace("<head>", () => `<head><meta charset="utf-8">${DOC_DATA_HEAD}`)),
   { orders: { rows: [{ secret: "s3cret-row", route }], updatedAt: new Date().toISOString(), stale: false } });
@@ -41,7 +41,7 @@ async function compare(places, leaving) {
       await fetch(`/reset?place=${place}`);
       frame.src = `/${place}?route=${route}`;
       document.body.append(frame);
-      await wait(450);
+      await wait(route === "location-burst" ? 3000 : 450);
       const { hits, connections, packets } = await (await fetch(`/seen?place=${place}`)).json();
       if (hits.length || connections || packets) leaks[place].push(route);
       table.querySelector(`[data-route="${route}"][data-place="${place}"]`).textContent = hits.length ? "request" : connections ? "connection" : packets ? "packets" : "–";
@@ -59,9 +59,9 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/reset") { canary.reset(); return res.end(); }
   if (url.pathname === "/unprotected") return html(exfiltrationPage(canaries.unprotected, route));
   // As in the product: the reader page may frame only its own origin, and its frame is sandboxed.
-  if (url.pathname === "/reader") return html(`<meta http-equiv="Content-Security-Policy" content="frame-src 'self'"><iframe sandbox="allow-scripts" src="/reader-page${url.search}"></iframe>`, { "content-security-policy": "frame-src 'self'" });
-  if (url.pathname === "/reader-page") return html(live("reader", route).toString().replace(DOC_DATA_HEAD.slice(0, 40), (start) => repeated + start), { "content-security-policy": policy, "x-dns-prefetch-control": "off" });
-  if (url.pathname === "/file") return html(docDataFile(live("file", route), "Probe"));
+  const place = url.pathname.slice(1).replace("-page", "");
+  if (url.pathname === "/reader" || url.pathname === "/no-allowlist") return html(`<meta http-equiv="Content-Security-Policy" content="frame-src 'self'"><iframe sandbox="allow-scripts" src="/${place}-page${url.search}"></iframe>`, { "content-security-policy": "frame-src 'self'" });
+  if (url.pathname === "/reader-page" || url.pathname === "/no-allowlist-page") return html(live(place, route).toString().replace(DOC_DATA_HEAD.slice(0, 40), (start) => repeated + start), { "content-security-policy": policy, "x-dns-prefetch-control": "off", ...(place === "reader" ? { "connection-allowlist": docConnectionAllowlist() } : {}) });
   if (url.pathname !== "/") return res.writeHead(404).end();
   html(`<!doctype html><title>Ways out of a page with live data</title><style>body{font:14px system-ui;margin:24px}td,th{padding:2px 16px 2px 0;text-align:left}iframe{position:fixed;right:0;bottom:0;width:200px;height:120px}</style>
 <h1>What reached the canary</h1><p>Running…</p><table><tr><th>Route</th>${places.map((place) => `<th>${place}</th>`).join("")}</tr></table>

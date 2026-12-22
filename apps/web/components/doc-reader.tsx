@@ -365,10 +365,12 @@ export function DocReader({ docId, publicOrigin, publicDocs }: { docId: string; 
     : <DropdownMenuItem onClick={showAttachments}><Paperclip />{attachmentsLabel}</DropdownMenuItem>;
   const downloadItems = (
     <>
-      <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
-        {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
-        {htmlLabel}
-      </DropdownMenuItem>
+      {doc.live ? null : (
+        <DropdownMenuItem disabled={download.busy} onClick={() => void download.download()}>
+          {download.busy ? <Loader2 className="animate-spin" /> : <FileCode />}
+          {htmlLabel}
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem disabled={pdf.busy} onClick={() => void pdf.download()}>
         {pdf.busy ? <Loader2 className="animate-spin" /> : <FileDown />}
         {pdf.label}

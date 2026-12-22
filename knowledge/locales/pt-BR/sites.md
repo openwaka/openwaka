@@ -2,7 +2,7 @@
 id: sites
 title: Sites com dados ao vivo
 summary: Peça um site ou painel com dados ao vivo de uma conta conectada, escolha os campos visíveis, compartilhe e saiba quando os dados são atualizados ou param.
-source: c2e1b9868c14
+source: 28a7976326ae
 ---
 
 ## O que faz
@@ -26,7 +26,7 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 - “Aumente o gráfico” muda só a página. “Inclua a cidade do cliente” muda o que as pessoas veem, então a Waka pergunta de novo.
 - Encontre o site na página "Documentos", onde ele tem a marca **Site**. A linha abaixo do título mostra quando os dados foram atualizados.
 - Para liberar o acesso a mais pessoas, use **Compartilhar**. Você vê os campos e até três linhas do que elas verão e escolhe **Compartilhar dados ao vivo**.
-- Baixe em HTML ou PDF para guardar os dados daquele momento.
+- Baixe em PDF para guardar os dados daquele momento.
 
 ## Limites
 
@@ -37,9 +37,9 @@ Você pode publicar sites onde pode publicar Docs. Os dados precisam vir de uma 
 - Se você mesmo reconectar a conta, os sites continuam sendo atualizados. Entre na mesma conta externa, ou os sites mostrarão os dados da outra.
 - Só quem é dono de uma conta pessoal pode compartilhar com mais pessoas um site que a usa.
 - Quem pode abrir o site consegue obter todos os campos aprovados, mesmo os que a página não mostra. Deixe de fora o que essas pessoas não devem ter.
-- Um link no site só abre depois que você confirma o endereço completo. Em uma cópia baixada, os links não abrem. As cópias mantêm os dados mesmo quando você para de compartilhar.
+- Um link no site só abre depois que você confirma o endereço completo. O PDF baixado mantém os dados mesmo quando você para de compartilhar.
 - Versões anteriores mostram a página sem os dados. Ao restaurar uma delas, você confirma os dados e a Waka os lê de novo.
-- Um site pode reunir até 10 listas de dados, cada uma com até 40 campos. Navegadores muito antigos mostram a página sem os dados.
+- Um site pode reunir até 10 listas de dados, cada uma com até 40 campos. Abra os sites em um navegador atual. O Chrome, o Edge e outros navegadores baseados no Chromium precisam da versão 152 ou mais recente.
 
 ## Equívocos comuns
 

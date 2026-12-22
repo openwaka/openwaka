@@ -253,13 +253,3 @@ export function withDocData(snapshot: Uint8Array, views: Record<string, DocDataV
   if (start < 0) return bytes;
   return Buffer.concat([bytes.subarray(0, start), Buffer.from(`${DATA_OPEN}${docDataJson(views)}</script>`), bytes.subarray(start + EMPTY.length)]);
 }
-
-const attribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-
-/**
- * A downloaded page leaves the reader's protections behind. The file keeps them by framing the page in the same sandbox:
- * the frame inherits this policy, and `frame-src 'none'` stops it from navigating anywhere with the rows.
- */
-export function docDataFile(page: Uint8Array, title: string) {
-  return Buffer.from(`<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'; ${DOC_DATA_CSP}"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${attribute(title)}</title><style>html,body{margin:0;height:100%}iframe{display:block;width:100%;height:100%;border:0}</style></head><body><iframe sandbox="allow-scripts" title="${attribute(title)}" srcdoc="${attribute(Buffer.from(page).toString())}"></iframe></body></html>`);
-}

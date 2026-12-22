@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 
 import { db } from "./client";
 import {
-  DOC_DATA_HEAD, DOC_DATA_MAX_AGE_MS, DOC_DATA_MAX_BYTES, DocDataFailure, docDataFile, docDataFingerprint, docDataJson, docDataNames, docDataView,
+  DOC_DATA_HEAD, DOC_DATA_MAX_AGE_MS, DOC_DATA_MAX_BYTES, DocDataFailure, docDataFingerprint, docDataJson, docDataNames, docDataView,
   isDocDataSelection, selectDocRows, withDocData, type DocDataSource,
 } from "./doc-data";
 import { claimDocData, docDataSources, liveDocVersions, pruneDocData, settleDocData, dropConnectionDocData, stopConnectionDocData, stopServiceDocData } from "./doc-data-store";
@@ -79,13 +79,6 @@ test("rows cannot leave the JSON element", () => {
   assert.equal(page.match(/<\/script/g)?.length, 2);
   // Replacement patterns in the rows are data too.
   assert.ok(withDocData(Buffer.from(DOC_DATA_HEAD), { a: { ...views.orders, rows: ["$1$`$$"] } }).includes("$1$`$$"));
-});
-
-test("a downloaded page keeps the reader's frame around itself", () => {
-  const file = docDataFile(Buffer.from(`<p title="a&quot;b">"quoted" & <b>bold</b></p>`), `"><script>x</script>`).toString();
-  assert.match(file, /frame-src 'none'/);
-  assert.match(file, /<iframe sandbox="allow-scripts" title="&quot;>&lt;script>/);
-  assert.ok(file.includes(`srcdoc="&lt;p title=&quot;a&amp;quot;b&quot;>&quot;quoted&quot; &amp; &lt;b>bold&lt;/b>&lt;/p>"`));
 });
 
 test("definitions compare by meaning; only literal names are read from a page", () => {

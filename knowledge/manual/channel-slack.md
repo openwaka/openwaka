@@ -31,7 +31,7 @@ Waka greets new channels, listing team tools in verified internal ones with team
 
 Admins can set a [channel model](model-selection.md). Try `!fast` or `!deep` for one reply.
 
-1. Choose **Add to Slack** on Waka’s Slack page. [No account needed](who-can-use-waka.md): Waka signs you in, sets up your team and connects Slack for everyone. Admins can also ask in web chat or use Chat apps. Approve in the same browser within 10 minutes.
+1. Choose **Add to Slack** on Waka’s Slack page. [No account needed](who-can-use-waka.md): Waka signs you in, sets up your team and connects Slack for everyone. Admins can ask in web chat or use Chat apps. Approve in the same browser within 30 minutes.
 2. After setup or in **Manage channels → Add to channels**, admins can add public channels (pick shared ones individually), [ask Waka to join](slack-channel-management.md), or use `/invite @Waka` (private channels). DMs need no invite.
 3. Full team members can press **Stop** or send `!stop` to stop a thread’s latest reply (or your own in DM). Waka names who stopped it; scheduled runs continue.
 4. Waka follows threads for 7 days after each post, file or greeting. Reply without @Waka. In channels, `!mute` pauses thread replies for 7 days but keeps context. Mention Waka to resume sooner.
@@ -47,7 +47,7 @@ Disconnect in Chat apps or uninstall in Slack to stop replies and clear cached m
 - A unique `@Name` can notify a teammate in internal channels. Names stay plain in DMs, previews and Slack Connect.
 - DMs can use personal and team resources. Verified internal rooms can use team files, tasks, Docs, MCP servers and skills. Turning off **Team accounts in Slack channels** in Chat apps limits eligible internal rooms to the requester’s [private accounts](connected-accounts.md) and disables external-enabled team accounts too. Replies can be public.
 - By default, Slack Connect, guest and unverified rooms use temporary files. Review drafts, files and new Docs in your DM within 24 hours. Posting makes new Docs public to anyone with the link. Changed Docs need a new review. **Reject** discards the draft and unchanged new Docs.
-- Disconnect a previous team first. Retry if approval expires.
+- Disconnect the old team first. Retry or use web chat if available.
 - Only full members on the team can reply without a mention. Waka ignores bots and top-level posts without @Waka.
 - While Waka waits for approval, an answer or sign-in, you can request changes without @Waka. A plain “yes”, “ok” or a reply tagging others leaves the card open.
 - Slack-only members have team and channel memory but no console access, admin roles or personal memory. Signing in to Waka with Slack makes them regular members with console access and personal memory.

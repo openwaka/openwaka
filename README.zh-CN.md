@@ -115,7 +115,7 @@ https://github.com/user-attachments/assets/55673b83-56bd-462c-9376-cb94fe657dba
 - **[操作审批](docs/security.md#actions-that-need-a-members-approval)** — 对外发送和破坏性的连接器操作、非只读的 MCP 工具、超出预算的付费查询、大多数新建的定时任务，以及会话花费达到上限，都会等成员批准。定时任务运行时无法批准，这类操作会被拒绝。
 - **[内置技能](docs/skills.md#waka-provided-skills)** — Word、Excel、PowerPoint 和 PDF，以及广告库、亚马逊类目、B2B 线索、红人外联、竞品网站、关键词、社媒趋势、需求信号、用户评价、账号追踪、中文社媒内容和 AI 搜索可见度等调研。
 - **[记忆](docs/agent.md#conversation-memory)** — 团队、个人和频道记忆：一个成员教会 Waka 的事能帮到全队，个人信息不会外泄。
-- **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.5。
+- **[模型](docs/deploy/env.md)** — Vercel AI Gateway 上的任意模型，用 `WAKA_MODEL` 设置，默认 Claude Sonnet 5.6。
 - **[团队](docs/auth-and-teams.md)** — 管理员可以邀请成员、分配角色，并通过[自定义 MCP 服务](docs/integrations.md#custom-mcp-servers)接入内部工具。部署时可配置[登录方式](docs/auth-and-teams.md#sign-in-methods)。
 - **[额度](docs/billing.md)** — 启用计费后，成员可以在账单页查看团队共享的预付余额和用量。配置 Stripe 后，管理员可以为团队充值。
 - **[多语言控制台](knowledge/locales/zh/console-overview.md)** — 在个人资料中选择英文、简体中文、巴西葡萄牙语或德语。Waka 会按你最近一条消息的语言回复。

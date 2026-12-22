@@ -4,7 +4,7 @@ import { test } from "../harness.mjs";
 
 const models = {
   "Workspace default": ["Gemini 4 Neon", "google/gemini-4-neon"],
-  "Your personal default": ["Claude Opus 5.5", "anthropic/claude-opus-5.5"],
+  "Your personal default": ["Claude Opus 5.6", "anthropic/claude-opus-5.6"],
   "!fast": ["Gemini 3.8 Flash", "google/gemini-3.8-flash"],
   "!deep": ["GPT-6.3 Astra", "openai/gpt-6.3-astra"],
 };
@@ -15,7 +15,7 @@ test("model settings survive reload and commands route only the requested Web re
   const calls = [];
   const gateway = createServer(async (req, res) => {
     if (req.url === "/v1/models/catalog") {
-      const ids = ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", ...Object.values(models).map(([, id]) => id)];
+      const ids = ["anthropic/claude-sonnet-5.6", "anthropic/claude-haiku-5.5", ...Object.values(models).map(([, id]) => id)];
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({
         models: ids.map(slug => {
           const [provider, providerModelId] = slug.split("/");

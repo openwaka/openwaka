@@ -117,6 +117,7 @@
   "slackAddHint": "Você aprova a Waka no Slack e volta para cá.",
   "slackSetupAdmin": "Depois de ativado, sua equipe pode adicionar a Waka ao Slack.",
   "slackResultConnected": "O Slack está conectado.",
+  "slackUseWeb": "Usar o chat na web por enquanto",
   "slackResultDenied": "Você cancelou no Slack, então ele não foi conectado.",
   "slackResultInvalidState": "Essa aprovação do Slack expirou ou foi aberta em outro navegador. Clique em Adicionar ao Slack de novo.",
   "slackResultForbidden": "Só administradores da equipe podem adicionar a Waka ao Slack.",

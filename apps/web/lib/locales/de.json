@@ -117,6 +117,7 @@
   "slackAddHint": "Sie geben Waka in Slack frei und kehren dann hierher zurück.",
   "slackSetupAdmin": "Sobald es aktiviert ist, kann Ihr Team Waka zu Slack hinzufügen.",
   "slackResultConnected": "Slack ist verbunden.",
+  "slackUseWeb": "Vorerst den Webchat nutzen",
   "slackResultDenied": "Sie haben in Slack abgebrochen, daher ist Slack nicht verbunden.",
   "slackResultInvalidState": "Diese Slack-Freigabe ist abgelaufen oder wurde in einem anderen Browser geöffnet. Klicken Sie erneut auf „Zu Slack hinzufügen“.",
   "slackResultForbidden": "Nur Team-Admins können Waka zu Slack hinzufügen.",

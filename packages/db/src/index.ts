@@ -1,6 +1,5 @@
 export { db, transaction, requireRow, hasDatabaseError, type Database, whereSql, type Where, nullable } from "./client";
 export * from "./connector-tool-policy";
-export * from "./usage-reports";
 export * as tables from "./schema";
 export {
   billingEnabled,
@@ -8,7 +7,7 @@ export {
   readCreditMarkup,
   markedUpMicros,
 } from "./credits";
-export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type TopUpSource } from "./credit-grants";
+export { creditBalanceSql, deductCredits, ensureStarterCredits, grantManualCredits, grantStripeCredits, listActiveCreditGrants, readCreditBalance, readCreditPeriod, readStarterOffer, readStarterRewards, revokePlatformCredits, type CreditDeduction, type TopUpSource } from "./credit-grants";
 export { starterClaimHashes } from "./starter-claim";
 
 export {
@@ -229,6 +228,7 @@ export {
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
   SLACK_PURGE_PREFIX,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
   withDeletionLocks,
   type EveMemorySlot,

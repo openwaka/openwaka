@@ -16,6 +16,7 @@ import {
   eveMemoryObjectKey,
   loadKeptMemberCleanupSnapshot,
   loadOrgDeletionSnapshot,
+  USAGE_ALERT_PREFIX,
   withDeletionLock,
 } from "./deletion";
 import * as tables from "./schema";
@@ -51,6 +52,7 @@ describe("packages/db deletion primitives", () => {
     const putText = (key: string, text: string) => objects.put(key, Buffer.from(text), { contentType: "text/plain" });
 
     try {
+      await db.insert(tables.chatStateCache).values([orgA, orgB].map(org => ({ keyPrefix: USAGE_ALERT_PREFIX, cacheKey: org + ":period:70", value: "1" })));
       await db.insert(tables.workspaceUsageReport).values({ organizationId: orgA, status: "ready", reportMarkdown: "Summary" });
       await db.insert(tables.slackConnection).values({
         organizationId: orgA,
@@ -159,6 +161,8 @@ describe("packages/db deletion primitives", () => {
       // Verify DB cleanup
       assert.equal(await db.$count(tables.organization, eq(tables.organization.id, orgA)), 0);
       assert.equal(await db.$count(tables.workspaceUsageReport, eq(tables.workspaceUsageReport.organizationId, orgA)), 0);
+      const alerts = await db.query.chatStateCache.findMany({ where: { keyPrefix: USAGE_ALERT_PREFIX }, columns: { cacheKey: true } });
+      assert.deepEqual(alerts, [{ cacheKey: orgB + ":period:70" }]);
       assert.equal(await db.$count(tables.chat, eq(tables.chat.id, webChat!.id)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, exclusiveSlackUser)), 0);
       assert.equal(await db.$count(tables.user, eq(tables.user.id, sharedSlackUser)), 1);

@@ -14,7 +14,8 @@ import { CONSOLE_HOME, sanitizeNextPath } from "@/lib/auth/post-auth-destination
 import type { LegalLinks } from "@/lib/auth/legal-links";
 import type { SocialProviders } from "@/lib/auth/social-providers";
 import { useLocale, type TranslationKey } from "@/lib/i18n";
-import { slackLoginNotice } from "@/lib/slack-connection-view";
+import { useSlackNotice, useSlackReturn } from "@/lib/analytics/slack-interactions";
+import { slackLoginNotice, slackResultNotice } from "@/lib/slack-connection-view";
 
 function socialCallbackURL(nextParam: string | null): string {
   const safeNext = sanitizeNextPath(nextParam);
@@ -35,9 +36,12 @@ export function LoginForm({
   const searchParams = useSearchParams();
   const nextParam = searchParams.get("next");
   const accountDeleted = searchParams.get("deleted") === "1";
-  const slackNotice = slackLoginNotice(searchParams.get("slack"));
+  const slackResult = searchParams.get("slack");
+  const slackNotice = slackLoginNotice(slackResult);
   const { data: session, isPending, isInitialPending, refetch } = useSignInSession();
   const userId = session?.user.id;
+  useSlackReturn("login", null, slackResult !== null);
+  useSlackNotice("login", !isInitialPending && !userId && slackNotice ? slackResultNotice(slackResult)?.result : undefined);
   const [socialErrorKey, setSocialErrorKey] = useSocialCallbackError();
   const [postAuthErrorKey, setPostAuthErrorKey] = useState<TranslationKey | null>(null);
   const [downloadPath, setDownloadPath] = useState<string | null>(null);

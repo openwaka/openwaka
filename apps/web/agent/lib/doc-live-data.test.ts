@@ -8,6 +8,9 @@ import { dropTestUsers, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq } from "drizzle-orm";
 import type { ToolContext } from "eve/tools";
 
+import { captureProductEvents, ownProperties } from "../../lib/analytics/capture-fixture";
+import { docLiveData } from "../../lib/api/doc-data";
+import { docManageResponse } from "../../lib/api/docs-api";
 import { sealCredentials } from "../../lib/api/custom-api-config";
 import { inferApprovalLocale } from "../../lib/approval-copy";
 import { LOCALES } from "../../lib/locale";
@@ -297,5 +300,62 @@ test("cards read as one language in all four, on every surface", async t => {
       assert.match(slack, /crm\.list_orders \{"status":"open","limit":50\}/);
     }
     assert.equal(headings.size, LOCALES.length);
+  });
+});
+
+test("product events count changes of live data and reads, never what was read", async t => {
+  const { f, publish, card, actor, state } = await setup(t);
+  const events = captureProductEvents(t);
+  const seen: string[] = [];
+  const next = async (count: number) => {
+    const sent = [];
+    for (let index = 0; index < count; index++) sent.push(await events.next());
+    await events.none();
+    seen.push(JSON.stringify(sent));
+    return Object.fromEntries(sent.map(event => [event.event, ownProperties(event)]));
+  };
+  await inTurn(async () => {
+    const refused = card({ title: "Board", html: page("one"), data: [orders] });
+    await refused.request();
+    await refused.answer("deny");
+    await assert.rejects(async () => refused.execute(), /fresh approval/);
+    await events.none();
+    const { docId } = await publish({ title: "Board", html: page("one"), data: [orders] }) as { docId: string };
+    const common = { org_id: f.orgId, product: "waka" };
+    const added = await next(3);
+    assert.deepEqual(added.waka_doc_data_changed, { ...common, source: "agent", action: "added", source_count: 1, personal: false, surface: "chat" });
+    assert.deepEqual(added.waka_doc_data_refreshed, { ...common, source: "web", provider_class: "catalog", outcome: "success" });
+    // The same page and sources again change nothing. A new page alone is not a change of live data.
+    await publish({ docId, expectedVersion: 1, html: page("one") });
+    await events.none();
+    state.items = "not a list";
+    await publish({ docId, expectedVersion: 1, html: page("two") });
+    assert.deepEqual((await next(1)).waka_doc_data_refreshed, { ...common, source: "web", provider_class: "catalog", outcome: "failure", reason: "shape" });
+    // Viewers inside the backoff do not read, so they do not count.
+    const found = await readDoc({ ...actor, docId });
+    await Promise.all([docLiveData(found, true), docLiveData(found, true)]);
+    await events.none();
+    const { currentVersionId } = found, sources = await docDataSources(currentVersionId);
+    await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true });
+    await events.none();
+    await docManageResponse(actor, docId, { visibility: "public", confirmPublic: true, confirmData: docDataConfirmation(currentVersionId, sources, "public", []) });
+    assert.equal((await next(1)).waka_doc_visibility_changed!.live, true);
+    await publish({ docId, expectedVersion: 2, html: "<!doctype html><html><head></head><body>Plain</body></html>", data: [] });
+    assert.deepEqual((await next(1)).waka_doc_data_changed, { ...common, source: "agent", action: "removed", source_count: 0, personal: false, surface: "chat" });
+  });
+  assert.doesNotMatch(seen.join(), /Board|orders|crm|Main store|owner|items|not a list|Ana/);
+  assert.equal(seen.length, 4);
+});
+
+test("switched-off analytics and a failing collector leave publishing unchanged", async t => {
+  const { publish, sources } = await setup(t);
+  await inTurn(async () => {
+    const quiet = await publish({ title: "Quiet", html: page("one"), data: [orders] });
+    captureProductEvents(t, () => { throw new Error("collector is down"); });
+    const loud = await publish({ title: "Loud", html: page("one"), data: [orders] });
+    for (const { docId, data } of [quiet, loud]) {
+      assert.deepEqual(data, [{ name: "orders", rows: 1, loaded: true }]);
+      assert.equal((await sources(docId as string)).length, 1);
+    }
   });
 });

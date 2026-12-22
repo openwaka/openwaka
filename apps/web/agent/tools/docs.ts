@@ -37,7 +37,7 @@ import { defineDynamic, defineTool, type ToolContext } from "eve/tools";
 import { z } from "zod";
 
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { docLiveData } from "../../lib/api/doc-data";
+import { captureDocDataChange, docLiveData } from "../../lib/api/doc-data";
 import { exportDocPdf } from "../../lib/api/doc-pdf";
 import { docVersionParam, restoreDocVersion } from "../../lib/api/docs-api";
 import { inferApprovalLocale } from "../../lib/approval-copy";
@@ -810,6 +810,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         if (!review && !updating && result.changed && result.version.number === 1) {
           captureProductEvent("waka_artifact_created", { userId, orgId, source: "agent", key: result.doc.id, at: result.version.createdAt }, { kind: "doc", visibility: result.doc.visibility, source_format: result.version.sourceFormat });
         }
+        await captureDocDataChange(result, actor, "chat");
         // The first reader gets rows at once. A failed read shows on the page and is tried again on the next view.
         const loaded = await docLiveData({ ...result, currentVersion: result.version.number }, true).catch(() => null);
         return {

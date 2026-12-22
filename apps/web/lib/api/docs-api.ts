@@ -6,7 +6,7 @@ import { docsPublicOrigin } from "../docs-origin";
 import { DOC_FRAME_SCRIPT_PATH, withDocFrameScript } from "./doc-frame";
 import { db, deleteDoc, docDataConfirmation, docDataFile, docDataSources, docKind, liveDocVersions, withDocData, listDocs, listDocAccessMembers, listDocVersionAttachments, listDocVersions, readDoc, openDocAttachment, openDocHtml, restoreDoc, updateDocWithPreviousVisibility, DocError, DOC_SNAPSHOT_SHA256, type BlobStore, type DocActor, type DocVisibility, type DocAttachmentMeta } from "@waka/db";
 import { docReaderPath } from "../doc-path";
-import { describeDocData, docLiveData } from "./doc-data";
+import { captureDocDataChange, describeDocData, docLiveData } from "./doc-data";
 
 export const DOC_ROBOTS_HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 export const DOC_ROBOTS_METADATA = {
@@ -122,7 +122,8 @@ export async function docManageResponse(actor: DocActor & { role?: string }, doc
   if (updated instanceof Response) return updated;
   const { doc, previousVisibility } = updated;
   if (doc.visibility !== previousVisibility) {
-    captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined });
+    const live = await readDoc({ ...actor, docId }).then(found => liveDocVersions([found.currentVersionId])).then(ids => ids.size > 0, () => undefined);
+    captureProductEvent("waka_doc_visibility_changed", { userId: actor.userId, orgId: actor.organizationId }, { from_scope: previousVisibility, to_scope: doc.visibility, actor_role: actor.role ? isOrgAdminRole(actor.role) ? "admin" : "member" : undefined, live });
   }
   return docJson(doc);
 }
@@ -142,6 +143,7 @@ export async function restoreDocVersion(actor: DocActor, docId: string, { versio
   captureProductEvent("waka_doc_version_restored", {
     userId: actor.userId, orgId: actor.organizationId, key: restored.version.id, at: restored.version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
   }, { source_surface: surface });
+  await captureDocDataChange(restored, actor, surface);
   return restored;
 }
 export async function docDeleteResponse(actor: DocActor, docId: string, blobs: BlobStore) { return docJson(await deleteDoc(actor, docId, blobs)); }
@@ -166,7 +168,7 @@ export async function docDataResponse(input: { docId: string; userId: string | n
   const found = await readDoc(input);
   const live = input.snapshot === undefined || found.version.sourceSha256 === input.snapshot ? await docLiveData(found, true) : null;
   if (!live) throw new DocError("not_found");
-  return docJson(live);
+  return docJson({ ...live, currentVersion: found.currentVersion });
 }
 
 type DocFileInput = { blobs: BlobStore; docId: string; userId: string | null; version?: number; snapshot?: string; mode?: DocFileMode; origin?: string; signal?: AbortSignal;

@@ -386,11 +386,11 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
       if (updating && input.expectedVisibility !== undefined && doc.visibility !== input.expectedVisibility) throw new DocError("visibility_conflict");
       const current = latest ? await docDataSources(latest.id, tx) : [];
       const data = input.data ?? current;
-      const dataChanged = docDataFingerprint(data) !== docDataFingerprint(current);
-      if (latest && dataChanged) {
+      const dataChange = docDataFingerprint(data) === docDataFingerprint(current) ? null : !current.length ? "added" as const : data.length ? "changed" as const : "removed" as const;
+      if (latest && dataChange) {
         await requireDataConfirmed(tx, input.actor, input.restoredVersionId ?? latest.id, data, doc.visibility, await sharedMembers(tx, id), input.confirmData);
       }
-      if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChanged && !input.forceVersion) return { doc, version: latest, changed: false, dataChanged };
+      if (latest && latest.sourceSha256 === meta.sourceSha256 && !dataChange && !input.forceVersion) return { doc, version: latest, changed: false, dataChange };
       const version = await tx
         .insert(tables.docVersion)
         .values({
@@ -404,7 +404,7 @@ async function publishValidatedDoc(input: PublicationInput, meta: { size: number
         .returning()
         .then(([row]) => requireRow(row));
       await saveDocDataSources(tx, versionId, data, latest?.id);
-      return { doc, version, changed: true, dataChanged };
+      return { doc, version, changed: true, dataChange };
     });
     if (!result.changed) await objects.deleteMany(uploadedKeys).catch(() => {});
     return result;

@@ -3,11 +3,12 @@ import { McpClientError, McpSession, mcpAllowPrivateNetwork } from "@waka/connec
 import { freshMcpAccessToken, McpOAuthError } from "@waka/connector-client/mcp-oauth";
 import {
   connectionAccountStatus, customApiOverrides, db, DocDataFailure, claimDocData, docDataSources, docDataView, eraseDocData, markConnectionExpired, openMcpHeaders, readConnectionToolPolicy, selectDocRows, settleDocData,
-  type DocDataRecord, type DocDataSource, type DocDataView,
+  type DocDataError, type DocDataRecord, type DocDataSource, type DocDataView,
 } from "@waka/db";
 
 import { connectorInputProblem } from "../../agent/lib/connector-preflight";
 import { sendApiRequest } from "../../agent/lib/custom-api-request";
+import { captureProductEvent } from "../analytics/product-server";
 import { defaultApiMode } from "../custom-api";
 import { lockMcpOAuth, mcpReady } from "../mcp-oauth-lock";
 import { notifyConnectorExpired } from "../notification-emails";
@@ -167,13 +168,17 @@ export async function loadDocData(organizationId: string, records: readonly DocD
     if (!refresh || record.nextAttemptAt.getTime() > now()) return record;
     const claim = new Date(now() + CLAIM_MS);
     if (!await claimDocData(record, claim)) return record;
+    const report = (fields: { outcome: "success" } | { outcome: "failure"; reason: DocDataError }) => captureProductEvent("waka_doc_data_refreshed", { orgId: organizationId },
+      { provider_class: access.kind === "connector" ? "catalog" : access.kind, ...fields });
     try {
       const { data } = await read(access, record);
+      report({ outcome: "success" });
       const result = { data, fetchedAt: new Date(now()), nextAttemptAt: new Date(now() + record.refreshMinutes * MINUTE_MS), lastError: null };
       // Losing the claim means the source was stopped or changed during the read, so these rows must not be shown.
       return await settleDocData(record, claim, result) ? { ...record, ...result } : stopped;
     } catch (error) {
       const { code } = error instanceof DocDataFailure ? error : new DocDataFailure("unavailable");
+      report({ outcome: "failure", reason: code });
       if (code === "not_allowed") {
         await eraseDocData(record);
         return stopped;
@@ -186,6 +191,17 @@ export async function loadDocData(organizationId: string, records: readonly DocD
   const sources: Record<string, DocDataView> = Object.fromEntries(loaded.map(record => [record.name, docDataView(record, at)]));
   const due = loaded.filter(record => record.lastError !== "not_allowed").map(record => record.nextAttemptAt.getTime());
   return { sources, nextRefreshAt: due.length ? new Date(Math.min(...due)).toISOString() : null };
+}
+
+type Published = { version: { id: string; createdAt: Date }; dataChange: "added" | "changed" | "removed" | null };
+
+/** Counts a new version whose sources differ from the last one. Never delays or fails the publication. */
+export async function captureDocDataChange({ version, dataChange }: Published, actor: { organizationId: string; userId: string | null }, surface: "chat" | "reader") {
+  if (!dataChange) return;
+  const accounts = await docDataSources(version.id).then(docDataAccounts).catch(() => null);
+  if (accounts) captureProductEvent("waka_doc_data_changed", {
+    userId: actor.userId, orgId: actor.organizationId, key: version.id, at: version.createdAt, ...(surface === "chat" && { source: "agent" as const }),
+  }, { action: dataChange, source_count: accounts.length, personal: accounts.some(account => account.personal), surface });
 }
 
 const SAMPLE_ROWS = 3, SAMPLE_CHARS = 80;

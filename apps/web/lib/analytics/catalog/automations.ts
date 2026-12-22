@@ -15,6 +15,10 @@ export const events = {
     context_mode: ["task", "conversation"], budget_mode: ["default", "zero", "capped"],
     entry_point: ["chat", "form", "duplicate", "setup", "api"],
   },
+  waka_automation_template_started: {
+    category: ["team-ops", "sales-growth", "engineering", "personal"], scope: ["team", "personal"],
+    rerun: "boolean", destination: ["web", "slack"],
+  },
   waka_schedule_form_opened: { entry_point: ["task_list", "task_detail"], mode, prefilled: "boolean" },
   waka_schedule_save_failed: { phase: ["validation", "save"], reason: ["title", "instruction", "schedule", "target", "aisaBudget", "save"], mode, schedule_kind },
   waka_scheduled_task_changed: {

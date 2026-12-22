@@ -137,27 +137,29 @@ export async function issueWebhookSetup(actor: Actor, sourceId: string) {
   });
 }
 
-export async function webhookSetup(token: string, userId: string, consume: boolean) {
+export async function webhookSetup(token: string, userId: string, consume: boolean, tx?: Database) {
   const missing = { state: "missing" } as const;
   const expired = { state: "expired" } as const;
   if (!/^[a-f0-9]{64}$/.test(token)) return missing;
-  return transaction(async tx => {
+  const runInTx = async (dbTx: Database) => {
     const key = hash(token);
-    const item = await tx.query.eventSource.findFirst({
+    const item = await dbTx.query.eventSource.findFirst({
       where: { setupTokenHash: key, kind: "webhook" },
       columns: { id: true, organizationId: true, createdByUserId: true, ownerMemberId: true, setupTokenConsumedAt: true, setupTokenExpiresAt: true },
     });
     if (!item) return missing;
-    const member = await tx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
+    const member = await dbTx.query.member.findFirst({ where: { organizationId: item.organizationId, userId }, columns: { id: true, role: true } });
     if (!member || (item.ownerMemberId ? item.ownerMemberId !== member.id : member.role !== "admin" && item.createdByUserId !== userId)) return missing;
     if (item.setupTokenConsumedAt || !item.setupTokenExpiresAt || item.setupTokenExpiresAt <= new Date()) return expired;
     if (!consume) return { state: "ready" } as const;
-    const [row] = await tx.update(source).set({ setupTokenConsumedAt: sql`now()` }).where(and(
-      eq(source.id, item.id), eq(source.setupTokenHash, key), isNull(source.setupTokenConsumedAt), gt(source.setupTokenExpiresAt, sql`now()`),
+    const nowUtc = sql`clock_timestamp() AT TIME ZONE 'UTC'`;
+    const [row] = await dbTx.update(source).set({ setupTokenConsumedAt: nowUtc }).where(and(
+      eq(source.id, item.id), eq(source.setupTokenHash, key), isNull(source.setupTokenConsumedAt), gt(source.setupTokenExpiresAt, nowUtc),
     )).returning({ sealed: source.webhookSecretSealed, mode: source.webhookAuthMode });
     if (!row?.sealed) return expired;
     return { state: "ready", sourceId: item.id, mode: row.mode, secret: openChannelSecret(row.sealed) } as const;
-  });
+  };
+  return tx ? runInTx(tx) : transaction(runInTx);
 }
 
 const pending = inArray(run.status, ["queued", "running"]);

@@ -17,7 +17,7 @@ This is the list of things people often ask for that Waka does not do today. For
 
 ## Availability and prerequisites
 
-Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack must be set up for it, and Slack also needs an admin to connect the team's workspace. Connected services need the integration catalog, and live web data needs an AIsa key. If something is not set up, say it is not available here yet and suggest asking an admin. Never promise a feature you cannot see in your tools or skills.
+Many features depend on the installation. WhatsApp, Telegram, iMessage and Slack must be set up for it, and Slack also needs an admin to connect the team's workspace. Connected services need the integration catalog, and live web data needs an AIsa key. If something is not set up, say it is not available here yet and suggest asking an admin. Never promise a feature you cannot see in your tools or skills. Before saying an action is impossible, check your tools, connectors, MCP servers, AIsa tools and skills; custom ones may enable it.
 
 ## How to use it
 

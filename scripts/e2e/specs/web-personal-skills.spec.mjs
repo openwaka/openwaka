@@ -1,11 +1,12 @@
+import { copyFile, mkdir } from "node:fs/promises";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
-const model = "anthropic/claude-sonnet-5.5";
+const model = "anthropic/claude-sonnet-5.6";
 const preference = "Start weekly reports with **decisions**, then list owners and next steps.";
-const empty = "Waka keeps what it learns about you here, once it has learned something.";
+const directory = "/tmp/pr217-v2-screenshots";
 
 function localModel() {
   return createServer(async (req, res) => {
@@ -42,7 +43,7 @@ function localModel() {
   }).listen(0, "127.0.0.1");
 }
 
-test("personal skills are private and read-only, and Web admins get a credit shortcut", async t => {
+test("Profile edits private context and only admins see skill usage and the credit shortcut", async t => {
   const admin = await t.user("Alex Morgan");
   const team = await t.team(admin, "Northwind Studio");
   const member = await t.member(admin, team, "Jamie Chen");
@@ -63,14 +64,19 @@ test("personal skills are private and read-only, and Web admins get a credit sho
     }, { cleanEnv: true });
     const page = await t.page(member);
     await page.goto(web.url + "/skills");
-    await page.getByText(empty, { exact: true }).waitFor({ timeout: 90_000 });
+    await mkdir(directory, { recursive: true });
+    const capture = async (target, name, caption) =>
+      copyFile(await t.screenshot(target, name, { fullPage: false, caption }), directory + "/" + name + ".png");
+    const checkSkills = async target => {
+      await target.getByRole("tree", { name: "Team skills" }).getByRole("treeitem", { name: "weekly-brief" }).waitFor({ timeout: 90_000 });
+      await target.getByRole("tree", { name: "Provided by Waka" }).waitFor();
+      t.assert.doesNotMatch(await target.locator("body").innerText(), /\bYours\b|About you|Personal context/);
+    };
+    await checkSkills(page);
     t.assert.equal(await page.getByRole("button", { name: "Upload a skill" }).count(), 0);
-    await page.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
-    await t.screenshot(page, "01-yours-empty", { fullPage: false, caption: "Yours stays empty until Waka learns a preference." });
-    await page.getByRole("link", { name: "Teach Waka in chat" }).click();
+    await page.goto(web.url + "/chat");
     const box = page.getByRole("textbox", { name: "Message Waka" });
     await page.locator(".is-assistant").first().waitFor({ timeout: 90_000 });
-    t.assert.match(await box.inputValue(), /remember this preference/);
     await box.fill("/us");
     t.assert.equal((await t.api(member, "/api/orgs/" + team.id + "/skill-commands")).names.includes("usage"), false);
     t.assert.equal(await page.getByRole("option", { name: /\/usage/ }).count(), 0);
@@ -81,30 +87,45 @@ test("personal skills are private and read-only, and Web admins get a credit sho
     await box.press("Enter");
     await page.locator(".is-assistant", { hasText: "loaded the weekly brief" }).waitFor({ timeout: 60_000 });
     await page.goto(web.url + "/skills");
-    await page.getByRole("heading", { name: "Recently read" }).waitFor();
-    await page.getByRole("link", { name: "weekly-brief", exact: true }).waitFor();
-    t.assert.deepEqual((await t.api(member, "/api/orgs/" + team.id + "/skills")).recent, ["weekly-brief"]);
-    const about = page.getByRole("link", { name: /About you.*Only you/ });
-    await about.waitFor();
-    await t.screenshot(page, "02-yours-populated", { fullPage: false, caption: "About you appears above the shared skills with an Only you badge." });
-    await about.click();
-    const reader = page.getByRole("article");
-    await reader.getByRole("heading", { name: "About you" }).waitFor();
-    await reader.getByText("Only you", { exact: true }).waitFor();
-    await reader.locator("strong", { hasText: "decisions" }).waitFor();
-    t.assert.doesNotMatch(await page.locator("main").innerText(), /Edit|Download|\.zip|read \d+|\d+ reads/i);
-    await t.screenshot(page, "03-about-you", { fullPage: false, caption: "Private preferences render as Markdown without editing, downloads or counters." });
+    await checkSkills(page);
+    t.assert.equal(await page.getByRole("heading", { name: "Skill usage" }).count(), 0);
+    const skills = await t.api(member, "/api/orgs/" + team.id + "/skills");
+    t.assert.deepEqual(skills.recent, []);
+    t.assert.equal("personal" in skills, false);
+
+    await page.goto(web.url + "/account");
+    await page.getByRole("tab", { name: "Personal context" }).click();
+    t.assert.equal(new URL(page.url()).searchParams.get("tab"), "context");
+    const editor = page.getByRole("textbox", { name: "Personal context" });
+    await editor.waitFor();
+    t.assert.equal(await editor.inputValue(), "- " + preference);
+    await page.getByText(/private space.*1:1 chats.*admins can’t see them/).waitFor();
+    t.assert.equal(await editor.getAttribute("maxlength"), "16000");
+    await editor.fill("Discard this change.");
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    t.assert.equal(await editor.inputValue(), "- " + preference);
+    const edited = "I lead product reviews for our design team.\n\n- " + preference + "\n- Use plain English and short paragraphs.";
+    await editor.fill(edited);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByText("Personal context saved", { exact: true }).waitFor();
+    await page.reload();
+    await editor.waitFor();
+    t.assert.equal(await editor.inputValue(), edited);
+    await capture(page, "profile-personal-context", "Personal context in Profile persists after a reload and applies only in direct chats.");
 
     const owner = await visitorPage(t, admin);
     await owner.goto(page.url());
-    await owner.getByRole("article").getByText(empty).waitFor();
-    t.assert.ok(!(await owner.locator("body").innerText()).includes("weekly reports"));
-    const other = await t.api(admin, "/api/orgs/" + team.id + "/skills?userId=" + member.userId);
-    t.assert.deepEqual(other.personal, { exists: false });
+    const ownerEditor = owner.getByRole("textbox", { name: "Personal context" });
+    await ownerEditor.waitFor();
+    t.assert.equal(await ownerEditor.inputValue(), "");
+    const other = await t.api(admin, "/api/orgs/" + team.id + "/personal-context?userId=" + member.userId);
+    t.assert.equal(other.instructions, "");
     await owner.goto(web.url + "/skills");
+    await checkSkills(owner);
     await owner.getByRole("button", { name: "Upload a skill" }).waitFor();
-    await owner.getByText(empty).waitFor();
-    await t.screenshot(owner, "04-admin-home", { fullPage: false, caption: "An admin sees their own empty section and can upload a shared skill." });
+    await owner.getByRole("region", { name: "Skill usage" }).getByRole("link", { name: /weekly-brief.*1/ }).waitFor();
+    await owner.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
+    await capture(owner, "skills-clean", "Admins can see team skill usage alongside the playbooks.");
     await owner.goto(web.url + "/chat");
     await owner.locator(".is-assistant").first().waitFor({ timeout: 60_000 });
     const input = owner.getByRole("textbox", { name: "Message Waka" });
@@ -121,12 +142,21 @@ test("personal skills are private and read-only, and Web admins get a credit sho
     await owner.locator(".is-assistant", { hasText: "This workspace does not use credits." }).waitFor({ timeout: 60_000 });
 
     await t.api(member, "/api/auth/update-user", { method: "POST", body: { locale: "zh" } });
-    const mobile = await t.page(member, { locale: "zh", viewport: { width: 390, height: 844 } });
+    const mobile = await t.page(member, { locale: "zh", viewport: { width: 375, height: 812 } });
     await mobile.goto(page.url());
-    await mobile.getByRole("heading", { name: "关于你" }).waitFor();
-    await mobile.getByRole("article").getByText("仅自己可见").waitFor();
-    t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    await t.screenshot(mobile, "06-mobile-zh", { fullPage: false, caption: "The Chinese private reader fits a 390-pixel screen." });
+    const narrowEditor = mobile.getByRole("textbox", { name: "个人偏好与背景" });
+    await narrowEditor.waitFor();
+    t.assert.equal(await narrowEditor.inputValue(), edited);
+    await mobile.getByText(/一对一聊天.*管理员都看不到/).waitFor();
+    const fits = async () => t.assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth &&
+      [...document.querySelectorAll('main textarea, main [role="tab"], main button')].every(el => el.getBoundingClientRect().right <= window.innerWidth)));
+    await fits();
+    await t.screenshot(mobile, "mobile-context", { fullPage: false, caption: "The Chinese editor fits a 375 px viewport." });
+    await mobile.goto(web.url + "/skills");
+    await mobile.getByRole("heading", { name: "技能与实战场景" }).waitFor();
+    await mobile.locator('img[src*="influencer-outreach"]').first().evaluate(image => image.decode());
+    await fits();
+    await t.screenshot(mobile, "mobile-skills", { fullPage: false, caption: "Playbooks on a 375 px viewport." });
     for (const p of [page, owner, mobile]) t.assert.deepEqual(p.errors, []);
   } finally {
     await web?.stop();

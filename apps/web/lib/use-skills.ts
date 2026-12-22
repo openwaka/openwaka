@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import type { PersonalSkill, SkillDetail, SkillEntry } from "@/lib/api/skill-types";
+import type { SkillUsage, SkillDetail, SkillEntry } from "@/lib/api/skill-types";
 import { useWorkbenchOrg } from "@/components/workbench-state";
 import { loadErrorText, orgResources, useOrgResource, type OrgResource } from "@/lib/org-data";
 import { SKILL_FILE } from "@/lib/skills-model";
@@ -24,19 +24,16 @@ function useLoad<T>(resource: (orgId: string) => OrgResource, pick: (body: Recor
 }
 
 export type ManagedEntry = { name: string; description: string; files: string[]; enabled: boolean; shadowed: boolean };
-export type SkillsList = { skills: SkillEntry[]; managed: ManagedEntry[]; personal: PersonalSkill; recent: string[] };
+export type SkillsList = { skills: SkillEntry[]; managed: ManagedEntry[]; recent: SkillUsage[] };
 
 /** The Skills page's data. */
 export function useSkillsList() {
   return useLoad<SkillsList>(orgResources.skills, (body) => ({
-    personal: (body.personal as PersonalSkill | undefined) ?? { exists: false },
-    recent: Array.isArray(body.recent) ? body.recent as string[] : [],
+    recent: Array.isArray(body.recent) ? body.recent as SkillUsage[] : [],
     managed: Array.isArray(body.managed) ? body.managed as ManagedEntry[] : [],
     skills: Array.isArray(body.skills) ? (body.skills as SkillEntry[]) : [],
   }));
 }
-
-export const personalSkillHref = "/skills/yours/about-you";
 
 /** The detail page's data. */
 export function useSkillDetail(name: string) {

@@ -41,7 +41,7 @@ The Slack audience limits in [Channels](channels.md#chats) apply to the tools be
 | Tool | What it does | Available |
 | --- | --- | --- |
 | `manual` | Lists shipped manual topics or reads up to three by ID. Both actions report capabilities verified for the current audience. Account, server and skill names are hidden in externally shared rooms, rooms containing guests and rooms whose membership cannot be verified. Internal Slack rooms see team connections only. A failed lookup is marked unavailable. | Interactive chats. |
-| [`update_personal_skill`](../apps/web/agent/tools/update_personal_skill.ts) | Adds a preference to the sender’s [About you](skills.md#about-you) notes without approval. | Verified internal interactive turns only. Unavailable to subagents. |
+| [`update_personal_skill`](../apps/web/agent/tools/update_personal_skill.ts) | Adds a preference to the sender’s [personal context](skills.md#personal-context) without approval. | Verified interactive one-to-one chats only. Unavailable to subagents. |
 | [`usage_balance`](../apps/web/agent/tools/usage_balance.ts) | Reads [credits, plan and usage](billing.md#billing-page) from local records. No approval or Stripe request. | Verified internal interactive chats. Checks membership and audience again at execution. |
 | [`list_team_members`](../apps/web/agent/tools/team_members.ts) | In Teams, searches only the current verified internal group or channel roster by name or email and returns names and available email addresses. Elsewhere, searches names, real email addresses, Slack handles and IDs. [Directory results](../apps/web/agent/lib/team-directory.ts) distinguish team members from other full Slack workspace members. Team members come first (50 results by default, 100 maximum). | Verified internal chats and non-Teams internal scheduled runs. Discovery and execution check the member or scheduled recipient and audience. |
 | `search_files` | Recursively finds filenames or matching lines in one authorized team, member or read-only linked-member workspace. Answers already present in the conversation come directly from chat history. | Vercel sessions with workspace mounts. |
@@ -133,7 +133,7 @@ This is the availability reference for [agent tools](../apps/web/agent/tools). T
 | `connect_chat_app` | Web or Slack DM | — | — | — |
 | `usage_balance` | Yes | — | — | — |
 | `list_event_triggers`, `create_event_trigger`, `test_event_trigger`, `manage_event_trigger` | Yes, personal listeners only in direct chats | — | — | — |
-| `update_personal_skill` | Current sender only | — | — | — |
+| `update_personal_skill` | Direct chats only | — | — | — |
 | `list_team_members` | Yes | — | Yes | Yes |
 | `workspace_instructions`, `update_workspace_instructions` | Member read, admin update with approval | — | — | — |
 | `list_docs`, `read_doc`, `publish_doc` | Yes | Team access | Member rights | Team rights and [creator checks](scheduled-tasks.md#how-a-run-executes) |
@@ -207,7 +207,7 @@ Both providers run the same template preparation before a session starts. The te
 | `/tmp/waka-scratch/…` | Not stored | The session | The session | Never mounted. Working directory for Slack rooms with external, guest or unverified listeners |
 | `/tmp`, `/opt/tools`, other system paths | Not stored | The session | The session | Always; they belong to the machine, not the team |
 
-Sandbox credentials deny access to `skills/about-you/SKILL.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal skill](skills.md#about-you) tool and turn instructions use the verified sender’s own storage directly.
+Sandbox credentials deny access to `skills/about-you/SKILL.md` in linked member spaces, automatic Web introductions and scheduled runs. The [personal context](skills.md#personal-context) tool and turn instructions use the verified sender’s own storage directly.
 
 The working directory is `/member/workspace` for a direct member chat and `/team/workspace` for an internal Slack room or team task. Skill packages live in `/team/skills/<name>/`; `save_attachment` writes to `/member/workspace/inbox/`; drafts and outputs go in `drafts/` and `outputs/` under the working directory, as the instructions say. The console lists skills from the same keys. Both tree views are the same objects: nothing exists in `bash` that is missing in the file tools.
 

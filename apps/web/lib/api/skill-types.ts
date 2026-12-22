@@ -1,4 +1,6 @@
-export type PersonalSkill = { exists: false } | { exists: true; updatedAt?: string; instructions: string };
+export const CONTEXT_LIMIT = 16_000;
+export type PersonalContext = { instructions: string; revision: string | null; refinedAt?: string };
+export type SkillUsage = { name: string; count: number };
 
 /** One team skill in the list: a valid folder `/team/skills/<name>/` of the team's space. */
 export type SkillEntry = {
@@ -27,7 +29,7 @@ export type SkillDetail = Omit<SkillEntry, "files" | "paths"> & {
   ignoredFields?: string[];
   connectors?: string[];
   files: SkillFileEntry[];
-  reads: SkillReads;
+  reads?: SkillReads;
 };
 
 /** What an upload holds, answered by a dry run and by the import itself. */

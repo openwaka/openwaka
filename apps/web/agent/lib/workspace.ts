@@ -8,12 +8,14 @@ import { defineTool, type ToolContext, type ToolDefinition } from "eve/tools";
 import { logEvent } from "../../lib/event-log";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
 import { isOrgAdminRole } from "../../lib/api/org-role";
+import { PERSONAL_SKILL_PATH } from "../../lib/api/personal-skill";
 import { automatedTurn, chatAudience, requireTeamAudience } from "./chat-audience";
 import { sessionIdentity, type SessionIdentity } from "./identity";
 import { requireMember } from "./tool-support";
 
 type SandboxRun = Pick<SandboxSession, "run">;
-type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<SandboxSpace, "teamSkillsWritable" | "automated">;
+type WorkspaceSpace = SandboxSpace & { automated?: boolean };
+type Mounts = ReturnType<typeof sandboxSpaceMounts> & Pick<WorkspaceSpace, "teamSkillsWritable" | "automated">;
 type Credentials = { accessKeyId: string; secretAccessKey: string; sessionToken?: string; expiration?: Date };
 type Auth = ToolContext["session"]["auth"];
 
@@ -41,7 +43,7 @@ function workspaceIdentity(auth: Auth) {
   return identity;
 }
 
-function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>): SandboxSpace {
+function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Awaited<ReturnType<typeof requireTeamAudience>>): WorkspaceSpace {
   if (audience !== "direct" || !identity.userId) return { kind: "org", organizationId: identity.orgId };
   // The server can supply this claim after resolving a distinct linked workspace.
   // A WhatsApp binding already resolves to the member's own workspace.
@@ -53,7 +55,7 @@ function spaceForAudience(auth: Auth, identity: SessionIdentity, audience: Await
   };
 }
 
-export async function sandboxSpace(auth: Auth): Promise<SandboxSpace> {
+export async function sandboxSpace(auth: Auth): Promise<WorkspaceSpace> {
   return spaceForAudience(auth, workspaceIdentity(auth), await requireTeamAudience(auth));
 }
 
@@ -167,7 +169,21 @@ export async function ensureWorkspaceMounts(
   if (result.exitCode !== 0) throw new Error("Could not mount the workspace.");
 }
 
-async function mountWorkspaceSpaces(sandbox: SandboxRun, space: SandboxSpace, signal?: AbortSignal) {
+/** Linked spaces and automated turns must never expose the member's personal context through the shell. */
+export function workspacePolicy(bucket: string, space: WorkspaceSpace) {
+  const base = sandboxSpacePolicy({ bucket, space });
+  const mounts = sandboxSpaceMounts(space);
+  const restricted = space.automated && mounts.member ? space.organizationId + "/member/*" : mounts.linkedMember;
+  if (!restricted) return base;
+  const policy = JSON.parse(base);
+  // The grants already scope the bucket. Omitting its name from this deny keeps the STS policy under 2,048 characters.
+  policy.Statement.push({
+    Effect: "Deny", Action: ["s3:*"], Resource: ["arn:aws:s3:::*/" + restricted + PERSONAL_SKILL_PATH],
+  });
+  return JSON.stringify(policy);
+}
+
+async function mountWorkspaceSpaces(sandbox: SandboxRun, space: WorkspaceSpace, signal?: AbortSignal) {
   const config = readS3BlobConfig(process.env);
   const roleArn = config?.roleArn;
   if (!config || config.endpoint || !roleArn) throw new Error("The sandbox requires an AWS S3 bucket and OIDC role. Check WAKA_S3_BUCKET_NAME, WAKA_AWS_REGION and WAKA_AWS_ROLE_ARN.");
@@ -186,13 +202,13 @@ async function mountWorkspaceSpaces(sandbox: SandboxRun, space: SandboxSpace, si
       roleArn,
       roleSessionName: ("waka-sandbox-" + (space.kind === "user" ? space.userId : space.organizationId)).slice(0, 64),
       clientConfig: { region: config.region },
-      policy: sandboxSpacePolicy({ bucket: config.bucket, space }),
+      policy: workspacePolicy(config.bucket, space),
       durationSeconds: 900,
     })();
   }, signal);
 }
 
-export async function mountWorkspace(sandbox: SandboxRun, space: SandboxSpace, signal?: AbortSignal) {
+export async function mountWorkspace(sandbox: SandboxRun, space: WorkspaceSpace, signal?: AbortSignal) {
   try {
     await mountWorkspaceSpaces(sandbox, space, signal);
   } catch (error) {

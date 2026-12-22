@@ -189,6 +189,8 @@ describe("self-service account and team deletion", () => {
     const memberUserId = await seedUser(memberEmail, "Regular");
     const adminMemberId = await seedMember(orgId, adminId, "admin");
     const regMemberId = await seedMember(orgId, memberUserId, "member");
+    const personalKey = orgId + ":user:" + memberUserId + ":/skills/about-you/SKILL.md";
+    await db.insert(tables.chatStateCache).values({ keyPrefix: "skill-refine-file:", cacheKey: personalKey, value: "processed" });
 
     const waUserId = `5511999${randomUUID().slice(0, 6)}`;
     await db.insert(tables.whatsappBinding).values({ memberId: regMemberId, waUserId, boundAt: new Date() });
@@ -298,6 +300,7 @@ describe("self-service account and team deletion", () => {
     assert.equal(delRes.status, 200);
 
     // Personal data gone
+    assert.equal(await db.$count(tables.chatStateCache, eq(tables.chatStateCache.cacheKey, personalKey)), 0);
     assert.equal(await db.$count(tables.user, eq(tables.user.id, memberUserId)), 0);
     assert.equal(await db.$count(tables.chat, eq(tables.chat.id, p2pWeb!.id)), 0);
     assert.equal(await db.$count(tables.reminder, eq(tables.reminder.id, personalRem!.id)), 0);
@@ -435,7 +438,9 @@ describe("self-service account and team deletion", () => {
     }).returning();
     await db.execute(sql`
       INSERT INTO chat_state_cache (key_prefix, cache_key, value)
-      VALUES ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
+      VALUES ('skill-refine:', ${orgId}, '2026-10-10'),
+             ('skill-refine-file:', ${orgId + ":team:/skills/brief/SKILL.md"}, 'processed'),
+             ('openwaka:slack-thread', ${`${slackConn!.id}:C123:1700000000.000100`}, '{}'),
              ('web', ${`active:${webThreadId(adminMember)}`}, '{}')
     `);
     await db.insert(tables.connection).values({
@@ -530,7 +535,9 @@ describe("self-service account and team deletion", () => {
     assert.equal(await objects.head(chanMem), null);
     const cacheLeft = await db.execute<{ c: bigint }>(sql`
       SELECT count(*)::bigint AS c FROM chat_state_cache
-      WHERE (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
+      WHERE (key_prefix = 'skill-refine:' AND cache_key = ${orgId})
+         OR (key_prefix = 'skill-refine-file:' AND cache_key = ${orgId + ":team:/skills/brief/SKILL.md"})
+         OR (key_prefix = 'openwaka:slack-thread' AND cache_key LIKE ${`${slackConn!.id}:%`})
          OR (key_prefix = 'web' AND cache_key = ${`active:${webThreadId(adminMember)}`})
     `, "objects");
     assert.equal(cacheLeft[0]?.c, BigInt(0));

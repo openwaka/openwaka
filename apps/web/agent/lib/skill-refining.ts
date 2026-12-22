@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   billingEnabled, db, fileScopePrefix, listSkillFolders, localNow, ObjectFileSystem, resolveTimeZone,
   SKILL_DISABLED_FILE, SKILL_FILE, SKILL_MD_MAX_BYTES, validateSkillFile, type BlobStore,
@@ -8,7 +7,7 @@ import { sql } from "drizzle-orm";
 
 import { captureProductEvent } from "../../lib/analytics/product-server";
 import { workspaceBlobStore } from "../../lib/api/blob-runtime";
-import { PERSONAL_SKILL_LIMIT, PERSONAL_SKILL_PATH, personalFiles } from "../../lib/api/personal-skill";
+import { PERSONAL_SKILL_LIMIT, PERSONAL_SKILL_PATH, personalFiles, personalRefineKey } from "../../lib/api/personal-skill";
 import { modelSelection } from "./model-selection";
 import { acquireOrRenewLowBalanceLease, costMicros, recordTurnCharge, releaseLowBalanceLease } from "./turn-credits";
 import { memberAuth } from "./whatsapp-auth";
@@ -43,7 +42,7 @@ async function readRefinedHash(cacheKey: string): Promise<string | null> {
     WHERE key_prefix = ${SKILL_REFINE_FILE_PREFIX} AND cache_key = ${cacheKey}
     LIMIT 1
   `, "objects");
-  return rows[0]?.value ?? null;
+  return rows[0]?.value.replace(/^written:/, "") ?? null;
 }
 
 async function recordRefinedHash(cacheKey: string, sha256: string): Promise<void> {
@@ -52,10 +51,6 @@ async function recordRefinedHash(cacheKey: string, sha256: string): Promise<void
     VALUES (${SKILL_REFINE_FILE_PREFIX}, ${cacheKey}, ${sha256})
     ON CONFLICT (key_prefix, cache_key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
   `);
-}
-
-function sha256Hex(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
 }
 
 async function* candidates(orgId: string, blobs: BlobStore): AsyncGenerator<Candidate> {
@@ -73,7 +68,7 @@ async function* candidates(orgId: string, blobs: BlobStore): AsyncGenerator<Cand
     if (!head || head.size <= 3000 || head.size > PERSONAL_SKILL_LIMIT) continue;
     yield {
       fs: personalFiles(actor, blobs), path: PERSONAL_SKILL_PATH, name: "about-you", personal: true,
-      cacheKey: `${orgId}:user:${userId}:${PERSONAL_SKILL_PATH}`,
+      cacheKey: personalRefineKey(actor),
     };
   }
 }
@@ -146,7 +141,7 @@ export async function refineWorkspace(
         expected: { id: original.etag, sha256: original.sha256 }, contentType: original.contentType,
       });
       if (saved.status === "written") {
-        await recordRefinedHash(cacheKey, sha256Hex(next));
+        await recordRefinedHash(cacheKey, "written:" + saved.sha256);
         captureProductEvent("waka_skill_state_changed", { orgId, source: "system", key: sessionId + ":" + lease.turnId },
           { source_kind: personal ? "personal" : "team", action: "refine" });
       }

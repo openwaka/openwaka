@@ -248,6 +248,10 @@ export async function testMcpServerRequest(orgId: string, payload: { manual?: bo
   return sendJson(`/api/orgs/${orgId}/mcp-servers/test`, "POST", payload);
 }
 
+export function personalContextRequest(orgId: string, edit?: { instructions: string; revision: string | null }) {
+  return sendJson(`/api/orgs/${orgId}/personal-context`, edit ? "PUT" : "GET", edit);
+}
+
 export async function fetchOrgSkills(orgId: string) {
   return getJson(`/api/orgs/${orgId}/skills`);
 }

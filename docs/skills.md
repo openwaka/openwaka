@@ -4,22 +4,25 @@ A skill is a short written procedure that teaches Waka how your team does one ki
 
 | Skill source | Where it lives | How the team manages it |
 | --- | --- | --- |
-| Personal | `/member/skills/about-you/SKILL.md` | Waka learns from the member in chat. Only that member can open the reader. |
 | Team | `/team/skills/<name>/` in team storage | Admins manage these packages in chat or on the Skills page. |
 | Built-in | [Agent code](../apps/web/agent/skills) | Changes ship with the application. |
 | Waka-provided | [Repository packages](../skills) | Members can browse and export available packages on the Skills page. Admins can toggle them or copy them to a team skill. |
 
-## About you
+## Personal context
 
-[Personal skill storage](../apps/web/lib/api/personal-skill.ts) uses the authenticated member’s organization and user IDs. The Skills list keeps its `skills` and `managed` arrays and adds `personal` (`exists`, plus available `updatedAt` and `instructions`) and `recent` (up to five team skill names in descending order of last use). Personal content is private and uncached by HTTP. The reader at `/skills/yours/about-you` has no edit, export or read counter. A shared package named `about-you` remains independent.
+Each member edits Markdown in [Profile → Personal context](../apps/web/components/account-context.tsx) at `/account?tab=context`. Reset discards the draft. Saving an empty editor clears the notes. The [GET and PUT endpoint](../apps/web/app/api/orgs/%5BorgId%5D/personal-context/route.ts) uses the session user and verified organization membership, including for admins. Responses are private and uncached. Writes require the revision returned by GET (null for a new file). A concurrent edit returns 409. The editor allows 16,000 characters, subject to the 16 KiB file limit including the header.
 
-[Personal instructions](../apps/web/agent/instructions/personal-skill.ts) use the verified sender in interactive Web, linked messaging and internal Slack conversations, including verified channels. Slack Connect, guests, unverifiable rooms and all scheduled chat turns receive neither the private instructions nor the [update tool](../apps/web/agent/tools/update_personal_skill.ts). The tool checks membership and audience again, appends one new preference without approval, and rejects invalid headers, conflicting writes and files over 16 KiB. A Slack sender’s private notes guide style and must never be quoted in the room.
+[Storage](../apps/web/lib/api/personal-skill.ts) retains `/member/skills/about-you/SKILL.md` in that team’s private member space. The Skills API, command menu, exports and usage counts exclude these notes. A team skill of the same name is independent.
+
+[Personal instructions](../apps/web/agent/instructions/personal-skill.ts) and the [update tool](../apps/web/agent/tools/update_personal_skill.ts) require a verified interactive one-to-one chat on Web, linked WhatsApp, Telegram, iMessage or Slack. Channels, group DMs, external or unverified rooms, introductions and scheduled runs get neither. Concurrent dynamic definitions [share one membership lookup](../apps/web/agent/lib/chat-audience.ts) per turn. Execution checks membership and audience again before appending a new preference without approval.
 
 ## Overnight refinement
 
 Eve discovers the [hourly handler](../apps/web/agent/schedules/skill-refining.ts) under `agent/schedules/`. [Refinement](../apps/web/agent/lib/skill-refining.ts) atomically claims each workspace’s local date from 01:00 inclusive to 05:00 exclusive, using UTC if no team time zone is set. One `chat_state_cache` row under `skill-refine:` holds the workspace ID and last claimed date. Organization deletion clears it. Interrupted runs wait until another night.
 
-Each personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter, complete, valid document with the original YAML header and a nonempty body can replace the same file version. Managed packages are excluded.
+A per-file SHA-256 digest in `chat_state_cache` under `skill-refine-file:` skips unchanged content on later nights. Only a successful rewrite marks the digest as written. Profile shows its timestamp while the content still matches. Team and account deletion clear the corresponding cache entries.
+
+Each changed personal file over 3,000 bytes and enabled shared manifest over 4,000 bytes gets a separate model request without chat history, tools or delivery. When billing is enabled, the balance and low-balance lease gate each request. Reported model use is charged even if the edit is rejected, without sending alerts. Only a shorter, complete, valid document with the original YAML header and a nonempty body can replace the same file version. Managed packages are excluded.
 
 ## Format
 
@@ -94,7 +97,7 @@ Only an admin's chat can write `/team/skills`; reading it is open to every turn.
 
 ### In the console
 
-The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. The home page shows recently read team skills from the [successful load hook](../apps/web/agent/hooks/skill-usage.ts), the playbook gallery and a “Teach Waka in chat” draft. Admins can upload team skills. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
+The Skills page (`/skills`, `apps/web/app/(app)/(workbench)/skills`) lists a team's skills in a tree with search over names and files, and opens one skill at a time. Everyone can browse the playbook gallery. Admins can upload skills, open a teaching draft in chat and see Skill usage. Only admins receive counts on skill details and the five most recently read team skills in `recent`, ordered by last use. The [successful load hook](../apps/web/agent/hooks/skill-usage.ts) counts a skill once per turn. The page's logic is in [skills-api.ts](../apps/web/lib/api/skills-api.ts) and [skill-upload.ts](../apps/web/lib/api/skill-upload.ts).
 
 | Action | Who |
 | --- | --- |

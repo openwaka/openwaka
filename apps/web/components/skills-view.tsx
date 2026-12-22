@@ -89,27 +89,24 @@ export function SkillsView() {
         </div>
       </header>
 
-      <section aria-label={t("skillsTeachTitle")} className="grid gap-4 md:grid-cols-2">
-        <TeachCard
-          title={t("skillsTeachChatBtn")}
-          body={t(isAdmin ? "skillsTeachChatBody" : "skillsTeachPersonalBody")}
-          icon={<MessageSquareText aria-hidden />}
-          href={"/chat?prompt=" + encodeURIComponent(t(isAdmin ? "skillsChatPrompt" : "skillsPersonalPrompt"))}
-        />
-        {isAdmin ? (
+      {isAdmin ? (
+        <section aria-label={t("skillsTeachTitle")} className="grid gap-4 md:grid-cols-2">
+          <TeachCard title={t("skillsTeachChatBtn")} body={t("skillsTeachChatBody")} icon={<MessageSquareText aria-hidden />}
+            href={"/chat?prompt=" + encodeURIComponent(t("skillsChatPrompt"))} />
           <TeachCard title={t("skillsUploadCard")} body={t("skillsTeachUploadBody")} icon={<Upload aria-hidden />}
             onClick={openUpload} />
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
-      {state.status === "ready" && state.data.recent.length > 0 ? (
+      {isAdmin && state.status === "ready" && state.data.recent.length > 0 ? (
         <section aria-labelledby="recent-skills" className="flex flex-col gap-3">
-          <h2 id="recent-skills" className="text-base font-semibold">{t("skillsRecentlyRead")}</h2>
+          <h2 id="recent-skills" className="text-base font-semibold">{t("skillsUsage")}</h2>
           <div className="flex flex-wrap gap-2">
-            {state.data.recent.map((name, index) => (
+            {state.data.recent.map(({ name, count }, index) => (
               <Link key={name} href={skillHref(name)} onNavigate={() => openCatalogItem("skills", index, "browse", orgId)}
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-w-full")}>
                 <FileText aria-hidden /><span className="truncate">{name}</span>
+                <Badge variant="secondary" className="tabular-nums">{count}</Badge>
               </Link>
             ))}
           </div>
@@ -171,7 +168,6 @@ export function SkillsView() {
           )}
         </>
       )}
-
     </div>
   );
 }

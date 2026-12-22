@@ -4,6 +4,7 @@ import { db, grantManualCredits, readCreditBalance, tables } from "@waka/db";
 import { dropTestOrgs, dropTestUsers, makeTestMember, makeTestOrg, makeTestUser, MemoryBlobStore } from "@waka/db/testing";
 import { and, eq, sql } from "drizzle-orm";
 
+import { readPersonalContext } from "../../lib/api/personal-skill";
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
 import { refineWorkspace, refiningNight, SKILL_REFINE_FILE_PREFIX } from "./skill-refining";
 import { acquireOrRenewLowBalanceLease, releaseLowBalanceLease } from "./turn-credits";
@@ -30,7 +31,7 @@ async function fixture(t: TestContext, metered = false) {
   const personal = (index: number) => id + "/member/" + users[index] + "/skills/about-you/SKILL.md";
   const put = (key: string, text: string) => blobs.objects().put(key, Buffer.from(text));
   const get = async (key: string) => Buffer.from((await blobs.objects().get(key))!.bytes).toString();
-  return { workspace, blobs, team, personal, put, get };
+  return { workspace, blobs, team, personal, put, get, users };
 }
 
 test("local night includes 01:00 and excludes 05:00, including repeated DST hours", () => {
@@ -45,7 +46,7 @@ test("local night includes 01:00 and excludes 05:00, including repeated DST hour
 });
 
 test("competing ticks claim one local night and keep every member and team file separate", async t => {
-  const { workspace, blobs, team, personal, put, get } = await fixture(t);
+  const { workspace, blobs, team, personal, put, get, users } = await fixture(t);
   await put(personal(0), repeated("about-you", "Alice"));
   await put(personal(1), repeated("about-you", "Bobbie"));
   await put(team("brief"), repeated("brief", "Weekly"));
@@ -72,6 +73,10 @@ test("competing ticks claim one local night and keep every member and team file 
   await events.none();
   assert.equal(await get(team("brief")), file("brief", "Weekly"));
   assert.equal(await get(personal(0)), file("about-you", "Alice"));
+  const actor = { organizationId: workspace.id, userId: users[0]! };
+  assert.ok((await readPersonalContext(actor, blobs)).refinedAt);
+  await put(personal(0), file("about-you", "New preference"));
+  assert.equal((await readPersonalContext(actor, blobs)).refinedAt, undefined);
   assert.equal(await get(personal(1)), file("about-you", "Bobbie"));
   assert.equal((await db.query.message.findMany({ where: { organizationId: workspace.id } })).length, 0);
 });

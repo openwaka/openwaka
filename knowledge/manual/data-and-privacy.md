@@ -25,6 +25,7 @@ Shared with your team:
 
 - Team webhooks, files, skills, accounts, tasks, memory, workspace instructions and brand kit.
 - Docs default to team access. Restricted Docs are for the creator, admins and selected teammates. Public links, including approved Slack drafts, let anyone read.
+- [Sites](sites.md) show everyone who can open them approved fields from a connected account.
 - Members lists names, emails, roles, join dates and WhatsApp/Telegram/iMessage link status (never numbers or usernames).
 - The [directory](team-members-and-roles.md) shows names, emails and Slack IDs in verified internal chats and tasks, including full Slack members outside Waka. Teams shows only room participants’ names and available emails.
 
@@ -42,8 +43,8 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 
 - Use private files, personal memory or a private account on Integrations.
 - Share files, memory, Docs or an account.
-- “Forget my report format” removes that memory everywhere it applies.
-- You can also cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect your accounts on Integrations or from chat (after you confirm), and unlink WhatsApp, Telegram or iMessage on Chat apps.
+- “Forget my report format” removes that memory everywhere.
+- Cancel scheduled tasks, delete Docs you created (admins can delete any Doc), disconnect your accounts on Integrations or from chat (after you confirm), and unlink WhatsApp, Telegram or iMessage on Chat apps.
 - Leave a team on Profile. An admin can also remove you from Members. Either way, your WhatsApp, Telegram and iMessage links for that team are removed.
 - To delete a team, an admin chooses Delete team on the Team page, types its name and verifies. This uninstalls Slack and removes Slack-only accounts exclusive to that team.
 - On Profile, choose Delete account, review the impact and verify. Kept teams erase your private chats, files, memory, tasks, connections, pending Slack reviews and unchanged draft Docs. Shared Docs, skills and group chats remain with anonymous authorship. Teams where you are the only console member are deleted.
@@ -68,6 +69,6 @@ Ad measurement is optional. With consent, Waka can link sign-up, new subscriptio
 ## Common misconceptions
 
 - "An admin can see everything." No. Admin rights cover team settings and shared resources only.
-- "My web chat is visible to my team." No. Chats are private. Team files, team memory and team Docs are shared.
+- "My web chat is visible to my team." No. Chats are private. Team files, memory and Docs are shared.
 - "Leaving a team deletes what I put in the team files." No. Shared files and Docs stay with the team.
-- "Data from one team can show up in another." No. Each team has its own files, memory, skills, connections and conversations, even if you belong to several teams.
+- "Data from one team can show up in another." No. Each team has its own files, memory, skills, connections and conversations, even if you belong to several.

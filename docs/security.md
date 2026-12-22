@@ -33,7 +33,7 @@ In [Slack Connect channels](channels.md#slack-connect-permissions) that accept e
 | Paid AIsa batch | Over `WAKA_AISA_TURN_USD_LIMIT` per turn (default $0.30), or over the remaining [approved budget](agent.md#tools). Setting a conversation budget always requires the requester’s approval. | [aisa.ts](../apps/web/agent/tools/aisa.ts) |
 | Creating a scheduled task | Always, except a personal one-off follow-up in the same chat within 7 days while the member has fewer than 5 | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
 | Running a scheduled task now | Always. The card names the task, its destination and its creator. | [reminders.ts](../apps/web/agent/tools/reminders.ts) |
-| Published Docs | Every deletion, rename, restored version and update to a publicly shared Doc. Only the requester can answer. Deleting, renaming and restoring also require an internal chat and [management rights](architecture.md#published-docs). | [docs.ts](../apps/web/agent/tools/docs.ts) |
+| Published Docs | Every deletion, rename, restored version and update to a publicly shared Doc. Adding or changing [live data](architecture.md#live-data-in-docs), with the accounts, calls, fields and viewers on the card. Only the requester can answer. Deleting, renaming and restoring also require an internal chat and [management rights](architecture.md#published-docs). | [docs.ts](../apps/web/agent/tools/docs.ts) |
 | Session spending | A positive `WAKA_SESSION_USD_LIMIT` (default `0`, off) pauses the session for approval. The threshold doubles after approval. | [agent.md](agent.md#entry-point) |
 | Turn spending and duration | A turn pauses at `WAKA_TURN_MINUTES_LIMIT` (default 15 minutes) or a positive `WAKA_TURN_USD_LIMIT` (default `0`, off). Team credit checks remain independent. | [agent.md](agent.md#entry-point) |
 
@@ -106,6 +106,19 @@ The [Doc access rules](architecture.md#published-docs) apply before any version 
 The [reader](../apps/web/components/doc-reader.tsx) and the [response CSP](../apps/web/lib/api/docs-api.ts) sandbox snapshots without same-origin privileges. Markdown allows only pinned scripts. For interactive HTML, [publication](../packages/db/src/docs.ts) checks the parsed document, accepts inline code and rejects remote resources, forms, embedded pages and refresh redirects. CSP blocks connections and limits images to data and blob URLs, and app pages send `Content-Security-Policy: frame-src 'self'` ([next.config.ts](../apps/web/next.config.ts)) so an embedded snapshot cannot exfiltrate its contents by navigating its own iframe to an external site. Only the framed view loads the reader bridge. The parent handles interactive attachments in its own menu. [PDF rendering](../apps/web/lib/api/doc-pdf.ts) serves the interactive document once in an offline context and denies all other requests.
 
 These policies isolate the app session and block resource loads. Links, popup navigation and downloads remain available. Do not treat arbitrary scripts as safe to handle secrets. Opening a downloaded HTML file outside Waka removes the reader's protections.
+
+### Pages with live data
+
+A page with [live data](architecture.md#live-data-in-docs) holds rows that its author, a model following untrusted text, could try to send away. Its rules are stricter, for every Doc whose shown version has sources:
+
+- The sandbox allows scripts only: no popups, downloads, forms or navigation of other windows. The response is served only to the reader's own frame (`Sec-Fetch-Dest: iframe` from the same origin). Opened as a page of its own it redirects to the reader. A host on plain HTTP gets no such headers, so there the reader passes the rows in instead.
+- `connect-src`, `form-action`, `frame-src`, `worker-src`, `object-src` and `base-uri` are `'none'`, images are data and blob URLs, and the reader page's `frame-src 'self'` stops the frame from navigating elsewhere.
+- No content policy in Chromium or Firefox blocks WebRTC. [The first script in the page](../packages/db/src/doc-data.ts) removes its constructors, and a Trusted Types policy refuses every way to get a new window that has them: `srcdoc`, `document.write` and `javascript:` addresses. HTML text containing `srcdoc` is dropped. A browser without Trusted Types gets no rows.
+- A link cannot open anything. The [reader](../apps/web/components/doc-live-data.tsx) shows the whole address after a click and opens it only when the viewer agrees. That address can carry rows, so the viewer is the last check.
+- A downloaded file wraps the page in the same sandbox and policy. Its links do not open.
+- PDF export runs the page in an offline browser with the same policy.
+
+The [canary test](testing.md#live-data-in-docs) runs a page that tries each known way out against a local server. The rows themselves reach everyone who can open the page, including the fields the page does not draw.
 
 ## How is this different from OpenClaw's security problems?
 

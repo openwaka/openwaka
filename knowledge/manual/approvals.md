@@ -27,6 +27,7 @@ Decline to cancel. Waka asks before:
 - Cancelling a scheduled task for good, or running one now.
 - Updating a public Doc. Waka shows the Doc and version. The link updates immediately.
 - Renaming, restoring or deleting an [online Doc](online-docs.md). Waka warns if a public link is affected.
+- Adding or changing [live data](sites.md). Check fields and viewers.
 - Paid data above US$0.30 per request by default or above your chat or task budget. Cards warn if costs can exceed the estimate. Approve once, set a seven-day chat budget or deny. Chat budget changes always need approval.
 
 After 15 minutes of work, Waka normally asks you to **Approve** to continue or **Stop**. This safety check follows your team’s language, then yours. Spending limits are optional. Scheduled runs stop without asking.
@@ -39,15 +40,15 @@ Approve [event handler](event-triggers.md) creation, edits, resuming, live tests
 
 Only the requester can decide. Buttons follow your chat language. Where supported, reply to one request with yes, cancel, 同意, 取消, sim or não. For several, choose the right card.
 
-- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. After a lost connection, the buttons come back when the chat next checks.
+- Web chat: the request appears at the end of Waka's reply with localized buttons, such as Approve and Deny. You can also type the option's number, label, or a short confirmation or cancellation word. The buttons lock once you choose or the conversation moves on. After a lost connection, the buttons come back.
 - WhatsApp: the request arrives with localized reply buttons or a numbered list; tap a button, or reply with the number or a short confirmation or cancellation word.
-- iMessage: like WhatsApp, always a numbered list, no buttons.
+- iMessage: always a numbered list, no buttons.
 - Telegram: the request has localized buttons under the message. Only your linked account in your private chat with Waka can press them or reply with a short confirmation or cancellation word, and a button on an old request cannot answer a new one.
 - Slack: only the requester can approve, including authorized external participants. Address typed decisions only to Waka. If you mention a colleague in a yes or no reply, the approval stays open. Only the member who gets a DM preview can post or reject it. In [Slack Connect](channel-slack.md), replies and new posts default to DM review unless set to automatic. Approving sends the draft and files to the thread or channel shown and makes new Docs public to anyone with the link. A changed Doc needs fresh review. **Reject** discards the draft and unchanged new Docs. Buttons expire after 24 hours.
 
 ## How to use it
 
-Read what the request says it will do, then approve or deny. If you deny, Waka carries on without the action.
+Read what the request will do, then approve or deny. If you deny, Waka carries on without it.
 
 Your new request withdraws your approval. In a shared Slack thread, colleagues’ messages leave it open. If they @mention Waka, it privately asks them to retry later. In followed threads, “Make the email shorter” works without @Waka. Approve by button or “@Waka yes”. A plain “yes”, tagging others or `!mute` leaves the card open. Neither `!stop` nor `!mute` approves anything.
 

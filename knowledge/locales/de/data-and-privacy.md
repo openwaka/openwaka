@@ -2,7 +2,7 @@
 id: data-and-privacy
 title: Daten und Datenschutz
 summary: Was Teammitglieder und Admins in Waka sehen können, wie Teams und persönliche Bereiche getrennt bleiben, Telemetrie-Standards bei Eigenbetrieb und wie Sie Ihr Konto oder ein Team löschen.
-source: 2fcabdddd5b2
+source: 8570273fe475
 ---
 
 ## Überblick
@@ -18,6 +18,7 @@ Im Team sichtbar:
 
 - Team-Webhooks, Dateien, Skills, Konten, Aufgaben, Gedächtnis, [Anweisungen und Markenkit](personalization-and-brand-kit.md). Persönliche Wünsche gehören in den Privatchat.
 - Docs sind standardmäßig teamintern. Eingeschränkte Docs sehen nur die erstellende Person, Admins und ausgewählte Mitglieder. Öffentliche Links, auch nach Slack-Freigabe, erlauben allen das Lesen.
+- [Websites](sites.md) zeigen allen, die sie öffnen können, freigegebene Felder eines verbundenen Kontos.
 - Mitglieder zeigt Namen, E-Mails, Rollen, Beitritt und Verknüpfungsstatus für WhatsApp, Telegram und iMessage ohne Nummern oder Nutzernamen.
 - Das [Verzeichnis](team-members-and-roles.md) zeigt in geprüften internen Chats und Aufgaben Namen, E-Mails und Slack-IDs auch von Vollmitgliedern außerhalb Wakas. In Teams nur Teilnehmernamen und verfügbare E-Mails.
 

@@ -149,8 +149,8 @@ function address() {
 }
 
 // Eve verifies conversation updates but only forwards messages and invokes to hooks.
-// Only a personal bot addition can recover cards. Shared welcomes never enroll
-// the inviter, open a model session or contact individual members.
+// Only a personal bot addition can recover cards. Welcomes never enroll the
+// installer or open a model session.
 const installUpdate = z.object({
   type: z.enum(["conversationUpdate", "installationUpdate"]), channelId: z.literal("msteams"), serviceUrl: z.string(),
   action: z.string().optional(), id: z.string().optional(),
@@ -171,19 +171,22 @@ async function installation(raw: unknown, channel: ReturnType<typeof teamsChanne
   const scope = data.conversation.conversationType;
   const silent = data.channelData.settings?.backgroundInstall === true;
   if (data.conversation.tenantId && data.conversation.tenantId !== tenantId) return;
-  if (data.type === "installationUpdate") {
-    if (!silent || data.action !== "add") return;
+  // Teams sends both events for a personal install. Only the installation update reliably says whether it was
+  // automatic, so it alone sends the private welcome. The conversation update recovers cards.
+  const install = data.type === "installationUpdate";
+  if (install) {
+    if (data.action !== "add" || (!silent && scope !== "personal")) return;
   } else if (!data.membersAdded?.some(member => member.id === data.recipient.id)) return;
-  if (scope === "personal" && (silent || data.conversation.isGroup)) return;
+  if (scope === "personal" && (data.conversation.isGroup || (silent && !install))) return;
   if (!silent && (!data.from.aadObjectId || data.from.id === data.recipient.id ||
       (data.from.role && data.from.role.toLowerCase() !== "user"))) return;
   const teams = teamsHandle(channel, {
     tenantId, conversationType: scope, conversationId: data.conversation.id,
     bot: data.recipient, serviceUrl: data.serviceUrl, triggeringUser: data.from,
   });
-  if (scope !== "personal") {
+  if (scope !== "personal" || install) {
     await teamsNotice(teams, data.recipient.id, silent ? { kind: "silent" } : {
-      kind: "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
+      kind: scope === "personal" ? "welcome" : "hello", verified: async () => !!await teamsSender({ ...data, scope, raw: raw as TeamsMessageActivity["raw"] }, teams, tenantId).catch(() => null),
     });
     return;
   }

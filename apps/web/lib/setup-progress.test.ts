@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { openDuringSetup, parseSetupProgress, setupCard, setupSteps, type SetupProgress } from "./setup-progress";
+import { parseTeamsConnection, teamsLoginError, teamsSetupStage } from "./teams-connection-view";
 import { newRewards, parseStarterRewards, rewardTotals, type StarterReward } from "./starter-rewards";
 
 const progress: SetupProgress = { apps: ["slack", "whatsapp"], linked: [], tools: false, teammates: false, tried: false, rewards: null };
@@ -54,6 +55,24 @@ describe("setup card", () => {
       apps: ["slack"], linked: [], tools: true, teammates: false, tried: true, rewards: null,
     });
     assert.equal(parseSetupProgress({ error: "not_found" }), null);
+  });
+});
+
+describe("Teams setup", () => {
+  it("moves on with the server's state, and only an admin can connect", () => {
+    const connection = { connected: false, installed: false, canManage: true };
+    assert.equal(teamsSetupStage(connection), "connect");
+    assert.equal(teamsSetupStage({ ...connection, canManage: false }), "ask");
+    assert.equal(teamsSetupStage({ ...connection, connected: true }), "install");
+    assert.equal(teamsSetupStage({ connected: true, installed: false, canManage: false }), "install");
+    assert.equal(teamsSetupStage({ ...connection, connected: true, installed: true }), "installed");
+  });
+
+  it("does not claim an installation the server did not report", () => {
+    const body = { configured: true, connected: true, canManage: true, connectedAt: null, connectionId: null, tenantId: null, createdBy: null };
+    assert.equal(parseTeamsConnection(body)?.installed, false);
+    assert.equal(teamsLoginError("connected"), undefined);
+    assert.equal(teamsLoginError("conflict"), "teamsConflict");
   });
 });
 

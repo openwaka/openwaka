@@ -23,6 +23,14 @@ type Props = {
   update(next: TeamsConnection): void;
 };
 
+/** Where to get the app: the Teams Store listing once there is one, else the package a Teams admin uploads. */
+export function TeamsAppLink({ orgId, storeUrl, className, onClick }: { orgId: string; storeUrl: string | null; className?: string; onClick?(): void }) {
+  const { t } = useLocale();
+  return storeUrl
+    ? <a href={storeUrl} target="_blank" rel="noopener noreferrer" className={className} onClick={onClick}>{t("teamsStore")}</a>
+    : <a href={"/api/orgs/" + encodeURIComponent(orgId) + "/channels/teams/manifest"} download className={className} onClick={onClick}>{t("teamsDownload")}</a>;
+}
+
 export function TeamsCard({ orgId, since, connection, loadError, retry, update }: Props) {
   const { t, locale } = useLocale();
   const [error, setError] = React.useState<TranslationKey>();
@@ -82,7 +90,7 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
                 <ChannelConnected label={t("teamsLinked")} detail={since} />
                 {tenantId ? <p className="break-all">{t("teamsTenant", { id: tenantId })}</p> : null}
                 {createdBy ? <p>{t("teamsLinkedBy", { name: createdBy })}</p> : null}
-                <p>{t(configured ? (canManage ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
+                <p>{t(configured ? (canManage && !connection.storeUrl ? "teamsInstallHint" : "teamsChatHint") : "teamsDisabled")}</p>
               </>
             ) : configured ? <p>{t(canManage ? "teamsAdminRequired" : "teamsAskAdmin")}</p> : null}
             {configured && <p>{teamsAiNotice[locale]}</p>}
@@ -101,7 +109,7 @@ export function TeamsCard({ orgId, since, connection, loadError, retry, update }
         footer={canManage && connected ? (
           <div className="space-y-3">
             {configured ? (
-              <a href={base + "/manifest"} download className="text-[13px] underline underline-offset-2">{t("teamsDownload")}</a>
+              <TeamsAppLink orgId={orgId} storeUrl={connection.storeUrl} className="text-[13px] underline underline-offset-2" />
             ) : null}
             {configured && connection.connectionId ? (
               <div className="space-y-2 border-t border-border pt-3 text-[13px]">

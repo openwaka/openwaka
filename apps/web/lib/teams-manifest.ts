@@ -15,7 +15,7 @@ export function buildTeamsManifestJson({ appId, appOrigin, docsOrigin, botName }
   return {
     $schema: "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
     manifestVersion: "1.25",
-    version: fileConsent ? "1.5.0" : "1.4.5",
+    version: fileConsent ? "1.5.0" : "1.4.7",
     supportsChannelFeatures: "tier1",
     id: appId,
     name: { short: name.slice(0, 30).join(""), full: name.slice(0, 100).join("") },

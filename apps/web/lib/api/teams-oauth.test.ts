@@ -135,7 +135,7 @@ test("First-team fallback completes a signed organizational login and denies a t
     await db.delete(tables.organization).where(inArray(tables.organization.id, [orgId, other]));
     await db.delete(tables.user).where(eq(tables.user.id, userId));
   });
-  const start = (id: string) => POST(new Request(origin + "/api/orgs/" + id + "/channels/teams/install", {
+  const start = (id: string, query = "") => POST(new Request(origin + "/api/orgs/" + id + "/channels/teams/install" + query, {
     method: "POST", headers: { origin },
   }), { params: Promise.resolve({ orgId: id }) });
   assert.equal((await start(orgId)).status, 401);
@@ -198,6 +198,9 @@ test("First-team fallback completes a signed organizational login and denies a t
     throw new Error("Unexpected request");
   });
   assert.equal((await complete()).headers.get("location"), origin + "/channels?teams=admin_required");
+  assert.equal((await complete(await start(orgId, "?from=setup"))).headers.get("location"), origin + "/setup?app=teams&teams=admin_required",
+    "sign-in started on the setup page returns there");
+  assert.equal((await complete(await start(orgId, "?from=https://elsewhere.example"))).headers.get("location"), origin + "/channels?teams=admin_required");
   assert.equal((await teamsStatus(orgId, true)).connected, false);
   token = await sign(tenant);
   process.env.TEAMS_TENANT_ID = "";

@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { db, requireRow, tables, transaction } from "@waka/db";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { TeamsHandle, TeamsMessageActivity } from "eve/channels/teams";
 import { z } from "zod";
 
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
-import { isLocale } from "../../lib/locale";
-import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
+import { acceptLanguageLocale, isLocale } from "../../lib/locale";
+import { readTeamsSettings, teamsEnabled, teamsExternalEnabled, teamsOpenToNewTeams } from "../../lib/teams-config";
 import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
@@ -155,10 +155,13 @@ const inboundAccount = z.object({
   tenantId: z.string().optional(), role: z.string().optional(), userRole: z.string().optional(),
 });
 
+function outsideRole(from: z.infer<typeof inboundAccount>) {
+  return [from.role, from.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()));
+}
+
 async function verifySender(activity: SenderActivity, target: TeamsHandle, tenant: string, room: TeamsRoom, signal?: AbortSignal) {
   const from = inboundAccount.safeParse(activity.raw?.from ?? activity.from);
-  if (!from.success || (from.data.tenantId !== undefined && from.data.tenantId !== tenant) ||
-      [from.data.role, from.data.userRole].some(role => role && /^(bot|anonymous|guest|external)$/i.test(role.trim()))) return null;
+  if (!from.success || (from.data.tenantId !== undefined && from.data.tenantId !== tenant) || outsideRole(from.data)) return null;
   const person = await senderProfile(target, room.room, tenant, activity.from);
   if (!person) return null;
   if (activity.scope === "personal") return { person, fingerprint: null, roster: [], host: null };
@@ -294,6 +297,53 @@ async function shouldRefuse(connectionId: string, activity: TeamsMessageActivity
   return !!claimed;
 }
 
+const unlinked = {
+  en: (url: string) => `Hi, I’m Waka. Your Microsoft organization isn’t connected to Waka yet. To set it up, a Microsoft 365 admin can sign up or sign in here: ${url}\n\nNot an admin? Send them this link.`,
+  zh: (url: string) => `你好，我是 Waka。你的 Microsoft 组织还没有连接 Waka。请由 Microsoft 365 管理员在这里注册或登录并完成设置：${url}\n\n如果你不是管理员，请把链接转给管理员。`,
+  "pt-BR": (url: string) => `Olá, sou a Waka. Sua organização da Microsoft ainda não está conectada à Waka. Para configurar, um administrador do Microsoft 365 pode criar uma conta ou entrar aqui: ${url}\n\nNão é administrador? Envie este link a quem administra.`,
+  de: (url: string) => `Hallo, ich bin Waka. Deine Microsoft-Organisation ist noch nicht mit Waka verbunden. Zum Einrichten kann sich ein Microsoft-365-Admin hier registrieren oder anmelden: ${url}\n\nDu bist kein Admin? Leite diesen Link weiter.`,
+};
+const UNLINKED_REPLIES_PER_HOUR = 20;
+
+// Each room is answered once an hour and each tenant at most 20 times, so a tenant nobody has linked cannot
+// drive unbounded messages, directory reads or rows. Only hashes are stored.
+async function claimUnlinkedReply(tenant: string, room: string) {
+  const cache = tables.chatStateCache;
+  const keyPrefix = "openwaka:teams-unlinked";
+  const hash = (...parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+  const tenantKey = hash(tenant);
+  await db.execute(sql`DELETE FROM chat_state_cache WHERE key_prefix = ${keyPrefix} AND expires_at <= now()`);
+  return transaction(async tx => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${keyPrefix + tenantKey}, 0))`);
+    const recent = await tx.$count(cache, and(eq(cache.keyPrefix, keyPrefix), eq(cache.value, tenantKey), gt(cache.expiresAt, sql`now()`)));
+    if (recent >= UNLINKED_REPLIES_PER_HOUR) return false;
+    const expiresAt = sql`now() + interval '1 hour'`;
+    const [claimed] = await tx.insert(cache).values({ keyPrefix, cacheKey: hash(tenant, room), value: tenantKey, expiresAt })
+      .onConflictDoUpdate({ target: [cache.keyPrefix, cache.cacheKey], set: { expiresAt }, setWhere: sql`${cache.expiresAt} <= now()` })
+      .returning({ key: cache.cacheKey });
+    return !!claimed;
+  });
+}
+
+// No Waka team has linked this tenant. Point an internal employee who addressed Waka to setup.
+async function replyUnlinked(activity: TeamsMessageActivity, target: TeamsHandle, tenant: string, respond: (text: string) => Promise<unknown>) {
+  const settings = readTeamsSettings();
+  const from = inboundAccount.safeParse(activity.raw.from ?? activity.from).data;
+  if (!settings || (settings.tenantId && settings.tenantId !== tenant.toLowerCase()) || !await teamsOpenToNewTeams() ||
+      teamsSharedChannel(activity.raw) || !from || (from.tenantId !== undefined && from.tenantId !== tenant) || outsideRole(from)) return;
+  const room = activity.conversation.id.split(";messageid=")[0]!;
+  // Claim first: directory reads are limited too.
+  if (!await claimUnlinkedReply(tenant, room) || !await senderProfile(target, room, tenant, activity.from)) return;
+  if (activity.scope !== "personal") {
+    const roster = activity.scope === "channel"
+      ? await channelConnectorRoster(target, room, teamsVerificationDeadline(activity.scope)) : await readMembers(target, room, "members");
+    const people = z.array(participant).safeParse(Array.isArray(roster) ? roster.filter(person => person?.id !== activity.recipient.id) : null);
+    if (!people.success || !people.data.every(person => kind(person, tenant) === "internal")) return;
+  }
+  const locale = acceptLanguageLocale(typeof activity.raw.locale === "string" ? activity.raw.locale : null) ?? "en";
+  await respond(unlinked[locale](settings.appOrigin + "/setup?app=teams"));
+}
+
 const followCopy = {
   en: { on: "Follow-ups without a mention are on in this channel.", off: "Follow-ups without a mention are off in this channel.", forbidden: "Only Waka team admins can change follow-ups." },
   zh: { on: "此频道已开启免提及追问。", off: "此频道已关闭免提及追问。", forbidden: "只有 Waka 团队管理员可以更改追问设置。" },
@@ -305,13 +355,18 @@ const followCopy = {
 export async function admitTeamsMessage(activity: TeamsMessageActivity, target: TeamsHandle, respond: (text: string) => Promise<unknown>, stopping = false) {
   if (!activity.tenantId) return null;
   const link = await db.query.teamsConnection.findFirst({ where: { teamsTenantId: activity.tenantId } });
-  if (!link || !await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
+  const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
+  if (!link) {
+    if (!stopping && !follow) await replyUnlinked(activity, target, activity.tenantId, respond)
+      .catch(() => console.warn("Could not answer an unlinked Teams organization"));
+    return null;
+  }
+  if (!await teamsEnabled(link.organizationId) || (link.botId && link.botId !== activity.recipient.id)) return null;
   const room = { orgId: link.organizationId, connectionId: link.id, room: activity.conversation.id.split(";messageid=")[0]! };
   if (teamsSharedChannel(activity.raw)) {
     await markTeamsShared(room);
     if (activity.scope !== "channel") return null;
   }
-  const follow = !stopping && activity.scope !== "personal" && !activity.isBotMentioned;
   const timestamp = typeof activity.raw.timestamp === "string" ? Date.parse(activity.raw.timestamp) : Date.now();
   // A delayed delivery from an earlier installation cannot provide context or start a follow-up.
   if (follow && (!Number.isFinite(timestamp) || timestamp < link.createdAt.getTime())) return null;

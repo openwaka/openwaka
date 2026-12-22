@@ -13,6 +13,8 @@ import { createReminderForOrg } from "./reminders-api";
 import { soonOnceAt } from "./reminder-view-model";
 import { readSetupProgress } from "./setup-api";
 import { setupRequired, setupRequiredFrom } from "./setup-required";
+import { teamsOpenToNewTeams } from "../teams-config";
+import { teamsStatus } from "./teams-connection";
 import { GET as readSetup } from "../../app/api/orgs/[orgId]/setup/route";
 
 const orgId = randomUUID();
@@ -170,6 +172,49 @@ describe("setup progress", () => {
     } finally {
       process.env = saved;
       await db.delete(tables.organization).where(eq(tables.organization.id, team));
+    }
+  });
+
+  it("reports the Teams app installed only once Teams says so, apart from the linked step", async () => {
+    const saved = process.env;
+    const prefix = "openwaka:teams-notice:" + orgId;
+    try {
+      process.env = {
+        ...saved, BETTER_AUTH_URL: "https://waka.example.test", TEAMS_STORE_APP_ID: "",
+        TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: "test", TEAMS_TENANT_ID: "", WAKA_FLAG_TEAMS_CHANNEL: orgId,
+      };
+      const linked = async () => (await readSetupProgress({ organizationId: orgId, userId: alice, role: "admin" })).linked.includes("teams");
+      assert.equal(await teamsOpenToNewTeams(), false, "a list of pilot teams cannot include a team that does not exist yet");
+      process.env.WAKA_FLAG_TEAMS_CHANNEL = "1";
+      assert.equal(await teamsOpenToNewTeams(), true);
+      assert.equal(await linked(), false);
+
+      const connectionId = randomUUID();
+      const installed = async () => (await teamsStatus(orgId, false)).installed;
+      await db.insert(tables.teamsConnection).values({ id: connectionId, organizationId: orgId, teamsTenantId: randomUUID() });
+      await db.insert(tables.chatStateCache).values({ keyPrefix: prefix, cacheKey: "earlier", value: randomUUID() });
+      assert.equal(await linked(), true, "linking the organization does the step");
+      assert.equal(await installed(), false, "but is not an installation");
+      await db.insert(tables.chatStateCache).values({ keyPrefix: prefix, cacheKey: "room", value: connectionId });
+      assert.equal(await installed(), true);
+      await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, prefix));
+      await db.update(tables.teamsConnection).set({ botId: "28:bot" }).where(eq(tables.teamsConnection.id, connectionId));
+      assert.equal(await installed(), true, "a first message is evidence too");
+
+      const status = await teamsStatus(orgId, false);
+      assert.equal(status.chatUrl, "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + process.env.TEAMS_APP_ID));
+      assert.equal(status.storeUrl, null);
+      const storeId = randomUUID();
+      process.env.TEAMS_STORE_APP_ID = storeId;
+      assert.equal((await teamsStatus(orgId, false)).storeUrl, "https://teams.microsoft.com/l/app/" + storeId);
+      process.env.TEAMS_STORE_APP_ID = "https://elsewhere.example";
+      assert.equal((await teamsStatus(orgId, false)).storeUrl, null);
+      process.env.TEAMS_APP_PASSWORD = "";
+      assert.equal(await teamsOpenToNewTeams(), false);
+    } finally {
+      process.env = saved;
+      await db.delete(tables.chatStateCache).where(eq(tables.chatStateCache.keyPrefix, prefix));
+      await db.delete(tables.teamsConnection).where(eq(tables.teamsConnection.organizationId, orgId));
     }
   });
 

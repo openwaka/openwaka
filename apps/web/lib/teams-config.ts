@@ -7,6 +7,21 @@ export function teamsEnabled(orgId: string, env: NodeJS.ProcessEnv = process.env
   return evaluateBooleanFlag("teams-channel", false, { team: { id: orgId } }, env);
 }
 
+/** Whether a team that does not exist yet could connect Teams: the app is configured and not limited to a list of pilot teams. */
+export async function teamsOpenToNewTeams() {
+  return !!readTeamsSettings() && await evaluateBooleanFlag("teams-channel", false);
+}
+
+export function teamsChatUrl(appId: string) {
+  return "https://teams.microsoft.com/l/chat/0/0?users=" + encodeURIComponent("28:" + appId);
+}
+
+/** Set once Waka is listed in the Teams Store: setup then opens the listing instead of offering the ZIP package. */
+export function teamsStoreUrl(env: NodeJS.ProcessEnv = process.env) {
+  const id = z.uuid().safeParse(env.TEAMS_STORE_APP_ID?.trim().toLowerCase()).data;
+  return id ? "https://teams.microsoft.com/l/app/" + id : null;
+}
+
 export function teamsAppOrigin() {
   const url = URL.parse(appBaseURL() ?? "");
   return url?.protocol === "https:" && !url.username && !url.password ? url.origin : null;

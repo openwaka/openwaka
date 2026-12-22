@@ -15,7 +15,7 @@ This skill searches each platform for the topic. It is not a hot-list reader: fo
 ## Budget & Scope
 
 - **Hard user caps**: A stated platform list, time window, post count or USD cap is a ceiling.
-- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of post count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded. On scheduled runs, check for new results before running `build_xlsx.py`.
 - **Defaults when unspecified**: last `7` days (Beijing time); Xiaohongshu + WeChat + Zhihu + Weibo + Bilibili; comments on the top `2` Xiaohongshu notes and top `2` Bilibili videos; max `$0.20` AIsa spend. Never above `$0.50` without asking. The real 5-platform run cost `$0.023` for search and `$0.022` for comments.
 - **Douyin (抖音)**: keyword search has no working pinned tool. Say Douyin was **Not checked**, and offer `social-trend-radar` for Douyin's hot-search list.
 - **One batch per stage**: Stage 1 puts every search into **one** `aisa_quote()` → `aisa_run()` batch. Stage 2 (comments, or page 2 of the strongest platform) is at most one more batch, only if budget remains. Never split into repeated small approvals, and stay within `$0.20` per turn unless the user approves more.
@@ -59,9 +59,9 @@ Write `outputs/cn-content/themes.json` — 4–10 themes in the user's language,
 python3 <skill-dir>/scripts/cn_content.py report outputs/cn-content/posts.json outputs/cn-content/themes.json --title "<topic>, <window>" -o outputs/cn-content/spec.json \
  && python3 <skill-dir>/references/build_xlsx.py outputs/cn-content/spec.json outputs/<topic-slug>-cn-content_<date>.xlsx
 ```
-If **Other** holds most of the on-topic posts, adjust the patterns once and re-run; do not loop. The workbook has `Themes` (formula counts in total and per platform, 3 example links), `Posts`, `Creators` (accounts ranked within each platform, with official/verified flags), `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend, what engagement means on each platform). Send it with `send_file()`.
+If **Other** holds most of the on-topic posts, adjust the patterns once and re-run; do not loop. The workbook has `Themes` (formula counts in total and per platform, 3 example links), `Posts`, `Creators` (accounts ranked within each platform, with official/verified flags), `Comments` (if pulled) and `Summary` (window, calls, failed calls, spend, what engagement means on each platform).
 
-Publish a Waka Doc in the user's language with `publish_doc()`. Summarize the conversation. Use only `cn_content.py report` for a table of themes, per-platform counts and example links. Note coverage gaps and suggest specific content angles to test. Pass `outputs/<topic-slug>-cn-content_<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
+By default, publish a Waka Doc in the user's language with `publish_doc()`. Summarize the conversation. Use only `cn_content.py report` for a table of themes, per-platform counts and example links. Note coverage gaps and suggest specific content angles to test. Pass `outputs/<topic-slug>-cn-content_<date>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
 
 ### Step 5: Offer the weekly topic pulse
 After delivering, offer once to repeat it weekly. On a yes, call `schedule_task()` with:
@@ -69,13 +69,13 @@ After delivering, offer once to repeat it weekly. On a yes, call `schedule_task(
 - **schedule**: `kind: "weekly"`, `time: "HH:MM"`, `weekdays: [<one day>]`; offer a sensible time (e.g. Monday 09:00) if none was given.
 - **contextMode**: `"task"`, so each run starts clean with its own task memory and recent run outcomes.
 - **aisaBudgetUsd**: state this run's actual AIsa spend and suggest a concrete per-run cap with a small buffer, then pass `aisaBudgetUsd` so scheduled runs are pre-approved within that cap.
-- **instruction** (self-contained, ≤ 2000 characters): exact keyword(s), platforms, window = the 7 days before the run, spend cap per run, whether to pull comments, deliverables (chat summary, Waka Doc with the workbook attached, and workbook in chat) with any explicit opt-outs, and "if nothing new clears the window, say so in one line; compare theme counts with last week's run only when the task memory has them".
+- **instruction** (self-contained, ≤ 2000 characters): exact keyword(s), platforms, window = the 7 days before the run, spend cap per run, whether to pull comments, deliverables (chat summary, Waka Doc with the workbook attached) with any explicit opt-outs, and "if nothing new clears the window, say so in one line and skip the Doc and workbook; compare theme counts with last week's run only when the task memory has them".
 Check `list_scheduled_tasks()` first to avoid duplicates. On WhatsApp, a scheduled result sent more than 24 hours after the member's last message may wait until they write again — say so when offering.
 
 ## Chat Reply Format
 
 Short and phone-readable, in the **user's language**. Leave details in the Doc and workbook. Mention only delivered items.
-- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, verdict from `most posts:`, window, platforms, posts reviewed, comments read, actual AIsa spend, and anything **Not checked** or failed.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable `.xlsx` is attached in the Doc (filename if useful), verdict from `most posts:`, window, platforms, posts reviewed, comments read, actual AIsa spend, and anything **Not checked** or failed.
 - **3–5 theme bullets** in the report's order: theme — post count (per-platform split) + the strongest example (short title + link; WeChat with its reads).
 - **Who's publishing**: 1 line naming the leading official/media accounts from the report, if any.
 - **What to do with it**: 2–3 concrete moves tied to themes (a content angle, a platform to prioritize, a question to answer, an account worth pitching).

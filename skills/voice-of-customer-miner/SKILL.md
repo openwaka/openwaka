@@ -13,7 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names, argument shapes and 
 ## Budget & Scope
 
 - **Hard user caps**: A stated source list, target list, review count, time window or USD cap is a ceiling.
-- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of review count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded. On scheduled runs, check for new results before running `build_xlsx.py`.
 - **Defaults when unspecified**: up to `3` targets; per target, the newest ~200 Google Play and 100 App Store reviews for an app, 10–30 Amazon reviews for a product, 20–40 Google Maps reviews for a place, and the community's top threads of the month plus comments on the 3 busiest for Reddit. Max `$0.20` AIsa spend per turn (never above `$0.50` without asking).
 - **One batch per stage**: Look up ids (app, ASIN, place) in **one** `aisa_quote()` → `aisa_run()` batch only when the user did not give them; put every collection call into **one** batch (≤ 20 calls); run at most one follow-up batch (comments on the busiest threads, or one more page) if budget remains. Never split into repeated small approvals.
 - **Stop & deliver**: At the cap, stop collecting and deliver with what you have; name skipped sources as **Not checked**.
@@ -59,9 +59,9 @@ Print a bounded sample (Core Rule 4), then write `outputs/voc/themes.json` — 6
 python3 <skill-dir>/scripts/voc.py report outputs/voc/items.json outputs/voc/themes.json --title "<target>: what customers say" -o outputs/voc/spec.json \
  && python3 <skill-dir>/references/build_xlsx.py outputs/voc/spec.json outputs/<target-slug>-voice-of-customer_<date>.xlsx
 ```
-If **Other** holds more than about a quarter of items, adjust patterns once and re-run; do not loop. The workbook has `Themes` (type, formula counts and share, average stars, sources, what to do, a column per target when comparing, 3 examples), `Items` (every review and comment with theme, source, stars, date, text, likes, link) and `Summary` (targets, star counts, items per source, calls, failed or empty calls, spend). Send it with `send_file()`.
+If **Other** holds more than about a quarter of items, adjust patterns once and re-run; do not loop. The workbook has `Themes` (type, formula counts and share, average stars, sources, what to do, a column per target when comparing, 3 examples), `Items` (every review and comment with theme, source, stars, date, text, likes, link) and `Summary` (targets, star counts, items per source, calls, failed or empty calls, spend).
 
-Publish a Waka Doc in the user's language with `publish_doc()`. Summarize the sample. Use only `voc.py report` for a table of complaints, requests and praise with counts and anonymous examples. Note coverage gaps and recommend what to fix or say next. Pass `outputs/<target-slug>-voice-of-customer_<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
+By default, publish a Waka Doc in the user's language with `publish_doc()`. Summarize the sample. Use only `voc.py report` for a table of complaints, requests and praise with counts and anonymous examples. Note coverage gaps and recommend what to fix or say next. Pass `outputs/<target-slug>-voice-of-customer_<date>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
 
 ### Step 5: Offer the weekly digest
 After delivering, offer once to repeat it weekly for new reviews. On a yes, call `schedule_task()` with:
@@ -69,13 +69,13 @@ After delivering, offer once to repeat it weekly for new reviews. On a yes, call
 - **schedule**: `kind: "weekly"`, `time: "HH:MM"`, one weekday; offer a sensible time if none was given.
 - **contextMode**: `"task"`, so each run starts clean with its own task memory and recent run outcomes.
 - **aisaBudgetUsd**: state this run's actual AIsa spend and suggest a concrete per-run cap with a small buffer, then pass `aisaBudgetUsd` so scheduled runs are pre-approved within that cap.
-- **instruction** (self-contained, ≤ 2000 characters): targets with their exact ids and labels, sources, newest-first collection, `--since` = the previous run's date (7 days back on the first run), the theme list to reuse, spend cap per run, deliverables (chat digest of new complaints and requests, Waka Doc with the workbook attached, and workbook in chat) with any explicit opt-outs, and "if no new reviews arrived, say so in one line".
+- **instruction** (self-contained, ≤ 2000 characters): targets with their exact ids and labels, sources, newest-first collection, `--since` = the previous run's date (7 days back on the first run), the theme list to reuse, spend cap per run, deliverables (chat digest of new complaints and requests, Waka Doc with the workbook attached) with any explicit opt-outs, and "if no new reviews arrived, say so in one line and skip the Doc and workbook".
 Check `list_scheduled_tasks()` first to avoid duplicates. On WhatsApp, a scheduled result sent more than 24 hours after the member's last message may wait until they write again — say so when offering.
 
 ## Chat Reply Format
 
 Short and phone-readable, in the **user's language**. Leave details in the Doc and workbook. Mention only delivered items.
-- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, targets, sources with item counts and date spans, actual AIsa spend, and anything **Not checked** or failed.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable `.xlsx` is attached in the Doc (filename if useful), targets, sources with item counts and date spans, actual AIsa spend, and anything **Not checked** or failed.
 - **Top complaints, then requests, then praise**: 3–6 bullets in the report's order — theme, item count (and average stars when rated), one short paraphrased example.
 - **What to fix / what to say**: 2–3 concrete moves tied to themes.
 - **Final line**: the weekly-digest offer (Step 5), unless one already exists.

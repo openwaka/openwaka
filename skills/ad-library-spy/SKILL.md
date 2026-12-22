@@ -12,7 +12,8 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 
 ## Budget & Scope
 
-- **Hard user caps**: Treat any user-stated brand count, ad count, platform list, or USD spend limit as a hard ceiling. Skip a deliverable **only** if the user explicitly excludes it (e.g. "chat only", "no file", "no doc") — otherwise both the Excel tracker (`send_file`) and Waka Doc (`publish_doc`) are **default required deliverables**, even for short or casual questions.
+- **Hard user caps**: Treat any user-stated brand count, ad count, platform list, or USD spend limit as a hard ceiling.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
 - **Defaults when unspecified**: `1–3` brands (hard max `5`), `10–20` ads per brand, Meta + TikTok, max `$0.50` total AIsa spend.
 - **Upfront estimate & single-batch approval**: Estimate total AIsa spend upfront before calling `aisa_run()`; if projected spend exceeds the user's cap, stop and ask first. Merge all independent brand/platform pulls into **one** `aisa_quote()` → `aisa_run()` batch (up to 20 calls) so the user approves once—never split per brand or platform. Run optional landing-page checks (`web.markdown`) in one follow-up batch only if remaining budget allows.
 - **Minimal calls & stop on budget**: Prefer the fewest calls that answer the request; don't re-search or re-fetch what you already have. If the budget cap is reached, stop collecting, deliver with collected data, and mark unchecked items as **Unverified**.
@@ -28,7 +29,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 3. **Keep raw data out of context & script the spreadsheet.**
    - If `aisa_run()` returns a file path and summary, **do not read the full file into chat/context** (never open it with `read_file()`, `cat`, or raw JSON stdout dumps). Run `scripts/ads.py parse` directly on the saved file(s) to normalize ads, compute format/CTA/landing-URL/date stats, print a compact digest (`<= 2 KB`), and emit the `build_xlsx.py` spec JSON in one step.
    - `web_fetch` returns full page content inline into context; prefer `web.markdown` inside the optional follow-up `aisa_run()` batch when budget allows (so large pages stay on disk and Python extracts offers/pricing/CTAs). If budget requires `web_fetch`, use `format: "text"` and never re-echo full page text.
-   - Generate `.xlsx` with `scripts/ads.py` + `references/build_xlsx.py` directly from the on-disk result files — **never write Excel rows cell-by-cell in model output**, and **never skip building/sending the workbook or merely offer to create it later**.
+   - Generate `.xlsx` with `scripts/ads.py` + `references/build_xlsx.py` directly from the on-disk result files — **never write Excel rows cell-by-cell in model output**.
    - Merge `bash` work into as few calls as possible (e.g. run `ads.py parse`, `build_xlsx.py`, and verify sheets/row counts/formulas in one `bash` call).
 
 ## Workflow
@@ -65,19 +66,18 @@ Analyze across brands:
 - **Actionable white space**: 3 concrete creative angles the user's team can test next week.
 
 ### Step 4: Deliver Decision-Ready Teardown (Required by Default)
-Always produce and deliver **both** outputs in the user's language (unless the user explicitly excluded one — never merely offer to make them later):
-1. **Structured Excel Tracker (`outputs/ad-library-teardown.xlsx` via `send_file()`)**:
+Follow the delivery preferences above in the user's language.
+1. **Structured Excel Tracker (`outputs/ad-library-teardown.xlsx`)**:
    - Already built in Step 2 via `scripts/ads.py parse` + `references/build_xlsx.py` with **Sheet 1 (`Ads`)** (Brand, Platform, Status, Start Date / Run Window, Format, Headline / Hook, Primary Copy, CTA, Landing Page URL, Creative Link / ID, Source Tool, Collection Date) and **Sheet 2 (`Brand Summary`)** (formula-driven counts, reported active total, platforms, format breakdown, date window, and AIsa spend).
-   - Always call `send_file("outputs/ad-library-teardown.xlsx")` to deliver the workbook in chat.
 2. **Executive Waka Doc (`publish_doc()`)**:
    - Lead with a 5-line executive takeaway (what rivals are betting on + top 3 angles to test).
    - One dedicated section per competitor brand: active platforms, format mix, top hooks (verbatim quotes), offers, landing-page notes, and source/date stamp.
    - Cross-brand comparison table + concrete test matrix (Hook, Format, Offer, Target Audience).
-   - Pass `outputs/ad-library-teardown.xlsx` in `publish_doc()`'s `attachments` parameter so readers of the Doc page can download it directly.
+   - By default, pass `outputs/ad-library-teardown.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
 
 ## Chat Reply Format
 
-Keep the final chat message strictly **under 140 words** (5–7 short lines total; keep each bullet to one crisp sentence of ~12–18 words), in the **user's language**. Put all detailed copy, tables, and brand-by-brand notes in the Waka Doc and Excel file—never paste long paragraphs into chat:
-- **Line 1**: What was delivered — Excel filename, Waka Doc link, brand/ad counts, and actual AIsa spend (note any **Unverified** platforms/pages).
+Mention only delivered items. Keep the final chat message strictly **under 140 words** (5–7 short lines total; keep each bullet to one crisp sentence of ~12–18 words), in the **user's language**. Put all detailed copy, tables, and brand-by-brand notes in the Waka Doc and Excel file—never paste long paragraphs into chat:
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable `.xlsx` is attached in the Doc (filename if useful), brand/ad counts, and actual AIsa spend (note any **Unverified** platforms/pages).
 - **3–5 one-line bullets**: Key findings + the **3 concrete creative angles to test next week** (one line each).
 - **Final line**: One natural next step (e.g. offering weekly Monday monitoring via `schedule_task()` — when scheduling, state this run's AIsa cost, suggest a per-run cap with a small buffer, and pass `aisaBudgetUsd`).

@@ -13,7 +13,7 @@ Read `references/aisa-tools.md` for pinned AIsa tool names and exact argument sh
 ## Budget & Scope
 
 - **Hard user caps**: Any user-stated spend limit, keyword count, market, or exclusion (e.g. "no competitor check") is a hard ceiling.
-- **Delivery.** By default, publish a Waka Doc (`publish_doc()`) and send the Excel workbook (`send_file()`) regardless of keyword count. Skip only what the user explicitly excludes. “Chat only” skips both, “no doc” skips publication and “no file” excludes the workbook from both chat and Doc attachments.
+- **Delivery.** By default, build the Excel workbook on disk regardless of item count. Publish a Waka Doc with `publish_doc()`, passing the workbook path in `attachments`. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable. “Chat only” skips both. “No file” skips building and attaching data files but keeps the Doc unless excluded. For “no doc”, “file only” or “Excel only”, skip the Doc and send the workbook in chat unless excluded.
 - **Defaults when unspecified**: market United States / English; 1 main seed (up to 5 seeds or comparison terms); 50 long-tail ideas; top 10 checked for at most 3 keywords, always including the user's main seed; max `$0.50` AIsa spend.
 - **Budget on quotes**: Quotes for these tools are conservative (the default plan quotes about $0.43; the verified run was charged $0.06). Keep the sum of quotes within the cap; report the actual charge from `costUsd` / `spentMicros`. The default limit is $0.30 per turn. Follow the quote’s `needsConfirmation` and state the amount before approval.
 - **One batch per stage**: demand (one `aisa_quote()` → `aisa_run()`), top-10 results (one), authority (one). Never split a stage into repeated small approvals, never re-fetch data already on disk.
@@ -51,15 +51,15 @@ Write a spec and build:
 ```bash
 python3 <skill-dir>/references/keyword_report.py build spec.json outputs/<seed>-keyword-research-<date>.xlsx
 ```
-`spec.json`: `files` (all saved result paths), `market`, `seeds`, `branded` (brand words to flag), `picks` (shortlisted keywords), `verdict` (1–2 sentences), `angles` (2–4 one-liners with the returned numbers), `beat` (2–3 domains with their top-10 appearances and authority), `collection_date`. In the same `bash` call, verify sheet names and row counts, then `send_file()`.
+`spec.json`: `files` (all saved result paths), `market`, `seeds`, `branded` (brand words to flag), `picks` (shortlisted keywords), `verdict` (1–2 sentences), `angles` (2–4 one-liners with the returned numbers), `beat` (2–3 domains with their top-10 appearances and authority), `collection_date`. In the same `bash` call, verify sheet names and row counts.
 
 The workbook has **Summary** (verdict, angles, who to beat, formula-driven counts, per-keyword top-10 authority, trend averages, AIsa spend), **Keywords** (pick flag, type, branded flag, monthly searches, yearly and 3-month change, difficulty, CPC, ads competition, intent, source, date), **SERP** (keyword, position, domain, site name, title, shown URL, authority) and **Competitors** (domain, authority, formula-driven top-10 appearances and best position). All formulas are written by the script; source text starting with `=`/`+`/`-`/`@` is stored as text.
 
-Publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Build a table of demand, trend and competition from the digest only. Flag missing data and recommend which term or page to test next. Pass `outputs/<seed>-keyword-research-<date>.xlsx` in `attachments` for direct download from the Doc or a shared link.
+By default, publish a Waka Doc in the user's language with `publish_doc()`. Lead with the verdict. Build a table of demand, trend and competition from the digest only. Flag missing data and recommend which term or page to test next. Pass `outputs/<seed>-keyword-research-<date>.xlsx` in `attachments` for download from the Doc or a shared link. Do not also call `send_file()` in chat when publishing the Doc. Use `send_file()` only for “no doc”, “file only”, an explicit request for the file in chat, or if `publish_doc()` fails or is unavailable.
 
 ## Chat Reply Format
 
 Short and phone-readable, in the **user's language**. Leave details in the Doc and workbook. Mention only delivered items.
-- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, Excel filename, the verdict in one sentence, with the main term's monthly searches and the actual AIsa spend.
+- **Line 1**: Waka Doc link `[Title](url)` using the returned URL, a note that the downloadable `.xlsx` is attached in the Doc (filename if useful), the verdict in one sentence, with the main term's monthly searches and the actual AIsa spend.
 - **3–4 one-line bullets**: the best long-tail angles (keyword · searches · difficulty), the top 10's strength (e.g. "5 of 9 sites under authority 40"), the trend, and who to beat.
 - **Final line**: one next step (e.g. check another market, or a monthly re-check via `schedule_task()` — when scheduling, state this run's AIsa cost, suggest a per-run cap with a small buffer, and pass `aisaBudgetUsd`).

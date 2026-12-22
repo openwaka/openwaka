@@ -7,7 +7,7 @@ export const OPENWAKA_REPOSITORY_URL = "https://github.com/openwaka/openwaka";
 export const SOLUTION_PAGES = ["agencies", "ecommerce", "small-business"] as const;
 export type SolutionPageId = (typeof SOLUTION_PAGES)[number];
 
-/** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (proxy.ts). */
+/** The product page's path in English: how Waka works. It has no subpages; the old task pages redirect (next.config.ts). */
 export const PRODUCT_OVERVIEW = "/product";
 
 /** The playbook library's path in English: every skill playbook, filtered by category. */

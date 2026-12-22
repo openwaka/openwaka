@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NextRequest } from "next/server";
-import { proxy } from "../proxy";
+import { PHASE_TEST } from "next/constants";
 import { isSolutionPage, legacyLandingPath, PLAYBOOKS_PATH, PRICING_PATH, PRODUCT_OVERVIEW, SLACK_PATH, SOLUTION_PAGES, solutionHref } from "@/lib/landing-path";
 
 describe("legacyLandingPath", () => {
@@ -18,11 +17,14 @@ describe("legacyLandingPath", () => {
   });
 
   it("permanently redirects old Slack links to each language's install page", async () => {
+    const { default: nextConfig } = await import("../next.config");
+    const config = await nextConfig(PHASE_TEST, { defaultConfig: {} });
+    const redirects = await config.redirects?.() ?? [];
     assert.equal(SLACK_PATH, "/slack");
     for (const [locale, prefix] of [["en", ""], ["zh", "/zh"], ["pt-BR", "/pt-br"], ["de", "/de"]]) {
-      const redirect = await proxy(new NextRequest("https://app.example" + prefix + "/integrations/slack"));
-      assert.equal(redirect.headers.get("location"), "https://app.example" + prefix + SLACK_PATH);
-      assert.equal(redirect.status, 308);
+      const redirect = redirects.find((rule) => rule.source === prefix + "/integrations/slack");
+      assert.equal(redirect?.destination, prefix + SLACK_PATH);
+      assert.equal(redirect?.permanent, true);
       assert.equal(legacyLandingPath(`/landing/${locale}/integrations/slack`), prefix + SLACK_PATH);
     }
   });

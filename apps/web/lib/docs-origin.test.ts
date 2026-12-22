@@ -49,11 +49,10 @@ test("sharing follows saved visibility, keeps pinned versions on the primary hos
   }
 });
 
-test("the proxy checks the host on static assets, workbench, reader, API and metadata requests", () => {
+test("the proxy skips static assets and intercepts workbench, reader, API and metadata requests", () => {
   for (const url of ["/_next/static/a.js", "/_next/image?url=x", "/brands/a.svg", "/docs-runtime/v1/ui.js",
     "/doc-reader/frame.js", "/solutions/a/cover.webp", "/favicon.ico", "/icon", "/apple-icon", "/opengraph-image"]) {
-    assert.equal(unstable_doesMiddlewareMatch({ config, url }), true, url);
-    assert.equal(proxy(new NextRequest(primaryOrigin + url)).headers.get("x-middleware-next"), "1", url);
+    assert.equal(unstable_doesMiddlewareMatch({ config, url }), false, url);
   }
   for (const url of ["/", "/playbooks", "/chat", "/p/id", "/p/id/manage", "/api/auth/session", "/robots.txt", "/sitemap.xml", "/eve/v1"]) {
     assert.equal(unstable_doesMiddlewareMatch({ config, url }), true, url);
@@ -92,7 +91,17 @@ test("the share host serves only the reader and read APIs, and blocks crawling",
   assert.match(proxy(request("/")).headers.get("x-middleware-rewrite") ?? "", /\/en\/?$/);
 });
 
-test("custom domains recheck the mapping and visibility on every request and never redirect", async () => {
+test("every Doc route trusting the internal origin header runs the proxy and rejects a forged value", () => {
+  // Root rewrite, Docs layout (including manage), frame and every docRequestUserId consumer.
+  const headers = { [DOC_DOMAIN_ORIGIN]: "https://forged.example" };
+  for (const url of ["/", "/p/id", "/p/id/manage", "/p/id/raw", "/api/docs/id", "/api/docs/id/file",
+    "/api/docs/id/pdf", "/api/docs/id/attachments/report.csv"]) {
+    assert.equal(unstable_doesMiddlewareMatch({ config, url, headers }), true, url);
+    assert.equal(proxy(new NextRequest(primaryOrigin + url, { headers })).status, 400, url);
+  }
+});
+
+test("custom domains recheck the mapping and visibility on every proxied request", async () => {
   const host = "reports.example.org";
   const docId = "01234567-1234-1234-1234-123456789abc";
   const live = { docId, verifiedAt: new Date(), visibility: "public" };
@@ -102,8 +111,7 @@ test("custom domains recheck the mapping and visibility on every request and nev
       host: direct, "x-forwarded-host": forwarded, cookie: "session=1", authorization: "Bearer test", "x-waka-user-id": "member",
     } }), async hostname => hostname === host ? row : undefined,
   );
-  for (const path of ["/", "/doc-reader/frame.js", "/docs-runtime/v1/ui.js", "/_next/static/chunks/reader.js",
-    `/p/${docId}/raw?snapshot=x`, `/api/docs/${docId}`, `/api/docs/${docId}/file`, `/api/docs/${docId}/pdf`,
+  for (const path of ["/", `/p/${docId}/raw?snapshot=x`, `/api/docs/${docId}`, `/api/docs/${docId}/file`, `/api/docs/${docId}/pdf`,
     `/api/docs/${docId}/attachments/annual%20report.csv`]) {
     const response = await visit(path);
     assert.equal(response?.status, 200, path);
@@ -116,9 +124,9 @@ test("custom domains recheck the mapping and visibility on every request and nev
     assert.equal(response.headers.has("location"), false);
     if (path === "/") assert.equal(new URL(response.headers.get("x-middleware-rewrite")!).pathname, "/p/" + docId);
   }
-  for (const path of ["/login", "/login/", "/bots", "/api/auth/session", "/api/connector-oauth/callback", "/eve/v1",
-    "/chat", "/brands/logo.svg", "/_next/image", "/docs-runtime/unrelated.js", "/p/other/raw", "/api/docs/other/file",
-    "/api/docs/other", "/?version=2", `/docs/${docId}`, `/p/${docId}`, `/p/${docId}/manage`,
+  for (const path of ["/login", "/api/auth/session", "/api/connector-oauth/callback", "/eve/v1",
+    "/chat", "/p/other/raw", "/api/docs/other/file",
+    "/api/docs/other", "/?version=2", `/p/${docId}`, `/p/${docId}/manage`,
     `/api/docs/${docId}/attachments/a%2Fb`, `/api/docs/${docId}/pdf?version=3`]) {
     const response = await visit(path);
     assert.equal(response?.status, 404, path);
@@ -131,7 +139,7 @@ test("custom domains recheck the mapping and visibility on every request and nev
   assert.equal(await visit("/chat", "GET", "unknown.example"), null);
   for (row of [{ ...live, visibility: "team" }, { ...live, visibility: "specific" }, { ...live, verifiedAt: null },
     { ...live, docId: null, visibility: null }]) {
-    for (const path of ["/", "/doc-reader/frame.js", `/api/docs/${docId}`]) {
+    for (const path of ["/", `/p/${docId}/raw`, `/api/docs/${docId}`]) {
       const response = await visit(path);
       assert.equal(response?.status, 404);
       assert.equal(await response.text(), "Not found");
@@ -139,7 +147,4 @@ test("custom domains recheck the mapping and visibility on every request and nev
   }
   row = live;
   assert.equal((await visit("/"))?.status, 200);
-  assert.equal(proxy(new NextRequest(primaryOrigin, { headers: { [DOC_DOMAIN_ORIGIN]: "https://" + host } })).status, 400);
-  const old = proxy(new NextRequest(primaryOrigin + "/docs/" + docId + "?version=2"));
-  assert.equal(old.headers.get("location"), primaryOrigin + "/p/" + docId + "?version=2");
 });

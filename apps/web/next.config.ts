@@ -2,6 +2,7 @@ import { withBotId } from "botid/next/config";
 import { withEve } from "eve/next";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { docsPublicHost } from "./lib/docs-origin";
 
 // next-intl for the public pages (app/(landing)/[locale]); its request config reads the locale from next/root-params.
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
@@ -11,8 +12,44 @@ const nextConfig: NextConfig = {
   ...(process.env.WAKA_NEXT_DIST_DIR ? { distDir: process.env.WAKA_NEXT_DIST_DIR, devIndicators: false } : {}),
   // The workbench reads from Postgres. Leave Cache Components disabled.
   cacheComponents: false,
-  // Host isolation must run before legacy redirects and trailing slash normalization.
-  skipTrailingSlashRedirect: true,
+  async redirects() {
+    // Published Docs moved from /docs/{docId} to /p/{docId} so /docs can hold the product documentation. Doc IDs are UUIDs
+    // (or legacy CUIDs), which no documentation page name matches; the query (such as ?version=) is kept.
+    const docId = ":docId([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|c[a-z0-9]{24})";
+    // The task pages under /product moved to Solutions: three became the matching skill playbooks, and reports (store, ad and
+    // analytics numbers from connected tools, with no playbook of its own) the e-commerce page, whose sample and first task
+    // are that report. Every language prefix (i18n/routing.ts) keeps its own language.
+    const movedProductPages = {
+      reports: "/solutions/ecommerce",
+      "competitor-ads": "/solutions/ad-library-spy",
+      "lead-lists": "/solutions/b2b-lead-finder",
+      influencers: "/solutions/influencer-outreach",
+    };
+    // These redirects precede proxy.ts. Let the share host forward non-reader paths intact to the app.
+    const shareHost = docsPublicHost()?.replaceAll(".", "\\.");
+    const appOnly = shareHost ? {
+      missing: [
+        { type: "header" as const, key: "host", value: shareHost },
+        { type: "header" as const, key: "x-forwarded-host", value: `${shareHost}(?:,.*)?` },
+      ],
+    } : {};
+    return [
+      { ...appOnly, source: "/waka-og.png", destination: "/og/en/home.jpg", permanent: true },
+      { ...appOnly, source: "/overview", destination: "/chat", permanent: true },
+      // Send 308 before the workbench renders its loading state and commits a 200 response.
+      { ...appOnly, source: "/bots", destination: "/channels", permanent: true },
+      { source: `/docs/${docId}`, destination: "/p/:docId", permanent: true },
+      { source: `/docs/${docId}/raw`, destination: "/p/:docId/raw", permanent: true },
+      { ...appOnly, source: `/docs/${docId}/manage`, destination: "/p/:docId/manage", permanent: true },
+      ...["", "/zh", "/pt-br", "/de"].flatMap((prefix) => [
+        { ...appOnly, source: `${prefix}/integrations/slack`, destination: `${prefix}/slack`, permanent: true },
+        { ...appOnly, source: `${prefix}/integrations/:channel(whatsapp|telegram)`, destination: prefix || "/", permanent: true },
+      ]),
+      ...Object.entries(movedProductPages).flatMap(([page, destination]) =>
+        ["", "/zh", "/pt-br", "/de"].map((prefix) => ({ ...appOnly, source: `${prefix}/product/${page}`, destination: `${prefix}${destination}`, permanent: true })),
+      ),
+    ];
+  },
   async headers() {
     const docRobots = [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive, nosnippet, noimageindex" }];
     // Restrict embedded frames to this origin on every app page (including client-side transitions from /pages or /chat

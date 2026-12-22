@@ -19,9 +19,7 @@ function readerResource(path: string, id: string) {
     const name = path.slice((api + "/attachments/").length);
     return !!name && !/[/\\]|%2f|%5c/i.test(name);
   }
-  // The reader needs its compiled Next.js assets and the two pinned Markdown runtimes.
-  return path === "/doc-reader/frame.js" || /^\/docs-runtime\/v1\/(ui|mermaid\.min)\.js$/.test(path) ||
-    /^\/_next\/static\/(?:chunks|css|media)\/.+\.(?:js|css|woff2)$/.test(path);
+  return false;
 }
 
 /** An absent row falls through. A pending claim or a pending remote deletion still isolates the host. */

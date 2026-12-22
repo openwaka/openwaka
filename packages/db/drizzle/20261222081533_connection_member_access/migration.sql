@@ -13,3 +13,9 @@ ALTER TABLE "connection_member_access" ADD CONSTRAINT "connection_member_access_
 ALTER TABLE "connection_member_access" ADD CONSTRAINT "connection_member_access_memberId_member_id_fkey" FOREIGN KEY ("memberId") REFERENCES "member"("id") ON DELETE CASCADE;--> statement-breakpoint
 ALTER TABLE "connection_member_access" ADD CONSTRAINT "connection_member_access_grantedByUserId_user_id_fkey" FOREIGN KEY ("grantedByUserId") REFERENCES "user"("id") ON DELETE SET NULL;--> statement-breakpoint
 ALTER TABLE "connection_member_access" ADD CONSTRAINT "connection_member_access_connection_fkey" FOREIGN KEY ("organizationId","connectionId") REFERENCES "connection"("organizationId","id") ON DELETE CASCADE;
+--> statement-breakpoint
+UPDATE "connection" SET "connectedByUserId" = NULL
+WHERE "ownerMemberId" IS NULL;
+--> statement-breakpoint
+UPDATE "connection" AS c SET "connectedByUserId" = m."userId"
+FROM "member" AS m WHERE c."ownerMemberId" = m."id";

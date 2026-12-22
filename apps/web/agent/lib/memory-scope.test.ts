@@ -100,7 +100,7 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   const teamsConnectionId = randomUUID(), teamsTenantId = randomUUID();
   const teamsUserId = "teams-user", teamsAadObjectId = randomUUID();
   const serviceUrl = "https://smba.trafficmanager.net/emea/";
-  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId,
+  t.mock.property(process, "env", { ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, OOMOL_PERSONAL_API_KEY: "",
     TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(), BETTER_AUTH_URL: "https://example.test" });
   await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, organizationId: orgId,
     teamsTenantId, serviceUrl, botId: "bot" });
@@ -124,7 +124,9 @@ test("Teams memory rechecks the directory and never brings personal facts into a
     }
     if (!url.startsWith(serviceUrl)) throw new Error("Unexpected service");
     if (url.endsWith("/members/" + teamsUserId)) return Response.json(sender);
-    if (url.endsWith("/members")) return Response.json(outside ? [sender, { ...sender, id: "other", tenantId: "outside" }] : [sender]);
+    const roster = outside ? [sender, { ...sender, id: "other", tenantId: "outside" }] : [sender];
+    if (new URL(url).pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
+    if (url.endsWith("/members")) return Response.json(roster);
     throw new Error("Unexpected directory request");
   });
   const auth = (teamsConversationType: string, teamsConversationId: string) => ({
@@ -144,7 +146,7 @@ test("Teams memory rechecks the directory and never brings personal facts into a
   assert.deepEqual(capabilities.chatApps.teams, { configured: true, connected: true });
   assert.equal(capabilities.files?.send, true);
   assert.equal((await runtimeCapabilities(dm, signal)).files?.send, true);
-  assert.deepEqual(capabilities.connectors, { status: "unavailable", reason: "private_chat_required" });
+  assert.deepEqual(capabilities.connectors, { status: "unavailable", reason: "not_configured" });
   const expected = { scope: [orgId, "teams", teamsTenantId, "project"], writable: true };
   assert.deepEqual(await memoryGrant("channel", room, signal), expected);
   assert.deepEqual(await memoryGrant("channel", auth("channel", "project;messageid=two"), signal), expected);

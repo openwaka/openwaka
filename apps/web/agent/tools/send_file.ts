@@ -34,8 +34,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
       const metadata = ctx.channel?.metadata;
       const auth = ctx.session.auth.current;
       const teams = auth?.authenticator === "waka-teams" ? auth.attributes : undefined;
-      if (teams?.teamsExternalFingerprint) throw new Error("External Teams drafts are text only.");
-      if (teams?.scheduledOccurrenceId || teams?.scheduledSegmentId) throw new Error("Scheduled Teams file delivery is unavailable.");
+      if (teams?.teamsExternalFingerprint !== undefined) throw new Error("External Teams drafts are text only.");
       const identity = await requireMember(ctx.session.auth);
       const directory = await workspaceDirectory(ctx);
       const sandbox = await ctx.getSandbox();
@@ -66,7 +65,7 @@ export function fileSender(previous: readonly Pick<CallObservation, "state" | "o
       switch (auth?.authenticator) {
         case "waka-teams": {
           const destination = teamsDestination(auth.attributes);
-          if (!destination) throw new Error("An interactive Teams chat is required.");
+          if (!destination) throw new Error("A verified Teams destination is required.");
           const { deliverTeamsFile } = await import("../lib/teams-delivery");
           return deliver(destination.channelId, async () => ({
             sent: await deliverTeamsFile(ctx.session.auth, upload, ctx.abortSignal),

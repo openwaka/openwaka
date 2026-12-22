@@ -52,7 +52,9 @@ test("Signed room file mentions offer one upload in the original thread and rech
     if (url.hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     assert.equal(url.hostname, "smba.trafficmanager.net");
     if (url.pathname.endsWith("/members/sender")) return Response.json(from);
-    if (url.pathname.endsWith("/members")) return Response.json(guest ? [from, { ...from, id: "guest", userRole: "guest" }] : [from]);
+    const roster = guest ? [from, { ...from, id: "guest", userRole: "guest" }] : [from];
+    if (url.pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
+    if (url.pathname.endsWith("/members")) return Response.json(roster);
     assert.equal(init.method, "POST");
     posts.push({ path: url.pathname, body: String(init.body) });
     if (limited) {

@@ -1,3 +1,4 @@
+import { oomolTeamConfigFromEnv } from "@waka/connector-client";
 import { defineDynamic, defineTool } from "eve/tools";
 import { z } from "zod";
 
@@ -60,7 +61,7 @@ const roomSettings = defineTool({
     const unmentionedFollowUps = destination.scope === "groupChat" || await teamsFollowEnabled({
       orgId, connectionId: destination.installation, room: destination.room,
     });
-    return { unmentionedFollowUps, threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: false, editable: false };
+    return { unmentionedFollowUps, threadReplies: "direct", scheduledPosts: "original_thread", teamConnections: !!oomolTeamConfigFromEnv(process.env), editable: false };
   },
 });
 

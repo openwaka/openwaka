@@ -15,6 +15,9 @@ import {
 import { eq, sql } from "drizzle-orm";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createRequire, registerHooks } from "node:module";
 import { after, before, test } from "node:test";
 
@@ -678,11 +681,14 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const teamsTenantId = randomUUID(), teamsConnectionId = randomUUID(), serviceUrl = "https://smba.trafficmanager.net/emea/";
   const teamsUserId = "sender", teamsAadObjectId = randomUUID(), email = userId + "@example.test";
   const sender = { id: teamsUserId, aadObjectId: teamsAadObjectId, tenantId: teamsTenantId, email, userPrincipalName: email, userRole: "user" };
+  const filesDir = await mkdtemp(join(tmpdir(), "waka-scheduled-teams-"));
+  t.after(() => rm(filesDir, { recursive: true, force: true }));
   const profile = { teamsTenantId, teamsConnectionId, teamsUserId, teamsAadObjectId };
   const link = { organizationId: orgId, teamsTenantId, serviceUrl, botId: "bot" };
   await db.insert(tables.teamsConnection).values({ id: teamsConnectionId, ...link });
   t.mock.property(process, "env", {
-    ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, BETTER_AUTH_URL: "https://example.test", WAKA_LOCAL_BLOB_DIR: "/tmp/teams-schedule-test",
+    ...process.env, WAKA_FLAG_TEAMS_CHANNEL: orgId, BETTER_AUTH_URL: "https://example.test", WAKA_LOCAL_BLOB_DIR: filesDir,
+    TEAMS_FILE_CERTIFICATE: "fixture", TEAMS_FILE_PRIVATE_KEY: "fixture",
     TEAMS_APP_ID: randomUUID(), TEAMS_APP_PASSWORD: randomUUID(),
   });
   const hook = registerHooks({
@@ -717,13 +723,25 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   const requireEve = createRequire(createRequire(import.meta.url).resolve("eve/channels"));
   const { createCrossChannelToFn } = requireEve("#channel/cross-channel-receive.js");
   const posts: { path: string; text: string }[] = [];
+  const cards: { type: string; path: string }[] = [];
+  let revokeOnRateLimit = false;
   let outside = false, lost = false;
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     assert.ok(url.startsWith(serviceUrl));
     if (url.endsWith("/members/sender")) return Response.json(sender);
-    if (url.endsWith("/members")) return Response.json(outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
+    const roster = outside ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender];
+    if (new URL(url).pathname.endsWith("/pagedmembers")) return Response.json({ members: roster });
+    if (url.endsWith("/members")) return Response.json(roster);
     const body = JSON.parse(String(init.body));
+    if (body.attachments) {
+      cards.push({ type: body.attachments[0].contentType, path: new URL(url).pathname });
+      if (revokeOnRateLimit) {
+        outside = true;
+        return new Response(null, { status: 429, headers: { "retry-after": "0" } });
+      }
+      return Response.json({ id: "file-" + cards.length });
+    }
     if (body.text === "Project update") {
       assert.deepEqual(body.conversation, { id: "room;messageid=root" });
       assert.equal(body.replyToId, "root");
@@ -817,6 +835,30 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.ok(channel.continuationToken.includes(String(teamAuth.attributes.scheduledOccurrenceId)));
   assert.equal(await teamsRun({ ...teamAuth, attributes: { ...teamAuth.attributes,
     scheduledSegmentId: dm.command.auth.attributes.scheduledSegmentId } }), undefined);
+  const { fileSender } = await import("../tools/send_file");
+  const { SCRATCH_WORKSPACE } = await import("./workspace");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  function sendFile(current: typeof teamAuth, path = "report.txt", bytes = Buffer.from("report")) {
+    const ctx = { session: { auth: { current } }, abortSignal: signal, getSandbox: async () => ({
+      run: async () => ({ exitCode: 0, stdout: SCRATCH_WORKSPACE + "/" + path, stderr: "" }),
+      readFile: async () => new Response(new Uint8Array(bytes)).body,
+    }) } as unknown as import("eve/tools").ToolContext;
+    return fileSender().execute({ path }, ctx);
+  }
+  await sendFile(dm.command.auth);
+  await sendFile(teamAuth);
+  await sendFile(teamAuth, "small.png", png);
+  assert.deepEqual(cards, [
+    { type: "application/vnd.microsoft.teams.card.file.consent", path: "/emea/v3/conversations/personal/activities" },
+    { type: "application/vnd.microsoft.card.hero", path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root" },
+    { type: "image/png", path: "/emea/v3/conversations/room%3Bmessageid%3Droot/activities/root" },
+  ]);
+  await assert.rejects(async () => sendFile(teamAuth, "/member/workspace/private.txt"), /within the session workspace/);
+  await assert.rejects(async () => sendFile({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    scheduledTurnId: dm.command.auth.attributes.scheduledTurnId } }), /unavailable/);
+  await assert.rejects(async () => sendFile({ ...teamAuth, attributes: { ...teamAuth.attributes,
+    teamsReplyToId: "new-thread" } }), /unavailable/);
+  assert.equal(cards.length, 3);
   const handle = (job: typeof dm) => teamsHandle(teams, job.command.payload.state);
   const { recordScheduledOutcome } = await import("./scheduled-result");
   await recordScheduledOutcome(String(teamAuth.attributes.scheduledSegmentId), "partial");
@@ -860,6 +902,16 @@ test("Teams scheduled deliveries recheck the claimed destination before dispatch
   assert.match(posts[2]!.text, /Project check/);
   assert.match(posts[2]!.path, /groupChat\/activities\/root$/);
   assert.equal((await result(failure.command.auth)).status, "failed");
+  await assert.rejects(async () => sendFile(teamAuth), /unavailable/); // Already settled.
+  const limited = (await due("groupChat", "org"))!;
+  revokeOnRateLimit = true;
+  await assert.rejects(async () => sendFile(limited.command.auth));
+  assert.equal(cards.length, 4); // No Connector replay after a guest joined.
+  revokeOnRateLimit = false;
+  outside = false;
+  assert.equal((await result(limited.command.auth)).error, "teams_delivery_unknown");
+  await assert.rejects(async () => sendFile(limited.command.auth), /unavailable/);
+  assert.equal(cards.length, 4);
   const revoked = (await due("groupChat", "org"))!;
   await db.delete(tables.member).where(eq(tables.member.id, memberId));
   await deliverTeamsRun(revoked.command.auth, handle(revoked), ["Revoked"]);

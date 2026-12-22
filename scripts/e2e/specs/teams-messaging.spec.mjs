@@ -182,8 +182,8 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       const stockToolId = graphStock ? "read-graph-stock" : "read-stock";
       const stockPath = (graphStock || input.includes("Inspect the stock file")) && !fullPrompt.includes(stockToolId) &&
         !fullPrompt.includes(graphStock ? graphDocumentText : documentText) && input.match(/\/workspace\/\.eve\/attachments\/[^"]*?stock\.txt/)?.[0];
-      const delivery = input.match(/prepare (personal|shared) export/)?.[1];
-      const filePath = "/workspace/" + delivery + ".txt";
+      const delivery = input.includes("[Scheduled task") ? "inventory" : input.match(/prepare (personal|shared) export/)?.[1];
+      const filePath = (delivery === "inventory" ? "/tmp/waka-scratch/" : "/workspace/") + delivery + ".txt";
       const write = delivery && !fullPrompt.includes("create-" + delivery);
       const deliver = delivery && !fullPrompt.includes("deliver-" + delivery);
       // Cross the real progress threshold before the first tool event.
@@ -199,7 +199,7 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
           stockPath ? { type: "tool-call", toolCallId: stockToolId, toolName: "read_file", input: JSON.stringify({ filePath: stockPath }) } :
           quiet ? { type: "tool-call", toolCallId: "lunch", toolName: "no_reply", input: "{}" } :
           { type: "tool-call", toolCallId: "weekly-check", toolName: "schedule_task",
-            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory." }) },
+            input: JSON.stringify({ kind: "weekly", weekdays: [1], time: "09:00", title: "Stock check", instruction: "Summarize inventory and send inventory.txt." }) },
           { type: "finish", finishReason: { unified: "tool-calls" }, providerMetadata: { gateway: { cost: "0.000080" } },
             usage: { inputTokens: { total: 10, noCache: 10 }, outputTokens: { total: 5, text: 5 } } },
         ];
@@ -207,10 +207,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
       }
       const revoke = input.includes("membership change");
       if (revoke) guest = true;
-      const delta = held ? held.answer : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
+      const delta = held ? held.answer : delivery === "inventory" ? "Inventory ready" : delivery ? "Prepared " + delivery : input.includes("Teams delivered 0 of 1 files") ? "Please attach the file again." :
         input.includes(png) ? "Image received" : graphStock ? "Graph stock received" :
         input.includes("Inspect the stock file") ? "Stock file received" : revoke ? "Do not deliver" : input.includes("private test") ? "Private reply" :
-        input.includes("[Scheduled task") ? "Inventory ready" : fullPrompt.includes("weekly-check") ? "Reminder saved" :
+        fullPrompt.includes("weekly-check") ? "Reminder saved" :
         input.includes(reviewQuestion) ? draftAnswer : input.includes(question) ? "Check shelf B" : input.includes(groupQuestion) ? "The count is at noon" :
         input.includes("group test") ? "Group reply" : "Room reply";
       const parts = [{ type: "text-start", id: "reply" }, { type: "text-delta", id: "reply", delta }, { type: "text-end", id: "reply" },
@@ -223,9 +223,11 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     if (path.endsWith("/members/sender")) return json(member);
     if (path.endsWith("/members/guest")) return json(visitor);
     if (path.endsWith("/members/colleague")) return json(teammate);
-    if (path.endsWith("/members")) {
+    const paged = new URL(path, "http://localhost").pathname.endsWith("/pagedmembers");
+    if (paged || path.endsWith("/members")) {
       requests.push({ path, guest });
-      return json(guest ? [member, teammate, visitor] : [member, teammate]);
+      const members = guest ? [member, teammate, visitor] : [member, teammate];
+      return json(paged ? { members } : members);
     }
     if (path === "/emea/v3/conversations") {
       const { members, isGroup } = JSON.parse(body);
@@ -362,6 +364,10 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     const tick = await fetch(web.url + "/eve/v1/dev/schedules/reminders", { method: "POST" });
     t.assert.equal(tick.status, 200);
     t.assert.equal((await posted("Inventory ready")).path, "/emea/v3/conversations/room/activities/schedule");
+    const scheduledCards = posts.filter(p => p.path === "/emea/v3/conversations/room/activities/schedule" && p.attachments?.length);
+    t.assert.equal(scheduledCards.length, 1, "exactly one file in the original scheduled thread");
+    const scheduledLink = new URL(scheduledCards[0].attachments[0].content.buttons[0].value);
+    t.assert.ok(JSON.stringify(scheduledCards[0].attachments).includes("inventory.txt"));
     t.assert.deepEqual(fileRequests, [], "shared conversations and wrong audiences never download files");
     const directPath = "/emea/v3/conversations/direct/activities";
     t.assert.equal(await send("", { attachments: [image] }), 200);
@@ -417,9 +423,12 @@ test("Teams: signed private chat and attachments, room mentions and follow-ups, 
     t.assert.equal(download?.replyToId, "export");
     t.assert.ok(JSON.stringify(download?.attachments ?? []).includes("shared.txt"));
     const downloadPathname = new URL(download.attachments[0].content.buttons[0].value).pathname;
-    const getFile = user => fetch(web.url + downloadPathname, {
+    const getFile = (user, path = downloadPathname) => fetch(web.url + path, {
       redirect: "manual", headers: user ? { cookie: user.cookies.map(pair => "__Secure-" + pair).join("; ") } : {},
     });
+    const inventory = await getFile(colleague, scheduledLink.pathname);
+    t.assert.equal(inventory.status, 200);
+    t.assert.equal(await inventory.text(), documentText);
     const login = await getFile();
     t.assert.ok([303, 307].includes(login.status));
     t.assert.ok(login.headers.get("location").includes("/login"));

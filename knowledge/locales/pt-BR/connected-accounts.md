@@ -2,7 +2,7 @@
 id: connected-accounts
 title: Contas privadas e da equipe
 summary: Contas conectadas são privadas de um membro ou compartilhadas com a equipe; um serviço pode ter várias contas nomeadas, e você pode conectar ou desconectar no chat.
-source: 99909f101a23
+source: 726d70566f4c
 ---
 
 ## O que faz
@@ -32,6 +32,8 @@ Se a Waka não encontrar o serviço, confira o nome em Integrações. Reconecte 
 Se um relatório exigir o ID do projeto, a Waka pode indicar o que falta antes de consultar o serviço. Se faltar permissão, escolha uma conta com acesso ou reconecte sua conta privada em Integrações. Para uma conta da equipe, peça a um administrador que faça a reconexão. Se a equipe usa um aplicativo próprio para entrar nesse serviço, antes de reconectar a conta, peça a um administrador que habilite a permissão necessária nas configurações de conexão do serviço em Integrações.
 
 ## Limites
+
+- Em grupos e canais internos do [Teams](channel-teams.md), use contas já conectadas pela equipe. Entre pelo chat privado. Conversas externas e tarefas agendadas em grupos ou canais não têm acesso.
 
 - Tarefas agendadas da equipe só usam contas da equipe, nunca a conta privada de alguém. Suas tarefas agendadas pessoais podem usar suas contas privadas.
 - A Waka nunca troca sozinha para outro tipo de conta. Se não houver conta disponível do tipo que você pediu, ela pergunta antes de usar uma diferente.

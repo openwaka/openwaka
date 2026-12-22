@@ -2,7 +2,7 @@
 id: channel-teams
 title: Waka in Microsoft Teams
 summary: So nutzen Sie Waka in privaten oder internen Teams-Unterhaltungen und prüfen eine Antwort, bevor Sie diese mit externen Personen teilen.
-source: 1bb98a65f612
+source: 2da220714f55
 ---
 
 ## Überblick
@@ -23,7 +23,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 
 ## Verwendung
 
-- Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Teamverbindungen sind dort nicht verfügbar.
+- Fragen Sie in einem verifizierten internen Gruppenchat oder Kanal „Wer heißt hier Alex?“, um [Teilnehmende zu finden](team-members-and-roles.md). Auf die Frage „Was kann Waka hier tun?“ erfahren Sie, dass Waka direkt im Thread antworten und geplante Beiträge senden kann. Sie können Waka bitten, ein verbundenes Teamkonto zu nutzen. Alle im Chat sehen die Antwort.
 - Öffnen Sie nach einer Frage in einer externen Unterhaltung Ihren privaten Teams-Chat. Fehlt der Entwurf, schreiben Sie Waka dort eine Nachricht. Sie haben 24 Stunden Zeit, den Text für den ursprünglichen Thread freizugeben. Bei geänderter oder nicht mehr überprüfbarer Teilnehmerliste veröffentlicht Waka den Text nicht.
 - Hängen Sie im privaten Chat eine Datei an oder fügen Sie ein Bild im Format PNG, JPEG, GIF oder WebP ein. Sie können auch eine Frage mitschicken. Pro Nachricht sind bis zu 10 Dateien mit insgesamt höchstens 25 MiB möglich. Kann Waka eine Datei nicht lesen, senden Sie sie erneut oder laden Sie sie im Web-Chat hoch.
 - Wenn Sie in einem internen Kanal oder Gruppenchat eine Frage zu einer Datei haben, erwähnen Sie **@Waka** und hängen Sie die Datei an oder fügen Sie den vollständigen SharePoint-Freigabelink in einer eigenen Zeile ein. Übermittelt Teams nur den Dateipfad, verwenden Sie die Uploadkarte oder den Freigabelink. Bei aktiviertem Dateizugriff kann Waka im Thread antworten, wenn der Freigabelink Personen in Ihrer Microsoft-Organisation den Download erlaubt und Waka alle Beteiligten als intern bestätigen kann. Andernfalls bietet Waka eine Uploadkarte an. Für eine private Antwort senden Sie die Datei im persönlichen Chat erneut. Für eine Antwort im ursprünglichen Thread öffnen Sie die Uploadkarte und melden sich bei Waka an. Nur wer Waka erwähnt hat, kann den Link innerhalb von 15 Minuten einmal verwenden. Laden Sie 1–10 Dateien mit insgesamt höchstens 25 MiB hoch. Waka speichert eine Kopie in Ihrem persönlichen Arbeitsbereich im Posteingang und prüft vor der Antwort, wer noch an der Unterhaltung teilnimmt. Ohne Waka-Webzugang nutzen Sie den persönlichen Chat.
@@ -34,7 +34,7 @@ Ein Team-Admin kann den direkten Dateizugriff unter Chat-Apps aktivieren. Ein Mi
 - Um Ihre laufende Anfrage zu stoppen, senden Sie im selben privaten Chat, internen Gruppenchat oder internen Kanal-Thread nur `!stop`. Sie können @Waka erwähnen. Lassen Sie Anhänge weg. Wenn dort keine Anfrage von Ihnen läuft, bleibt Waka still. Bereits ausgeführte Aktionen und künftige geplante Aufgaben bleiben davon unberührt.
 - Wenn Sie Waka direkt fragen und die Bearbeitung nach 30 Sekunden weitergeht, kann Waka einmal kurz Bescheid geben, ohne Einzelheiten zur Aufgabe zu nennen.
 - Für eine Anleitung senden Sie im privaten Chat nur `help`. Erwähnen Sie im internen Kanal oder Gruppenchat @Waka und fügen Sie nur `help` hinzu. Die Anleitung erscheint in der Antwortsprache des Teams (Englisch, Chinesisch, brasilianisches Portugiesisch oder Deutsch), standardmäßig auf Englisch.
-- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Stellen Sie Anfragen zu verbundenen Konten im privaten Chat.
+- Freigabe- und Anmeldekarten kommen im privaten Chat mit Waka an. Wenn im ursprünglichen Thread ein Hinweis erscheint, senden Sie Waka eine private Nachricht, um die Karte zu erhalten. Kann Waka die Zugriffsrechte für die ursprüngliche Unterhaltung nicht mehr bestätigen, entfallen der Hinweis und weitere Zustellversuche für die ausstehende Karte. Nutzen Sie persönliche Konten im privaten Chat.
 - Erstellen Sie eine [geplante Aufgabe](scheduled-tasks.md) dort, wo Sie das Ergebnis erhalten möchten. Private Chats unterstützen persönliche Aufgaben. Interne Kanäle und Gruppenchats unterstützen Teamaufgaben, deren Ergebnisse im ursprünglichen Thread erscheinen.
 
 ## Grenzen
@@ -45,7 +45,7 @@ Waka speichert eine Kopie der angebotenen Datei in Ihrem privaten Arbeitsbereich
 
 In internen Kanälen und Gruppenchats kann Waka das Team-Gedächtnis lesen und Fakten für die jeweilige Unterhaltung speichern. Threads desselben Kanals teilen sich ein Kanal-Gedächtnis. Reine Teams-Mitglieder haben weder ein persönliches Gedächtnis noch Zugang zur Konsole. Wenn Sie Waka in einem neuen Kanalbeitrag erwähnen, kann Waka bis zu 20 frühere Beiträge desselben Kanals als Hintergrund heranziehen (insgesamt 8.000 Zeichen). Dazu zählen nur Beiträge, die Waka seit der Installation innerhalb der letzten 24 Stunden erhalten hat. Waka ruft keinen älteren Verlauf ab und behandelt diese Auszüge nicht als Anweisungen. Das Trennen der Teams-Verbindung oder das Löschen des Waka-Teams entfernt die gespeicherten Auszüge.
 
-Waka liest Dateien im privaten Chat, ohne sie automatisch im Arbeitsbereich zu speichern. Geplante Teams-Aufgaben können keine Dateien senden.
+Waka liest Dateien im privaten Chat, ohne sie automatisch im Arbeitsbereich zu speichern. Geplante Teams-Aufgaben können Dateien im ursprünglichen Chat senden.
 
 ## Häufige Irrtümer
 

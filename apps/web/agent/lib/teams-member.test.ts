@@ -44,7 +44,7 @@ test("Teams verifies the sender and audience before matching or creating a membe
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     if (init.method === "GET") {
-      if (path.endsWith("/members")) return Response.json(roster);
+      if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
       const user = profiles.find(p => path.endsWith("/members/" + p.id));
       return user ? Response.json(user) : new Response(null, { status: 404 });
     }
@@ -191,7 +191,7 @@ test("external mentions require a known audience and an existing internal member
   });
   let sender = person;
   const target = { conversationType: "channel", replyToActivityId: "root",
-    request: async (path: string) => ({ ok: true, body: path.endsWith("/members") ? roster : sender }),
+    request: async (path: string) => ({ ok: true, body: path.includes("/pagedmembers?") ? { members: roster } : sender }),
   } as unknown as TeamsHandle;
   const activity = { type: "message", scope: "channel", text: "draft", id: "root", tenantId: tenant,
     conversation: { id: room }, isBotMentioned: true, attachments: [], mentions: [], recipient: { id: botId },

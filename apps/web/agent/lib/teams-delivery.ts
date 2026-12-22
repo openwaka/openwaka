@@ -7,7 +7,7 @@ import { requestTeamsConsent } from "./teams-consent";
 import { teamsHandle, teamsRetryCheck, verifiedTeamsConversation } from "./teams-directory";
 import { teamsDownloadCard } from "./teams-download";
 import { connectorFetch } from "./teams-messaging";
-import { teamsDestination } from "./teams-scheduled";
+import { scheduledTeamsPrincipal, teamsDestination, teamsRun, markTeamsDeliveryUnknown } from "./teams-scheduled";
 import { requireMember, type MemberAuth } from "./tool-support";
 
 type File = { filename: string; data: Buffer };
@@ -27,18 +27,24 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
   if (!settings || principal?.authenticator !== "waka-teams") throw new Error("Teams is unavailable.");
   const attrs = principal.attributes;
   const destination = teamsDestination(attrs);
-  if (!destination || attrs.scheduledOccurrenceId || attrs.scheduledSegmentId) throw new Error("An interactive Teams chat is required.");
-  const { orgId, userId } = await requireMember(auth);
-  if (!userId) throw new Error("No Teams recipient.");
-  const target = await verifiedTeamsConversation(orgId, userId, attrs, signal);
+  if (!destination || attrs.teamsExternalFingerprint !== undefined) throw new Error("A verified Teams destination is required.");
+  const scheduled = scheduledTeamsPrincipal(principal);
+  async function recipient() {
+    signal.throwIfAborted();
+    if (scheduled) return teamsRun(principal, signal);
+    const { orgId, userId, memberId } = await requireMember(auth);
+    if (!userId || !memberId) return;
+    const room = await verifiedTeamsConversation(orgId, userId, attrs, signal);
+    if (room) return { ...room, userId, memberId };
+  }
+  const target = await recipient();
   if (!target) throw new Error("The Teams conversation is unavailable.");
   const allowed = async () => {
-    if (signal.aborted) return false;
-    const member = await requireMember(auth).catch(() => null);
-    if (member?.userId !== userId || member.orgId !== orgId) return false;
-    const room = await verifiedTeamsConversation(orgId, userId, attrs, signal);
+    const room = await recipient().catch(() => undefined);
     return !signal.aborted && room?.serviceUrl === target.serviceUrl && room.botId === target.botId &&
-      room.installation === target.installation && room.scope === target.scope && room.room === target.room;
+      room.installation === target.installation && room.scope === target.scope && room.room === target.room &&
+      room.tenant === target.tenant && room.userId === target.userId && room.memberId === target.memberId &&
+      teamsDestination(attrs)?.channelId === destination.channelId;
   };
   const post = async (attachment: TeamsAttachment) => {
     const channel = teamsChannel({
@@ -50,9 +56,19 @@ export async function deliverTeamsFile(auth: MemberAuth, file: File, signal: Abo
       conversationType: target.scope, conversationId: destination.fields.teamsConversationId, replyToActivityId: destination.fields.teamsReplyToId || null,
     });
     if (!await allowed()) throw new Error("Teams delivery is no longer authorized.");
-    await teamsRetryCheck.run(allowed, () => handle.sendActivity({ attachments: [attachment] }));
+    try {
+      const { id } = await teamsRetryCheck.run(allowed, () => handle.sendActivity({ attachments: [attachment] }));
+      if (!id) throw new Error("Missing Teams receipt");
+    } catch (error) {
+      if (scheduled && typeof attrs.scheduledSegmentId === "string") await markTeamsDeliveryUnknown(attrs.scheduledSegmentId);
+      throw error;
+    }
   };
-  const input = { orgId, userId, attrs, file, signal };
+  // The consent callback uses a member-bound ticket even when an org task owns the turn.
+  const { userId, memberId } = target;
+  const orgId = String(attrs.orgId);
+  const owner = { ...destination.fields, orgId, userId, memberId };
+  const input = { orgId, userId, attrs: owner, file, signal };
   const image = inlineTeamsImage(file);
   if (image) {
     await post(image);

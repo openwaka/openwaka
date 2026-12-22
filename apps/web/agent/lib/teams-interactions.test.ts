@@ -78,7 +78,7 @@ async function fixture(t: TestContext) {
     if (new URL(url).hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     const path = new URL(url).pathname.replace(/^\/emea/, "");
     if (path.endsWith("/members/" + teamsUserId)) return Response.json(from);
-    if (path.endsWith("/members")) return Response.json(roster);
+    if (path.endsWith("/pagedmembers")) return Response.json({ members: roster });
     if (path === "/v3/conversations") return Response.json({ id: dm }, { status: available ? 200 : 403 });
     const body = String(init.body);
     const target = path.startsWith("/v3/conversations/room/") ? "room" : "private";

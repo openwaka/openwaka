@@ -45,7 +45,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const chat = reminderChatOf(auth.current);
   const teams = auth.current?.authenticator === "waka-teams";
   const attrs = auth.current?.attributes;
-  const canSendFiles = !teams || !(attrs?.teamsExternalFingerprint || attrs?.scheduledOccurrenceId || attrs?.scheduledSegmentId);
+  const canSendFiles = !teams || !attrs?.teamsExternalFingerprint;
   const room = teams ? await reminderAudience(auth) : await chatAudience(auth, signal);
   let { audience } = room;
   if (!chat) audience = "unknown";
@@ -82,7 +82,7 @@ export async function runtimeCapabilities(auth: MemberAuth, signal: AbortSignal)
   const connectorConfigured = !!oomolTeamConfigFromEnv(process.env);
   const imessageSettings = readImessageSettings();
   const [connectors, mcpServers, skills, memory, teamAdmins, slackConnection] = await Promise.all([
-    teams && audience !== "direct" ? { status: "unavailable" as const, reason: "private_chat_required" } :
+    teams && audience !== "direct" && (attrs?.scheduledOccurrenceId !== undefined || attrs?.scheduledSegmentId !== undefined) ? { status: "unavailable" as const, reason: "interactive_chat_required" } :
     !connectorConfigured ? { status: "unavailable" as const, reason: "not_configured" } : snapshot(async () => {
       const accounts = await chatConnectionAccounts(orgId, personal ? userId : null, room.personalAccountsOnly);
       return { accounts: accounts.map(({ provider, label, scope, status }) => ({ provider, name: label, scope, status })) };

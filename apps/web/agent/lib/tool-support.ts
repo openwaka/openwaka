@@ -3,7 +3,7 @@ import type { z } from "zod";
 
 import { reminderChannelName, sessionIdentity } from "./identity";
 import { externalRoom } from "./teams-external";
-import { teamsRun } from "./teams-scheduled";
+import { scheduledTeamsPrincipal, teamsRun } from "./teams-scheduled";
 import { teamsEnabled } from "../../lib/teams-config";
 import { resolveSlackChannelPolicy } from "../../lib/slack-channel-policy";
 import { slackConnectionForTeam } from "../../lib/slack-connection";
@@ -69,13 +69,13 @@ export async function requireMember(auth: MemberAuth) {
     return scope;
   }
   const attrs = auth.current?.attributes;
+  if (scheduledTeamsPrincipal(auth.current)) {
+    if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
+    return scope;
+  }
   if (attrs?.scheduledOccurrenceId) {
     if (typeof attrs.threadId !== "string" || typeof attrs.scheduledSegmentId !== "string") {
       throw new Error("This scheduled run has no verified recipient.");
-    }
-    if (auth.current?.authenticator === "waka-teams") {
-      if (!await teamsRun(auth.current).catch(() => undefined)) throw new Error("teams_recipient_unavailable");
-      return scope;
     }
     if (auth.current?.authenticator === "waka-slack") {
       const recipient = await verifySlackScheduledRun(scope, attrs.scheduledSegmentId, attrs.threadId,

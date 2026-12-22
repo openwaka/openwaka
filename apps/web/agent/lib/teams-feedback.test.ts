@@ -35,7 +35,7 @@ test("Teams greets only a verified room once and answers exact help without mode
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const path = new URL(url).pathname;
     if (path.endsWith("/members/sender")) return Response.json(from);
-    if (path.endsWith("/members")) return Response.json(external ? [from, { ...from, id: "guest", userRole: "guest" }] : [from]);
+    if (path.endsWith("/pagedmembers")) return Response.json({ members: external ? [from, { ...from, id: "guest", userRole: "guest" }] : [from] });
     posts.push({ path, text: JSON.parse(String(init.body)).text });
     return Response.json({ id: randomUUID() });
   });
@@ -196,14 +196,14 @@ test("Teams emits a single localized progress note for active work and rechecks 
     const { hostname, pathname } = new URL(url);
     if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
     if (pathname.endsWith("/members/sender")) return Response.json(sender);
-    if (pathname.endsWith("/members")) {
+    if (pathname.endsWith("/pagedmembers")) {
       reads++;
       if (limits > 0) {
         limits--;
         return new Response(null, { status: 429, headers: { "retry-after": "0" } });
       }
     }
-    if (pathname.endsWith("/members")) return Response.json(external ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender]);
+    if (pathname.endsWith("/pagedmembers")) return Response.json({ members: external ? [sender, { ...sender, id: "guest", userRole: "guest" }] : [sender] });
     const body = JSON.parse(String(init.body));
     if (body.type === "message") {
       posts.push({ path: pathname, text: body.text });

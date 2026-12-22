@@ -50,6 +50,7 @@ async function fixture(t: TestContext, scope: "channel" | "groupChat" = "channel
       return Response.json({ access_token: "fixture", expires_in: 3600 });
     }
     if (pathname.endsWith("/members/sender")) return Response.json(from);
+    if (pathname.endsWith("/pagedmembers")) return Response.json({ members: [from, guest] });
     if (pathname.endsWith("/members")) return Response.json([from, guest]);
     if (pathname.endsWith("/v3/conversations")) return Response.json({ id: dm }, { status: controls.noDm ? 403 : 200 });
     const body = JSON.parse(String(init.body));

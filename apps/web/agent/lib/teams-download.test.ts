@@ -67,6 +67,7 @@ test("Teams room file cards require current Waka and Teams access on every downl
     connectorSignal = init.signal;
     const members = "/emea/v3/conversations/internal/members";
     if (url.pathname === members + "/" + from.id) return Response.json(from);
+    if (url.pathname.endsWith("/pagedmembers")) return unavailable ? new Response(null, { status: 403 }) : Response.json({ members: roster });
     assert.equal(url.pathname, members);
     return unavailable ? new Response(null, { status: 403 }) : Response.json(roster);
   });

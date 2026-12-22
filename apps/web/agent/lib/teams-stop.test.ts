@@ -43,6 +43,7 @@ test("Teams stops only the sender's active turn in the addressed thread, once", 
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const { hostname, pathname } = new URL(url);
     if (hostname === "login.microsoftonline.com") return Response.json({ access_token: "fixture", expires_in: 3600 });
+    if (pathname.endsWith("/pagedmembers")) return Response.json({ members: people });
     if (pathname.endsWith("/members")) return Response.json(people);
     if (pathname.includes("/members/")) return Response.json(people.find(p => pathname.endsWith("/" + p.id)));
     replies.push(JSON.parse(String(init.body)).text);

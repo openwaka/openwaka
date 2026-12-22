@@ -7,7 +7,7 @@ import { z } from "zod";
 import { isPlaceholderEmail } from "../../lib/auth/placeholder-email";
 import { isLocale } from "../../lib/locale";
 import { teamsEnabled, teamsExternalEnabled } from "../../lib/teams-config";
-import { channelMembers, teamsMessageReferences } from "./teams-channel-members";
+import { channelMembers, teamsMessageReferences, teamsVerificationDeadline } from "./teams-channel-members";
 import { teamsChannelHost, followsTeamsThread, isTeamsShared, markTeamsShared, rememberTeamsMessage, setTeamsFollow, teamsFollowEnabled, teamsChannelContext, teamsSharedChannel, type TeamsRoom } from "./teams-history";
 
 const identifier = z.string().min(1).refine(value => value.trim() === value);
@@ -46,11 +46,30 @@ function kind(person: Participant, tenant: string) {
   return person.userRole?.trim() || person.userPrincipalName?.trim() ? "internal" : null;
 }
 
-async function readMembers(target: TeamsHandle, room: string, suffix = "") {
+async function readMembers(target: TeamsHandle, room: string, resource: string) {
   // Eve's public method requires a body argument, but Connector GET must omit it.
-  const path = "/v3/conversations/" + encodeURIComponent(room) + "/members" + suffix;
+  const path = "/v3/conversations/" + encodeURIComponent(room) + "/" + resource;
   const response = await target.request(path, undefined!, { method: "GET" });
   return response.ok ? response.body : null;
+}
+
+const connectorPage = z.object({ members: z.array(z.unknown()), continuationToken: z.string().nullish() });
+
+async function channelConnectorRoster(target: TeamsHandle, room: string, signal: AbortSignal) {
+  const roster: unknown[] = [];
+  const seen = new Set<string>();
+  const query = new URLSearchParams({ pageSize: "200" });
+  while (seen.size < 100 && !signal.aborted) {
+    const page = connectorPage.safeParse(await readMembers(target, room, "pagedmembers?" + query));
+    if (!page.success || signal.aborted) return null;
+    for (const member of page.data.members) roster.push(member);
+    const next = page.data.continuationToken;
+    if (!next) return roster;
+    if (seen.has(next)) return null;
+    seen.add(next);
+    query.set("continuationToken", next);
+  }
+  return null;
 }
 
 export const teamsMembership = { channelMembers };
@@ -66,16 +85,17 @@ function unverifiableChannel(reason: "host_unavailable" | "count_mismatch" | "id
 
 async function audience(target: TeamsHandle, room: TeamsRoom, tenant: string, botId: string,
   scope: "channel" | "groupChat", raw?: unknown, signal?: AbortSignal) {
-  const roster = await readMembers(target, room.room);
+  const channel = scope === "channel";
+  const deadline = channel ? signal ?? teamsVerificationDeadline(scope) : undefined;
+  const roster = deadline ? await channelConnectorRoster(target, room.room, deadline) : await readMembers(target, room.room, "members");
   if (!Array.isArray(roster)) return null;
   const parsed = z.array(participant).safeParse(roster.filter(person => person?.id !== botId));
   if (!parsed.success || !parsed.data.length) return null;
   // Connector supplies conversation identities. Graph independently includes indirect channel members.
   // Do not expose contacts, start a turn or send a draft when either list is incomplete.
-  const channel = scope === "channel";
   const host = channel ? await teamsChannelHost(room, raw) : null;
   if (channel && !host) return unverifiableChannel("host_unavailable");
-  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room, signal).catch(() => null) : null;
+  const members = host ? await teamsMembership.channelMembers(tenant, host, room.room, deadline).catch(() => null) : null;
   if (channel && !members) return null;
   if (members && members.length !== parsed.data.length) return unverifiableChannel("count_mismatch");
   const graph = new Map(members?.map(member => [directoryKey(member.tenantId, member.aadObjectId), member]));
@@ -126,7 +146,7 @@ type SenderActivity = Pick<TeamsMessageActivity, "conversation" | "scope" | "fro
 
 async function senderProfile(target: TeamsHandle, room: string, tenant: string, from: SenderActivity["from"]) {
   if (!room || !from.id || !from.aadObjectId) return null;
-  const result = profile.safeParse(await readMembers(target, room, "/" + encodeURIComponent(from.id)));
+  const result = profile.safeParse(await readMembers(target, room, "members/" + encodeURIComponent(from.id)));
   return result.success && result.data.id === from.id && result.data.aadObjectId === from.aadObjectId &&
     kind(result.data, tenant) === "internal" ? result.data : null;
 }

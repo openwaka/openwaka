@@ -7,7 +7,7 @@ visibility: public
 status: shipped
 coversTools: [connector_execute_action, connector_execute_batch, connector_list_tool_permissions, connector_update_tool_permissions]
 coversSkills: []
-coversChannels: [web, whatsapp, telegram, imessage, slack]
+coversChannels: [web, whatsapp, telegram, imessage, slack, teams]
 ownerDoc: docs/integrations.md
 ---
 
@@ -38,6 +38,8 @@ Check the service name in Integrations if Waka cannot find it. Reconnect your ow
 If a report needs a project ID, Waka can tell you which detail is missing before contacting the service. If access is denied because a permission is missing, choose an account with access or reconnect your private account on Integrations. For a team account, ask a team admin. If your team uses its own sign-in app for this service, first ask a team admin to enable the required permission in the service’s connection settings on Integrations.
 
 ## Limits and boundaries
+
+- In [Teams](channel-teams.md), internal rooms can use existing team accounts. Use private chat to sign in. No external or scheduled room access.
 
 - Scheduled team tasks only use team accounts, never anyone's private account. Your personal scheduled tasks can use your private accounts.
 - Waka never switches to another kind of account on its own. If no account of the kind you asked for is available, it asks before using a different one.

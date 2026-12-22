@@ -47,7 +47,7 @@ const verificationFetch: typeof fetch = async (input, init) => {
   const read = () => fetch(input, init);
   let response = await read();
   if (init?.method !== "GET" || typeof input !== "string" ||
-      !/\/v3\/conversations\/[^/]+\/members(?:\/[^/]+)?$/.test(new URL(input).pathname)) return response;
+      !/\/v3\/conversations\/[^/]+\/(?:members(?:\/[^/]+)?|pagedmembers)$/.test(new URL(input).pathname)) return response;
   const signal = init.signal ?? undefined;
   for (const fallback of [2000, 4000]) {
     if (response.status !== 429) break;

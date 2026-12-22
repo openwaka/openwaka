@@ -56,6 +56,32 @@ test("publish_doc recognizes a WhatsApp placeholder requester", async t => {
   assert.equal(result.requesterCannotOpenTeamDoc, true);
 });
 
+test("publish_doc flags an interactive external Slack sender whose Doc is published without a member userId", async t => {
+  const { orgId, makeContext, room } = await slackWorkspace(t);
+  process.env.FLAGS = "";
+  process.env.WAKA_FLAG_SLACK_EXTERNAL_PERMISSIONS = orgId;
+  room.external = true;
+  const base = makeContext("CPUBLIC");
+  const teamId = base.channel.metadata.teamId;
+  await db.insert(tables.slackChannelPolicy).values({
+    organizationId: orgId,
+    slackTeamId: teamId,
+    slackChannelId: "CPUBLIC",
+    allowExternalPrompt: true,
+    threadReplyMode: "auto",
+  });
+  const current = memberAuth("waka-slack", { orgId, userId: null, memberId: null }, {
+    slackTeamId: teamId,
+    slackThreadId: "CPUBLIC:123.456",
+    slackUserId: "UEXTERNAL",
+    slackExternalSender: "true",
+  });
+  const publish = publisher();
+  const result = await publish({ ...base, session: { ...base.session, auth: { current, initiator: current } } });
+  assert.equal(result.visibility, "team");
+  assert.equal(result.requesterCannotOpenTeamDoc, true);
+});
+
 test("only non-web schedules check the whole team for members without console access", async t => {
   const member = await slackWorkspace(t);
   const { orgId, memberId, userId, makeContext } = member;

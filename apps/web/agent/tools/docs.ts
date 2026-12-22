@@ -592,7 +592,7 @@ export function publishDocTool(blobs: () => BlobStore = workspaceBlobStore, orig
         const publisher = userId ? await db.query.user.findFirst({
           where: { id: userId }, columns: { locale: true, email: true },
         }) : null;
-        needsChatFiles = !scheduled && isPlaceholderEmail(publisher?.email);
+        needsChatFiles = !scheduled && (!userId || isPlaceholderEmail(publisher?.email));
         if (scheduled && current?.authenticator !== "waka-web") {
           // A scheduled post can reach teammates other than the task creator.
           const unlinkedMember = await db.query.member.findFirst({

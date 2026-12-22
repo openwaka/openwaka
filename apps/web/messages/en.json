@@ -1401,7 +1401,7 @@
           "proof": "Submit the original post URL and its public view count. For a thread, only the linked post counts. Exclude replies."
         },
         "Instagram": {
-          "post": "Add #openwaka to your post or Reel caption. Use the Paid partnership label and tag the official business partner. OpenWaka hasn’t listed an Instagram account yet. Confirm the partner before publishing.",
+          "post": "Mention @open.waka and add #openwaka in the caption of your post or Reel. Turn on the Paid partnership label and select OpenWaka as your brand partner.",
           "proof": "Send the public post or Reel URL and an Insights screenshot showing the account, content and views. Use views, not accounts reached."
         },
         "YouTube": {

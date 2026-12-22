@@ -366,11 +366,16 @@ test("web: the German creator page uses formal address and capitalizes reach met
   t.assert.match(await intro.innerText(), /organische Aufrufe/);
   const guide = page.locator("#requirements .cp-guide");
   t.assert.match(await guide.innerText(), /Aktivieren Sie/);
-  t.assert.equal(await guide.locator("a[href^='https']").count(), 0);
+  const instagram = guide.getByRole("link", { name: "@open.waka", exact: true });
+  t.assert.equal(await instagram.getAttribute("href"), "https://www.instagram.com/open.waka/");
+  t.assert.equal(await instagram.getAttribute("target"), "_blank");
+  t.assert.match(await instagram.getAttribute("rel"), /noreferrer/);
   t.assert.equal(await guide.getByText("#openwaka", { exact: true }).count(), 1);
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await t.screenshot(page, "creator-de", { caption: "German visitors see the formal address used across the website.", fullPage: false });
+  await t.screenshot(page, "creator-instagram", { caption: "Instagram links to @open.waka and keeps the shared hashtag #openwaka.", locator: guide });
   await page.locator("#rewards-LinkedIn").click();
+  t.assert.equal(await instagram.count(), 0);
   t.assert.match(await intro.innerText(), /organische Impressionen/);
   t.assert.equal(await guide.getByRole("link", { name: "@openwaka" }).getAttribute("href"), "https://www.linkedin.com/company/openwaka/");
   await t.screenshot(page, "creator-linkedin-profile", { caption: "The LinkedIn mention points to the company page, with a localized disclosure example.", locator: page.locator("#requirements") });

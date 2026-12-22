@@ -46,8 +46,8 @@ describe("creator program", () => {
         const guide = copy.rewards.byPlatform[name];
         assert.ok(guide.proof.trim());
         assert.equal(guide.post.match(/#openwaka\b/g)?.length, 1, locale + " " + name);
-        assert.equal(guide.post.match(/@openwaka\b/g)?.length ?? 0, name === "Instagram" ? 0 : 1);
-        if (name === "Instagram") assert.ok(!guide.post.includes("@"));
+        const handle = name === "Instagram" ? "@open.waka" : "@openwaka";
+        assert.deepEqual(guide.post.match(/@[\w.]+\b/g), [handle], locale + " " + name);
       }
       assert.ok(copy.rewards.next.includes("{reach}") && copy.rewards.next.includes("{credits}"));
       assert.ok(!("samples" in copy) && !("examples" in copy) && !("film" in copy));

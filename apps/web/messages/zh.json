@@ -1401,7 +1401,7 @@
           "proof": "提交单条原帖的链接和公开查看次数。串帖只计算所提交的那条，不合并回复的数据。"
         },
         "Instagram": {
-          "post": "在帖子或 Reels 说明中加上 #openwaka，开启「付费合作」并标记官方合作方。OpenWaka 暂未公布 Instagram 账号，请先确认合作方再发布，避免误标同名账号。",
+          "post": "在帖子或 Reels 的说明中提及 @open.waka，并加上 #openwaka。开启「付费合作」，选择 OpenWaka 作为品牌合作方。",
           "proof": "提交公开帖子或 Reels 链接，并附洞察报告截图。保留账号、对应作品和观看次数，请勿填写触达人数。"
         },
         "YouTube": {

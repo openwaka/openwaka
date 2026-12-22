@@ -35,7 +35,7 @@ export function RewardCalculator({ copy: c, locale, children }: Props) {
   const next = (result?.index ?? -1) + 1;
   const tiers = reachSteps[platform];
   const guide = c.byPlatform[platform];
-  const profile = platform === "Instagram" ? undefined : OPENWAKA_PROFILE_URLS[platform];
+  const profile = OPENWAKA_PROFILE_URLS[platform];
 
   return (
     <section id="rewards" className="page-width cp-rewards" aria-labelledby="cp-reward-title">
@@ -92,8 +92,8 @@ export function RewardCalculator({ copy: c, locale, children }: Props) {
             <a href="#rewards"><SocialIcon name={platform} />{platform}<ArrowRight aria-hidden size={16} className="-rotate-90" /></a>
             <p>
               <strong>{c.postLabel}</strong>
-              {guide.post.split(/(@openwaka|#openwaka)/).map((part, index) => {
-                if (part === "@openwaka" && profile) {
+              {guide.post.split(/(@open\.?waka|#openwaka)/).map((part, index) => {
+                if (part.startsWith("@")) {
                   return <a key={index} href={profile} target="_blank" rel="noopener noreferrer">{part}</a>;
                 }
                 return part === "#openwaka" ? <b key={index}>{part}</b> : part;

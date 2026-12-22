@@ -1401,7 +1401,7 @@
           "proof": "Reichen Sie den Link zum Originalbeitrag und die öffentlich sichtbare Aufrufzahl ein. Bei Threads zählt nur der verlinkte Beitrag. Antworten zählen nicht mit."
         },
         "Instagram": {
-          "post": "Fügen Sie #openwaka zur Beschreibung Ihres Beitrags oder Reels hinzu. Aktivieren Sie „Bezahlte Partnerschaft“ und markieren Sie den offiziellen Geschäftspartner. OpenWaka hat noch kein Instagram-Konto angegeben. Prüfen Sie das Profil vor der Veröffentlichung.",
+          "post": "Erwähnen Sie @open.waka in der Beschreibung Ihres Beitrags oder Reels und fügen Sie #openwaka hinzu. Aktivieren Sie „Bezahlte Partnerschaft“ und wählen Sie OpenWaka als Markenpartner aus.",
           "proof": "Reichen Sie den öffentlichen Link zum Beitrag oder Reel und einen Screenshot der Insights ein. Ihr Konto, der Beitrag und die Aufrufzahl müssen sichtbar sein. Die Zahl der erreichten Konten zählt nicht."
         },
         "YouTube": {

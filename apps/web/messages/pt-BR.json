@@ -1401,7 +1401,7 @@
           "proof": "Envie o link do post original e as visualizações públicas. Em uma sequência, conte apenas o post enviado, sem somar respostas."
         },
         "Instagram": {
-          "post": "Inclua #openwaka na legenda do post ou Reel. Ative a parceria paga e marque a parceira comercial oficial. A OpenWaka ainda não divulgou uma conta do Instagram. Confirme o perfil antes de publicar.",
+          "post": "Mencione @open.waka e inclua #openwaka na legenda do post ou Reel. Ative o rótulo de parceria paga e selecione a OpenWaka como parceira comercial.",
           "proof": "Envie o link público do post ou Reel e uma captura dos Insights com conta, conteúdo e visualizações. Não use contas alcançadas."
         },
         "YouTube": {

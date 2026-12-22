@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, closeAisaAsyncJob, db, ensureChat, lockAisaAsyncJob,
+  CHARGE_ROW_ID_PREFIX, UNATTRIBUTED_CHARGE_CHANNEL, billingEnabled, closeAisaAsyncJob, ensureChat, lockAisaAsyncJob,
   readCreditMarkup, recordAisaAsyncJob, transaction, type AisaAsyncReadCall,
 } from "@waka/db";
 

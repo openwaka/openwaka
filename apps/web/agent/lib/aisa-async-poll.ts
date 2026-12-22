@@ -36,10 +36,11 @@ async function read(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, timeoutMs: 
  */
 async function pollBatch(jobs: ClaimedAisaAsyncJob[], batchUse: BatchUse, now: () => number) {
   const deadline = now() + BATCH_DEADLINE_MS;
-  let { status, answers } = await read(jobs, batchUse, BATCH_DEADLINE_MS);
+  const first = await read(jobs, batchUse, BATCH_DEADLINE_MS);
+  let answers = first.answers;
   // The upstream rejects a whole batch for one bad call: read each job on its own, all at once and within what is
   // left of the deadline, so one cannot block the rest. An upstream that did not answer is not asked again now.
-  if (status === "rejected" && jobs.length > 1) {
+  if (first.status === "rejected" && jobs.length > 1) {
     const left = deadline - now();
     answers = (await Promise.all(jobs.map(job => read([job], batchUse, left)))).flatMap(single => single.answers);
   }

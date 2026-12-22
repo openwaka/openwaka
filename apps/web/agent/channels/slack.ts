@@ -86,6 +86,7 @@ import {
   greetJoinedChannel,
   isSlackChannelJoinMessage,
   isSlackHelp,
+  isSlackMentionCopy,
   isWakaChannelJoin,
   parseSlackAppHomeMessagesOpen,
   parseSlackChannelJoinMessage,
@@ -244,7 +245,7 @@ const FOLLOW_GUIDANCE = "You are part of this Slack thread, so you see replies p
   "Answer when it's meant for you: a question or request to you, or a follow-up to something you said. Call `no_reply` " +
   "when people are talking to each other, and once your part is done, don't join their conversation again.";
 
-// Eve 1.18 keeps the caller on a retained turn. Later delivery.admitted events
+// Eve keeps the caller on a retained turn. Later delivery.admitted events
 // (including a teammate steering) do not own it. Rebuild ownership from its
 // opening delivery on every webhook, including DM-routed cards and cold starts.
 async function slackSessionState(session: SessionReader, auth: { principalId: string; principalType: string; issuer?: string }) {
@@ -1277,6 +1278,9 @@ const routes = slack.routes.map((route) => {
           }
           return new Response("ok");
         }
+        // Eve answers whichever copy of a mention arrives first, but remembers the other only within one instance.
+        // A second instance would repeat refusals and channel history reads, so only app_mention goes through.
+        if (!form && isSlackMentionCopy(payload, connection.botUserId)) return new Response("ok");
         let actor: ReturnType<typeof resolveSlackMember> | undefined;
         const resolveActor = () => slackWebhookContext.getStore()?.sender ??
           (userId ? actor ??= resolveSlackMember(userId, teamId, false) : undefined);
@@ -1307,7 +1311,7 @@ const routes = slack.routes.map((route) => {
                   const session = await args.resolveSession(destination);
                   if (session && options.auth && (await slackSessionState(session, options.auth)).interactions.size) return;
                 }
-                // Plain "steer" queues other principals in Eve 1.18. "retain" joins
+                // Plain "steer" queues other principals in Eve. "retain" joins
                 // a running turn without replacing its caller or telemetry. If a card
                 // opens during dispatch, Eve holds other principals until it closes.
                 return args.from(destination).send(input, {

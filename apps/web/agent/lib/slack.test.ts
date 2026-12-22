@@ -1924,6 +1924,9 @@ test("signed Slack mentions name thread participants, limit channel context to r
   assert.equal(audienceChecks, 2, "one audience check per mention, shared by all thread participants");
   await deliver({ type: "message", channel_type: "im", channel: "DDIRECT", user: "UDIRECT", text: "Hello", ts: slackTs(Date.now(), 3) });
   assert.equal(sends.length, 3, "thread reply and DM");
+  const copied = { type: "message", user, channel, channel_type: "channel", text: "<@UBOT> Again", ts: slackTs(Date.now(), 5) };
+  await deliver(copied);
+  assert.equal(sends.length, 3, "the message copy of a mention waits for app_mention");
   assert.equal(dmReads, 2, "a failed name lookup does not replace sender verification");
   assert.ok(sends[2].message.includes("<sender>\ntype: user\nid: UDIRECT\n</sender>"));
   const edited = slackTs(Date.now(), 4);

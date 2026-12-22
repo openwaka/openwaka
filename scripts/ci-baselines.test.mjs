@@ -23,7 +23,7 @@ test("129 distinct offline cases run once across five independent code-only jobs
     assert.match(block, /^    timeout-minutes: 20$/m);
     assert.deepEqual([...block.matchAll(/^      - run: pnpm evals:([\w-]+):baseline$/gm)].map(m => m[1]), [suite]);
     assert.match(block, /pnpm install --frozen-lockfile/);
-    assert.match(block, /docker pull ghcr\.io\/vercel\/eve:dockerfile-ab54608e02d2/);
+    assert.match(block, /docker pull ghcr\.io\/vercel\/eve:dockerfile-8859ed401f25/);
     assert.doesNotMatch(block, /:live|--live|AI_GATEWAY_API_KEY|VERCEL_OIDC_TOKEN/);
     if (suite === "workflows") {
       assert.match(block, /playwright-core install-deps firefox/);

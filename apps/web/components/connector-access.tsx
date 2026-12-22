@@ -150,7 +150,7 @@ function TeammatePicker({ organizationId, saved, selected, disabled, onChange }:
     .filter(({ user }) => [user.name, visibleEmail(user.email)].some((text) => text.toLowerCase().includes(needle)))
     .sort((left, right) => Number(saved.includes(right.id)) - Number(saved.includes(left.id)) || teammateName(left.user).localeCompare(teammateName(right.user), locale));
   return (
-    <div className="max-w-xl space-y-3">
+    <div className="w-full space-y-3">
       <div className="flex items-center gap-3">
         <Input type="search" className="min-w-0 flex-1" placeholder={t("connectorShareSearch")} aria-label={t("connectorShareSearch")}
           value={query} onChange={(event) => setQuery(event.target.value)}

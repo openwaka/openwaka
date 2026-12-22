@@ -271,15 +271,33 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   await inPage("location.reload()");
   await sleep(2_000);
 
+  // They type until the moment they give the browser back. The next time they only click, and what the agent filled in stays.
+  const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
+  let reached = 0;
+  const take = async () => {
+    again.send({ type: "take", width: 1280, height: 720 });
+    reached = await again.until("control", ({ you }) => you, reached);
+  };
+  const giveBack = async (keep?: string) => {
+    again.send({ type: "release", keep });
+    reached = await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, reached);
+  };
+  await take();
+  again.click(username);
+  again.type(unsent);
+  await giveBack();
+  assert.equal(await inPage("const name = document.querySelector('#username'), typed = name.value; name.value = 'Berlin'; typed"), "");
+  await take();
+  again.click(secret);
+  await giveBack();
+  assert.equal(await inPage("const city = document.querySelector('#username').value; document.querySelector('#username').value = ''; city"), "Berlin");
+
   // They sign in. On the way the browser visits another site, as with "Sign in with …", which sets its own cookies.
   const HOST = "the-internet.herokuapp.com", owner = { organizationId: f.orgId, userId: f.userId };
-  const again = (await watch(live.address, liveBrowserTicket(live.key))) ?? assert.fail("The live view did not open again.");
-  again.send({ type: "take", width: 1280, height: 720 });
-  await again.until("control", ({ you }) => you);
+  await take();
   await inPage("location.href = 'https://postman-echo.com/cookies/set?elsewhere=1'");
-  await again.until("the other site", ({ url }) => url?.endsWith("postman-echo.com/cookies"));
+  const visited = await again.until("the other site", ({ url }) => url?.endsWith("postman-echo.com/cookies"), reached);
   assert.match(String(await inPage("localStorage.setItem('elsewhere', '1'); document.cookie")), /elsewhere=1/);
-  const visited = await again.until("the other site", ({ url }) => url?.endsWith("postman-echo.com/cookies"));
   await inPage(`location.href = '${LOGIN}'`);
   await again.until("the sign-in page", ({ url }) => url === LOGIN, visited);
   await sleep(1_000);
@@ -290,8 +308,7 @@ test("the real browser opens pages, blocks private addresses, keeps its profile 
   again.key("Enter", "\r");
   await again.until("the signed-in page", ({ url }) => url?.endsWith("/secure"));
   await inPage("localStorage.setItem('theme', 'dark')");
-  again.send({ type: "release", keep: HOST });
-  await again.until("the browser given back", ({ type, you, person: anyone }) => type === "control" && !you && !anyone, 2);
+  await giveBack(HOST);
   assert.match((await takeBrowserBack("done", Date.now(), hand)).next, /first step on each site/);
   assert.match(await text(), /Secure Area/);
 

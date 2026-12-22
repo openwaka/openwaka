@@ -137,12 +137,12 @@ async function startGateway(answer) {
 
 const setBalance = (t, team, micros) => t.query(`UPDATE credit_grant SET "remainingMicros" = CASE WHEN source = 'starter' THEN $2::bigint ELSE 0 END WHERE "organizationId" = $1`, [team.id, micros]);
 
-/** Every model call, of either agent, is one charge to the team, in the chat's own thread. */
-async function assertCharged(t, team, count) {
+/** Every model call, of either agent, is one charge to the team, in the chat's own thread. The last one can come after the reply. */
+async function assertCharged(t, team, count, chats = 1) {
   const read = () => t.query(`SELECT "chatId" FROM message WHERE "organizationId" = $1 AND role = 'assistant' AND "costMicrosUsd" > 0`, [team.id]);
   await waitFor(async () => (await read()).length >= count, { message: "every model call to be charged" });
   const rows = await read();
-  t.assert.deepEqual([rows.length, new Set(rows.map(row => row.chatId)).size], [count, 1]);
+  t.assert.deepEqual([rows.length, new Set(rows.map(row => row.chatId)).size], [count, chats]);
 }
 
 test("web chat: only the listed team has the browser, a change waits for approval, and limits and Stop reach the browser agent", async t => {
@@ -526,6 +526,7 @@ test("Slack channel: only the requester can approve a website step or answer for
     await waitFor(() => sent.some(message => JSON.stringify(message).includes("Finished skip.")), { timeout: 60_000, message: "the reply after Skip" });
     t.assert.match(fake.of("skip", true).at(-1).results.at(-1), /"outcome":"skipped"/);
 
+    await assertCharged(t, team, fake.requests.length, 2);
     await setBalance(t, team, 250);
     await post(JSON.stringify({ type: "event_callback", team_id: workspace, event_id: randomUUID(), api_app_id: appId, authorizations: [{ team_id: workspace, user_id: "UBOT", is_bot: true }],
       event: { type: "app_mention", channel, user: "UFIRST1", text: "<@UBOT> #e2e broke", ts: now() + ".000200" } }));

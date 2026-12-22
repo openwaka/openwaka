@@ -170,6 +170,7 @@ async function release(keep) {
   if (keep) await choose(keep).catch(() => {});
   await inEveryField(CLEAR, [[...hasty]], true);
   hasty.clear();
+  pressed = false;
   await resize({ width: 1280, height: 720 });
   control = null;
   approved.clear();

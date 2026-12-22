@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
+import { listAutomationTemplates } from "../../../apps/web/lib/automation-templates.ts";
 import { visitorPage } from "../analytics-page.mjs";
 import { test } from "../harness.mjs";
 
@@ -45,11 +46,17 @@ test("web: public pages expose canonical URLs, language alternates and a public-
   const sitemap = await page.request.get(`${t.base}/sitemap.xml`);
   t.assert.equal(sitemap.status(), 200);
   const xml = await sitemap.text();
-  // Each language version of the homepage, the product page (it has no subpages), three solution pages, the playbook
-  // library, pricing, partners, Slack, integrations, the skill solution articles, the privacy, terms, support and security pages, the Docs index and its published
-  // articles.
-  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * (1 + 1 + 3 + 1 + skillSolutions + 4 + 1 + 1 + 1 + 1 + 1 + publishedDocs));
-  for (const prefix of ["", "/zh", "/pt-br", "/de"]) t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
+  // Home, product, three solutions, playbooks, skill articles and four information pages,
+  // plus pricing, partners, Slack, Teams, integrations, Creator Program, templates and Docs.
+  const templates = 1 + listAutomationTemplates().length;
+  const perLocale = 1 + 1 + 3 + 1 + skillSolutions + 4 + 6 + templates + 1 + publishedDocs;
+  t.assert.equal((xml.match(/<loc>/g) ?? []).length, 4 * perLocale);
+  for (const prefix of ["", "/zh", "/pt-br", "/de"]) {
+    t.assert.ok(xml.includes(`<loc>${origin}${prefix}/slack</loc>`));
+    t.assert.ok(xml.includes(`<loc>${origin}${prefix}/teams</loc>`));
+    t.assert.ok(xml.includes(`<loc>${origin}${prefix}/templates</loc>`));
+    t.assert.ok(xml.includes(`<loc>${origin}${prefix}/creator-program</loc>`));
+  }
   t.assert.ok(xml.includes(`<loc>${origin}/docs</loc>`) && xml.includes(`<loc>${origin}/docs/link-whatsapp</loc>`), "the Docs are listed");
   t.assert.ok(xml.includes(`<loc>${origin}/zh/docs</loc>`) && xml.includes(`<loc>${origin}/pt-br/docs/link-whatsapp</loc>`), "the Docs are listed in every language");
   t.assert.ok(!xml.includes("unsupported-and-boundaries"), "no internal article");
@@ -134,6 +141,18 @@ test("web: public pages never redirect by language; a bar offers the visitor's l
   }
   t.assert.deepEqual([...page.errors, ...follower.errors, ...english.errors], []);
 }, { timeout: 150_000 });
+
+test("web: creator visits report only the localized public path", async (t) => {
+  const page = await visitorPage(t);
+  const events = t.posthog.events;
+  const start = events.length;
+  await page.goto("/pt-br/creator-program?state=private-creator-value#rewards-YouTube");
+  const view = await t.waitFor(() => events.slice(start).find(e => e.event === "$pageview" &&
+    e.properties.$pathname === "/pt-br/creator-program"), { timeout: 20_000, message: "localized creator pageview" });
+  t.assert.ok(!JSON.stringify(view).includes("private-creator-value"));
+  t.assert.ok(!JSON.stringify(view).includes("rewards-YouTube"));
+  t.assert.deepEqual(page.errors, []);
+});
 
 test("web: PostHog records the acquisition funnel without credentials or business content", async (t) => {
   const page = await visitorPage(t);
@@ -312,6 +331,9 @@ test("web: entry analytics follows the rendered link without sending prompt text
     const events = t.posthog.events;
     const start = events.length;
     await page.goto("/");
+    // The server-rendered link is visible before the browser has attached the click handler.
+    await t.waitFor(() => events.slice(start).some(e => e.event === "$pageview" && e.properties.$pathname === "/"),
+      { timeout: 20_000, message: "landing pageview before the entry click" });
     const link = page.locator(signedIn ? 'a[href="/chat"]:visible' : 'a[href^="/login?next=%2Fchat%3Fprompt"]:visible').first();
     await link.waitFor({ timeout: 30_000 });
     const href = new URL(await link.getAttribute("href"), t.base);

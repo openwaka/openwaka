@@ -96,5 +96,5 @@ export type LandingCopy = {
   channels: { title: string; note: string; cards: Record<Surface, { name: string; body: string; demo: string }> };
   faq: { title: string; more: string; less: string; items: readonly { q: string; a: string }[] };
   cta: { title: string; body: string; other: string };
-  footer: { followUs: string; product: string; resources: string; company: string; catalog: string; console: string; support: string; privacy: string; terms: string };
+  footer: { followUs: string; product: string; resources: string; company: string; creatorProgram: string; catalog: string; console: string; support: string; privacy: string; terms: string };
 };

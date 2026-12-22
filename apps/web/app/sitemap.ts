@@ -23,6 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     PRICING_PATH,
     SLACK_PATH,
     TEAMS_PATH,
+    "/creator-program",
     ...SOLUTION_PAGES.map(solutionHref),
     PLAYBOOKS_PATH,
     "/templates",

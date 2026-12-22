@@ -596,6 +596,7 @@
       "product": "Product",
       "resources": "Resources",
       "company": "Company",
+      "creatorProgram": "Creator Program",
       "catalog": "Integration catalog",
       "console": "Console",
       "support": "Support",
@@ -1348,7 +1349,169 @@
       "openConsole": "Open Billing"
     }
   },
+  "CreatorProgram": {
+    "program": "OpenWaka Creator Program",
+    "title": "Share your work.",
+    "accent": "Earn Waka credits.",
+    "promise": "Show what you made with Waka. Earn {first} credits at {min} organic views or impressions, up to {max} per approved post.",
+    "submit": "Submit a published post",
+    "formNote": "Opens the Lark submission form in a new tab.",
+    "deadline": "Submit within 30 days of publishing your post.",
+    "closed": "Submissions are currently closed.",
+    "how": "How it works",
+    "steps": [
+      {
+        "title": "Post publicly",
+        "body": "Show what you made with Waka, add #openwaka and disclose the potential reward up front."
+      },
+      {
+        "title": "Submit your post",
+        "body": "Send your post link and supporting evidence through the Lark form within 30 days of publication."
+      },
+      {
+        "title": "Get credits",
+        "body": "After approval, we verify your Waka account email and credit your team."
+      }
+    ],
+    "rewards": {
+      "nav": "Rewards",
+      "title": "How much can one post earn?",
+      "views": "Views",
+      "impressions": "Impressions",
+      "estimate": "Estimated credits",
+      "max": "You’ve reached the top tier.",
+      "invalid": "Enter a whole number from 0 to 999,999,999,999.",
+      "credits": "Team credits",
+      "next": "At {reach} before submission, this post could earn {credits} credits.",
+      "checks": [
+        "Make OpenWaka the focus. Roundups featuring multiple tools don’t qualify.",
+        "Disclose the potential reward at the start in the language of your post. For example, “#ad I may earn Waka credits for this post.”",
+        "Show real team output in a screenshot or recording. Hide names, client information and private details.",
+        "Use organic reach only. Boosted posts, ads and purchased traffic are ineligible.",
+        "The posting account must have a public post more than 90 days old.",
+        "Submit within 30 days of publication once the post reaches 500 organic views or impressions."
+      ],
+      "byPlatform": {
+        "LinkedIn": {
+          "post": "Type @openwaka and select the OpenWaka company page. Add #openwaka to the post and turn on the Brand partnership label.",
+          "proof": "Submit the post link and analytics impressions. Below 15,000, attach a screenshot. At 15,000 or more, record the screen from the post to its analytics."
+        },
+        "X": {
+          "post": "Mention @openwaka and include #openwaka in the original post. Turn on the Paid partnership label.",
+          "proof": "Submit the original post URL and its public view count. For a thread, only the linked post counts. Exclude replies."
+        },
+        "Instagram": {
+          "post": "Mention @open.waka and add #openwaka in the caption of your post or Reel. Turn on the Paid partnership label and select OpenWaka as your brand partner.",
+          "proof": "Send the public post or Reel URL and an Insights screenshot showing the account, content and views. Use views, not accounts reached."
+        },
+        "YouTube": {
+          "post": "Mention @openwaka and add #openwaka in the video or Short description. Select paid promotion in YouTube Studio and disclose the potential reward out loud or on screen at the start of the video.",
+          "proof": "Submit the public video or Short URL and its public views. Exclude channel totals and thumbnail impressions."
+        },
+        "TikTok": {
+          "post": "Tag @openwaka and add #openwaka in the caption. Turn on content disclosure, select Branded content for a third-party brand and disclose the potential reward at the start of the video.",
+          "proof": "Provide the full URL with @username and an analytics screenshot showing the account, post and views. Open short links in a browser before copying."
+        }
+      },
+      "intro": "Choose a platform to see the tiers and requirements for one post’s organic {metric}.",
+      "worth": "Top-up value",
+      "calc": "Estimate my credits",
+      "tip": "Enter a count or pick a tier above",
+      "low": "Below the 500 minimum for a single post.",
+      "priceNote": "Posts under 500 do not qualify. USD values use the Waka top-up rate. You receive team credits only, with no cash payout.",
+      "required": "What every post needs",
+      "postLabel": "When posting",
+      "proofLabel": "When submitting"
+    },
+    "ideas": {
+      "title": "What did you make with Waka?",
+      "lead": "Choose a task you’ve actually done and share how it turned out.",
+      "list": "Work scenarios",
+      "jump": "Post requirements",
+      "items": {
+        "discovery": {
+          "name": "Creator discovery",
+          "title": "Who would you work with next?",
+          "body": "Start with a creator you’ve worked with successfully. Use Waka to find similar creators in your target market, then compare their posts and engagement to explain your pick."
+        },
+        "comments": {
+          "name": "Comment analysis",
+          "title": "What keeps coming up in the comments?",
+          "body": "Have Waka group public comments on one video by theme and count how often each comes up. Share a recurring question that changed your plans for the next video."
+        },
+        "ads": {
+          "name": "Ad creative",
+          "title": "How do competitors open their ads?",
+          "body": "Use Waka to compare the opening lines, offers and calls to action in public ads for similar products. Pick two angles from the spreadsheet and explain which you’d test first."
+        },
+        "trends": {
+          "name": "Social research",
+          "title": "Which trend is worth covering this week?",
+          "body": "Ask Waka to group popular posts from the past week by theme and keep the original links. Choose a topic your audience cares about and share the angle you found."
+        },
+        "sales": {
+          "name": "Sales outreach",
+          "title": "What makes a first email feel personal?",
+          "body": "Use Waka to find prospects by city and industry. Draft an email for one business and share the detail that changed your opening line."
+        },
+        "teamwork": {
+          "name": "Teamwork",
+          "title": "Who’s following up after the meeting?",
+          "body": "Turn meeting notes into a team Doc with decisions, owners and deadlines. Compare one line in the original notes with the task Waka pulled out of it."
+        },
+        "tools": {
+          "name": "Internal tools",
+          "title": "The quantity changed. Do you need to redo the quote?",
+          "body": "Give Waka your services and rates to build a quote spreadsheet with formulas. Change the quantity from 2 to 5 and see the line total and grand total update."
+        },
+        "report": {
+          "name": "Weekly reports",
+          "title": "Which post deserves a second look?",
+          "body": "Give Waka two weeks of social data to chart views and engagement by post. Share an unexpected change from the report and a hunch you want to test next week."
+        }
+      }
+    },
+    "faqTitle": "Common questions",
+    "questions": [
+      {
+        "q": "Do I need a minimum number of followers?",
+        "a": "There is no follower minimum. Share your own work with Waka from an account with at least one public post older than 90 days."
+      },
+      {
+        "q": "How do I earn Waka credits for a social post?",
+        "a": "Share a public post showing what you did with Waka. Once it reaches {min} organic views or impressions, submit it within 30 days of publication. Boosted posts don’t qualify. Approved posts earn {first}–{max} Waka credits, depending on the platform and verified reach."
+      },
+      {
+        "q": "What do I need for the Lark form?",
+        "a": "Have your Waka account email, social handle, post URL, publication date and views or impressions ready. Include the proof required for your platform and hide private details."
+      },
+      {
+        "q": "When do I need a screenshot or screen recording?",
+        "a": "Instagram and TikTok require an analytics screenshot. For LinkedIn, include a screenshot below 15,000 impressions and a screen recording at 15,000 or more. For X and YouTube, send the public post link and view count."
+      },
+      {
+        "q": "How many posts can I submit each month?",
+        "a": "By publication month, each person and each social account can submit up to 2 posts, and each team up to 4 in total. Pending, sponsored and ambassador posts count."
+      },
+      {
+        "q": "Can I claim more credits if the same post gets more views?",
+        "a": "Each post earns one tier based on verified reach at submission. No pooling across posts or top-ups for later views."
+      },
+      {
+        "q": "Can I cash out my reward?",
+        "a": "Rewards are Waka credits shared by your team. They cannot be redeemed for cash. The USD amounts show what it would cost to buy the same number of credits."
+      },
+      {
+        "q": "Which team gets the credits if I belong to several?",
+        "a": "Use the email you sign in to Waka with. If your account belongs to several teams, we’ll email you to confirm which one should receive the credits."
+      }
+    ]
+  },
   "Meta": {
+    "creatorProgram": {
+      "title": "OpenWaka Creator Program | Earn AI Credits for Social Posts",
+      "description": "Share how you use Waka on LinkedIn, X, Instagram, YouTube or TikTok. Posts with 500+ organic views or impressions can earn up to 160,000 credits after review."
+    },
     "home": {
       "title": "Waka · Your team’s AI coworker",
       "description": "Ask Waka to check orders, flag low stock or prepare a sales report in your browser, Slack, WhatsApp or Telegram. You approve emails before they go out."

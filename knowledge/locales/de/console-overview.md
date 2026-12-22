@@ -2,7 +2,7 @@
 id: console-overview
 title: Die Waka-Konsole
 summary: Ein Rundgang durch die Waka-Web-Konsole: jede Seite der Seitenleiste und der Einstellungen, in welcher Sprache Waka antwortet und welche Einstellungen nur Team-Admins ändern können.
-source: fcd245a869da
+source: cd1b0686662d
 ---
 
 ## Überblick
@@ -52,6 +52,7 @@ Was Mitglieder tun können und was Admins vorbehalten ist:
 
 ## Grenzen
 
+- Öffnen Sie das Creator-Programm über die Fußzeile der Website. Wählen Sie Ihre Plattform und prüfen Sie, welches Konto Sie markieren sollen. Fügen Sie #openwaka hinzu und weisen Sie gleich zu Beginn auf die möglichen Credits hin. Das Lark-Formular erfasst die E-Mail-Adresse Ihres Waka-Kontos und die Angaben zu Ihrem Beitrag. Machen Sie private Inhalte in Screenshots oder Aufnahmen unkenntlich.
 - Der Web-Chat nimmt Text und angehängte Dateien mit jeweils bis zu 25 MB an. Sprachaufnahmen werden nur in WhatsApp transkribiert.
 - Alles, was Sie sehen, gilt für das aktuelle Team.
 - Die Konsole kann WhatsApp, Telegram, iMessage oder die Slack-App nicht selbst einrichten. Das erledigt, wer Ihre Installation betreibt. Ist eine App nicht eingerichtet, sehen Mitglieder „Noch nicht verfügbar. Fragen Sie Ihren Admin“.

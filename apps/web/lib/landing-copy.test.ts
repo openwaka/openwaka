@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { creatorFormUrl } from "@/lib/creator-form";
+import { creditSteps, estimate, normalizeReach, platforms, reachSteps } from "@/components/landing/creator-program/post";
 import { DEMO_APPS, SURFACES, type DemoApp, type DemoMessage, type DemoScene, type LandingCopy } from "@/components/landing/copy";
 import { AUTO_TOP_UP_PACK_IDS, DEFAULT_TEAM_TIER_ID, TEAM_TIERS, TOP_UP_PACKS, type PricingCopy } from "@/components/landing/pricing-copy";
 import { fillStarterOffer } from "@/components/landing/starter-offer-copy";
@@ -19,6 +21,78 @@ import zh from "@/messages/zh.json";
 const MESSAGES: Record<Locale, typeof en> = { en, zh, "pt-BR": ptBR, de };
 const byLocale = <T,>(pick: (messages: typeof en) => unknown) =>
   Object.fromEntries(LOCALES.map((locale) => [locale, pick(MESSAGES[locale])])) as Record<Locale, T>;
+describe("creator program", () => {
+  it("shows eligibility checks, submission requirements and credits in each locale", () => {
+    for (const locale of LOCALES) {
+      const copy = MESSAGES[locale].CreatorProgram;
+      assert.deepEqual(shape(copy), shape(en.CreatorProgram));
+      assert.equal(copy.steps.length, 3);
+      assert.match(copy.deadline, /30/);
+      assert.equal(Object.keys(copy.ideas.items).length, 8);
+      assert.ok(Object.values(copy.ideas.items).every(({ name, title, body }) => name.trim() && title.trim() && body.trim()));
+      for (const placeholder of ["{min}", "{first}", "{max}"]) {
+        assert.ok(copy.questions.some(({ a }) => a.includes(placeholder)), locale + " FAQ missing " + placeholder);
+      }
+      assert.equal(copy.questions.length, 8);
+      assert.equal(new Set(copy.questions.map(({ q }) => q)).size, copy.questions.length);
+      assert.ok(copy.questions.every(({ q, a }) => q.trim() && a.trim()));
+      assert.ok(copy.submit && copy.formNote.includes("Lark") && copy.closed && MESSAGES[locale].Landing.footer.creatorProgram);
+      assert.ok(!("actions" in copy));
+      assert.equal(copy.rewards.checks.length, 6);
+      assert.ok(copy.steps[0].body.includes("#openwaka"));
+      const disclosure = { en: "#ad", zh: "广告", "pt-BR": "#publi", de: "Werbung" }[locale];
+      assert.ok(copy.rewards.checks.some(check => check.includes(disclosure)), locale);
+      for (const name of platforms) {
+        const guide = copy.rewards.byPlatform[name];
+        assert.ok(guide.proof.trim());
+        assert.equal(guide.post.match(/#openwaka\b/g)?.length, 1, locale + " " + name);
+        const handle = name === "Instagram" ? "@open.waka" : "@openwaka";
+        assert.deepEqual(guide.post.match(/@[\w.]+\b/g), [handle], locale + " " + name);
+      }
+      assert.ok(copy.rewards.next.includes("{reach}") && copy.rewards.next.includes("{credits}"));
+      assert.ok(!("samples" in copy) && !("examples" in copy) && !("film" in copy));
+    }
+  });
+  it("accepts pasted thousands separators but rejects other numeric formats", () => {
+    for (const locale of LOCALES) {
+      const raw = new Intl.NumberFormat(locale).format(10000);
+      assert.equal(estimate("YouTube", normalizeReach(raw, locale))?.credits, 32000);
+      assert.equal(normalizeReach("10 000", locale), "10000");
+      for (const invalid of ["-500", "0.500", "0,500", "1e3", "512.5", "1,20", "1000000000000"]) {
+        assert.equal(estimate("YouTube", normalizeReach(invalid, locale)), null);
+      }
+    }
+  });
+  it("credits only the highest reached tier, including at exact thresholds", () => {
+    for (const platform of platforms) {
+      const levels = reachSteps[platform];
+      assert.equal(levels.length, creditSteps.length);
+      assert.equal(levels[0], reachSteps.YouTube[0]);
+      for (const [i, min] of levels.entries()) {
+        assert.equal(estimate(platform, String(min))?.credits, creditSteps[i]);
+        assert.equal(estimate(platform, String(min - 1))?.credits, creditSteps[i - 1] ?? 0);
+        assert.equal(estimate(platform, String(min - 1))?.remaining, 1);
+      }
+      assert.equal(estimate(platform, "999999999999")?.remaining, 0);
+      assert.equal(estimate(platform, "999999999999")?.credits, creditSteps.at(-1));
+      for (const invalid of ["", "-100", "1.2", "1e9", "NaN", "1234567890123"]) assert.equal(estimate(platform, invalid), null);
+    }
+  });
+  it("only opens a configured public form, without credentials, prefilled fields or fragments", () => {
+    const url = "https://forms.example.test/share/base/shrExample";
+    const form = "https://forms.example.test/share/base/form/shrExample";
+    for (const valid of [url, url + "/", form, form + "/"]) assert.equal(creatorFormUrl(valid), valid);
+    for (const invalid of [
+      undefined, "", "not a URL", "https://forms.example.test/base/abc123", "http://forms.example.test/share/base/shrExample",
+      "https://user@forms.example.test/share/base/shrExample", "https://forms.example.test/share/base/", "javascript:alert(1)",
+      form + "/admin", form.replace("/form/", "/form/form/"), form.replace("/form/", "/grid/"),
+      url + "?email=private", url + "#review", url + "/admin", "https://forms.example.test:8080/share/base/shrExample",
+    ]) {
+      assert.equal(creatorFormUrl(invalid), undefined);
+    }
+  });
+});
+
 const LANDING_COPY = byLocale<LandingCopy>((messages) => messages.Landing);
 const PRODUCT_COPY = byLocale<ProductMessages>((messages) => messages.Product);
 const PRICING_COPY = byLocale<PricingCopy>((messages) => messages.Pricing);

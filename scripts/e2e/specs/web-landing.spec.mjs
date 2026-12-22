@@ -321,6 +321,73 @@ test("web: the public language picker fits the header and tablet drawer, and the
   t.assert.deepEqual(page.errors, []);
 }, { timeout: 120_000 });
 
+test("web: a creator can estimate a post from the localized footer and reach the public form", async (t) => {
+  const page = await t.page(null, { locale: "zh", viewport: { width: 390, height: 844 } });
+  await page.goto("/zh");
+  await page.getByRole("contentinfo").locator('a[href="/zh/creator-program"]').click();
+  const submit = page.locator("#top a[target='_blank']");
+  await submit.waitFor();
+  t.assert.equal(await submit.getAttribute("href"), "https://127.0.0.1/share/base/shrCreatorTest");
+  await t.screenshot(page, "creator-submission", { caption: "The public page links to a single form for published posts. The deadline is 30 days.", fullPage: false });
+  t.assert.match(await submit.getAttribute("rel"), /noreferrer/);
+  await page.getByRole("button", { name: "YouTube", exact: true }).click();
+  const count = page.locator("#cp-count");
+  await count.fill("10,000");
+  await page.locator("#rewards output").filter({ hasText: "32,000" }).waitFor();
+  const guide = page.locator("#requirements .cp-guide");
+  const profile = guide.getByRole("link", { name: "@openwaka", exact: true });
+  t.assert.equal(await profile.getAttribute("href"), "https://www.youtube.com/@openwaka");
+  t.assert.equal(await profile.getAttribute("target"), "_blank");
+  t.assert.match(await profile.getAttribute("rel"), /noreferrer/);
+  t.assert.equal(await guide.getByText("#openwaka", { exact: true }).count(), 1);
+  await t.screenshot(page, "creator-rewards", { caption: "A YouTube post with 10,000 views qualifies for 32,000 credits.", locator: page.locator(".cp-estimator") });
+  await page.locator("#ideas .idea-menu button").nth(1).click();
+  await t.screenshot(page, "creator-ideas", { caption: "Creators can switch among eight ideas for sharing real work.", locator: page.locator("#ideas") });
+  await t.screenshot(page, "creator-youtube-profile", { caption: "The YouTube handle links to the channel. The brand hashtag goes in the description.", locator: guide });
+  for (const [name, href] of [["X", "https://x.com/openwaka"], ["TikTok", "https://www.tiktok.com/@openwaka"]]) {
+    await page.locator("#rewards-" + name).click();
+    t.assert.equal(await profile.getAttribute("href"), href);
+  }
+  await t.screenshot(page, "creator-tiktok-profile", { caption: "The mobile TikTok guide separates the profile and hashtag from the reward disclosure.", locator: page.locator("#requirements") });
+  await count.fill("10.5");
+  t.assert.equal(await count.getAttribute("aria-invalid"), "true");
+  t.assert.equal(await page.locator("#rewards output").innerText(), "—");
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
+test("web: the German creator page uses formal address and capitalizes reach metrics", async (t) => {
+  const page = await t.page(null, { locale: "de", viewport: { width: 1280, height: 860 } });
+  await page.goto("/de/creator-program#rewards-Instagram");
+  await page.getByRole("heading", { level: 1, name: /Sie Ihre Arbeit/ }).waitFor();
+  await page.locator('#rewards-Instagram[aria-pressed="true"]').waitFor();
+  t.assert.match(await page.title(), /Ihre Beiträge/);
+  const intro = page.locator("#rewards > .cp-lede");
+  t.assert.match(await intro.innerText(), /organische Aufrufe/);
+  const guide = page.locator("#requirements .cp-guide");
+  t.assert.match(await guide.innerText(), /Aktivieren Sie/);
+  const instagram = guide.getByRole("link", { name: "@open.waka", exact: true });
+  t.assert.equal(await instagram.getAttribute("href"), "https://www.instagram.com/open.waka/");
+  t.assert.equal(await instagram.getAttribute("target"), "_blank");
+  t.assert.match(await instagram.getAttribute("rel"), /noreferrer/);
+  t.assert.equal(await guide.getByText("#openwaka", { exact: true }).count(), 1);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await t.screenshot(page, "creator-de", { caption: "German visitors see the formal address used across the website.", fullPage: false });
+  await t.screenshot(page, "creator-instagram", { caption: "Instagram links to @open.waka and keeps the shared hashtag #openwaka.", locator: guide });
+  await page.locator("#rewards-LinkedIn").click();
+  t.assert.equal(await instagram.count(), 0);
+  t.assert.match(await intro.innerText(), /organische Impressionen/);
+  t.assert.equal(await guide.getByRole("link", { name: "@openwaka" }).getAttribute("href"), "https://www.linkedin.com/company/openwaka/");
+  await t.screenshot(page, "creator-linkedin-profile", { caption: "The LinkedIn mention points to the company page, with a localized disclosure example.", locator: page.locator("#requirements") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#ideas .idea-menu button").nth(1).click();
+  t.assert.match(await page.locator("#idea-detail").innerText(), /Lassen Sie Waka/);
+  await t.screenshot(page, "creator-de-ideas", { caption: "The German sharing ideas keep the same tone on mobile.", locator: page.locator("#ideas") });
+  t.assert.doesNotMatch(await page.locator("main").textContent(), /\b(?:du|dich|dir|dein(?:e|em|en|er|es)?)\b/i);
+  t.assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  t.assert.deepEqual(page.errors, []);
+}, { timeout: 120_000 });
+
 test("web: signed in, the landing entry buttons open the console", async (t) => {
   const user = await t.user("Ada");
   await t.team(user, "Ada Team");

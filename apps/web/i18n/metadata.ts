@@ -13,6 +13,7 @@ export type PublicPath =
   | "/experts"
   | "/slack"
   | "/teams"
+  | "/creator-program"
   | `/solutions/${string}`
   | "/templates"
   | `/templates/${string}`

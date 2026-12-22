@@ -596,6 +596,7 @@
       "product": "Produkt",
       "resources": "Ressourcen",
       "company": "Unternehmen",
+      "creatorProgram": "Creator-Programm",
       "catalog": "Integrationskatalog",
       "console": "Konsole",
       "support": "Support",
@@ -1348,7 +1349,169 @@
       "openConsole": "Abrechnung öffnen"
     }
   },
+  "CreatorProgram": {
+    "program": "OpenWaka Creator-Programm",
+    "title": "Zeigen Sie Ihre Arbeit.",
+    "accent": "Verdienen Sie Credits.",
+    "promise": "Zeigen Sie, was Sie mit Waka erreicht haben. Ab {min} organischen Aufrufen oder Impressionen erhalten Sie {first} Waka-Credits. Pro genehmigtem Beitrag sind bis zu {max} Credits möglich.",
+    "submit": "Veröffentlichten Beitrag einreichen",
+    "formNote": "Das Lark-Formular öffnet sich in einem neuen Tab.",
+    "deadline": "Reichen Sie Ihren Beitrag innerhalb von 30 Tagen nach der Veröffentlichung ein.",
+    "closed": "Zurzeit sind keine Einreichungen möglich.",
+    "how": "So geht’s",
+    "steps": [
+      {
+        "title": "Veröffentlichen",
+        "body": "Zeigen Sie, was Sie mit Waka erstellt haben. Fügen Sie #openwaka hinzu und weisen Sie gleich zu Beginn auf die mögliche Prämie hin."
+      },
+      {
+        "title": "Beitrag einreichen",
+        "body": "Senden Sie den Beitragslink und die Nachweise innerhalb von 30 Tagen über das Lark-Formular."
+      },
+      {
+        "title": "Credits erhalten",
+        "body": "Nach der Freigabe prüfen wir die E-Mail-Adresse Ihres Waka-Kontos und schreiben Ihrem Team die Credits gut."
+      }
+    ],
+    "rewards": {
+      "nav": "Credits",
+      "title": "Wie viel bringt ein Beitrag?",
+      "views": "Aufrufe",
+      "impressions": "Impressionen",
+      "estimate": "Geschätzte Credits",
+      "max": "Die höchste Stufe ist erreicht.",
+      "invalid": "Geben Sie eine ganze Zahl von 0 bis 999.999.999.999 ein.",
+      "credits": "Team-Credits",
+      "next": "Erreicht dieser Beitrag vor Einreichung {reach}, sind {credits} Credits möglich.",
+      "checks": [
+        "OpenWaka muss im Mittelpunkt stehen. Beiträge über mehrere Tools sind ausgeschlossen.",
+        "Erklären Sie die mögliche Prämie gleich zu Beginn in der Sprache Ihres Beitrags, etwa mit „Werbung. Für diesen Beitrag kann ich Waka-Credits erhalten.“",
+        "Zeigen Sie echte Ergebnisse in einem Screenshot oder einer Aufnahme. Machen Sie Namen, Kundendaten und private Details unkenntlich.",
+        "Nur organische Reichweite zählt. Beworbene Beiträge und gekaufte Aufrufe sind ausgeschlossen.",
+        "Auf Ihrem Konto muss mindestens ein öffentlicher Beitrag älter als 90 Tage sein.",
+        "Reichen Sie Ihren Beitrag innerhalb von 30 Tagen nach der Veröffentlichung ein, sobald er mindestens 500 organische Aufrufe oder Impressionen erreicht hat."
+      ],
+      "byPlatform": {
+        "LinkedIn": {
+          "post": "Geben Sie @openwaka ein und wählen Sie die Unternehmensseite von OpenWaka aus. Fügen Sie #openwaka hinzu und aktivieren Sie die Kennzeichnung als Markenpartnerschaft.",
+          "proof": "Reichen Sie den Beitragslink und die Zahl der Impressionen aus Ihrer Analyse ein. Unter 15.000 Impressionen reicht ein Screenshot. Ab 15.000 ist eine Bildschirmaufnahme erforderlich, die den Weg vom Beitrag zur Analyse zeigt."
+        },
+        "X": {
+          "post": "Erwähnen Sie @openwaka im Originalbeitrag und fügen Sie #openwaka hinzu. Aktivieren Sie die Kennzeichnung „Bezahlte Partnerschaft“.",
+          "proof": "Reichen Sie den Link zum Originalbeitrag und die öffentlich sichtbare Aufrufzahl ein. Bei Threads zählt nur der verlinkte Beitrag. Antworten zählen nicht mit."
+        },
+        "Instagram": {
+          "post": "Erwähnen Sie @open.waka in der Beschreibung Ihres Beitrags oder Reels und fügen Sie #openwaka hinzu. Aktivieren Sie „Bezahlte Partnerschaft“ und wählen Sie OpenWaka als Markenpartner aus.",
+          "proof": "Reichen Sie den öffentlichen Link zum Beitrag oder Reel und einen Screenshot der Insights ein. Ihr Konto, der Beitrag und die Aufrufzahl müssen sichtbar sein. Die Zahl der erreichten Konten zählt nicht."
+        },
+        "YouTube": {
+          "post": "Erwähnen Sie @openwaka in der Beschreibung des Videos oder Shorts und fügen Sie #openwaka hinzu. Kennzeichnen Sie das Video in YouTube Studio als bezahlte Werbung. Weisen Sie zu Beginn des Videos mündlich oder per Texteinblendung auf die mögliche Prämie hin.",
+          "proof": "Reichen Sie den öffentlichen Link zum Video oder Short und die Aufrufzahl ein. Kanalaufrufe und Thumbnail-Impressionen zählen nicht."
+        },
+        "TikTok": {
+          "post": "Markieren Sie @openwaka in der Beschreibung und fügen Sie #openwaka hinzu. Aktivieren Sie die Offenlegung kommerzieller Inhalte und wählen Sie Markeninhalte für eine Drittmarke. Weisen Sie zu Beginn des Videos auf die mögliche Prämie hin.",
+          "proof": "Reichen Sie den vollständigen Link mit @Benutzername und einen Screenshot der Analyse ein, auf dem Ihr Konto, der Beitrag und die Aufrufzahl zu sehen sind. Öffnen Sie Kurzlinks vor dem Kopieren im Browser."
+        }
+      },
+      "intro": "Wählen Sie Ihre Plattform. Pro Beitrag zählen nur organische {metric}.",
+      "worth": "Aufladewert",
+      "calc": "Credits berechnen",
+      "tip": "Geben Sie eine Zahl ein oder wählen Sie oben eine Stufe aus.",
+      "low": "Die Mindestzahl von 500 ist noch nicht erreicht.",
+      "priceNote": "Unter 500 gibt es keine Prämie. Der USD-Wert entspricht dem Waka-Aufladepreis. Credits gelten im Team und sind nicht auszahlbar.",
+      "required": "Anforderungen an jeden Beitrag",
+      "postLabel": "Veröffentlichung",
+      "proofLabel": "Einreichung"
+    },
+    "ideas": {
+      "title": "Was haben Sie mit Waka erstellt?",
+      "lead": "Wählen Sie eine Aufgabe aus Ihrem Alltag und zeigen Sie das Ergebnis.",
+      "list": "Aufgaben",
+      "jump": "Anforderungen an Beiträge",
+      "items": {
+        "discovery": {
+          "name": "Creator-Suche",
+          "title": "Mit wem würden Sie als Nächstes zusammenarbeiten?",
+          "body": "Zeigen Sie Waka das Profil eines Creators, mit dem Sie erfolgreich zusammengearbeitet haben. Finden Sie in Ihrem Zielmarkt ähnliche Profile und begründen Sie Ihre Wahl anhand der Beiträge und Reaktionen."
+        },
+        "comments": {
+          "name": "Kommentare",
+          "title": "Welche Frage kommt immer wieder?",
+          "body": "Lassen Sie Waka öffentliche Kommentare zu einem Video nach Themen sortieren und zählen. Zeigen Sie, wie eine häufige Frage Ihre Idee für das nächste Video verändert hat."
+        },
+        "ads": {
+          "name": "Werbeanzeigen",
+          "title": "Wie beginnen die Anzeigen der Konkurrenz?",
+          "body": "Vergleichen Sie mit Waka die Einstiege, Angebote und Handlungsaufforderungen in öffentlichen Anzeigen für ähnliche Produkte. Wählen Sie zwei Ansätze aus der Tabelle und erklären Sie, welchen Sie zuerst testen würden."
+        },
+        "trends": {
+          "name": "Social Media",
+          "title": "Welcher Trend lohnt sich diese Woche?",
+          "body": "Lassen Sie Waka beliebte Beiträge der letzten Woche nach Themen sortieren und die Quellen verlinken. Wählen Sie ein Thema für Ihr Publikum und zeigen Sie, welchen neuen Blickwinkel Sie gefunden haben."
+        },
+        "sales": {
+          "name": "Kundenakquise",
+          "title": "Was macht die erste E-Mail persönlich?",
+          "body": "Suchen Sie mit Waka nach potenziellen Kunden in einer bestimmten Stadt und Branche. Entwerfen Sie eine E-Mail an ein Unternehmen und zeigen Sie, welches Detail Ihren Einstieg verändert hat."
+        },
+        "teamwork": {
+          "name": "Teamarbeit",
+          "title": "Wer macht nach dem Meeting weiter?",
+          "body": "Lassen Sie Waka die Beschlüsse, Zuständigkeiten und Fristen aus Ihren Notizen in einem Teamdokument festhalten. Vergleichen Sie eine Notiz mit der daraus entstandenen Aufgabe."
+        },
+        "tools": {
+          "name": "Interne Tools",
+          "title": "Andere Stückzahl. Muss ich alles neu berechnen?",
+          "body": "Geben Sie Waka Ihre Leistungen und Preise für eine Angebotsvorlage mit Formeln. Ändern Sie die Menge von 2 auf 5 und zeigen Sie, wie sich Zwischensumme und Gesamtbetrag anpassen."
+        },
+        "report": {
+          "name": "Wochenberichte",
+          "title": "Welcher Beitrag verdient einen zweiten Blick?",
+          "body": "Lassen Sie Waka die Aufrufe und Interaktionen pro Beitrag für zwei Wochen in Diagrammen darstellen. Zeigen Sie eine überraschende Veränderung und erklären Sie, was Sie nächste Woche testen möchten."
+        }
+      }
+    },
+    "faqTitle": "Häufige Fragen",
+    "questions": [
+      {
+        "q": "Brauche ich eine Mindestzahl an Followern?",
+        "a": "Nein. Zeigen Sie Ihre eigene Arbeit mit Waka. Auf Ihrem Konto muss mindestens ein öffentlicher Beitrag älter als 90 Tage sein."
+      },
+      {
+        "q": "Wie verdiene ich mit einem Beitrag Waka-Credits?",
+        "a": "Zeigen Sie öffentlich, was Sie mit Waka gemacht haben. Reichen Sie Ihren Beitrag innerhalb von 30 Tagen nach der Veröffentlichung ein, sobald er {min} organische Aufrufe oder Impressionen erreicht hat. Beworbene Beiträge sind ausgeschlossen. Je nach Plattform und geprüfter Reichweite erhalten Sie {first} bis {max} Waka-Credits pro genehmigtem Beitrag."
+      },
+      {
+        "q": "Welche Angaben brauche ich für das Lark-Formular?",
+        "a": "Halten Sie die E-Mail-Adresse Ihres Waka-Kontos, Ihren Profilnamen, den Beitragslink, das Veröffentlichungsdatum und die Zahl der Aufrufe oder Impressionen bereit. Fügen Sie die geforderten Nachweise hinzu und machen Sie private Angaben unkenntlich."
+      },
+      {
+        "q": "Wann brauche ich einen Screenshot oder eine Bildschirmaufnahme?",
+        "a": "Für Instagram und TikTok benötigen Sie einen Screenshot der Statistiken. Bei LinkedIn reicht unter 15.000 Impressionen ein Screenshot. Ab 15.000 benötigen Sie eine Bildschirmaufnahme. Bei X und YouTube genügen der öffentliche Link und die Aufrufzahl."
+      },
+      {
+        "q": "Wie viele Beiträge kann ich monatlich einreichen?",
+        "a": "Pro Veröffentlichungsmonat gelten 2 Beiträge je Person und je Social-Media-Konto sowie 4 je Team. Offene, gesponserte und Botschafterbeiträge zählen mit."
+      },
+      {
+        "q": "Kann ich für spätere Aufrufe weitere Credits erhalten?",
+        "a": "Pro Beitrag gilt einmalig die höchste bei Einreichung belegte Stufe. Beiträge werden einzeln gewertet. Spätere Aufrufe ändern die Prämie nicht."
+      },
+      {
+        "q": "Kann ich mir die Belohnung auszahlen lassen?",
+        "a": "Ihr Team erhält Credits für die Nutzung von Waka. Eine Barauszahlung ist ausgeschlossen. Die Dollarbeträge zeigen, was der Kauf derselben Menge an Credits kosten würde."
+      },
+      {
+        "q": "Welches meiner Teams bekommt die Credits?",
+        "a": "Geben Sie die E-Mail-Adresse an, mit der Sie sich bei Waka anmelden. Wenn Sie mehreren Teams angehören, klären wir vor der Gutschrift per E-Mail mit Ihnen, welches Team die Credits erhalten soll."
+      }
+    ]
+  },
   "Meta": {
+    "creatorProgram": {
+      "title": "OpenWaka Creator-Programm | Credits für Ihre Beiträge",
+      "description": "Zeigen Sie in sozialen Medien, wie Sie Waka nutzen. Ab 500 organischen Aufrufen oder Impressionen erhalten Sie bis zu 160.000 Credits pro genehmigtem Beitrag."
+    },
     "home": {
       "title": "Waka · Der KI-Kollege Ihres Teams",
       "description": "Bitten Sie Waka im Browser, in Slack, WhatsApp oder Telegram um Bestellprüfungen, Bestandsmeldungen oder Umsatzberichte. E-Mails geben Sie vorab frei."

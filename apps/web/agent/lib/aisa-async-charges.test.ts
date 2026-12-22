@@ -66,11 +66,13 @@ const age = (jobId: string, interval: string) => db.execute(sql`
 test("reads a job settlement and rejects anything it cannot charge exactly", () => {
   const read = { tool: "video.get", arguments: { id: "video_task_1" } };
   assert.deepEqual(parseAisaSettlement({ status: "pending", job_id: "video_task_1", action: "submit", authorized_micros_usd: 120_000, read_call: read }), {
-    status: "pending", jobId: "video_task_1", action: "submit", authorizedMicros: 120_000, chargedMicros: null, readCall: read,
+    status: "pending", jobId: "video_task_1", action: "submit", authorizedMicros: 120_000, chargedMicros: null, readCall: read, readCallRejected: false,
   });
   // Only a submission carries the call the background read repeats; a cancellation offered elsewhere is never stored.
   assert.equal(parseAisaSettlement({ status: "pending", job_id: "j", action: "read", read_call: read })?.readCall, null);
-  assert.equal(parseAisaSettlement({ status: "pending", job_id: "j", action: "submit", read_call: { tool: "bad tool", arguments: {} } })?.readCall, null);
+  const rejected = parseAisaSettlement({ status: "pending", job_id: "j", action: "submit", read_call: { tool: "bad tool", arguments: {} } });
+  assert.deepEqual([rejected?.readCall, rejected?.readCallRejected], [null, true]);
+  assert.equal(parseAisaSettlement({ status: "pending", job_id: "j", action: "submit" })?.readCallRejected, false);
   // An older router names no action: the job is neither recorded nor attributed.
   assert.equal(parseAisaSettlement({ status: "pending", job_id: "j" })?.action, null);
   assert.equal(parseAisaSettlement({ status: "settled", job_id: "j", charged_micros_usd: 0 })?.chargedMicros, 0);

@@ -18,6 +18,8 @@ export type AisaSettlement = {
   /** The final cost. `invalid` marks a settled job whose cost is missing, malformed or above what one charge row holds. */
   chargedMicros: number | "invalid" | null;
   readCall: AisaAsyncReadCall | null;
+  /** A submission offered a read call this code would not store, so the background read cannot follow the job. */
+  readCallRejected: boolean;
 };
 
 function amount(value: unknown) {
@@ -36,13 +38,13 @@ export function parseAisaSettlement(value: unknown): AisaSettlement | null {
   const readCall = action === "submit" && typeof call?.tool === "string" && /^[A-Za-z0-9_.:-]{1,200}$/.test(call.tool) && args
     ? { tool: call.tool, arguments: args } : null;
   return {
-    status: entry.status, jobId, action, readCall,
+    status: entry.status, jobId, action, readCall, readCallRejected: action === "submit" && entry.read_call != null && !readCall,
     authorizedMicros: amount(entry.authorized_micros_usd),
     chargedMicros: entry.status === "settled" ? amount(entry.charged_micros_usd) ?? "invalid" : null,
   };
 }
 
-type Reason = "expired" | "orphan_settled" | "foreign_job" | "over_hold" | "balance_short" | "poll_charged" | "invalid_charge" | "record_failed" | "settle_failed";
+type Reason = "read_call_rejected" | "expired" | "orphan_settled" | "foreign_job" | "over_hold" | "balance_short" | "poll_charged" | "invalid_charge" | "record_failed" | "settle_failed";
 
 /** Restricted server-side reconciliation record for a job whose charge needs a person. Never logs prompts or secrets. */
 export function logUnreconciledAisaJob(reason: Reason, entry: { orgId: string | null; jobId: string; heldMicros?: bigint | number | null; chargedMicros?: number | null; shortMicros?: bigint }) {

@@ -20,7 +20,7 @@ import { memberLocale } from "../lib/connector-sign-in";
 import { aisaLookupSummary } from "../lib/aisa-approval-copy";
 import { CALL_FAILED, memberScope, needsUserApproval, parseToolInput, record, requireMember, WRITE_UNKNOWN, type MemberAuth } from "../lib/tool-support";
 import { externalOutput, SEARCH_INLINE_RESULT_CHARS, summarizeResult, type OutputSession } from "../lib/external-output";
-import { parseAisaSettlement, registerAisaAsyncJob, settleAisaAsyncJob, type AisaSettlement } from "../lib/aisa-async-charges";
+import { logUnreconciledAisaJob, parseAisaSettlement, registerAisaAsyncJob, settleAisaAsyncJob, type AisaSettlement } from "../lib/aisa-async-charges";
 import {
   acquireOrRenewLowBalanceLease,
   aisaCreditHoldId,
@@ -1113,6 +1113,8 @@ export function aisaTools(
         // Jobs are recorded and settled here, not in call.settled, so an aborted call cannot lose them.
         if (billing && turnId && sessionId) {
           for (const { settlement, heldMicros } of jobs) {
+            // Reported, not dropped in silence: only a member's own read can settle this job now.
+            if (settlement.readCallRejected) logUnreconciledAisaJob("read_call_rejected", { orgId: scope.orgId, jobId: settlement.jobId, heldMicros });
             if (settlement.action === "submit" && await registerAisaAsyncJob({
               auth: ctx.session.auth, sessionId, turnId, jobId: settlement.jobId, heldMicros, readCall: settlement.readCall,
             })) stepJobHeld += heldMicros;

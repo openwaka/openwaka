@@ -204,6 +204,17 @@ test("only full members can be invited, and unclear names are refused before app
   assert.deepEqual(f.writes(), []);
 });
 
+test("an enterprise member's mention and user ID identify the same invitee", async t => {
+  const f = await setup(t);
+  const id = "W00000001";
+  f.users.set(id, { ...f.users.get("UBOB0001"), id });
+  const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: [`<@${id}>`, id] });
+  assert.equal(await draft.request(), "user-approval");
+  assert.deepEqual(f.writes(), []);
+  assert.equal((await draft.execute()).status, "success");
+  assert.deepEqual(f.members.get("CTEAM001"), ["UBOT", "USENDER", id]);
+});
+
 test("inviting to a public channel joins it first and keeps the approved channel", async t => {
   const f = await setup(t);
   const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#sales", people: ["bob"], language: "zh" });

@@ -91,7 +91,7 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
   const ids: string[] = [];
   let directory: Awaited<ReturnType<typeof fetchSlackDirectory>> | null | undefined;
   for (const value of requested) {
-    const id = value.match(/^<@(U[A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? value.match(/^U[A-Z0-9]{6,}$/)?.[0];
+    const id = value.match(/^<@([UW][A-Z0-9]+)(?:\|[^>]*)?>$/)?.[1] ?? value.match(/^[UW][A-Z0-9]{6,}$/)?.[0];
     if (id) {
       ids.push(id);
       continue;

@@ -11,7 +11,6 @@ import {
   readSlackRoom, sanitizedSlackError, slackChannelHasMember, slackChannelMembers, SLACK_VERIFICATION_MS, verificationApi,
 } from "./slack-channel-meta";
 import type { SlackUser } from "./slack-member";
-import { requestSlack } from "./slack-webhook";
 import { fetchSlackDirectory, slackContact, type SlackContact } from "./team-directory";
 import { record, type MemberAuth } from "./tool-support";
 
@@ -38,6 +37,7 @@ const RECONNECT = "Waka's Slack connection does not have this permission yet. A 
 const NOT_FOUND = "No such channel is available. Check the name. For a private channel, the requester must belong to it and someone must first add Waka with /invite @Waka.";
 const PERSON = "Only active full members of this Slack workspace can be invited, not guests, bots or people from other companies.";
 const CHANGED = "The approved Slack request changed. Request a new approval.";
+const NOT_STARTED = "Nothing was changed in Slack. Tell the person why before requesting approval again.";
 const UNCONFIRMED = "Slack did not confirm the result. Check Slack before trying again.";
 const ERRORS: Record<string, string> = {
   missing_scope: RECONNECT,
@@ -110,7 +110,8 @@ async function resolvePeople(botToken: string, teamId: string, requested: string
 }
 
 async function fullMember(botToken: string, teamId: string, id: string, signal: AbortSignal) {
-  const info = await requestSlack({ botToken, signal }, "users.info", { user: id }).catch(() => null);
+  // The caller's deadline applies. requestSlack would give up on a profile after 700 ms.
+  const info = await callSlackApi({ botToken, operation: "users.info", body: { user: id }, api: verificationApi(signal) }).catch(() => null);
   if (!info?.ok) throw new Error("Slack could not verify everyone right now. Try again shortly.");
   const contact = slackContact(info.user as SlackUser, id, teamId);
   const result = contact && person(contact);
@@ -233,7 +234,10 @@ function finished(auth: MemberAuth, key: string, request: ChannelRequest, isPriv
 }
 
 export async function runChannelPlan(auth: MemberAuth, request: ChannelRequest, key: string, approved: ChannelPlan, signal: AbortSignal) {
-  const { plan, botToken } = await prepareChannelPlan(auth, request, key, approved, signal);
+  const { plan, botToken } = await prepareChannelPlan(auth, request, key, approved, signal).catch(error => {
+    signal.throwIfAborted();
+    throw new Error(`${(error as Error).message} ${NOT_STARTED}`, { cause: error });
+  });
   signal.throwIfAborted();
   const { result, outcome, code } = await execute(request, plan, botToken, signal);
   finished(auth, key, request, plan.isPrivate, outcome, code);

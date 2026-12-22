@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, test, type TestContext } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { db } from "@waka/db";
 
 import { captureProductEvents } from "../../lib/analytics/capture-fixture";
@@ -36,7 +37,7 @@ async function setup(t: TestContext, source = "DDM") {
     { id: "COLD0001", name: "old", is_member: false, is_archived: true },
   ];
   const members = new Map([["CTEAM001", ["UBOT", "USENDER"]], ["CSECRET1", ["UBOT", "USENDER"]], ["CSHARED1", ["UBOT", "USENDER"]]]);
-  const state = { scopes: SLACK_BOT_SCOPES.join(","), refuse: {} as Record<string, string>, offline: new Set<string>(), inviteErrors: {} as Record<string, string>, invitePartialOk: true };
+  const state = { scopes: SLACK_BOT_SCOPES.join(","), refuse: {} as Record<string, string>, offline: new Set<string>(), inviteErrors: {} as Record<string, string>, invitePartialOk: true, profileDelay: 0 };
   const calls: { op: string; fields: Record<string, string> }[] = [];
   const previous = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async (input: string | URL | Request, init?: RequestInit) => {
@@ -45,7 +46,7 @@ async function setup(t: TestContext, source = "DDM") {
     const op = url.pathname.split("/").at(-1)!;
     const fields = Object.fromEntries(new URLSearchParams(String(init?.body)));
     calls.push({ op, fields });
-    if (state.offline.has(op)) throw new Error("offline");
+    if (state.offline.has(op) || state.offline.has(op + ":" + fields.user)) throw new Error("offline");
     if (state.refuse[op]) return Response.json({ ok: false, error: state.refuse[op] });
     const ok = (data: object) => Response.json({ ok: true, ...data });
     const channel = channels.find(({ id }) => id === fields.channel);
@@ -53,6 +54,7 @@ async function setup(t: TestContext, source = "DDM") {
       case "auth.test": return Response.json({ ok: true }, { headers: state.scopes ? { "x-oauth-scopes": state.scopes } : {} });
       case "users.info": {
         const user = users.get(fields.user);
+        if (state.profileDelay) await sleep(state.profileDelay, undefined, { signal: init?.signal ?? undefined });
         return user ? ok({ user }) : previous(input, init);
       }
       case "users.list": return ok({ members: [...users.values(), person("ULISTENER", "listener")] });
@@ -282,6 +284,22 @@ test("refusals, partial invitations and lost responses are reported as they are"
   f.state.offline.add("conversations.invite").add("conversations.members");
   const lost = await run({ name: "launch-2" });
   assert.deepEqual([lost.ok, lost.status, lost.members, lost.unconfirmed], [true, "created", [], ["Tom (@sender)"]]);
+});
+
+test("a slow profile does not void an approval, and a failed recheck says nothing changed", async t => {
+  const f = await setup(t);
+  const slow = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["alice"] });
+  assert.equal(await slow.request(), "user-approval");
+  f.state.profileDelay = 900;
+  assert.equal((await slow.execute()).status, "success");
+  f.state.profileDelay = 0;
+
+  const draft = propose("invite_to_slack_channel", f.ctx, { channel: "#team", people: ["bob"] });
+  assert.equal(await draft.request(), "user-approval");
+  const before = f.writes().length;
+  f.state.offline.add("users.info:UBOB0001");
+  await assert.rejects(draft.execute(), /could not verify everyone.*Nothing was changed in Slack\. Tell the person why/);
+  assert.equal(f.writes().length, before);
 });
 
 test("guests, Slack Connect rooms and scheduled runs cannot manage channels", async t => {
